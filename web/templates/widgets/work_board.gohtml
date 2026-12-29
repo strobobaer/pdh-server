@@ -580,6 +580,7 @@ a.wa-grp-n:hover{color:var(--accent);border-color:var(--accent)}
   // Ausgangswert aus dem HTML: Kostenstellen-Auswahl merkt ihn in data-selected,
   // nachgeladene Optionen (Gruppe) tragen das selected-Attribut.
   function initial(el){
+    if(el._pdhSaved !== undefined) return el._pdhSaved; // seit dem Laden der Seite gespeichert (send)
     // Versteckte Felder (Anlagen-Auswahl): .value ändert auch defaultValue, deshalb
     // der Ausgangswert aus data-initial.
     if(el.dataset.initial !== undefined) return el.dataset.initial;
@@ -589,7 +590,7 @@ a.wa-grp-n:hover{color:var(--accent);border-color:var(--accent)}
     return (def.length || el.multiple ? def : [el.options.length ? el.options[0].value : '']).join(',');
   }
   const fields = sec => Array.from(sec.querySelectorAll('[name]')).filter(el => !el.disabled);
-  const dirty = sec => sec._pdhSent || fields(sec).some(el => !vals(el).includes('__keep__') && vals(el).join(',') !== initial(el));
+  const dirty = sec => fields(sec).some(el => !vals(el).includes('__keep__') && vals(el).join(',') !== initial(el));
   window.pdhRecDirty = box => Array.from(box.querySelectorAll('[data-save]')).some(dirty); // pdh-std.js nach dem Neuladen
   // recErr: warum nicht gespeichert wurde, mit den Regeln der Statusleiste (pdhErrText); '' = gespeichert.
   // HTML-Endpunkte melden Fehler als roten Text, auch mit Status 200. Eine ganze Seite ist nie ein Text.
@@ -603,7 +604,8 @@ a.wa-grp-n:hover{color:var(--accent);border-color:var(--accent)}
     return pdhErrText(res.status, type, text, res.headers.get('X-PDH-Error')) || (res.ok ? window.pdhT('Nicht ausgeführt') : window.pdhT('Nicht ausgeführt (Fehler %s)').replace('%s', res.status));
   }
   async function send(sec){
-    const opts = {method: 'POST', credentials: 'same-origin'};
+    const opts = {method: 'POST', credentials: 'same-origin'}, sent = fields(sec).map(el => [el, vals(el).join(',')]);
+    const stand = window.pdhStd && window.pdhStd.snap ? window.pdhStd.snap(sec) : null;
     if(sec.hasAttribute('data-json')){
       const o = {};
       fields(sec).forEach(el => { o[el.name] = el.multiple ? vals(el) : el.value; });
@@ -623,7 +625,10 @@ a.wa-grp-n:hover{color:var(--accent);border-color:var(--accent)}
       e.field = name && fields(sec).find(el => el.name === name);
       throw e;
     }
-    sec._pdhSent = true; // der Ausgangswert im HTML gilt nicht mehr: Scheitert ein späterer Abschnitt, zählt dieser weiter als geändert
+    // Der gesendete Stand ist der neue Ausgangsstand: Scheitert ein späterer Abschnitt, geht dieser nicht noch einmal
+    // hinaus und überschreibt keine Änderung, die jemand anderes inzwischen gemacht hat.
+    sent.forEach(([el, v]) => { el._pdhSaved = v; });
+    if(stand) window.pdhStd.saved(sec.closest('.rec-edit'), stand);
   }
   // Pflichtfelder vor dem Senden: Hier gibt es kein Formular, das der Browser prüft.
   function invalid(secs){
@@ -654,12 +659,14 @@ a.wa-grp-n:hover{color:var(--accent);border-color:var(--accent)}
       return;
     }
     btn.disabled = true; show('Wird gespeichert …');
+    const done = [];
     try{
-      for(const s of secs) await send(s);
+      for(const s of secs){ await send(s); done.push(s.dataset.label || ''); }
       clean(); show('Gespeichert.', 'success');
       setTimeout(() => location.reload(), 500);
     }catch(e){
-      show('Nicht gespeichert – ' + e.message, 'error');
+      const kept = done.filter(Boolean).join(', ');
+      show('Nicht gespeichert – ' + e.message + (kept ? (/[.!?]$/.test(e.message) ? ' ' : '. ') + window.pdhT('Schon gespeichert: %s').replace('%s', kept) : ''), 'error');
       btn.disabled = false;
       if(e.field) jump(e.field);
     }

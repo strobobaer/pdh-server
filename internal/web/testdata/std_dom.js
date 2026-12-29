@@ -259,6 +259,20 @@ function switchPane(t, name) {
     assert.strictEqual(f.attrs['data-rec-dirty'], '1', 'geändert');
     field.value = 'alt'; t.doc.listeners.input.forEach((x) => x({ target: field }));
     assert.ok(!('data-rec-dirty' in f.attrs), 'zurückgetippt');
+    // abgelehnt: der alte Stand gilt weiter; gespeichert: der gesendete ist der neue
+    const type = (v) => { field.value = v; t.doc.listeners.input.forEach((x) => x({ target: field })); };
+    const std = t.win.pdhStd, dirty = () => f.attrs['data-rec-dirty'] === '1';
+    f.attrs['hx-post'] = '/x'; f.hasAttribute = (n) => n in f.attrs;
+    const go = () => t.doc.listeners['htmx:beforeRequest'].forEach((x) => x({ detail: { elt: f, requestConfig: { elt: f, verb: 'post' } } }));
+    t.doc.listeners.focusin.forEach((x) => x({ target: field }));
+    type(''); go(); type('alt');
+    assert.ok(dirty(), 'Antwort steht aus: nichts verwerfen');
+    std.settled(f, false);
+    assert.ok(!dirty(), 'abgelehnt und zurückgetippt');
+    type('neu'); go(); type('neuer'); std.settled(f, true);
+    assert.ok(dirty(), 'weitergetippt');
+    type('alt'); assert.ok(dirty(), 'der alte Wert ist jetzt eine Änderung');
+    type('neu'); assert.ok(!dirty(), 'der gespeicherte Wert nicht');
   }
   assert.strictEqual(b.attrs['data-rec-dirty'], '1', 'Feld außerhalb zählt');
   t.win.pdhStd.run('save');
@@ -335,7 +349,7 @@ function switchPane(t, name) {
   // mit dem eigenen Knopf gespeichert (hx-post): nicht mehr „geändert“; bei Ablehnung oder weiterem Tippen bleibt es so
   for (const c of [{ want: undefined }, { fail: true, want: '1' }, { typed: true, want: '1' }]) {
     t = build({ sel: 'n1' });
-    const form = el({ 'hx-post': '/x', 'data-band-save': '' }, { tagName: 'FORM', hasAttribute(n) { return n in this.attrs; } });
+    const form = el({ 'hx-post': '/x', 'data-band-save': '' }, { tagName: 'FORM', elements: [], hasAttribute(n) { return n in this.attrs; } });
     const type = () => t.doc.listeners.input.forEach((f) => f({ target: { form, closest: () => form } }));
     const ev = (n, ok) => (t.doc.listeners[n] || []).forEach((f) => f({ detail: { elt: form, requestConfig: { elt: form, verb: 'post' }, successful: ok, xhr: { getResponseHeader: () => '', responseText: '' } } }));
     type();
@@ -353,7 +367,7 @@ function switchPane(t, name) {
     t.doc.querySelectorAll = (s) => (s.indexOf('[data-fresh]') >= 0 ? [leaf] : qa.call(t.doc, s));
     const answers = [];
     t.win.fetch = () => new Promise((ok) => answers.push((html) => ok({ ok: true, text: () => Promise.resolve(html) })));
-    const form = el({ 'hx-post': '/x', 'data-band-save': '' }, { tagName: 'FORM', hasAttribute(n) { return n in this.attrs; }, querySelector: () => ({}) });
+    const form = el({ 'hx-post': '/x', 'data-band-save': '' }, { tagName: 'FORM', elements: [], hasAttribute(n) { return n in this.attrs; }, querySelector: () => ({}) });
     const ev = (n) => (t.doc.listeners[n] || []).forEach((f) => f({ detail: { elt: form, requestConfig: { elt: form, verb: 'post' }, successful: true, xhr: { getResponseHeader: () => '', responseText: '' } } }));
     for (let i = 0; i < 2; i++) { ev('htmx:beforeRequest'); ev('htmx:afterRequest'); }
     assert.strictEqual(answers.length, 2, 'zweimal nachgeladen');

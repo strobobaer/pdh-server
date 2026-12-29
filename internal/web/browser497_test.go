@@ -1,11 +1,18 @@
 package web
 
 import (
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
+	"pdh/internal/core/assignees"
 	"pdh/internal/modules/timetracking"
+	"pdh/pkg/database"
+	"pdh/pkg/response"
 )
 
 // Ein roter Satz mit Status 200 ist eine Ablehnung, kein „Gespeichert.“
@@ -18,6 +25,7 @@ const say = (body, want) => { const got = window.pdhSave.problem({ successful: t
 say('<span style="color:var(--red)">Titel fehlt</span>', 'Titel fehlt');
 say('<span style="color:var(--green)">Gespeichert</span>', '');
 say('<div><p style="color:var(--red)">Hinweis</p><p>Liste</p></div>', '');
+say('<div style="color:var(--red)">Überfällig</div><div>Gespeichert</div>', '');
 `)
 }
 
@@ -94,5 +102,28 @@ func TestToolingTablesAreCards(t *testing.T) {
 	h := toolingTabData{Rows: make([]toolingItem, 2), Orders: make([]toolingOrderRow, 1)}
 	if h.Count() != 3 {
 		t.Errorf("Zahl am Reiter: %d", h.Count())
+	}
+}
+
+// Ablehnungen eines Formulars sind nie ein Serverfehler; der Kern nennt das Maß, die Sammelmaske das Feld je Werkzeug.
+func TestRefuseFormStatus(t *testing.T) {
+	size := atToolItem("7", &database.Refusal{Msg: "Das Maß muss größer als 0 sein.", Field: "size"}, "size", "cost")
+	for _, c := range []struct {
+		err   error
+		code  int
+		field string
+	}{
+		{&database.Refusal{Msg: "Vergeben."}, http.StatusConflict, ""},
+		{assignees.ErrTooMany, http.StatusBadRequest, ""},
+		{fmt.Errorf("x: %w", assignees.ErrUnknownUser), http.StatusBadRequest, ""},
+		{response.Need("title", " ", "Bitte einen Titel angeben"), http.StatusBadRequest, "title"},
+		{errors.New("kaputt"), http.StatusInternalServerError, ""},
+		{size, http.StatusConflict, "size_7"},
+	} {
+		w := httptest.NewRecorder()
+		(&Handler{}).refuseForm(w, httptest.NewRequest(http.MethodPost, "/", nil), c.err)
+		if w.Code != c.code || w.Header().Get("X-PDH-Field") != c.field {
+			t.Errorf("%v: %d, Feld %q", c.err, w.Code, w.Header().Get("X-PDH-Field"))
+		}
 	}
 }

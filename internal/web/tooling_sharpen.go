@@ -275,7 +275,7 @@ func (h *Handler) ToolingSharpenWeb(w http.ResponseWriter, r *http.Request) {
 		err = h.toolingBook(ctx, toolingOnce("tooling-sharpen", toolingSharpenURL, uid, f.Get("once")), toolingBasis{items: ids, nodes: []string{node}}, allowed, func(tx pgx.Tx) error {
 			for _, in := range list {
 				if err := tooling.Sharpened(ctx, tx, in); err != nil {
-					return err
+					return atToolItem(in.ItemID, err, "size", "cost")
 				}
 			}
 			return nil

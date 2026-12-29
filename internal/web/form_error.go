@@ -3,7 +3,9 @@ package web
 import (
 	"errors"
 	"net/http"
+	"slices"
 
+	"pdh/internal/core/assignees"
 	"pdh/pkg/database"
 )
 
@@ -35,6 +37,14 @@ func errField(err error) string {
 	return ""
 }
 
+// atToolItem: Der Kern nennt das Feld einer Ablehnung ohne Werkzeug; in Sammelmasken heißt es <Feld>_<Werkzeug-ID>.
+func atToolItem(id string, err error, fields ...string) error {
+	if f := errField(err); slices.Contains(fields, f) {
+		return inField(f+"_"+id, err)
+	}
+	return err
+}
+
 // setFieldHead: Satz und Feld einer Ablehnung in die Kopfzeilen – für Formulare, die ohne Seitenwechsel senden.
 func setFieldHead(w http.ResponseWriter, lang string, err error) {
 	setErrHead(w, trErr(lang, err))
@@ -44,10 +54,20 @@ func setFieldHead(w http.ResponseWriter, lang string, err error) {
 }
 
 // refuseForm: Formular ohne eigene Seite ablehnen – Grund und Feld in den Kopfzeilen, Satz als Text, nie Datenbanktexte.
+// Der Status wie bei response.Fail: Ablehnungen sind nie ein Serverfehler.
 func (h *Handler) refuseForm(w http.ResponseWriter, r *http.Request, err error) {
-	code := http.StatusBadRequest
+	code := http.StatusInternalServerError
+	var own interface{ HTTPStatus() int }
+	switch {
+	case errors.As(err, &own):
+		code = own.HTTPStatus()
+	case database.IsRefusal(err):
+		code = http.StatusConflict
+	case errField(err) != "", errors.Is(err, assignees.ErrTooMany), errors.Is(err, assignees.ErrUnknownUser):
+		code = http.StatusBadRequest
+	}
 	if errField(err) == "" {
-		code, err = http.StatusInternalServerError, database.UserError(err)
+		err = database.UserError(err)
 	}
 	lang := h.requestLang(r)
 	setFieldHead(w, lang, err)

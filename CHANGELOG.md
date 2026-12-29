@@ -17,6 +17,7 @@ im Kapitel „Versionen & Updates“ an.
 - Sehr kurze Buchungen und Anteile zeigen „unter 1 min“; in Summen zählt eine kurze Buchung weiterhin als eine Minute.
 - Werkzeug- und Auftragslisten erscheinen am Handy als Karten mit Beschriftung, auch bei „Einsätze“, „Schärfungen“ und „Buchungen“.
 - Rückfragen beim Löschen nennen den Namen des Eintrags, z. B. bei Aufgaben, Wartungen, Projekten, Dokumenten und Werkzeugen.
+- Schnittstelle für Aufgaben: Ein leer mitgesendeter Beginn (`start_date`) entfernt jetzt den Beginn; ein weggelassenes Feld bleibt, wie es ist.
 - Farbige Marken und Hinweise sind in allen Farbschemata besser lesbar.
 
 ### Behoben
@@ -30,7 +31,9 @@ im Kapitel „Versionen & Updates“ an.
 - Der Reiter „Werkzeuge“ an der Firma und am Lagerort zählt auch laufende Sendungen mit.
 - Der Lieferschein nennt keine Freigabe mehr, wenn niemand die Vorlage freigegeben hat.
 - Im Ausdruck des Rechtskatasters steht bei betrieblichen Pflichten am Handy „Abteilung und Frist“ statt „Anlagen“.
-- Beim Wiederherstellen mitgelieferter Vorlagen sind wirklich gelöschte Vorlagen wieder als gelöscht erkannt und angekreuzt.
+- Beim Wiederherstellen mitgelieferter Vorlagen steht ehrlich dabei, wenn sich nicht mehr feststellen lässt, ob eine Vorlage gelöscht oder nie angelegt wurde.
+- Scheitert beim Speichern ein Abschnitt, werden die schon gespeicherten beim nächsten Versuch nicht noch einmal gesendet; die Meldung nennt sie.
+- Ein IT-Gerät, das inzwischen gelöscht wurde, meldet beim Statuswechsel nicht mehr „gespeichert“.
 
 ## [0.82.498] – 2026-12-29
 

@@ -146,8 +146,8 @@
     if (!d.successful) return head || T('Nicht gespeichert');
     if (head) return head;
     var t = (x && x.responseText) || '', m = /data-act-result="err"[^>]*>([\s\S]*?)<\/div>/.exec(t);
-    // Ältere Wege antworten auf eine Ablehnung nur mit einem roten Satz und Status 200 – das ist kein Erfolg
-    if (!m && (m = /^\s*<(span|div|p)\b[^>]*color:\s*var\(--red\)[^>]*>([\s\S]*)<\/\1>\s*$/.exec(t))) m = [m[0], m[2]];
+    // Ältere Wege antworten auf eine Ablehnung nur mit einem einzigen roten Satz und Status 200 – das ist kein Erfolg
+    if (!m && (m = /^\s*<(span|div|p)\b[^>]*color:\s*var\(--red\)[^>]*>((?:(?!<\/\1>)[\s\S])*)<\/\1>\s*$/.exec(t))) m = [m[0], m[2]];
     return m ? m[1].replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim() || T('Nicht gespeichert') : '';
   }
   // die Antwort nennt das beanstandete Feld (setFieldHead): hinspringen
@@ -243,6 +243,7 @@
     // derselben Kennung (request_once.gohtml) käme sie einfach noch einmal, und die berichtigte Eingabe ginge verloren.
     var done = function (ok) {
       if (!ok) { if (f.dataset) delete f.dataset.once; f._pdhGone = 0; }
+      if (window.pdhStd && window.pdhStd.settled) window.pdhStd.settled(f, ok);
       return answered.apply(null, arguments);
     };
     if (btn && btn.name) data.append(btn.name, btn.value || '');

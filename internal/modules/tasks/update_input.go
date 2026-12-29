@@ -3,6 +3,7 @@ package tasks
 import (
 	"encoding/json"
 	"io"
+	"strings"
 
 	"pdh/pkg/response"
 )
@@ -21,10 +22,15 @@ func (in *UpdateTaskInput) decode(body io.Reader) error {
 	return json.Unmarshal(raw, &in.sent)
 }
 
-// has: das Feld kam in der Anfrage vor (null zählt wie nicht gesendet).
+// has: das Feld kam in der Anfrage vor (null zählt wie nicht gesendet). Wie encoding/json ohne Rücksicht auf Groß- und
+// Kleinschreibung: „Title“ füllt dasselbe Feld wie „title“.
 func (in *UpdateTaskInput) has(field string) bool {
-	v, ok := in.sent[field]
-	return ok && string(v) != "null"
+	for name, v := range in.sent {
+		if strings.EqualFold(name, field) && string(v) != "null" {
+			return true
+		}
+	}
+	return false
 }
 
 func (in *UpdateTaskInput) refusal() error {

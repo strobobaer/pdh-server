@@ -925,7 +925,7 @@ func (h *Handler) toolingResults(r *http.Request, once func(context.Context, pgx
 		for _, in := range sorted {
 			in.Propose = propose(in.ItemID)
 			if err := tooling.Result(ctx, tx, in); err != nil {
-				return err
+				return atToolItem(in.ItemID, err, "size", "cost", "note")
 			}
 		}
 		if dry {

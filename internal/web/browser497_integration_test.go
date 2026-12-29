@@ -3,6 +3,7 @@
 package web
 
 import (
+	"errors"
 	"net/http/httptest"
 	"net/url"
 	"strings"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"pdh/internal/modules/it"
 	"pdh/internal/modules/tasks"
 )
 
@@ -41,10 +43,22 @@ func TestTaskEditRefusesEmptyKeepsMissing(t *testing.T) {
 		{`{"due_date":"morgen"}`, "due_date", "Alter Titel|alt|2027-03-01", 400},
 		{`{"description":"neu"}`, "", "Alter Titel|neu|2027-03-01", 200},
 		{`{"title":"Neuer Titel"}`, "", "Neuer Titel|neu|2027-03-01", 200},
+		{`{"Title":""}`, "title", "Neuer Titel|neu|2027-03-01", 400},
+		{`{"Description":""}`, "", "Neuer Titel||2027-03-01", 200},
 	} {
 		if w := send(c.body); w.Code != c.code || w.Header().Get("X-PDH-Field") != c.field || state() != c.want {
 			t.Errorf("%s: %d, Feld %q, Stand %q: %s", c.body, w.Code, w.Header().Get("X-PDH-Field"), state(), w.Body)
 		}
+	}
+}
+
+// Ein inzwischen gelöschtes IT-Gerät meldet beim Statuswechsel keinen Erfolg.
+func TestITStatusOfMissingAsset(t *testing.T) {
+	e := newTLEnv(t)
+	err := it.NewRepository(e.pool).UpdateStatus(t.Context(), "00000000-0000-4000-8000-000000000497", it.StatusActive)
+	var own interface{ HTTPStatus() int }
+	if !errors.As(err, &own) || own.HTTPStatus() != 404 {
+		t.Errorf("%v", err)
 	}
 }
 

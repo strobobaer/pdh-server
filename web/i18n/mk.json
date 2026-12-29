@@ -9379,7 +9379,7 @@
  "Auf das Projekt läuft gerade Zeit – es wird nicht gelöscht. Erst beenden, dann den Status auf „Abgeschlossen“ setzen.": "На проектот моментално тече време – нема да се избрише. Прво завршете го, потоа поставете го статусот на „Завршено“.",
  "Auf das Projekt wird gerade gebucht – bitte gleich noch einmal versuchen.": "На проектот моментално се книжи – обидете се повторно за момент.",
  "Diesen Status gibt es nicht.": "Овој статус не постои.",
- "vielleicht nie angelegt, weil es schon eine eigene Vorlage gab": "можеби никогаш не е создаден бидејќи веќе постоел сопствен шаблон",
+ "gelöscht oder nie angelegt – das lässt sich nicht mehr feststellen": "избришан или никогаш не е создаден – тоа повеќе не може да се утврди",
  "Abteilung und Frist": "Оддел и рок",
  "Bitte ein gültiges Datum angeben": "Внесете важечки датум",
  "Bitte eine Nummer angeben": "Внесете број",
@@ -9387,5 +9387,6 @@
  "Bitte einen Termin angeben": "Внесете термин",
  "Bitte einen gültigen Status wählen": "Изберете важечки статус",
  "Bitte einen Titel angeben": "Внесете наслов",
- "Bitte eine Anlage wählen": "Изберете постројка"
+ "Bitte eine Anlage wählen": "Изберете постројка",
+ "Schon gespeichert: %s": "Веќе зачувано: %s"
 }

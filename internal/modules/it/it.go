@@ -307,13 +307,22 @@ func (r *Repository) List(ctx context.Context, assetType AssetType, status Asset
 	return list, nil
 }
 
+// errAssetGone: Das Gerät wurde inzwischen gelöscht – nichts gespeichert, also kein Erfolg.
+type errAssetGone struct{}
+
+func (errAssetGone) Error() string   { return "Das IT-Gerät gibt es nicht mehr." }
+func (errAssetGone) HTTPStatus() int { return http.StatusNotFound }
+
 // Valid: einer der vier Zustände.
 func (s AssetStatus) Valid() bool {
 	return s == StatusActive || s == StatusInactive || s == StatusMaintenance || s == StatusRetired
 }
 
 func (r *Repository) UpdateStatus(ctx context.Context, id string, status AssetStatus) error {
-	_, err := r.db.Exec(ctx, `UPDATE it_assets SET status=$1, updated_at=NOW() WHERE id=$2`, status, id)
+	tag, err := r.db.Exec(ctx, `UPDATE it_assets SET status=$1, updated_at=NOW() WHERE id=$2`, status, id)
+	if err == nil && tag.RowsAffected() == 0 {
+		return errAssetGone{}
+	}
 	return err
 }
 

@@ -36,6 +36,7 @@ func TestRequiredFieldsRefusedByAPI(t *testing.T) {
 	}{
 		{"Aufgabe ändern, leer", task.Update, `{"title":""}`, "title"},
 		{"Aufgabe ändern, Leerzeichen", task.Update, `{"title":"  "}`, "title"},
+		{"Aufgabe ändern, andere Schreibweise", task.Update, `{"Title":""}`, "title"},
 		{"Aufgabe ändern, Beginn", task.Update, `{"start_date":"31.12.2026"}`, "start_date"},
 		{"Aufgabe ändern, Termin", task.Update, `{"due_date":"2026-13-01"}`, "due_date"},
 		{"Aufgabe anlegen", task.Create, `{"title":" "}`, "title"},
@@ -49,6 +50,8 @@ func TestRequiredFieldsRefusedByAPI(t *testing.T) {
 		{"IT-Status", it.NewHandler(nil).UpdateStatus, `{"status":"kaputt"}`, "status"},
 		{"Teil anlegen", part.Create, `{"part_number":"1","name":" "}`, "name"},
 		{"Teil ändern", part.Update, `{"part_number":" ","name":"x"}`, "part_number"},
+		{"Feldsatz", part.CreateFieldSet, `{"name":" "}`, "name"},
+		{"Feld im Feldsatz", part.CreateFieldInSet, `{"name":""}`, "name"},
 		{"Anlage anlegen", infra.Create, `{"name":""}`, "name"},
 		{"Anlage ändern", infra.Update, `{"name":" "}`, "name"},
 		{"Kostenstelle anlegen", cost.Create, `{"number":"","name":"x"}`, "number"},
