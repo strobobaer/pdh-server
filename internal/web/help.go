@@ -102,7 +102,7 @@ func (h *Handler) HelpPage(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("fragment") == "1" {
 		t, err := h.tmpl.Clone()
 		if err == nil {
-			_, err = t.ParseFiles("web/templates/help.gohtml")
+			_, err = parsePages(t, "help.gohtml")
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		if err == nil {

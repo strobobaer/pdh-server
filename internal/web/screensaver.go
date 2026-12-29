@@ -26,7 +26,6 @@ import (
 	"io"
 	"mime"
 	"net/http"
-	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -263,12 +262,7 @@ func (h *Handler) saverPageTemplate(lang string) (*template.Template, error) {
 	} else {
 		t = bindLang(template.New("screensaver.gohtml").Funcs(TemplateFuncs()), lang)
 	}
-	for _, p := range []string{"web/templates/screensaver.gohtml", "../../web/templates/screensaver.gohtml"} {
-		if _, err := os.Stat(p); err == nil {
-			return t.ParseFiles(p)
-		}
-	}
-	return nil, errors.New("vorlage screensaver.gohtml nicht gefunden")
+	return parsePages(t, "screensaver.gohtml")
 }
 
 // saverLockName: Name im Sperrdialog – nur Vor- und Nachname, nie der Benutzername (der ist ein halbes

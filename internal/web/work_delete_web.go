@@ -12,7 +12,7 @@ import (
 	"pdh/pkg/database"
 )
 
-// Endgültig löschen aus dem Menüband (0.82.495): dieselben Dienste wie DELETE /api/v1/tasks/{id} und
+// Endgültig löschen aus dem Menüband (0.82.496): dieselben Dienste wie DELETE /api/v1/tasks/{id} und
 // /api/v1/projects/{id}. Recht und Abteilung prüft gateRules (Bereichsadministrator, perm_gate.go).
 
 // TaskDeleteWeb: POST /tasks/{id}/delete-web. Mit gebuchter Zeit oder offener Arbeit am Terminal bleibt die

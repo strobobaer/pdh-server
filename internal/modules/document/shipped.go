@@ -41,7 +41,7 @@ const shippedThere = `SELECT EXISTS (SELECT 1 FROM documents d JOIN document_rev
 var shippedTrace = strings.Replace(shippedThere, "d.archived_at IS NULL", "d.archived_at IS NOT NULL", 1)
 
 // Werte des Merkers forms.shipped.*: angelegt oder nicht angelegt, weil es schon eine eigene Vorlage gab. „1“ stammt aus
-// Versionen bis 0.82.494 und sagt nicht, welcher der beiden Fälle es war.
+// Versionen bis 0.82.495 und sagt nicht, welcher der beiden Fälle es war.
 const (
 	shippedMade = "angelegt"
 	shippedOwn  = "eigene"

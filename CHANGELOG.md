@@ -10,7 +10,7 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.495] – 2026-12-29
+## [0.82.496] – 2026-12-29
 
 ### Neu
 - Aufgaben und Projekte lassen sich im Menüband endgültig löschen (nur Bereichsadministrator); die Rückfrage beim Projekt nennt, was mitgelöscht wird und was bleibt.
@@ -42,6 +42,31 @@ im Kapitel „Versionen & Updates“ an.
 - Der Hinweis auf die Zwei-Faktor-Anmeldung verdeckt am Handy und Tablet keine Inhalte mehr.
 - Dashboard am Handy und Tablet: Die Leiste mit „Speichern“ und das Angebot „Neu im PDH?“ verdecken keine Inhalte mehr.
 - Werkzeuge: Auswahl „Zustand“, Spalte „Schärfungen“ und die Felder beim Schärfen sind auch auf schmalen Bildschirmen ganz zu sehen.
+
+## [0.82.495] – 2026-12-29
+
+### Behoben
+- Update: Startet das PDH neu, während die neue Version noch gebaut wird, läuft es jetzt mit der bisherigen Version weiter. Bisher brach der Start ab, bis die neue Version fertig war.
+- Update: Die bisherige Version führt in dieser Zeit keine Datenbank-Änderungen der neuen Version mehr aus.
+- Beim Update **auf** diese Version kann das ein letztes Mal auftreten: Startet das PDH dabei von selbst neu, ist es bis zum Ende des Updates nicht erreichbar.
+- Verbund: Der wartende Server startet nicht mehr alle 35 Sekunden neu, wenn der aktive Server schon aktualisiert ist und er selbst noch die alte Version hat.
+- Verbund: Kann der wartende Server den Stand der Datenbank nicht lesen, bleibt die Anmeldung dort eingeschränkt, bis die Prüfung gelingt.
+- Update: Lässt sich nicht feststellen, ob Datenbank-Änderungen anstehen, bricht der Start mit einer Meldung ab. Bisher liefen sie dann ohne Sicherung.
+- Lässt sich die Anmeldeseite nicht aufbauen, erscheint ein verständlicher Hinweis statt einer leeren Seite.
+
+## [0.82.494] – 2026-12-29
+
+### Neu
+- PDH-App: Ersatzteile lassen sich in der App je Lagerort ansehen, suchen und buchen (ab App-Version 1.5); fällt die Verbindung aus, wird trotzdem nur einmal gebucht.
+- PDH-App: Beim Beenden eines Vorgangs führt derselbe Assistent wie im Browser durch Material, Zeit, Mitwirkende, Kommentar und Abschluss.
+- PDH-App: Zeiten von Hand eintragen, zurücknehmen und Vorschläge bestätigen, aufgebaut wie im Browser.
+- PDH-App: Schichtplan der Woche ansehen sowie Chat lesen und schreiben; es gelten dieselben Rechte wie im Browser.
+
+## [0.82.493] – 2026-12-29
+
+### Neu
+- PDH-App: Der Server liefert Anlagen und Betriebsmittel mit Stammdaten, Prüfungen und gespeicherten Dokumenten zum Nachschlagen an die App (ab App-Version 1.4).
+- PDH-App: Freigegebene Dokumente der Managementsysteme und Ersatzteile mit Bestand je Lagerort lassen sich in der App lesen; es gelten dieselben Rechte wie im Browser.
 
 ## [0.82.492] – 2026-12-29
 
