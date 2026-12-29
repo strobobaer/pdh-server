@@ -1,19 +1,22 @@
-# Kennwort-Tresor für jeden Benutzer (Vaultwarden) – Kurzentwurf, 29.12.2026
+# Kennwort-Tresor für jeden Benutzer (Vaultwarden) – Entwurf, 29.12.2026
 
-**Status: Entwurf, wartet auf Antworten (Abschnitt 11).** Stand `main` 0.82.492. Am Code des PDH und am Quelltext von Vaultwarden
-(1.38.0 bzw. `main` vom 27.12.2026) gelesen; **nichts installiert oder ausprobiert**. „Zu prüfen“ heißt: nicht belegt.
+**Status: Antworten des Anwenders eingearbeitet, Probe (Etappe 0) im Labor bestanden, zwei Fragen offen (Abschnitt 11).** Stand `main`
+0.82.492, Vaultwarden 1.38.0. „Probe“ heißt: im Labor ausprobiert (Abschnitt 10); „zu prüfen“ heißt: nicht belegt.
 
-**Entschieden (29.12.2026):** Vaultwarden als abschaltbarer Zusatzdienst auf dem eigenen Server, zuerst im Testverbund; persönliche
-Tresore und gemeinsame Kennwörter je Abteilung. Ein Master-Kennwort je Person bleibt nötig. Ohne den Dienst läuft das PDH voll.
+**Entschieden (29.12.2026):** Vaultwarden als abschaltbarer Zusatzdienst auf dem eigenen Server, zuerst im Testverbund; persönliche Tresore und
+gemeinsame Kennwörter. Ohne den Dienst läuft das PDH voll. (1) Erst Probe, dann Etappen 1–3. (2) **Auch über Cloudflare** erreichbar.
+(3) **2–3 Hauptverwalter und je Abteilung eigene Verwalter.** (4) **Kontowiederherstellung für alle Pflicht.** (5) Gesperrte Konten bleiben
+90 Tage, dann Erinnerung; gelöscht wird nur von Hand.
 
 ## 1. Kurzfassung
 
-- **Geht gut:** einladen, sperren, Sitzungen beenden, Abteilungen als Gruppen pflegen, Zustand anzeigen, sichern, umziehen.
-- **Geht nicht automatisch:** Jemanden **bestätigen** und **Sammlungen anlegen**. Beides braucht den Schlüssel der Organisation, den nur
-  Menschen im Tresor haben. Je neue Person bleibt also ein Handgriff eines Tresor-Verwalters.
-- **Ehrliche Grenze:** Das PDH liest nie Kennwörter. Wer aber den **Server** beherrscht (root), kann eine veränderte Tresor-Webseite
-  ausliefern und so Kennwörter abgreifen; das schreibt Vaultwarden selbst [Q1]. Deshalb Apps und Browser-Erweiterung empfehlen.
-- **Empfehlung:** bauen, aber schlank (Etappen 1–3). Anmeldung über das PDH (OpenID Connect) vorerst nicht.
+- **Empfehlung nach der Probe: bauen wie geplant**, mit den Änderungen aus Abschnitt 10 (Folgen).
+- **Geht:** einladen, sperren, Sitzungen beenden, Gruppen pflegen, Zustand anzeigen, sichern, zurückspielen, ohne Docker betreiben.
+- **Geht nicht automatisch:** Mitglieder **bestätigen** und **Sammlungen anlegen**. Beides braucht den Schlüssel der Organisation, den nur
+  Hauptverwalter haben. Je neue Person bleibt ein Handgriff eines **Hauptverwalters**; Abteilungsverwalter können es nicht.
+- **Voraussetzung:** ein eigener SMTP-Zugang. Ohne ihn wirkt die Pflicht-Wiederherstellung nicht.
+- **Ehrliche Grenze:** Das PDH liest nie Kennwörter. Wer aber den **Server** beherrscht, kann eine veränderte Tresor-Webseite ausliefern und
+  Kennwörter abgreifen [Q1]. Über Cloudflare gilt das auch für Cloudflare. Deshalb Apps und Browser-Erweiterung empfehlen.
 
 ## 2. Was die Quellen belegen (Stand 29.12.2026)
 
@@ -57,34 +60,47 @@ Das PDH prüft nach jedem Update mit einem Probeabruf und schaltet den Abgleich 
 
 **Eigenheiten des Imports:** Er ersetzt die Mitglieder einer Gruppe jedes Mal ganz (immer vollständig senden); `overwriteExisting` bleibt
 immer **aus** (löscht sonst Mitglieder); „Owner“ fasst er nie an; er gibt Entzogenen den Zugang zurück, sobald sie wieder in der Liste
-stehen. **Gruppen sind in Vaultwarden Beta** („contains known issues“) und ab Werk aus [Q21]. Das ist das größte technische Risiko und wird
-in Etappe 0 geprüft. Rückfall: Sammlungen je Person von Hand zuweisen; das PDH zeigt dann nur, was zu tun ist.
+stehen – Gesperrte also **nie** als aktiv senden. **Gruppen sind Beta** („contains known issues“) und ab Werk aus [Q21]; in der Probe
+fehlerfrei. Rückfall: Sammlungen je Person von Hand zuweisen; das PDH zeigt dann nur, was zu tun ist.
 
-**Anmeldung über das PDH (OpenID Connect):** Vaultwarden kann es, das Master-Kennwort bleibt trotzdem nötig [Q22]. Das PDH müsste
-**Anbieter** werden. `mcp_oauth.go` gibt nur eigene Schlüssel an feste Ziele aus; es fehlen Anbieter-Beschreibung, signierter Ausweis
-(`id_token`) mit Schlüsselliste, `userinfo` und Client-Kennwort. Der Entwurf vom 09.12. (`sso-oidc`) behandelt das PDH nur als **Kunden**.
-Nutzen: eine Anmeldung mehr zentral. Nachteil: zweite Anmeldung vor dem Master-Kennwort, ohne PDH keine neue Anmeldung am Tresor – gerade
-dann braucht man Kennwörter. „Vertraute Geräte“ statt Master-Kennwort (neu in 1.38.0) verlangen SSO und Kontowiederherstellung [Q23].
-**Empfehlung: nicht in dieser Fassung**; eigener Entwurf, falls das PDH auch für andere Dienste Anbieter werden soll.
+**Anmeldung über das PDH (OpenID Connect): nicht in dieser Fassung.** Das Master-Kennwort bliebe trotzdem nötig [Q22], das PDH müsste erst
+Anbieter werden, und ohne PDH käme niemand neu an den Tresor – gerade dann braucht man Kennwörter. Bei Bedarf eigener Entwurf.
 
 ## 4. Betrieb auf dem Server
 
-- **Programm:** Der Update-Agent holt das Alpine-Image der **festgelegten Version über den Digest**, entnimmt `vaultwarden` und `web-vault`,
-  prüft Prüfsumme und Herkunftsnachweis (Hersteller signiert Images und Programme bei GitHub [Q24]; Prüfung ohne `gh` zu prüfen) und legt sie
-  unter `/opt/pdh-tresor/<Version>/` ab. Der Zugriff auf Registries ist in `svc_registry.go` angelegt, das Entpacken ist neu. Kein Docker,
-  kein Rust, keine Fremdpakete.
-- **Dienst:** `pdh-tresor.service`, eigener Benutzer ohne Anmeldung, gehärtet nach der Vorlage des Herstellers [Q25], nur `127.0.0.1`,
-  Port frei gewählt und geprüft. Einstellungen in `/etc/pdh-tresor/tresor.env` (nur root).
-- **Datenbank:** eigene Datenbank `pdh_tresor` mit eigener Rolle in der vorhandenen PostgreSQL. Grund: Der Verbund spiegelt PostgreSQL als
-  Ganzes, SQLite müsste als offene Datei kopiert werden und könnte beim Tausch Einträge verlieren. Die PDH-Rolle bekommt **kein** Recht darauf.
-- **Feste Einstellungen:** Registrierung nur mit Einladung, neue Organisationen nur durch Tresor-Verwalter, Kennworthinweise aus,
-  Symbole aus dem Internet aus (verraten sonst besuchte Seiten), Bremsen an, `IP_HEADER` passend zu nginx, Handy-Push aus.
-- **E-Mail:** eigener SMTP-Zugang empfohlen. Ohne SMTP ist nicht nachgewiesen, dass die eingeladene Adresse der Person gehört; dann schützt
-  nur der Vergleich des Fingerabdrucks beim Bestätigen. PDH-Versand über Microsoft Graph kann Vaultwarden nicht mitbenutzen.
-- **Adresse:** eigene Unteradresse, z. B. `tresor.<domain>`, mit Zertifikat aus `certs.go` (Let's Encrypt über DNS, kein offener Port nötig).
-  Neu: eine nginx-Seite der Rolle „tresor“ im Agenten (`certSiteConf` ist das Muster, WebSocket ist dort schon enthalten). Kein Unterpfad:
-  Tresor und PDH hätten sonst dieselbe Herkunft im Browser, eine Lücke im PDH träfe den Tresor. Kein Einbetten ins PDH (ab Werk
-  gesperrt, und so soll es bleiben).
+- **Programm:** Der Update-Agent holt das Alpine-Image, prüft jede Schicht gegen den Digest, entnimmt `vaultwarden` und `web-vault`, prüft den
+  **Herkunftsnachweis** (muss aus `release.yml` des Herstellers zum Versions-Tag stammen [Q24]) und legt sie unter
+  `/opt/pdh-tresor/<Version>/` ab. Kein Docker, kein Rust, keine Fremdpakete. `svc_registry.go` kennt Registries schon, das Entpacken ist neu.
+- **Dienst:** `pdh-tresor.service`, eigener Benutzer ohne Anmeldung, gehärtet nach Vorlage des Herstellers [Q25], nur `127.0.0.1`, Port frei
+  gewählt und geprüft. Einstellungen in `/etc/pdh-tresor/tresor.env` (nur root).
+- **Datenbank:** eigene Datenbank `pdh_tresor` mit eigener Rolle in der vorhandenen PostgreSQL, weil der Verbund PostgreSQL als Ganzes
+  spiegelt. Die PDH-Rolle bekommt **kein** Recht darauf.
+- **Feste Einstellungen:** Registrierung nur mit Einladung, neue Organisationen nur durch Hauptverwalter, Kennworthinweise aus, Symbole aus
+  dem Internet aus (verraten besuchte Seiten), Bremsen an, `IP_HEADER` = `X-Real-IP` (setzt immer nginx), Handy-Push aus.
+- **E-Mail: Pflicht.** Eigener SMTP-Zugang; den PDH-Versand über Microsoft Graph kann Vaultwarden nicht mitbenutzen. Die Karte schaltet den
+  Tresor erst nach einer erfolgreichen Testmail ein.
+- **Adresse:** eine eigene Unteradresse, z. B. `tresor.<domain>`, innen und außen gleich, Zertifikat aus `certs.go` (Let's Encrypt über DNS).
+  Kein Unterpfad (gleiche Herkunft im Browser: eine Lücke im PDH träfe den Tresor), kein Einbetten ins PDH.
+
+### Zugang über Cloudflare
+
+Der Zugang von außen ist ein **eigener Schalter**, ab Werk aus. Er lässt sich erst einschalten, wenn die Richtlinien aus Abschnitt 7 wirken,
+alle Hauptverwalter einen zweiten Faktor haben und die Prüfung von `/admin` von außen „gesperrt“ ergibt.
+
+- **Zwei getrennte Eingänge in nginx:** Heimnetz/Tailnet mit TLS; Tunnel nur auf `127.0.0.1` mit eigenem Port. Nur der Tunnel-Eingang
+  übernimmt den Absender aus `CF-Connecting-IP`, der andere überschreibt ihn. So bremst Vaultwarden den Angreifer und nicht alle
+  zusammen, und niemand kann eine Adresse vortäuschen. Cloudflare verlangt dafür eine gesicherte Strecke wie den Tunnel [Q30].
+- **`/admin` antwortet an beiden Eingängen mit 404**, auch in Schreibweisen wie `//admin` und `%61dmin`. Ebenso `/api/public` (Import). Das PDH
+  spricht beides nur direkt über `127.0.0.1` an. Der Agent prüft die Sperre nach jeder Änderung und täglich; ist sie offen: Zugang zu, Alarm.
+- **Cloudflare-Regeln:** Sperrregel für `/admin` und `/api/public` als zweite Schranke; auf Wunsch Sperre fremder Länder; Begrenzung für
+  `/identity/`. Der kostenlose Tarif hat 5 eigene Regeln und **eine** Begrenzung mit 10 s Zähl- und Sperrzeit [Q31] [Q32], das ist nur Zugabe.
+  Keine Bot-Abfragen und kein Cloudflare Access davor: Apps können sie vermutlich nicht beantworten (zu prüfen).
+- **Verteiltes Durchprobieren** (viele Adressen) hält die Bremse nicht auf. Dagegen helfen nur zweiter Faktor, langes Master-Kennwort
+  und der Alarm bei Häufung (aus dem Dienstprotokoll).
+- **Cloudflare sieht mit:** Dort endet die Verschlüsselung der Strecke. Tresorinhalte bleiben verschlüsselt, Adressen und Zeiten sind sichtbar.
+- **Sicherheitsversionen:** Der Agent sieht alle 6 Stunden nach neuen Versionen. Meldung sofort an `vault.admin`, nach 3 Tagen täglich, nach
+  7 Tagen Vorschlag, den Zugang von außen zu schließen (Knopf, nie von selbst). Eine neue Version braucht **kein** PDH-Update: Zugelassen
+  ist, was den Herkunftsnachweis besteht und im selben Hauptstand (1.x) liegt. Installiert wird per Knopf, mit Sicherung und Rückfall.
 
 ## 5. Einfügen in vorhandene Muster
 
@@ -100,15 +116,16 @@ dann braucht man Kennwörter. „Vertraute Geräte“ statt Master-Kennwort (neu
 
 **Sicherung:** Grundsicherung samt Protokollen (Wiederaufbau) enthält die Tresor-Datenbank von selbst; die Sicherung in der Oberfläche nur die
 Tabellen des PDH (`backup.go`). Ein Zurückspielen des ganzen Servers setzt auch den Tresor zurück: Neuere Kennwörter fehlen dann.
-Deshalb zusätzlich täglich ein eigener `pg_dump`, einzeln zurückspielbar. Sicherungen enthalten nur verschlüsselte Tresore, aber Adressen im
+Deshalb zusätzlich täglich ein eigener `pg_dump`, einzeln zurückspielbar. Nach dem Zurückspielen zeigen Geräte ihren alten Stand, bis man
+dort den Abgleich erzwingt (Probe); das PDH beendet deshalb danach alle Sitzungen und nennt den Schritt. Sicherungen enthalten nur verschlüsselte Tresore, aber Adressen im
 Klartext, und ein schwaches Master-Kennwort lässt sich daraus in Ruhe erraten: Sicherungsziel schützen, langes Master-Kennwort verlangen.
 
 ## 6. Verbund und Rollentausch
 
 Heute steuert `pdh-ha` nur PDH, Cloudflare-Tunnel und Nextcloud; für Grafana und n8n gibt es dort nichts.
 
-- **Nur am aktiven Server**, neuer Schalter nach dem Muster `newNextcloudCtl`: Start erst, wenn PostgreSQL dort beschreibbar ist; Stopp mit
-  Frist. Kein eigener Autostart. Fehler am Tresor sind nur Alarme und lösen **nie** einen Rollentausch aus.
+- **Nur am aktiven Server**, neuer Schalter nach dem Muster `newNextcloudCtl`: Start erst, wenn PostgreSQL dort beschreibbar ist (sonst bricht das Programm
+  sofort ab, Probe); Stopp mit Frist. Kein eigener Autostart. Fehler am Tresor sind nur Alarme und lösen **nie** einen Rollentausch aus.
 - **Daten:** Datenbank über die vorhandene Replikation. Sie ist im Normalfall synchron, schaltet bei fehlendem Partner aber auf asynchron
   (`internal/ha/sync.go`). „Kein Datenverlust“ gilt also genau wie beim PDH selbst, nicht darüber hinaus.
 - **Dateien:** `/var/lib/pdh-tresor` (Anhänge, `rsa_key*`) als neue Spiegelquelle mit Sofort-Übertragung, ohne Symbol-Zwischenspeicher. Der
@@ -116,53 +133,76 @@ Heute steuert `pdh-ha` nur PDH, Cloudflare-Tunnel und Nextcloud; für Grafana un
   harten Übernahme ein Anhang, wird er gemeldet. Empfehlung: Anhänge zunächst abschalten oder klein begrenzen.
 - **nginx-Seite:** `/etc/nginx` wird nur mit „Nextcloud mitnehmen“ gespiegelt. Die Tresor-Seite legt deshalb jeder Agent selbst an.
 - **Update:** erst das Programm am passiven Server ablegen, dann am aktiven tauschen. Beim Tausch startet nie eine ältere Version auf einer
-  schon umgestellten Datenbank (Versionsmerker, sonst Start verweigern und melden).
+  schon umgestellten Datenbank: Vaultwarden verhindert das **nicht selbst** (Probe), also eigener Versionsmerker, sonst Start verweigern.
 - **Während des Tausches:** entsperrte Apps zeigen Kennwörter weiter, nur lesend [Q26].
 
-## 7. Abgleich PDH → Tresor
+## 7. Rollen, Richtlinien und Abgleich PDH → Tresor
 
-- **Eine Organisation „Betrieb“** (Name frei), je Abteilung eine Gruppe (Kennung = Abteilungs-ID) und eine Sammlung. Unterabteilungen
-  sind eigene Gruppen; nichts wird nach oben oder unten vererbt.
-- **Wer:** aktive Personen mit Recht `vault.use` und E-Mail-Adresse. Keine Systembenutzer, Terminals, Gäste. Fehlende oder doppelte
-  Adresse: melden statt raten. Die PDH-ID ist die äußere Kennung; ändert sich die Adresse, hält der Abgleich an und nennt den Fall.
-- **Ablauf für neue Personen:** Knopf „Tresor einrichten“ → Einladung → Konto mit Master-Kennwort anlegen → **Verwalter vergleicht den
-  Fingerabdruck und bestätigt im Tresor** → gemeinsame Kennwörter sichtbar. Das PDH erinnert („3 Personen warten auf Bestätigung“).
-- **Abteilungswechsel:** Gruppe wechselt mit dem nächsten Lauf (sofort angestoßen, sonst alle 15 Minuten).
+**Eine Organisation „Betrieb“** (Name frei), je Abteilung eine Gruppe (Kennung = Abteilungs-ID) und eine Sammlung. Nichts wird vererbt.
+
+| Rolle | Im Tresor | Darf | Darf nicht |
+|---|---|---|---|
+| Hauptverwalter (2–3) | mindestens zwei „Owner“, sonst „Admin“ | bestätigen, Sammlungen anlegen, Richtlinien, Konten wiederherstellen; sehen **alle** gemeinsamen Kennwörter | persönliche Tresore lesen – außer nach Wiederherstellung |
+| Abteilungsverwalter | „User“ mit „Kann verwalten“ an der **eigenen** Sammlung | Kennwörter pflegen, Personen in die eigene Sammlung aufnehmen und entfernen | andere Sammlungen sehen, einladen, **bestätigen**, sperren, wiederherstellen |
+| Mitglied | „User“ über die Gruppe | Kennwörter der Abteilung nutzen | verwalten |
+
+Die Rolle „Custom“ (früher „Manager“) nehmen wir nicht: experimentell, und „Mitglieder verwalten“ gälte für den ganzen Betrieb.
+
+**Richtlinien, einzuschalten vor der ersten Einladung** (Reihenfolge ist wichtig, die Karte prüft sie):
+1. „Einzelne Organisation“ (verlangt die nächste). 2. Kontowiederherstellung mit **automatischer Aufnahme**. 3. Zwei-Faktor-Pflicht.
+4. Master-Kennwort mindestens 14 Zeichen.
+
+- **Wiederherstellung:** Die Aufnahme geschieht beim Annehmen der Einladung. Wer **vorher** Mitglied war, wird nie von selbst aufgenommen und
+  muss es selbst tun. Das PDH bestätigt den Stand je Person und meldet Fehlende. Zurücksetzen können nur Hauptverwalter. Danach kennen sie
+  das neue Kennwort, und Vaultwarden **erzwingt keinen Wechsel**: Die Person muss es sofort selbst ändern (Aufgabe im PDH).
+- **Hauptverwalter sind von beiden Pflichten ausgenommen.** Ihren zweiten Faktor überwacht deshalb das PDH; für ihr eigenes Kennwort gibt es
+  den Notfallzugang untereinander [Q28] (nicht geprobt) und einen Umschlag im Tresorschrank. Ein „Admin“ kann laut Quelltext keinen „Owner“ zurücksetzen.
+- **Aufklärung vor der Einladung (Pflicht):** Vaultwarden selbst zeigte beim Beitritt keinen Hinweis. Deshalb lädt das PDH erst ein, wenn die
+  Person diesen Text gelesen und bestätigt hat (Zeitpunkt und Textfassung gespeichert): *„Die Hauptverwalter können dein Konto
+  zurücksetzen und damit auch deinen persönlichen Tresor öffnen. Du bekommst dann eine E-Mail. Lege private Kennwörter besser woanders ab.“*
+- **Datenschutz/Betriebsrat:** Wiederherstellung, Aufklärungstext, Tresor-Ereignisse („zuletzt aktiv“) und Cloudflare gehören in die ohnehin
+  offene Klärung. **Vor den ersten echten Personen**; der Bau hängt nicht daran.
+
+**Abgleich**
+
+- **Wer:** aktive Personen mit Recht `vault.use`, bestätigter Aufklärung und E-Mail-Adresse. Keine Systembenutzer, Terminals, Gäste. Fehlende
+  oder doppelte Adresse: melden statt raten. Äußere Kennung ist die PDH-ID; ändert sich die Adresse, hält der Abgleich an.
+- **Neue Personen:** „Tresor einrichten“ → Aufklärung → Einladung → Konto anlegen, zweiter Faktor → **Hauptverwalter vergleicht den
+  Fingerabdruck und bestätigt im Tresor**. Das PDH erinnert („3 Personen warten auf Bestätigung“).
+- **Zweiter Faktor fehlt:** Mitglieder verlieren sofort den Zugang zur Organisation. Nach dem Einrichten gibt der nächste Lauf ihn zurück.
+- **Abteilungswechsel:** Gruppe wechselt mit dem nächsten Lauf (sofort angestoßen, sonst alle 15 Minuten) und wirkt gleich. Was ein
+  Abteilungsverwalter **von Hand** zugewiesen hat, nimmt der Abgleich nicht weg: Das PDH erinnert ihn daran.
 - **Ausscheiden:** Wird das PDH-Konto deaktiviert – über **jeden** Weg, auch domainctl und Verzeichnisabgleich – folgt sofort: Konto sperren
-  (beendet Sitzungen) und Zugang zur Organisation entziehen. Der Auftrag steht in der Datenbank und wird wiederholt, bis er bestätigt ist;
-  nach 15 Minuten ohne Erfolg Alarm. Die Deaktivierung im PDH wartet nie darauf. Gelöscht wird nie automatisch.
-- **Sperren macht Gesehenes nicht ungesehen:** Ein Gerät ohne Netz behält seine Kopie, und Kennwörter kann man sich merken. Das PDH legt
-  deshalb eine Aufgabe an: „Gemeinsame Kennwörter der Abteilung … ändern“.
-- **Zurückgekehrt:** Entsperren nur durch den Bereichsadministrator, nicht von selbst.
+  (beendet Sitzungen) und Zugang entziehen. Der Auftrag steht in der Datenbank und wird wiederholt, bis er bestätigt ist; nach 15 Minuten
+  ohne Erfolg Alarm. Die Deaktivierung im PDH wartet nie darauf. Dazu eine Aufgabe „Gemeinsame Kennwörter der Abteilung … ändern“, denn
+  ein Gerät ohne Netz behält seine Kopie.
+- **Nach 90 Tagen** Erinnerung an `vault.admin` („Konto löschen oder behalten“), danach alle 30 Tage. Gelöscht wird **nie** von selbst.
+- **Zurückgekehrt:** Entsperren nur durch den Bereichsadministrator; danach stellt der Abgleich die Mitgliedschaft wieder her.
 
 ## 8. Rechte, Bedrohungen, Vergessenes
 
 Rechte (Migration, `hierarchy.go`, `twofa.go`, Rollen, Kategorie „Dienste“): `vault.use` (eigener Zugang; ab Werk niemand, da neue Funktion),
 `vault.view` (Zustand und Abgleich), `vault.manage` (einladen, sperren, wiederholen; mit Abteilungsebene) → `vault.view`, `vault.admin`
 (Bereichsadministrator; 2FA zurücksetzen, Konto löschen, entsperren). Einrichten, Abschalten und Update zusätzlich `system.server_config`
-bzw. `system.service_update_run`. **Tresor-Verwalter** (Owner/Admin im Tresor) sind eine eigene Rolle dort; mindestens **zwei** Personen.
+bzw. `system.service_update_run`. Haupt- und Abteilungsverwalter sind Rollen **im Tresor** (Abschnitt 7); das PDH zeigt sie an, vergibt sie aber nicht.
 
 | Bedrohung | Absicherung |
 |---|---|
-| Admin-Schlüssel gestohlen (kann alle löschen, 2FA entfernen, Rollen ändern, nicht lesen) | zufällig je Server-Verbund, in Vaultwarden als Argon2-Prüfwert, im PDH versiegelt (`secret_seal.go`); nginx liefert `/admin` nach außen nie aus, nur `127.0.0.1` |
+| Admin-Schlüssel gestohlen (kann alle löschen, 2FA entfernen, Rollen ändern, nicht lesen) | zufällig je Server-Verbund, in Vaultwarden als Argon2-Prüfwert, im PDH versiegelt (`secret_seal.go`); `/admin` nur auf `127.0.0.1`, an jedem Eingang gesperrt |
 | PDH übernommen | Angreifer kann sperren und löschen: Löschen verlangt Kennwort und 2FA, tägliche Sicherung. Gefälschte Mitglieder fallen beim Fingerabdruck auf |
 | Server übernommen | nicht abwehrbar (Abschnitt 1); Apps statt Webseite, zeitnahe Updates |
 | Durchprobieren | eingebaute Bremsen (Anmeldung 60 s/10, Admin 300 s/3 [Q21]), 2FA-Pflicht per Tresor-Richtlinie, Alarm bei Häufung |
-| Offenes Internet | nur Heimnetz und Tailnet (Frage 2). Cloudflare Access vor dem Tresor stört Apps vermutlich (zu prüfen) |
+| Offenes Internet | Abschnitt 4 „Zugang über Cloudflare“; mit einem Knopf zu schließen, Heimnetz und Tailnet laufen weiter |
+| Hauptverwalter missbraucht Wiederherstellung | Person bekommt eine E-Mail, ihr altes Kennwort geht nicht mehr; Ereignis im PDH-Protokoll (zu bauen) |
 | Geheimnisse im Protokoll | nur Vorgang, Person, Ergebnis; nie Schlüssel, Einladungslinks, Antworttexte; `SSO_DEBUG_TOKENS` nie an |
 
-**Master-Kennwort vergessen:** Niemand kann es zurückholen, auch das PDH nicht [Q27]. Drei Vorsorgewege: (1) **Notfallzugang** – eine
-Vertrauensperson bekommt nach einer Wartezeit Lese- oder vollen Zugriff [Q28]; (2) **Kontowiederherstellung** durch Tresor-Verwalter, nur
-nach vorherigem Beitritt [Q29]. Vaultwarden rechnet dann auch den **persönlichen** Tresor zu dem, was Verwalter erreichen [Q1], das muss
-die Person wissen; (3) Ausdruck im Umschlag. Ohne Vorsorge bleibt nur ein neues, leeres Konto; gemeinsame Kennwörter sind nicht verloren,
-solange ein weiterer Verwalter Zugriff hat.
-
-**Mitlesen:** Tresor-Verwalter sehen **alle** gemeinsamen Kennwörter der Organisation (Frage 3), persönliche nicht (außer nach (2)).
+**Master-Kennwort vergessen:** Niemand kann es zurückholen, auch das PDH nicht [Q27]. Ein Hauptverwalter setzt das Konto über die
+Wiederherstellung zurück [Q29]; der Inhalt bleibt erhalten. Verlässt jemand die Organisation (das bleibt möglich), endet auch dieser Schutz.
 
 ## 9. Oberfläche (nur neuer Rahmen)
 
-- **Seite „Kennwörter“** im Bereich Dienste, für alle mit `vault.use`: eigener Stand in vier Schritten (eingeladen, Konto angelegt,
-  bestätigt, App verbunden), „Tresor öffnen“, Adresse zum Kopieren und als QR-Code, Links zu den offiziellen Apps, Vorsorge-Hinweis.
+- **Seite „Kennwörter“** im Bereich Dienste, für alle mit `vault.use`: eigener Stand in fünf Schritten (aufgeklärt, eingeladen, Konto
+  angelegt, bestätigt, App verbunden), „Tresor öffnen“, Adresse zum Kopieren und als QR-Code, Links zu den offiziellen Apps, Vorsorge-Hinweis.
 - **Seite „Tresor verwalten“** (`vault.view`): Liste mit Stand, Abteilung, 2FA, zuletzt aktiv; offene Bestätigungen, Fehler, Abgleich jetzt.
   Aktionen im Menüband, ausgegraut ohne Recht. **Karte** in den Server-Einstellungen: Einrichten, Version, Zertifikat, Sicherung, Verbund.
 - **Widget „Kennwort-Tresor“:** eigener Stand; mit `vault.view` zusätzlich offene Bestätigungen und Störungen, Abteilungsgrenze wie die Seite.
@@ -170,40 +210,57 @@ solange ein weiterer Verwalter Zugriff hat.
 - **Bezeichnung:** „Kennwörter“ bzw. „Kennwort-Tresor“, dazu „betrieben mit Vaultwarden, nicht verbunden mit Bitwarden“; keine Logos.
 - Ist der Dienst aus, verschwinden Seite, Menüpunkt und Widget; kein anderer Teil des PDH fragt ihn ab.
 
-## 10. Lohnt sich das? Etappen und Aufwand
+## 10. Probe (Etappe 0), 29.12.2026
 
-| | Daneben installieren und verlinken | Mit Integration |
+Auf dem Entwicklungsrechner in eigenen Containern, mit erfundenen Personen, eigenem Zertifikat und Fangpostfach; bedient mit der offiziellen
+Kommandozeile (2026.11.2) und der Weboberfläche in Edge. Danach alles entfernt.
+
+| Prüfpunkt | Ergebnis |
+|---|---|
+| Einladen über `/admin`; ohne Einladung registrieren | geht; ohne Einladung abgelehnt |
+| Import: einladen, Gruppen (Beta) füllen und entziehen | geht, wirkt beim nächsten Abgleich des Geräts |
+| Sperren, entsperren, Sitzungen beenden | geht; Entsperren allein gibt die Mitgliedschaft nicht zurück, erst der Import |
+| Bestätigen | nur Hauptverwalter, von Hand |
+| Abteilungsverwalter | sieht nur die eigene Sammlung; 11 fremde Aktionen über die Schnittstelle alle abgelehnt. **Aber:** er sieht die Adressen aller Mitglieder und kann Personen anderer Abteilungen in seine Sammlung aufnehmen. Die Bedienung dafür in der Oberfläche wurde nicht angesehen |
+| Pflicht-Wiederherstellung | wirkt für neue Mitglieder, **nicht** für vorhandene; Rückzug abgelehnt; Zurücksetzen durch Hauptverwalter geht, persönlicher Eintrag danach lesbar; Abteilungsverwalter abgelehnt; ohne SMTP fehlt der Menüpunkt und die Richtlinie ist laut Quelltext **wirkungslos** |
+| Zwei-Faktor-Richtlinie | wirkt sofort für Mitglieder; **Hauptverwalter ausgenommen** |
+| `/admin` von außen, Bremse hinter dem Tunnel-Eingang | überall 404; nach 10 Fehlversuchen gesperrt, nur dieser Absender; gefälschte Absender wirken nicht (Cloudflare nachgestellt) |
+| PostgreSQL 18, sichern, zurückspielen | geht im laufenden Betrieb; Einträge lesbar, der spätere fehlt wie erwartet. Geräte zeigen ihn bis zum erzwungenen Abgleich |
+| Programm entnehmen, ohne Docker auf Ubuntu 24.04 | geht: 10 s, 240 MB, rund 39 MB Arbeitsspeicher, lauscht ab Werk nur auf `127.0.0.1` |
+| Herkunftsnachweis | ohne GitHub-Anmeldung abrufbar und gültig, geprüft mit `gh`; die Prüfung im Agenten ohne `gh` ist zu bauen |
+| Harter Abbruch (Programm und Datenbank) | läuft nach wenigen Sekunden wieder, gespeicherter Eintrag vorhanden |
+| Ältere Version (1.37.5) auf Datenbank von 1.38.0; Datenbank nur lesend | ältere startet **ohne Warnung**; nur lesend bricht der Start ab |
+
+**Nicht geprüft:** echtes Cloudflare, Handy-Apps und Erweiterung, systemd-Einheit, Rollentausch, Anhänge, Update auf eine neuere Version,
+Sperre von `/api/public`, Verhalten mit vielen Personen.
+
+**Folgen:** SMTP wird Voraussetzung (Etappe 1). Richtlinien und Aufklärung kommen **vor** die erste Einladung, der Zugang von außen kommt
+**nach** beidem (Etappe 3). Versionsmerker ist Pflicht (Etappe 2). Das PDH überwacht Wiederherstellung und zweiten Faktor je Person.
+
+### Etappen und Aufwand (verglichen mit früheren Paketen)
+
+| Etappe | Inhalt | Aufwand |
 |---|---|---|
-| Kennwörter speichern, teilen, Apps, Passkeys | **voll vorhanden** | gleich, kein Gewinn |
-| Neue Personen | von Hand einladen **und** bestätigen | Einladung automatisch, Bestätigen bleibt |
-| Ausscheiden | von Hand, leicht vergessen | **sofort, mit Nachweis und Alarm** – größter Gewinn |
-| Abteilungen | von Hand | Gruppen automatisch (Beta-Risiko), Sammlungen einmal von Hand |
-| Sicherung, Update, Verbund | selbst bauen; ohne das bei einem Ausfall kein Tresor | **mit dem PDH** – zweiter großer Gewinn |
-| Pflege des PDH | keine | dauerhaft: Vaultwarden ändert sich oft, `/admin` ohne Zusage |
-
-Bei wenigen Personen auf einem Einzelserver reicht Verlinken. Der Nutzen kommt aus Verbund, Sicherung und Ausscheiden.
-
-| Etappe | Inhalt | Aufwand (verglichen mit früheren Paketen) |
-|---|---|---|
-| 0 Probe | Im Labor von Hand: Entnahme, PostgreSQL, Gruppen-Beta, Import, `/admin`, Apps am eigenen Zertifikat. Danach „bauen“ oder „nur verlinken“ | klein, ohne PDH-Code |
-| 1 Dienst | Agent (Einrichten, Update, Rückfall), nginx und Zertifikat, Sicherung, Protokolle, Karte, Rechte, „Kennwörter“ mit Link | groß (wie Valkey plus Teile der Dienst-Updates) |
+| 1 Dienst | Agent (Einrichten, Nachweis, Update, Rückfall), nginx und Zertifikat, SMTP, Sicherung, Protokolle, Karte, Rechte, Versionsmeldung | groß (wie Valkey plus Teile der Dienst-Updates) |
 | 2 Verbund | Schalter in `pdh-ha`, Spiegelquelle, Versionsmerker, Wiederaufbau; Probe mit Rollentausch | mittel bis groß, heikelster Teil |
-| 3 Personen | Einladen, Sperren beim Ausscheiden, Gruppen, offene Bestätigungen, Widget, Handbuch | mittel (Muster `nextcloud_sync.go`) |
+| 3 Personen und Zugang von außen | Aufklärung, Einladen, Richtlinien prüfen, Sperren, 90 Tage, Gruppen, Widget, Handbuch; danach Tunnel-Eingang und Cloudflare; Probe mit Handy-App und Erweiterung | groß |
 | 4 später | Anmeldung über das PDH, Handy-Push, Auswertung der Tresor-Ereignisse | je eigener Entwurf |
 
-Auf `pipi` erst nach bestandenem Rollentausch und einer **geprobten Rücksicherung** im Testverbund. Echte Kennwörter erst danach eintragen.
+**Warum nicht nur verlinken?** Speichern, Teilen und Apps gäbe es auch so. Der Gewinn liegt im sicheren Ausscheiden, in Sicherung, Updates und
+Verbund. Der Preis ist dauerhafte Pflege, weil `/admin` keine zugesagte Schnittstelle ist. Mit Zugang aus dem Internet zählt das mehr als vorher.
+Auf `pipi` erst nach bestandenem Rollentausch und geprobter Rücksicherung im Testverbund. Echte Kennwörter erst danach eintragen.
 
-## 11. Fragen an den Anwender
+## 11. Offene Fragen an den Anwender
 
-1. **Umfang:** Erst die Probe (Etappe 0) und danach 1–3, oder nur daneben installieren und verlinken? **Empfehlung: Probe, dann 1–3.**
-2. **Erreichbarkeit:** Nur Heimnetz und Tailnet, oder auch über Cloudflare aus dem Internet? **Empfehlung: nur Heimnetz und Tailnet**;
-   Handys unterwegs über Tailscale, Lesen geht in der entsperrten App auch ohne Verbindung.
-3. **Wer darf alle Abteilungs-Kennwörter sehen?** Eine Organisation (zwei bis drei Tresor-Verwalter sehen alles, wenig Pflege) oder je
-   Abteilung eine eigene (streng getrennt, je Abteilung eigene Verwalter und Bestätigungen)? **Empfehlung: eine Organisation.**
-4. **Vergessenes Master-Kennwort:** Kontowiederherstellung durch Verwalter freiwillig, für alle Pflicht, oder gar nicht? Sie öffnet auch den
-   persönlichen Tresor. **Empfehlung: freiwillig**, dazu Notfallzugang erlauben und beim Einrichten darauf hinweisen.
-5. **Nach dem Ausscheiden:** gesperrtes Konto samt persönlichem Tresor wie lange behalten? **Empfehlung: 90 Tage, dann Erinnerung an den
-   Bereichsadministrator; gelöscht wird nur von Hand.**
+Alle fünf Entscheidungen sind umsetzbar, zwei mit einer Einschränkung:
+
+1. **Abteilungsverwalter können neue Personen nicht bestätigen** und können ihre Kennwörter auch Personen anderer Abteilungen zeigen. Reicht
+   das so? Alternative: je Abteilung eine eigene Organisation – dort könnten sie bestätigen, die Hauptverwalter müssten aber überall Mitglied
+   sein, und die Pflicht-Wiederherstellung verträgt sich nicht mit Personen in mehreren Organisationen. **Empfehlung: so lassen.**
+2. **Welcher SMTP-Zugang** soll die Mails des Tresors verschicken? Ohne ihn geht Entscheidung 4 nicht. **Empfehlung: eigenes Postfach nur
+   für den Tresor.** Zu klären, ob der vorhandene Mail-Anbieter SMTP für dieses Postfach erlaubt.
+
+Hinweis zu Entscheidung 4: „Für alle Pflicht“ gilt technisch nicht für die 2–3 Hauptverwalter selbst (Abschnitt 7).
 
 ## 12. Quellen (abgerufen 29.12.2026)
 
@@ -215,6 +272,7 @@ V = `https://github.com/dani-garcia/vaultwarden`, W = `V/wiki`, B = `https://bit
 [Q13] W/Enabling-Mobile-Client-push-notification · [Q14] B/login-with-passkeys/ · [Q15] B/change-client-environment/ ·
 [Q16] B/configure-clients-selfhost/ · [Q17] https://www.gnu.org/licenses/gpl-faq.html · [Q18] B/automatic-confirmation/ ·
 [Q19] V/tree/main/src (Commit 967a1c78) · [Q20] B/public-api/ · [Q21] V/blob/main/.env.template ·
-[Q22] W/Enabling-SSO-support-using-OpenId-Connect · [Q23] B/about-trusted-devices/ · [Q24] V/blob/main/.github/workflows/release.yml ·
+[Q22] W/Enabling-SSO-support-using-OpenId-Connect · [Q24] V/blob/main/.github/workflows/release.yml ·
 [Q25] W/Setup-as-a-systemd-service · [Q26] B/using-bitwarden-offline/ · [Q27] B/forgot-master-password/ · [Q28] B/emergency-access/ ·
-[Q29] B/account-recovery/. Bitwardens Hilfe beschreibt Bitwardens eigenen Server; für Vaultwarden gilt im Zweifel der Quelltext.
+[Q29] B/account-recovery/ · [Q30] https://developers.cloudflare.com/fundamentals/reference/http-headers/ ·
+[Q31] https://developers.cloudflare.com/waf/custom-rules/ · [Q32] https://developers.cloudflare.com/waf/rate-limiting-rules/. Bitwardens Hilfe beschreibt Bitwardens eigenen Server; für Vaultwarden gilt im Zweifel der Quelltext.
