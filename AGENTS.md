@@ -602,7 +602,7 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     zählen nur über die mit dem Gerät verbundene Zuordnung an seiner Anlage.
 
 27. **Browserprüfung am Testverbund mit 0.82.487** (28.12.2026, alle Seiten, zwei Prüfer): Funde mit 0.82.488 behoben. Offen:
-    Etiketten 62 × 29 quer und Kanban 90 × 128 schnitten Text ab (mit 0.82.499 behoben, keine Migration; offen Browserprüfung und Probe an echten Druckern. Dauerregeln: mitgelieferte Etiketten bekommen Texte nur mit kleinster Schrift (`Min`), umbrochen allein in `labelElement.fit` und `fitText`, gemeinsamer Test `testdata/label_fit.json`; wer eine mitgelieferte Etikettenvorlage ändert, zählt `labelShippedRev` hoch und trägt die bisherigen Prüfsummen in `labelShippedOld` nach), Freigeben von
+    Etiketten 62 × 29 quer und Kanban 90 × 128 schnitten Text ab (mit 0.82.500 behoben, keine Migration; offen Browserprüfung und Probe an echten Druckern. Dauerregeln: mitgelieferte Etiketten bekommen Texte nur mit kleinster Schrift (`Min`), umbrochen allein in `labelElement.fit` und `fitText`, gemeinsame Tests `testdata/label_fit.json` und `TestLabelFitFuzzJS`; eine Zahl wird nie zerschnitten (`fitSeg.numberEnd`); umbenannte Vorlagen erneuert ein Update nicht; wer eine mitgelieferte Etikettenvorlage ändert, zählt `labelShippedRev` hoch und trägt die bisherigen Prüfsummen in `labelShippedOld` nach), Freigeben von
     Vorlagen und Ausfüllformulare am PC nicht geprüft.
     Funde vom 29.12.2026 (0.82.492) mit 0.82.497 behoben, keine Migration. Dauerregeln: Projektstatus nur über `projects.SetStatus`;
     Projekte haben kein Archiv, mit Zeit darauf löscht `projects.Delete` nicht. Antworten einer Seite auf das Absenden tragen `data-answer="ok|err"`
