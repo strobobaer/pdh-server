@@ -32,18 +32,19 @@ func TestLegalRegisterMigrationFirstRun(t *testing.T) {
 		e.exec(`INSERT INTO role_permissions (role_id, permission_id, department_id)
 			SELECT r.id, p.id, NULLIF($3, '')::uuid FROM roles r, permissions p WHERE r.key = $1 AND p.key = $2`, key, perm, dept)
 	}
-	pflege, abt, dok := "lrpf"+e.sfx, "lrab"+e.sfx, "lrdo"+e.sfx
-	for _, k := range []string{pflege, abt, dok} {
+	pflege, abt, dok, bereich := "lrpf"+e.sfx, "lrab"+e.sfx, "lrdo"+e.sfx, "lrbe"+e.sfx
+	for _, k := range []string{pflege, abt, dok, bereich} {
 		role(k)
 	}
 	t.Cleanup(func() {
-		_, _ = e.pool.Exec(e.ctx, `DELETE FROM roles WHERE key = ANY($1::text[])`, []string{pflege, abt, dok})
+		_, _ = e.pool.Exec(e.ctx, `DELETE FROM roles WHERE key = ANY($1::text[])`, []string{pflege, abt, dok, bereich})
 	})
 	rolePerm(pflege, "infrastructure.obligations", "")
 	rolePerm(pflege, "legal.edit", e.dA) // bisher nur in einer Abteilung
 	rolePerm(abt, "infrastructure.obligations", e.dA)
 	rolePerm(dok, "infrastructure.obligations", "")
 	rolePerm(dok, "legal.edit", "")
+	rolePerm(bereich, "infrastructure.admin", "") // der Bereichsadministrator hat auch die Prüfpflichten
 	normal, denied, limited := e.user("lrno", pflege, false), e.user("lrde", pflege, false), e.user("lrli", pflege, false)
 	keep, own, ownDenied := e.user("lrke", dok, false), e.user("lrow", abt, false), e.user("lrod", abt, false)
 	e.grant(denied, "infrastructure.obligations", "", false)
@@ -52,6 +53,17 @@ func TestLegalRegisterMigrationFirstRun(t *testing.T) {
 	e.grant(own, "infrastructure.obligations", "", true)
 	e.grant(ownDenied, "infrastructure.obligations", "", true)
 	e.grant(ownDenied, "legal.edit", "", false)
+	area, areaDenied, areaLimited := e.user("lrba", bereich, false), e.user("lrbd", bereich, false), e.user("lrbl", bereich, false)
+	e.grant(areaDenied, "infrastructure.admin", "", false)
+	e.grant(areaLimited, "infrastructure.admin", e.dB, true)
+	both, ownArea, ownLimited := e.user("lrbb", pflege, false), e.user("lroa", abt, false), e.user("lrol", abt, false)
+	e.grant(both, "infrastructure.admin", "", false) // die Prüfpflichten kommen weiter aus der Rolle
+	e.grant(ownArea, "infrastructure.admin", "", true)
+	e.grant(ownLimited, "infrastructure.obligations", "", true)
+	e.grant(ownLimited, "legal.edit", e.dA, true)
+	partial := e.user("lrpa", pflege, false)
+	e.grant(partial, "infrastructure.obligations", e.dB, true)
+	e.grant(partial, "infrastructure.admin", "", true)
 
 	tx, err := e.pool.Begin(e.ctx)
 	e.must(err)
@@ -92,6 +104,9 @@ func TestLegalRegisterMigrationFirstRun(t *testing.T) {
 		for _, c := range []struct{ name, uid, want string }{
 			{"Pflege überall", normal, "all"}, {"Prüfpflichten persönlich entzogen", denied, e.dA}, {"persönlich begrenzt", limited, e.dA},
 			{"hatte es schon", keep, "all"}, {"Einzelrecht überall", own, "all"}, {"legal.edit persönlich entzogen", ownDenied, "-"},
+			{"Bereichsadministrator", area, "all"}, {"Bereichsadministrator persönlich entzogen", areaDenied, "-"}, {"Bereichsadministrator persönlich begrenzt", areaLimited, "-"},
+			{"nur Bereichsadministrator entzogen, Prüfpflichten aus der Rolle", both, "all"}, {"Bereichsadministrator als Einzelrecht", ownArea, "all"},
+			{"legal.edit persönlich begrenzt", ownLimited, e.dA}, {"Prüfpflichten begrenzt, Bereichsadministrator überall", partial, "all"},
 		} {
 			if got := scope(c.uid); got != c.want {
 				t.Errorf("%s, %s: %q statt %q", when, c.name, got, c.want)

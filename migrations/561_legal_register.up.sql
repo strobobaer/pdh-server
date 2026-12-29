@@ -30,33 +30,49 @@ BEGIN
         ELSE 'praxis' END,
         valid_from = CASE WHEN key = 'bm-masch-vo' THEN DATE '2027-01-20' END; -- VO (EU) 2023/1230 Art. 54
 
-    -- Bearbeiten darf auch, wer Prüfpflichten überall pflegt (Festlegung 14.12.2026). Die Terminal-Rolle bleibt schmal.
-    -- Zuerst Personen, deren Prüfpflichten-Recht persönlich entzogen oder begrenzt ist: Sie behalten den bisherigen
-    -- Umfang von legal.edit, auch wenn ihre Rolle es gleich überall bekommt.
-    INSERT INTO user_permissions (user_id, permission_id, granted, department_id)
-    SELECT u.id, le.id, had.department_id IS NOT NULL, had.department_id
+    -- Bearbeiten darf auch, wer Prüfpflichten überall pflegt (Festlegung 14.12.2026): mit infrastructure.obligations oder
+    -- als Bereichsadministrator (infrastructure.admin), aus der Rolle oder als Einzelrecht. Gerechnet wird wie in
+    -- rbac.Scope: Ein persönlicher Eintrag geht der Rolle vor, ein Verbot von infrastructure.obligations geht auch dem
+    -- Bereichsadministrator vor. Ein persönlicher Eintrag zu legal.edit bleibt immer, wie er ist. Ohne Terminal-Rolle.
+    CREATE TEMP TABLE legal_561_scope ON COMMIT DROP AS
+    SELECT u.id AS user_id, r.id AS role_id, p.key,
+           up.user_id IS NOT NULL AS own,
+           COALESCE(up.granted, rp.role_id IS NOT NULL) AS has,
+           CASE WHEN up.user_id IS NOT NULL THEN up.department_id ELSE rp.department_id END AS dept,
+           rp.role_id IS NOT NULL AND rp.department_id IS NULL AS role_all
       FROM users u
       JOIN roles r ON r.key = u.role::text AND r.key <> 'terminal'
+     CROSS JOIN permissions p
+      LEFT JOIN user_permissions up ON up.user_id = u.id AND up.permission_id = p.id
+      LEFT JOIN role_permissions rp ON rp.role_id = r.id AND rp.permission_id = p.id
+     WHERE p.key IN ('infrastructure.obligations', 'infrastructure.admin', 'legal.edit', 'legal.admin');
+
+    CREATE TEMP TABLE legal_561_person ON COMMIT DROP AS
+    SELECT s.user_id,
+           bool_or(s.role_all) FILTER (WHERE s.key LIKE 'infrastructure.%') AS role_wide,
+           NOT bool_or(s.key = 'infrastructure.obligations' AND s.own AND NOT s.has)
+             AND bool_or(s.key LIKE 'infrastructure.%' AND s.has AND s.dept IS NULL) AS wide,
+           bool_or(s.key = 'legal.edit' AND s.own) AS own_edit,
+           bool_or(s.key LIKE 'legal.%' AND s.has AND s.dept IS NULL) AS edit_all
+      FROM legal_561_scope s GROUP BY s.user_id;
+
+    -- 1. Die Rolle bekommt das Recht gleich, die Person hat die Prüfpflichten aber nicht überall: bisheriger Umfang bleibt
+    --    (legal.edit, sonst legal.admin, sonst die Abteilung einer Zusatzrolle, sonst keins).
+    INSERT INTO user_permissions (user_id, permission_id, granted, department_id)
+    SELECT x.user_id, le.id, had.dept IS NOT NULL, had.dept
+      FROM legal_561_person x
      CROSS JOIN (SELECT id FROM permissions WHERE key = 'legal.edit') le
       LEFT JOIN LATERAL (
-            SELECT x.department_id FROM (
-                SELECT rp.department_id, p.key FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id
-                 WHERE rp.role_id = r.id AND p.key IN ('legal.edit', 'legal.admin')
+            SELECT y.dept FROM (
+                SELECT s.dept, CASE s.key WHEN 'legal.edit' THEN 1 ELSE 2 END AS pos FROM legal_561_scope s
+                 WHERE s.user_id = x.user_id AND s.key LIKE 'legal.%' AND s.has
                 UNION ALL
-                SELECT up.department_id, p.key FROM user_permissions up JOIN permissions p ON p.id = up.permission_id
-                 WHERE up.user_id = u.id AND up.granted AND p.key = 'legal.admin') x
-             ORDER BY x.department_id NULLS FIRST, x.key DESC LIMIT 1) had ON TRUE
-     WHERE EXISTS (SELECT 1 FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id
-                    WHERE rp.role_id = r.id AND rp.department_id IS NULL AND p.key IN ('infrastructure.obligations', 'infrastructure.admin'))
-       AND EXISTS (SELECT 1 FROM user_permissions up JOIN permissions p ON p.id = up.permission_id
-                    WHERE up.user_id = u.id AND p.key = 'infrastructure.obligations' AND (NOT up.granted OR up.department_id IS NOT NULL))
-       -- wer legal.edit schon überall hat, behält es
-       AND NOT EXISTS (SELECT 1 FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id
-                        WHERE rp.role_id = r.id AND rp.department_id IS NULL AND p.key IN ('legal.edit', 'legal.admin'))
-       AND NOT EXISTS (SELECT 1 FROM user_permissions up JOIN permissions p ON p.id = up.permission_id
-                        WHERE up.user_id = u.id AND up.granted AND up.department_id IS NULL AND p.key = 'legal.admin')
-    ON CONFLICT (user_id, permission_id) DO NOTHING;
+                SELECT u.department_id, 3 FROM users u
+                 WHERE u.id = x.user_id AND (u.extra_role = 'admin' OR (u.extra_role = 'keyuser' AND 'legal' = ANY(u.extra_role_areas)))) y
+             WHERE y.dept IS NOT NULL ORDER BY y.pos LIMIT 1) had ON TRUE
+     WHERE x.role_wide AND NOT x.wide AND NOT x.own_edit AND NOT x.edit_all;
 
+    -- 2. Rollen
     INSERT INTO role_permissions (role_id, permission_id, department_id)
     SELECT DISTINCT rp.role_id, le.id, NULL::uuid
       FROM role_permissions rp
@@ -66,14 +82,15 @@ BEGIN
      WHERE rp.department_id IS NULL
     ON CONFLICT (role_id, permission_id) DO UPDATE SET department_id = NULL;
 
+    -- 3. Einzelrechte an Personen, deren Rolle es nicht bekommt
     INSERT INTO user_permissions (user_id, permission_id, granted, department_id)
-    SELECT up.user_id, le.id, TRUE, NULL::uuid
-      FROM user_permissions up
-      JOIN permissions p ON p.id = up.permission_id AND p.key = 'infrastructure.obligations'
-      JOIN users u ON u.id = up.user_id AND u.role::text <> 'terminal'
+    SELECT x.user_id, le.id, TRUE, NULL::uuid
+      FROM legal_561_person x
      CROSS JOIN (SELECT id FROM permissions WHERE key = 'legal.edit') le
-     WHERE up.granted AND up.department_id IS NULL
-    ON CONFLICT (user_id, permission_id) DO UPDATE SET department_id = NULL WHERE user_permissions.granted;
+     WHERE x.wide AND NOT COALESCE(x.role_wide, FALSE) AND NOT x.own_edit AND NOT x.edit_all;
+
+    DROP TABLE legal_561_person;
+    DROP TABLE legal_561_scope;
 
     UPDATE permissions SET label = 'Rechtskataster: ansehen' WHERE key = 'legal.view' AND label = 'Rechtsquellen: ansehen';
     UPDATE permissions SET label = 'Rechtskataster: anlegen und bearbeiten' WHERE key = 'legal.edit' AND label = 'Rechtsquellen: anlegen und bearbeiten';
