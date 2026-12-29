@@ -599,26 +599,42 @@ func lockLegalDuty(ctx context.Context, tx pgx.Tx, id string) (lockedDuty, error
 // obligationBefore: die Prüfpflicht vor dem Speichern; leer beim Anlegen.
 type obligationBefore struct{ Kind, Title, Duty string }
 
-// dutyLink: die im Formular der Anlage gewählte Pflicht, gesperrt. Set = false: Das Feld fehlt (klassischer Rahmen,
-// ohne Sicht auf das Kataster, Art ohne Pflichten), die Verknüpfung bleibt, solange die Art passt.
+// dutyPick: die Wahl im Formular der Anlage. Set = false: Das Feld fehlt (klassischer Rahmen, ohne Sicht auf das
+// Kataster), die Verknüpfung bleibt, solange die Art passt.
+type dutyPick struct {
+	Set bool
+	ID  string // leer = keine
+}
+
+func (h *Handler) dutyPick(r *http.Request, kind string) dutyPick {
+	if !r.PostForm.Has("legal_duty_id") || !h.canLegalView(r) {
+		return dutyPick{}
+	}
+	if legalLabel(legalDutyKinds, kind) == "" { // Pflichtenheft, Cybersecurity
+		return dutyPick{Set: true}
+	}
+	return dutyPick{Set: true, ID: strings.TrimSpace(r.PostFormValue("legal_duty_id"))}
+}
+
+// dutyLink: die gewählte oder ohne Feld die beibehaltene Pflicht, gesperrt.
 type dutyLink struct {
 	Set  bool
 	Duty lockedDuty // ID leer = keine
 }
 
-func (h *Handler) lockDutyLink(r *http.Request, tx pgx.Tx, kind string) (dutyLink, error) {
-	if !r.PostForm.Has("legal_duty_id") || !h.canLegalView(r) {
-		return dutyLink{}, nil
-	}
-	id := strings.TrimSpace(r.PostFormValue("legal_duty_id"))
-	if legalLabel(legalDutyKinds, kind) == "" { // Pflichtenheft, Cybersecurity
-		id = ""
+// lock sperrt die Pflicht; oid = die Prüfpflicht, die geändert wird (leer beim Anlegen).
+func (p dutyPick) lock(ctx context.Context, tx pgx.Tx, oid string) (dutyLink, error) {
+	id := p.ID
+	if !p.Set && oid != "" {
+		if err := tx.QueryRow(ctx, `SELECT COALESCE(legal_duty_id::text, '') FROM infra_obligations WHERE id = $1::uuid`, oid).Scan(&id); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return dutyLink{}, err
+		}
 	}
 	if id == "" {
-		return dutyLink{Set: true}, nil
+		return dutyLink{Set: p.Set}, nil
 	}
-	d, err := lockLegalDuty(r.Context(), tx, id)
-	return dutyLink{Set: true, Duty: d}, err
+	d, err := lockLegalDuty(ctx, tx, id)
+	return dutyLink{Set: p.Set, Duty: d}, err
 }
 
 // write setzt oder löst die Verknüpfung der gespeicherten Prüfpflicht. Eine unveränderte bleibt auch dann, wenn die
@@ -626,15 +642,10 @@ func (h *Handler) lockDutyLink(r *http.Request, tx pgx.Tx, kind string) (dutyLin
 // dieselbe Bezeichnung zweimal ist doppelt. Eine leere Grundlage bekommt beim
 // Verknüpfen den Paragrafen; später geleert bleibt sie leer.
 func (l dutyLink) write(ctx context.Context, tx pgx.Tx, oid, kind, title string, old obligationBefore) error {
-	if !l.Set {
-		if kind == old.Kind || old.Duty == "" {
-			return nil
-		}
-		_, err := tx.Exec(ctx, `UPDATE infra_obligations o SET legal_duty_id = NULL WHERE o.id = $1::uuid
-			AND NOT EXISTS (SELECT 1 FROM legal_duties ld WHERE ld.id = o.legal_duty_id AND ld.kind = $2)`, oid, kind)
-		return err
+	if !l.Set && l.Duty.ID != old.Duty { // zwischen Lesen und Sperren verknüpft oder gelöst
+		return errLegalDutyChanged
 	}
-	if l.Duty.ID == "" {
+	if l.Duty.ID == "" || !l.Set && kind != old.Kind && l.Duty.Kind != kind {
 		_, err := tx.Exec(ctx, `UPDATE infra_obligations SET legal_duty_id = NULL WHERE id = $1::uuid AND legal_duty_id IS NOT NULL`, oid)
 		return err
 	}

@@ -450,13 +450,14 @@ func (h *Handler) InfraObligationSaveWeb(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	ctx := r.Context()
+	pick := h.dutyPick(r, in.kind) // Rechte vor der Transaktion prüfen
 	if oid == "" {
 		status := ""
 		if in.kind == "specification" {
 			status = "draft"
 		}
 		err = pgx.BeginFunc(ctx, h.db, func(tx pgx.Tx) error {
-			link, err := h.lockDutyLink(r, tx, in.kind)
+			link, err := pick.lock(ctx, tx, "")
 			if err != nil {
 				return err
 			}
@@ -489,8 +490,9 @@ func (h *Handler) InfraObligationSaveWeb(w http.ResponseWriter, r *http.Request)
 			return
 		}
 		defer tx.Rollback(ctx)
-		link, terr := h.lockDutyLink(r, tx, in.kind) // vor der Prüfpflicht, siehe lockLegalDuty
+		link, terr := pick.lock(ctx, tx, oid) // vor der Prüfpflicht, siehe lockLegalDuty
 		if terr != nil {
+			tx.Rollback(ctx) // die Verbindung vor der Antwort freigeben
 			back(obligationPlainErr(terr))
 			return
 		}

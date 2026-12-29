@@ -4,14 +4,19 @@
 package web
 
 import (
+	"context"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
+	"os"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"pdh/internal/core/infrastructure"
 )
@@ -259,5 +264,84 @@ func TestLegalRegisterHoseLockOrder(t *testing.T) {
 	})
 	if n := e.n(`SELECT count(*) FROM infra_obligations WHERE infrastructure_id = $1::uuid AND legal_duty_id = $2::uuid`, a.id, duty); n != 1 {
 		t.Errorf("Nachfolger ohne Verknüpfung: %d", n)
+	}
+}
+
+// connProbe meldet beim Antworten, ob noch eine Transaktion offen ist.
+type connProbe struct {
+	*httptest.ResponseRecorder
+	at func()
+}
+
+func (p connProbe) WriteHeader(code int) { p.at(); p.ResponseRecorder.WriteHeader(code) }
+
+// Unter der offenen Transaktion wird weder ein Recht geprüft noch geantwortet: Beides kann eine zweite Verbindung brauchen.
+func TestLegalRegisterLinkOneConnection(t *testing.T) {
+	e := newLegalRegEnv(t)
+	duty := e.duty("inspection")
+	ob := e.obligation(e.pA, "LR Verbindung", "inspection", "")
+	cfg, err := pgxpool.ParseConfig(os.Getenv("PDH_TEST_DSN"))
+	e.must(err)
+	cfg.MaxConns, cfg.MinConns = 1, 0
+	pool, err := pgxpool.NewWithConfig(e.ctx, cfg)
+	e.must(err)
+	t.Cleanup(pool.Close)
+	e.h.db = pool
+	held := func(what string) func() {
+		return func() {
+			if n := pool.Stat().AcquiredConns(); n != 0 {
+				t.Errorf("%s bei %d offener Verbindung", what, n)
+			}
+		}
+	}
+	e.h.hasPermHook = func(r *http.Request, perm string) bool {
+		if strings.HasPrefix(perm, "legal.") {
+			held("Recht geprüft")()
+		}
+		u := getUser(r)
+		return e.h.rbac.HasPermissionForUser(u.ID, string(u.Role), perm)
+	}
+	for _, id := range []string{duty, uuid.NewString()} { // verknüpfen, dann eine Pflicht, die es nicht gibt
+		for _, oid := range []string{"", ob} {
+			f := url.Values{"kind": {"inspection"}, "title": {"LR V " + oid}, "interval_months": {"12"}, "remind_days": {"30"}, "legal_duty_id": {id}}
+			pattern, path := "/infrastructure/{id}/obligations", "/infrastructure/"+e.pA+"/obligations"
+			if oid != "" {
+				pattern, path = pattern+"/{oid}", path+"/"+oid
+			}
+			rt, w := chi.NewRouter(), connProbe{httptest.NewRecorder(), held("geantwortet")}
+			rt.Post(pattern, e.h.InfraObligationSaveWeb)
+			ctx, stop := context.WithTimeout(e.req("POST", path, e.editor, f).Context(), 20*time.Second)
+			rt.ServeHTTP(w, e.req("POST", path, e.editor, f).WithContext(ctx))
+			stop()
+			if w.Code != http.StatusSeeOther {
+				t.Errorf("HTTP %d", w.Code)
+			}
+		}
+	}
+}
+
+// Ohne das Feld (klassischer Rahmen, ohne Sicht auf das Kataster) bleibt die Verknüpfung – die Doppelprüfung auch.
+func TestLegalRegisterRenameWithoutField(t *testing.T) {
+	e := newLegalRegEnv(t)
+	duty := e.duty("inspection")
+	a, b := e.obligation(e.pA, "Kessel 1", "inspection", duty), e.obligation(e.pA, "Kessel 2", "inspection", duty)
+	title := func(id string) string {
+		return e.str(`SELECT title || '|' || COALESCE(legal_duty_id::text, '') FROM infra_obligations WHERE id = $1::uuid`, id)
+	}
+	if loc := e.form(b, "title", " kessel 1"); !strings.Contains(loc, "schon") || title(b) != "Kessel 2|"+duty {
+		t.Errorf("doppelt umbenannt: %s %s", title(b), loc)
+	}
+	if e.form(b, "title", "Kessel 3"); title(b) != "Kessel 3|"+duty {
+		t.Errorf("umbenennen: %s", title(b))
+	}
+	// zwei Personen benennen gleichzeitig auf denselben Namen um: nur eine gewinnt
+	done := make(chan string, 2)
+	for _, id := range []string{a, b} {
+		go func() { done <- e.form(id, "title", "Kessel 9") }()
+	}
+	<-done
+	<-done
+	if n := e.n(`SELECT count(*) FROM infra_obligations WHERE infrastructure_id = $1::uuid AND title = 'Kessel 9'`, e.pA); n != 1 {
+		t.Errorf("gleichzeitig umbenannt: %d statt 1", n)
 	}
 }
