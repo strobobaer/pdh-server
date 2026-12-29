@@ -21,6 +21,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // ── Datensatz-Links ──────────────────────────────────────────
@@ -1040,17 +1041,27 @@ func (h *Handler) ChatSearch(w http.ResponseWriter, r *http.Request) {
 // chatEnsureDirect liefert den 1:1-Chat zweier Benutzer und legt ihn bei
 // Bedarf an (beide Mitglieder werden ggf. reaktiviert).
 func (h *Handler) chatEnsureDirect(ctx context.Context, a, b string) (string, error) {
+	return chatDirectIn(ctx, h.db, a, b)
+}
+
+// chatQuerier: Pool oder offene Transaktion.
+type chatQuerier interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+}
+
+func chatDirectIn(ctx context.Context, q chatQuerier, a, b string) (string, error) {
 	ids := []string{a, b}
 	sort.Strings(ids)
 	var convID string
-	if err := h.db.QueryRow(ctx, `
+	if err := q.QueryRow(ctx, `
 		INSERT INTO chat_conversations (kind, direct_key, created_by) VALUES ('direct', $1, $2::uuid)
 		ON CONFLICT (direct_key) DO UPDATE SET direct_key = EXCLUDED.direct_key
 		RETURNING id::text`, ids[0]+":"+ids[1], a).Scan(&convID); err != nil {
 		return "", err
 	}
 	for _, uid := range uniqueStrings(ids) {
-		if _, err := h.db.Exec(ctx, `
+		if _, err := q.Exec(ctx, `
 			INSERT INTO chat_members (conversation_id, user_id) VALUES ($1::uuid, $2::uuid)
 			ON CONFLICT (conversation_id, user_id) DO UPDATE SET left_at = NULL`, convID, uid); err != nil {
 			return "", err
@@ -1062,12 +1073,24 @@ func (h *Handler) chatEnsureDirect(ctx context.Context, a, b string) (string, er
 // chatPost schreibt eine Textnachricht im Namen eines Benutzers (z. B.
 // automatische Broker-Meldung) und verteilt sie in Echtzeit.
 func (h *Handler) chatPost(ctx context.Context, convID, userID, body string) error {
-	var msgID string
-	if err := h.db.QueryRow(ctx, `
-		INSERT INTO chat_messages (conversation_id, user_id, body) VALUES ($1::uuid, $2::uuid, $3) RETURNING id::text`,
-		convID, userID, body).Scan(&msgID); err != nil {
+	msgID, err := chatInsertIn(ctx, h.db, convID, userID, body)
+	if err != nil {
 		return err
 	}
+	h.chatDeliver(ctx, convID, msgID, userID, body)
+	return nil
+}
+
+// chatInsertIn schreibt nur die Zeile, auch in einer offenen Transaktion; nach dem Commit folgt chatDeliver.
+func chatInsertIn(ctx context.Context, q chatQuerier, convID, userID, body string) (msgID string, err error) {
+	err = q.QueryRow(ctx, `
+		INSERT INTO chat_messages (conversation_id, user_id, body) VALUES ($1::uuid, $2::uuid, $3) RETURNING id::text`,
+		convID, userID, body).Scan(&msgID)
+	return msgID, err
+}
+
+// chatDeliver: Verknüpfungen auflösen und die gespeicherte Nachricht in Echtzeit verteilen.
+func (h *Handler) chatDeliver(ctx context.Context, convID, msgID, userID, body string) {
 	_, _ = h.db.Exec(ctx, `UPDATE chat_conversations SET last_message_at = NOW() WHERE id = $1::uuid`, convID)
 	_, _ = h.db.Exec(ctx, `UPDATE chat_members SET last_read_at = NOW() WHERE conversation_id = $1::uuid AND user_id = $2::uuid`, convID, userID)
 	h.chatResolveLinks(ctx, msgID, body, userID)
@@ -1076,7 +1099,6 @@ func (h *Handler) chatPost(ctx context.Context, convID, userID, body string) err
 		h.chatRefresh(members) // neue Unterhaltung in allen Listen sichtbar machen
 		h.chat().send(members, chatEvent{Type: "message", Data: msgs[0]})
 	}
-	return nil
 }
 
 // Icon: Vorgangsarten zeigen ihr Symbol aus dem Register (recordIcon), die übrigen Karten das feste.

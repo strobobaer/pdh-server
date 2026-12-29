@@ -1,0 +1,35 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Werkzeugarchiv: Baum links, Liste in der Mitte (tooling.go). */}}
+<div class="lb-page" style="display:flex;flex-direction:column;gap:var(--sp-3);max-width:1400px">
+  {{template "tooling-msgs" .}}
+  <form class="lb-filter" method="get" action="/werkzeuge" aria-label="{{t "Filter"}}">
+    <input type="hidden" name="liste" value="1">
+    {{with .By}}<input type="hidden" name="nach" value="{{.}}">{{end}}{{with .Maker}}<input type="hidden" name="hersteller" value="{{.}}">{{end}}
+    <label class="lb-f grow"><span>{{t "Suche"}}</span><input class="form-input" type="search" name="q" value="{{.Q}}" placeholder="{{t "Nummer, Gravur, Bezeichnung, Typ"}}"></label>
+    <label class="lb-f"><span>{{t "Zustand"}}</span><select class="form-input" name="zustand"><option value="">{{t "ohne ausgemusterte"}}</option>{{range .States}}<option value="{{.Value}}"{{if eq .Value $.State}} selected{{end}}>{{.Label}}</option>{{end}}<option value="alle"{{if eq .State "alle"}} selected{{end}}>{{t "alle"}}</option></select></label>
+    <label class="lb-f"><span>{{t "Art"}}</span><select class="form-input" name="art"><option value="">{{t "alle"}}</option>{{range .Kinds}}<option value="{{.Value}}"{{if eq .Value $.Kind}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+    <div class="lb-f"><span>{{t "Einsatzort"}}</span>{{template "infra-tree-picker" (dict "Compact" true "TargetID" "tl-infra" "SelectedLabelID" "tl-infra-label" "Label" (t "Anlage") "Name" "anlage" "Value" .Infra "SelectedLabel" .InfraLabel)}}</div>
+    <div class="lb-btns"><button type="submit" class="btn btn-primary"><i class="ti ti-filter" aria-hidden="true"></i> {{t "Anwenden"}}</button>
+      <a class="btn" href="/werkzeuge?liste=1"><i class="ti ti-x" aria-hidden="true"></i> {{t "Zurücksetzen"}}</a></div>
+  </form>
+  {{template "list-tools" .Tools}}
+  <div class="card" style="padding:0;overflow-x:auto">
+    <table data-list-cols="werkzeuge" class="lb-table">
+      <thead><tr><th>{{t "Nummer"}}</th><th>{{t "Bezeichnung"}}</th><th data-col="art">{{t "Art"}}</th><th data-col="hersteller">{{t "Hersteller"}}</th><th>{{t "Zustand"}}</th><th data-col="ort">{{t "Ort"}}</th><th data-col="seit">{{t "Eingebaut seit"}}</th><th data-col="schaerf" class="lb-num">{{t "Schärfungen"}}</th></tr></thead>
+      <tbody>{{range .Rows}}<tr>
+        <td><a href="{{.URL}}">{{.Number}}</a>{{with .Engraved}}<br><small class="rec-sub">{{.}}</small>{{end}}</td>
+        <td class="lb-wrap"><a href="{{.URL}}">{{.Name}}</a>{{with .Dims}} <small class="rec-sub">{{.}}</small>{{end}}</td>
+        <td data-col="art">{{.Kind}}</td>
+        <td data-col="hersteller">{{or .Manufacturer "–"}}</td>
+        <td><span class="badge {{.StateClass}}">{{t .StateLabel}}</span></td>
+        <td class="lb-wrap" data-col="ort">{{or .Where "–"}}</td>
+        <td data-col="seit">{{or .SinceText "–"}}</td>
+        <td data-col="schaerf" class="lb-num">{{.Sharpenings}}{{if .AtLimit}} <span class="badge b-red">{{t "Schärfgrenze"}}</span>{{end}}</td>
+      </tr>{{end}}</tbody>
+    </table>
+    {{if not .Rows}}<div class="lb-empty">{{t "Keine Werkzeuge mit diesem Filter."}}</div>{{end}}
+  </div>
+  {{if gt .Total (len .Rows)}}<p class="rec-sub">{{t "Die ersten 500 Werkzeuge werden gezeigt. Bitte weiter filtern."}}</p>{{end}}
+</div>
+{{end}}

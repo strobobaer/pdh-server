@@ -34,7 +34,7 @@ func pageActions(b *BaseData) pageActs {
 
 // Seiten mit Auswahlfeldern für Hersteller/Lieferanten bzw. Kostenstellen (directory_picker, cost_center_picker).
 var (
-	masterPartnerPages = map[string]bool{"infrastructure": true, "inventory": true, "inventory-scan": true, "it": true, "gauges": true,
+	masterPartnerPages = map[string]bool{"infrastructure": true, "inventory": true, "inventory-scan": true, "it": true, "gauges": true, "tooling": true,
 		"directory": true, "procurement": true, "purchase": true, "purchases": true}
 	masterCostPages = map[string]bool{"infrastructure": true, "tickets": true, "faults": true, "maintenance": true, "kvp": true,
 		"users": true, "projects": true, "costcenters": true}

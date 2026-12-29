@@ -19,7 +19,7 @@ func TestRasterStammPages(t *testing.T) {
 		"fault_detail": "faults", "ticket_detail": "tickets", "task_detail": "tasks", "project_detail": "projects",
 		"kvp_detail": "kvp", "setup_detail": "setup", "infra_detail": "infrastructure", "inventory_detail": "inventory",
 		"user_detail": "users", "maintenance_detail": "maintenance", "storage_detail": "storage", "partner_detail": "directory",
-		"gauge_detail": "gauges", "lab_detail": "lab",
+		"gauge_detail": "gauges", "lab_detail": "lab", "tooling_detail": "tooling",
 	}
 	files, err := filepath.Glob(filepath.Join("..", "..", "web", "templates", "*.gohtml"))
 	if err != nil || len(files) == 0 {
@@ -50,8 +50,8 @@ func TestRasterStammPages(t *testing.T) {
 			t.Errorf("%s hat keine Reiter mit Haken mehr – Liste der Stammseiten bereinigen", name)
 		}
 	}
-	if len(rasterStammPages) != 14 {
-		t.Errorf("rasterStammPages: %d Seiten, erwartet 14", len(rasterStammPages))
+	if len(rasterStammPages) != 15 {
+		t.Errorf("rasterStammPages: %d Seiten, erwartet 15", len(rasterStammPages))
 	}
 }
 

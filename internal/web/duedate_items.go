@@ -73,6 +73,15 @@ func (h *Handler) dueItems(r *http.Request, refType string, ids []string) (map[s
 			}
 		}, `SELECT id::text, number || ' ' || name, '', '' FROM gauges WHERE id = ANY($1::uuid[])`, ids)
 		return out, err
+	case duedate.Tooling: // an der Anlage der Einsatzstelle; der Termin selbst ist gerechnet
+		can := h.toolingInfraCheck(r, permToolingView)
+		err := h.dueScan(ctx, func(id, place, infra, stelle string) {
+			if can(infra) {
+				out[id] = dueItem{Title: place, URL: toolingPlacesURL + "/" + stelle}
+			}
+		}, `SELECT u.id::text, i.name || ' – ' || p.name, u.infrastructure_id::text, p.id::text FROM tooling_uses u
+			JOIN tooling_places p ON p.id = u.place_id JOIN infrastructure i ON i.id = u.infrastructure_id WHERE u.id = ANY($1::uuid[])`, ids)
+		return out, err
 	case duedate.Loan:
 		rows, err := h.bmLoanRows(r, inventory.BMLoanFilter{})
 		if err != nil {

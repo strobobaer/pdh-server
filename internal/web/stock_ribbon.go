@@ -3,6 +3,7 @@ package web
 import (
 	"fmt"
 	"net/url"
+	"slices"
 )
 
 // Menüband der Lagerseiten im neuen Rahmen (Baum und Detail – Paket 2 Material, Plan
@@ -171,6 +172,9 @@ func stockPageActs(b *BaseData) pageActs {
 			it := ribbonItem{Key: "rtab-" + t.Key, Label: l(t.Label), Icon: t.Icon, Action: "rec-tab", Arg: t.Key}
 			if t.Key == "edit" {
 				it = gate(it, acts.NodeEdit)
+			}
+			if t.Key == "werkzeuge" && len(f.Tabs) > 0 && !slices.ContainsFunc(f.Tabs, func(x workTab) bool { return x.Key == t.Key }) {
+				it.Action, it.Arg, it.Why = "", "", l("Diesen Reiter gibt es für dich nicht.")
 			}
 			tabs = append(tabs, it)
 		}

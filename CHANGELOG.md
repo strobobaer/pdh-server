@@ -10,6 +10,24 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.489] – 2026-12-28
+
+### Neu
+- Neuer Bereich „Werkzeuge“: Sägebänder, Sägeblätter, Bohrer, Fräser und Zerspaner haben je eine Akte mit Einsätzen, Schärfungen und Verlauf.
+- Mit „Mehrere anlegen“ kommt eine Papierliste schnell ins PDH: oben die gemeinsamen Angaben, darunter eine Zeile je Werkzeug.
+- Der Assistent „Werkzeugwechsel“ bucht Ausbau und Einbau in einem Schritt, planmäßig oder außerplanmäßig mit Grund und Störung.
+- Beim Ausbau trägst du die Laufleistung ein, zum Beispiel Betriebsstunden, Stück oder Meter; die Einheiten sind je Art wählbar und lassen sich ergänzen.
+- Hat die Anlage einen passenden Zähler, schlägt das PDH einen Mindestwert mit dem Datum der Stände vor; übernommen wird er nur auf Knopfdruck, geschätzt wird nie.
+- „Geschärft zurück“ bucht mehrere Werkzeuge auf einmal; an der Schärfgrenze erscheint ein Hinweis.
+- Wechselintervalle nach Laufleistung und nach Tagen gibt es je Art und bei Bedarf je Werkzeug, mit einstellbarer Vorwarnung.
+- Die Zuständigen bekommen eine Meldung, wenn ein Wechsel bald fällig, fällig oder laut Zähler voraussichtlich fällig ist; je Art lässt sich eine Aufgabe einschalten, die sich mit dem Wechsel von selbst erledigt.
+- Einsatzstellen lassen sich nach Fälligkeit sortieren und filtern.
+- Ausmustern braucht ein eigenes Recht; alle anderen können es mit Grund vorschlagen.
+- Anlagen, Hersteller, Lieferanten und Lagerorte haben einen Reiter „Werkzeuge“, dazu gibt es fünf Widgets und die Suche mit Strg+K.
+
+### Sicherheit
+- Neue Rechte „Werkzeuge“ (ansehen, Wechsel buchen, Schärfen buchen, ausmustern, anlegen und pflegen, Bereichsadministrator) und „Bereich Werkzeuge anzeigen“, alle auch je Abteilung. Wer bisher Anlagen ansehen, bearbeiten oder verwalten durfte, bekommt die passenden Rechte in derselben Abteilung.
+
 ## [0.82.488] – 2026-12-28
 
 ### Neu

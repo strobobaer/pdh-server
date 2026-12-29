@@ -67,6 +67,7 @@ func init() {
 		// Lager, Messmittel, Labor, Beschaffung, Betriebsmittel (ohne die firmenweiten Verwaltungsrechte)
 		"inventory.view", "inventory.create", "inventory.edit", "inventory.bom", "inventory.book", "inventory.audit",
 		"gauges.view", "gauges.edit", "gauges.issue", "gauges.calibrate",
+		"tooling.view", "tooling.change", "tooling.sharpen", "tooling.retire", "tooling.edit",
 		"lab.view", "lab.edit", "lab.request", "lab.test", "lab.release",
 		"procurement.view", "procurement.kanban", "procurement.order", "procurement.purchase", "procurement.receive",
 		"bm.issue", "bm.order", "bm.approve",

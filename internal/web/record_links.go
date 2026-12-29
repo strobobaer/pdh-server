@@ -139,6 +139,8 @@ var historyModules = map[string]historyModule{
 	"setup": historyModuleOf("setup", func(h *Handler, r *http.Request, id string) bool {
 		return h.mayViewRecord(r, permSetupView, setupRef, id)
 	}),
+	// Werkzeug: ToolingPage (tooling_detail.go)
+	"tooling": historyModuleOf("tooling", func(h *Handler, r *http.Request, id string) bool { return h.toolingCan(r, permToolingView, id) }),
 	// Benutzer: UserDetailPage (user_detail.go) – eigenes Konto, Benutzerverwaltung oder unterstellte Person
 	"user": historyModuleOf("user", func(h *Handler, r *http.Request, id string) bool {
 		if getUser(r).ID == id || h.canManageUsers(r) {
@@ -308,6 +310,9 @@ func (h *Handler) RecordHistoryWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	if m.RefType == "infrastructure" {
 		h.maskAssetLinkHistory(r, rows) // Verknüpfungen: Namen je Betrachter, nie Kennungen
+	}
+	if m.RefType == toolingRef {
+		h.toolingHistoryNames(r, rows)
 	}
 	items := make([]listsort.Item, len(rows))
 	hrows := make([]historyRow, len(rows))

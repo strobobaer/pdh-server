@@ -22,13 +22,14 @@ const (
 	KVPFeedback     = "kvp_feedback" // Rückmeldung bis
 	KVPAction       = "kvp_action"
 	Document        = "ms_document" // nächste Überprüfung
+	Tooling         = "tooling_use" // Werkzeugwechsel nach Tagen (Werkzeugarchiv)
 	WaitTicket      = "wait_ticket" // Wiedervorlage
 	WaitTask        = "wait_task"
 	WaitMaintenance = "wait_maintenance"
 )
 
 // allKinds: Reihenfolge der Läufe.
-var allKinds = []string{Ticket, Task, Maintenance, Obligation, Gauge, Loan, Milestone, KVP, KVPFeedback, KVPAction, Document,
+var allKinds = []string{Ticket, Task, Maintenance, Obligation, Gauge, Loan, Milestone, KVP, KVPFeedback, KVPAction, Document, Tooling,
 	WaitTicket, WaitTask, WaitMaintenance}
 
 func paket1(refType string) bool {
@@ -138,6 +139,11 @@ var kinds = map[string]kind{
 		open:    `x.active AND x.hidden_at IS NULL AND x.status <> 'retired'`,
 		people:  `SELECT responsible_to FROM gauges WHERE id = $1::uuid`,
 		history: selfHistory(Gauge)},
+	Tooling: {table: "tooling_uses", due: "x.due_on", derived: true, dateOnly: true,
+		open: `x.ended_at IS NULL AND x.voided_at IS NULL`,
+		people: `SELECT COALESCE(p.responsible_to, CASE WHEN p.responsible_group_id IS NULL THEN k.responsible_to END) FROM tooling_uses u
+			JOIN tooling_places p ON p.id = u.place_id JOIN tooling_kinds k ON k.id = p.kind_id WHERE u.id = $1::uuid`,
+		history: `SELECT 'tooling'::text, item_id FROM tooling_uses WHERE id = $1::uuid AND item_id IS NOT NULL`},
 	Loan: {table: "bm_loans", key: "movement_id", due: "x.due_on", dateOnly: true,
 		write: `due_on = $2, reminded_for = NULL, overdue_on = NULL`, cols: []string{"due_on"},
 		open:   `EXISTS (SELECT 1 FROM bm_issues i WHERE i.movement_id = x.movement_id AND i.kind = 'issue' AND i.storno_movement_id IS NULL AND i.superseded_at IS NULL)`,
