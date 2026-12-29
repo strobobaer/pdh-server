@@ -98,7 +98,7 @@ func (h *Handler) toolingChangeRender(w http.ResponseWriter, r *http.Request, pl
 	}
 	can := h.toolingInfraCheck(r, permToolingChange)
 	for _, p := range list {
-		if (p.Gone && p.UseID == "") || !can(p.InfraID) {
+		if !p.Usable() || !can(p.InfraID) {
 			continue
 		}
 		p.CanChange = true

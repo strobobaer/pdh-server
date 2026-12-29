@@ -264,7 +264,9 @@ func (h *Handler) toolingItemUnits(ctx context.Context, lang string, t toolingIt
 	for _, u := range totals {
 		v := toolingUnitView{UnitID: u.UnitID, Name: u.Name, Short: u.Short, Own: toolingNum(u.Own), Start: toolingNum(u.Start), Old: u.Old, Percent: -1}
 		sharp, all, running := u.SinceSharp, u.All, t.UseID != "" && !u.Old // running: Der laufende Einsatz hat noch keinen Stand
-		sharpKnown, allKnown := u.SharpKnown > 0, u.Known > 0 || u.Start != nil
+		// Neu oder frisch geschärft und seitdem nirgends eingebaut: Das ist 0, nicht „unbekannt“. Wartendes ist stumpf – dort bleibt es offen.
+		fresh := u.SharpMissing == 0 && t.UseID == "" && !u.Old && t.Status != tooling.Waiting
+		sharpKnown, allKnown := u.SharpKnown > 0 || fresh, u.Known > 0 || u.Start != nil
 		if c := open[u.UnitID].Hand; c != nil {
 			sharp, all, running, sharpKnown, allKnown = sharp+*c, all+*c, false, true, true
 		}
@@ -348,12 +350,34 @@ func (h *Handler) ToolingValuesWeb(w http.ResponseWriter, r *http.Request) {
 		err = h.toolingBook(ctx, nil, toolingBasis{places: []string{place}, items: []string{item}, infras: []string{infra}}, allowed,
 			func(tx pgx.Tx) error { return tooling.NoteValues(ctx, tx, in) })
 	}
-	q := url.Values{"tab": {"uses"}, "einsatz": {id}, "msg": {tr(lang, "Gespeichert.")}}
+	q := url.Values{"tab": {"uses"}, "einsatz": {id}, "msg": {joinSub(tr(lang, "Gespeichert."), h.toolingTooLong(ctx, lang, id, in.Values))}}
 	if err != nil {
 		q.Del("msg")
 		q.Set("fehler", toolingErr(lang, err))
 	}
 	http.Redirect(w, r, toolingURL+"/"+item+"?"+q.Encode()+"#werte", http.StatusSeeOther)
+}
+
+// toolingTooLong: Hinweis (kein Verbot), wenn eine Laufleistung in Stunden höher ist als die Zeit seit dem Einbau.
+func (h *Handler) toolingTooLong(ctx context.Context, lang, use string, values tooling.Values) string {
+	var start time.Time
+	var end *time.Time
+	if err := h.db.QueryRow(ctx, `SELECT started_at, ended_at FROM tooling_uses WHERE id = $1::uuid`, use).Scan(&start, &end); err != nil {
+		return ""
+	}
+	till := time.Now()
+	if end != nil {
+		till = *end
+	}
+	most := till.Sub(start).Hours()
+	for unit, v := range values {
+		var short string
+		if v == nil || *v <= most+1 || h.db.QueryRow(ctx, `SELECT short FROM tooling_units WHERE id = $1::uuid`, unit).Scan(&short) != nil || strings.TrimSpace(short) != "h" {
+			continue // eine Stunde Spielraum: Der Einbau wird oft gerundet eingetragen
+		}
+		return fmt.Sprintf(tr(lang, "Bitte prüfen: %s h sind mehr, als seit dem Einbau vergangen sind (%d h)."), toolingNum(v), int(max(most, 0)))
+	}
+	return ""
 }
 
 // toolingNoteUnits: Felder für „Laufleistung eintragen“ an einem Einsatz des Werkzeugs, mit den gespeicherten Werten.

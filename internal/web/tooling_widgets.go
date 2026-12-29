@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -42,8 +43,9 @@ func loadStatTooling(h *Handler, ctx context.Context, uid string, _ WidgetInstan
 	if len(due) > 0 {
 		sub = append([]string{countText(lang, len(due), "Wechsel fällig oder bald fällig", "Wechsel fällig oder bald fällig")}, sub...)
 	}
+	late := slices.ContainsFunc(due, func(p toolingPlaceRow) bool { return p.Due.Level == tooling.LevelDue })
 	return statData{Value: countText(lang, n[tooling.Waiting], "wartet", "warten"), Sub: strings.Join(sub, " · "), Color: "var(--accent)",
-		URL: toolingURL + "?liste=1", Alert: n[tooling.Proposed] > 0 || len(due) > 0}, nil
+		URL: toolingURL + "?liste=1", Alert: late, Warn: n[tooling.Proposed] > 0 || len(due) > 0}, nil
 }
 
 // toolingDuePlaces: Einsatzstellen, an denen ein Wechsel fällig oder bald fällig ist oder der Stand fehlt.

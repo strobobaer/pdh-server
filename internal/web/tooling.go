@@ -513,6 +513,7 @@ func (h *Handler) toolingLoad(r *http.Request, limit int) ([]toolingItem, toolin
 type toolingTabData struct {
 	Show bool
 	Rows []toolingItem
+	Hint string // was mitzählt
 	Err  string
 }
 
