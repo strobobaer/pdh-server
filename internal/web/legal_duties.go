@@ -12,7 +12,10 @@ package web
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -67,6 +70,16 @@ func (d legalDuty) MonthsText() string {
 		return ""
 	}
 	return strconv.Itoa(d.Months)
+}
+
+// Stamp: Stand der Pflicht, den die Vorschau zeigt. „Bestätigen und anlegen“ schickt ihn mit.
+func (d legalDuty) Stamp() string {
+	return legalDutyStamp(d.Kind, d.Title, d.Paragraph, d.Months, d.TermMax, d.MonthEnd)
+}
+
+func legalDutyStamp(kind, title, paragraph string, months int, termMax, monthEnd bool) string {
+	sum := sha256.Sum256(fmt.Appendf(nil, "%q %q %q %d %t %t", kind, title, paragraph, months, termMax, monthEnd))
+	return hex.EncodeToString(sum[:8])
 }
 
 func (d legalDuty) RemindText() string {
@@ -568,7 +581,8 @@ var (
 // lockedDuty: Stand einer Pflicht unter der Sperre.
 type lockedDuty struct {
 	ID, Kind string
-	Usable   bool // siehe legalDuty.Usable
+	Stamp    string // siehe legalDuty.Stamp
+	Usable   bool   // siehe legalDuty.Usable
 }
 
 // lockLegalDuty sperrt Vorschrift und Pflicht. Sperrreihenfolge im ganzen Kataster: Vorschrift → Pflicht →
@@ -589,7 +603,12 @@ func lockLegalDuty(ctx context.Context, tx pgx.Tx, id string) (lockedDuty, error
 	if err != nil {
 		return d, err
 	}
-	err = tx.QueryRow(ctx, `SELECT kind FROM legal_duties WHERE id = $1::uuid AND source_id = $2::uuid FOR UPDATE`, id, source).Scan(&d.Kind)
+	var title, paragraph string
+	var months int
+	var termMax, monthEnd bool
+	err = tx.QueryRow(ctx, `SELECT kind, title, paragraph, COALESCE(interval_months, -1), term_max, month_end FROM legal_duties
+		WHERE id = $1::uuid AND source_id = $2::uuid FOR UPDATE`, id, source).Scan(&d.Kind, &title, &paragraph, &months, &termMax, &monthEnd)
+	d.Stamp = legalDutyStamp(d.Kind, title, paragraph, months, termMax, monthEnd)
 	if errors.Is(err, pgx.ErrNoRows) { // gelöscht oder einer anderen Vorschrift zugeordnet
 		err = errLegalDutyChanged
 	}

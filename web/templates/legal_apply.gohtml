@@ -40,7 +40,7 @@
   </form>
   {{else}}
   <form method="post" action="/rechtsquellen/pflicht/{{$x.ID}}/anwenden" data-free-day>
-    <input type="hidden" name="schritt" value="anlegen">
+    <input type="hidden" name="schritt" value="anlegen"><input type="hidden" name="stand" value="{{$x.Stamp}}">
     <input type="hidden" name="interval_months" value="{{$f.Months}}"><input type="hidden" name="last_done" value="{{$f.LastDone}}"><input type="hidden" name="next_due" value="{{$f.NextDue}}">
     <input type="hidden" name="remind_days" value="{{$f.Remind}}"><input type="hidden" name="responsible_to" value="{{$f.Person}}"><input type="hidden" name="inspector" value="{{$f.Inspector}}">
     {{if $f.MonthEnd}}<input type="hidden" name="month_end" value="1">{{end}}{{if $f.CreateTask}}<input type="hidden" name="create_task" value="1">{{end}}

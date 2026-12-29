@@ -396,7 +396,7 @@ func (h *Handler) legalApplyWrite(w http.ResponseWriter, r *http.Request, d Lega
 		switch {
 		case err != nil:
 			return err
-		case now.Kind != duty.Kind: // Rechte und Angaben galten der vorher gelesenen Art
+		case now.Kind != duty.Kind || now.Stamp != r.PostFormValue("stand"): // Rechte und Vorschau galten dem vorigen Stand
 			return errLegalDutyChanged
 		case !now.Usable:
 			return errLegalNotForUs

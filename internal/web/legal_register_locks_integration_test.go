@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -62,12 +63,20 @@ func (e *legalRegEnv) form(oid string, kv ...string) string {
 }
 
 func (e *legalRegEnv) apply(duty string, kv ...string) (int, string, string) {
-	f := url.Values{"schritt": {"anlegen"}, "interval_months": {"12"}, "remind_days": {"30"}, "last_done": {"2026-06-15"}}
+	f := url.Values{"schritt": {"anlegen"}, "interval_months": {"12"}, "remind_days": {"30"}, "last_done": {"2026-06-15"}, "stand": {e.stamp(duty)}}
 	for i := 0; i+1 < len(kv); i += 2 {
 		f.Add("anlage", kv[i])
 		f.Set("wahl_"+kv[i], kv[i+1])
 	}
 	return e.call("POST", e.editor, "/rechtsquellen/pflicht/"+duty+"/anwenden", f)
+}
+
+// stamp: der Stand der Pflicht, wie ihn die Vorschau mitschickt.
+func (e *legalRegEnv) stamp(duty string) string {
+	e.t.Helper()
+	d, err := e.h.legalDutyByID(e.ctx, duty)
+	e.must(err)
+	return d.Stamp()
 }
 
 // Die Rechte galten der vorher gelesenen Art: Ändert sie jemand, bevor die Sperre greift, wird nichts geschrieben.
@@ -375,5 +384,43 @@ func TestLegalRegisterApplyPlantRetiring(t *testing.T) {
 			t.Errorf("%.3s: an stillgelegter Anlage verknüpft", choice)
 			e.exec(`UPDATE infra_obligations SET legal_duty_id = NULL WHERE id = $1::uuid`, ob)
 		}
+	}
+}
+
+// Bestätigt wird, was die Vorschau gezeigt hat: Ist die Pflicht inzwischen anders, wird nichts angelegt.
+func TestLegalRegisterApplyStalePreview(t *testing.T) {
+	e := newLegalRegEnv(t)
+	duty := e.duty("inspection")
+	path := "/rechtsquellen/pflicht/" + duty + "/anwenden"
+	f := url.Values{"schritt": {"vorschau"}, "anlage": {e.pA}, "interval_months": {"12"}, "remind_days": {"30"}, "last_done": {"2026-06-15"}}
+	_, _, body := e.call("POST", e.editor, path, f)
+	m := regexp.MustCompile(`name="stand" value="([^"]+)"`).FindStringSubmatch(body)
+	if m == nil {
+		t.Fatal("die Vorschau schickt den Stand nicht mit")
+	}
+	f.Set("schritt", "anlegen")
+	f.Set("wahl_"+e.pA, "neu")
+	for name, sql := range map[string]string{
+		"Turnus": `interval_months = 6`, "Betrieb legt fest": `interval_months = NULL`, "Monatsende": `month_end = NOT month_end`,
+		"Höchstfrist": `term_max = NOT term_max`, "Bezeichnung": `title = title || ' neu'`, "ohne Stand": ``,
+	} {
+		f.Set("stand", m[1])
+		if sql == "" {
+			f.Del("stand")
+		} else {
+			e.exec(`UPDATE legal_duties SET `+sql+` WHERE id = $1::uuid`, duty)
+		}
+		code, _, body := e.call("POST", e.editor, path, f)
+		if code != http.StatusConflict || !strings.Contains(body, "inzwischen geändert") {
+			t.Errorf("%s: HTTP %d", name, code)
+		}
+		e.exec(`UPDATE legal_duties SET interval_months = 12, month_end = FALSE, term_max = FALSE, title = 'LR-Pflicht ' || $2::text WHERE id = $1::uuid`, duty, e.sfx)
+	}
+	if n := e.n(`SELECT count(*) FROM infra_obligations WHERE infrastructure_id = $1::uuid`, e.pA); n != 0 {
+		t.Fatalf("%d Prüfpflichten aus veralteter Vorschau", n)
+	}
+	f.Set("stand", m[1])
+	if code, _, body := e.call("POST", e.editor, path, f); code != http.StatusSeeOther {
+		t.Errorf("unverändert: HTTP %d %.200s", code, body)
 	}
 }
