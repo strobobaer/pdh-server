@@ -598,8 +598,9 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 27. **Browserprüfung am Testverbund mit 0.82.487** (28.12.2026, alle Seiten, zwei Prüfer): Funde mit 0.82.488 behoben. Offen:
     Etiketten 62 × 29 quer und Kanban 90 × 128 schneiden Text ab (Frage an den Anwender), Freigeben von
     Vorlagen und Ausfüllformulare am PC nicht geprüft.
-    Funde vom 29.12.2026 (0.82.492) mit 0.82.495 behoben, keine Migration. Offen: Projektstatus ändern (es gibt keinen eigenen Weg, nur
-    `POST /api/v1/projects/{id}/edit`, der alle Felder überschreibt). Dauerregeln: Lehnt eine Seite eine Eingabe ab, nennt sie das Feld
+    Funde vom 29.12.2026 (0.82.492) mit 0.82.495 behoben, keine Migration. Dauerregeln: Projektstatus nur über `projects.SetStatus`;
+    Projekte haben kein Archiv, mit Zeit darauf löscht `projects.Delete` nicht. Antworten einer Seite auf das Absenden tragen `data-answer="ok|err"`
+    (dauerhafte Hinweise nie; `TestAnswersMarked`). IP-Adressen prüft `it.CheckIP`. Lehnt eine Seite eine Eingabe ab, nennt sie das Feld
     (`inField`/`setFieldHead` in `form_error.go`, `data-refuse-stay` am Formular); fehlende mitgelieferte Vorlagen legt nur
     `document.RestoreShipped` wieder an.
 

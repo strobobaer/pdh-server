@@ -14,8 +14,8 @@
   <h1 style="font-size:19px;font-weight:600"><i class="ti ti-id-badge-2"></i> Karten</h1>
   <p class="rec-sub" style="margin-top:3px">Angelernte RFID-Karten je Person. Die Nummer einer Karte wird nirgends angezeigt und nur als Prüfsumme gespeichert. Personen lernen ihre Karten an einem dafür freigegebenen Terminal selbst an; löschen kann nur, wer das Recht dazu hat.</p>
 </div>
-{{if .Notice}}<div class="card" role="status" style="margin-bottom:14px;border-color:var(--ok)"><i class="ti ti-circle-check" style="color:var(--ok)"></i> {{.Notice}}</div>{{end}}
-{{if .Err}}<div class="card" role="alert" style="margin-bottom:14px;border-color:var(--err);color:var(--err)"><i class="ti ti-alert-circle"></i> {{.Err}}</div>{{end}}
+{{if .Notice}}<div data-answer="ok" class="card" role="status" style="margin-bottom:14px;border-color:var(--ok)"><i class="ti ti-circle-check" style="color:var(--ok)"></i> {{.Notice}}</div>{{end}}
+{{if .Err}}<div data-answer="err" class="card" role="alert" style="margin-bottom:14px;border-color:var(--err);color:var(--err)"><i class="ti ti-alert-circle"></i> {{.Err}}</div>{{end}}
 <div class="card">
   {{if .People}}
   <div style="overflow-x:auto"><table class="cd-table" data-cards-table>

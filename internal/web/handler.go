@@ -1215,6 +1215,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/tasks/{id}/time/start", h.TaskStartTime)
 	r.Get("/projects", h.ProjectsPage)
 	r.Get("/projects/{id}", h.ProjectDetail)
+	r.Post("/projects/{id}/status", h.ProjectStatusWeb) // nur der Status (project_status_web.go)
 	r.Post("/projects/{id}/delete-web", h.ProjectDeleteWeb) // endgültig, nur Bereichsadministrator (work_delete_web.go)
 	r.Get("/projects/{id}/brief", h.ProjectBriefWeb)
 	r.Post("/projects/{id}/infrastructure", h.ProjectInfraWeb) // nur die Anlage des Projekts (projects_handler.go)
@@ -7068,7 +7069,7 @@ func (h *Handler) ITCreate(w http.ResponseWriter, r *http.Request) {
 			fail("Bitte eine gültige Kategorie wählen.")
 			return
 		}
-		fail(plainErr(err))
+		fail(trErr(h.requestLang(r), itIPErr(err)))
 		return
 	}
 	if newFrame { // zum neuen Gerät: dort steht es auch im Baum, und ein zweiter Klick legt nichts doppelt an
@@ -7257,6 +7258,11 @@ func (h *Handler) ITEditWeb(w http.ResponseWriter, r *http.Request) {
 	if err := h.it.UpdateDetails(r.Context(), id, in); err != nil {
 		if errors.Is(err, it.ErrCategoryInvalid) {
 			http.Error(w, "Bitte eine gültige Kategorie wählen.", http.StatusBadRequest)
+			return
+		}
+		if ip := itIPErr(err); errField(ip) != "" { // die gespeicherte Adresse hat sich seit der Prüfung oben geändert
+			setFieldHead(w, h.requestLang(r), ip)
+			http.Error(w, trErr(h.requestLang(r), ip), http.StatusBadRequest)
 			return
 		}
 		if assignees.IsInput(err) {

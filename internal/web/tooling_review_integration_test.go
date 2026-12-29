@@ -22,7 +22,14 @@ func TestToolingReview492(t *testing.T) {
 	uid := e.newFrameUser("tlrev", "tooling.view@"+e.dA, "tooling.change@"+e.dA, "tooling.edit@"+e.dA, "infrastructure.view@"+e.dA, "inventory.view@"+e.dA)
 
 	// neu und nie eingebaut: 0 statt „unbekannt“; wartend bleibt offen
-	wantBody(t, "neues Werkzeug", e.get(uid, "/werkzeuge/"+fresh), []string{"0 von 100 h"}, []string{"Stand unbekannt"})
+	wantBody(t, "neues Werkzeug", e.get(uid, "/werkzeuge/"+fresh), []string{"0 von 100 h", "Gesamtleistung", "<dd>0 h</dd>"}, []string{"Stand unbekannt"})
+	// Altbestand ohne erfasste Laufleistung und Ausgemustertes sind nicht „0“
+	for what, set := range map[string]string{"schon geschärft": `start_sharpenings = 3`, "war an einer Anlage": `last_infrastructure_id = '` + pA + `'`,
+		"lange vorher gekauft": `purchased_on = current_date - 400`, "ausgemustert": `status = 'retired'`} {
+		id := e.tool("Alt ", e.dA, shelf)
+		e.exec(`UPDATE tooling_items SET `+set+` WHERE id = $1::uuid`, id)
+		wantBody(t, what, e.get(uid, "/werkzeuge/"+id), nil, []string{"0 von 100 h", "<dd>0 h</dd>"})
+	}
 	e.exec(`UPDATE tooling_items SET status = 'waiting' WHERE id = $1::uuid`, fresh)
 	wantBody(t, "wartendes Werkzeug", e.get(uid, "/werkzeuge/"+fresh), []string{"Stand unbekannt"}, nil)
 	e.exec(`UPDATE tooling_items SET status = 'stock' WHERE id = $1::uuid`, fresh)

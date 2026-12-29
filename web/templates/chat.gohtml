@@ -313,22 +313,30 @@ function toast(msg, err){
 }
 
 // Text ohne Auszeichnung – für Vorschau, Suche, Systemzeilen und Antwort-Banner
-function plainBody(t){ return String(t || '').replace(/`([^`\n]+)`/g, '$1').replace(/\*\*([^*\n]+)\*\*/g, '$1').replace(/(^|\s)\*(?!\s)([^*\n]*[^\s*])\*(?=\s|$)/g, '$1$2'); }
+// wie pdh-chat-sidebar.js: Code und Links zuerst beiseitelegen, Sterne und Namen darin bleiben
+function format(t, code, bold, italic, link, late){
+  const url = /https?:\/\/[^\s<]*[^\s<.,;:!?)*`]/g, kept = [];
+  const keep = h => '\u0001' + (kept.push(h) - 1) + '\u0001';
+  let s = String(t || '').replace(/\u0001/g, '')
+    .replace(/`([^`\n]+)`/g, (_, c) => keep(code[0] + c.replace(url, link) + code[1]))
+    .replace(url, u => keep(link(u)))
+    .replace(/\*\*([^*\n]+)\*\*/g, bold[0] + '$1' + bold[1]).replace(/(^|\s)\*(?!\s)([^*\n]*[^\s*])\*(?=\s|$)/g, '$1' + italic[0] + '$2' + italic[1]);
+  if(late) s = late(s);
+  return s.replace(/\u0001(\d+)\u0001/g, (_, n) => kept[n]);
+}
+function plainBody(t){ return format(t, ['', ''], ['', ''], ['', ''], u => u); }
 
 // Nachrichtentext: escapen, Links, Erwaehnungen, **fett**, *kursiv*, `code`
 function renderBody(m){
-  let s = esc(m.body);
-  s = s.replace(/`([^`\n]+)`/g, '<code>$1</code>');
-  s = s.replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>').replace(/(^|\s)\*(?!\s)([^*\n]*[^\s*])\*(?=\s|$)/g, '$1<i>$2</i>');
-  s = s.replace(/(https?:\/\/[^\s<]+[^\s<.,;:!?)])/g, url => {
-    const internal = url.startsWith(location.origin + '/');
-    return internal ? `<a href="${url}" data-frame>${url}</a>` : `<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>`;
-  });
-  for(const uid of (m.mentions||[])){
-    const n = esc('@' + userName(uid));
-    s = s.split(n).join(`<span class="mention ${uid === ME ? 'me' : ''}">${n}</span>`);
-  }
-  return s;
+  return format(esc(m.body), ['<code>', '</code>'], ['<b>', '</b>'], ['<i>', '</i>'],
+    url => url.startsWith(location.origin + '/') ? `<a href="${url}" data-frame>${url}</a>` : `<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>`,
+    s => {
+      for(const uid of (m.mentions||[])){
+        const n = esc('@' + userName(uid));
+        s = s.split(n).join(`<span class="mention ${uid === ME ? 'me' : ''}">${n}</span>`);
+      }
+      return s;
+    });
 }
 
 // ── Laden ───────────────────────────────────────────────

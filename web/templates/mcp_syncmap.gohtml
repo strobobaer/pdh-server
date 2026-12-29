@@ -55,7 +55,7 @@
   </div>
 
   {{if .Pending}}<p class="kiz-note">{{t "Diesen Vorschlag hat ein KI-Werkzeug über den KI-Zugang gemacht. Geändert ist noch nichts – erst mit „Übernehmen“ entstehen die neuen Anlagen und zeigen die Nummern auf ihr neues Ziel, alles zusammen oder gar nicht."}}</p>{{end}}
-  {{if .Error}}<div class="kiz-msg" role="alert"><i class="ti ti-alert-circle"></i> {{t .Error}}</div>{{end}}
+  {{if .Error}}<div data-answer="err" class="kiz-msg" role="alert"><i class="ti ti-alert-circle"></i> {{t .Error}}</div>{{end}}
   {{if not .Profile}}<div class="kiz-msg warn"><i class="ti ti-alert-triangle"></i> {{t "Das Abgleich-Profil gibt es nicht mehr."}}</div>{{end}}
 
   <section class="card">

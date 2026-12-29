@@ -36,6 +36,16 @@ func TestLegalApplyLongerNeedsConfirm(t *testing.T) {
 	if code != http.StatusConflict || linked(long) || !strings.Contains(body, "längeren Abstand") || !strings.Contains(body, `data-field="laenger_`+long) {
 		t.Errorf("ohne Bestätigung: HTTP %d, zugeordnet %v", code, linked(long))
 	}
+	// Die abgelehnte Vorschau kommt mit der Auswahl wieder, auch für die anderen Anlagen
+	code, _, body = e.apply(duty, e.pA, "o:"+long, e.pA2, "skip")
+	for _, s := range []string{`name="schritt" value="anlegen"`, `value="o:` + long + `" selected`, `value="skip" selected`, `name="interval_months" value="12"`} {
+		if code != http.StatusConflict || !strings.Contains(body, s) {
+			t.Errorf("Vorschau nach der Ablehnung (HTTP %d) ohne %s", code, s)
+		}
+	}
+	if code, _, _ = e.apply(duty, e.pA, "o:"+strings.ToUpper(long)); code != http.StatusConflict || linked(long) {
+		t.Errorf("Kennung in Großbuchstaben umgeht die Bestätigung: HTTP %d, zugeordnet %v", code, linked(long))
+	}
 	if code, _, body = e.apply(duty, e.pA2, "o:"+short); code != http.StatusSeeOther || !linked(short) {
 		t.Errorf("kürzerer Abstand braucht keine Bestätigung: HTTP %d %.200s", code, body)
 	}
@@ -73,5 +83,29 @@ func TestLegalSaveNamesField(t *testing.T) {
 	code, _, body := e.call("POST", e.editor, "/rechtsquellen", f)
 	if code != http.StatusBadRequest || !strings.Contains(body, `role="alert" data-field="url"`) {
 		t.Errorf("HTTP %d ohne data-field=url", code)
+	}
+}
+
+// Wird der Abstand zwischen Prüfung und Schreiben länger, gilt die Bestätigung unter der Sperre noch einmal.
+func TestLegalApplyLongerCheckedUnderLock(t *testing.T) {
+	e := newLegalRegEnv(t)
+	duty := e.duty("inspection")
+	ob := e.obligation(e.pA, "LR wird länger", "inspection", "")
+	tx := e.begin()
+	if _, err := tx.Exec(e.ctx, `UPDATE infra_obligations SET interval_months = 24 WHERE id = $1::uuid`, ob); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan int, 1)
+	go func() {
+		code, _, _ := e.apply(duty, e.pA, "o:"+ob)
+		done <- code
+	}()
+	e.waitBlocked()
+	e.must(tx.Commit(e.ctx))
+	if code := <-done; code != http.StatusConflict {
+		t.Errorf("HTTP %d", code)
+	}
+	if n := e.n(`SELECT count(*) FROM infra_obligations WHERE id = $1::uuid AND legal_duty_id IS NOT NULL`, ob); n != 0 {
+		t.Error("ohne Bestätigung zugeordnet")
 	}
 }

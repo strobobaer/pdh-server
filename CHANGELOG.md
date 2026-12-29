@@ -16,12 +16,14 @@ im Kapitel „Versionen & Updates“ an.
 - Aufgaben und Projekte lassen sich im Menüband endgültig löschen (nur Bereichsadministrator); die Rückfrage beim Projekt nennt, was mitgelöscht wird und was bleibt.
 - Design-Arbeitsplatz: Gelöschte mitgelieferte Vorlagen (Etiketten und Formulare) lassen sich mit „Mitgelieferte Vorlagen wiederherstellen“ zurückholen; Vorhandenes bleibt unverändert.
 - Werkzeuge: Beim Anlegen lässt sich ein fehlender Lagerort mit „+“ gleich neu anlegen.
+- Projekte: Der Status lässt sich im Menüband ändern; der Wechsel steht in der Historie.
 
 ### Geändert
 - Rechtskataster: Wird eine vorhandene Prüfpflicht mit längerem Abstand zugeordnet, als die Pflicht verlangt, warnt das PDH mit beiden Abständen und verlangt eine Bestätigung.
 - ESPPDH: Die Rückfrage beim Löschen eines Geräts nennt, wie viele Zuordnungen und Messstellen stehen bleiben und wo.
 - ESPPDH: Die Einkaufsliste nennt den Bürdenwiderstand nur noch, wenn der gewählte Stromwandler ihn braucht.
-- Werkzeuge: Neue und frisch geschärfte Werkzeuge stehen bei 0 statt „Stand unbekannt“; mehr Betriebsstunden als seit dem Einbau vergangen sind ergeben einen Hinweis.
+- Projekte mit gebuchter oder laufender Zeit lassen sich nicht löschen, auch nicht über die Schnittstelle; das PDH nennt den Grund.
+- Werkzeuge: Neue und frisch geschärfte Werkzeuge stehen bei 0 statt „Stand unbekannt“, Altbestand ohne Laufleistung bleibt offen; mehr Betriebsstunden als seit dem Einbau vergangen sind ergeben einen Hinweis.
 - Werkzeuge: Das Widget wird erst rot, wenn ein Wechsel fällig ist, „bald fällig“ ist gelb; stillgelegte Einsatzstellen bieten kein „Wechseln“ mehr an.
 - „Speichern“ und „Abbrechen“ im Menüband eines Vorgangs sind erst aktiv, wenn etwas geändert wurde.
 - Gebuchte Zeiten unter einer Minute heißen „unter 1 min“ statt „0min“.
@@ -30,13 +32,14 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Behoben
 - Lehnt das PDH eine Eingabe ab, steht der Grund jetzt in der Statusleiste, und die Seite springt zum betroffenen Feld, zum Beispiel bei einer neuen Vorschrift ohne Link.
-- IT-Geräte: Ungültige IP-Adressen wie „999.1.1“ werden abgelehnt; schon gespeicherte alte Angaben verhindern das Speichern anderer Felder nicht.
+- IT-Geräte: Ungültige IP-Adressen wie „999.1.1“ werden abgelehnt, auch über die Schnittstelle; schon gespeicherte alte Angaben verhindern das Speichern anderer Felder nicht.
 - Rechtskataster: Der alte Grund verschwindet nach „gilt für uns“, und Druckseite und Prüfpflichten passen auf das Handy.
 - ESPPDH: Der Reiter „Messwerte“ an der Anlage nennt die vorhandenen Messstellen, statt „keine Messgrößen“ zu melden.
 - Archivierte statt gelöschte Aufträge melden das jetzt auch so, statt „Gelöscht.“ anzuzeigen.
 - Etikettenvorschau: Hinweise nennen das Feld beim Namen („Serien-Nr.“) statt mit seiner internen Kennung.
 - Designer: Die Objektliste zeigt lesbare Namen, und „Speichern“ steht nur noch einmal im Menüband.
 - Chat: Hervorhebungen erscheinen fett statt mit Sternchen.
+- Der Hinweis auf die Zwei-Faktor-Anmeldung verdeckt am Handy und Tablet keine Inhalte mehr.
 - Dashboard am Handy und Tablet: Die Leiste mit „Speichern“ und das Angebot „Neu im PDH?“ verdecken keine Inhalte mehr.
 - Werkzeuge: Auswahl „Zustand“, Spalte „Schärfungen“ und die Felder beim Schärfen sind auch auf schmalen Bildschirmen ganz zu sehen.
 

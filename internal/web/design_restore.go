@@ -14,7 +14,10 @@ import (
 // wieder (Merker in document/shipped.go). Hier holt sie eine Person mit „Design: gestalten“ überall zurück; Etiketten brauchen
 // dazu „Etiketten gestalten“. Vorhandene Vorlagen bleiben unverändert.
 
-type designRestoreRow struct{ Key, Kind, Name string }
+type designRestoreRow struct {
+	Key, Kind, Name string
+	Unsure          bool // vielleicht nie angelegt: nicht vorangekreuzt
+}
 
 // designShippedList: die mitgelieferten Vorlagen, die diese Person wiederherstellen darf.
 func (h *Handler) designShippedList(r *http.Request) []document.Shipped {
@@ -36,7 +39,7 @@ func (h *Handler) designRestoreRows(r *http.Request, lang string) ([]designResto
 	var out []designRestoreRow
 	for _, x := range missing {
 		info, _ := document.Info(x.Kind)
-		out = append(out, designRestoreRow{Key: x.Key(), Kind: tr(lang, info.Label), Name: x.Name})
+		out = append(out, designRestoreRow{Key: x.Key(), Kind: tr(lang, info.Label), Name: x.Name, Unsure: x.Unsure})
 	}
 	return out, nil
 }

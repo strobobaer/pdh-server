@@ -25,7 +25,7 @@ type Shipped struct {
 	Name      string
 	Def       Definition
 	SizeKey   string // nur Etiketten: Schlüssel der festen Größe
-	restore   bool   // von Hand wiederherstellen (RestoreShipped): eigene Vorlagen derselben Art zählen nicht als vorhanden
+	Unsure    bool   // nur MissingShipped: vielleicht nie angelegt, weil es schon eine eigene Vorlage gab
 }
 
 // Key: Kennung der Vorlage (Art und Richtung) für die Auswahl beim Wiederherstellen.
@@ -37,40 +37,86 @@ const shippedThere = `SELECT EXISTS (SELECT 1 FROM documents d JOIN document_rev
 	WHERE d.kind = $1 AND d.scope = 'company' AND d.archived_at IS NULL AND r.released_at IS NOT NULL AND r.released_by IS NULL AND r.change_note <> $3
 	  AND COALESCE((r.definition->'format'->>'w')::numeric > (r.definition->'format'->>'h')::numeric, false) = $2)`
 
-// MissingShipped: die mitgelieferten Vorlagen aus list, die schon einmal angelegt waren und nicht mehr da sind.
+// shippedTrace: Eine ausgeblendete mitgelieferte Vorlage dieser Art und Richtung liegt noch in der Datenbank.
+var shippedTrace = strings.Replace(shippedThere, "d.archived_at IS NULL", "d.archived_at IS NOT NULL", 1)
+
+// Werte des Merkers forms.shipped.*: angelegt oder nicht angelegt, weil es schon eine eigene Vorlage gab. „1“ stammt aus
+// Versionen bis 0.82.494 und sagt nicht, welcher der beiden Fälle es war.
+const (
+	shippedMade = "angelegt"
+	shippedOwn  = "eigene"
+)
+
+// MissingShipped: die mitgelieferten Vorlagen aus list, die angelegt waren und nicht mehr da sind. Unsure = nicht sicher, ob es
+// sie je gab: Der alte Merker „1“ steht auch dort, wo wegen einer eigenen Vorlage nichts angelegt wurde.
 func MissingShipped(ctx context.Context, s Store, list []Shipped) ([]Shipped, error) {
 	var out []Shipped
 	for _, x := range list {
-		var marked, there bool
-		if err := s.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM app_settings WHERE key = $1)`, x.settingKey()).Scan(&marked); err != nil {
+		missing, unsure, err := shippedMissing(ctx, s.DB, x)
+		if err != nil {
 			return nil, err
 		}
-		if err := s.DB.QueryRow(ctx, shippedThere, string(x.Kind), x.Landscape, LabelImportNote).Scan(&there); err != nil {
-			return nil, err
-		}
-		if marked && !there {
+		if missing {
+			x.Unsure = unsure
 			out = append(out, x)
 		}
 	}
 	return out, nil
 }
 
-// RestoreShipped legt fehlende mitgelieferte Vorlagen wieder an (nur auf Wunsch einer Person): Der Merker fällt, EnsureShipped
-// legt an. Vorhandenes bleibt, wie es ist; ein vergebener Name bekommt einen Zusatz. Liefert, wie viele dazugekommen sind.
-func RestoreShipped(ctx context.Context, s Store, list []Shipped, today time.Time) (int, error) {
-	missing, err := MissingShipped(ctx, s, list)
-	if err != nil || len(missing) == 0 {
-		return 0, err
+func shippedMissing(ctx context.Context, q Q, x Shipped) (missing, unsure bool, err error) {
+	var mark string
+	var there, trace bool
+	if err := q.QueryRow(ctx, `SELECT COALESCE((SELECT value FROM app_settings WHERE key = $1), '')`, x.settingKey()).Scan(&mark); err != nil || mark == "" || mark == shippedOwn {
+		return false, false, err
 	}
-	for i := range missing {
-		missing[i].restore = true
-		if _, err := s.DB.Exec(ctx, `DELETE FROM app_settings WHERE key = $1`, missing[i].settingKey()); err != nil {
-			return 0, err
+	args := []any{string(x.Kind), x.Landscape, LabelImportNote}
+	if err := q.QueryRow(ctx, shippedThere, args...).Scan(&there); err != nil || there {
+		return false, false, err
+	}
+	if mark != shippedMade {
+		if err := q.QueryRow(ctx, shippedTrace, args...).Scan(&trace); err != nil {
+			return false, false, err
+		}
+		unsure = !trace
+	}
+	return true, unsure, nil
+}
+
+// RestoreShipped legt fehlende mitgelieferte Vorlagen wieder an (nur auf Wunsch einer Person). Vorhandenes bleibt, wie es ist;
+// ein vergebener Name bekommt einen Zusatz. Jede Vorlage hat ihre eigene Transaktion samt Merker: Bricht eine ab, bleibt sie
+// wiederherstellbar. Liefert, wie viele dieser Aufruf angelegt hat – auch bei einem Fehler.
+func RestoreShipped(ctx context.Context, s Store, list []Shipped, today time.Time) (int, error) {
+	n := 0
+	var errs []error
+	for _, x := range list {
+		made, err := restoreShipped(ctx, s, x, today)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", x.Name, err))
+		} else if made {
+			n++
 		}
 	}
-	err = EnsureShipped(ctx, s, missing, today)
-	left, lerr := MissingShipped(ctx, s, missing)
-	return len(missing) - len(left), errors.Join(err, lerr)
+	return n, errors.Join(errs...)
+}
+
+func restoreShipped(ctx context.Context, s Store, x Shipped, today time.Time) (bool, error) {
+	tx, err := s.beginShipped(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	// unter der Sperre neu geprüft: Ein zweiter Klick oder der andere Server kann schneller gewesen sein
+	if missing, _, err := shippedMissing(ctx, tx, x); err != nil || !missing {
+		return false, err
+	}
+	if err := s.createShipped(ctx, tx, x, today); err != nil {
+		return false, err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE app_settings SET value = $2 WHERE key = $1`, x.settingKey(), shippedMade); err != nil {
+		return false, err
+	}
+	return true, tx.Commit(ctx)
 }
 
 func (x Shipped) settingKey() string {
@@ -119,35 +165,44 @@ func ensureShipped(ctx context.Context, s Store, x Shipped, today time.Time) err
 	if err := s.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM app_settings WHERE key = $1)`, x.settingKey()).Scan(&done); err != nil || done {
 		return err
 	}
-	tx, err := s.DB.Begin(ctx)
+	tx, err := s.beginShipped(ctx)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('document-ensure-shipped'))`); err != nil {
-		return err
-	}
 	// Der Merker entsteht in derselben Transaktion wie die Vorlage; wer hier keine Zeile anlegt, kam zu spät.
-	tag, err := tx.Exec(ctx, `INSERT INTO app_settings (key, value) VALUES ($1, '1') ON CONFLICT (key) DO NOTHING`, x.settingKey())
+	tag, err := tx.Exec(ctx, `INSERT INTO app_settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO NOTHING`, x.settingKey(), shippedMade)
 	if err != nil || tag.RowsAffected() == 0 {
 		return err
 	}
 	var exists bool
-	there, args := `SELECT EXISTS (SELECT 1 FROM documents d JOIN document_revisions r ON r.id = d.current_revision_id
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM documents d JOIN document_revisions r ON r.id = d.current_revision_id
 		WHERE d.kind = $1 AND d.scope = 'company' AND d.archived_at IS NULL
-		  AND COALESCE((r.definition->'format'->>'w')::numeric > (r.definition->'format'->>'h')::numeric, false) = $2)`, []any{string(x.Kind), x.Landscape}
-	if x.restore {
-		there, args = shippedThere, append(args, LabelImportNote)
-	}
-	if err := tx.QueryRow(ctx, there, args...).Scan(&exists); err != nil {
+		  AND COALESCE((r.definition->'format'->>'w')::numeric > (r.definition->'format'->>'h')::numeric, false) = $2)`, string(x.Kind), x.Landscape).Scan(&exists); err != nil {
 		return err
 	}
-	if !exists {
-		if err := s.createShipped(ctx, tx, x, today); err != nil {
-			return err
-		}
+	if exists {
+		_, err = tx.Exec(ctx, `UPDATE app_settings SET value = $2 WHERE key = $1`, x.settingKey(), shippedOwn)
+	} else {
+		err = s.createShipped(ctx, tx, x, today)
+	}
+	if err != nil {
+		return err
 	}
 	return tx.Commit(ctx)
+}
+
+// beginShipped: Transaktion unter der gemeinsamen Sperre – mitgelieferte Vorlagen entstehen immer nacheinander.
+func (s Store) beginShipped(ctx context.Context) (pgx.Tx, error) {
+	tx, err := s.DB.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('document-ensure-shipped'))`); err != nil {
+		_ = tx.Rollback(ctx)
+		return nil, err
+	}
+	return tx, nil
 }
 
 func (s Store) createShipped(ctx context.Context, tx pgx.Tx, x Shipped, today time.Time) error {

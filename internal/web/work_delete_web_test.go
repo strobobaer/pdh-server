@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"pdh/internal/modules/projects"
 	"pdh/internal/modules/protocol"
 )
 
@@ -82,5 +83,61 @@ func TestChatSidebarMarkup(t *testing.T) {
 `+cut("const esc = ", "\n")+"\n"+cut("function plain(", "async function api(")+`
 assert.strictEqual(renderBody({body:'**Pumpe** läuft *wieder* <b>x</b>'}), '<b>Pumpe</b> läuft <i>wieder</i> &lt;b&gt;x&lt;/b&gt;');
 assert.strictEqual(plain('**Pumpe** und `+"`P1`"+`'), 'Pumpe und P1');
-assert.strictEqual(plain('3 * 4 * 5'), '3 * 4 * 5');`)
+assert.strictEqual(plain('3 * 4 * 5'), '3 * 4 * 5');`+chatLinkCases("renderBody", "plain"))
+	raw, err := os.ReadFile(filepath.Join("..", "..", "web", "templates", "chat.gohtml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	js = strings.ReplaceAll(string(raw), "\r\n", "\n")
+	runNode(t, `const assert=require('assert'); const location={origin:'http://pdh'}; const userName=()=>'Eva', ME='';
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+`+cut("function format(", "// ── Laden")+chatLinkCases("renderBody", "plainBody"))
+}
+
+// chatLinkCases: Sternchen in Adressen bleiben, in beiden Chat-Ansichten gleich.
+func chatLinkCases(body, plain string) string {
+	return `
+const a = u => '<a href="'+u+'" target="_blank" rel="noopener noreferrer">'+u+'</a>', T = String.fromCharCode(96);
+assert.strictEqual(`+body+`({body:'https://x.de/a**b**c und **fett**'}), a('https://x.de/a**b**c')+' und <b>fett</b>');
+assert.strictEqual(`+body+`({body:'**https://x.de/a**, dann'}), '<b>'+a('https://x.de/a')+'</b>, dann');
+assert.strictEqual(`+body+`({body:'siehe https://x.de/?a=1&b=2.'}), 'siehe '+a('https://x.de/?a=1&amp;b=2')+'.');
+assert.strictEqual(`+body+`({body:T+'a**b**c'+T}), '<code>a**b**c</code>');
+assert.strictEqual(`+plain+`('https://x.de/a**b**c **fett**'), 'https://x.de/a**b**c fett');
+`
+}
+
+// „Status“ im Menüband: alle vorhandenen Status, der jetzige markiert; ohne Recht grau mit Grund. Die Route prüft dasselbe Recht.
+func TestProjectStatusRibbon(t *testing.T) {
+	find := func(act workAct) ribbonItem {
+		b := &BaseData{Lang: "de", PrjFrame: &projectFrame{Page: "detail", ID: wrTestID, Acts: projectActs{Open: workAct{OK: true}, Status: act, StatusNow: "active"}}}
+		for _, g := range projectRecordGroups(b) {
+			for _, it := range g.Items {
+				if it.Key == "prj-status" {
+					return it
+				}
+			}
+		}
+		t.Fatal("keine Taste „Status“")
+		return ribbonItem{}
+	}
+	if it := find(workAct{Why: "kein Recht"}); it.Why == "" || len(it.Menu) > 0 {
+		t.Errorf("ohne Recht: %+v", it)
+	}
+	it := find(workAct{OK: true})
+	if len(it.Menu) != len(projects.Statuses) {
+		t.Fatalf("%d Status im Menü", len(it.Menu))
+	}
+	for i, m := range it.Menu {
+		s := string(projects.Statuses[i])
+		if s == "active" {
+			if !m.On || m.Action == "prj-status" {
+				t.Errorf("der jetzige Status ist wählbar: %+v", m)
+			}
+		} else if m.Action != "prj-status" || m.Arg != wrTestID+":active:"+s {
+			t.Errorf("%s: %+v", s, m)
+		}
+	}
+	if _, perm, ref, id, ok := matchGate("POST", "/projects/"+wrTestID+"/status"); !ok || perm != "projects.edit" || ref != "project" || id != wrTestID {
+		t.Errorf("Regel: %v %s %s %s", ok, perm, ref, id)
+	}
 }

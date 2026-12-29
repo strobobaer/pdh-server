@@ -308,7 +308,7 @@ func (h *Handler) LegalApplyWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.PostFormValue("schritt") == "anlegen" {
 		// auch Anlagen, die inzwischen versorgt sind: das Ergebnis nennt sie als übersprungen
-		h.legalApplyWrite(w, r, d, ferr)
+		h.legalApplyWrite(w, r, d, chosen, ferr)
 		return
 	}
 	if ferr == nil && len(chosen) == 0 {
@@ -319,6 +319,13 @@ func (h *Handler) LegalApplyWeb(w http.ResponseWriter, r *http.Request) {
 		h.renderLegalApply(w, r, d, http.StatusBadRequest)
 		return
 	}
+	h.legalApplyPreview(w, r, d, chosen, nil)
+}
+
+// legalApplyPreview zeigt die Vorschau. why = Ablehnung beim Anlegen: Die Vorschau kommt mit Meldung wieder, Auswahl und
+// Haken bleiben, wie sie waren.
+func (h *Handler) legalApplyPreview(w http.ResponseWriter, r *http.Request, d LegalApplyData, chosen []legalPlant, why error) {
+	lang, duty, form := h.requestLang(r), d.Duty, d.Form
 	if err := h.legalPlantChoices(r, lang, duty, chosen); err != nil {
 		h.legalApplyFail(w, r, d, err)
 		return
@@ -326,6 +333,13 @@ func (h *Handler) LegalApplyWeb(w http.ResponseWriter, r *http.Request) {
 	if err := h.legalMarkLonger(r.Context(), lang, duty, chosen); err != nil {
 		h.legalApplyFail(w, r, d, err)
 		return
+	}
+	status := http.StatusOK
+	if why != nil {
+		status, d.Error, d.ErrorField = http.StatusConflict, tr(lang, plainErr(why)), errField(why)
+		for i := range chosen {
+			chosen[i].keep(r.PostForm)
+		}
 	}
 	for _, p := range chosen {
 		if p.Choice == "neu" {
@@ -337,18 +351,34 @@ func (h *Handler) LegalApplyWeb(w http.ResponseWriter, r *http.Request) {
 	if d.NoDate = form.next == nil; !d.NoDate {
 		d.DueText = form.next.Format("02.01.2006")
 	}
-	h.renderLegalApply(w, r, d, http.StatusOK)
+	h.renderLegalApply(w, r, d, status)
 }
 
-// legalApplyWrite: ferr = Fehler der gemeinsamen Angaben.
-func (h *Handler) legalApplyWrite(w http.ResponseWriter, r *http.Request, d LegalApplyData, ferr error) {
+// keep übernimmt Wahl und Haken aus der abgeschickten Vorschau, soweit es die Möglichkeit noch gibt.
+func (p *legalPlant) keep(v url.Values) {
+	was := v.Get("wahl_" + p.ID)
+	if was == "skip" || was == map[bool]string{false: "neu", true: "zusatz"}[p.Same] ||
+		slices.ContainsFunc(p.Options, func(o legalPlantOption) bool { return o.Value == was }) {
+		p.Choice = was
+	}
+	for i, l := range p.Longer {
+		p.Longer[i].Confirmed = v.Get(legalLongerField(l.ID)) == "1"
+	}
+}
+
+// legalApplyWrite: ferr = Fehler der gemeinsamen Angaben, chosen = angekreuzte Anlagen, die die Pflicht noch nicht haben.
+func (h *Handler) legalApplyWrite(w http.ResponseWriter, r *http.Request, d LegalApplyData, chosen []legalPlant, ferr error) {
 	lang, ctx, uid, duty, f := h.requestLang(r), r.Context(), getUser(r).ID, d.Duty, d.Form
 	fail := func(err error) {
-		// Kein erneutes Anzeigen der Vorschau: Die Meldung erscheint über dem Formular, die Eingaben bleiben stehen.
+		if strings.HasPrefix(errField(err), legalLongerField("")) && len(chosen) > 0 { // es fehlt nur ein Haken
+			h.legalApplyPreview(w, r, d, chosen, err)
+			return
+		}
 		h.renderLegalPage(w, r, legalView{sel: duty.SourceID, status: http.StatusConflict, err: tr(lang, plainErr(err)), field: errField(err)})
 	}
+	unconfirmed := h.legalUnconfirmed(r, duty)
 	if ferr == nil {
-		ferr = h.legalLongerConfirmed(r, duty)
+		ferr = legalLongerConfirmed(ctx, h.db, duty, unconfirmed)
 	}
 	if ferr != nil {
 		fail(ferr)
@@ -424,6 +454,15 @@ func (h *Handler) legalApplyWrite(w http.ResponseWriter, r *http.Request, d Lega
 		active, err := pgx.CollectRows(rows, pgx.RowTo[string])
 		if err != nil {
 			return err
+		}
+		// Zuletzt die gewählten Prüfpflichten: Der Abstand kann seit der ersten Prüfung länger geworden sein
+		if len(unconfirmed) > 0 {
+			if _, err := tx.Exec(ctx, `SELECT 1 FROM infra_obligations WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE`, unconfirmed); err != nil {
+				return err
+			}
+			if err := legalLongerConfirmed(ctx, tx, duty, unconfirmed); err != nil {
+				return err
+			}
 		}
 		for _, t := range list {
 			if t.choice == "skip" || !slices.Contains(active, t.plant) {

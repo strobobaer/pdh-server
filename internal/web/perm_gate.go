@@ -828,7 +828,7 @@ var gateRules = []gateRule{
 	gr(wAll, "tasks.edit", "task", true, apiV1+`/tasks`+gID+`/(?:edit|status|resolve|actions)`+gAny),
 	gr(wPost, "projects.edit", "", false, apiV1+`/projects/?$`),
 	gr(wPost, "projects.edit", "project", true, apiV1+`/projects`+gID+`/edit$`),
-	gr(wPost, "projects.edit", "project", false, `^/projects`+gID+`/infrastructure$`),
+	gr(wPost, "projects.edit", "project", false, `^/projects`+gID+`/(?:infrastructure|status)$`),
 	// Generalüberholung (overhaul.go): der Handler verlangt zusätzlich das Bearbeiten-Recht der Gegenseite
 	gr(wPost, "projects.edit", "project", false, `^/projects`+gID+`/overhaul$`),
 	// Projektbudget (project_budget.go): Plan, Kosten erfassen und streichen

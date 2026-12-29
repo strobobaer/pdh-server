@@ -144,7 +144,7 @@
     {{end}}
 
   {{else}}
-    {{if .Saved}}<div class="sl-msg" role="status">{{t "Gespeichert."}}</div>{{end}}
+    {{if .Saved}}<div data-answer="ok" class="sl-msg" role="status">{{t "Gespeichert."}}</div>{{end}}
     {{if .Invalid}}<div class="sl-msg warn" role="status">{{t "Nicht gespeichert: Gelb muss unter Rot liegen, Dauer 0 bis 1440 Minuten."}}</div>{{end}}
     <section class="card"><h2>{{t "Gerade gemeldet"}}</h2>
       {{if .Alerts}}<div class="sl-scroll"><table class="sl-table"><thead><tr><th>{{t "Server"}}</th><th>{{t "Wert"}}</th><th>{{t "seit"}}</th></tr></thead><tbody>

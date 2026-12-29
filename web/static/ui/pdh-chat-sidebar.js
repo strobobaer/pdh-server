@@ -30,20 +30,31 @@
       ? d.toLocaleTimeString(PDH_LOCALE, {hour: '2-digit', minute: '2-digit'})
       : d.toLocaleDateString(PDH_LOCALE, {day: '2-digit', month: '2-digit'});
   }
-  // Text ohne Auszeichnung: **fett**, *kursiv*, `code` – für Vorschauen und Systemzeilen
-  function plain(t){ return String(t || '').replace(/`([^`\n]+)`/g, '$1').replace(/\*\*([^*\n]+)\*\*/g, '$1').replace(/(^|\s)\*(?!\s)([^*\n]*[^\s*])\*(?=\s|$)/g, '$1$2'); }
+  // Auszeichnung wie in chat.gohtml: `code`, Links, **fett**, *kursiv*. Code und Links werden zuerst beiseitegelegt: Sterne und
+  // Namen darin bleiben, wie sie sind. late bearbeitet den Rest (Erwähnungen).
+  function format(t, code, bold, italic, link, late){
+    const url = /https?:\/\/[^\s<]*[^\s<.,;:!?)*`]/g, kept = [];
+    const keep = h => '\u0001' + (kept.push(h) - 1) + '\u0001';
+    let s = String(t || '').replace(/\u0001/g, '')
+      .replace(/`([^`\n]+)`/g, (_, c) => keep(code[0] + c.replace(url, link) + code[1]))
+      .replace(url, u => keep(link(u)))
+      .replace(/\*\*([^*\n]+)\*\*/g, bold[0] + '$1' + bold[1]).replace(/(^|\s)\*(?!\s)([^*\n]*[^\s*])\*(?=\s|$)/g, '$1' + italic[0] + '$2' + italic[1]);
+    if(late) s = late(s);
+    return s.replace(/\u0001(\d+)\u0001/g, (_, n) => kept[n]);
+  }
+  // Text ohne Auszeichnung – für Vorschauen und Systemzeilen
+  function plain(t){ return format(t, ['', ''], ['', ''], ['', ''], u => u); }
   function renderBody(m){
-    let s = esc(m.body);
-    s = s.replace(/`([^`\n]+)`/g, '<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>').replace(/(^|\s)\*(?!\s)([^*\n]*[^\s*])\*(?=\s|$)/g, '$1<i>$2</i>'); // wie chat.gohtml
-    s = s.replace(/(https?:\/\/[^\s<]+[^\s<.,;:!?)])/g, function(u){
+    return format(esc(m.body), ['<code>', '</code>'], ['<b>', '</b>'], ['<i>', '</i>'], function(u){
       if(u.startsWith(location.origin + '/')) return '<a href="' + u + '" data-frame>' + u + '</a>';
       return '<a href="' + u + '" target="_blank" rel="noopener noreferrer">' + u + '</a>';
+    }, function(s){
+      (m.mentions || []).forEach(function(uid){
+        const n = esc('@' + userName(uid));
+        s = s.split(n).join('<b class="sc-mention">' + n + '</b>');
+      });
+      return s;
     });
-    (m.mentions || []).forEach(function(uid){
-      const n = esc('@' + userName(uid));
-      s = s.split(n).join('<b class="sc-mention">' + n + '</b>');
-    });
-    return s;
   }
   async function api(method, url, body){
     const opt = {method: method, credentials: 'same-origin', pdhQuiet: method === 'GET'}; // Laden läuft auf jeder Seite im Hintergrund

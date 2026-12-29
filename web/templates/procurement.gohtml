@@ -11,8 +11,8 @@
   <a class="btn btn-small" href="/directory/purchase-report"><i class="ti ti-mail"></i> Täglicher Bestellvorschlag (E-Mail)</a>
 </div>
 
-{{if .Message}}<div class="rec-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
-{{if .Error}}<div class="rec-msg err"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
+{{if .Message}}<div data-answer="ok" class="rec-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
+{{if .Error}}<div data-answer="err" class="rec-msg err"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
 
 <div class="kpis">
   <div class="kpi"><div class="v">{{len .Loops}}</div><div class="l">Kanban-Teile</div></div>

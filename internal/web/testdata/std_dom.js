@@ -73,16 +73,16 @@ function build(opts) {
     },
     pdhTreeDrop: (id, target) => { calls.drop.push([id, target]); return opts.dropErr ? Promise.reject(new Error(opts.dropErr)) : Promise.resolve(opts.dropOK !== false); },
     confirm: () => true,
-    addEventListener() {},
+    on: {}, addEventListener(n, f) { (this.on[n] = this.on[n] || []).push(f); },
     setInterval() { return 1; },
-    setTimeout() { return 1; },
+    setTimeout(f, ms) { if (!ms) f(); return 1; },
     pdhRememberNote() {},
   };
   const ctx = {
     window: win, document: doc, console, Promise, Object, JSON, String, Set, Array,
     sessionStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = v; }, removeItem: (k) => { delete store[k]; } },
     location: { reload() { calls.reload = true; }, set href(v) { calls.href = v; }, get href() { return calls.href; } },
-    setInterval() { return 1; },
+    setInterval() { return 1; }, performance: { getEntriesByType: () => [{ type: opts.nav || 'navigate' }] },
     DOMParser: class { parseFromString(html) { const n = el({ 'data-fresh': 'x' }); n.innerHTML = html; return { querySelectorAll: () => [n] }; } },
   };
   ctx.window.location = ctx.location;
@@ -370,6 +370,41 @@ function switchPane(t, name) {
     changed = [];
     t.win.pdhStd.refresh();
     assert.strictEqual(rs.attrs['aria-disabled'], 'true', 'nach dem Speichern wieder grau');
+  }
+  // Abgelehnt: „Speichern“ bleibt aktiv – das Merkmal fällt erst nach dem Speichern
+  {
+    t = build({ noGroup: true, ribbonSave: true });
+    let clicked = 0;
+    const row = el({ 'data-rec-dirty': '1' }, { tagName: 'DIV', querySelector: () => ({ click() { clicked++; } }) });
+    const plain = el({ 'data-rec-dirty': '1', method: 'post', action: '/x' }, { tagName: 'FORM', elements: [], hasAttribute(n) { return n in this.attrs; }, checkValidity: () => true, sent: 0, requestSubmit() { this.sent++; (t.win.on.submit || []).forEach((f) => f({ target: this, defaultPrevented: false, preventDefault() {} })); } });
+    let list = [row];
+    t.doc.querySelectorAll = ((orig) => (s) => (s === '[data-rec-dirty="1"]' ? list.filter((f) => f.attrs['data-rec-dirty'] === '1') : orig.call(t.doc, s)))(t.doc.querySelectorAll);
+    t.win.pdhStd.run('save');
+    assert.strictEqual(clicked, 1, 'Zeile gespeichert');
+    assert.strictEqual(row.attrs['data-rec-dirty'], '1', 'Zeile: Merkmal bleibt bis zum Erfolg');
+    list = [plain];
+    t.win.pdhStd.run('save');
+    await new Promise((r) => setTimeout(r, 5));
+    assert.strictEqual(plain.sent, 1, 'Formular gesendet');
+    assert.strictEqual(plain.attrs['data-rec-dirty'], '1', 'Formular: Merkmal bleibt, bis die Seite wechselt');
+    t.win.pdhStd.run('save');
+    await new Promise((r) => setTimeout(r, 5));
+    assert.strictEqual(plain.sent, 1, 'unterwegs: kein zweites Absenden');
+  }
+  // Neu geladen: Der Browser hat Eingaben wiederhergestellt (ohne Ereignis) – das Formular gilt als geändert
+  for (const c of [
+    { nav: 'reload', f: { name: 'a', tagName: 'INPUT', type: 'text', value: 'neu', defaultValue: 'alt' }, want: '1' },
+    { nav: 'reload', f: { name: 'a', tagName: 'INPUT', type: 'text', value: 'alt', defaultValue: 'alt' } },
+    { nav: 'reload', f: { name: 'a', tagName: 'INPUT', type: 'checkbox', value: '1', checked: true, defaultChecked: false }, want: '1' },
+    { nav: 'back_forward', f: { name: 'a', tagName: 'SELECT', value: 'b', selectedIndex: 1, options: [{ defaultSelected: true, selected: false }, { defaultSelected: false, selected: true }] }, want: '1' },
+    { nav: 'reload', f: { name: 'a', tagName: 'SELECT', value: 'a', selectedIndex: 0, options: [{ defaultSelected: false, selected: true }, { defaultSelected: false, selected: false }] } },
+    { nav: 'navigate', f: { name: 'a', tagName: 'INPUT', type: 'text', value: 'neu', defaultValue: 'alt' } },
+  ]) {
+    t = build({ nav: c.nav });
+    const form = el({ method: 'post', 'data-band-save': '' }, { tagName: 'FORM', elements: [c.f], hasAttribute(n) { return n in this.attrs; } });
+    t.doc.querySelectorAll = ((orig) => (s) => (s === 'form, .rec-edit' ? [form] : orig.call(t.doc, s)))(t.doc.querySelectorAll);
+    (t.win.on.pageshow || []).forEach((f) => f({ persisted: false }));
+    assert.strictEqual(form.attrs['data-rec-dirty'], c.want, 'wiederhergestellt: ' + JSON.stringify(c));
   }
   console.log('ok');
 })().catch((e) => { console.error(e); process.exit(1); });

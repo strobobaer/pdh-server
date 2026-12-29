@@ -16,8 +16,8 @@
   {{if .Current}}<button class="btn btn-small" type="button" onclick="window.print()"><i class="ti ti-printer"></i> Drucken</button>{{end}}
 </div>
 
-{{if .Message}}<div class="rec-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
-{{if .Error}}<div class="rec-msg err"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
+{{if .Message}}<div data-answer="ok" class="rec-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
+{{if .Error}}<div data-answer="err" class="rec-msg err"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
 {{if .NeedRead}}
 <form class="rec-msg ms-read" method="post" action="/ms/{{$d.ID}}/read">
   <i class="ti ti-eye"></i> <span>Bitte lies die gültige Fassung und bestätige die Kenntnisnahme.</span>

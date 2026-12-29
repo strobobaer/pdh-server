@@ -15,8 +15,8 @@
   <button type="button" class="btn btn-small sel-add-btn" data-add-url="/storage" data-add-field="tooling-storage" data-add-perm="inventory.create" title="{{t "Neuen Lagerort anlegen"}}" aria-label="{{t "Neuen Lagerort anlegen"}}"><i class="ti ti-plus" aria-hidden="true"></i></button></div>{{end}}{{end}}
 
 {{define "tooling-msgs"}}
-  {{with .Msg}}<div class="alert alert-success" role="status">{{.}}</div>{{end}}
-  {{with .Err}}<div class="alert alert-error" role="alert">{{.}}</div>{{end}}
+  {{with .Msg}}<div data-answer="ok" class="alert alert-success" role="status">{{.}}</div>{{end}}
+  {{with .Err}}<div data-answer="err" class="alert alert-error" role="alert">{{.}}</div>{{end}}
 {{end}}
 
 {{/* Gemeinsame Stammdaten (Akte, Anlegen, Reihe): Punkt = toolingDetailData; .F sind die Formularwerte. */}}

@@ -116,9 +116,9 @@ func checkLegalRegister(s legalSource) error {
 	case len([]rune(s.Summary)) > 4000:
 		return inField("summary", uiError("Die Kurzfassung ist zu lang (höchstens 4000 Zeichen)."))
 	}
-	for _, d := range []string{s.ValidFrom, s.ValidTo} {
-		if _, err := time.Parse("2006-01-02", d); d != "" && err != nil {
-			return inField("valid_from", uiError("Bitte bei „Gültig von“ und „Gültig bis“ ein Datum angeben."))
+	for _, d := range [][2]string{{"valid_from", s.ValidFrom}, {"valid_to", s.ValidTo}} {
+		if _, err := time.Parse("2006-01-02", d[1]); d[1] != "" && err != nil {
+			return inField(d[0], uiError("Bitte bei „Gültig von“ und „Gültig bis“ ein Datum angeben."))
 		}
 	}
 	if s.ValidFrom != "" && s.ValidTo != "" && s.ValidTo < s.ValidFrom {

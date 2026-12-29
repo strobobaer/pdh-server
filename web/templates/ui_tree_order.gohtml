@@ -23,7 +23,7 @@
 <div class="to">
   <h1><i class="ti ti-arrows-sort" aria-hidden="true"></i> {{t "Verwaltungsbaum ordnen"}}</h1>
   <p class="to-note">{{t "Die Ordnung gilt für alle. Ziehe Zeilen mit der Maus oder nutze die Knöpfe. Rechte und Sicht ändern sich dadurch nicht."}}</p>
-  {{if .Saved}}<p class="to-note" role="status"><i class="ti ti-check" aria-hidden="true"></i> {{t "Gespeichert."}}</p>{{end}}
+  {{if .Saved}}<p data-answer="ok" class="to-note" role="status"><i class="ti ti-check" aria-hidden="true"></i> {{t "Gespeichert."}}</p>{{end}}
   <form method="post" action="/admin/gestaltung/baum" data-pdh-confirm="{{t "Die Vorgabe wiederherstellen? Die eigene Ordnung geht verloren."}}">
     <input type="hidden" name="reset" value="1">
     <button type="submit" class="btn"><i class="ti ti-restore" aria-hidden="true"></i> {{t "Zurücksetzen"}}</button>

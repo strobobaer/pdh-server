@@ -6,13 +6,18 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+
+	"pdh/internal/modules/document"
 )
 
 // Rechtskataster: Eine vorhandene Prüfpflicht mit längerem Abstand, als die Pflicht verlangt, darf zugeordnet werden –
 // aber nur mit ausdrücklicher Bestätigung. Das Kataster ändert den Abstand der Prüfpflicht nie.
 
 // legalLonger: Warnung der Vorschau zu einer Möglichkeit (Value wie in legalPlantOption).
-type legalLonger struct{ ID, Value, Title, Has, Wants string }
+type legalLonger struct {
+	ID, Value, Title, Has, Wants string
+	Confirmed                    bool // Haken aus der abgelehnten Vorschau
+}
 
 func legalLongerField(oid string) string { return "laenger_" + oid }
 
@@ -23,16 +28,16 @@ func legalChoiceID(choice string) string {
 	if !ok || !bareUUIDRe.MatchString(id) {
 		return ""
 	}
-	return id
+	return strings.ToLower(id) // die Datenbank liefert Kleinbuchstaben; sonst ginge der Vergleich ins Leere
 }
 
 // legalLongerOf: Prüfpflichten mit längerem Abstand als d (einmalig zählt als länger), je mit Titel und Abstand.
-func (h *Handler) legalLongerOf(ctx context.Context, d legalDuty, ids []string) (map[string]legalPlantTerm, error) {
+func legalLongerOf(ctx context.Context, q document.Q, d legalDuty, ids []string) (map[string]legalPlantTerm, error) {
 	out := map[string]legalPlantTerm{}
 	if d.Months <= 0 || len(ids) == 0 {
 		return out, nil
 	}
-	rows, err := h.db.Query(ctx, `SELECT id::text, title, COALESCE(interval_months, 0) FROM infra_obligations
+	rows, err := q.Query(ctx, `SELECT id::text, title, COALESCE(interval_months, 0) FROM infra_obligations
 		WHERE id = ANY($1::uuid[]) AND (COALESCE(interval_months, 0) = 0 OR interval_months > $2)`, ids, d.Months)
 	if err != nil {
 		return nil, err
@@ -61,7 +66,7 @@ func (h *Handler) legalMarkLonger(ctx context.Context, lang string, d legalDuty,
 			}
 		}
 	}
-	long, err := h.legalLongerOf(ctx, d, ids)
+	long, err := legalLongerOf(ctx, h.db, d, ids)
 	if err != nil {
 		return err
 	}
@@ -69,16 +74,17 @@ func (h *Handler) legalMarkLonger(ctx context.Context, lang string, d legalDuty,
 		for _, o := range p.Options {
 			id := legalChoiceID(o.Value)
 			if t, ok := long[id]; ok {
-				plants[i].Longer = append(plants[i].Longer, legalLonger{id, o.Value, t.title, legalTermText(lang, t.months, false, false), legalTermText(lang, d.Months, d.TermMax, false)})
+				plants[i].Longer = append(plants[i].Longer, legalLonger{ID: id, Value: o.Value, Title: t.title,
+					Has: legalTermText(lang, t.months, false, false), Wants: legalTermText(lang, d.Months, d.TermMax, false)})
 			}
 		}
 	}
 	return nil
 }
 
-// legalLongerConfirmed: Zuordnen einer Prüfpflicht mit längerem Abstand nur mit Haken in der Vorschau. Gezählt werden nur
-// Prüfpflichten an Anlagen, an denen die Person sie pflegen darf – über andere sagt die Meldung nichts.
-func (h *Handler) legalLongerConfirmed(r *http.Request, d legalDuty) error {
+// legalUnconfirmed: gewählte Prüfpflichten ohne Haken „Trotzdem zuordnen“. Gezählt werden nur Prüfpflichten an Anlagen, an
+// denen die Person sie pflegen darf – über andere sagt die Meldung nichts.
+func (h *Handler) legalUnconfirmed(r *http.Request, d legalDuty) []string {
 	var ids []string
 	for _, plant := range r.PostForm["anlage"] {
 		id := legalChoiceID(r.PostForm.Get("wahl_" + plant))
@@ -86,7 +92,13 @@ func (h *Handler) legalLongerConfirmed(r *http.Request, d legalDuty) error {
 			ids = append(ids, id)
 		}
 	}
-	long, err := h.legalLongerOf(r.Context(), d, ids)
+	return ids
+}
+
+// legalLongerConfirmed: Zuordnen einer Prüfpflicht mit längerem Abstand nur mit Haken in der Vorschau. ids aus
+// legalUnconfirmed; gilt vor dem Schreiben und noch einmal unter der Sperre, falls jemand den Abstand inzwischen ändert.
+func legalLongerConfirmed(ctx context.Context, q document.Q, d legalDuty, ids []string) error {
+	long, err := legalLongerOf(ctx, q, d, ids)
 	if err != nil {
 		return err
 	}

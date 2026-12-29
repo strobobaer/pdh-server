@@ -86,8 +86,8 @@ button.pw-slot:hover{outline:2px solid var(--accent);outline-offset:1px}
     <a class="btn btn-primary btn-small" href="/plant-watch?edit=new"><i class="ti ti-plus"></i> Neue Übersicht</a>
   </div>{{end}}
 </div>{{end}}
-{{if .Message}}<div class="pw-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
-{{if .Error}}<div class="pw-msg err"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
+{{if .Message}}<div data-answer="ok" class="pw-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
+{{if .Error}}<div data-answer="err" class="pw-msg err"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
 
 {{if .Edit}}{{$e := .Edit}}
 <form class="card pw-form" method="post" action="/plant-watch{{if $e.ID}}/{{$e.ID}}{{end}}">

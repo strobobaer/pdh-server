@@ -153,14 +153,41 @@ func TestEnsureShipped(t *testing.T) {
 	if _, renamed := keys()["protocol.time"]; !ok || renamed {
 		t.Fatalf("fehlende Vorlagen: %v", keys())
 	}
-	for _, want := range []int{1, 0} { // ein zweiter Klick legt nichts doppelt an
-		if n, err := RestoreShipped(ctx, s, []Shipped{gone}, now); err != nil || n != want {
-			t.Fatalf("wiederherstellen: %d (statt %d), %v", n, want, err)
-		}
+	if _, never := keys()["form.inspection"]; never || gone.Unsure {
+		t.Errorf("wegen der eigenen Vorlage nie angelegt, aber als fehlend genannt (%v); wirklich ausgeblendet: unsicher %v", never, gone.Unsure)
+	}
+	// Bricht das Anlegen ab, zählt nichts, und die Vorlage bleibt wiederherstellbar – auch nach einem weiteren Start.
+	broken := gone
+	broken.Kind, broken.Def = gone.Kind, Definition{}
+	if n, err := RestoreShipped(ctx, s, []Shipped{broken}, now); err == nil || n != 0 {
+		t.Errorf("Abbruch: %d, %v", n, err)
+	}
+	run()
+	if _, ok := keys()["protocol.maintenance"]; !ok || len(docRows(t, s, ctx)) != len(before) {
+		t.Error("nach einem Abbruch nicht mehr wiederherstellbar")
+	}
+	// Vier Klicks gleichzeitig legen zusammen eine Vorlage an und zählen sie einmal.
+	counts, wg := make([]int, 4), sync.WaitGroup{}
+	for i := range counts {
+		wg.Go(func() {
+			var err error
+			if counts[i], err = RestoreShipped(ctx, s, []Shipped{gone}, now); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	if counts[0]+counts[1]+counts[2]+counts[3] != 1 {
+		t.Errorf("gleichzeitige Läufe zählen %v", counts)
 	}
 	got := docRows(t, s, ctx)
 	if len(got) != len(before)+1 {
 		t.Errorf("%d → %d Dokumente", len(before), len(got))
+	}
+	// Der alte Merker „1“ sagt nicht, ob es die Vorlage gab: Ohne Spur steht sie da, aber mit Hinweis.
+	exec(`UPDATE app_settings SET value = '1' WHERE key = 'forms.shipped.form.inspection.L'`)
+	if x, ok := keys()["form.inspection"]; !ok || !x.Unsure {
+		t.Errorf("alter Merker: genannt %v, unsicher %v", ok, x.Unsure)
 	}
 	for id, raw := range before {
 		if got[id] != raw {

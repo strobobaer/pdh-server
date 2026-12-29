@@ -9160,5 +9160,11 @@
  "Eine gewählte Prüfpflicht hat einen längeren Abstand, als die Pflicht verlangt. Bitte bestätigen, dass sie trotzdem zugeordnet werden soll, oder überspringen.": "Избраната обврска за проверка има подолг интервал отколку што бара обврската. Потврдете дека сепак треба да се додели или прескокнете ја.",
  "Diese Einsatzstelle ist stillgelegt.": "Ова место на употреба е ставено надвор од употреба.",
  "unter 1 min": "под 1 мин",
- "unter 1 Min.": "под 1 мин."
+ "unter 1 Min.": "под 1 мин.",
+ "Das Projekt gibt es nicht mehr – nichts gebucht.": "Проектот повеќе не постои – ништо не е книжено.",
+ "Auf das Projekt ist Zeit gebucht – es wird nicht gelöscht. Stattdessen den Status auf „Abgeschlossen“ setzen.": "На проектот е книжено време – нема да се избрише. Наместо тоа поставете го статусот на „Завршено“.",
+ "Auf das Projekt läuft gerade Zeit – es wird nicht gelöscht. Erst beenden, dann den Status auf „Abgeschlossen“ setzen.": "На проектот моментално тече време – нема да се избрише. Прво завршете го, потоа поставете го статусот на „Завршено“.",
+ "Auf das Projekt wird gerade gebucht – bitte gleich noch einmal versuchen.": "На проектот моментално се книжи – обидете се повторно за момент.",
+ "Diesen Status gibt es nicht.": "Овој статус не постои.",
+ "vielleicht nie angelegt, weil es schon eine eigene Vorlage gab": "можеби никогаш не е создаден бидејќи веќе постоел сопствен шаблон"
 }

@@ -6,7 +6,7 @@
   {{template "origin_hint" .Origin}}
 </div>
 
-{{if .Notice}}<div class="card" role="status" style="margin-bottom:14px">{{.Notice}}</div>{{end}}{{if .SecEmpty}}<div class="card" role="status" style="margin-bottom:14px">Für diesen Abschnitt gibt es hier nichts einzustellen.</div>{{end}}
+{{if .Notice}}<div data-answer="ok" class="card" role="status" style="margin-bottom:14px">{{.Notice}}</div>{{end}}{{if .SecEmpty}}<div class="card" role="status" style="margin-bottom:14px">Für diesen Abschnitt gibt es hier nichts einzustellen.</div>{{end}}
 
 {{if .Cockpit}}{{template "dw-grid" .}}{{else}}{{if and (not .NewFrame) .CanManageRoles}}<div class="card" style="margin-bottom:14px">
   <div class="card-title">Verwaltung</div>

@@ -15,7 +15,7 @@
   <h1><i class="ti ti-lock-open"></i> Abteilung freigeben</h1>
   <p>Du öffnest einen Eintrag der Abteilung <b>{{.DeptName}}</b>. Dort bist du nicht Stammadministrator.</p>
   <p class="ah-note">Gib zur Bestätigung dein Kennwort ein. Danach gilt die Freigabe für diese Abteilung 15 Minuten in dieser Sitzung.</p>
-  {{if .Err}}<p class="ah-err" role="alert">{{.Err}}</p>{{end}}
+  {{if .Err}}<p data-answer="err" class="ah-err" role="alert">{{.Err}}</p>{{end}}
   <form method="post" action="/abteilung/freigeben" autocomplete="off">
     <input type="hidden" name="dept" value="{{.Dept}}">
     <input type="hidden" name="next" value="{{.Next}}">

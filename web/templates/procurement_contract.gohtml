@@ -12,8 +12,8 @@
   {{if not .IsNew}}<span class="badge {{$c.StatusClass}}" style="font-size:12px;padding:4px 12px">{{$c.StatusLabel}}</span>{{end}}
 </div>
 
-{{if .Message}}<div class="rec-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
-{{if .Error}}<div class="rec-msg err"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
+{{if .Message}}<div data-answer="ok" class="rec-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
+{{if .Error}}<div data-answer="err" class="rec-msg err"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
 
 {{if not .IsNew}}
 <div class="kpis">

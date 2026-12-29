@@ -6,6 +6,7 @@ import (
 	"net/url"
 
 	"github.com/go-chi/chi/v5"
+	"pdh/internal/core/timecheck"
 	"pdh/internal/modules/projects"
 	"pdh/internal/modules/tasks"
 	"pdh/pkg/database"
@@ -35,12 +36,16 @@ func (h *Handler) TaskDeleteWeb(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/tasks", http.StatusSeeOther)
 }
 
-// ProjectDeleteWeb: POST /projects/{id}/delete-web. Trägt das Projekt noch Anlagen im Bau, bleibt es (409).
+// ProjectDeleteWeb: POST /projects/{id}/delete-web. Mit Anlagen im Bau, gebuchter oder laufender Zeit bleibt es (409).
 func (h *Handler) ProjectDeleteWeb(w http.ResponseWriter, r *http.Request) {
 	if err := h.projects.Delete(r.Context(), chi.URLParam(r, "id")); err != nil {
 		code := refusedCode(err, http.StatusInternalServerError)
-		if errors.Is(err, projects.ErrHasConstruction) {
+		switch {
+		case projects.DeleteKept(err):
 			code = http.StatusConflict
+		case timecheck.DeleteBusy(err):
+			http.Error(w, tr(h.requestLang(r), "Auf das Projekt wird gerade gebucht – bitte gleich noch einmal versuchen."), http.StatusConflict)
+			return
 		}
 		http.Error(w, h.errText(r, err), code)
 		return

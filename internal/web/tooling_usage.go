@@ -260,13 +260,23 @@ func (h *Handler) toolingItemUnits(ctx context.Context, lang string, t toolingIt
 			}
 		}
 	}
+	before, err := h.toolingUsedBefore(ctx, t)
+	if err != nil {
+		return nil, due, err
+	}
 	var out []toolingUnitView
 	for _, u := range totals {
+		if t.Status == tooling.Retired && u.SharpKnown == 0 {
+			u.Every = nil // kein „Wechsel nach …“ mehr
+		}
 		v := toolingUnitView{UnitID: u.UnitID, Name: u.Name, Short: u.Short, Own: toolingNum(u.Own), Start: toolingNum(u.Start), Old: u.Old, Percent: -1}
 		sharp, all, running := u.SinceSharp, u.All, t.UseID != "" && !u.Old // running: Der laufende Einsatz hat noch keinen Stand
-		// Neu oder frisch geschärft und seitdem nirgends eingebaut: Das ist 0, nicht „unbekannt“. Wartendes ist stumpf – dort bleibt es offen.
-		fresh := u.SharpMissing == 0 && t.UseID == "" && !u.Old && t.Status != tooling.Waiting
-		sharpKnown, allKnown := u.SharpKnown > 0 || fresh, u.Known > 0 || u.Start != nil
+		// Im Lager und nie eingebaut oder seit dem Schärfen nirgends: Das ist 0, nicht „unbekannt“. Wartendes ist stumpf,
+		// Ausgemustertes zählt nicht mehr, und bei Altbestand fehlt die Zeit vor dem PDH – dort bleibt es offen.
+		stock := t.Status == tooling.Stock && t.UseID == "" && !u.Old
+		unused := stock && u.Known == 0 && u.NoData == 0 && !before
+		fresh := stock && u.SharpMissing == 0 && (t.SharpSince != nil || unused && (u.Start == nil || *u.Start == 0))
+		sharpKnown, allKnown := u.SharpKnown > 0 || fresh, u.Known > 0 || u.Start != nil || unused
 		if c := open[u.UnitID].Hand; c != nil {
 			sharp, all, running, sharpKnown, allKnown = sharp+*c, all+*c, false, true, true
 		}
@@ -280,6 +290,16 @@ func (h *Handler) toolingItemUnits(ctx context.Context, lang string, t toolingIt
 		out = append(out, v)
 	}
 	return out, due, nil
+}
+
+// toolingUsedBefore: Altbestand – vor dem Anlegen im PDH schon geschärft, an einer Anlage oder deutlich früher gekauft.
+func (h *Handler) toolingUsedBefore(ctx context.Context, t toolingItem) (bool, error) {
+	if t.StartSharpenings > 0 || t.LastInfraID != "" {
+		return true, nil
+	}
+	var old bool
+	err := h.db.QueryRow(ctx, `SELECT COALESCE(purchased_on < created_at::date - 90, false) FROM tooling_items WHERE id = $1::uuid`, t.ID).Scan(&old)
+	return old, err
 }
 
 // toolingValues liest die Felder w_<Einheit>. keepEmpty: leere Felder löschen den Wert (Nachtrag); beim Ausbau bleibt

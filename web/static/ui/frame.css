@@ -61,10 +61,10 @@ html.rail-narrow .rail-area span{display:none}}
 .ft-user-btn i{font-size:var(--fs-xl)}
 .ft-user-btn .tu-av{width:28px;height:28px;border-radius:50%}
 .ft-uname{max-width:56px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-/* Hinweis auf die Zwei-Faktor-Anmeldung: über der Statusleiste, am Handy über Status- und Bereichsleiste */
+/* Hinweis auf die Zwei-Faktor-Anmeldung: über der Statusleiste; am Handy eigene Zeile über dem Inhalt, verdeckt nichts */
 .tfa-hint{position:fixed;right:var(--sp-3);bottom:48px;z-index:78;max-width:min(340px,calc(100vw / var(--ui-scale, 1) - 2 * var(--sp-3)));background:var(--bg2);border:1px solid var(--border);border-left:4px solid var(--warn);border-radius:var(--r-m);box-shadow:var(--shadow-card);padding:var(--sp-3);font-size:var(--fs-sm)}
 .tfa-hint p{margin:0 0 var(--sp-2)}
-@media (max-width:760px){.tfa-hint{bottom:calc(var(--sp-4) + 112px)}}
+@media (max-width:820px){.tfa-hint{position:static;flex:none;max-width:none;margin:var(--sp-2) var(--sp-3);padding:var(--sp-2) var(--sp-3);box-shadow:none}}
 .ft-user-menu{position:fixed;left:68px;bottom:36px;min-width:min(240px,calc(100vw / var(--ui-scale, 1) - 80px));max-height:calc(80vh / var(--ui-scale, 1));overflow:auto;z-index:200}
 .ft-lang{padding:var(--sp-1) var(--sp-2)}
 /* Ungespeicherte Schritte und Nachfrage (11.12) */

@@ -123,7 +123,7 @@
 
 {{template "list-tabs" .Tabs}}
 {{template "list-tools" .Tools}}
-{{with .Error}}<div class="alert alert-error" role="alert">{{.}}</div>{{end}}
+{{with .Error}}<div data-answer="err" class="alert alert-error" role="alert">{{.}}</div>{{end}}
 {{if .GroupSumsPartial}}<p class="lb-note" style="font-size:var(--fs-sm);color:var(--muted);margin:0 0 var(--sp-2)">* {{t "Summen der Gruppen nur über die gezeigten Zeilen; „Zusammen“ und die Summen je Person zählen alle."}}</p>{{end}}
 {{if .PersonSums}}<div class="lb-sums" aria-label="{{t "Summe je Person"}}">
   <div class="lb-sumcard"><span>{{t "Zusammen"}}</span><b>{{.TotalStr}}</b></div>

@@ -23,7 +23,7 @@ details.at-more summary{cursor:pointer;color:var(--muted);font-size:12px}
     {{if .CSV}}<a class="btn btn-small" href="/attendance/export.csv?von={{.From}}&amp;bis={{.To}}&amp;person={{.Person}}{{with .PersonDept}}&amp;personenabteilung={{.}}{{end}}{{with .Team}}&amp;team={{.}}{{end}}"><i class="ti ti-download"></i> CSV</a>{{end}}
   </form>
 </div>
-{{if .Notice}}<div class="card" role="status" style="margin-bottom:12px">{{.Notice}}</div>{{end}}
+{{if .Notice}}<div data-answer="ok" class="card" role="status" style="margin-bottom:12px">{{.Notice}}</div>{{end}}
 {{template "plan-selection" (dict "Label" .Selection "Clear" .SelectionClear)}}
 <div class="card">
   {{if .Rows}}

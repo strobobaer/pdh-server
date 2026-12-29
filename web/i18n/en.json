@@ -9160,5 +9160,11 @@
  "Eine gewählte Prüfpflicht hat einen längeren Abstand, als die Pflicht verlangt. Bitte bestätigen, dass sie trotzdem zugeordnet werden soll, oder überspringen.": "A chosen inspection duty has a longer interval than the duty requires. Please confirm that it should be assigned anyway, or skip it.",
  "Diese Einsatzstelle ist stillgelegt.": "This place of use has been decommissioned.",
  "unter 1 min": "under 1 min",
- "unter 1 Min.": "under 1 min"
+ "unter 1 Min.": "under 1 min",
+ "Das Projekt gibt es nicht mehr – nichts gebucht.": "The project no longer exists – nothing was booked.",
+ "Auf das Projekt ist Zeit gebucht – es wird nicht gelöscht. Stattdessen den Status auf „Abgeschlossen“ setzen.": "Time is booked on the project – it will not be deleted. Set the status to “Completed” instead.",
+ "Auf das Projekt läuft gerade Zeit – es wird nicht gelöscht. Erst beenden, dann den Status auf „Abgeschlossen“ setzen.": "Time is currently running on the project – it will not be deleted. Stop it first, then set the status to “Completed”.",
+ "Auf das Projekt wird gerade gebucht – bitte gleich noch einmal versuchen.": "Someone is booking on the project right now – please try again in a moment.",
+ "Diesen Status gibt es nicht.": "This status does not exist.",
+ "vielleicht nie angelegt, weil es schon eine eigene Vorlage gab": "perhaps never created because a template of your own already existed"
 }

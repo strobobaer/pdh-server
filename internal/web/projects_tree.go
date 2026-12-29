@@ -48,8 +48,9 @@ type projectFrame struct {
 }
 
 type projectActs struct {
-	Open, Task, Assign, People, Infra, Milestone, Protocol, Delete workAct
-	Budget                                                         bool // Reiter „Budget“ (nur mit dem Recht)
+	Open, Task, Assign, People, Infra, Milestone, Protocol, Delete, Status workAct
+	StatusNow                                                              string // jetziger Status des Projekts
+	Budget                                                                 bool   // Reiter „Budget“ (nur mit dem Recht)
 }
 
 // ListURL: Liste mit den bleibenden Filtern.
@@ -189,13 +190,13 @@ func (h *Handler) projectNewAct(r *http.Request, lang string) workAct {
 func (h *Handler) projectActsFor(r *http.Request, lang, id string) projectActs {
 	if id == "" {
 		pick := workAct{Why: tr(lang, "Erst ein Projekt wählen – in der Liste oder links im Baum.")}
-		return projectActs{Open: pick, Task: pick, Assign: pick, People: pick, Infra: pick, Milestone: pick, Protocol: pick, Delete: pick}
+		return projectActs{Open: pick, Task: pick, Assign: pick, People: pick, Infra: pick, Milestone: pick, Protocol: pick, Delete: pick, Status: pick}
 	}
 	noRight := func(perm string) workAct {
 		return workAct{Why: permWhy(lang, h.workPermLabels(r)(perm), false, nil)}
 	}
 	ok := workAct{OK: true}
-	a := projectActs{Open: ok, People: ok, Task: noRight("tasks.edit"), Assign: noRight("projects.edit"), Infra: noRight("projects.edit"), Milestone: noRight("projects.edit"), Delete: noRight("projects.admin")}
+	a := projectActs{Open: ok, People: ok, Task: noRight("tasks.edit"), Assign: noRight("projects.edit"), Infra: noRight("projects.edit"), Milestone: noRight("projects.edit"), Delete: noRight("projects.admin"), Status: noRight("projects.edit")}
 	if gatePermOK("tasks.edit", func(p string) bool { return h.hasPerm(r, p) }) {
 		a.Task = ok
 	}
@@ -210,6 +211,11 @@ func (h *Handler) projectActsFor(r *http.Request, lang, id string) projectActs {
 	edit := h.hasPermRec(r, "projects.edit", "project", id)
 	if edit {
 		a.Infra, a.Milestone = ok, ok
+		if h.db != nil && h.db.QueryRow(r.Context(), `SELECT status::text FROM projects WHERE id::text = $1`, id).Scan(&a.StatusNow) == nil {
+			a.Status = ok
+		} else {
+			a.Status = workAct{Why: tr(lang, "Vorgang nicht gefunden")}
+		}
 	}
 	// Beteiligte ändern dürfen wie im Gate auch Verantwortliche, Zugewiesene, Anlegende und Gruppe.
 	u := getUser(r)
@@ -339,7 +345,7 @@ func projectRecordGroups(b *BaseData) []ribbonGroup {
 	if o.Open.OK && f.ID != "" {
 		due.Href = "/tasks?view=due&project=" + url.QueryEscape(f.ID)
 	}
-	acts = append(acts, task, due,
+	acts = append(acts, projectStatusItem(b.Lang, f.ID, o.Status, o.StatusNow), task, due,
 		item("prj-assign-task", "Aufgabe zuordnen", "ti-link", o.Task, "#project-assign-card", "tab", "overview"),
 		item("prj-people", "Beteiligte ändern", "ti-user-check", o.Assign, "#project-people-card", "tab", "overview"),
 		item("prj-members", "Mitglieder", "ti-users", o.People, "#project-members-card", "tab", "overview"),

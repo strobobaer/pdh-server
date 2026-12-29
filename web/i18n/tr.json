@@ -9160,5 +9160,11 @@
  "Eine gewählte Prüfpflicht hat einen längeren Abstand, als die Pflicht verlangt. Bitte bestätigen, dass sie trotzdem zugeordnet werden soll, oder überspringen.": "Seçilen bir kontrol yükümlülüğünün aralığı gerekenden uzun. Yine de atanacağını onaylayın veya atlayın.",
  "Diese Einsatzstelle ist stillgelegt.": "Bu kullanım yeri devre dışı bırakıldı.",
  "unter 1 min": "1 dk altında",
- "unter 1 Min.": "1 dk altında"
+ "unter 1 Min.": "1 dk altında",
+ "Das Projekt gibt es nicht mehr – nichts gebucht.": "Proje artık yok – hiçbir şey kaydedilmedi.",
+ "Auf das Projekt ist Zeit gebucht – es wird nicht gelöscht. Stattdessen den Status auf „Abgeschlossen“ setzen.": "Projeye süre kaydedilmiş – silinmez. Bunun yerine durumu “Tamamlandı” yapın.",
+ "Auf das Projekt läuft gerade Zeit – es wird nicht gelöscht. Erst beenden, dann den Status auf „Abgeschlossen“ setzen.": "Projede şu anda süre işliyor – silinmez. Önce durdurun, sonra durumu “Tamamlandı” yapın.",
+ "Auf das Projekt wird gerade gebucht – bitte gleich noch einmal versuchen.": "Projeye şu anda kayıt yapılıyor – lütfen birazdan tekrar deneyin.",
+ "Diesen Status gibt es nicht.": "Bu durum yok.",
+ "vielleicht nie angelegt, weil es schon eine eigene Vorlage gab": "belki hiç oluşturulmadı, çünkü zaten kendi şablonunuz vardı"
 }

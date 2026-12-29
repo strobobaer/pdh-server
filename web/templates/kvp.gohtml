@@ -9,8 +9,8 @@
   </div>
   <button type="button" class="btn btn-primary" onclick="pdhKVP()"><i class="ti {{kindIcon "kvp"}}"></i> Idee einreichen</button>
 </div>
-{{if .Message}}<div class="kvp-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
-{{if .Error}}<div class="kvp-msg err"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
+{{if .Message}}<div data-answer="ok" class="kvp-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
+{{if .Error}}<div data-answer="err" class="kvp-msg err"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
 
 <div class="rec-tabs" role="tablist">
   {{if .ShowDash}}<a class="rec-tab" data-tab="dashboard" href="?tab=dashboard"><i class="ti ti-layout-dashboard"></i> Dashboard</a>{{end}}
@@ -220,8 +220,8 @@
 {{end}}
 
 {{define "kvp-framed"}}{{$d := .}}
-{{if .Message}}<div class="kvp-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
-{{if .Error}}<div class="kvp-msg err"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
+{{if .Message}}<div data-answer="ok" class="kvp-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
+{{if .Error}}<div data-answer="err" class="kvp-msg err"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
 {{if eq .Tab "dashboard"}}{{template "kvp-dash" .}}
 {{else if eq .Tab "board"}}{{template "kvp-boardcols" .}}
 {{else if eq .Tab "rules"}}{{template "kvp-rulesbody" .}}

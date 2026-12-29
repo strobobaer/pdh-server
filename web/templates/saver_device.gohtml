@@ -19,7 +19,7 @@
   {{if not .NewFrame}}<h1><i class="ti ti-device-desktop" aria-hidden="true"></i> {{t "Bildschirmschoner dieses Geräts"}}</h1>{{end}}{{/* neuer Rahmen: Titel steht oben (ft-title) */}}
   <p class="sd-note"><i class="ti ti-info-circle" aria-hidden="true"></i> {{t "Gilt nur für diesen Browser auf diesem PC."}} {{t "Die Zuordnung wählt nur, welche Folien der Bildschirmschoner zeigt – sie ist keine Anmeldung und gibt keine Rechte."}}</p>
 
-  {{if .Saved}}<div class="sd-msg ok" role="status"><i class="ti ti-check" aria-hidden="true"></i> {{t "Gespeichert."}}</div>{{end}}
+  {{if .Saved}}<div data-answer="ok" class="sd-msg ok" role="status"><i class="ti ti-check" aria-hidden="true"></i> {{t "Gespeichert."}}</div>{{end}}
   {{if .LoadErr}}
   <div class="sd-msg warn" role="alert"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{t "Die Einstellung ist gerade nicht lesbar – bitte später noch einmal öffnen."}}</div>
   {{else}}
