@@ -347,6 +347,31 @@ func TestTemplateLinkNeedsMappingRight(t *testing.T) {
 	}
 }
 
+// Gibt es zum selben Thema eine Zuordnung eines anderen Geräts und eine freie, zählt die freie – sonst bliebe das Gerät
+// auf Dauer ohne eigene Zuordnung und damit ohne Stundenprüfung.
+func TestTemplateMappingPrefersFree(t *testing.T) {
+	e := tplEnv(t)
+	ctx := context.Background()
+	id := e.tplCreate(t, "maschine", "frei-"+e.sfx, espTplAll)
+	other := e.tplCreate(t, "maschine", "fremd-"+e.sfx, espTplAll)
+	var free, topic, foreign string
+	if err := e.pool.QueryRow(ctx, `UPDATE import_mappings SET esppdh_device_id = NULL WHERE id =
+		(SELECT id FROM import_mappings WHERE esppdh_device_id = $1::uuid ORDER BY id LIMIT 1) RETURNING id::text, source_ref`, id).Scan(&free, &topic); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.pool.QueryRow(ctx, `UPDATE import_mappings SET source_ref = $2, created_at = created_at - interval '1 day' WHERE id =
+		(SELECT id FROM import_mappings WHERE esppdh_device_id = $1::uuid ORDER BY id LIMIT 1) RETURNING id::text`, other, topic).Scan(&foreign); err != nil {
+		t.Fatal(err)
+	}
+	d, err := e.h.esppdhLoad(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _, own, err := esppdhMapping(ctx, e.pool, d, topic); err != nil || got != free || own {
+		t.Errorf("gewählt %s (verbunden %v, %v), erwartet die freie %s statt der fremden %s", got, own, err, free, foreign)
+	}
+}
+
 // Umzug an eine andere Anlage: Zuordnung, Messstelle und berechneter Wert bleiben, wo sie sind. Die Übersicht sagt
 // es und bietet keinen zweiten Satz auf dasselbe Thema an – auch nicht, wenn die Zuordnung schon vor dem Gerät da war.
 func TestTemplateMovedDevice(t *testing.T) {
