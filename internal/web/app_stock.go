@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"sort"
 	"strings"
@@ -15,7 +16,7 @@ import (
 	"pdh/pkg/database"
 )
 
-// Ersatzteile in der PDH-App: Lageransicht und Buchen (docs/app-ersatzteile-api.md). Suche und Einzelansicht stehen in
+// Ersatzteile in der PDH-App: Lageransicht und Buchen (docs/app-arbeiten-api.md). Suche und Einzelansicht stehen in
 // app_library.go (/parts).
 //
 //	GET  /api/app/v1/stock/places        Lagerorte als Liste mit Elternkennung und Zahl der Teile
@@ -326,7 +327,7 @@ func (h *Handler) AppStockBookAPI(w http.ResponseWriter, r *http.Request) {
 	}
 	perm := appBookPerm(art)
 	if len(in.Items) == 0 || len(in.Items) > bookMaxPositions {
-		bad(trErrorf("Bitte 1 bis %d Teile hinzufügen", bookMaxPositions))
+		bad(fmt.Errorf("Bitte 1 bis %d Teile hinzufügen", bookMaxPositions))
 		return
 	}
 	var tgt bookTarget
@@ -381,12 +382,12 @@ func (h *Handler) AppStockBookAPI(w http.ResponseWriter, r *http.Request) {
 	appKeepOnce(r)
 	ctx = context.WithoutCancel(ctx) // gebucht ist gebucht, auch wenn das Telefon weg ist
 	_, empty := h.bookFollowUp(ctx, art.Key, items, res, actor)
-	msg := tr(h.requestLang(r), "%s: %d Position(en) gebucht", art.Label, len(items))
+	msg := fmt.Sprintf("%s: %d Position(en) gebucht", art.Label, len(items))
 	if len(empty) > 0 {
 		for i, id := range empty {
 			empty[i] = paths[id]
 		}
-		msg += " – " + tr(h.requestLang(r), "jetzt leer: %s", strings.Join(empty, ", "))
+		msg += " – jetzt leer: " + strings.Join(empty, ", ")
 	}
 	componentLog("lager").Info().Str("art", art.Key).Int("positionen", len(items)).Str("bezug", tgt.Label).Str("von", actor).Bool("app", true).Msg("material gebucht")
 	done(msg)

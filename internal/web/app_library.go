@@ -134,6 +134,9 @@ func (h *Handler) AppInfraListAPI(w http.ResponseWriter, r *http.Request) {
 		if equipment[n.ID] && equipmentBranch(infraTypeGroup(n.Type)) {
 			it["equipment"] = true
 		}
+		if infraTypeGroup(n.Type) == "fleet" {
+			it["fleet"] = true
+		}
 		if n.Construction {
 			it["construction"] = true
 		}

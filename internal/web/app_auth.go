@@ -365,5 +365,6 @@ func (h *Handler) AppMeAPI(w http.ResponseWriter, r *http.Request) {
 		"perms":         perms,
 		"areas":         h.appLibraryAreas(r), // Bereich „Nachschlagen“ (app_library.go)
 		"stock":         h.appStockMe(r),      // Bereich „Ersatzteile“ (app_stock.go)
+		"features":      h.appFeatures(r),     // Assistent, Zeiten, Schichtplan, Chat (app_relay.go)
 	})
 }
