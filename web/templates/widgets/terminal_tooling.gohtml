@@ -6,15 +6,15 @@
   <div class="t-path" data-erf-hide><b>{{if and $d $d.P}}{{$d.P.Infra}} · {{$d.P.Name}}{{else}}Werkzeugwechsel{{end}}</b>{{with $x.Person}}<span> · {{.}}</span>{{end}}</div>
   <div class="t-clock" data-clock>&nbsp;</div>
 </div>
-{{if $x.Error}}<div class="t-rznote bad" role="alert" data-answer="err">{{$x.Error}}</div>{{end}}
+{{if $x.Error}}<div class="t-rznote bad" role="alert">{{$x.Error}}</div>{{end}}
 {{if $x.NeedCard}}
 <div class="t-none"><i class="ti ti-id-badge-2" aria-hidden="true"></i><p>Bitte mit der Karte anmelden</p><small>Werkzeuge werden nur mit Anmeldung gewechselt – so steht in der Akte, wer es war.</small></div>
 {{else if $x.NoRight}}
 <div class="t-none"><i class="ti ti-lock" aria-hidden="true"></i><p>Keine Berechtigung</p><small>Du darfst keine Werkzeuge wechseln.</small></div>
 {{else if $d}}
 <div class="t-rz tlt" data-erf-hide>
-  {{if $d.Msg}}<div class="t-rznote" role="status" data-answer="ok">{{$d.Msg}}</div>{{end}}
-  {{if $d.Err}}<div class="t-rznote bad" role="alert" data-answer="err">{{$d.Err}}</div>{{end}}
+  {{if $d.Msg}}<div class="t-rznote" role="status">{{$d.Msg}}</div>{{end}}
+  {{if $d.Err}}<div class="t-rznote bad" role="alert">{{$d.Err}}</div>{{end}}
   {{if $d.Done}}{{template "terminal-tooling-done" $d}}
   {{else if $d.P}}{{template "terminal-tooling-form" (dict "D" $d "Person" $x.PersonID)}}
   {{else}}{{template "terminal-tooling-places" $d}}{{end}}
