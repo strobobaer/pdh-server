@@ -280,6 +280,7 @@ func TestLegalCompanyAdminHome(t *testing.T) {
 		r = r.WithContext(context.WithValue(r.Context(), "user", u))
 		rt := chi.NewRouter()
 		e.companyRoutes(rt)
+		rt.Post("/rechtsquellen/{id}/delete", e.h.LegalDeleteWeb)
 		w := httptest.NewRecorder()
 		rt.ServeHTTP(w, r.WithContext(adminActorCtx(r, u)))
 		return w.Code
@@ -293,6 +294,10 @@ func TestLegalCompanyAdminHome(t *testing.T) {
 	f := e.form("NurB", "department_id", e.dA, "rev", e.rev(inB))
 	if c := get("POST", "/rechtsquellen/betrieb/"+inB, f); c != 403 || e.str(`SELECT department_id::text FROM legal_duties WHERE id = $1::uuid`, inB) != e.dB {
 		t.Errorf("in fremde Abteilung verschoben: %d", c)
+	}
+	// Die Vorschrift nimmt ihre Pflichten mit: nicht über die Grenze hinweg
+	if c := get("POST", "/rechtsquellen/"+e.src+"/delete", url.Values{}); c != 409 || e.n(`SELECT count(*) FROM legal_duties WHERE id = $1::uuid`, inA) != 1 {
+		t.Errorf("Vorschrift samt Pflicht einer fremden Abteilung gelöscht: %d", c)
 	}
 }
 
@@ -342,11 +347,11 @@ func TestLegalCompanySaveEndDelete(t *testing.T) {
 	// mit Nachweis nicht löschbar, auch nicht über die Vorschrift
 	code, _, body = e.send(e.helper, "/rechtsquellen/betrieb/"+id+"/erledigt", e.doneForm(id, companyDay(0), "done"), "liste.txt", "Namen")
 	e.want("erledigen", code, 303, body)
-	if code, _, _ := e.call("POST", e.boss, "/rechtsquellen/betrieb/"+id+"/delete", url.Values{"rev": {e.rev(id)}}); code != 409 {
+	if code, _, body := e.call("POST", e.boss, "/rechtsquellen/betrieb/"+id+"/delete", url.Values{"rev": {e.rev(id)}}); code != 409 || !strings.Contains(body, "Bitte die Pflicht beenden statt löschen") {
 		t.Errorf("Pflicht mit Nachweis gelöscht: %d", code)
 	}
-	e.call("POST", e.boss, "/rechtsquellen/"+e.src+"/delete", url.Values{})
-	if e.n(`SELECT count(*) FROM legal_sources WHERE id = $1::uuid`, e.src) != 1 || e.logs(id) != 1 {
+	_, _, body = e.call("POST", e.boss, "/rechtsquellen/"+e.src+"/delete", url.Values{})
+	if !strings.Contains(body, "betriebliche Pflichten mit Nachweisen") || e.n(`SELECT count(*) FROM legal_sources WHERE id = $1::uuid`, e.src) != 1 || e.logs(id) != 1 {
 		t.Error("Vorschrift samt Nachweis gelöscht")
 	}
 	leer := e.make("Leer", "", "", false)
