@@ -296,20 +296,26 @@ func (h *Handler) ToolingPlaceCreateWeb(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	in, err := toolingPlaceForm(r.PostForm)
-	if err == nil && !h.toolingAtInfra(r, permToolingEdit, in.Infra) {
-		err = errors.New("An dieser Anlage darfst du keine Einsatzstellen pflegen.")
-	}
 	if err == nil {
-		var active bool
-		if err = h.db.QueryRow(r.Context(), `SELECT active FROM infrastructure WHERE id = $1::uuid`, in.Infra).Scan(&active); err == nil && !active {
-			err = errors.New("Diese Anlage ist stillgelegt.")
+		allowed := func() error {
+			if !h.toolingAtInfra(r, permToolingEdit, in.Infra) {
+				return errors.New("An dieser Anlage darfst du keine Einsatzstellen pflegen.")
+			}
+			return nil
 		}
-	}
-	if err == nil {
-		_, err = h.db.Exec(r.Context(), `INSERT INTO tooling_places (infrastructure_id, name, kind_id, responsible_to, responsible_group_id, notes, sort, created_by, updated_by)
+		err = h.toolingBook(r.Context(), nil, toolingBasis{infras: []string{in.Infra}}, allowed, func(tx pgx.Tx) error {
+			var active bool // die Anlage ist gesperrt (toolingBasis.lock)
+			if err := tx.QueryRow(r.Context(), `SELECT active FROM infrastructure WHERE id = $1::uuid`, in.Infra).Scan(&active); err != nil {
+				return err
+			}
+			if !active {
+				return errors.New("Diese Anlage ist stillgelegt.")
+			}
+			_, err := tx.Exec(r.Context(), `INSERT INTO tooling_places (infrastructure_id, name, kind_id, responsible_to, responsible_group_id, notes, sort, created_by, updated_by)
 			VALUES ($1::uuid, $2, $3::uuid, NULLIF($4, '')::uuid, NULLIF($5, '')::uuid, $6, $7, $8::uuid, $8::uuid)`,
-			in.Infra, in.Name, in.Kind, in.Resp, in.Group, in.Notes, in.Sort, getUser(r).ID)
-		err = toolingPlaceErr(err)
+				in.Infra, in.Name, in.Kind, in.Resp, in.Group, in.Notes, in.Sort, getUser(r).ID)
+			return toolingPlaceErr(err)
+		})
 	}
 	if err != nil {
 		h.toolingPlacesRender(w, r, r.PostForm, toolingErr(lang, err), http.StatusUnprocessableEntity)

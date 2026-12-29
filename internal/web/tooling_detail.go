@@ -773,14 +773,20 @@ func toolingHistory(ctx context.Context, tx pgx.Tx, old, now toolingItem, uid st
 // ToolingDeleteWeb: POST /werkzeuge/{id}/delete – endgültig, nur Bereichsadministrator und nur ohne Einsatz und Schärfung.
 func (h *Handler) ToolingDeleteWeb(w http.ResponseWriter, r *http.Request) {
 	id, lang := chi.URLParam(r, "id"), h.requestLang(r)
-	if !bareUUIDRe.MatchString(id) || !h.isAreaAdmin(r, toolingRef, id) || !h.toolingCan(r, permToolingAdmin, id) {
+	allowed := func() error {
+		if !h.isAreaAdmin(r, toolingRef, id) || !h.toolingCan(r, permToolingAdmin, id) {
+			return errors.New("Keine Berechtigung.")
+		}
+		return nil
+	}
+	if !bareUUIDRe.MatchString(id) || allowed() != nil {
 		http.Error(w, tr(lang, "Keine Berechtigung."), http.StatusForbidden)
 		return
 	}
 	ctx := r.Context()
 	var number string
 	var files attachments.Removed
-	err := h.toolingTx(ctx, nil, func(tx pgx.Tx) error {
+	err := h.toolingBook(ctx, nil, toolingBasis{items: []string{id}}, allowed, func(tx pgx.Tx) error {
 		if err := tx.QueryRow(ctx, `SELECT number FROM tooling_items WHERE id = $1::uuid`, id).Scan(&number); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return errors.New("Dieses Werkzeug gibt es nicht mehr.")
