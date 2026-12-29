@@ -143,9 +143,12 @@ func (a *updateAgent) vaultOpen(ctx context.Context, name string, out io.Writer)
 		return errors.New("Der Anschluss des Dienstes ist nicht lesbar")
 	}
 	// Zuerst merken, dann öffnen: Bricht es hier ab, prüft der nächste Durchgang den Zugang
+	before := a.vaultLoad()
 	if err := a.vaultChange(func(st *vaultState) {
 		st.Live, st.GateOpen, st.GateHow, st.GateErr, st.GateAt, st.Autostart = true, false, "", "", time.Time{}, false
+		st.Halt, st.Off = false, false
 	}); err != nil {
+		_ = a.vaultChange(func(st *vaultState) { *st = before }) // nicht geöffnet: auch im Speicher nicht
 		return err
 	}
 	if err := a.vaultWriteSite(ctx, name, port); err != nil {
@@ -246,9 +249,9 @@ func (a *updateAgent) vaultShut(ctx context.Context, out io.Writer, stop bool) (
 		err = a.vaultRemoveSites(ctx)
 	}
 	how = vaultShutClosed
-	halted, autostart := false, false
+	halted, autostart, stopped := false, false, false
 	if stop || err != nil || a.vaultReachable(ctx) {
-		var stopped bool
+		a.vaultOffWrite()
 		stopped, autostart = a.vaultHalt(ctx)
 		halted = true
 		switch {
@@ -261,6 +264,9 @@ func (a *updateAgent) vaultShut(ctx context.Context, out io.Writer, stop bool) (
 	switch {
 	case how == vaultShutOpen:
 		fmt.Fprintln(out, "### "+vaultShutText(how))
+		if cerr := a.vaultChange(func(st *vaultState) { st.Halt, st.Off = true, true }); err == nil {
+			err = cerr
+		}
 		return how, err
 	case how == vaultShutStopped && stop:
 		fmt.Fprintln(out, "### Der Dienst ist gestoppt")
@@ -271,8 +277,8 @@ func (a *updateAgent) vaultShut(ctx context.Context, out io.Writer, stop bool) (
 		err = errVaultAutostart
 	}
 	if cerr := a.vaultChange(func(st *vaultState) {
-		if st.Live = false; halted {
-			st.Autostart = autostart
+		if st.Live, st.Unsent = false, true; halted { // Unsent: ein Schließen geht dem Stand der Datenbank immer vor
+			st.Autostart, st.Halt, st.Off = autostart, !stopped, true
 		}
 	}); err == nil {
 		err = cerr

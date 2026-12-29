@@ -42,6 +42,8 @@ type pgActor struct {
 	// Alarm und gibt nie einen Fehler der Aktion zurück: Nextcloud löst keine
 	// Umschaltung aus und schaltet keine Wartung ein.
 	nc serviceCtl
+	// Kennwort-Tresor (nur am aktiven Knoten, vault.go); nil = keiner. Wie Nextcloud nie ein Fehler der Aktion
+	vault serviceCtl
 	// nach einer Übernahme (promote), wenn Nextcloud gestartet ist: Prüflauf der
 	// Dateien; läuft in einer eigenen Goroutine, nie hier (nil = keiner)
 	afterTakeover func()
@@ -493,6 +495,7 @@ func (a *pgActor) promote(ctx context.Context, act ha.Action) error {
 	err = errors.Join(err, a.tun.Start(ctx))
 	// die Datenbank ist schreibbar: jetzt darf Nextcloud laufen
 	a.ncStart(ctx)
+	a.vaultStart(ctx)
 	if a.afterTakeover != nil {
 		a.afterTakeover()
 	}
@@ -517,6 +520,8 @@ func (a *pgActor) closeSSH(ctx context.Context, why string) {
 // einen Fehler daraus (ncStop meldet nur einen Alarm).
 func (a *pgActor) stopServices(ctx context.Context) error {
 	a.mirrorReset()
+	vaultDone := a.vaultStop(ctx) // läuft neben den anderen
+	defer vaultDone()
 	terr := a.tun.Stop(ctx)
 	a.ncStop(ctx)
 	return errors.Join(terr, a.svc.Stop(ctx))
@@ -542,7 +547,7 @@ func (a *pgActor) ncStop(ctx context.Context) {
 // restoreSingle: Einzelbetrieb nach dem Entfernen aus dem Verbund – pdh, Tunnel und
 // Nextcloud starten wie früher beim Hochfahren (Reihenfolge wie beim Start).
 func (a *pgActor) restoreSingle(ctx context.Context) {
-	for _, s := range []serviceCtl{a.svc, a.tun, a.nc} {
+	for _, s := range []serviceCtl{a.svc, a.tun, a.nc, a.vault} {
 		if s == nil {
 			continue
 		}
@@ -611,6 +616,9 @@ func (a *pgActor) disableAutostart(ctx context.Context) error {
 	if a.nc != nil {
 		a.ncNote("autostart", "Autostart von Nextcloud nicht abgeschaltet: ", a.nc.SetAutostart(ctx, false))
 	}
+	if a.vault != nil {
+		a.ncNote("tresor-autostart", "Autostart des Kennwort-Tresors nicht abgeschaltet: ", a.vault.SetAutostart(ctx, false))
+	}
 	return err
 }
 
@@ -627,7 +635,7 @@ func (a *pgActor) keepAutostartOff(ctx context.Context) {
 	for _, s := range []struct {
 		name string
 		c    serviceCtl
-	}{{"pdh", a.svc}, {"Tunnel", a.tun}, {"Nextcloud", a.nc}} {
+	}{{"pdh", a.svc}, {"Tunnel", a.tun}, {"Nextcloud", a.nc}, {"Kennwort-Tresor", a.vault}} {
 		if s.c == nil {
 			continue
 		}
@@ -714,6 +722,7 @@ func (a *pgActor) unfence(ctx context.Context) error {
 		return errors.Join(unfenceRoleError{}, a.fence(ctx))
 	}
 	a.ncStart(ctx)
+	a.vaultStart(ctx)
 	return err
 }
 
@@ -745,6 +754,7 @@ func (a *pgActor) reconcile(ctx context.Context, role ha.Role) {
 				a.ev.add(ha.Event{Kind: "alarm", Text: "Tunnel auf dem aktiven Server nicht gestartet: " + err.Error()})
 			}
 			a.ncStart(ctx)
+			a.vaultStart(ctx)
 		}
 		return
 	}
@@ -759,6 +769,9 @@ func (a *pgActor) reconcile(ctx context.Context, role ha.Role) {
 	// Installationsskript wieder angelegten Cron-Auftrag
 	if a.nc != nil && a.nc.Active(ctx) {
 		a.ncStop(ctx)
+	}
+	if a.vault != nil && a.vault.Active(ctx) {
+		a.vaultStop(ctx)()
 	}
 	e := a.env()
 	st := a.pg.status(ctx)

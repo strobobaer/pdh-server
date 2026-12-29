@@ -165,11 +165,20 @@ func (a *updateAgent) vaultPending() bool {
 // vaultJobMust: Diese Aufträge laufen auch, wenn sie sich nicht festhalten lassen. Nach einem Neustart fehlt nur die Wiederaufnahme.
 func vaultJobMust(kind string) bool { return kind == "disable" || kind == "gate" || kind == "recover" }
 
+// vaultOwnDB: Dieser Server darf den Stand in der Datenbank pflegen.
+func (a *updateAgent) vaultOwnDB(ctx context.Context) bool {
+	r, _ := a.vaultRoleNow(ctx)
+	return r == vaultAlone || r == vaultHere
+}
+
 // vaultRunJob führt f aus; der Platz ist schon belegt. Bleibt danach ein halber Auftrag liegen, räumt er gleich auf.
 func (a *updateAgent) vaultRunJob(rec vaultJobRec, f func(ctx context.Context, out io.Writer) error) error {
 	j := &a.vault.job
 	rec.At = time.Now()
 	a.vault.rec = rec
+	a.vault.since.Store(rec.At.Unix())
+	defer a.vault.since.Store(0)
+	synced := rec.Kind == "disable" // vermerkt selbst
 	err := a.vaultRecSave()
 	if err != nil && vaultJobMust(rec.Kind) {
 		fmt.Fprintf(j, "HINWEIS: %v (Datenträger voll oder nicht beschreibbar?). Es geht trotzdem weiter.\n", err)
@@ -177,10 +186,17 @@ func (a *updateAgent) vaultRunJob(rec vaultJobRec, f func(ctx context.Context, o
 	}
 	if err == nil {
 		ctx, cancel := context.WithTimeout(context.Background(), vaultJobTimeout)
+		if rec.Kind != "disable" && a.vaultInstalled() && a.vaultOwnDB(ctx) {
+			synced = a.vaultSync(ctx) == nil // auf dem Stand der Datenbank beginnen
+		}
 		err = f(ctx, j)
 		cancel()
 	}
-	if err != nil && rec.Kind != "recover" && a.vaultPending() {
+	if own := a.vaultOwnDB(context.Background()); !own {
+		if err != nil && rec.Kind != "standby" && rec.Kind != "backup" && rec.Kind != "disable" {
+			err = fmt.Errorf("%s – %s", vaultJobError(err, a.vaultLog()), vaultMoveMsg)
+		}
+	} else if err != nil && rec.Kind != "recover" && a.vaultPending() {
 		msg := vaultJobError(err, a.vaultLog())
 		if rerr := a.vaultCleanUp(j); rerr != nil {
 			err = errors.New(msg + " – das Aufräumen ist noch offen und wird wiederholt")
@@ -188,6 +204,15 @@ func (a *updateAgent) vaultRunJob(rec vaultJobRec, f func(ctx context.Context, o
 			err = errors.New(msg)
 		}
 		fmt.Fprintf(j, "FEHLER: %s\n", err)
+	}
+	if rec.Kind == "update" && a.vaultLoad().Next != "" {
+		_ = a.vaultChange(func(s *vaultState) { s.Next = "" })
+	}
+	// War die Datenbank am Anfang nicht da, entscheidet erst der nächste Durchgang, welcher Stand der neuere ist
+	if (synced || rec.Kind == "setup") && rec.Kind != "standby" && a.vaultInstalled() && a.vaultOwnDB(context.Background()) {
+		if perr := a.vaultPush(context.Background()); perr != nil {
+			fmt.Fprintf(j, "HINWEIS: %v. Das PDH holt es nach.\n", perr)
+		}
 	}
 	a.vaultEnd(rec.What, err)
 	return err
@@ -210,7 +235,10 @@ func (a *updateAgent) vaultLog() string {
 // ── Skript ausführen ──────────────────────────────────────────────────────
 
 func (a *updateAgent) vaultExec(ctx context.Context, script string, env map[string]string, stdin string, out io.Writer) error {
-	e := map[string]string{"PDH_TRESOR_VERSION": "", "PDH_TRESOR_PORT": "", "PDH_TRESOR_ARG": ""}
+	e := map[string]string{"PDH_TRESOR_VERSION": "", "PDH_TRESOR_PORT": "", "PDH_TRESOR_ARG": "", "PDH_TRESOR_HA": ""}
+	if r, _ := a.vaultRoleNow(ctx); r != vaultAlone {
+		e["PDH_TRESOR_HA"] = "1"
+	}
 	for k, v := range env {
 		e[k] = v
 	}
@@ -343,7 +371,12 @@ func (t *vaultTail) copy(out io.Writer) {
 
 // vaultResume führt einen offenen Auftrag zu Ende. false = die gemeinsame Sperre ist noch belegt, später erneut versuchen.
 func (a *updateAgent) vaultResume() bool {
-	if _, ok := a.vaultRecLoad(); !ok || a.vault.resumed.Load() {
+	rec, ok := a.vaultRecLoad()
+	r, _ := a.vaultRoleNow(context.Background())
+	if (ok || a.vaultPending()) && r == vaultBetween && rec.Kind != "disable" {
+		return false // erst wissen, welcher Server der aktive ist
+	}
+	if !ok || a.vault.resumed.Load() {
 		return a.vaultRecoverPending()
 	}
 	if err := a.vaultBegin(); err != nil {
@@ -383,6 +416,9 @@ func (a *updateAgent) vaultResumeJob(rec vaultJobRec) {
 			}
 			return err
 		}
+		if r, _ := a.vaultRoleNow(ctx); r == vaultThere && rec.Kind != "standby" && rec.Kind != "backup" && rec.Kind != "disable" {
+			return errVaultCut // inzwischen passiv: hier ist nichts mehr zu tun
+		}
 		return a.vaultFinish(ctx, rec, unit != "", out)
 	})
 	if err != nil {
@@ -395,8 +431,10 @@ func (a *updateAgent) vaultFinish(ctx context.Context, rec vaultJobRec, ran bool
 	switch rec.Kind {
 	case "disable":
 		return a.vaultDisable(ctx, out)
-	case "recover":
+	case "recover", "standby":
 		return nil
+	case "moved":
+		return a.vaultMoved(ctx, out)
 	case "gate":
 		if a.vaultLoad().Live {
 			return a.vaultGateCheck(ctx, out)
@@ -423,7 +461,7 @@ func (a *updateAgent) vaultFinish(ctx context.Context, rec vaultJobRec, ran bool
 
 // vaultRecoverPending räumt einen halben Auftrag weg, falls einer da ist. false = die Sperre ist belegt.
 func (a *updateAgent) vaultRecoverPending() bool {
-	if !a.vaultPending() {
+	if !a.vaultPending() || !a.vaultOwnDB(context.Background()) { // am passiven räumt das Bereitstellen auf
 		return true
 	}
 	if a.vaultBegin() != nil {

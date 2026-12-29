@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strings"
 
+	"pdh/internal/core/vaultnode"
 	"pdh/internal/ha"
 )
 
@@ -19,6 +20,8 @@ import (
 var mirrorUIDUsers = map[string][]string{
 	"pdh":      {"uploads", "chat_files", "etc-pdh"},
 	"www-data": {"nextcloud-data", "nextcloud-app"},
+	// Kennwort-Tresor: Den Benutzer legt der Update-Agent des passiven Servers mit denselben Nummern an
+	vaultnode.User: {vaultnode.DataLabel, vaultnode.ConfLabel},
 }
 
 // uidHoldError: Quelle wegen abweichender Kennung angehalten. Die Karte nennt es
@@ -81,9 +84,9 @@ func parseUIDs(s string) map[string][2]string {
 // werden (www-data nur mit „Nextcloud mitnehmen“).
 func mirrorUIDUsersFor(nextcloud bool) []string {
 	if nextcloud {
-		return []string{"pdh", "www-data"}
+		return []string{"pdh", "www-data", vaultnode.User}
 	}
-	return []string{"pdh"}
+	return []string{"pdh", vaultnode.User}
 }
 
 // uidMismatch vergleicht die eigenen Nummern mit denen des Partners und liefert
@@ -154,4 +157,16 @@ func (w *mirrorWorker) uidHold(label string) string {
 		}
 	}
 	return ""
+}
+
+// vaultReady: Auf beiden Servern gibt es den Benutzer des Kennwort-Tresors. Vorher ruhen seine Quellen
+// ohne Meldung: Der Update-Agent des Partners ist mit dem Bereitstellen noch nicht fertig.
+func (w *mirrorWorker) vaultReady() bool {
+	if w.d.uids == nil {
+		return true
+	}
+	own, partner := w.d.uids()
+	_, a := parseUIDs(own)[vaultnode.User]
+	_, b := parseUIDs(partner)[vaultnode.User]
+	return a && b
 }

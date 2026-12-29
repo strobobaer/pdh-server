@@ -62,9 +62,6 @@ func setupFiles(st store, o setupOpts) error {
 	if configured(st) {
 		return errConfigured
 	}
-	if err := refuseVault(); err != nil {
-		return err
-	}
 	id, err := resolveID(o.ID)
 	if err != nil {
 		return err
@@ -117,15 +114,12 @@ func setupFiles(st store, o setupOpts) error {
 	return nil
 }
 
-// vaultUnitFile gibt es nur, wenn hier der Kennwort-Tresor des PDH eingerichtet ist (cmd/update-agent/vault*.go).
-var vaultUnitFile = "/etc/systemd/system/pdh-tresor.service"
-
-// refuseVault: Der Kennwort-Tresor zieht noch nicht mit um. Ein Server mit Tresor wird deshalb kein Teil eines Verbunds.
+// refuseVault: Ein beitretender Server bekommt die Datenbanken des ersten. Sein eigener Tresor wäre danach weg.
 func refuseVault() error {
 	if _, err := os.Lstat(vaultUnitFile); err != nil {
 		return nil
 	}
-	return errors.New("Auf diesem Server ist der Kennwort-Tresor eingerichtet. Er geht im Ausfallschutz-Verbund noch nicht. Bitte zuerst sichern und den Dienst entfernen (Server-Einstellungen → Kennwort-Tresor); die Daten bleiben auf diesem Server liegen. Achtung: Wird der Server mit --voll zum zweiten Server, ersetzt die Kopie alle Datenbanken hier, auch die des Tresors. Wer sie noch braucht, kopiert vorher /var/lib/pdh-tresor-sicherung auf einen anderen Rechner.")
+	return errors.New("Auf diesem Server ist der Kennwort-Tresor eingerichtet. Als zweiter Server bekommt er den Tresor des ersten, seine eigenen Datenbanken werden dabei ersetzt. Bitte zuerst sichern und den Dienst entfernen (Server-Einstellungen → Kennwort-Tresor). Wer die Daten noch braucht, kopiert vorher /var/lib/pdh-tresor-sicherung auf einen anderen Rechner.")
 }
 
 // joinFiles tritt mit einem Beitrittscode bei: Schlüssel lokal erzeugen, nur

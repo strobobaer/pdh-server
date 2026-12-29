@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"pdh/internal/core/vaultdist"
+	"pdh/internal/core/vaultnode"
 )
 
 // vaultSendTest: Vaultwarden verschickt die Mail selbst – so ist genau der Weg geprüft, den später Einladungen nehmen.
@@ -99,6 +100,24 @@ func vaultBackupDue(last, now time.Time) bool {
 
 // vaultTick: ein Durchgang der Schleife. try merkt sich Versuche, damit ein Fehler nicht alle fünf Minuten wiederkommt.
 func (a *updateAgent) vaultTick(ctx context.Context, now time.Time, try map[string]time.Time) {
+	role, _ := a.vaultRoleNow(ctx)
+	a.vault.pair.Store(role != vaultAlone)
+	switch role {
+	case vaultThere:
+		a.vaultStandbyTick(ctx, now, try)
+		return
+	case vaultBetween:
+		return
+	case vaultHere:
+		if !a.vaultInstalled() {
+			// Übernommen, bevor hier alles bereitlag: nachholen; danach startet pdh-ha den Dienst
+			if d, err := a.vaultDB(ctx); err == nil && !d.ReadOnly && (d.Soll == vaultnode.On || d.Soll == vaultnode.Off) {
+				if err := a.vaultPrepare(ctx, d, now, try); err != nil {
+					log.Printf("kennwort-tresor: nach dem Wechsel noch nicht bereit: %v", err)
+				}
+			}
+		}
+	}
 	if !a.vaultInstalled() {
 		return
 	}
@@ -128,7 +147,23 @@ func (a *updateAgent) vaultTick(ctx context.Context, now time.Time, try map[stri
 			log.Printf("kennwort-tresor: neueste Version nicht abfragbar: %v", err)
 		}
 	}
+	if st.UnitRev != vaultUnitRev() || !a.vaultExists(vaultStartGate) {
+		run("einheit", vaultJobRec{What: "Startprüfung auffrischen", Kind: "unit"}, a.vaultUnitRefresh)
+		st = a.vaultLoad()
+	}
+	if release, busy := a.lockTryExclusive(lockVault); busy == "" {
+		if err := a.vaultSync(ctx); err != nil && due("abgleich", true) {
+			try["abgleich"] = now
+			log.Printf("kennwort-tresor: Stand der Datenbank nicht abgeglichen: %v", err)
+		}
+		release()
+		st = a.vaultLoad()
+	}
 	switch {
+	case st.Halt: // läuft weiter, obwohl er abgeschaltet sein soll: bei jedem Durchgang erneut
+		run("halt", vaultJobRec{What: "Abschalten abschließen", Kind: "recover"}, a.vaultDisable)
+	case st.Passive && now.Sub(try["umzug"]) >= 5*time.Minute:
+		run("umzug", vaultJobRec{What: "Prüfung nach dem Wechsel", Kind: "moved"}, a.vaultMoved)
 	case st.Live && (a.vault.recheck.Load() || due("sperre", now.Sub(st.GateAt) >= vaultGateEvery || st.GateErr != "")):
 		run("sperre", vaultJobRec{What: "Prüfung der Sperre", Kind: "gate"}, a.vaultGateCheck)
 	case !st.Live && due("rest", st.Autostart || len(a.vaultOwnSites()) > 0):
@@ -147,14 +182,27 @@ func (a *updateAgent) vaultTick(ctx context.Context, now time.Time, try map[stri
 }
 
 // vaultPause bis zum nächsten Durchgang. Liegt ein halber Auftrag da, zuerst jede Minute (PostgreSQL startet vielleicht noch
-// oder ein PDH-Update läuft), nach einer Viertelstunde im gewohnten Takt.
-func (a *updateAgent) vaultPause(tries *int) time.Duration {
+// oder ein PDH-Update läuft), nach einer Viertelstunde im gewohnten Takt; im Verbund immer jede Minute. Ein langer Durchgang
+// hielt die gemeinsame Sperre: Danach bleibt sie mindestens ebenso lange für andere frei.
+func (a *updateAgent) vaultPause(tries *int, took time.Duration) time.Duration {
+	d := 5 * time.Minute
+	if a.vault.pair.Load() {
+		d = time.Minute
+	}
 	if !a.vaultInstalled() || !a.vaultPending() {
 		*tries = 0
 	} else if *tries++; *tries <= 15 {
-		return time.Minute
+		d = time.Minute
 	}
-	return 5 * time.Minute
+	return max(d, min(took, 30*time.Minute))
+}
+
+// vaultUnitRefresh schreibt Einheit und Startprüfung neu; der Dienst läuft weiter.
+func (a *updateAgent) vaultUnitRefresh(ctx context.Context, out io.Writer) error {
+	if err := a.vaultExec(ctx, vaultUnitInner, nil, "", out); err != nil {
+		return err
+	}
+	return a.vaultChange(func(s *vaultState) { s.UnitRev = vaultUnitRev() })
 }
 
 func (a *updateAgent) vaultLoop(ctx context.Context) {
@@ -169,13 +217,15 @@ func (a *updateAgent) vaultLoop(ctx context.Context) {
 		}
 	}
 	try := map[string]time.Time{}
-	tries := 0
+	tries, took := 0, time.Duration(0)
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(a.vaultPause(&tries)):
-			a.vaultTick(ctx, time.Now(), try)
+		case <-time.After(a.vaultPause(&tries, took)):
+			t0 := time.Now()
+			a.vaultTick(ctx, t0, try)
+			took = time.Since(t0)
 		}
 	}
 }

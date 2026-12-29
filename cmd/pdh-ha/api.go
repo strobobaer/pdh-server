@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"pdh/internal/core/sshnode"
+	"pdh/internal/core/vaultnode"
 	"pdh/internal/core/sysload"
 	"pdh/internal/ha"
 	"pdh/internal/hostnet"
@@ -135,6 +136,8 @@ type apiNode struct {
 	Load *sysload.Sample `json:"load,omitempty"`
 	// SSH-Dienst und Schlüssel dieses Servers (nil = unbekannt, z. B. ältere Version)
 	SSH *sshnode.Info `json:"ssh,omitempty"`
+	// Kennwort-Tresor auf diesem Server (nil = unbekannt oder keiner)
+	Vault *vaultnode.NodeInfo `json:"vault,omitempty"`
 }
 
 type apiPath struct {

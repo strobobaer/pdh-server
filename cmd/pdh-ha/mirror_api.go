@@ -222,6 +222,7 @@ type mirrorRT struct {
 	inbox  atomic.Pointer[mirrorInbox]
 	cache  atomic.Pointer[mirrorCache]
 	ncRes  atomic.Pointer[ncResult] // Prüflauf der Nextcloud-Dateien (nil = keiner)
+	vault  vaultInfoCache           // Meldung des Update-Agenten zum Kennwort-Tresor
 	uids   atomic.Pointer[string]   // eigene Kennungen pdh/www-data (I3), gelesen in build und scan
 
 	kick      chan struct{}
@@ -621,6 +622,7 @@ func (rt *mirrorRT) scan(ctx context.Context) {
 		return
 	}
 	now := rt.env.now()
+	rt.vault.refresh()
 	rt.refreshUIDs() // auch bei ausgeschalteter Spiegelung (I3: beim Einschalten schon bekannt)
 	if w.On {
 		c := &mirrorCache{At: now}
@@ -904,6 +906,7 @@ func (d *daemon) mirrorHBLocked(m *message) {
 	}
 	// I3: die eigenen Kennungen immer (Server, nicht Zeuge), damit sie beim Einschalten schon vorliegen
 	m.UIDs = rt.ownUIDsNow()
+	m.Vault = rt.vault.fresh(d.wall())
 	if !d.settingsLocked().MirrorOn {
 		return
 	}
@@ -1289,6 +1292,9 @@ func (d *daemon) wireActor(pa *pgActor) {
 			defer d.mu.Unlock()
 			return d.settingsLocked()
 		}))
+	}
+	if pa.vault == nil {
+		pa.vault = newVaultCtl(d.sys, pa.pg)
 	}
 	pa.afterTakeover = func() { d.startNCCheck(pa.pg) }
 	pa.stillActive = func() bool {

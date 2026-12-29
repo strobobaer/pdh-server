@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"pdh/internal/core/sshnode"
+	"pdh/internal/core/vaultnode"
 	"pdh/internal/core/sysload"
 	"pdh/internal/ha"
 	"pdh/internal/hostnet"
@@ -99,6 +100,8 @@ type message struct {
 	Load *sysload.Sample `json:"load,omitempty"`
 	// SSH: Dienst, Schlüssel und Host-Schlüssel dieses Servers (ssh_node.go); ältere Server senden nichts
 	SSH *sshnode.Info `json:"ssh,omitempty"`
+	// Vault: Kennwort-Tresor auf diesem Server (vault.go); fehlt bei älteren Servern und ohne Tresor
+	Vault *vaultnode.NodeInfo `json:"vault,omitempty"`
 	// cluster: dieser Knoten darf PostgreSQL für neue Adressen neu starten (addrs set --neustart)
 	RestartPG string `json:"restart_pg,omitempty"`
 	// cluster: Zugang (pg_hba, primary_conninfo) auch ohne Änderung neu schreiben (addrs set, Wiederholung)
