@@ -148,7 +148,7 @@ func (e *tlEnv) stamp(use string) string {
 
 // last: letzter Schritt des Werkzeugs, wie ihn ein gerade geöffnetes Formular mitschickt.
 func (e *tlEnv) last(item string) string {
-	return e.str(`SELECT COALESCE((SELECT id::text FROM tooling_events WHERE item_id = $1::uuid AND undone_at IS NULL AND action <> 'create' ORDER BY seq DESC LIMIT 1), '')`, item)
+	return e.str(`SELECT COALESCE((SELECT id::text FROM tooling_events WHERE item_id = $1::uuid AND undone_at IS NULL AND action NOT IN ('create', 'cost') ORDER BY seq DESC LIMIT 1), '')`, item)
 }
 
 // step bucht einen Schritt in der Akte.

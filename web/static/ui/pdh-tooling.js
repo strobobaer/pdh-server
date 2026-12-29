@@ -1,7 +1,8 @@
 // Werkzeugarchiv: Schritte des Assistenten „Werkzeugwechsel“, abhängige Felder, weitere Zeilen der
-// Reihenerfassung. Ohne dieses Skript stehen alle Felder untereinander und lassen sich genauso absenden.
+// Reihenerfassung. Läuft auch am Terminal (Texte deutsch, Adresse der Vorschläge in data-tl-suggest-url). Ohne dieses Skript stehen alle Felder untereinander und lassen sich genauso absenden.
 (function () {
   'use strict';
+  var T = function (s) { return typeof window.pdhT === 'function' ? window.pdhT(s) : s; };
   var all = function (sel, el) { return Array.prototype.slice.call((el || document).querySelectorAll(sel)); };
 
   // Feld [data-tl-when="name=a,b"] zeigen, wenn der Schalter [data-tl-switch=name] a oder b hat
@@ -35,7 +36,7 @@
         var x = el[i];
         if (x.disabled) continue;
         if (x.type === 'radio' || x.type === 'checkbox') {
-          if (x.checked) return x.getAttribute('data-tl-label') || x.parentNode.textContent.trim();
+          if (x.checked && !(x.closest('[data-tl-when]') || {}).hidden) return x.getAttribute('data-tl-label') || x.parentNode.textContent.trim();
         } else if (x.tagName === 'SELECT') {
           if (x.value && !(x.closest('[data-tl-when]') || {}).hidden) return x.selectedOptions[0].textContent.trim();
         } else if (x.value) {
@@ -53,7 +54,7 @@
       var when = form.querySelector('[name=at]'), place = form.querySelector('[name=stelle]'), boxes = all('[data-tl-suggest]', form);
       if (!boxes.length || !when || when.value === asked) return;
       var mine = asked = when.value;
-      fetch('/werkzeuge/wechsel/vorschlag?stelle=' + encodeURIComponent(place.value) + '&at=' + encodeURIComponent(mine), { credentials: 'same-origin' })
+      fetch((form.getAttribute('data-tl-suggest-url') || '/werkzeuge/wechsel/vorschlag') + '?stelle=' + encodeURIComponent(place.value) + '&at=' + encodeURIComponent(mine), { credentials: 'same-origin' })
         .then(function (r) { return r.ok ? r.json() : []; })
         .catch(function () { return []; })
         .then(function (list) {
@@ -74,12 +75,12 @@
     function summary() {
       sum.textContent = '';
       var rows = [];
-      if (form.querySelector('[name=ziel]')) rows.push([pdhT('Raus'), join(text('warum'), text('reason_id'), text('ziel'), text('retire_reason_id'))]);
-      rows.push([pdhT('Wann'), text('at')]);
+      if (form.querySelector('[name=ziel]')) rows.push([T('Raus'), join(text('warum'), text('reason_id'), text('ziel'), text('retire_reason_id'))]);
+      rows.push([T('Wann'), text('at')]);
       var run = all('[data-tl-unit]', form).filter(function (x) { return x.value; });
-      if (run.length) rows.push([pdhT('Laufleistung'), run.map(function (x) { return x.value + ' ' + x.getAttribute('data-tl-unit'); }).join(', ')]);
-      rows.push([pdhT('Rein'), text('nichts') || text('rein') || '–']);
-      if (text('note')) rows.push([pdhT('Bemerkung'), text('note')]);
+      if (run.length) rows.push([T('Laufleistung'), run.map(function (x) { return x.value + ' ' + x.getAttribute('data-tl-unit'); }).join(', ')]);
+      rows.push([T('Rein'), text('nichts') || text('rein') || '–']);
+      if (text('note')) rows.push([T('Bemerkung'), text('note')]);
       rows.forEach(function (r) {
         var d = document.createElement('div'), a = document.createElement('dt'), b = document.createElement('dd');
         a.textContent = r[0];
@@ -92,7 +93,8 @@
     function missing(step) { // erstes fehlendes Pflichtfeld des Schritts
       var need = function (name, text) {
         var el = step.querySelector('[name="' + name + '"]');
-        return el && !el.value && !el.closest('[data-tl-when]').hidden ? [el, text] : null;
+        var set = el && (el.type === 'radio' ? step.querySelector('[name="' + name + '"]:checked') : el.value);
+        return el && !set && !el.closest('[data-tl-when]').hidden ? [el, text] : null;
       };
       var m = need('reason_id', 'Bitte einen Grund wählen.') || need('retire_reason_id', 'Bitte einen Grund wählen.');
       if (m) return m;
@@ -110,6 +112,7 @@
       next.hidden = at === steps.length - 1;
       next.style.display = next.hidden ? 'none' : '';
       if (at === steps.length - 1) summary();
+      form.dispatchEvent(new CustomEvent('tl:step', { bubbles: true, detail: steps[at].getAttribute('data-tl-key') || 'check' }));
       if (focus) { steps[at].tabIndex = -1; steps[at].focus({ preventScroll: true }); }
     }
 
@@ -124,7 +127,7 @@
     next.addEventListener('click', function () {
       var m = missing(steps[at]);
       msg.hidden = !m;
-      if (m) { msg.textContent = pdhT(m[1]); m[0].focus(); return; }
+      if (m) { msg.textContent = T(m[1]); m[0].focus(); return; }
       show(at + 1, true);
     });
     form.addEventListener('keydown', function (e) { // Eingabetaste geht weiter, statt halb Fertiges abzusenden
@@ -144,17 +147,27 @@
     show(start < 0 ? 0 : start);
   }
 
-  function filter(input) { // Suche und Handscanner: genau ein Treffer wird gewählt
-    var q = input.value.trim().toLowerCase(), hits = [];
-    all('[data-tl-find]').forEach(function (l) {
-      var ok = l.getAttribute('data-tl-find').toLowerCase().indexOf(q) >= 0;
-      l.style.display = ok ? '' : 'none';
-      if (ok) hits.push(l);
-    });
-    if (q && hits.length === 1) {
-      var r = hits[0].querySelector('[name=rein]');
-      if (r && !r.disabled) r.checked = true;
+  // Suche und Scanner: Genau ein Treffer wird gewählt, Nummer und Gravur gehen vor („12“ ist die Gravur 12, nicht WZ-00112).
+  // Passt die Eingabe nicht mehr zu dieser Wahl, fällt sie wieder weg.
+  var picked = null;
+  function filter(input) {
+    var q = input.value.trim().toLowerCase(), qr = q.match(/\/werkzeuge\/([0-9a-f-]{36})(?:[/?#]|$)/);
+    var list = all('[data-tl-find]'), radio = function (l) { return l.querySelector('[name=rein]'); };
+    var same = function (key) { return function (l) { return q && (l.getAttribute(key) || '').toLowerCase() === q; }; };
+    var hits = qr ? list.filter(function (l) { return radio(l).value.toLowerCase() === qr[1]; })
+      : list.filter(function (l) { return l.getAttribute('data-tl-find').toLowerCase().indexOf(q) >= 0; });
+    var num = list.filter(same('data-tl-num')), eng = list.filter(same('data-tl-eng'));
+    var one = num.length === 1 ? num : eng.length ? eng : hits;
+    list.forEach(function (l) { l.style.display = hits.indexOf(l) >= 0 ? '' : 'none'; });
+    if (picked && picked.checked) picked.checked = false;
+    picked = null;
+    if (q && one.length === 1 && !radio(one[0]).disabled) {
+      picked = radio(one[0]);
+      picked.checked = true;
+      picked.dispatchEvent(new Event('change', { bubbles: true }));
     }
+    var none = document.querySelector('[data-tl-nohit]');
+    if (none) none.hidden = !!hits.length;
   }
 
   function addRow(table) {
@@ -168,6 +181,7 @@
 
   document.addEventListener('change', function (e) {
     if (e.target.matches('[data-tl-switch]')) switches();
+    if (e.target.name === 'rein' && e.target !== picked) picked = null; // von Hand gewählt: bleibt
     if (e.target.matches('[data-tl-none]')) none(e.target.form);
     if (e.target.matches('[data-tl-all]')) all('[data-tl-one]').forEach(function (c) { c.checked = e.target.checked; });
   });
@@ -187,11 +201,19 @@
       document.getElementById('tl-w-' + unit).value = take.getAttribute('data-value');
       take.form.querySelector('[name="u_' + unit + '"]').value = '1';
     }
+    var ago = e.target.closest('[data-tl-ago]'); // Terminal: Zeitpunkt mit einem Tipp – so viele Minuten vor dem Öffnen der Seite
+    if (ago) {
+      var when = ago.form.querySelector('[name=at]'), base = new Date(ago.form.querySelector('[name=at0]').value);
+      base.setMinutes(base.getMinutes() - Number(ago.getAttribute('data-tl-ago')));
+      var two = function (n) { return (n < 10 ? '0' : '') + n; };
+      when.value = base.getFullYear() + '-' + two(base.getMonth() + 1) + '-' + two(base.getDate()) + 'T' + two(base.getHours()) + ':' + two(base.getMinutes());
+      when.dispatchEvent(new Event('change', { bubbles: true }));
+    }
     if (add) addRow(document.querySelector('[data-tl-rows]'));
     if (fault) window.pdhCreate('fault', { infra_id: fault.dataset.infra, infra_label: fault.dataset.label });
   });
 
-  all('[data-tl-filter],[data-tl-add-row],[data-tl-all],[data-tl-all-text],[data-tl-take],[data-tl-sharp-all]').forEach(function (el) { el.hidden = false; });
+  all('[data-tl-scanrow],[data-tl-filter],[data-tl-add-row],[data-tl-all],[data-tl-all-text],[data-tl-take],[data-tl-sharp-all]').forEach(function (el) { el.hidden = false; });
   if (typeof window.pdhCreate === 'function') all('[data-tl-fault]').forEach(function (el) { el.hidden = false; });
   all('table.tl-row').forEach(function (t) { // Beschriftung je Feld für die schmale Ansicht (pdh.css)
     var head = all('thead th', t).map(function (th) { return th.querySelector('[data-tl-all]') ? '' : th.textContent.trim(); });

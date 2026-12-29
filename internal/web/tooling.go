@@ -29,6 +29,10 @@ import (
 //	tooling_change.go    Assistent „Werkzeugwechsel“
 //	tooling_sharpen.go   Schärfen: wartende Werkzeuge, „geschärft zurück“, Vorschläge
 //	tooling_orders.go    Schärfaufträge und Sendungen: anlegen, Ergebnis, Kosten, Buchungen (Paket 3)
+//	tooling_costs.go     Schärfkosten nachtragen (Paket 4)
+//	tooling_label.go     Etikett „Werkzeug“ (Paket 4)
+//	tooling_scan.go      Scannen: QR-Code, Nummer, Gravur (Paket 4)
+//	terminal_tooling.go  Werkzeugwechsel am Terminal (Paket 4)
 //	tooling_settings.go  Arten, Einheiten und Gründe
 //	tooling_usage.go     Laufleistung, Intervalle, Zähler der Anlage (Paket 2)
 //	tooling_job.go       Meldungen und Aufgaben zu fälligen Wechseln
@@ -857,6 +861,7 @@ func (h *Handler) toolingRoutes(r chi.Router) {
 	h.printRoute(r, "/werkzeuge/auftraege/{id}/lieferschein", h.ToolingDeliveryNote)
 	r.Post("/werkzeuge/auftraege/{id}/ergebnis", h.ToolingResultWeb)
 	r.Post("/werkzeuge/auftraege/{id}/edit", h.ToolingOrderEditWeb)
+	r.Post("/werkzeuge/auftraege/{id}/kosten", h.ToolingOrderCostWeb)
 	r.Get("/werkzeuge/einstellungen", h.ToolingSettingsPage)
 	r.Post("/werkzeuge/arten", h.ToolingKindWeb)
 	r.Post("/werkzeuge/arten/{id}", h.ToolingKindWeb)
@@ -868,6 +873,7 @@ func (h *Handler) toolingRoutes(r chi.Router) {
 	r.Get("/werkzeuge/{id}", h.ToolingPage)
 	r.Post("/werkzeuge/{id}/edit", h.ToolingEditWeb)
 	r.Post("/werkzeuge/{id}/delete", h.ToolingDeleteWeb)
+	r.Post("/werkzeuge/{id}/kosten", h.ToolingCostWeb)
 	r.Post("/werkzeuge/{id}/{schritt}", h.ToolingStepWeb)
 	r.Get("/infrastructure/{id}/werkzeuge", h.InfraToolingWeb)
 }

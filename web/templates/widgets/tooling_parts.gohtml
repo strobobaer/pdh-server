@@ -145,3 +145,18 @@
   <span class="tl-btns" data-tl-suggest="{{.UnitID}}"{{if not .Suggest}} hidden style="display:none"{{end}}><small class="rec-sub">{{.Hint}}</small>
     <button type="button" class="btn btn-small" data-tl-take="{{.UnitID}}" data-value="{{.Suggest}}" hidden>{{t "Übernehmen"}}</button></span></div>{{end}}</div>
 {{end}}
+
+{{/* tooling-costs: Schärfkosten nachtragen – toolingCostForm (tooling_costs.go), Akte und Auftrag. */}}
+{{define "tooling-costs"}}{{$order := .Order}}
+<details class="card" id="kosten" style="margin-top:var(--sp-3)"{{if .Open}} open{{end}}><summary><b>{{t "Kosten nachtragen"}}</b></summary>
+  <form method="post" action="{{.URL}}" class="tl-form" style="margin-top:var(--sp-3)" data-band-action data-refuse-stay>
+    <input type="hidden" name="once" value="{{.Once}}">
+    <p class="rec-sub tl-wide" style="margin:0">{{t "Wenn die Rechnung erst später kommt. Im Verlauf steht, wer den Betrag wann eingetragen hat und was vorher dort stand. Ein leeres Feld heißt unbekannt."}}</p>
+    <div class="lb-scroll tl-wide"><table class="lb-table tl-row"><thead><tr><th>{{if $order}}{{t "Werkzeug"}}{{else}}{{t "Datum"}}{{end}}</th><th>{{t "Ergebnis"}}</th><th>{{t "Kosten (€)"}}</th></tr></thead>
+      <tbody>{{range .Rows}}<tr><td class="lb-wrap">{{if $order}}{{.Title}}{{else}}{{.At}}{{end}}</td><td>{{t .Label}}{{if $order}}<br><small class="rec-sub">{{.At}}</small>{{end}}</td>
+        <td><input type="hidden" name="seen_{{.Event}}" value="{{.Seen}}"><input type="hidden" name="alt_{{.Event}}" value="{{.Cost}}"><input class="form-input" name="cost_{{.Event}}" value="{{.Value}}" inputmode="decimal" maxlength="12" aria-label="{{t "Kosten (€)"}} {{if $order}}{{.Title}}{{else}}{{.At}}{{end}}"></td></tr>{{end}}</tbody></table></div>
+    {{if $order}}<label class="tl-f"><span>{{t "Rechnungsbetrag gesamt (€)"}}</span><input class="form-input" name="cost_total" value="{{.Total}}" inputmode="decimal" maxlength="12"><small class="rec-sub">{{t "wird gleichmäßig auf die Werkzeuge ohne Betrag verteilt"}}</small></label>{{end}}
+    <label class="tl-f"><span>{{t "Bemerkung, z. B. Rechnungsnummer"}}</span><input class="form-input" name="cost_note" value="{{.Note}}" maxlength="200"></label>
+    <div class="tl-wide tl-btns"><button type="submit" class="btn btn-primary"><i class="ti ti-check" aria-hidden="true"></i> {{t "Kosten speichern"}}</button></div>
+  </form></details>
+{{end}}

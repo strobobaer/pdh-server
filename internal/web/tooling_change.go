@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
@@ -18,7 +19,7 @@ import (
 // alles in einem Formular; pdh-tooling.js zeigt es Schritt für Schritt, ohne Skript stehen alle Schritte untereinander.
 // Das Formular schickt den gesehenen Einsatz samt Stand der Laufleistung mit (einsatz, stand): Hat inzwischen jemand
 // anderes gebucht, wird nichts gespeichert und ein neues, leeres Formular gezeigt – alte Eingaben gehörten zum
-// falschen Werkzeug.
+// falschen Werkzeug. Das Terminal (terminal_tooling.go) lädt und bucht mit denselben Funktionen.
 
 type toolingChangeData struct {
 	BaseData
@@ -49,6 +50,8 @@ type toolingChangeData struct {
 	OutState string
 	OutClass string
 	Msg, Err string
+
+	in func(infraID string) bool // nur Einsatzstellen dieser Anlagen (Terminal); nil = alle
 }
 
 // ToolingChangePage: GET /werkzeuge/wechsel?stelle=&anlage=&rein=.
@@ -57,7 +60,7 @@ func (h *Handler) ToolingChangePage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) toolingChangeRender(w http.ResponseWriter, r *http.Request, placeID string, form url.Values, bad error, status int) {
-	lang, ctx, q := h.requestLang(r), r.Context(), r.URL.Query()
+	lang, q := h.requestLang(r), r.URL.Query()
 	if !h.toolingMay(r, permToolingChange) {
 		http.Error(w, tr(lang, "Keine Berechtigung."), http.StatusForbidden)
 		return
@@ -69,26 +72,35 @@ func (h *Handler) toolingChangeRender(w http.ResponseWriter, r *http.Request, pl
 	}
 	band, _ := h.toolingBand(r, &d.BaseData)
 	attachAreaBand(&d.BaseData, "tooling", tplAktion, areaStd{None: true}, band)
-	fail := func(err error) {
+	status, err := h.toolingChangeLoad(r, &d, placeID, status)
+	if err != nil {
 		componentLog("werkzeuge").Error().Err(err).Msg("werkzeugwechsel laden")
 		http.Error(w, tr(lang, "Die Werkzeuge konnten gerade nicht geladen werden."), http.StatusInternalServerError)
+		return
 	}
+	h.toolingRenderStatus(w, status, "tooling_change", d)
+}
+
+// toolingChangeLoad füllt die Seite: Auswahl der Einsatzstelle, Formular oder Ergebnis. d.F = Eingaben nach einem Fehler.
+func (h *Handler) toolingChangeLoad(r *http.Request, d *toolingChangeData, placeID string, status int) (int, error) {
+	lang, ctx, q := h.requestLang(r), r.Context(), r.URL.Query()
 	all, places, err := h.toolingAll(r)
 	if err != nil {
-		fail(err)
-		return
+		return status, err
 	}
 	at := map[string]*toolingItem{}
 	for i := range all {
 		at[all[i].ID] = &all[i]
+	}
+	if code := strings.TrimSpace(q.Get("code")); code != "" && placeID == "" {
+		placeID, d.In, d.Err = toolingChangeScan(lang, all, code)
 	}
 	if d.InItem = at[d.In]; d.InItem == nil {
 		d.In = ""
 	}
 	list, err := h.toolingPlaceRows(ctx, places, toolingVisibleIDs(all), `p.active OR u.id IS NOT NULL`)
 	if err != nil {
-		fail(err)
-		return
+		return status, err
 	}
 	var under map[string]bool
 	if places.sees(d.Infra) {
@@ -98,7 +110,7 @@ func (h *Handler) toolingChangeRender(w http.ResponseWriter, r *http.Request, pl
 	}
 	can := h.toolingInfraCheck(r, permToolingChange)
 	for _, p := range list {
-		if !p.Usable() || !can(p.InfraID) {
+		if !p.Usable() || (d.in != nil && !d.in(p.InfraID)) || !can(p.InfraID) {
 			continue
 		}
 		p.CanChange = true
@@ -111,31 +123,31 @@ func (h *Handler) toolingChangeRender(w http.ResponseWriter, r *http.Request, pl
 	}
 	if d.P == nil && placeID != "" && d.Err == "" {
 		d.Err = tr(lang, "An dieser Einsatzstelle darfst du nicht wechseln.")
+		if d.in != nil {
+			d.Err = "An dieser Einsatzstelle darfst du hier nicht wechseln, oder sie gehört nicht zu diesem Terminal."
+		}
 	}
-	if d.P == nil && placeID == "" && d.Infra != "" && len(d.Places) == 1 { // Hat die Anlage nur eine, entfällt die Frage
+	if d.P == nil && placeID == "" && d.Err == "" && (d.Infra != "" || d.in != nil) && len(d.Places) == 1 { // Hat die Anlage (das Terminal) nur eine, entfällt die Frage
 		d.P = &d.Places[0]
 	}
 	if d.P == nil {
-		h.toolingRenderStatus(w, status, "tooling_change", d)
-		return
+		return status, nil
 	}
-	if q.Get("fertig") == "1" && form == nil {
+	if q.Get("fertig") == "1" && d.F == nil {
 		d.Done, d.Msg = true, tr(lang, "Wechsel gespeichert.")
-		h.toolingChangeResult(r, &d, places, at)
-		h.toolingRenderStatus(w, status, "tooling_change", d)
-		return
+		h.toolingChangeResult(r, d, places, at)
+		return status, nil
 	}
 	if d.P.ItemID != "" {
 		d.Out = at[d.P.ItemID]
 	}
 	if d.P.UseID != "" {
 		if d.Stamp, err = tooling.UseStamp(ctx, h.db, d.P.UseID); err != nil {
-			fail(err)
-			return
+			return status, err
 		}
 	}
-	if form != nil && (form.Get("einsatz") != d.P.UseID || form.Get("stand") != d.Stamp) { // die Eingaben gehören zu einem alten Stand
-		form, d.F, d.Step, d.ErrField, d.Err, status = nil, nil, "", "", tr(lang, plainErr(tooling.ErrStale)), http.StatusConflict
+	if d.F != nil && (d.F.Get("einsatz") != d.P.UseID || d.F.Get("stand") != d.Stamp) { // die Eingaben gehören zu einem alten Stand
+		d.F, d.Step, d.ErrField, d.Err, status = nil, "", "", tr(lang, plainErr(tooling.ErrStale)), http.StatusConflict
 	}
 	switch {
 	case d.P.Gone:
@@ -148,8 +160,7 @@ func (h *Handler) toolingChangeRender(w http.ResponseWriter, r *http.Request, pl
 		d.Stock, err = h.toolingItems(ctx, sight, `i.status = 'stock' AND i.kind_id = $2::uuid`, d.P.KindID)
 	}
 	if err != nil {
-		fail(err)
-		return
+		return status, err
 	}
 	d.Stock = slices.DeleteFunc(d.Stock, func(t toolingItem) bool { return at[t.ID] == nil }) // nur, was sie auch lesen darf
 	for i := range d.Stock {
@@ -183,12 +194,28 @@ func (h *Handler) toolingChangeRender(w http.ResponseWriter, r *http.Request, pl
 		}
 		dues, err := h.toolingDues(ctx, lang, when, `u.id = $2::uuid`, d.P.UseID)
 		if err != nil {
-			fail(err)
-			return
+			return status, err
 		}
 		d.Units = dues[d.P.UseID].Units
 	}
-	h.toolingRenderStatus(w, status, "tooling_change", d)
+	return status, nil
+}
+
+// toolingChangeScan: Gescannt wurde ein eingebautes Werkzeug (dann geht es an seiner Einsatzstelle weiter) oder eines im
+// Lager (dann wird es eingebaut).
+func toolingChangeScan(lang string, all []toolingItem, code string) (place, in, bad string) {
+	hits := toolingHits(all, code)
+	switch {
+	case len(hits) == 0:
+		return "", "", tr(lang, "Zu diesem Code gibt es kein Werkzeug.")
+	case len(hits) > 1:
+		return "", "", tr(lang, "Diese Gravur haben mehrere Werkzeuge. Bitte die Nummer WZ-… eingeben.")
+	case hits[0].PlaceID != "":
+		return hits[0].PlaceID, "", ""
+	case hits[0].Status == tooling.Stock:
+		return "", hits[0].ID, ""
+	}
+	return "", "", fmt.Sprintf(tr(lang, "%s liegt nicht scharf im Lager (%s)."), hits[0].Number, tr(lang, hits[0].StateLabel()))
 }
 
 // ToolingSuggestWeb: GET /werkzeuge/wechsel/vorschlag?stelle=&at= – Vorschläge für die Laufleistung zum gewählten Zeitpunkt.
@@ -382,9 +409,30 @@ func (h *Handler) toolingChangeItems(ctx context.Context, in tooling.ChangeInput
 	return append(ids, out), err
 }
 
+// toolingChangeBook liest das Formular und bucht den Wechsel – Assistent und Terminal. r trägt die Person, path die Seite.
+func (h *Handler) toolingChangeBook(r *http.Request, f url.Values, uid, path string) (tooling.ChangeInput, tooling.ChangeResult, error) {
+	var res tooling.ChangeResult
+	ctx := r.Context()
+	in, err := toolingChangeInput(f, uid)
+	if err != nil {
+		return in, res, err
+	}
+	basis := toolingBasis{places: []string{in.PlaceID}, nodes: []string{in.StorageID}}
+	if basis.items, err = h.toolingChangeItems(ctx, in); err != nil {
+		return in, res, err
+	}
+	allowed := func() error { return h.toolingChangeAllowed(r, in) }
+	err = h.toolingBook(ctx, toolingOnce("tooling-change", path, uid, f.Get("once")), basis, allowed, func(tx pgx.Tx) error {
+		var err error
+		res, err = tooling.Change(ctx, tx, in)
+		return err
+	})
+	return in, res, err
+}
+
 // ToolingChangeWeb: POST /werkzeuge/wechsel.
 func (h *Handler) ToolingChangeWeb(w http.ResponseWriter, r *http.Request) {
-	lang, ctx, uid := h.requestLang(r), r.Context(), getUser(r).ID
+	lang, uid := h.requestLang(r), getUser(r).ID
 	if !h.toolingMay(r, permToolingChange) {
 		http.Error(w, tr(lang, "Keine Berechtigung."), http.StatusForbidden)
 		return
@@ -394,19 +442,7 @@ func (h *Handler) ToolingChangeWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f := r.PostForm
-	in, err := toolingChangeInput(f, uid)
-	var res tooling.ChangeResult
-	if err == nil {
-		basis := toolingBasis{places: []string{in.PlaceID}, nodes: []string{in.StorageID}}
-		if basis.items, err = h.toolingChangeItems(ctx, in); err == nil {
-			allowed := func() error { return h.toolingChangeAllowed(r, in) }
-			err = h.toolingBook(ctx, toolingOnce("tooling-change", toolingChangeURL, uid, f.Get("once")), basis, allowed, func(tx pgx.Tx) error {
-				var err error
-				res, err = tooling.Change(ctx, tx, in)
-				return err
-			})
-		}
-	}
+	in, res, err := h.toolingChangeBook(r, f, uid, toolingChangeURL)
 	switch {
 	case errors.Is(err, errBookDone): // doppelt abgesendet: der Wechsel steht schon
 		http.Redirect(w, r, toolingChangeURL+"?fertig=1&stelle="+in.PlaceID+"&raus="+in.ExpectUse, http.StatusSeeOther)

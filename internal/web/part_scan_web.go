@@ -664,6 +664,10 @@ func (h *Handler) InventoryLookupWeb(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	if t := h.toolingScanTarget(r, code); t != "" { // Werkzeug: Akte öffnen
+		http.Redirect(w, r, t, http.StatusSeeOther)
+		return
+	}
 	codes := normCodes(code)
 	if g := normGTIN(code); g != "" {
 		codes = normCodes(code, g)

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -40,6 +41,9 @@ type toolingEventRow struct {
 	External, Hidden                                                           bool   // Hidden wie toolingUseRow
 	Undone, UndoneBy, UndoNote                                                 string // zurückgenommen
 	InfraID                                                                    string // Anlage des Einsatzes
+	Ordered                                                                    bool   // Ergebnis eines Auftrags
+	CostSeen, CostBy, CostAt                                                   string // letzter Nachtrag der Kosten
+	OldCost, ForLabel, ForAt                                                   string // Schritt „cost“: vorher, und zu welchem Ergebnis
 	cost                                                                       float64
 }
 
@@ -47,6 +51,7 @@ var toolingActionLabels = map[string]string{
 	"create": "Angelegt", "mount": "Eingebaut", "unmount": "Ausgebaut", "to_stock": "Ohne Schärfen ins Lager", "to_waiting": "Zum Schärfen gelegt",
 	"sharpen_start": "Zum Schärfen gegeben", "send": "Versendet", "sharpened": "Geschärft zurück", "back_blunt": "Ungeschärft zurück",
 	"propose": "Ausmustern vorgeschlagen", "decline": "Vorschlag abgelehnt", "retire": "Ausgemustert", "order_cancel": "Schärfauftrag gelöscht",
+	"cost": "Kosten nachgetragen",
 }
 
 type toolingRights struct{ Edit, Change, Sharpen, Retire, Admin bool }
@@ -80,6 +85,7 @@ type toolingDetailData struct {
 	Order                   *toolingBooking // offener Schärfauftrag oder offene Sendung
 	Time, TimeShare         string          // Reiter „Buchungen“: Zeit der Aufträge, Anteil dieses Werkzeugs
 	SeeCost                 bool
+	Costs                   *toolingCostForm // Kosten nachtragen; nil = nichts da oder kein Recht
 }
 
 // toolingKindEverywhere: Arten und Gründe gelten für alle Abteilungen – ändern darf sie nur, wer tooling.edit überall hat.
@@ -138,7 +144,8 @@ func (h *Handler) toolingUsesBy(ctx context.Context, places toolingPlaces, order
 func (h *Handler) toolingEvents(ctx context.Context, places toolingPlaces, id string) ([]toolingEventRow, error) {
 	rows, err := h.db.Query(ctx, `SELECT e.id::text, e.action, e.happened_at, e.recorded_at, COALESCE(TRIM(b.first_name || ' ' || b.last_name), ''),
 			COALESCE(r.name, ''), COALESCE(bp.name, ''), COALESCE(e.storage_node_id::text, ''), e.external, e.size::float8, e.cost::float8, e.note,
-			COALESCE(p.name, ''), COALESCE(u.infrastructure_id::text, ''), e.undone_at, COALESCE(TRIM(ub.first_name || ' ' || ub.last_name), ''), e.undo_note
+			COALESCE(p.name, ''), COALESCE(u.infrastructure_id::text, ''), e.undone_at, COALESCE(TRIM(ub.first_name || ' ' || ub.last_name), ''), e.undo_note,
+			COALESCE(e.cost_for::text, ''), (e.before->>'cost')::float8, EXISTS (SELECT 1 FROM tooling_order_items x WHERE x.end_event_id = e.id)
 		FROM tooling_events e LEFT JOIN users b ON b.id = e.recorded_by LEFT JOIN users ub ON ub.id = e.undone_by
 		LEFT JOIN tooling_reasons r ON r.id = e.reason_id LEFT JOIN business_partners bp ON bp.id = e.partner_id
 		LEFT JOIN tooling_uses u ON u.id = e.use_id LEFT JOIN tooling_places p ON p.id = u.place_id
@@ -148,14 +155,16 @@ func (h *Handler) toolingEvents(ctx context.Context, places toolingPlaces, id st
 	}
 	defer rows.Close()
 	var out []toolingEventRow
+	costs := map[string]toolingEventRow{} // letzter Nachtrag je Ergebnis; der Verlauf steht rückwärts
+	var results []string                  // zu out: das Ergebnis eines Nachtrags
 	for rows.Next() {
 		var e toolingEventRow
 		var at, rec time.Time
 		var undone *time.Time
-		var size, cost *float64
-		var node, place, infra string
+		var size, cost, old *float64
+		var node, place, infra, result string
 		if err := rows.Scan(&e.ID, &e.Action, &at, &rec, &e.By, &e.Reason, &e.Partner, &node, &e.External, &size, &cost, &e.Note,
-			&place, &infra, &undone, &e.UndoneBy, &e.UndoNote); err != nil {
+			&place, &infra, &undone, &e.UndoneBy, &e.UndoNote, &result, &old, &e.Ordered); err != nil {
 			return nil, err
 		}
 		e.Label, e.At, e.Size, e.Undone = toolingActionLabels[e.Action], toolingAt(&at), toolingNum(size), toolingAt(undone)
@@ -177,7 +186,24 @@ func (h *Handler) toolingEvents(ctx context.Context, places toolingPlaces, id st
 			}
 		}
 		e.Storage = stockNodePath(places.lang, node, places.storagePath, places.storageHidden)
-		out = append(out, e)
+		if result != "" {
+			if old != nil {
+				e.OldCost = toolingMoney(*old)
+			}
+			if costs[result].ID == "" {
+				costs[result] = e
+			}
+		} else if c := costs[e.ID]; c.ID != "" {
+			e.CostSeen, e.CostBy, e.CostAt = c.ID, c.By, c.At
+		}
+		out, results = append(out, e), append(results, result)
+	}
+	for i, id := range results {
+		for _, e := range out[i:] {
+			if id != "" && e.ID == id {
+				out[i].ForLabel, out[i].ForAt = e.Label, e.At
+			}
+		}
 	}
 	return out, rows.Err()
 }
@@ -260,6 +286,8 @@ func (h *Handler) toolingRender(w http.ResponseWriter, r *http.Request, id strin
 		Sharpen: h.toolingCan(r, permToolingSharpen, id), Retire: h.toolingCan(r, permToolingRetire, id), Admin: h.toolingCan(r, permToolingAdmin, id)}
 	if form != nil {
 		d.Tab, d.Err, d.ErrField = "master", toolingErr(lang, bad), errField(bad)
+	} else if bad != nil { // Kosten nachtragen
+		d.Tab, d.Err, d.ErrField = "sharpen", toolingErr(lang, bad), errField(bad)
 	}
 	switch d.Tab {
 	case "uses", "sharpen", "bookings", "docs", "history":
@@ -330,21 +358,29 @@ func (h *Handler) toolingRender(w http.ResponseWriter, r *http.Request, id strin
 			}
 		}
 	}
-	cost := 0.0
-	for i, e := range d.Events {
-		if !d.SeeCost {
-			e.Cost, e.cost = "", 0
-			d.Events[i] = e
+	d.Sharp = toolingResultEvents(d.Events)
+	if d.SeeCost && (d.Can.Sharpen || d.Can.Edit) {
+		d.Costs = toolingCostFormFor(r, t.URL()+"/kosten", false, toolingItemCostRows(id, d.Sharp))
+	}
+	if !d.SeeCost { // Beträge und Nachträge sieht nur, wer Kosten sehen darf
+		d.Events = slices.DeleteFunc(d.Events, func(e toolingEventRow) bool { return e.Action == "cost" })
+		for _, list := range [][]toolingEventRow{d.Events, d.Sharp} {
+			for i := range list {
+				e := &list[i]
+				e.Cost, e.cost, e.CostBy, e.CostAt = "", 0, "", ""
+			}
 		}
-		if e.Undone == "" && e.Action != "create" && d.Last.ID == "" {
+	}
+	for _, e := range d.Events {
+		if e.Undone == "" && e.Action != "create" && e.Action != "cost" && d.Last.ID == "" {
 			d.Last = e
 			d.CanUndo = toolingMayUndo(d.Can, e.Action) && (e.InfraID == "" || h.toolingAtInfra(r, permToolingChange, e.InfraID))
 		}
-		if e.Undone == "" && (e.Action == "sharpened" || e.Action == "back_blunt" || (e.Action == "retire" && e.Cost != "")) {
-			d.Sharp = append(d.Sharp, e)
-			if cost += e.cost; e.Cost != "" {
-				d.SharpCost = strings.ReplaceAll(strconv.FormatFloat(cost, 'f', 2, 64), ".", ",")
-			}
+	}
+	cost := 0.0
+	for _, e := range d.Sharp {
+		if cost += e.cost; e.Cost != "" {
+			d.SharpCost = toolingMoney(cost)
 		}
 	}
 	if d.Tab == "master" {
