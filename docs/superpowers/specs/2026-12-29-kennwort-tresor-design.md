@@ -1,12 +1,14 @@
 # Kennwort-Tresor für jeden Benutzer (Vaultwarden) – Entwurf, 29.12.2026
 
-**Status: Antworten des Anwenders eingearbeitet, Probe (Etappe 0) im Labor bestanden, zwei Fragen offen (Abschnitt 11).** Stand `main`
+**Status: Antworten des Anwenders eingearbeitet, Probe (Etappe 0) im Labor bestanden, alle Fragen beantwortet (Abschnitt 11).** Stand `main`
 0.82.492, Vaultwarden 1.38.0. „Probe“ heißt: im Labor ausprobiert (Abschnitt 10); „zu prüfen“ heißt: nicht belegt.
 
 **Entschieden (29.12.2026):** Vaultwarden als abschaltbarer Zusatzdienst auf dem eigenen Server, zuerst im Testverbund; persönliche Tresore und
 gemeinsame Kennwörter. Ohne den Dienst läuft das PDH voll. (1) Erst Probe, dann Etappen 1–3. (2) **Auch über Cloudflare** erreichbar.
 (3) **2–3 Hauptverwalter und je Abteilung eigene Verwalter.** (4) **Kontowiederherstellung für alle Pflicht.** (5) Gesperrte Konten bleiben
-90 Tage, dann Erinnerung; gelöscht wird nur von Hand.
+90 Tage, dann Erinnerung; gelöscht wird nur von Hand. (6) **Abteilungsverwalter so lassen wie empfohlen** (Personen bestätigen nur
+Hauptverwalter). (7) **Eigenes SMTP-Postfach nur für den Tresor**; die Zugangsdaten trägt der Anwender selbst in der Oberfläche ein.
+(8) Auf dem eigenen Server (`pipi`) erst nach bestandener Probe im Testverbund.
 
 ## 1. Kurzfassung
 
@@ -250,17 +252,19 @@ Sperre von `/api/public`, Verhalten mit vielen Personen.
 Verbund. Der Preis ist dauerhafte Pflege, weil `/admin` keine zugesagte Schnittstelle ist. Mit Zugang aus dem Internet zählt das mehr als vorher.
 Auf `pipi` erst nach bestandenem Rollentausch und geprobter Rücksicherung im Testverbund. Echte Kennwörter erst danach eintragen.
 
-## 11. Offene Fragen an den Anwender
+## 11. Fragen und Antworten (alle beantwortet, 29.12.2026)
 
-Alle fünf Entscheidungen sind umsetzbar, zwei mit einer Einschränkung:
+| Frage | Antwort des Anwenders |
+|---|---|
+| Abteilungsverwalter können neue Personen nicht bestätigen und ihre Kennwörter auch Personen anderer Abteilungen zeigen | so lassen wie empfohlen; keine eigene Organisation je Abteilung |
+| Wie viele Verwalter? | 2–3 Hauptverwalter und je Abteilung eigene |
+| Kontowiederherstellung | für alle Pflicht |
+| Zugang von außen | auch über Cloudflare (Etappe 3) |
+| Gesperrte Konten | 90 Tage behalten, dann Erinnerung |
+| SMTP-Zugang | eigenes Postfach nur für den Tresor; der Anwender trägt die Zugangsdaten selbst in der Oberfläche ein |
+| Eigener Server | erst nach bestandener Probe im Testverbund |
 
-1. **Abteilungsverwalter können neue Personen nicht bestätigen** und können ihre Kennwörter auch Personen anderer Abteilungen zeigen. Reicht
-   das so? Alternative: je Abteilung eine eigene Organisation – dort könnten sie bestätigen, die Hauptverwalter müssten aber überall Mitglied
-   sein, und die Pflicht-Wiederherstellung verträgt sich nicht mit Personen in mehreren Organisationen. **Empfehlung: so lassen.**
-2. **Welcher SMTP-Zugang** soll die Mails des Tresors verschicken? Ohne ihn geht Entscheidung 4 nicht. **Empfehlung: eigenes Postfach nur
-   für den Tresor.** Zu klären, ob der vorhandene Mail-Anbieter SMTP für dieses Postfach erlaubt.
-
-Hinweis zu Entscheidung 4: „Für alle Pflicht“ gilt technisch nicht für die 2–3 Hauptverwalter selbst (Abschnitt 7).
+Hinweis zur Kontowiederherstellung: „Für alle Pflicht“ gilt technisch nicht für die 2–3 Hauptverwalter selbst (Abschnitt 7).
 
 ## 12. Quellen (abgerufen 29.12.2026)
 
