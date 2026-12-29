@@ -103,6 +103,18 @@ func TestShippedLabelsIntegration(t *testing.T) {
 	if n := count(); n != want-1 {
 		t.Errorf("nach dem zweiten Start %d Vorlagen statt %d", n, want-1)
 	}
+
+	// „Mitgelieferte Vorlagen wiederherstellen“: genau die gelöschte fehlt und kommt wieder
+	missing, err := document.MissingShipped(e.ctx, h.docStore(), h.shippedLabels(e.ctx))
+	e.must(err)
+	if len(missing) != 1 {
+		t.Fatalf("fehlend: %+v", missing)
+	}
+	n, err := document.RestoreShipped(e.ctx, h.docStore(), missing, time.Now())
+	e.must(err)
+	if n != 1 || count() != want {
+		t.Errorf("wiederhergestellt %d, jetzt %d Vorlagen statt %d", n, count(), want)
+	}
 }
 
 // Update: Unveränderte frühere Auslieferungen bekommen die neue Gestaltung als neue Revision; geänderte, selbst freigegebene,

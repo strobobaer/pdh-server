@@ -473,7 +473,7 @@ func (h *Handler) PlantWatchWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	t, _ := h.tmpl.Clone()
 	t = bindLang(t, data.Lang)
-	t.ParseFiles("web/templates/plant_watch.gohtml")
+	parsePages(t, "plant_watch.gohtml")
 	t.ExecuteTemplate(w, frameTemplateName(data), data) // klassisch oder neuer Rahmen
 }
 

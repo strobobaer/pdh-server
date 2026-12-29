@@ -282,9 +282,21 @@ Sie gehen den Abschnitten 7, 9 und 12 vor.
 - **Veralteter Stand:** Jedes Formular schickt den gesehenen Stand mit. Passt er nicht mehr, wird nichts gebucht und das Formular leer neu gezeigt.
 - **Stillgelegte Anlage:** lesen und ausbauen ja, einbauen nein, keine Meldungen.
 - **Aufgabe oder Meldung:** Wer über die Aufgabe zuständig ist, bekommt keine Meldung. Sieht jemand davon die Anlage nicht, entsteht die Aufgabe ohne Zuständige.
-- **Ausbau zurücknehmen:** Wurde die Laufleistung danach geändert, wird abgelehnt, bis dort wieder die Angabe vom Ausbau steht. Inzwischen gelöschte Bezüge (Lagerort, letzte Anlage, Grund, Person) werden leer übernommen.
+- **Ausbau zurücknehmen:** Wurde die Laufleistung danach geändert, wird abgelehnt, bis dort wieder die Angabe vom Ausbau steht. Derselbe Wert als Endstand nachgetragen gilt als Änderung; stand beim Ausbau nichts oder nur ein Zwischenstand, wird das Feld geleert. Inzwischen gelöschte Bezüge (Lagerort, letzte Anlage, Grund, Person) werden leer übernommen.
 - **Rückdatierter Ausbau:** Ein späterer Zwischenstand ist kein Endstand; die Person muss einen Wert angeben. Vollständig ist nur ein Wert, der für den Ausbau eingetragen wurde.
 - **Dieselbe Minute** gilt nur dann als derselbe Zeitpunkt, wenn Einbau oder Ablesung auf die volle Minute steht.
 - **„Stand fehlt“** wird unabhängig von der Fälligkeit gezeigt und gemeldet. Nur eine offene Aufgabe ersetzt die Meldung.
 - **Sicht (zu Abschnitt 11):** „Den letzten Wechsler sehen alle mit Leserecht“ meint das Leserecht an Werkzeug **und** Anlage. Zu Einsätzen an einer Anlage, die die Person nicht sieht, gehen nur der allgemeine Ortshinweis und die Art des Schritts an die Seite, keine Zeiten, Personen, Notizen, Einzelwerte und Zählervorschläge. Summen über das Werkzeug und die Zahl der Wechsel bleiben.
-- **Sperren:** Anlagen und Lagerorte samt übergeordneten (FOR SHARE), Einsatzstellen, Werkzeuge, Einsätze, eingravierte Nummern. Rechte werden vorher geprüft, ihre Grundlage unter der Sperre erneut gelesen.
+- **Sperren:** Anlagen und Lagerorte samt übergeordneten (FOR SHARE), Einsatzstellen, Aufgaben (seit Paket 3), Werkzeuge, Einsätze, eingravierte Nummern. Rechte werden vorher geprüft, ihre Grundlage unter der Sperre erneut gelesen.
+
+## 19. Festlegungen aus Paket 3 (29.12.2026)
+- **Sicht auf Aufträge:** Ein Auftrag ist sichtbar, sobald die Person eines seiner Werkzeuge sieht. Die übrigen stehen nur als Anzahl da. Titel und Text der Aufgabe nennen weder Werkzeug noch Anlage; gehören die Werkzeuge zu mehreren Abteilungen, auch keine Arten und Mengen. Sieht eine von Hand gewählte zuständige Person nicht alle Werkzeuge, ist das erlaubt, beim Anlegen steht aber ein Hinweis.
+- **Ergebnis im Assistenten:** Es wird erst nach dem Abschluss der Aufgabe gebucht. Vorher läuft dieselbe Buchung deshalb einmal zur Probe und wird zurückgerollt. Zur Wahl stehen nur Lagerorte, an denen die Person schärfen darf. Die Aufgabenseite verweist auf den Auftrag.
+- **Ausmustern im Ergebnis** ohne das Recht dafür wird ein Vorschlag.
+- **Kosten** sieht, wer am Werkzeug schärfen oder es pflegen darf. Ein eigenes Kostenrecht gibt es nicht. **[F]**
+- **Automatik** je Art und Abteilung, im 15-Minuten-Lauf. Nicht dabei: Werkzeuge an der Schärfgrenze, ungeschärft zurückgekommene und solche aus einem gelöschten oder zurückgenommenen Auftrag. Zuständige nur, wenn sie alle Werkzeuge sehen. **[F]**
+- **Überfällige Rückkehr:** eine Meldung je erwartetem Tag an die Person, die verschickt hat. **[F]**
+- **Lieferschein** nur, wenn die Person alle Werkzeuge der Sendung sieht; ohne Kosten, Anlagen und Lagerorte.
+- **Aufgabe gelöscht:** Der Schritt „Schärfauftrag gelöscht“ lässt sich nicht zurücknehmen. Löschen darf die Aufgabe nur, wer an allen Werkzeugen ohne Ergebnis schärfen darf (`tasks.Service.DeleteGuard`, Löschantrag der KI in `mcpDeleteMay`); Läufe ohne Person bleiben frei. Geht die Aufgabe nur ins Archiv, behält der Auftrag den Verweis.
+- **Zeitanteil:** gleichmäßig; übrige Minuten bekommen die ersten Werkzeuge nach Kennung. Die Summe stimmt immer, auch mit nicht sichtbaren Werkzeugen.
+- **Kosten nachtragen** (Rechnung kommt später): für Paket 4 vorgemerkt. Der Eintrag im Verlauf (wer, wann) braucht einen neuen Schritt in `tooling_events` und damit eine Migration.

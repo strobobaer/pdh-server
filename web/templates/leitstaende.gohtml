@@ -34,8 +34,8 @@
 .lsm-form .help{font-size:11.5px;color:var(--muted);margin-top:4px;line-height:1.4}
 </style>
 
-{{if .Notice}}<div class="rec-msg ok" role="status">{{.Notice}}</div>{{end}}
-{{if .Error}}<div class="rec-msg err" role="alert">{{.Error}}</div>{{end}}
+{{if .Notice}}<div data-answer="ok" class="rec-msg ok" role="status">{{.Notice}}</div>{{end}}
+{{if .Error}}<div data-answer="err" class="rec-msg err" role="alert">{{.Error}}</div>{{end}}
 
 {{if not .Edit}}
 <div class="lsm-head">

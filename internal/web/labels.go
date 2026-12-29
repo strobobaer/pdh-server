@@ -347,7 +347,7 @@ func (h *Handler) renderLabelsPage(w http.ResponseWriter, r *http.Request, data 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	t, err := h.tmpl.Clone()
 	if err == nil {
-		_, err = t.ParseFiles("web/templates/labels.gohtml")
+		_, err = parsePages(t, "labels.gohtml")
 	}
 	if err == nil {
 		err = t.ExecuteTemplate(w, "labels-page", data)

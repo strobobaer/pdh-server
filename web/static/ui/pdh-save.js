@@ -44,7 +44,9 @@
   function labelOf(el) {
     var l = el.labels && el.labels[0];
     if (!l && el.closest) l = el.closest('label');
-    var t = l ? String(l.textContent || '').replace(/\s+/g, ' ').trim() : '';
+    var t = l ? String(l.textContent || '') : '';
+    if (l && l.contains && l.contains(el) && el.textContent) t = t.replace(el.textContent, ' '); // Auswahl im Schild: ohne ihre Einträge
+    t = t.replace(/\*/g, ' ').replace(/\s+/g, ' ').trim();
     return (t || (el.getAttribute && (el.getAttribute('aria-label') || el.getAttribute('placeholder'))) || el.name || '').slice(0, 60);
   }
   // Pflichtfelder prüfen; bei Fehler das Feld aufklappen, hinspringen und beim Namen nennen
@@ -87,16 +89,61 @@
   function live(f) { return f.isConnected !== undefined ? f.isConnected : (!document.body || !document.body.contains || document.body.contains(f)); }
   function find(key) { return toArray(document.querySelectorAll('form')).filter(function (x) { return keyOf(x) === key; })[0] || null; }
 
+  // ── Meldung einer Seite ────────────────────────────────────────
+  // Viele Seiten antworten auf ein abgelehntes Formular mit sich selbst und einem Satz darin (nicht mit X-PDH-Error).
+  // Nur ausdrücklich gekennzeichnete Sätze zählen (data-answer="ok|err"): Dauerhafte Hinweise einer Seite („Storniert“,
+  // „PIN gesperrt“, Frist überschritten) sehen genauso aus und sind keine Antwort (TestAnswersMarked).
+  // answer(doc, bad, good): dieser Satz als { el, text, field, bad }; bad = sicher abgelehnt (Fehlerstatus, ?err=),
+  // good = sicher gespeichert (Weiterleitung ohne ?err=). Ohne sicheres Zeichen hat die Erfolgsmeldung Vorrang.
+  // field = Name des Felds, das der Server beanstandet (data-field, inField in form_error.go).
+  function say(doc, kind) {
+    var hit = toArray(doc.querySelectorAll('[data-answer="' + kind + '"]')).filter(function (el) {
+      if (el.hidden || (el.style && el.style.display === 'none') || (el.closest && el.closest('dialog,[hidden],.rec-pane:not(.active)'))) return false;
+      return !!String(el.textContent || '').trim();
+    })[0];
+    return hit ? { el: hit, text: String(hit.textContent).replace(/\s+/g, ' ').trim().slice(0, 300), field: hit.getAttribute('data-field') || '' } : null;
+  }
+  function answer(doc, bad, good) {
+    var ok = bad ? null : say(doc, 'ok');
+    if (ok || good) return ok;
+    var e = say(doc, 'err');
+    if (e) e.bad = true;
+    return e;
+  }
+  // refusal: Grund aus der Adresse einer Weiterleitung – null = nicht abgelehnt; oft nur ein Kürzel (?e=…), dann steht
+  // der Satz auf der Seite
+  function refusal(search) {
+    var q = new URLSearchParams(search || '');
+    for (var i = 0, k = ['err', 'error', 'fehler', 'override_error', 'bulkerr', 'e']; i < k.length; i++) if (q.get(k[i])) return q.get(k[i]);
+    return null;
+  }
+  // showField: zum beanstandeten Feld springen, sonst zur Meldung selbst
+  function showField(a) {
+    var f = null;
+    if (a.field) toArray(document.getElementsByName(a.field)).forEach(function (el) { if (!f && el.type !== 'hidden') f = el; });
+    if (!f) { if (a.el) reveal(a.el); return; }
+    f.setAttribute('aria-invalid', 'true');
+    if (a.el && !f.getAttribute('aria-describedby')) { if (!a.el.id) a.el.id = 'pdh-answer'; f.setAttribute('aria-describedby', a.el.id); }
+    f.addEventListener('input', function () { f.removeAttribute('aria-invalid'); }, { once: true });
+    reveal(f);
+  }
+
   // ── Senden ─────────────────────────────────────────────────────
   var waiting = null; // { el, done } – hängende Rückfrage oder Antwort
+  function plain(head) { try { return decodeURIComponent(head || ''); } catch (e) { return head || ''; } } // setErrHead verschlüsselt den Satz
   function htmxError(d) {
-    var x = d.xhr;
-    if (!d.successful) return (x && x.getResponseHeader && x.getResponseHeader('X-PDH-Error')) || T('Nicht gespeichert');
-    var head = x && x.getResponseHeader ? x.getResponseHeader('X-PDH-Error') : '';
+    var x = d.xhr, head = x && x.getResponseHeader ? plain(x.getResponseHeader('X-PDH-Error')) : '';
+    if (!d.successful) return head || T('Nicht gespeichert');
     if (head) return head;
     var m = /data-act-result="err"[^>]*>([\s\S]*?)<\/div>/.exec((x && x.responseText) || '');
     return m ? m[1].replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim() || T('Nicht gespeichert') : '';
   }
+  // die Antwort nennt das beanstandete Feld (setFieldHead): hinspringen
+  document.addEventListener('htmx:afterRequest', function (e) {
+    var d = e.detail || {}, x = d.xhr, el = (d.requestConfig && d.requestConfig.elt) || d.elt;
+    var field = x && x.getResponseHeader ? x.getResponseHeader('X-PDH-Field') : '';
+    if (field && el && el.tagName === 'FORM') showField({ field: field, el: el });
+  });
   function request(f, btn) {
     if (typeof f.requestSubmit === 'function') { if (btn) f.requestSubmit(btn); else f.requestSubmit(); }
     else f.submit();
@@ -120,9 +167,14 @@
         request(f, btn);
       });
     }
-    if (!isLast) {
+    var stays = f.getAttribute && f.getAttribute('data-refuse-stay') !== null;
+    if (!isLast || stays) {
       return new Promise(function (resolve) {
-        var done = function (ok, why, stop) { f._pdhVia = null; waiting = null; resolve({ ok: ok, why: why, stop: stop }); };
+        var done = function (ok, why, stop, url) {
+          f._pdhVia = null; waiting = null;
+          if (ok && isLast && url) { location.href = url; return; } // wie gesendet: die Seite wechselt
+          resolve({ ok: ok, why: why, stop: stop });
+        };
         f._pdhVia = done;
         waiting = { el: f, done: done };
         request(f, btn);
@@ -131,29 +183,78 @@
     request(f, btn);
     return null;
   }
+  // Hält der Browser das Absenden an (Pflichtfeld leer, falsches Format), springt er selbst zum Feld – die Statusleiste
+  // nennt es ebenfalls. Je Absenden nur das erste Feld; reine Suchformulare (GET) bleiben still.
+  var told = false;
+  document.addEventListener('invalid', function (e) {
+    var el = e.target, f = el && el.form;
+    if (told || !f || !f.getAttribute || !(f.hasAttribute('hx-post') || /^post$/i.test(f.getAttribute('method') || ''))) return;
+    told = true;
+    setTimeout(function () { told = false; }, 0);
+    status('error', sub(T('Bitte prüfen: %s'), [labelOf(el) + ': ' + (el.validationMessage || '')]));
+  }, true);
   // Zuletzt am Fenster: Rückfragen und Prüfungen der Seite sind durch – jetzt ohne Seitenwechsel senden
   if (typeof window.addEventListener === 'function') {
     window.addEventListener('submit', function (e) {
       var f = e.target, done = f && f._pdhVia;
+      // data-refuse-stay: Der Server lehnt mit einem Satz ohne Seite ab – das Formular bleibt samt Eingaben stehen
+      var stays = f && f.getAttribute && f.getAttribute('data-refuse-stay') !== null;
+      // läuft schon ein Absenden dieses Formulars: das zweite (Doppelklick, Eingabetaste) verfällt
+      if (stays && f._pdhBusy) { e.preventDefault(); if (done) done(false, ''); return; }
+      if (!done && stays && !e.defaultPrevented) {
+        done = function (ok, why, stop, url) {
+          if (ok) location.href = url || location.href;
+          else if (typeof window.setGlobalStatus === 'function') window.setGlobalStatus('error', T('Nicht gespeichert'), 0, why);
+        };
+      }
       if (!done) return;
       if (e.defaultPrevented) { done(false, ''); return; } // die Seite sendet selbst
       e.preventDefault();
-      viaFetch(f, e.submitter, done);
+      if (stays) done = busy(f, done);
+      try { viaFetch(f, e.submitter, done); } catch (x) { done(false, x && x.message || String(x)); }
+    });
+    window.addEventListener('pageshow', function (e) { // aus dem Verlauf zurück: nichts läuft mehr
+      if (e.persisted) toArray(document.querySelectorAll('form')).forEach(function (f) { f._pdhBusy = false; });
     });
   }
-  function viaFetch(f, btn, done) {
+  // busy: sperrt das Formular, bis die Antwort da ist. Nach Erfolg wechselt die Seite gleich – bis dahin noch gesperrt.
+  function busy(f, done) {
+    f._pdhBusy = true;
+    return function (ok) {
+      if (ok) setTimeout(function () { f._pdhBusy = false; }, 3000); else f._pdhBusy = false;
+      return done.apply(null, arguments);
+    };
+  }
+  function viaFetch(f, btn, answered) {
     var data = new FormData(f);
+    // abgelehnt: Das nächste Absenden ist ein neues. Eine Ablehnung per Weiterleitung gilt dem Server als ausgeführt – mit
+    // derselben Kennung (request_once.gohtml) käme sie einfach noch einmal, und die berichtigte Eingabe ginge verloren.
+    var done = function (ok) {
+      if (!ok) { if (f.dataset) delete f.dataset.once; f._pdhGone = 0; }
+      return answered.apply(null, arguments);
+    };
     if (btn && btn.name) data.append(btn.name, btn.value || '');
     var action = (btn && btn.getAttribute && btn.getAttribute('formaction')) || f.getAttribute('action') || location.href;
     var body = (f.getAttribute('enctype') || '') === 'multipart/form-data' ? data : new URLSearchParams(data);
     fetch(action, { method: (f.getAttribute('method') || 'post').toUpperCase(), credentials: 'same-origin', body: body }).then(function (r) {
-      var why = r.headers.get('X-PDH-Error') || '';
-      try {
-        var u = new URL(r.url, location.href);
-        why = why || u.searchParams.get('err') || u.searchParams.get('error') || u.searchParams.get('fehler') || u.searchParams.get('override_error') || '';
-      } catch (e) { /* ohne Adresse */ }
-      if (!why && !r.ok) why = 'HTTP ' + r.status;
-      done(!why, why);
+      var why = plain(r.headers.get('X-PDH-Error')), code = null;
+      try { code = refusal(new URL(r.url, location.href).search); } catch (e) { /* ohne Adresse */ }
+      if (!why && code && /\s/.test(code)) why = code;
+      if (why || (r.ok && !code)) {
+        var field = r.headers.get('X-PDH-Field');
+        done(!why, why, false, why ? '' : r.url);
+        if (why && field) showField({ field: field, el: f });
+        return;
+      }
+      // die Seite selbst als Antwort: der Satz steht darin
+      return r.text().then(function (t) {
+        var a = null;
+        var type = r.headers.get('Content-Type') || '';
+        try { a = /html/i.test(type) ? answer(new DOMParser().parseFromString(t, 'text/html'), true) : null; } catch (e) { /* ohne Leser */ }
+        var line = !a && !r.ok && typeof window.pdhErrText === 'function' ? window.pdhErrText(r.status, type, t, '') : '';
+        done(false, a ? a.text : line || (r.ok ? T('Nicht gespeichert') : 'HTTP ' + r.status));
+        if (a && a.field) showField({ field: a.field, el: f });
+      });
     }).catch(function (e) { done(false, e && e.message || String(e)); });
   }
   // Rückfrage mit „Abbrechen“ beantwortet (pdh-dialog.js): der Vorgang ist beendet
@@ -239,5 +340,5 @@
     setInterval(markCheck, 500); // Speichern und Verwerfen laufen auch ohne eigenes Ereignis
   }
 
-  window.pdhSave = { run: run, send: send, check: check, reveal: reveal, fields: fields, mark: mark, markCheck: markCheck, problem: htmxError };
+  window.pdhSave = { run: run, send: send, check: check, reveal: reveal, answer: answer, refusal: refusal, showField: showField, fields: fields, mark: mark, markCheck: markCheck, problem: htmxError };
 })();

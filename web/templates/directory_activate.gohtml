@@ -15,7 +15,7 @@
   <h1>{{t "Freischalten"}}: {{.Name}}</h1>
   <p class="da-note">{{t "Dieses Konto ist eine Kopie aus domainctl. Wähle die Rolle; danach ist es aktiv. Ein Passwort oder eine Karte vergibst du anschließend beim Benutzer."}}</p>
   <p class="da-note">{{.Username}}{{if .Email}} · {{.Email}}{{end}}</p>
-  {{if .Error}}<p class="da-err" role="alert">{{t .Error}}</p>{{end}}
+  {{if .Error}}<p data-answer="err" class="da-err" role="alert">{{t .Error}}</p>{{end}}
   <form class="card" method="post" action="/users/{{.ID}}/freischalten">
     <label>{{t "Rolle"}}
       <select name="role" required>{{range .Roles}}<option value="{{.Key}}" {{if eq .Key $.Role}}selected{{end}}>{{.Label}}</option>{{end}}</select>

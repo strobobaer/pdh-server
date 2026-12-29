@@ -454,3 +454,39 @@ func TestUndoWithDeletedStorage(t *testing.T) {
 		t.Fatalf("Stand %s", got)
 	}
 }
+
+// Derselbe Wert ausdrücklich als Endstand nachgetragen ist eine neue Angabe: Zurücknehmen darf ihn nicht still durch den alten
+// Zwischenstand ersetzen. Ausweg: das Feld leeren.
+func TestUndoSeesSameNumberAsEnd(t *testing.T) {
+	e := newEnv(t)
+	unit, _ := e.hours(200)
+	it := e.item(NewItem{})
+	use := e.mustChange(ChangeInput{In: it, At: days(5)}).InUse
+	if err := e.note(NoteInput{UseID: use, Values: Values{unit: num(120)}}); err != nil {
+		t.Fatal(err)
+	}
+	e.exec(`UPDATE tooling_use_values SET noted_at = noted_at - interval '2 days' WHERE use_id = $1`, use)
+	noted := func() string {
+		return e.id(`SELECT value::float8 || ' ' || (v.noted_at = u.ended_at) FROM tooling_use_values v JOIN tooling_uses u ON u.id = v.use_id WHERE use_id = $1`, use)
+	}
+	e.mustChange(ChangeInput{ExpectUse: use, OutTo: ToWaiting, At: ago(3)})
+	if err := e.note(NoteInput{UseID: use, Values: Values{unit: num(120)}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := noted(); got != "120 true" {
+		t.Fatalf("Vorbedingung: %s", got)
+	}
+	if err := e.undo(it, false); !refused(err) || noted() != "120 true" {
+		t.Fatalf("Endstand still durch den Zwischenstand ersetzt: %v", err)
+	}
+	if err := e.note(NoteInput{UseID: use, Values: Values{unit: nil}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.undo(it, false); err != nil {
+		t.Fatalf("nach dem Leeren: %v", err)
+	}
+	e.wantStatus(it, InUse)
+	if got := e.id(`SELECT value::float8::text FROM tooling_use_values WHERE use_id = $1`, use); got != "120" {
+		t.Fatalf("Zwischenstand: %s", got)
+	}
+}

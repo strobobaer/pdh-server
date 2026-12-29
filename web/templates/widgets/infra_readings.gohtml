@@ -348,7 +348,10 @@
   {{end}}
 </section>
 {{else}}
-<p class="ar-meta">An dieser Anlage gibt es keine Messgrößen.</p>
+{{if $d.Meters}}
+<p class="ar-meta">{{t "An dieser Anlage gibt es keine Messgrößen, die Personen ablesen. Ihre Messstellen melden die Werte selbst und stehen unter Energiedaten:"}}</p>
+<ul class="ar-meta">{{range $d.Meters}}<li><a href="{{.URL}}">{{.Name}}</a> ({{.Key}})</li>{{end}}</ul>
+{{else}}<p class="ar-meta">An dieser Anlage gibt es keine Messgrößen.</p>{{end}}
 {{end}}
 </div>
 </div>

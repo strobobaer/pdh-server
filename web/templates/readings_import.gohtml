@@ -24,7 +24,7 @@
   </p>
 </div>
 
-{{if .Error}}<div class="rf-box bad" role="alert"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{.Error}}</div>{{end}}
+{{if .Error}}<div data-answer="err" class="rf-box bad" role="alert"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{.Error}}</div>{{end}}
 
 {{if .Done}}
   <div class="rf-box {{if .Written}}ok{{else}}warn{{end}}" role="status"><i class="ti ti-check" aria-hidden="true"></i>

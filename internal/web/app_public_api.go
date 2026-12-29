@@ -8,7 +8,6 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
-	"os"
 	"strings"
 	"time"
 )
@@ -199,10 +198,5 @@ func (h *Handler) templateFor(name, lang string) (*template.Template, error) {
 	} else {
 		t = bindLang(template.New(name).Funcs(TemplateFuncs()), lang)
 	}
-	for _, p := range []string{"web/templates/" + name, "../../web/templates/" + name} {
-		if _, err := os.Stat(p); err == nil {
-			return t.ParseFiles(p)
-		}
-	}
-	return nil, os.ErrNotExist
+	return parsePages(t, name)
 }

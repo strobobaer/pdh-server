@@ -23,8 +23,8 @@
     <p class="rec-sub">Lieferschein fotografieren und Zugänge buchen – oder ein Bauteil fotografieren und im Lager finden</p>
   </div>
 </div>
-{{if .Message}}<div class="sc-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
-{{if .Err}}<div class="sc-msg err"><i class="ti ti-alert-circle"></i> {{.Err}}</div>{{end}}
+{{if .Message}}<div data-answer="ok" class="sc-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
+{{if .Err}}<div data-answer="err" class="sc-msg err"><i class="ti ti-alert-circle"></i> {{.Err}}</div>{{end}}
 {{if not .VisionReady}}<div class="sc-msg err"><i class="ti ti-alert-triangle"></i> Die Bilderkennung braucht Claude als Copilot – unter <b>Server-Einstellungen → Copilot</b> einen Anthropic-API-Schlüssel eintragen.</div>{{end}}
 
 <div class="rec-tabs" role="tablist">

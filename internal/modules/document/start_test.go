@@ -4,7 +4,7 @@ import "testing"
 
 // Jede Art, die sich unter „Neues Dokument“ anlegen lässt, startet mit Seitengestaltung und ohne Meldung.
 func TestStartDefinitionEveryKind(t *testing.T) {
-	for _, k := range []Kind{KindProtocolMaintenance, KindProtocolTime, KindFormIssue, KindFormWork, KindFormInspection,
+	for _, k := range []Kind{KindProtocolMaintenance, KindProtocolTime, KindFormIssue, KindFormWork, KindFormInspection, KindFormDelivery,
 		KindFormFill, KindScheduleShift, KindMailGeneral} {
 		def, ok := StartDefinition(k)
 		if !ok {

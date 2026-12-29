@@ -107,6 +107,7 @@ type TaskDetailData struct {
 	TimeEntries    []*timetracking.TimeEntry // nicht mehr befüllt: Buchungen lädt der Baustein (time_target.go)
 	TimeCount      int                       // Zahl am Reiter Zeit: beendete, bestätigte Buchungen, -1 = nicht ladbar
 	RunningTime    *timetracking.TimeEntry
+	Sharpen        *toolingOrderRow // Schärfauftrag, zu dem die Aufgabe gehört (nur sichtbare)
 }
 
 // projectOptions: Projekte zur Auswahl im Aufgaben-Formular – nur die, die die
@@ -160,6 +161,7 @@ func (h *Handler) TaskDetail(w http.ResponseWriter, r *http.Request) {
 	data.Dur = h.recordDurationFor(ctx, "task", id)
 	data.Planned = h.plannedFor(r, "task", id, data.RecArchived)
 	data.Stop = h.plannedStopFor(r, "task", id, data.RecArchived)
+	data.Sharpen = h.toolingTaskOrder(r, id)
 	h.render(w, "task_detail", data)
 }
 

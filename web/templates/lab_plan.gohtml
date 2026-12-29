@@ -9,8 +9,8 @@
     {{if and (not .New) .CanCreateOrder .P.Active (not .NewFrame)}}<a class="btn btn-primary" href="/lab/new?plan={{.P.ID}}"><i class="ti ti-plus" aria-hidden="true"></i> {{t "Prüfauftrag anlegen"}}</a>{{end}}
     {{if and .CanDelete (not .NewFrame)}}<form method="post" action="/lab/plans/{{.P.ID}}/delete" style="margin-left:auto" data-pdh-confirm="{{t "Prüfplan endgültig löschen?"}}"><button class="btn" type="submit" title="{{t "Endgültig löschen"}}" aria-label="{{t "Endgültig löschen"}}"><i class="ti ti-trash" aria-hidden="true"></i></button></form>{{end}}
   </div>
-  {{with .Msg}}<div class="alert alert-success" role="status">{{.}}</div>{{end}}
-  {{with .Err}}<div class="alert alert-error" role="alert">{{.}}</div>{{end}}
+  {{with .Msg}}<div data-answer="ok" class="alert alert-success" role="status">{{.}}</div>{{end}}
+  {{with .Err}}<div data-answer="err" class="alert alert-error" role="alert">{{.}}</div>{{end}}
   {{if and .CanEdit (or .New .Editing (not .NewFrame))}}{{/* neuer Rahmen: erst die Übersicht, der Stift (?edit=1) öffnet das Formular */}}
   <form method="post" action="{{if .New}}/lab/plans{{else}}/lab/plans/{{.P.ID}}/edit{{end}}" style="display:flex;flex-direction:column;gap:var(--sp-3)">
     <div class="card" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:var(--sp-3);align-items:start">

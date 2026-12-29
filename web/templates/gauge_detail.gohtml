@@ -13,8 +13,8 @@
       {{if .CanDelete}}<form method="post" action="/gauges/{{.G.ID}}/delete" style="margin-left:auto" data-pdh-confirm="{{t "Messmittel endgültig löschen?"}}"><button class="btn" type="submit" title="{{t "Endgültig löschen"}}" aria-label="{{t "Endgültig löschen"}}"><i class="ti ti-trash" aria-hidden="true"></i></button></form>{{end}}
     {{end}}
   </div>{{end}}
-  {{with .Msg}}<div class="alert alert-success" role="status">{{.}}</div>{{end}}
-  {{with .Err}}<div class="alert alert-error" role="alert">{{.}}</div>{{end}}
+  {{with .Msg}}<div data-answer="ok" class="alert alert-success" role="status">{{.}}</div>{{end}}
+  {{with .Err}}<div data-answer="err" class="alert alert-error" role="alert">{{.}}</div>{{end}}
 
   {{if not .New}}{{/* Reiter wie in einem Browser mit Haken „Dauerhaft anzeigen“ (Kombinationsansicht, pdh-pins.js); jeder Reiter lädt die Seite neu */}}
   <div class="rec-tabs rec-tabs-pin" role="tablist">

@@ -217,6 +217,7 @@ var mcpMsgs = map[string]string{
 	"del_gone":     "Diesen Löschantrag gibt es nicht (mehr) – er ist entschieden, abgelaufen oder der Zugang wurde zurückgezogen. Nichts gelöscht.",
 	"del_sure":     "Bitte zuerst den Haken „Ja, endgültig löschen“ setzen. Nichts gelöscht.",
 	"del_denied":   "Du darfst diese Aufgabe nicht (mehr) löschen. Nichts gelöscht.",
+	"del_tooling":  "Zur Aufgabe gehört ein Schärfauftrag mit Werkzeugen ohne Ergebnis, an denen du nicht schärfen darfst. Nichts gelöscht.",
 	"del_changed":  "Die Aufgabe wurde seit dem Antrag geändert. Nichts gelöscht – bitte bei Bedarf neu beantragen.",
 	"del_pw":       "Kennwort falsch. Nichts gelöscht.",
 	"del_pwwait":   "Zu viele Fehlversuche – bitte später noch einmal versuchen. Nichts gelöscht.",

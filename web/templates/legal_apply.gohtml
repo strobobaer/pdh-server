@@ -3,7 +3,7 @@
 {{/* Rechtskataster: Pflicht auf Anlagen anwenden (legal_apply.go) – auswählen, ansehen, bestätigen */}}
 {{$x := .Duty}}{{$f := .Form}}
 <div class="lb-page st-list-page lg-page">
-  {{with .Error}}<div class="rec-msg err" role="alert"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{.}}</div>{{end}}
+  {{with .Error}}<div data-answer="err" class="rec-msg err" role="alert"{{with $.ErrorField}} data-field="{{.}}"{{end}}><i class="ti ti-alert-circle" aria-hidden="true"></i> {{.}}</div>{{end}}
   <header class="lg-head">
     <h2 class="lg-h">{{$x.Title}}</h2>
     <div class="lg-badges"><span class="badge b-gray">{{t $x.KindLabel}}</span> <span class="badge {{if eq $x.Binding "required"}}b-blue{{else}}b-gray{{end}}">{{t $x.BindingLabel}}</span></div>
@@ -57,10 +57,12 @@
       <ul class="lg-preview">{{range .Plants}}{{$p := .}}<li><input type="hidden" name="anlage" value="{{.ID}}">
         <div><b>{{or .Path .Name}}</b>{{if .Same}}<br><span class="badge b-amber">{{t "gleicher Titel schon vorhanden"}}</span>{{end}}</div>
         <select class="form-input" name="wahl_{{.ID}}" aria-label="{{t "Was soll geschehen?"}}: {{.Name}}">
-          {{if .Same}}<option value="skip" selected>{{t "Überspringen"}}</option>{{else}}<option value="neu" selected>{{t "Neu anlegen"}}</option>{{end}}
-          {{range .Options}}<option value="{{.Value}}">{{.Label}}</option>{{end}}
-          {{if .Same}}<option value="zusatz">{{t "Trotzdem neu anlegen"}}</option>{{else}}<option value="skip">{{t "Überspringen"}}</option>{{end}}
-        </select></li>{{end}}</ul>
+          {{if .Same}}<option value="skip"{{if eq .Choice "skip"}} selected{{end}}>{{t "Überspringen"}}</option>{{else}}<option value="neu"{{if eq .Choice "neu"}} selected{{end}}>{{t "Neu anlegen"}}</option>{{end}}
+          {{range .Options}}<option value="{{.Value}}"{{if eq $p.Choice .Value}} selected{{end}}>{{.Label}}</option>{{end}}
+          {{if .Same}}<option value="zusatz"{{if eq .Choice "zusatz"}} selected{{end}}>{{t "Trotzdem neu anlegen"}}</option>{{else}}<option value="skip"{{if eq .Choice "skip"}} selected{{end}}>{{t "Überspringen"}}</option>{{end}}
+        </select>
+        {{range .Longer}}<div class="lg-warn lg-longer" role="note" data-lg-longer="{{.Value}}"><span><i class="ti ti-alert-triangle" aria-hidden="true"></i> <b>{{t "Abstand ist länger, als die Pflicht verlangt"}}</b><br>{{t "Prüfpflicht"}} „{{.Title}}“: {{.Has}}. {{t "Die Pflicht verlangt"}}: {{.Wants}}. {{t "Das PDH ändert den Abstand nicht. Bitte danach an der Anlage anpassen."}}</span>
+          <label class="lg-check"><input type="checkbox" name="laenger_{{.ID}}" value="1"{{if .Confirmed}} checked{{end}}> {{t "Trotzdem zuordnen"}}</label></div>{{end}}</li>{{end}}</ul>
       <p class="lg-muted">{{t "Beim Zuordnen bleibt die vorhandene Prüfpflicht mit Frist und Grundlage, wie sie ist. Nur die Verknüpfung kommt dazu."}}</p>
     </section>
     <div class="lb-btns"><button type="submit" class="btn btn-primary"><i class="ti ti-check" aria-hidden="true"></i> {{t "Bestätigen und anlegen"}}</button> <button type="button" class="btn" data-lg-history hidden><i class="ti ti-arrow-left" aria-hidden="true"></i> {{t "Auswahl ändern"}}</button> <a class="btn" href="/rechtsquellen?id={{$x.SourceID}}">{{t "Abbrechen"}}</a></div>

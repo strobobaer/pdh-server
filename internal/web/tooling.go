@@ -28,6 +28,7 @@ import (
 //	tooling_places.go    Einsatzstellen, Reiter an der Anlage
 //	tooling_change.go    Assistent „Werkzeugwechsel“
 //	tooling_sharpen.go   Schärfen: wartende Werkzeuge, „geschärft zurück“, Vorschläge
+//	tooling_orders.go    Schärfaufträge und Sendungen: anlegen, Ergebnis, Kosten, Buchungen (Paket 3)
 //	tooling_settings.go  Arten, Einheiten und Gründe
 //	tooling_usage.go     Laufleistung, Intervalle, Zähler der Anlage (Paket 2)
 //	tooling_job.go       Meldungen und Aufgaben zu fälligen Wechseln
@@ -320,6 +321,7 @@ func (h *Handler) toolingGonePlaces(r *http.Request, sight stockScope, p *toolin
 	if h.db == nil || sight.None() {
 		return nil
 	}
+	cs := h.constructionSight(r) // vor der Abfrage: braucht selbst eine Datenbankverbindung
 	rows, err := h.db.Query(r.Context(), `SELECT f.id::text, f.name FROM infrastructure f WHERE NOT f.active
 		AND EXISTS (SELECT 1 FROM tooling_places t WHERE t.infrastructure_id = f.id)
 		AND ($1::uuid[] IS NULL OR NOT EXISTS (SELECT 1 FROM infrastructure_department d WHERE d.infrastructure_id = f.id AND d.department_id IS NOT NULL)
@@ -329,7 +331,6 @@ func (h *Handler) toolingGonePlaces(r *http.Request, sight stockScope, p *toolin
 		return err
 	}
 	defer rows.Close()
-	cs := h.constructionSight(r)
 	for rows.Next() {
 		var n InfraNodeView
 		if err := rows.Scan(&n.ID, &n.Name); err != nil {
@@ -471,9 +472,7 @@ func (h *Handler) ToolingWeb(w http.ResponseWriter, r *http.Request) {
 	d.Rows = d.Rows[:min(len(d.Rows), toolingShowLimit)]
 	d.Kinds = h.simpleOptions(r.Context(), `SELECT id::text, name FROM tooling_kinds WHERE active ORDER BY sort, lower(name)`)
 	for _, s := range toolingStates {
-		if s.Key != tooling.SharpInt && s.Key != tooling.SharpExt { // gibt es erst mit dem Schärfauftrag
-			d.States = append(d.States, partnerOption{s.Key, tr(d.Lang, s.Label)})
-		}
+		d.States = append(d.States, partnerOption{s.Key, tr(d.Lang, s.Label)})
 	}
 	export := listURL(toolingURL, q, map[string]string{"export": "csv", "msg": "", "fehler": ""})
 	d.Tools = listToolsFor(&d.BaseData, toolingURL, q, false, false, export, "")
@@ -511,9 +510,11 @@ func (h *Handler) toolingLoad(r *http.Request, limit int) ([]toolingItem, toolin
 
 // toolingTabData: Reiter „Werkzeuge“ am Hersteller, Lieferanten und Lagerort. Show = tooling.view (nur neuer Rahmen).
 type toolingTabData struct {
-	Show bool
-	Rows []toolingItem
-	Err  string
+	Show   bool
+	Rows   []toolingItem
+	Orders []toolingOrderRow // Sendungen (nur am Partner)
+	Hint   string // was mitzählt
+	Err    string
 }
 
 const (
@@ -674,7 +675,10 @@ func (h *Handler) toolingBand(r *http.Request, b *BaseData) (group ribbonGroup, 
 	return ribbonGroup{Label: l("Werkzeuge"), Items: []ribbonItem{change,
 		gate(permToolingEdit, ribbonItem{Key: "tl-new", Label: l("Neues Werkzeug"), Icon: "ti-plus", Href: toolingURL + "/neu"}),
 		gate(permToolingEdit, ribbonItem{Key: "tl-row", Label: l("Mehrere anlegen"), Icon: "ti-stack-push", Href: toolingURL + "/reihe"}),
-		gate(permToolingSharpen, ribbonItem{Key: "tl-sharp", Label: l("Geschärft zurück"), Icon: "ti-diamond", Href: toolingSharpenURL}),
+		gate(permToolingSharpen, ribbonItem{Key: "tl-sharp", Label: l("Geschärft zurück"), Icon: "ti-diamond", Href: toolingSharpenURL + "?aktion=zurueck"}),
+		gate(permToolingSharpen, ribbonItem{Key: "tl-order-new", Label: l("Schärfauftrag"), Icon: "ti-clipboard-plus", Href: toolingSharpenURL + "?aktion=auftrag"}),
+		gate(permToolingSharpen, ribbonItem{Key: "tl-send-new", Label: l("Versenden"), Icon: "ti-truck-delivery", Href: toolingSharpenURL + "?aktion=versand"}),
+		gate(permToolingSharpen, ribbonItem{Key: "tl-return", Label: l("Rückkehr buchen"), Icon: "ti-truck-return", Href: toolingSharpenURL + "?tab=extern"}),
 	}}, []ribbonItem{change}
 }
 
@@ -738,6 +742,10 @@ func (h *Handler) toolingTx(ctx context.Context, once func(context.Context, pgx.
 func toolingErr(lang string, err error) string {
 	if errors.Is(err, errBookDone) {
 		return tr(lang, errBookDone.Error())
+	}
+	var e *trError
+	if errors.As(err, &e) {
+		return trErr(lang, err)
 	}
 	return tr(lang, plainErr(err))
 }
@@ -842,6 +850,10 @@ func (h *Handler) toolingRoutes(r chi.Router) {
 	r.Post("/werkzeuge/stellen/{id}", h.ToolingPlaceSaveWeb)
 	r.Get("/werkzeuge/schaerfen", h.ToolingSharpenPage)
 	r.Post("/werkzeuge/schaerfen", h.ToolingSharpenWeb)
+	r.Get("/werkzeuge/auftraege/{id}", h.ToolingOrderPage)
+	r.Get("/werkzeuge/auftraege/{id}/lieferschein", h.ToolingDeliveryNote)
+	r.Post("/werkzeuge/auftraege/{id}/ergebnis", h.ToolingResultWeb)
+	r.Post("/werkzeuge/auftraege/{id}/edit", h.ToolingOrderEditWeb)
 	r.Get("/werkzeuge/einstellungen", h.ToolingSettingsPage)
 	r.Post("/werkzeuge/arten", h.ToolingKindWeb)
 	r.Post("/werkzeuge/arten/{id}", h.ToolingKindWeb)

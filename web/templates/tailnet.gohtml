@@ -33,8 +33,8 @@
 </div>
 
 {{if .Mirror}}<div class="card tn-box" role="status"><i class="ti ti-info-circle" aria-hidden="true"></i> {{t "Dies ist der Spiegelserver: Hier ist alles nur zum Lesen. Am aktiven Server ändern."}}</div>{{end}}
-{{if .Notice}}<div class="card tn-box" role="status" style="border-color:var(--ok)"><i class="ti ti-circle-check tn-ok" aria-hidden="true"></i> {{.Notice}}</div>{{end}}
-{{if .Err}}<div class="card tn-box tn-err" role="alert" style="border-color:var(--err)"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{.Err}}</div>{{end}}
+{{if .Notice}}<div data-answer="ok" class="card tn-box" role="status" style="border-color:var(--ok)"><i class="ti ti-circle-check tn-ok" aria-hidden="true"></i> {{.Notice}}</div>{{end}}
+{{if .Err}}<div data-answer="err" class="card tn-box tn-err" role="alert" style="border-color:var(--err)"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{.Err}}</div>{{end}}
 
 {{if .CanNet}}
 <div class="card tn-card" id="tn-local">

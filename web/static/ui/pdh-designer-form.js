@@ -354,7 +354,7 @@
   // nameOf(liste, schlüssel) übersetzt Feld- und Tabellenschlüssel in ihre Anzeigenamen.
   function outlineNames(objs, typeLabel, nameOf) {
     var names = (objs || []).map(function (o) {
-      var what = o.input ? o.input.label : o.type === 'text' ? o.text : o.field ? nameOf('fields', o.field) : o.source ? nameOf('tables', o.source) : '';
+      var what = o.input ? o.input.label : o.type === 'text' ? String(o.text || '').replace(/\{([^{}]*)\}/g, function (m, k) { return '{' + nameOf('fields', k) + '}'; }) : o.field ? nameOf('fields', o.field) : o.source ? nameOf('tables', o.source) : '';
       what = String(what || '').replace(/\s+/g, ' ').trim();
       if (!o.input && what.length > 24) what = what.slice(0, 24) + '…';
       return typeLabel(o.type) + (what ? ': ' + what : '');

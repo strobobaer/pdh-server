@@ -3,6 +3,7 @@ package projects
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -10,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"pdh/internal/core/assignees"
+	"pdh/internal/core/timecheck"
 	"pdh/internal/modules/attachments"
 	"pdh/pkg/database"
 )
@@ -248,6 +250,62 @@ func nullDate(s string) interface{} {
 // infrastructure.construction_project_id, ON DELETE RESTRICT, Migration 259).
 var ErrHasConstruction = errors.New("Das Projekt hat Anlagen im Bau – erst den Projektmodus beenden.")
 
+var (
+	ErrTimeBooked    = errors.New("Auf das Projekt ist Zeit gebucht – es wird nicht gelöscht. Stattdessen den Status auf „Abgeschlossen“ setzen.")
+	ErrTimeRunning   = errors.New("Auf das Projekt läuft gerade Zeit – es wird nicht gelöscht. Erst beenden, dann den Status auf „Abgeschlossen“ setzen.")
+	ErrStatusChanged = errors.New("Inzwischen geändert – bitte neu laden")
+	ErrStatusUnknown = errors.New("Diesen Status gibt es nicht.")
+)
+
+// DeleteKept: Das Projekt bleibt aus fachlichem Grund stehen (Anlagen im Bau, gebuchte oder laufende Zeit).
+func DeleteKept(err error) bool {
+	return errors.Is(err, ErrHasConstruction) || errors.Is(err, ErrTimeBooked) || errors.Is(err, ErrTimeRunning)
+}
+
+// Statuses: alle Status in der Reihenfolge des Ablaufs.
+var Statuses = []Status{StatusPlanning, StatusActive, StatusPaused, StatusCompleted}
+
+// Label: Beschriftung des Status, auch im Verlauf.
+func (s Status) Label() string {
+	switch s {
+	case StatusPlanning:
+		return "In Planung"
+	case StatusActive:
+		return "Aktiv"
+	case StatusPaused:
+		return "Pausiert"
+	case StatusCompleted:
+		return "Abgeschlossen"
+	}
+	return string(s)
+}
+
+// SetStatus ändert nur den Status, wenn er noch from ist, samt Eintrag im Verlauf. Die Benachrichtigung hängt wie bei
+// Update am Auslöser der Tabelle.
+func (r *Repository) SetStatus(ctx context.Context, id string, from, to Status, actor string) error {
+	if !slices.Contains(Statuses, to) {
+		return ErrStatusUnknown
+	}
+	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		var now Status
+		if err := tx.QueryRow(ctx, `SELECT status FROM projects WHERE id = $1::uuid FOR UPDATE`, id).Scan(&now); err != nil {
+			return err
+		}
+		if now == to {
+			return nil
+		}
+		if now != from {
+			return ErrStatusChanged
+		}
+		if _, err := tx.Exec(ctx, `UPDATE projects SET status = $2, updated_at = NOW() WHERE id = $1::uuid`, id, string(to)); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `INSERT INTO record_history (ref_type, ref_id, action, field_name, old_value, new_value, message, created_by)
+			VALUES ('project', $1::uuid, 'status', 'status', $2, $3, 'Status geändert', NULLIF($4, '')::uuid)`, id, now.Label(), to.Label(), actor)
+		return err
+	})
+}
+
 // Delete löscht das Projekt samt seinen Anhängen; die Dateien fallen erst nach dem Commit.
 func (r *Repository) Delete(ctx context.Context, id string) error {
 	tx, err := r.db.Begin(ctx)
@@ -255,12 +313,27 @@ func (r *Repository) Delete(ctx context.Context, id string) error {
 		return err
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck // nach Commit ohne Wirkung
-	// Kein neuer Anhang zwischen Löschen und Commit (attachments.Save prüft danach, ob es das Projekt noch gibt).
 	if _, err := tx.Exec(ctx, `SET LOCAL lock_timeout = '3s'`); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, `LOCK TABLE attachments IN SHARE ROW EXCLUSIVE MODE`); err != nil {
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM projects WHERE id = $1::uuid FOR UPDATE`, id); err != nil {
 		return database.Refused(err)
+	}
+	// Keine Buchung und kein Anhang zwischen Prüfen und Commit: wer wartet, sieht danach, dass es das Projekt nicht mehr
+	// gibt (timecheck.TargetGone, attachments.Save).
+	if err := timecheck.LockForDelete(ctx, tx, "time_entries, attachments"); err != nil {
+		return database.Refused(err)
+	}
+	var booked, running bool
+	if err := tx.QueryRow(ctx, `SELECT COALESCE(bool_or(ended_at IS NOT NULL), false), COALESCE(bool_or(ended_at IS NULL), false)
+		FROM time_entries WHERE ref_type::text = 'project' AND ref_id = $1::uuid`, id).Scan(&booked, &running); err != nil {
+		return database.Refused(err)
+	}
+	if running {
+		return ErrTimeRunning
+	}
+	if booked {
+		return ErrTimeBooked
 	}
 	_, err = tx.Exec(ctx, `DELETE FROM projects WHERE id=$1`, id)
 	var pe *pgconn.PgError

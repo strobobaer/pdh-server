@@ -185,11 +185,8 @@ Unterstuetzte Aktionen:
 
 ## Integration
 
-Die Widgets werden beim Serverstart geladen:
-
-```go
-t.ParseGlob("web/templates/widgets/*.gohtml")
-```
+Die Widgets sind in das Programm eingebettet und werden beim Serverstart geladen (`LoadTemplates` in
+`internal/web/program_files.go`).
 
 Seiten-Templates koennen die Widgets direkt mit `{{template "..." .}}` einbinden.
 

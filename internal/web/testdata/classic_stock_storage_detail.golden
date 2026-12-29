@@ -165,7 +165,7 @@
   <a class="btn btn-small" href="/inventory/labels?node=l9" target="_blank" rel="noopener"><i class="ti ti-printer"></i> Etiketten</a>
 </div>
 
-<div class="rec-msg err"><i class="ti ti-alert-circle"></i> Nicht gefunden</div>
+<div data-answer="err" class="rec-msg err"><i class="ti ti-alert-circle"></i> Nicht gefunden</div>
 
 
 <div class="rmeta-wrap" id="rmeta-l9" hx-get="/records/meta/storage/l9" hx-trigger="load" hx-swap="innerHTML"></div>

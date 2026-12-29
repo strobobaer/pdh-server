@@ -15,7 +15,7 @@
   <a class="btn btn-small btn-primary" href="/inventory/book?teil=s1" title="Entnahme, Zugang, Reservierung, Rückgabe, Korrektur"><i class="ti ti-arrows-exchange"></i> Buchen</a>
 </div>
 
-<div class="rec-msg ok"><i class="ti ti-check"></i> Gespeichert.</div>
+<div data-answer="ok" class="rec-msg ok"><i class="ti ti-check"></i> Gespeichert.</div>
 
 
 
@@ -700,7 +700,7 @@ if(!window.__directoryPickerInitialized){
 </div>
 
 
-<div class="rec-msg err"><i class="ti ti-alert-circle"></i> Nicht erlaubt.</div>
+<div data-answer="err" class="rec-msg err"><i class="ti ti-alert-circle"></i> Nicht erlaubt.</div>
 
 
 <div class="rmeta-wrap" id="rmeta-s1" hx-get="/records/meta/part/s1" hx-trigger="load" hx-swap="innerHTML"></div>

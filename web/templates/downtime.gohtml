@@ -27,7 +27,7 @@
   <div class="card-title"><span><i class="ti {{kindIcon "downtime"}}"></i> {{t "Meine Stillstände"}}</span></div>
   <div style="overflow-x:auto"><table class="table">
     <thead><tr><th>{{t "Anlage"}}</th><th>{{t "Stillstand"}}</th><th>{{t "Status"}}</th><th>{{t "Beginn"}}</th><th>{{t "Ende"}}</th><th>{{t "Dauer"}}</th></tr></thead>
-    <tbody>{{range .Own}}<tr><td>{{.InfraPath}}</td><td><b>{{.Reason}}</b>{{with .Note}}<div class="rec-sub">{{.}}</div>{{end}}{{if .FaultTitle}}<div class="rec-sub">{{t "Störung"}}: <a href="/faults/{{.FaultID}}">{{.FaultTitle}}</a></div>{{end}}</td><td><span class="badge {{.StateClass}}">{{t .StateKey}}</span></td><td>{{.StartText}}</td><td>{{with .EndText}}{{.}}{{else}}–{{end}}</td><td>{{.Duration}}</td></tr>{{end}}</tbody>
+    <tbody>{{range .Own}}<tr><td>{{.InfraPath}}</td><td><b>{{.Reason}}</b>{{with .Note}}<div class="rec-sub">{{.}}</div>{{end}}{{if .FaultTitle}}<div class="rec-sub">{{t "Störung"}}: <a href="/faults/{{.FaultID}}">{{.FaultTitle}}</a></div>{{end}}</td><td><span class="badge {{.StateClass}}">{{t .StateKey}}</span></td><td>{{.StartText}}</td><td>{{with .EndText}}{{.}}{{else}}–{{end}}</td><td>{{t .Duration}}</td></tr>{{end}}</tbody>
   </table></div>
 </div>
 {{end}}
@@ -127,6 +127,6 @@
   <td data-col="status"><span class="badge {{.StateClass}}">{{t .StateKey}}</span></td>
   <td data-col="beginn" style="font-size:12px;white-space:nowrap">{{.StartText}}</td>
   <td data-col="ende" style="font-size:12px;white-space:nowrap">{{with .EndText}}{{.}}{{else}}<span class="mt-muted">–</span>{{end}}</td>
-  <td data-col="dauer" style="font-size:12px;white-space:nowrap">{{if .HasProd}}{{.ProdDuration}}<div class="rec-sub">{{t "Uhrzeit"}}: {{.Duration}}</div>{{else}}{{.Duration}}{{end}}</td>
+  <td data-col="dauer" style="font-size:12px;white-space:nowrap">{{if .HasProd}}{{t .ProdDuration}}<div class="rec-sub">{{t "Uhrzeit"}}: {{t .Duration}}</div>{{else}}{{t .Duration}}{{end}}</td>
 </tr>{{end}}
 {{define "scripts"}}{{if .Downtime}}{{template "work-style"}}{{end}}{{end}}

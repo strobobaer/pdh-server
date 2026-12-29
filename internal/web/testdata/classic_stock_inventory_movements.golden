@@ -239,7 +239,7 @@
 
   
   
-  <div class="alert alert-error" role="alert">Abfrage fehlgeschlagen</div>
+  <div data-answer="err" class="alert alert-error" role="alert">Abfrage fehlgeschlagen</div>
 
   <div class="lb-grid">
     <div class="lb-scroll">

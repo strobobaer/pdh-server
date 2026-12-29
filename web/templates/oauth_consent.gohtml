@@ -43,7 +43,7 @@ button.primary,a.btn.primary{background:var(--accent);border-color:var(--accent)
   <p class="box warn">{{t "Diese Anfrage ist abgelaufen oder schon erledigt. Starte das Verbinden in Claude noch einmal."}}</p>
   <div class="btns"><a class="btn" href="/mcp-zugang">{{t "Zum KI-Zugang"}}</a></div>
 {{else}}
-  {{with .Error}}<p class="box err" role="alert">{{.}}</p>{{end}}
+  {{with .Error}}<p data-answer="err" class="box err" role="alert">{{.}}</p>{{end}}
   <p>{{t "Angemeldet als"}} <strong>{{.Person}}</strong>. {{t "Ein Programm möchte in deinem Namen auf das PDH zugreifen."}} {{t "Die Antwort geht an"}} <strong>{{.Target}}</strong>.</p>
   {{if .Local}}<p class="box warn" role="alert"><strong>{{t "Den Zugang bekommt ein Programm auf diesem Rechner:"}} {{.Target}}</strong><br>{{t "Welches Programm das ist, kann das PDH nicht prüfen. Gib nur frei, wenn du das Verbinden selbst gerade gestartet hast."}}</p>{{end}}
   {{if .Block}}

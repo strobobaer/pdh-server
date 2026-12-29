@@ -114,7 +114,7 @@ func same(t *testing.T, name string, a, b []protocol.Element) {
 func TestFormatKeys(t *testing.T) {
 	for k, want := range map[Kind][]string{
 		KindProtocolMaintenance: {"a4p", "a4l"}, KindProtocolTime: {"a4p", "a4l"}, KindFormIssue: {"a4p", "a4l"}, KindFormWork: {"a4p", "a4l"},
-		KindFormInspection: {"a4p", "a4l"}, KindFormFill: {"a4p", "a4l"}, KindScheduleShift: {"a4l", "a3l", "a4p"}, KindMailNotify: {"a4p"},
+		KindFormInspection: {"a4p", "a4l"}, KindFormDelivery: {"a4p", "a4l"}, KindFormFill: {"a4p", "a4l"}, KindScheduleShift: {"a4l", "a3l", "a4p"}, KindMailNotify: {"a4p"},
 		KindLetterheadPortrait: {"a4p"}, KindLetterheadLandscape: {"a4l"},
 	} {
 		var got []string

@@ -877,12 +877,7 @@ func (h *Handler) maintScreenTemplate(lang string) (*template.Template, error) {
 	} else {
 		t = bindLang(template.New("maint_lock.gohtml").Funcs(TemplateFuncs()), lang)
 	}
-	for _, p := range []string{"web/templates/maint_lock.gohtml", "../../web/templates/maint_lock.gohtml"} {
-		if _, err := os.Stat(p); err == nil {
-			return t.ParseFiles(p)
-		}
-	}
-	return nil, fmt.Errorf("vorlage maint_lock.gohtml nicht gefunden")
+	return parsePages(t, "maint_lock.gohtml")
 }
 
 func (h *Handler) renderMaintScreen(w http.ResponseWriter, r *http.Request, status int, d maintScreenData) {

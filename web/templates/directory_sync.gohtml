@@ -16,8 +16,8 @@
 <div class="ds">
   <h1><i class="ti ti-refresh" aria-hidden="true"></i> {{t "Abgleich mit domainctl"}}</h1>
   <p class="ds-note">{{t "Darüber liest und pflegt domainctl Benutzer im PDH. Geschützte Konten (Administratoren und alle mit Verwaltungsrechten) ändert domainctl nie. Die Schnittstelle antwortet nur im eigenen Netz und über Tailscale, nie aus dem Internet oder über den Cloudflare-Tunnel."}}</p>
-  {{if .Msg}}<div class="card" role="status"><p class="ds-note">{{t .Msg}}</p></div>{{end}}
-  {{if .Err}}<div class="card" role="alert"><p class="ds-note ds-warn"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{t .Err}}</p></div>{{end}}
+  {{if .Msg}}<div data-answer="ok" class="card" role="status"><p class="ds-note">{{t .Msg}}</p></div>{{end}}
+  {{if .Err}}<div data-answer="err" class="card" role="alert"><p class="ds-note ds-warn"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{t .Err}}</p></div>{{end}}
   {{if .Mirror}}<div class="card" role="status"><p class="ds-note"><i class="ti ti-lock" aria-hidden="true"></i> {{t "Dieser Server ist gerade der Spiegel: nur zum Lesen."}}</p></div>{{end}}
   {{if .NewKey}}<section class="card" role="status">
     <h2>{{t "Neuer Schlüssel"}}</h2>

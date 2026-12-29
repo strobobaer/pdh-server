@@ -249,7 +249,7 @@ if(!window.__directoryPickerInitialized){
   
 </div>
 
-<div class="rec-msg err"><i class="ti ti-alert-circle"></i> Liste nicht lesbar</div>
+<div data-answer="err" class="rec-msg err"><i class="ti ti-alert-circle"></i> Liste nicht lesbar</div>
 
 <div class="kpis">
   <a class="kpi" href="/inventory"><div class="v">0</div><div class="l">Teile gesamt</div></a>

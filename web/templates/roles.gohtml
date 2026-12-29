@@ -4,8 +4,8 @@
   {{if not .NewFrame}}<h1 style="font-size:19px;font-weight:600">Rollen &amp; Berechtigungen</h1>{{end}}
   <p style="font-size:12px;color:var(--muted);margin-top:3px">{{if and .Sel .Roles}}{{(index .Roles 0).Label}}{{else}}{{len .Roles}} Rollen{{end}} · {{.PermissionCount}} Rechte in {{len .PermissionGroups}} Gruppen · Ausnahmen für einzelne Personen unter Benutzer → Einzelrechte</p>
 </div>
-{{if .Notice}}<div class="rec-msg ok" role="status">{{.Notice}}</div>{{end}}
-{{if .Error}}<div class="rec-msg err" role="alert">{{.Error}}</div>{{end}}
+{{if .Notice}}<div data-answer="ok" class="rec-msg ok" role="status">{{.Notice}}</div>{{end}}
+{{if .Error}}<div data-answer="err" class="rec-msg err" role="alert">{{.Error}}</div>{{end}}
 
 <style>
 .rl-table{width:100%;border-collapse:collapse;font-size:13px}

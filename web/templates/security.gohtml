@@ -29,7 +29,7 @@
 <div class="sec">
   <h1><i class="ti ti-shield-lock"></i> {{t "Security"}}</h1>
   <p class="sec-note">{{t "Hier steuerst du die allgemeine Schutzschicht des Servers: Schutz vor Anfragen fremder Seiten, Sicherheits-Kopfzeilen, Einbetten, CORS und Größengrenzen. Die Vorgaben passen für die meisten Betriebe; ändere sie nur, wenn etwas Bestimmtes nicht mehr geht."}}</p>
-  {{if .Msg}}<div class="sec-msg" role="status">{{t .Msg}}</div>{{end}}
+  {{if .Msg}}<div data-answer="ok" class="sec-msg" role="status">{{t .Msg}}</div>{{end}}
   {{if .Mirror}}<div class="sec-warn"><i class="ti ti-lock"></i> {{t "Am Spiegelserver ist diese Seite nur lesbar. Änderungen bitte am aktiven Server machen."}}</div>{{end}}
 
   <section class="card">

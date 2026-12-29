@@ -29,6 +29,9 @@ type tlEnv struct {
 	*srEnv
 	kind string
 	rt   http.Handler
+
+	shelfOnce sync.Once
+	shelfID   string
 }
 
 func newTLEnv(t *testing.T) *tlEnv {
@@ -48,6 +51,8 @@ func newTLEnv(t *testing.T) *tlEnv {
 func (e *tlEnv) clean() {
 	bg := context.Background()
 	for _, q := range []string{
+		`WITH o AS (DELETE FROM tooling_orders WHERE id IN (SELECT x.order_id FROM tooling_order_items x JOIN tooling_items i ON i.id = x.item_id WHERE i.kind_id = $1::uuid) RETURNING task_id)
+			DELETE FROM tasks WHERE id IN (SELECT task_id FROM o)`,
 		`DELETE FROM tooling_events WHERE item_id IN (SELECT id FROM tooling_items WHERE kind_id = $1::uuid)`,
 		`DELETE FROM tooling_uses WHERE place_id IN (SELECT id FROM tooling_places WHERE kind_id = $1::uuid)`,
 		`DELETE FROM tooling_items WHERE kind_id = $1::uuid`,
@@ -500,7 +505,7 @@ func (e *tlEnv) counter(infra string) string {
 }
 
 func (e *tlEnv) messages(uid string) string {
-	return e.str(`SELECT COALESCE(string_agg(m.body, ' | '), '') FROM chat_messages m JOIN chat_members c ON c.conversation_id = m.conversation_id
+	return e.str(`SELECT COALESCE(string_agg(m.body, ' | ' ORDER BY m.created_at, m.id), '') FROM chat_messages m JOIN chat_members c ON c.conversation_id = m.conversation_id
 		WHERE c.user_id = $1::uuid AND m.user_id = $2::uuid`, uid, pdhSystemUserID)
 }
 

@@ -152,6 +152,9 @@ func recordDeptQuery(refType string) string {
 	} else if refType == formInstRef {
 		// Ausgefülltes Formular (Migration 423): die beim Anlegen festgehaltene Abteilung; ohne Abteilung nur mit dem Recht überall
 		q = `SELECT COALESCE(department_id, '` + docNoDept + `'::uuid)::text FROM form_instances WHERE id = $1::uuid`
+	} else if refType == companyRef {
+		// Betriebliche Pflicht (Migration 562): die eigene Abteilung; ohne Abteilung gilt sie für den ganzen Betrieb
+		q = `SELECT department_id::text FROM legal_duties WHERE id = $1::uuid AND department_id IS NOT NULL`
 	} else if src, ok := recordDeptSource[refType]; ok {
 		q = `SELECT idp.department_id::text FROM ` + src.table + ` r JOIN infrastructure_department idp ON idp.infrastructure_id = r.infrastructure_id WHERE r.id = $1::uuid`
 		if src.group {
@@ -547,6 +550,8 @@ var gateRules = []gateRule{
 	// ── endgültig löschen: nur Bereichsadministrator ──
 	gr("DELETE", "tasks.admin", "task", false, apiV1+`/tasks`+gID+gEnd),
 	gr("DELETE", "projects.admin", "project", false, apiV1+`/projects`+gID+gEnd),
+	gr(wPost, "tasks.admin", "task", false, `^/tasks`+gID+`/delete-web$`),
+	gr(wPost, "projects.admin", "project", false, `^/projects`+gID+`/delete-web$`),
 	gr(wPost, "maintenance.admin", "maintenance_task", false, `^/maintenance/tasks`+gID+`/delete-web$`),
 	gr(wPost, "kvp.admin", "kvp", false, `^/kvp`+gID+`/delete$`),
 	// Rechtsquellen haben keine Abteilung: das Recht muss überall gelten
@@ -556,6 +561,10 @@ var gateRules = []gateRule{
 	gr(wPost, permLegalAdmin, gateEverywhere, false, `^/rechtsquellen/pflicht`+gID+`/delete$`),
 	gr(wPost, permLegalEdit, gateEverywhere, false, `^/rechtsquellen/pflicht(?:`+gID+`(?:/bestaetigen)?)?/?$`),
 	gr(wPost, permLegalEdit, gateEverywhere, false, `^/rechtsquellen/pflichtvorschlag/(?:uebernehmen|verwerfen)$`),
+	gr(wPost, permLegalAdmin, gateEverywhere, false, `^/rechtsquellen/betrieb`+gID+`/delete$`),
+	gr(wPost, permLegalEdit, gateEverywhere, false, `^/rechtsquellen/betrieb(?:`+gID+`(?:/(?:bestaetigen|beenden|wieder))?)?/?$`),
+	// …/betrieb/{id}/erledigt und …/nachweis/{log} haben keine Regel: Zuständige dürfen das auch ohne legal.edit, das prüft
+	// der Handler (mayDoneCompany)
 	// /rechtsquellen/pflicht/{id}/anwenden hat keine Regel: das Recht an jeder Anlage prüft der Handler (legal_apply.go)
 	gr(wPost, permLegalEdit, gateEverywhere, false, `^/rechtsquellen/vorschlag`+gID+`/(?:uebernehmen|verwerfen)$`),
 	gr(wPost, permLegalAdmin, gateEverywhere, false, `^/rechtsquellen/pruefung$`),
@@ -600,7 +609,7 @@ var gateRules = []gateRule{
 	gr(wPost, permTerminalSlides, gateEverywhere, false, `^/design/slides/new$`),
 	// Import (design_import.go): Designpaket mit design.edit überall (Folie zusätzlich forms.slides, Bibliothek design.admin: im
 	// Handler); Schriften, Bausteine und Formatvorlagen gelten für alle – nur der Design-Administrator überall
-	gr(wPost, permDesignEdit, gateEverywhere, false, `^/design/import/pack$`),
+	gr(wPost, permDesignEdit, gateEverywhere, false, `^/design/(?:import/pack|restore-shipped)$`),
 	gr(wPost, permDesignAdmin, gateEverywhere, false, `^/design/import/(?:font|fonts/[^/]+/(?:active|delete)|library/[^/]+/delete)$`),
 	gr(wPost, permFormsCreate, "", false, `^/documents/?$`),
 	gr(wPost, permFormsAdmin, "", false, `^/documents/settings$`),
@@ -631,6 +640,7 @@ var gateRules = []gateRule{
 	gr(wPost, permToolingAdmin, toolingRef, false, `^/werkzeuge`+gID+`/delete$`),
 	gr(wPost, permToolingEdit, toolingRef, false, `^/werkzeuge`+gID+`/edit$`),
 	gr(wPost, permToolingSharpen, toolingRef, false, `^/werkzeuge`+gID+`/(?:geschaerft|lager|stumpf)$`),
+	gr(wPost, permToolingSharpen, "", false, `^/werkzeuge/auftraege`+gID+`/(?:ergebnis|edit)$`), // je Werkzeug im Handler
 	gr(wPost, permToolingRetire, toolingRef, false, `^/werkzeuge`+gID+`/(?:ausmustern|ablehnen)$`),
 	gr(wPost, permToolingChange, toolingRef, false, `^/werkzeuge`+gID+`/vorschlag$`),
 	gr(wPost, permToolingView, toolingRef, false, `^/werkzeuge`+gID+`/zurueck$`),
@@ -826,7 +836,7 @@ var gateRules = []gateRule{
 	gr(wAll, "tasks.edit", "task", true, apiV1+`/tasks`+gID+`/(?:edit|status|resolve|actions)`+gAny),
 	gr(wPost, "projects.edit", "", false, apiV1+`/projects/?$`),
 	gr(wPost, "projects.edit", "project", true, apiV1+`/projects`+gID+`/edit$`),
-	gr(wPost, "projects.edit", "project", false, `^/projects`+gID+`/infrastructure$`),
+	gr(wPost, "projects.edit", "project", false, `^/projects`+gID+`/(?:infrastructure|status)$`),
 	// Generalüberholung (overhaul.go): der Handler verlangt zusätzlich das Bearbeiten-Recht der Gegenseite
 	gr(wPost, "projects.edit", "project", false, `^/projects`+gID+`/overhaul$`),
 	// Projektbudget (project_budget.go): Plan, Kosten erfassen und streichen
