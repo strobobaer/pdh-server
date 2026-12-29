@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"pdh/internal/core/mqttbroker"
 	"pdh/internal/core/users"
@@ -690,6 +691,66 @@ func TestESPPDHLimitSendNeedsReadState(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.want("unveränderter Stand", "sent", 1)
+}
+
+// Die Meldung kommt mit einer einzigen Verbindung aus: Solange die Gerätezeile gesperrt ist, holt sie keine zweite.
+func TestESPPDHLimitSendOneConnection(t *testing.T) {
+	e := tplEnv(t)
+	f := e.newTick(t, "eine")
+	now := time.Now()
+	f.run("11", now, now)
+	cfg := e.pool.Config()
+	cfg.MaxConns = 1
+	one, err := pgxpool.NewWithConfig(context.Background(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(one.Close)
+	db, us := e.h.db, e.h.users
+	e.h.db, e.h.users = one, users.NewService(users.NewRepository(one), "test-secret", 1)
+	defer func() { e.h.db, e.h.users = db, us }()
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	now = now.Add(time.Minute)
+	e.h.topicSrc = f.source("11", now)
+	e.h.esppdhLimitTick(ctx, now)
+	if ctx.Err() != nil {
+		t.Error("die Meldung wartet auf eine zweite Verbindung")
+	}
+	f.want("eine Verbindung", "sent", 1)
+}
+
+// Scheitert die Nachricht an eine Person, bekommt sie die andere trotzdem – und genau einmal.
+func TestESPPDHLimitSendOneRecipientFails(t *testing.T) {
+	e := tplEnv(t)
+	ctx := context.Background()
+	f := e.newTick(t, "teil")
+	var second string
+	if err := e.pool.QueryRow(ctx, `INSERT INTO users (username, email, first_name, last_name, password_hash, role, active)
+		VALUES ($1::text, $1::text || '@example.invalid', 'Zora', 'Zweite', 'x', 'admin', true) RETURNING id::text`, "espteil"+e.sfx).Scan(&second); err != nil {
+		t.Fatal(err)
+	}
+	fn := "zz_esp_" + e.sfx
+	t.Cleanup(func() {
+		c := context.Background()
+		_, _ = e.pool.Exec(c, `DROP FUNCTION IF EXISTS `+fn+`() CASCADE`)
+		_, _ = e.pool.Exec(c, `DELETE FROM users WHERE id = $1::uuid`, second)
+	})
+	if _, err := e.pool.Exec(ctx, `UPDATE infrastructure SET responsible_to = $2::uuid WHERE id = $1::uuid`, e.infra, second); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(ctx, `CREATE FUNCTION `+fn+`() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+		IF NEW.user_id = '`+second+`' THEN RAISE EXCEPTION 'probe'; END IF; RETURN NEW; END $$`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(ctx, `CREATE TRIGGER `+fn+` BEFORE INSERT ON chat_members FOR EACH ROW EXECUTE FUNCTION `+fn+`()`); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	f.run("11", now, now)
+	now = now.Add(time.Minute)
+	f.run("11", now, now)
+	f.want("eine Person nicht erreichbar", "sent", 1)
 }
 
 // Kleine Grenzen und Schwellen bleiben beim Anzeigen und erneuten Speichern, wie sie eingegeben wurden.

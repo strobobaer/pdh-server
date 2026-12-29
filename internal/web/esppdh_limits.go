@@ -542,7 +542,8 @@ var errEsppdhNotSent = errors.New("keine Nachricht zugestellt")
 
 // esppdhLimitSend: Der Merker „gesendet“ gilt erst, wenn mindestens eine Nachricht zugestellt ist; bis dahin hält
 // er die Zeile fest, damit ein zweiter Lauf nicht dasselbe meldet. Ohne Empfänger bleibt es bei „außerhalb“ –
-// die Geräteseite sagt, dass niemand die Meldung bekommt.
+// die Geräteseite sagt, dass niemand die Meldung bekommt. Merker und Nachrichten stehen in einer Transaktion: Solange
+// die Zeile gesperrt ist, braucht der Lauf keine zweite Verbindung, und nach einem Abbruch kommt nichts doppelt.
 func (h *Handler) esppdhLimitSend(ctx context.Context, d esppdhDevice, l esppdhLight, now time.Time) error {
 	to := h.esppdhLimitRecipients(ctx, d)
 	if len(to) == 0 {
@@ -560,11 +561,30 @@ func (h *Handler) esppdhLimitSend(ctx context.Context, d esppdhDevice, l esppdhL
 	if err != nil || tag.RowsAffected() == 0 {
 		return err
 	}
-	if h.systemChat(ctx, to, body) == 0 {
+	type chatMsg struct{ conv, id string }
+	var sent []chatMsg
+	for _, uid := range to {
+		var m chatMsg
+		err := pgx.BeginFunc(ctx, tx, func(sp pgx.Tx) (err error) { // Sicherungspunkt: ein Fehler trifft nur diese Person
+			if m.conv, err = chatDirectIn(ctx, sp, pdhSystemUserID, uid); err == nil {
+				m.id, err = chatInsertIn(ctx, sp, m.conv, pdhSystemUserID, body)
+			}
+			return err
+		})
+		if err != nil {
+			componentLog("esppdh").Error().Err(err).Str("user", uid).Str("gerät", d.Slug).Msg("meldung nicht zugestellt")
+			continue
+		}
+		sent = append(sent, m)
+	}
+	if len(sent) == 0 {
 		return errEsppdhNotSent
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return err
+	}
+	for _, m := range sent { // gespeichert ist die Nachricht schon; hier nur noch Echtzeit und E-Mail
+		h.chatDeliver(ctx, m.conv, m.id, pdhSystemUserID, body)
 	}
 	h.mailSystemNotify(ctx, to, body)
 	return nil
@@ -585,7 +605,7 @@ func (h *Handler) esppdhLimitMessage(d esppdhDevice, l esppdhLight) string {
 func (h *Handler) esppdhLimitRecipients(ctx context.Context, d esppdhDevice) []string {
 	rows, err := h.db.Query(ctx, `SELECT DISTINCT u.id::text FROM users u
 		WHERE u.active AND NOT u.is_bot AND NOT u.is_system_user
-		  AND (u.id = NULLIF($2, '')::uuid OR u.id IN (SELECT responsible_to FROM infrastructure_responsible WHERE infrastructure_id = $1::uuid))`, d.InfraID, d.Tpl.NotifyBy)
+		  AND (u.id = NULLIF($2, '')::uuid OR u.id IN (SELECT responsible_to FROM infrastructure_responsible WHERE infrastructure_id = $1::uuid)) ORDER BY 1`, d.InfraID, d.Tpl.NotifyBy)
 	if err != nil {
 		componentLog("esppdh").Error().Err(err).Msg("empfänger der meldung lesen")
 		return nil
