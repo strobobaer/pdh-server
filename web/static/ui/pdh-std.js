@@ -157,13 +157,15 @@
     refresh();
     fresh();
   });
+  var freshNo = 0; // nur die Antwort auf die letzte Speicherung zählt
   function fresh() {
+    var no = ++freshNo, at = location.href;
     $$('[hx-get$="/parties"]').forEach(function (el) {
       if (window.htmx && !el.contains(document.activeElement)) window.htmx.ajax('GET', el.getAttribute('hx-get'), { target: el, swap: 'innerHTML' });
     });
     if (typeof window.fetch !== 'function' || !$('.wt-leaf.on, [data-fresh]')) return;
-    window.fetch(location.href, { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (html) {
-      if (!html) return;
+    window.fetch(at, { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (html) {
+      if (!html || no !== freshNo || at !== location.href) return; // überholt oder die Seite zeigt etwas anderes
       var doc = new DOMParser().parseFromString(html, 'text/html');
       $$('.wt-leaf.on, [data-fresh]').forEach(function (el) {
         var name = el.hasAttribute('data-fresh') ? 'data-fresh' : 'data-wt-leaf', v = el.getAttribute(name);

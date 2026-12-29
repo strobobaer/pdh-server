@@ -83,6 +83,7 @@ function build(opts) {
     sessionStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = v; }, removeItem: (k) => { delete store[k]; } },
     location: { reload() { calls.reload = true; }, set href(v) { calls.href = v; }, get href() { return calls.href; } },
     setInterval() { return 1; },
+    DOMParser: class { parseFromString(html) { const n = el({ 'data-fresh': 'x' }); n.innerHTML = html; return { querySelectorAll: () => [n] }; } },
   };
   ctx.window.location = ctx.location;
   vm.createContext(ctx);
@@ -333,6 +334,24 @@ function switchPane(t, name) {
     if (c.typed) type();
     ev('htmx:afterRequest', !c.fail);
     assert.strictEqual(form.attrs['data-rec-dirty'], c.want, 'nach dem Speichern: ' + JSON.stringify(c));
+  }
+  // Nachladen nach dem Speichern: nur die letzte Antwort zählt, und nur auf derselben Adresse
+  for (const moved of [false, true]) {
+    t = build({ sel: 'n1' });
+    const leaf = el({ 'data-fresh': 'x' }, { hasAttribute(n) { return n in this.attrs; }, contains: () => false, innerHTML: 'alt' });
+    const [q, qa] = [t.doc.querySelector, t.doc.querySelectorAll];
+    t.doc.querySelector = (s) => (s.indexOf('[data-fresh]') >= 0 ? leaf : q.call(t.doc, s));
+    t.doc.querySelectorAll = (s) => (s.indexOf('[data-fresh]') >= 0 ? [leaf] : qa.call(t.doc, s));
+    const answers = [];
+    t.win.fetch = () => new Promise((ok) => answers.push((html) => ok({ ok: true, text: () => Promise.resolve(html) })));
+    const form = el({ 'hx-post': '/x', 'data-band-save': '' }, { tagName: 'FORM', hasAttribute(n) { return n in this.attrs; }, querySelector: () => ({}) });
+    const ev = (n) => (t.doc.listeners[n] || []).forEach((f) => f({ detail: { elt: form, requestConfig: { elt: form, verb: 'post' }, successful: true, xhr: { getResponseHeader: () => '', responseText: '' } } }));
+    for (let i = 0; i < 2; i++) { ev('htmx:beforeRequest'); ev('htmx:afterRequest'); }
+    assert.strictEqual(answers.length, 2, 'zweimal nachgeladen');
+    if (moved) t.calls.href = '/andere';
+    answers[1]('neu'); await new Promise((r) => setTimeout(r, 5));
+    answers[0]('veraltet'); await new Promise((r) => setTimeout(r, 5));
+    assert.strictEqual(leaf.innerHTML, moved ? 'alt' : 'neu', 'Antworten in falscher Reihenfolge, andere Adresse: ' + moved);
   }
   console.log('ok');
 })().catch((e) => { console.error(e); process.exit(1); });
