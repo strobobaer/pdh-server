@@ -96,6 +96,7 @@ func TestPrintPreviewSendsOnce(t *testing.T) {
 	e := newATEnv(t)
 	admin, other := e.user("druck-a", "admin", false), e.user("druck-b", "admin", false)
 	guest := e.user("druck-c", "viewer", false)
+	e.grant(guest, "printers.use", "", false)
 	e.warm()
 	catch := newCatchPrinter(t)
 	printer := e.netPrinter("Fang", catch.host, catch.port)
