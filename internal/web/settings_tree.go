@@ -25,7 +25,7 @@ type settingsCan struct {
 	FieldSets, TreeOrder                                   bool
 	Order                                                  treeOrder // Ordnung der Firma (settings_order.go)
 	Defaults, SetupEdit, DowntimeEdit, TimeAdmin           bool
-	Unifi, Omada, SNMP                                     bool                     // Bedingungen der Reiter
+	Unifi, Omada, SNMP, Vault                              bool                     // Bedingungen der Reiter
 	Nav                                                    func(navKey string) bool // navDef.show(b) des Eintrags
 }
 
@@ -149,6 +149,7 @@ var settingsGroups = []settingsGroupDef{
 		srvLeaf("logging", "Protokoll", "ti-file-analytics", nil),
 		srvLeaf("dr", "Ausfallschutz", "ti-shield-check", nil),
 		srvLeaf("cache", "Zwischenspeicher (Valkey)", "ti-bolt", nil),
+		srvLeaf("vault", "Kennwort-Tresor", "ti-lock-password", func(c settingsCan) bool { return c.Vault }),
 	}},
 	{"g:mail", "Mail & Benachrichtigungen", "ti-mail", []settingsLeafDef{
 		srvLeaf("mail", "E-Mail", "ti-mail", nil),

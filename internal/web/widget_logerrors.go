@@ -57,6 +57,9 @@ func (h *Handler) logErrors(ctx context.Context) logErrorsData {
 	var missing []string
 	if h.driveAgentConfigured() {
 		for _, s := range logSourceList[1:] {
+			if s.ID == vaultLogSource && !h.vaultShown(ctx) {
+				continue
+			}
 			if s.ID != syslogSourceID { // Geräte haben ein eigenes Widget (widget_deviceerrors.go)
 				ids = append(ids, s.ID)
 			}

@@ -10,6 +10,20 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.505] – 2026-12-29
+
+### Neu
+- Kennwort-Tresor (Server-Einstellungen → Kennwort-Tresor, ab Werk aus): Das PDH richtet auf dem eigenen Server einen Tresor-Dienst (Vaultwarden) für Apps und Browser-Erweiterungen ein, aktualisiert und sichert ihn und schaltet ihn ab, ohne Daten zu löschen.
+- Kennwort-Tresor: Startet eine neue Version nicht, setzt der Server Programm und Daten von selbst auf den Stand davor zurück; Sicherungen lassen sich auf der Karte zurückspielen.
+- Kennwort-Tresor: Eine neue Version, eine fehlgeschlagene Sicherung oder ein stehender Dienst werden den Bereichsadministratoren gemeldet.
+- Kennwort-Tresor: Ein laufender Auftrag übersteht den Neustart des Update-Agenten; PDH-Update und Tresor-Auftrag warten aufeinander.
+- Kennwort-Tresor: Die Sicherungen liegen nur auf demselben Server, gehören nicht zur Datensicherung des PDH und sind als Datei nicht verschlüsselt – Karte und Handbuch weisen darauf hin.
+- Im Ausfallschutz-Verbund lässt sich der Kennwort-Tresor noch nicht einschalten; ein Server mit Tresor lässt sich keinem Verbund hinzufügen.
+
+### Sicherheit
+- Kennwort-Tresor: Jede Version wird vor dem Einspielen auf Herkunft und Prüfsummen geprüft; die Verwaltungsseite des Dienstes ist von außen gesperrt, und das PDH prüft das täglich – ist sie doch erreichbar, schließt es den Zugang oder stoppt den Dienst und meldet das nachgemessene Ergebnis.
+- Neue Rechte in der Gruppe „Dienste“: Kennwort-Tresor nutzen (ab Werk niemand), ansehen, verwalten und Bereichsadministrator (ab Werk nur Administrator); ohne zweiten Faktor sind alle vier gesperrt.
+
 ## [0.82.504] – 2026-12-29
 
 ### Neu

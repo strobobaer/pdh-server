@@ -29,6 +29,7 @@
  "Die Farbe ist ungültig (erlaubt: #RGB oder #RRGGBB, z. B. #000000)": "Culoarea nu este validă (permis: #RGB sau #RRGGBB, de ex. #000000)",
  "Die Schriftart ist ungültig": "Fontul nu este valid",
  "Zwischenspeicher (Valkey)": "Cache (Valkey)",
+ "Kennwort-Tresor": "Seif de parole",
  "Das PDF konnte gerade nicht erzeugt werden.": "PDF-ul nu a putut fi creat acum.",
  "Der Schein konnte gerade nicht gelesen werden.": "Formularul nu a putut fi citit acum.",
  "Für Scheine und Prüfprotokolle gilt der Rückfall sofort bei jedem Ausdruck.": "Pentru formulare și procese-verbale de verificare, varianta de rezervă se aplică imediat la fiecare tipărire.",

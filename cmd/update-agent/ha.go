@@ -226,6 +226,11 @@ func (a *updateAgent) haInstallHandler(w http.ResponseWriter, r *http.Request) {
 		drRefuse(w, haUnsupportedMsg)
 		return
 	}
+	if a.vaultInstalled() || a.vault.job.status().Running {
+		// Der Tresor zieht noch nicht mit um: Nach einem Rollentausch wäre er weg
+		drRefuse(w, "Auf diesem Server ist der Kennwort-Tresor eingerichtet. Er kann noch nicht in einen Ausfallschutz-Verbund umziehen – bitte zuerst entfernen (die Daten bleiben erhalten).")
+		return
+	}
 	var req struct {
 		Addrs []string `json:"addrs"`
 	}

@@ -226,6 +226,7 @@ var outboundCallSites = map[string]string{
 	"internal/integrations/nextcloud/serverinfo.go":  "Nextcloud-Adresse vom Administrator",
 	"internal/integrations/nextcloud/users.go":       "Nextcloud-Adresse vom Administrator",
 	"internal/integrations/nextcloud/webdav.go":      "Nextcloud-Adresse vom Administrator",
+	"internal/core/vaultdist/dist.go":               "feste Hosts (GitHub, ghcr.io); der Update-Agent übergibt den geschützten Client (svcGuardedClient)",
 	"internal/integrations/omada/omada.go":           "Controller-Adresse vom Administrator",
 	"internal/integrations/unifi/unifi.go":           "Controller-Adresse vom Administrator",
 	"internal/modules/faults/copilot.go":             "KI-Dienst: Ollama-Adresse aus der Konfiguration über den geschützten Client (TestServerWiresGuardedClients), Claude fest api.anthropic.com",

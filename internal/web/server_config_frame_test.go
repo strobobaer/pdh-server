@@ -41,7 +41,7 @@ func serverConfigFrameData(tab string, newFrame bool) ServerConfigData {
 		RestartPending: []string{"Port"}, CanRestart: true, CanLogs: true,
 		Msg: "Gespeichert.", Err: "Eine Einstellung ist ungültig.", Origin: "Core-Einstellungen",
 		CF:    &CloudflareView{},
-		Unifi: unifiTab{Can: true}, Omada: omadaTab{Can: true}, SNMP: snmpTab{Can: true},
+		Unifi: unifiTab{Can: true}, Omada: omadaTab{Can: true}, SNMP: snmpTab{Can: true}, Vault: vaultPanel{Can: true},
 	}
 	d.NewFrame = newFrame
 	d.Title, d.Page = "Server-Einstellungen", "server-config"
@@ -97,6 +97,7 @@ func TestServerConfigNewFrameOneActivePane(t *testing.T) {
 		{"unifi ohne Recht", "unifi", func(d *ServerConfigData) { d.Unifi.Can = false }, first},
 		{"omada ohne Recht", "omada", func(d *ServerConfigData) { d.Omada.Can = false }, first},
 		{"snmp ohne Recht", "snmp", func(d *ServerConfigData) { d.SNMP.Can = false }, first},
+		{"vault ohne Recht", "vault", func(d *ServerConfigData) { d.Vault.Can = false }, first},
 	}
 	for _, c := range cases {
 		d := serverConfigFrameData(c.tab, true)

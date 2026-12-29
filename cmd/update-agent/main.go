@@ -40,6 +40,7 @@ type updateAgent struct {
 	haRun     func(context.Context, string, map[string]string, io.Writer) error         // nil = hostCommandEnv
 	valkey    haJob                                                                     // Valkey installieren/entfernen (valkey.go)
 	valkeyRun func(context.Context, string, map[string]string, string, io.Writer) error // nil = hostCommandEnv
+	vault     vaultRuntime                                                              // Kennwort-Tresor (vault.go)
 	// Valkey einstellen (valkey_tune.go): Pfade, leer = Betrieb
 	valkeyConfPath, valkeyUnitPath, valkeyHistPath, meminfoPath, valkeyPendingPath string
 
@@ -246,6 +247,7 @@ func main() {
 	mux.Handle("GET /v1/valkey/install", agent.authorized(http.HandlerFunc(agent.valkeyStatusHandler)))
 	mux.Handle("GET /v1/valkey/tuning", agent.authorized(http.HandlerFunc(agent.valkeyTuningHandler)))
 	mux.Handle("POST /v1/valkey/tuning", agent.authorized(http.HandlerFunc(agent.valkeyTuneHandler)))
+	agent.vaultRoutes(mux) // Kennwort-Tresor (vault.go)
 	// Serverauslastung: Werte der Nextcloud auf diesem Server (nextcloud_load.go)
 	mux.Handle("GET /v1/nextcloud/load", agent.authorized(http.HandlerFunc(agent.ncLoadHandler)))
 	// Update auf dem Einzelserver und Wartungsfenster (job.go, window.go)
@@ -276,6 +278,7 @@ func main() {
 	}
 	log.Printf("update agent listening on %s in %s mode", listen, mode)
 	go agent.valkeyRecover()
+	go agent.vaultLoop(context.Background()) // Kennwort-Tresor: aufräumen, sichern, Sperre und Version prüfen
 	if err := server.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
 		log.Fatal(err)
 	}

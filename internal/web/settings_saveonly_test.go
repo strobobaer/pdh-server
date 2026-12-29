@@ -110,7 +110,7 @@ func saveServerData(tab string, newFrame bool, v saveVariant) ServerConfigData {
 	}
 	d := frameTestData(newFrame)
 	d.Page, d.Tab, d.Groups, d.Policy = "server-config", tab, groups, &users.PasswordPolicy{}
-	d.Unifi.Can, d.Omada.Can, d.SNMP.Can = true, true, true
+	d.Unifi.Can, d.Omada.Can, d.SNMP.Can, d.Vault.Can = true, true, true, true
 	d.Unifi.NewFrame, d.Omada.NewFrame, d.SNMP.NewFrame = newFrame, newFrame, newFrame        // im Betrieb setzt sie der Handler (newFrameFor)
 	d.SNMP.Profiles = []snmpProfileRow{{SNMPProfile: SNMPProfile{ID: "p1", Name: "Drucker"}}} // mit Profil: das Formular „Ändern“ ist da
 	d.VPN.Admin, d.VPN.NewFrame, d.DR.NewFrame, d.VPN.Base = true, newFrame, newFrame, "/vpn"
@@ -189,8 +189,11 @@ func saveViews(t *testing.T) []saveView {
 	var out []saveView
 	for _, tab := range tabs {
 		for _, v := range saveVariants(tab) {
-			c, _ := srvPane(t, saveServerData(tab, false, v), tab)
 			n, open := srvPane(t, saveServerData(tab, true, v), tab)
+			c := n
+			if tab != "vault" { // den Kennwort-Tresor gibt es nur im neuen Rahmen
+				c, _ = srvPane(t, saveServerData(tab, false, v), tab)
+			}
 			out = append(out, saveView{where: "srv:" + tab + " (" + v.name + ")", classic: c, new: n, watchPane: strings.Contains(open, "data-settings-watch")})
 		}
 	}

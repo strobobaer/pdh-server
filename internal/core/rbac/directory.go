@@ -127,5 +127,6 @@ var directoryProtectedKeys = directoryKeySet(`
 	tickets.admin
 	timetracking.admin
 	users.extra_role_admin users.extra_role_keyuser users.private_data users.system
+	vault.admin vault.manage vault.use vault.view
 	vpn.manage
 `)

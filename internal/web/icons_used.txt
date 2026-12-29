@@ -329,6 +329,7 @@ ti-lock-access
 ti-lock-check
 ti-lock-exclamation
 ti-lock-open
+ti-lock-password
 ti-lock-question
 ti-login
 ti-login-2
@@ -437,6 +438,7 @@ ti-settings
 ti-share
 ti-shield
 ti-shield-check
+ti-shield-exclamation
 ti-shield-lock
 ti-shield-off
 ti-shield-plus

@@ -566,6 +566,8 @@ type Handler struct {
 	cfdHost       func() string                                        // nur Tests: Rechnername dieses Servers
 	cfdSetSetting func(ctx context.Context, key, value string) error   // nur Tests: statt setUpdateSetting
 	// Wächter für die Zusatzdienste (service_update_watch.go)
+	vaultWarn atomic.Value // string: Warnung des Kennwort-Tresors für die Statusleiste, "" = keine (vault_watch.go)
+	vaultDown atomic.Int32 // wie oft hintereinander der Dienst nicht lief
 	svuWarn atomic.Value // string: Hinweis „Update verfügbar für Zusatzdienste“ für die Statusleiste, "" = keiner
 	svuOKAt atomic.Int64 // Zeitpunkt (UnixNano) der letzten gültigen Antwort des Agenten
 	// SSH-Zugang über Cloudflare (ssh_cloudflare.go): Warnung der Statusleiste und Nähte für Tests (nil = echt)
@@ -1682,6 +1684,9 @@ func (h *Handler) Routes() chi.Router {
 	// Reiter „Ausfallschutz“: Sicherung aufs Netzlaufwerk über den Update-Agenten (dr.go)
 	// Zwischenspeicher Valkey (cache_valkey.go): Karte, einschalten/ausschalten, installieren, prüfen, leeren, entfernen
 	r.Get("/admin/server-config/cache", h.CachePanelWeb)
+	// Kennwort-Tresor (vault.go): Karte, Angaben, Einrichten, Testmail, Zertifikat, Ein/Aus, Update, Sicherung, Entfernen
+	r.Get("/admin/server-config/vault", h.VaultPanelWeb)
+	r.Post("/admin/server-config/vault/{aktion}", h.VaultActionWeb)
 	r.Post("/admin/server-config/cache/mode", h.CacheModeWeb)
 	r.Post("/admin/server-config/cache/install", h.CacheInstallWeb)
 	r.Post("/admin/server-config/cache/test", h.CacheTestWeb)
