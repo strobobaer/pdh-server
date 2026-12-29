@@ -100,7 +100,19 @@ go version
 
 ## Installation
 
-Repository klonen:
+**Neuer Server (Ubuntu 24.04 oder neuer, Debian 13) mit einem Befehl** – prüft die
+Voraussetzungen, fragt die Einstellungen in Dialogen ab und installiert PDH, Datenbank
+und die gewählten Zusatzdienste:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/strobobaer/pdh-server/main/scripts/pdh-erstinstallation.sh && sudo bash pdh-erstinstallation.sh
+```
+
+Danach im Browser `http://<server>:8090/setup` öffnen. Den Einrichtungscode zeigt
+`sudo cat /opt/pdh-server/setup-code.txt`. Bis dahin antwortet `/health` absichtlich mit
+HTTP 503 und `"status":"setup"`.
+
+Von Hand: Repository klonen:
 
 ```bash
 git clone https://github.com/strobobaer/pdh-server.git

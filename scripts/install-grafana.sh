@@ -9,7 +9,8 @@
 #   * Datenquelle „PDH“ (Nur-Lese-Benutzer pdh_grafana) und Dashboard
 #     „PDH Übersicht“ aus grafana/provisioning.
 #   * Dem PDH werden Grafana-Adresse und Datenbank-Passwort in /etc/pdh/pdh.env
-#     eingetragen, danach wird der Dienst pdh neu gestartet.
+#     eingetragen, danach wird der Dienst pdh neu gestartet (nicht mit
+#     PDH_OHNE_NEUSTART=1: pdh-install.sh startet ihn dann selbst neu).
 # Erneut ausführen ist gefahrlos (Passwörter bleiben, Container wird neu angelegt).
 set -Eeuo pipefail
 
@@ -249,16 +250,21 @@ if [[ -n "${PDH_GRAFANA_IMAGE:-}" && "$PDH_GRAFANA_IMAGE" =~ ^[A-Za-z0-9][A-Za-z
 fi
 
 # ── PDH verbinden ─────────────────────────────────────────────
-log "Trage Grafana in ${pdh_env} ein und starte das PDH neu"
+log "Trage Grafana in ${pdh_env} ein"
 set_kv "$pdh_env" PDH_GRAFANA_INTERNAL_URL "http://127.0.0.1:${port}"
 set_kv "$pdh_env" PDH_GRAFANA_DB_PASSWORD "$reader_pw"
 chmod 600 "$pdh_env"
-systemctl restart pdh
-sleep 3
-if journalctl -u pdh --since "-30s" --no-pager 2>/dev/null | grep -q "nur-lese-benutzer eingerichtet"; then
-    log "PDH: Nur-Lese-Benutzer eingerichtet (ohne Passwort- und Schlüsselspalten)."
+if [[ "${PDH_OHNE_NEUSTART:-0}" == 1 ]]; then
+    log "Das PDH wird jetzt nicht neu gestartet – Grafana erscheint dort nach dem nächsten Neustart."
 else
-    warn "PDH meldet keine Einrichtung des Nur-Lese-Benutzers – prüfen: journalctl -u pdh -n 80 | grep -i grafana"
+    log "Starte das PDH neu"
+    systemctl restart pdh
+    sleep 3
+    if journalctl -u pdh --since "-30s" --no-pager 2>/dev/null | grep -q "nur-lese-benutzer eingerichtet"; then
+        log "PDH: Nur-Lese-Benutzer eingerichtet (ohne Passwort- und Schlüsselspalten)."
+    else
+        warn "PDH meldet keine Einrichtung des Nur-Lese-Benutzers – prüfen: journalctl -u pdh -n 80 | grep -i grafana"
+    fi
 fi
 
 cat <<EOF
