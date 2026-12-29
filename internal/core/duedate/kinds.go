@@ -23,14 +23,15 @@ const (
 	KVPAction       = "kvp_action"
 	Document        = "ms_document" // nächste Überprüfung
 	Tooling         = "tooling_use" // Werkzeugwechsel nach Tagen (Werkzeugarchiv)
-	WaitTicket      = "wait_ticket" // Wiedervorlage
+	ToolingReturn   = "tooling_return" // erwartete Rückkehr vom Schärfdienst
+	WaitTicket      = "wait_ticket"    // Wiedervorlage
 	WaitTask        = "wait_task"
 	WaitMaintenance = "wait_maintenance"
 )
 
 // allKinds: Reihenfolge der Läufe.
 var allKinds = []string{Ticket, Task, Maintenance, Obligation, Gauge, Loan, Milestone, KVP, KVPFeedback, KVPAction, Document, Tooling,
-	WaitTicket, WaitTask, WaitMaintenance}
+	ToolingReturn, WaitTicket, WaitTask, WaitMaintenance}
 
 func paket1(refType string) bool {
 	return refType == Ticket || refType == Task || refType == Maintenance
@@ -144,6 +145,11 @@ var kinds = map[string]kind{
 		people: `SELECT COALESCE(p.responsible_to, CASE WHEN p.responsible_group_id IS NULL THEN k.responsible_to END) FROM tooling_uses u
 			JOIN tooling_places p ON p.id = u.place_id JOIN tooling_kinds k ON k.id = p.kind_id WHERE u.id = $1::uuid`,
 		history: `SELECT 'tooling'::text, item_id FROM tooling_uses WHERE id = $1::uuid AND item_id IS NOT NULL`},
+	// Von Hand eingetragen: nie von selbst verlegt. Offen, solange noch ein Werkzeug außer Haus ist
+	ToolingReturn: {table: "tooling_orders", due: "x.expected_on", dateOnly: true,
+		write: `expected_on = $2, updated_at = now()`, cols: []string{"expected_on"},
+		open: `x.external AND x.cancelled_at IS NULL AND EXISTS (SELECT 1 FROM tooling_order_items o WHERE o.order_id = x.id AND o.result = 'open')`,
+		manual: "true", people: `SELECT created_by FROM tooling_orders WHERE id = $1::uuid`},
 	Loan: {table: "bm_loans", key: "movement_id", due: "x.due_on", dateOnly: true,
 		write: `due_on = $2, reminded_for = NULL, overdue_on = NULL`, cols: []string{"due_on"},
 		open:   `EXISTS (SELECT 1 FROM bm_issues i WHERE i.movement_id = x.movement_id AND i.kind = 'issue' AND i.storno_movement_id IS NULL AND i.superseded_at IS NULL)`,
