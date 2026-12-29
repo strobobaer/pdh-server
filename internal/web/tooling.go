@@ -54,10 +54,13 @@ const (
 	overviewToolingURL = "/uebersicht/werkzeuge"
 
 	toolingShowLimit = 500
-	toolingLoadLimit = 20000
 	toolingTime      = "02.01.2006 15:04"
 	toolingInput     = "2006-01-02T15:04" // datetime-local
 )
+
+// toolingLoadLimit: So viele Werkzeuge laden Seiten mit Baum höchstens (toolingSome). Die Liste sagt es, wenn mehr da
+// sind; alles, was vollständig sein muss, lädt toolingAll.
+var toolingLoadLimit = 20000
 
 // toolingStates: Zustände in der Reihenfolge der Filter.
 var toolingStates = []struct{ Key, Label, Class, Tone string }{
@@ -182,14 +185,22 @@ func toolingVisibleSQL(alias string, p int) string {
 
 // toolingItems: sichtbare Werkzeuge; cond verwendet Platzhalter ab $2.
 func (h *Handler) toolingItems(ctx context.Context, sight stockScope, cond string, args ...any) ([]toolingItem, error) {
+	return h.toolingItemsMax(ctx, sight, 0, cond, args...)
+}
+
+// toolingItemsMax: höchstens limit Werkzeuge (0 = alle).
+func (h *Handler) toolingItemsMax(ctx context.Context, sight stockScope, limit int, cond string, args ...any) ([]toolingItem, error) {
 	if h.db == nil || sight.None() {
 		return nil, nil
 	}
 	if cond != "" {
 		cond = " AND (" + cond + ")"
 	}
-	rows, err := h.db.Query(ctx, toolingSelect+` WHERE `+toolingVisibleSQL("i", 1)+cond+
-		` ORDER BY k.sort, lower(k.name), lower(i.name), i.number LIMIT `+strconv.Itoa(toolingLoadLimit), append([]any{sight.Arg()}, args...)...)
+	order := ` ORDER BY k.sort, lower(k.name), lower(i.name), i.number`
+	if limit > 0 {
+		order += ` LIMIT ` + strconv.Itoa(limit)
+	}
+	rows, err := h.db.Query(ctx, toolingSelect+` WHERE `+toolingVisibleSQL("i", 1)+cond+order, append([]any{sight.Arg()}, args...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -289,6 +300,7 @@ type toolingPlaces struct {
 	storageHidden map[string]bool
 	gone          map[string]bool // stillgelegte Anlagen mit Einsatzstellen
 	lang          string
+	cut           bool // toolingSome: es gibt mehr Werkzeuge als geladen
 }
 
 func (h *Handler) toolingPlacesFor(r *http.Request, sight stockScope) toolingPlaces {
@@ -351,7 +363,7 @@ func (p toolingPlaces) fill(t *toolingItem) {
 	t.StoragePath = stockNodePath(p.lang, t.StorageID, p.storagePath, p.storageHidden)
 	t.InfraPath, t.LastInfraPath = p.infraName(t.InfraID), p.infraName(t.LastInfraID)
 	if t.InfraID != "" && !p.sees(t.InfraID) {
-		t.PlaceName, t.PlaceID = "", ""
+		t.PlaceName, t.PlaceID, t.Since = "", "", nil
 	}
 }
 
@@ -365,6 +377,7 @@ type toolingListData struct {
 	BaseData
 	Rows                  []toolingItem
 	Total                 int
+	Cut                   string // Hinweis: es sind nicht alle Werkzeuge geladen
 	State, Q, Kind, Maker string
 	By                    string // "" = nach Art und Hersteller, "ort" = nach Einsatzort
 	Infra, InfraLabel     string
@@ -419,7 +432,14 @@ func (h *Handler) ToolingWeb(w http.ResponseWriter, r *http.Request) {
 	if d.By != "ort" {
 		d.By = ""
 	}
-	all, places, err := h.toolingAll(r)
+	load := h.toolingSome
+	if q.Get("export") == "csv" || d.State != "" || d.Q != "" || d.Kind != "" || d.Maker != "" || d.Infra != "" {
+		load = h.toolingAll // erst filtern, dann begrenzen
+	}
+	all, places, err := load(r)
+	if places.cut {
+		d.Cut = fmt.Sprintf(tr(d.Lang, "Es gibt mehr als %d Werkzeuge. Hier und im Baum stehen nur die ersten – bitte suchen oder filtern. Die CSV-Datei enthält alle."), toolingLoadLimit)
+	}
 	if err != nil {
 		componentLog("werkzeuge").Error().Err(err).Msg("werkzeuge laden")
 		d.Err = tr(d.Lang, "Die Werkzeuge konnten gerade nicht geladen werden.")
@@ -464,12 +484,25 @@ func (h *Handler) ToolingWeb(w http.ResponseWriter, r *http.Request) {
 
 // toolingAll: alle sichtbaren Werkzeuge samt Orten.
 func (h *Handler) toolingAll(r *http.Request) ([]toolingItem, toolingPlaces, error) {
+	return h.toolingLoad(r, 0)
+}
+
+// toolingSome: wie toolingAll, höchstens toolingLoadLimit – für den Baum. places.cut: Es gibt mehr.
+func (h *Handler) toolingSome(r *http.Request) ([]toolingItem, toolingPlaces, error) {
+	list, places, err := h.toolingLoad(r, toolingLoadLimit+1)
+	if len(list) > toolingLoadLimit {
+		list, places.cut = list[:toolingLoadLimit], true
+	}
+	return list, places, err
+}
+
+func (h *Handler) toolingLoad(r *http.Request, limit int) ([]toolingItem, toolingPlaces, error) {
 	sight, err := h.toolingSight(r)
 	if err != nil {
 		return nil, toolingPlaces{lang: h.requestLang(r)}, err
 	}
 	places := h.toolingPlacesFor(r, sight)
-	list, err := h.toolingItems(r.Context(), sight, "")
+	list, err := h.toolingItemsMax(r.Context(), sight, limit, "")
 	for i := range list {
 		places.fill(&list[i])
 	}
@@ -673,7 +706,7 @@ func (h *Handler) attachToolingOverviewFrame(r *http.Request, b *BaseData) {
 	if !h.hasPerm(r, permToolingView) || !areaTreeWanted(r, b) {
 		return
 	}
-	all, places, err := h.toolingAll(r)
+	all, places, err := h.toolingSome(r)
 	if err != nil { // ohne Baum; die Kacheln melden den Fehler selbst
 		componentLog("werkzeuge").Error().Err(err).Msg("werkzeugbaum laden")
 		return

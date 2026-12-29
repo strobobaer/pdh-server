@@ -79,8 +79,9 @@ DROP TRIGGER IF EXISTS trg_pdh_due_tooling_uses ON tooling_uses;
 CREATE TRIGGER trg_pdh_due_tooling_uses AFTER INSERT OR UPDATE OF due_on, ended_at, voided_at ON tooling_uses
     FOR EACH ROW EXECUTE FUNCTION pdh_due_dirty_kinds('id', 'tooling_use');
 
--- Zuwachs eines Zählers der Anlage zwischen zwei Zeitpunkten. Ausgang ist der Stand in genau der Minute von p_from
--- (exact), sonst der erste Stand danach: Was vor p_from lief, zählt nie mit, der Zuwachs ist dann ein Mindestwert.
+-- Zuwachs eines Zählers der Anlage zwischen zwei Zeitpunkten. Ausgang ist der Stand zu genau p_from (exact),
+-- sonst der erste danach: Was vor p_from lief, zählt nie mit, der Zuwachs ist dann ein Mindestwert. Dieselbe Minute gilt
+-- nur dann als derselbe Zeitpunkt, wenn p_from oder die Ablesung auf die volle Minute steht (Eingabe ohne Sekunden).
 -- Addiert werden die Anstiege; ein Eintrag „Zählertausch“ setzt nur neu an. Verbrauch: Summe der Einträge nach dem
 -- Ausgang (der erste Eintrag danach kann noch Verbrauch von vorher enthalten). Ohne neueren Stand ist used leer.
 CREATE OR REPLACE FUNCTION tooling_meter(p_infra UUID, p_field UUID, p_from TIMESTAMPTZ, p_to TIMESTAMPTZ)
@@ -88,14 +89,15 @@ RETURNS TABLE (used DOUBLE PRECISION, exact BOOLEAN, start_id UUID, start_at TIM
     WITH art AS (
         SELECT COALESCE((SELECT m.kind FROM field_measures m WHERE m.field_id = p_field), 'counter') = 'consumption' AS summe
     ), r AS (
-        SELECT id, measured_at, value_num, meter_reset, ROW_NUMBER() OVER w AS nr, LAG(value_num) OVER w AS prev
+        SELECT id, measured_at, value_num, meter_reset, ROW_NUMBER() OVER w AS nr, LAG(value_num) OVER w AS prev,
+               measured_at = p_from OR (date_trunc('minute', measured_at) = date_trunc('minute', p_from)
+                   AND (measured_at = date_trunc('minute', measured_at) OR p_from = date_trunc('minute', p_from))) AS exact
           FROM asset_readings
          WHERE infrastructure_id = p_infra AND field_id = p_field AND voided_at IS NULL AND value_num IS NOT NULL
-           AND measured_at >= date_trunc('minute', p_from) AND measured_at <= p_to
+           AND (measured_at >= p_from OR measured_at = date_trunc('minute', p_from)) AND measured_at <= p_to
         WINDOW w AS (ORDER BY measured_at, entered_at, id)
-    ), b AS ( -- mehrere Stände in der Minute von p_from: der letzte
-        SELECT id, measured_at, nr, measured_at < date_trunc('minute', p_from) + INTERVAL '1 minute' AS exact FROM r
-         ORDER BY exact DESC, CASE WHEN measured_at < date_trunc('minute', p_from) + INTERVAL '1 minute' THEN -nr ELSE nr END LIMIT 1
+    ), b AS ( -- genau p_from vor derselben Minute; mehrere gleichwertige: der letzte
+        SELECT id, measured_at, nr, exact FROM r ORDER BY exact DESC, measured_at = p_from DESC, CASE WHEN exact THEN -nr ELSE nr END LIMIT 1
     ), e AS (
         SELECT id, measured_at, nr FROM r ORDER BY nr DESC LIMIT 1
     )

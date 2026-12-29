@@ -17,7 +17,7 @@ import (
 
 // Laufleistung und Wechselintervalle (Paket 2, Migration 550). Regelfall ist die Eingabe von Hand; der Zähler der
 // Anlage liefert nur einen Vorschlag (tooling_meter), der erst nach ausdrücklicher Übernahme zählt. Geschätzt wird nie, ein
-// fehlender Wert bleibt leer. Sperrreihenfolge: Einsatzstelle, Werkzeug, Einsatz.
+// fehlender Wert bleibt leer. Sperrreihenfolge siehe tooling.go.
 
 // Querier: Pool oder Transaktion.
 type Querier interface {
@@ -163,9 +163,9 @@ const openUse = `u.ended_at IS NULL AND u.voided_at IS NULL AND u.item_id IS NOT
 // sinceSharp: beendete Einsätze x desselben Werkzeugs seit dem letzten Schärfen.
 const sinceSharp = `x.item_id = u.item_id AND x.id <> u.id AND x.voided_at IS NULL AND x.ended_at IS NOT NULL AND (i.sharp_since IS NULL OR x.started_at >= i.sharp_since)`
 
-// finalValue: Wert des beendeten Einsatzes x, der beim Ausbau oder danach eingetragen wurde. Ein bloßer Zwischenstand zählt
-// mit, gilt aber als „mindestens“.
-const finalValue = `SELECT 1 FROM tooling_use_values v WHERE v.use_id = x.id AND v.unit_id = n.id AND v.noted_at >= x.ended_at`
+// finalValue: Wert des beendeten Einsatzes x, der für den Ausbau eingetragen wurde (auch als Nachtrag: noted_at ist dann das
+// Ende). Ein bloßer Zwischenstand zählt mit, gilt aber als „mindestens“ – auch einer, der erst nach dem Ausbau entstand.
+const finalValue = `SELECT 1 FROM tooling_use_values v WHERE v.use_id = x.id AND v.unit_id = n.id AND v.noted_at = x.ended_at`
 
 const localDay = ` AT TIME ZONE 'Europe/Berlin')::date`
 
@@ -286,6 +286,11 @@ func useValues(ctx context.Context, tx pgx.Tx, use string) ([]savedValue, error)
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[savedValue])
 }
 
+// sameValues: Sind es dieselben Einheiten mit denselben Werten? Beide sind nach Einheit sortiert.
+func sameValues(a, b []savedValue) bool {
+	return slices.EqualFunc(a, b, func(x, y savedValue) bool { return x.Unit == y.Unit && sameValue(&x.Value, &y.Value) })
+}
+
 func restoreValues(ctx context.Context, tx pgx.Tx, use string, list []savedValue) error {
 	if _, err := tx.Exec(ctx, `DELETE FROM tooling_use_values WHERE use_id = $1::uuid`, use); err != nil {
 		return err
@@ -339,6 +344,38 @@ func (u UnitState) source(v *float64, taken bool) (source, from, to string) {
 		return "meter", u.MeterStart, u.MeterEnd
 	}
 	return "hand", "", ""
+}
+
+// Later: Wurde der Stand erst nach at eingetragen? Eine Angabe auf die volle Minute steht für die ganze Minute.
+func Later(noted, at time.Time) bool {
+	if at.Equal(at.Truncate(time.Minute)) {
+		return !noted.Before(at.Add(time.Minute))
+	}
+	return noted.After(at)
+}
+
+// laterValues: Liegt ein Zwischenstand nach dem Ausbau (rückdatiert), sagt er nichts über den Endstand. Dann muss die Person
+// ihn angeben.
+func laterValues(ctx context.Context, tx pgx.Tx, use string, at time.Time, vals Values) error {
+	rows, err := tx.Query(ctx, `SELECT v.unit_id::text, v.noted_at FROM tooling_use_values v JOIN tooling_uses u ON u.id = v.use_id JOIN tooling_items i ON i.id = u.item_id
+		JOIN tooling_kind_units ku ON ku.kind_id = i.kind_id AND ku.unit_id = v.unit_id WHERE v.use_id = $1::uuid`, use)
+	if err != nil {
+		return err
+	}
+	type stand struct {
+		Unit string
+		At   time.Time
+	}
+	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[stand])
+	if err != nil {
+		return err
+	}
+	for _, s := range list {
+		if Later(s.At, at) && vals[s.Unit] == nil {
+			return refuse("Der letzte Zwischenstand wurde erst nach diesem Ausbau eingetragen. Bitte die Laufleistung bis zum Ausbau angeben.")
+		}
+	}
+	return nil
 }
 
 // endValues schreibt die Laufleistung beim Ausbau.
@@ -462,7 +499,7 @@ func NoteValues(ctx context.Context, tx pgx.Tx, in NoteInput) error {
 		if !known {
 			return refuse(unitGone)
 		}
-		if sameValue(v, was.v) && (v == nil || ended == nil || !was.at.Before(*ended)) {
+		if sameValue(v, was.v) && (v == nil || ended == nil || was.at.Equal(*ended)) {
 			continue
 		}
 		u, when := meters[unit], at

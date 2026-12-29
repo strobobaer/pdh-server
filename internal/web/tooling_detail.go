@@ -25,6 +25,7 @@ type toolingUseRow struct {
 	ID, ItemID, Item, ItemName, PlaceID, Place, InfraID, Infra string
 	Start, End, By, EndBy, Note, Reason, FaultID, Fault        string
 	Unplanned, Open                                            bool
+	Hidden                                                     bool // an einer Anlage, die die Person nicht sieht: ohne Zeiten, Personen und Werte
 	Days                                                       int
 	StartedAt                                                  time.Time
 	EndedAt                                                    *time.Time
@@ -35,7 +36,7 @@ type toolingUseRow struct {
 type toolingEventRow struct {
 	ID, Action, Label, At, By, Recorded, Reason, Partner, Storage, Note, Place string
 	Size, Cost                                                                 string
-	External                                                                   bool
+	External, Hidden                                                           bool   // Hidden wie toolingUseRow
 	Undone, UndoneBy, UndoNote                                                 string // zurückgenommen
 	InfraID                                                                    string // Anlage des Einsatzes
 	cost                                                                       float64
@@ -117,7 +118,7 @@ func (h *Handler) toolingUsesBy(ctx context.Context, places toolingPlaces, order
 		}
 		u.Days = max(0, int(end.Sub(u.StartedAt).Hours()/24))
 		if u.Infra = places.infraName(u.InfraID); !places.sees(u.InfraID) {
-			u.Place, u.PlaceID, u.FaultID, u.Fault = "", "", "", ""
+			u = toolingUseRow{ID: u.ID, ItemID: u.ItemID, Item: u.Item, ItemName: u.ItemName, InfraID: u.InfraID, Infra: u.Infra, Unplanned: u.Unplanned, Open: u.Open, Hidden: true}
 		}
 		out = append(out, u)
 	}
@@ -162,6 +163,11 @@ func (h *Handler) toolingEvents(ctx context.Context, places toolingPlaces, id st
 			e.Place = places.infraName(infra)
 			if places.sees(infra) {
 				e.Place = joinSub(e.Place, place)
+			} else { // wann, wer und warum bleibt bei der anderen Abteilung
+				e.At, e.By, e.Recorded, e.Reason, e.Note, e.UndoneBy, e.UndoNote = "", "", "", "", "", "", ""
+				if e.Hidden = true; e.Undone != "" {
+					e.Undone = "–"
+				}
 			}
 		}
 		e.Storage = stockNodePath(places.lang, node, places.storagePath, places.storageHidden)
@@ -231,7 +237,7 @@ func (h *Handler) toolingRender(w http.ResponseWriter, r *http.Request, id strin
 	var all []toolingItem
 	var places toolingPlaces
 	if err == nil {
-		all, places, err = h.toolingAll(r)
+		all, places, err = h.toolingSome(r)
 	}
 	if err != nil {
 		componentLog("werkzeuge").Error().Err(err).Msg("werkzeug laden")
@@ -278,7 +284,7 @@ func (h *Handler) toolingRender(w http.ResponseWriter, r *http.Request, id strin
 	}
 	for i := range d.Uses {
 		u := &d.Uses[i]
-		if d.Tab == "uses" && d.Can.Change && u.ID == q.Get("einsatz") && h.toolingAtInfra(r, permToolingChange, u.InfraID) {
+		if d.Tab == "uses" && !u.Hidden && d.Can.Change && u.ID == q.Get("einsatz") && h.toolingAtInfra(r, permToolingChange, u.InfraID) {
 			d.Note = u
 			if d.NoteStamp, err = tooling.UseStamp(ctx, h.db, u.ID); err == nil {
 				d.NoteUnits, err = h.toolingNoteUnits(ctx, lang, u.ID, u.Open)
@@ -547,7 +553,7 @@ func (h *Handler) toolingNewAllowed(r *http.Request, n tooling.NewItem) error {
 // toolingNewRender: Seite „Neues Werkzeug“.
 func (h *Handler) toolingNewRender(w http.ResponseWriter, r *http.Request, form url.Values, msg string, status int) {
 	d := &toolingDetailData{BaseData: h.baseData(r, "tooling", "Neues Werkzeug", tr(h.requestLang(r), "Werkzeuge")), New: true, Tab: "master", F: form, Err: msg, Now: toolingNow()}
-	all, places, err := h.toolingAll(r)
+	all, places, err := h.toolingSome(r)
 	if err != nil {
 		componentLog("werkzeuge").Error().Err(err).Msg("werkzeuge laden")
 	}
@@ -596,6 +602,9 @@ func (h *Handler) ToolingCreateWeb(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		allowed := func() error { return h.toolingNewAllowed(r, n) }
 		err = h.toolingBook(r.Context(), toolingOnce("tooling-new", toolingURL, uid, f.Get("once")), basis, allowed, func(tx pgx.Tx) error {
+			if err := toolingEngravedLock(r.Context(), tx, n.KindID, n.Engraved); err != nil {
+				return err
+			}
 			if id, err = tooling.Create(r.Context(), tx, n); err != nil {
 				return err
 			}
@@ -661,6 +670,9 @@ func (h *Handler) ToolingEditWeb(w http.ResponseWriter, r *http.Request) {
 				if err := toolingKindChange(ctx, tx, old, n.KindID); err != nil {
 					return err
 				}
+			}
+			if err := toolingEngravedLock(ctx, tx, n.KindID, n.Engraved); err != nil {
+				return err
 			}
 			if _, err := tx.Exec(ctx, `UPDATE tooling_items SET name = $2, kind_id = $3::uuid, engraved_no = $4, manufacturer_id = NULLIF($5, '')::uuid,
 					model_text = $6, supplier_id = NULLIF($7, '')::uuid, serial_no = $8, dims_text = $9, storage_node_id = NULLIF($10, '')::uuid,
@@ -767,14 +779,20 @@ func toolingHistory(ctx context.Context, tx pgx.Tx, old, now toolingItem, uid st
 // ToolingDeleteWeb: POST /werkzeuge/{id}/delete – endgültig, nur Bereichsadministrator und nur ohne Einsatz und Schärfung.
 func (h *Handler) ToolingDeleteWeb(w http.ResponseWriter, r *http.Request) {
 	id, lang := chi.URLParam(r, "id"), h.requestLang(r)
-	if !bareUUIDRe.MatchString(id) || !h.isAreaAdmin(r, toolingRef, id) || !h.toolingCan(r, permToolingAdmin, id) {
+	allowed := func() error {
+		if !h.isAreaAdmin(r, toolingRef, id) || !h.toolingCan(r, permToolingAdmin, id) {
+			return errors.New("Keine Berechtigung.")
+		}
+		return nil
+	}
+	if !bareUUIDRe.MatchString(id) || allowed() != nil {
 		http.Error(w, tr(lang, "Keine Berechtigung."), http.StatusForbidden)
 		return
 	}
 	ctx := r.Context()
 	var number string
 	var files attachments.Removed
-	err := h.toolingTx(ctx, nil, func(tx pgx.Tx) error {
+	err := h.toolingBook(ctx, nil, toolingBasis{items: []string{id}}, allowed, func(tx pgx.Tx) error {
 		if err := tx.QueryRow(ctx, `SELECT number FROM tooling_items WHERE id = $1::uuid`, id).Scan(&number); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return errors.New("Dieses Werkzeug gibt es nicht mehr.")

@@ -1130,3 +1130,235 @@ func TestToolingDueWidget(t *testing.T) {
 		wantBody(t, "Widget fremd", list(uid), nil, []string{"TL-A"})
 	}
 }
+
+// whileHeld führt req aus, während hold in einer offenen Transaktion steht: erst wenn req wartet (oder fertig ist),
+// wird sie abgeschlossen. So liegt die Änderung sicher zwischen Rechteprüfung und Buchung.
+func (e *tlEnv) whileHeld(req func(), hold ...string) {
+	e.t.Helper()
+	tx, err := e.pool.Begin(e.ctx)
+	e.must(err)
+	defer tx.Rollback(e.ctx) //nolint:errcheck // nach dem Commit ohne Wirkung
+	for _, q := range hold {
+		_, err := tx.Exec(e.ctx, q)
+		e.must(err)
+	}
+	var pid int32
+	e.must(tx.QueryRow(e.ctx, `SELECT pg_backend_pid()`).Scan(&pid))
+	done := make(chan struct{})
+	go func() { defer close(done); req() }()
+	for range 200 {
+		var waits bool
+		e.must(e.pool.QueryRow(e.ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)))`, pid).Scan(&waits))
+		if waits {
+			break
+		}
+		select {
+		case <-done:
+			waits = true
+		case <-time.After(25 * time.Millisecond):
+		}
+		if waits {
+			break
+		}
+	}
+	e.must(tx.Commit(e.ctx))
+	<-done
+}
+
+// „Stand fehlt“ wird unabhängig von der Fälligkeit gemeldet und gezeigt.
+func TestToolingMissingBesideDue(t *testing.T) {
+	e := newTLEnv(t)
+	u := e.hours(100)
+	pA := e.site("TL-A", e.dA)
+	s := e.place(pA, "Band ")
+	resp := e.newFrameUser("tlmiss", "tooling.view@"+e.dA, "tooling.change@"+e.dA, "infrastructure.view@"+e.dA)
+	e.exec(`UPDATE tooling_places SET responsible_to = $2::uuid WHERE id = $1::uuid`, s, resp)
+	wantCode(t, "Einbau", e.change(resp, s, "", e.tool("Band eins ", e.dA, ""), "mi"+e.sfx, url.Values{"at": {"2026-01-05T08:00"}}), 303)
+	for _, x := range [][2]string{{"95", "bald fällig"}, {"110", "Wechsel fällig"}} {
+		level := x[1]
+		wantCode(t, "Stand", e.note(resp, e.openUse(s), u, x[0]), 303)
+		e.exec(`UPDATE tooling_use_values SET noted_at = now() - interval '9 days' WHERE use_id = $1::uuid`, e.openUse(s))
+		wantBody(t, "Stelle", e.get(resp, "/werkzeuge/stellen/"+s), []string{level, "Stand fehlt"}, nil)
+	}
+	e.must(e.h.runToolingAlerts(e.ctx, time.Now()))
+	e.must(e.h.runToolingAlerts(e.ctx, time.Now()))
+	if m := e.messages(resp); strings.Count(m, "Werkzeugwechsel fällig") != 1 || strings.Count(m, "Laufleistung fehlt") != 1 {
+		t.Errorf("Meldungen: %s", m)
+	}
+}
+
+// Nur eine offene Aufgabe ersetzt die Meldung.
+func TestToolingClosedTaskDoesNotSilence(t *testing.T) {
+	e := newTLEnv(t)
+	u := e.hours(100)
+	pA := e.site("TL-A", e.dA)
+	s := e.place(pA, "Band ")
+	resp := e.newFrameUser("tlclosed", "tooling.view@"+e.dA, "tooling.change@"+e.dA, "infrastructure.view@"+e.dA)
+	e.exec(`UPDATE tooling_places SET responsible_to = $2::uuid WHERE id = $1::uuid`, s, resp)
+	e.exec(`UPDATE tooling_kinds SET make_task = true WHERE id = $1::uuid`, e.kind)
+	e.t.Cleanup(func() {
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM tasks WHERE infrastructure_id = $1::uuid`, pA)
+	})
+	wantCode(t, "Einbau", e.change(resp, s, "", e.tool("Band eins ", e.dA, ""), "ct"+e.sfx, nil), 303)
+	wantCode(t, "Stand", e.note(resp, e.openUse(s), u, "110"), 303)
+	e.must(e.h.runToolingAlerts(e.ctx, time.Now()))
+	if m := e.messages(resp); m != "" {
+		t.Fatalf("Meldung trotz offener Aufgabe: %s", m)
+	}
+	e.exec(`UPDATE tasks SET status = 'resolved', resolved_at = now() WHERE infrastructure_id = $1::uuid`, pA)
+	e.must(e.h.runToolingAlerts(e.ctx, time.Now()))
+	if m := e.messages(resp); strings.Count(m, "Werkzeugwechsel fällig") != 1 {
+		t.Errorf("Aufgabe erledigt, Wechsel offen: %s", m)
+	}
+}
+
+// Eigenes Werkzeug an einer fremden Anlage: Wann, wer, Bemerkung, Einzelwerte und Zähler bleiben dort; die Akte sagt nur,
+// dass es bei einer anderen Abteilung war.
+func TestToolingHiddenPlace(t *testing.T) {
+	e := newTLEnv(t)
+	u := e.hours(500)
+	pB := e.site("TL-B", e.dB)
+	s, field := e.place(pB, "Band B "), e.counter(pB)
+	e.exec(`INSERT INTO tooling_place_sources (place_id, unit_id, field_id) VALUES ($1::uuid, $2::uuid, $3::uuid)`, s, u, field)
+	tool := e.tool("Werkzeug A ", e.dA, "")
+	both := e.newFrameUser("tlhboth", "tooling.view", "tooling.change", "infrastructure.view")
+	onlyA := e.newFrameUser("tlhonly", "tooling.view@"+e.dA, "tooling.change@"+e.dA, "infrastructure.view@"+e.dA)
+	e.exec(`UPDATE users SET first_name = 'Geheim', last_name = 'Wechsler' WHERE id = $1::uuid`, both)
+	mount := func(at, once string) {
+		wantCode(t, "Einbau", e.change(both, s, "", tool, once+e.sfx, url.Values{"at": {at}, "note": {"Notiz intern"}}), 303)
+	}
+	mount("2026-01-05T08:00", "h1")
+	wantCode(t, "Ausbau", e.change(both, s, e.openUse(s), "", "h2"+e.sfx, url.Values{"nichts": {"1"}, "at": {"2026-01-07T09:00"}, "ziel": {"stock"}, "storage_node_id": {e.shelf("TL ", e.dA)},
+		"note": {"Notiz intern"}, "w_" + u: {"333"}}), 303)
+	mount("2026-01-09T10:00", "h3")
+	e.reading(pB, field, "2026-01-10 08:00+01", "1000")
+	e.reading(pB, field, "2026-01-20 08:00+01", "1077")
+	wantCode(t, "Zwischenstand", e.note(both, e.openUse(s), u, "44"), 303)
+	// Die Gesamtleistung gehört zum Werkzeug und bleibt sichtbar; mit dem Stand vor dem PDH unterscheidet sie sich vom Einzelwert.
+	e.exec(`INSERT INTO tooling_item_units (item_id, unit_id, start_value) VALUES ($1::uuid, $2::uuid, 1100)`, tool, u)
+	secret := []string{"05.01.2026", "07.01.2026", "09.01.2026", "Geheim", "Notiz intern", "333 h", "44 h", "laut Zähler", "Band B ", "TL-B", "einsatz=" + e.openUse(s)}
+	pages := map[string]string{"CSV": e.do("GET", "/werkzeuge?export=csv&art="+e.kind, onlyA, nil).Body.String()}
+	for _, path := range []string{"/werkzeuge/" + tool, "/werkzeuge/" + tool + "?tab=uses", "/werkzeuge/" + tool + "?tab=uses&einsatz=" + e.openUse(s), "/werkzeuge?liste=1&art=" + e.kind} {
+		pages[path] = e.get(onlyA, path)
+	}
+	for what, body := range pages {
+		wantBody(t, what, body, []string{"Werkzeug A "}, secret)
+	}
+	wantBody(t, "Summe", pages["/werkzeuge/"+tool], []string{"1433 h"}, []string{"1477"})
+	wantBody(t, "Hinweis", pages["/werkzeuge/"+tool+"?tab=uses"], []string{movesForeign}, nil)
+	wantBody(t, "Verlauf", pages["/werkzeuge/"+tool], []string{"Eingebaut", "Ausgebaut", movesForeign}, nil)
+	wantBody(t, "mit Sicht", e.get(both, "/werkzeuge/"+tool+"?tab=uses"), []string{"05.01.2026", "Geheim", "Notiz intern", "333 h", "44 h"}, nil)
+}
+
+// Das Werkzeug wechselt die Abteilung, während das Löschen auf die Sperre wartet: nichts wird gelöscht.
+func TestToolingDeleteRechecksRight(t *testing.T) {
+	e := newTLEnv(t)
+	tool := e.tool("Band eins ", e.dA, "")
+	admin := e.newFrameUser("tldel", "tooling.view@"+e.dA, "tooling.admin@"+e.dA)
+	e.whileHeld(func() { e.do("POST", "/werkzeuge/"+tool+"/delete", admin, url.Values{}) },
+		`UPDATE tooling_items SET department_id = '`+e.dB+`' WHERE id = '`+tool+`'`)
+	if n := e.str(`SELECT COUNT(*)::text FROM tooling_items WHERE id = $1::uuid`, tool); n != "1" {
+		t.Error("Werkzeug einer fremden Abteilung gelöscht")
+	}
+}
+
+// Die Anlage wird stillgelegt oder umgehängt, während die Einsatzstelle angelegt wird: nichts wird angelegt.
+func TestToolingPlaceCreateLocksInfra(t *testing.T) {
+	e := newTLEnv(t)
+	uid := e.newFrameUser("tlpc", "tooling.view@"+e.dA, "tooling.edit@"+e.dA, "infrastructure.view@"+e.dA)
+	for _, set := range []string{`active = false`, `department_id = '` + e.dB + `'`} {
+		pA := e.site("TL-A", e.dA)
+		var w *httptest.ResponseRecorder
+		e.whileHeld(func() {
+			w = e.do("POST", "/werkzeuge/stellen", uid, url.Values{"infrastructure_id": {pA}, "kind_id": {e.kind}, "name": {"Neu " + e.sfx}})
+		}, `UPDATE infrastructure SET `+set+` WHERE id = '`+pA+`'`)
+		if n := e.str(`SELECT COUNT(*)::text FROM tooling_places WHERE infrastructure_id = $1::uuid`, pA); w.Code != 422 || n != "0" {
+			t.Errorf("%s: %d, %s Einsatzstellen", set, w.Code, n)
+		}
+	}
+}
+
+// Während gebucht wird, lassen sich Anlage und Lagerort (samt übergeordneten) nicht umhängen.
+func TestToolingBasisLocksPlaces(t *testing.T) {
+	e := newTLEnv(t)
+	top := e.site("TL-oben", e.dA)
+	infra := e.site("TL-unten", "")
+	e.exec(`UPDATE infrastructure SET parent_id = $2::uuid WHERE id = $1::uuid`, infra, top)
+	hall, shelf := e.shelf("TL Halle ", e.dA), e.shelf("TL Fach ", e.dA)
+	e.exec(`UPDATE storage_nodes SET parent_id = $2::uuid, department_id = NULL WHERE id = $1::uuid`, shelf, hall)
+	s, tool := e.place(infra, "Band "), e.tool("Band eins ", e.dA, shelf)
+	e.must(e.h.toolingBook(e.ctx, nil, toolingBasis{places: []string{s}, items: []string{tool}}, func() error { return nil }, func(pgx.Tx) error {
+		for table, ids := range map[string][]string{"infrastructure": {infra, top}, "storage_nodes": {shelf, hall}} {
+			for _, id := range ids {
+				err := pgx.BeginFunc(e.ctx, e.pool, func(tx pgx.Tx) error {
+					if _, err := tx.Exec(e.ctx, `SET LOCAL lock_timeout = '200ms'`); err != nil {
+						return err
+					}
+					_, err := tx.Exec(e.ctx, `UPDATE `+table+` SET department_id = $2::uuid WHERE id = $1::uuid`, id, e.dB)
+					return err
+				})
+				if err == nil {
+					t.Errorf("%s %s ließ sich während der Buchung umhängen", table, id)
+				}
+			}
+		}
+		return nil
+	}))
+}
+
+// Die Anlage geht an eine andere Abteilung oder die Person wird gesperrt, nachdem die Empfänger feststehen: keine Meldung.
+func TestToolingAlertRechecksReceivers(t *testing.T) {
+	e := newTLEnv(t)
+	u := e.hours(100)
+	for i, what := range []string{"Anlage", "Person"} {
+		pA := e.site("TL-A", e.dA)
+		s := e.place(pA, "Band ")
+		resp := e.newFrameUser("tlrc"+what, "tooling.view@"+e.dA, "tooling.change@"+e.dA, "infrastructure.view@"+e.dA)
+		e.exec(`UPDATE tooling_places SET responsible_to = $2::uuid WHERE id = $1::uuid`, s, resp)
+		wantCode(t, "Einbau", e.change(resp, s, "", e.tool("Band eins ", e.dA, ""), fmt.Sprint("rc", i, e.sfx), nil), 303)
+		wantCode(t, "Stand", e.note(resp, e.openUse(s), u, "110"), 303)
+		hold := `UPDATE infrastructure SET department_id = '` + e.dB + `' WHERE id = '` + pA + `'`
+		if what == "Person" {
+			hold = `UPDATE users SET active = false WHERE id = '` + resp + `'`
+		}
+		e.whileHeld(func() { _ = e.h.runToolingAlerts(e.ctx, time.Now()) }, `SELECT 1 FROM tooling_uses WHERE id = '`+e.openUse(s)+`' FOR UPDATE`, hold)
+		if m := e.messages(resp); m != "" {
+			t.Errorf("%s geändert, trotzdem gemeldet: %s", what, m)
+		}
+	}
+}
+
+// Dieselbe eingravierte Nummer gleichzeitig erfasst: genau eine Reihe wird gespeichert.
+func TestToolingEngravedConcurrent(t *testing.T) {
+	e := newTLEnv(t)
+	lager := e.shelf("TL ", e.dA)
+	uid := e.newFrameUser("tlengr", "tooling.view@"+e.dA, "tooling.edit@"+e.dA)
+	const n = 8
+	codes := make([]int, n)
+	var wg sync.WaitGroup
+	for i := range n {
+		wg.Go(func() {
+			codes[i] = e.do("POST", "/werkzeuge/reihe", uid, url.Values{"name": {"Reihe"}, "kind_id": {e.kind}, "storage_node_id": {lager}, "department_id": {e.dA},
+				"r_engraved": {"R-9", fmt.Sprint("R-1", i)}, "r_sharp": {"", ""}, "r_state": {"stock", "stock"}, "r_place": {"", ""}, "r_since": {"", ""}, "once": {fmt.Sprint("eg", i, e.sfx)}}).Code
+		})
+	}
+	wg.Wait()
+	if got := e.str(`SELECT COUNT(*)::text FROM tooling_items WHERE kind_id = $1::uuid AND engraved_no = 'R-9'`, e.kind); got != "1" {
+		t.Errorf("%s Werkzeuge mit derselben Nummer (%v)", got, codes)
+	}
+}
+
+// Mehr Werkzeuge als die Ladegrenze: Seite mit Hinweis, gefilterte Liste und CSV sind vollständig.
+func TestToolingLoadLimit(t *testing.T) {
+	e := newTLEnv(t)
+	e.tool("Aal ", e.dA, "")
+	e.tool("Zander ", e.dA, "")
+	uid := e.newFrameUser("tllimit", "tooling.view@"+e.dA)
+	old := toolingLoadLimit
+	toolingLoadLimit = 1
+	defer func() { toolingLoadLimit = old }()
+	const hint = "Es gibt mehr als 1 Werkzeuge"
+	wantBody(t, "CSV", e.do("GET", "/werkzeuge?export=csv", uid, nil).Body.String(), []string{"Aal " + e.sfx, "Zander " + e.sfx}, nil)
+	wantBody(t, "Liste", e.get(uid, "/werkzeuge?liste=1"), []string{hint}, nil)
+	wantBody(t, "gefiltert", e.get(uid, "/werkzeuge?liste=1&q=Zander"), []string{"Zander " + e.sfx}, []string{hint})
+}

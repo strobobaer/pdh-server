@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/jackc/pgx/v5"
 
@@ -37,8 +38,23 @@ func (b toolingBasis) read(ctx context.Context, q tooling.Querier) (string, erro
 // toolingIDs: nie nil – ANY(NULL) träfe nichts, würde aber auch nichts vergleichen.
 func toolingIDs(list []string) []string { return append([]string{}, list...) }
 
-// lock sperrt in der Reihenfolge von internal/core/tooling: Einsatzstellen, dann Werkzeuge, jeweils nach Kennung.
+// lock sperrt in der Reihenfolge von internal/core/tooling: Anlagen und Lagerorte samt übergeordneten (FOR SHARE: bis zum Ende
+// der Buchung kein Umhängen und kein Stilllegen), dann Einsatzstellen und Werkzeuge, jeweils nach Kennung. Auch die Anlage der
+// Einsatzstelle und Einsatzort und Lagerort der Werkzeuge gehören dazu; wechseln sie beim Warten, fällt das beim erneuten
+// Lesen der Grundlage auf.
 func (b toolingBasis) lock(ctx context.Context, tx pgx.Tx) error {
+	const up = `WITH RECURSIVE up AS (SELECT x.id, x.parent_id FROM %[1]s x WHERE x.id::text = ANY($1) OR %[2]s
+		UNION SELECT p.id, p.parent_id FROM %[1]s p JOIN up ON p.id = up.parent_id)
+		SELECT 1 FROM %[1]s WHERE id IN (SELECT id FROM up) ORDER BY id FOR SHARE`
+	if _, err := tx.Exec(ctx, fmt.Sprintf(up, "infrastructure", `x.id IN (SELECT infrastructure_id FROM tooling_places WHERE id::text = ANY($2))
+		OR x.id IN (SELECT COALESCE((SELECT u.infrastructure_id FROM tooling_uses u WHERE u.item_id = i.id AND u.ended_at IS NULL AND u.voided_at IS NULL),
+			i.last_infrastructure_id) FROM tooling_items i WHERE i.id::text = ANY($3))`), toolingIDs(b.infras), toolingIDs(b.places), toolingIDs(b.items)); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, fmt.Sprintf(up, "storage_nodes", `x.id IN (SELECT storage_node_id FROM tooling_items WHERE id::text = ANY($2))`),
+		toolingIDs(b.nodes), toolingIDs(b.items)); err != nil {
+		return err
+	}
 	for _, x := range []struct {
 		sql string
 		ids []string

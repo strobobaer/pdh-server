@@ -176,7 +176,7 @@ func TestUsageStale(t *testing.T) {
 		t.Fatalf("Wechsel mit altem Stand: %v", err)
 	}
 	now := e.stamp(use)
-	e.mustChange(ChangeInput{ExpectUse: use, OutTo: ToWaiting, At: ago(1)})
+	e.mustChange(ChangeInput{ExpectUse: use, OutTo: ToWaiting, At: time.Now()})
 	if err := e.note(NoteInput{UseID: use, Stamp: now, Values: Values{unit: num(12)}}); !errors.Is(err, ErrStale) {
 		t.Fatalf("Zwischenstand nach dem Ausbau durch andere: %v", err)
 	}
@@ -337,5 +337,120 @@ func TestUsageDueDays(t *testing.T) {
 	}
 	if level, _ := st.Level(time.Now().AddDate(0, 0, 21)); level != LevelDue {
 		t.Fatalf("nach der Frist %q statt fällig", level)
+	}
+}
+
+// Ein Nachtrag nach dem Ausbau geht beim Zurücknehmen nicht verloren: erst die Angabe vom Ausbau wiederherstellen.
+func TestUndoKeepsLaterValues(t *testing.T) {
+	e := newEnv(t)
+	unit, _ := e.hours(200)
+	it := e.item(NewItem{})
+	use := e.mustChange(ChangeInput{In: it, At: days(5)}).InUse
+	e.mustChange(ChangeInput{ExpectUse: use, OutTo: ToWaiting, At: days(1), Values: Values{unit: num(40)}})
+	value := func() string {
+		return e.id(`SELECT COALESCE((SELECT value::float8::text FROM tooling_use_values WHERE use_id = $1), '-')`, use)
+	}
+	for _, later := range []*float64{num(55), nil} { // geändert und gelöscht
+		if err := e.note(NoteInput{UseID: use, Values: Values{unit: later}}); err != nil {
+			t.Fatal(err)
+		}
+		want := value()
+		if err := e.undo(it, false); !refused(err) || value() != want {
+			t.Fatalf("Nachtrag %q überschrieben: %v, jetzt %q", want, err, value())
+		}
+	}
+	e.wantStatus(it, Waiting)
+	if err := e.note(NoteInput{UseID: use, Values: Values{unit: num(40)}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.undo(it, false); err != nil {
+		t.Fatalf("mit der Angabe vom Ausbau: %v", err)
+	}
+	e.wantStatus(it, InUse)
+}
+
+// Ausbau vor dem letzten Zwischenstand: Der spätere Wert ist nicht der Endstand, die Person muss einen angeben.
+func TestBackdatedUnmountNeedsValue(t *testing.T) {
+	e := newEnv(t)
+	unit, _ := e.hours(200)
+	it := e.item(NewItem{})
+	use := e.mustChange(ChangeInput{In: it, At: days(5)}).InUse
+	if err := e.note(NoteInput{UseID: use, Values: Values{unit: num(120)}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.change1(ChangeInput{ExpectUse: use, OutTo: ToStock, At: ago(2)}); !refused(err) || StepOf(err) != StepRun {
+		t.Fatalf("späterer Zwischenstand still übernommen: %v (%q)", err, StepOf(err))
+	}
+	e.mustChange(ChangeInput{ExpectUse: use, OutTo: ToStock, At: ago(2), Values: Values{unit: num(110)}})
+	next := e.mustChange(ChangeInput{In: it, At: ago(1)}).InUse
+	if u := e.open(next).Units[0]; u.Prior != 110 || u.PriorMissing != 0 {
+		t.Fatalf("Endstand %+v", u)
+	}
+	// Eine Einheit, die die Art nicht mehr zählt, hält den Ausbau nicht auf – ihr Wert gilt aber nicht als vollständig.
+	if err := e.note(NoteInput{UseID: next, Values: Values{unit: num(7)}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.tx(func(tx pgx.Tx) error { return SetKindUnits(context.Background(), tx, e.kind, nil) }); err != nil {
+		t.Fatal(err)
+	}
+	e.mustChange(ChangeInput{ExpectUse: next, OutTo: ToStock, At: time.Now().Add(-30 * time.Minute)})
+	list, err := ItemTotals(context.Background(), e.pool, it)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 1 || list[0].NoData != 1 {
+		t.Fatalf("späterer Zwischenstand gilt als Endstand: %+v", list)
+	}
+}
+
+// Dieselbe Minute ist nur dann derselbe Zeitpunkt, wenn eine der Angaben auf Minuten genau ist.
+func TestUsageMeterMinuteTolerance(t *testing.T) {
+	for name, c := range map[string]struct {
+		from, reading time.Duration
+		used          float64
+		exact         bool
+	}{
+		"beide mit Sekunden":      {20 * time.Second, 50 * time.Second, 10, false},
+		"Stand kurz davor":        {50 * time.Second, 20 * time.Second, 0, false},
+		"Einbau auf die Minute":   {0, 50 * time.Second, 10, true},
+		"Ablesung auf die Minute": {20 * time.Second, 0, 10, true},
+		"derselbe Zeitpunkt":      {20 * time.Second, 20 * time.Second, 10, true},
+	} {
+		e := newEnv(t)
+		unit, field := e.hours(200)
+		e.source(unit, field)
+		at := days(4).Truncate(time.Minute)
+		use := e.mustChange(ChangeInput{In: e.item(NewItem{}), At: at.Add(c.from)}).InUse
+		e.reading(field, 100, at.Add(c.reading), false)
+		e.reading(field, 110, days(1), false)
+		u := e.open(use).Units[0]
+		got := 0.0
+		if s := u.Suggest(); s != nil {
+			got = *s
+		}
+		if got != c.used || u.MeterExact != c.exact {
+			t.Errorf("%s: %v (genau %v), erwartet %v (genau %v)", name, got, u.MeterExact, c.used, c.exact)
+		}
+	}
+}
+
+// Seit der Buchung gelöschte Bezüge (Lagerort, Anlage, Grund, Person) halten das Zurücknehmen nicht auf.
+func TestUndoWithDeletedStorage(t *testing.T) {
+	e := newEnv(t)
+	shelf := e.id(`INSERT INTO storage_nodes (name, type, created_by) VALUES ('WZ-Regal weg ' || gen_random_uuid(), 'regal', $1) RETURNING id::text`, e.user)
+	it := e.item(NewItem{StorageID: shelf})
+	use := e.mustChange(ChangeInput{In: it, At: ago(5)}).InUse
+	e.mustChange(ChangeInput{ExpectUse: use, OutTo: ToWaiting, StorageID: e.store, At: ago(2)})
+	e.exec(`UPDATE tooling_events SET before = before || jsonb_build_object('last_infra', gen_random_uuid()::text, 'prop_reason', gen_random_uuid()::text, 'prop_by', gen_random_uuid()::text) WHERE item_id = $1`, it)
+	e.exec(`DELETE FROM storage_nodes WHERE id = $1`, shelf)
+	if err := e.undo(it, false); err != nil {
+		t.Fatalf("Ausbau zurücknehmen: %v", err)
+	}
+	e.wantStatus(it, InUse)
+	if err := e.undo(it, false); err != nil {
+		t.Fatalf("Einbau zurücknehmen: %v", err)
+	}
+	if got := e.id(`SELECT status || COALESCE(storage_node_id::text, '-') || COALESCE(last_infrastructure_id::text, '-') FROM tooling_items WHERE id = $1`, it); got != "stock--" {
+		t.Fatalf("Stand %s", got)
 	}
 }
