@@ -125,7 +125,7 @@
   {{if $g.Suggestions}}
   <section class="card lg-card" id="vorschlaege" aria-labelledby="lg-sug-h">
     <div class="card-title"><span id="lg-sug-h"><i class="ti ti-sparkles" aria-hidden="true"></i> {{t "Vorgeschlagene Pflichten"}} ({{len $g.Suggestions}})</span></div>
-    <p class="lg-muted">{{t "Vorschläge aus dem PDH mit Quelle, keine Rechtsberatung. Bitte die Quelle öffnen und jeden Vorschlag einzeln übernehmen oder verwerfen. Vorher entsteht keine Pflicht und keine Frist."}}</p>
+    <p class="lg-muted">{{t "Vorschläge aus dem PDH mit Quelle, keine Rechtsberatung. Bitte die Quelle öffnen und jeden Vorschlag einzeln übernehmen oder verwerfen. Vorher entsteht keine Pflicht und keine Frist."}} {{t "Die Liste ist nicht vollständig: Sie nennt häufige Fälle. Was die Vorschrift sonst noch von euch verlangt, tragt ihr als eigene Pflicht ein."}}</p>
     {{range $g.Suggestions}}
     <div class="lg-prop">
       <div class="lg-prop-text">
@@ -133,7 +133,7 @@
         <div>{{.TermText $d.Lang}}{{with .Inspector}} · {{.}}{{end}}</div>
         <div>{{.Description}}</div>
         {{with .Proof}}<div class="lg-muted">{{t "Nachweis"}}: {{.}}</div>{{end}}
-        <div class="lg-muted">{{.Paragraph}} · <a href="{{.Link}}" target="_blank" rel="noopener"><i class="ti ti-external-link" aria-hidden="true"></i> {{t "Quelle öffnen"}}</a> · {{t "Stand"}}: {{.Stand}} · {{t "Abgerufen am"}} {{.Read}}</div>
+        <div class="lg-muted">{{.Paragraph}} · <a href="{{.Link}}" target="_blank" rel="noopener"><i class="ti ti-external-link" aria-hidden="true"></i> {{t "Quelle öffnen"}}</a> · {{t "Stand"}}: {{.Stand}}{{with .Read}} · {{t "Abgerufen am"}} {{.}}{{end}}</div>
         {{if .OtherEdition}}<div class="lg-muted"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{t "Bei euch steht ein anderer Stand der Vorschrift. Nach dem Übernehmen steht deshalb „Vorschrift geändert“ an der Pflicht."}}</div>{{end}}
       </div>
       {{if $d.CanEdit}}<div class="lg-prop-btns">
@@ -223,6 +223,7 @@
     </fieldset>
     <fieldset data-lg-step><legend>{{t "Wie oft?"}}</legend>
       <label class="lb-f"><span>{{t "Turnus in Monaten (0 = einmalig, leer = legt der Betrieb fest)"}}</span><input class="form-input" type="number" name="interval_months" min="0" max="240" value="{{$x.MonthsText}}"></label>
+      <label class="lg-check"><input type="checkbox" name="term_max" value="1"{{if $x.TermMax}} checked{{end}}> {{t "Höchstfrist (spätestens alle … Monate, früher ist erlaubt)"}}</label>
       <label class="lb-f"><span>{{t "Erinnern (Tage vorher)"}}</span><input class="form-input" type="number" name="remind_days" min="0" max="365" value="{{$x.RemindText}}"></label>
       <label class="lg-check"><input type="checkbox" name="month_end" value="1"{{if $x.MonthEnd}} checked{{end}}> {{t "Fälligkeit zum Monatsende (z. B. TÜV)"}}</label>
     </fieldset>

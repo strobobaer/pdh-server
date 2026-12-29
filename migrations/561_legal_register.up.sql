@@ -110,6 +110,7 @@ CREATE TABLE IF NOT EXISTS legal_duties (
     binding         TEXT NOT NULL CHECK (binding IN ('required', 'guide')), -- vorgeschrieben oder Richtwert
     kind            TEXT NOT NULL CHECK (kind IN ('inspection', 'replacement', 'risk_assessment', 'acceptance')),
     interval_months INT CHECK (interval_months BETWEEN 0 AND 240),          -- NULL: Frist legt der Betrieb fest
+    term_max        BOOLEAN NOT NULL DEFAULT FALSE,       -- Turnus ist eine Höchstfrist: „spätestens alle …“
     remind_days     INT NOT NULL DEFAULT 30 CHECK (remind_days BETWEEN 0 AND 365),
     month_end       BOOLEAN NOT NULL DEFAULT FALSE,
     inspector       TEXT NOT NULL DEFAULT '',             -- wer prüfen darf

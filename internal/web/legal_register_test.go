@@ -215,3 +215,37 @@ func TestLegalFormsKeepInput(t *testing.T) {
 		t.Errorf("Vorschrift: %+v %v", s, err)
 	}
 }
+
+// Katalog: Ausnahmen, Fundstellen und Höchstfristen wie in den Verordnungen (gelesen am 29.12.2026).
+func TestLegalDutyCatalogDetails(t *testing.T) {
+	at := map[string]legalDutyShipped{}
+	for _, d := range legalDutyCatalog {
+		at[d.Key] = d
+		// Anhang 3 Abschnitt 1 Nr. 3.3 und Abschnitt 2 Nr. 4.2
+		if d.Source == "bm-betrsichv-krane" && !strings.Contains(d.Proof, "gesamte Verwendungsdauer") {
+			t.Errorf("%s: Aufbewahrung fehlt: %s", d.Key, d.Proof)
+		}
+		// DGUV und ASR darf das PDH nicht abrufen: Das steht an jedem solchen Vorschlag
+		if official := strings.HasPrefix(d.Link, legalGII); official == strings.Contains(d.Description, "nicht am amtlichen Original gelesen") {
+			t.Errorf("%s: Hinweis zur Quelle passt nicht: %s", d.Key, d.Description)
+		}
+		term := legalDutySuggestion{legalDutyShipped: d}.TermText("de")
+		latest := strings.HasPrefix(term, "spätestens alle ")
+		fixed := d.Source == "bm-awsv" || d.Source == "bm-stvzo-29" || d.Binding == legalGuide || d.Months < 1
+		if latest == fixed {
+			t.Errorf("%s: %q", d.Key, term)
+		}
+	}
+	outside := at["bm-betrsichv/behaelter-aussen"].Description
+	for _, s := range []string{"feuer", "abgas", "elektrisch beheizt", "Nr. 5.6", "Tabelle 12"} {
+		if !strings.Contains(outside, s) {
+			t.Errorf("äußere Prüfung: %q fehlt: %s", s, outside)
+		}
+	}
+	if s := at["bm-stvzo-29/sp"].Description; !strings.Contains(s, "(Nr. 2.4)") || strings.Contains(s, "2.3") {
+		t.Errorf("Sicherheitsprüfung: %s", s)
+	}
+	if s := at["bm-stvzo-29/hu-lkw"].Description; !strings.Contains(s, "(Nr. 2.3)") {
+		t.Errorf("Hauptuntersuchung: %s", s)
+	}
+}

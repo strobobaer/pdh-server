@@ -3,9 +3,10 @@ package web
 // Mitgelieferte Pflichten zu den mitgelieferten Vorschriften (Rechtskataster, Etappe 2). Sie sind
 // Vorschläge: Jede wird einzeln übernommen oder verworfen, vorher entsteht weder Pflicht noch Frist.
 //
-// Belege: Gesetze und Verordnungen am 28.12.2026 bei gesetze-im-internet.de gelesen (BetrSichV, AwSV, StVZO in
+// Belege: Gesetze und Verordnungen am 28. und 29.12.2026 bei gesetze-im-internet.de gelesen (BetrSichV, AwSV, StVZO in
 // dem Stand, den legal_catalog.go nennt). DGUV und ASR verbieten das automatische Auslesen: Dort steht nur, was
-// der Katalog seit 14.12.2026 führt. Ohne Beleg gibt es keinen Vorschlag (z. B. Kennzeichen „U“, Normen).
+// der Katalog seit 14.12.2026 führt, mit dem Hinweis legalUnread. Ohne Beleg gibt es keinen Vorschlag (z. B.
+// Kennzeichen „U“, Normen). Der Katalog nennt häufige Fälle und ist nicht vollständig.
 //
 // Months: Höchst- bzw. Richtfrist der Fundstelle; legalOpenTerm = die Frist legt der Betrieb fest.
 
@@ -13,11 +14,12 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"strings"
 )
 
 const (
 	legalOpenTerm   = -1
-	legalDutyRead   = "2026-12-28" // Gesetze und Verordnungen für die Vorschläge gelesen
+	legalDutyRead   = "2026-12-29" // Gesetze und Verordnungen für die Vorschläge gelesen
 	legalRequired   = "required"   // vorgeschrieben
 	legalGuide      = "guide"      // Richtwert, vom Betrieb festgelegt
 	legalZUES       = "Zugelassene Überwachungsstelle (ZÜS)"
@@ -25,6 +27,8 @@ const (
 	legalBPRecord   = "Aufzeichnung mit Art, Umfang, Ergebnis und Unterschrift; mindestens bis zur nächsten Prüfung aufbewahren (§ 14 Abs. 7)"
 	legalZUESRecord = "Prüfbescheinigung oder Aufzeichnung am Betriebsort"
 	legalCraneProof = "Aufzeichnung, über die gesamte Verwendungsdauer aufbewahren (Anhang 3 Abschnitt 1 Nr. 3.3)"
+	legalGasProof   = "Aufzeichnung, über die gesamte Verwendungsdauer aufbewahren (Anhang 3 Abschnitt 2 Nr. 4.2)"
+	legalUnread     = "Hinweis: nicht am amtlichen Original gelesen. Bitte vor dem Übernehmen selbst an der Quelle nachlesen."
 	legalStVZOProof = "Untersuchungsbericht und Plakette bzw. Prüfprotokoll"
 )
 
@@ -34,6 +38,7 @@ type legalDutyShipped struct {
 	Description            string
 	Binding, Kind          string
 	Months                 int
+	Max                    bool // Höchstfrist: „spätestens alle …“
 	MonthEnd               bool // Frist gilt bis zum Ende des Monats
 	Inspector, Proof       string
 }
@@ -56,7 +61,12 @@ func legalDutyList() []legalDutyShipped {
 	var out []legalDutyShipped
 	// alle Fristen aus Anhang 2 und 3: Fälligkeit nach Monat und Jahr (§ 14 Abs. 5)
 	add := func(source, key, title, paragraph, link, description, binding, kind string, months int, monthEnd bool, inspector, proof string) {
-		out = append(out, legalDutyShipped{source + "/" + key, source, title, paragraph, link, description, binding, kind, months, monthEnd, inspector, proof})
+		// AwSV und StVZO nennen feste Abstände, alle anderen vorgeschriebenen Fristen sind Höchstfristen
+		latest := months > 0 && binding == legalRequired && source != "bm-awsv" && source != "bm-stvzo-29"
+		if !strings.HasPrefix(link, legalGII) {
+			description += " " + legalUnread
+		}
+		out = append(out, legalDutyShipped{source + "/" + key, source, title, paragraph, link, description, binding, kind, months, latest, monthEnd, inspector, proof})
 	}
 
 	// ── BetrSichV ──
@@ -86,19 +96,19 @@ func legalDutyList() []legalDutyShipped {
 	add(bs, "druckanlage", "Druckanlage: Prüfung der Anlage", "BetrSichV Anhang 2 Abschnitt 4 Nr. 5.3", a2,
 		"Höchstfrist 10 Jahre für die Druckanlage als Ganzes. Für die einzelnen Behälter und Leitungen gelten eigene Fristen.",
 		legalRequired, "inspection", 120, true, "ZÜS oder zur Prüfung befähigte Person (Zuständigkeit nach Nr. 6)", legalZUESRecord)
-	pressure := "Höchstfrist aus Tabelle 1. Gilt für Anlagenteile, die eine ZÜS prüfen muss; wer zuständig ist, steht in Nr. 6. Darf eine befähigte Person prüfen, sind es höchstens 10 Jahre (Nr. 5.9)."
+	pressure := "Höchstfrist aus Tabelle 1. Gilt für Anlagenteile, die eine ZÜS prüfen muss; wer zuständig ist, steht in Nr. 6. Darf eine befähigte Person prüfen, sind es höchstens 10 Jahre (Nr. 5.9). Für bestimmte Anlagen, z. B. Kälteanlagen, Hydraulikspeicher oder Heizungen, gelten eigene Fristen (Nr. 7 Tabelle 12)."
 	for _, p := range []struct {
 		key, title string
 		months     int
 	}{
-		{"behaelter-aussen", "Druckbehälter: äußere Prüfung", 24}, {"behaelter-innen", "Druckbehälter: innere Prüfung", 60}, {"behaelter-fest", "Druckbehälter: Festigkeitsprüfung", 120},
+		{"behaelter-aussen", "Beheizter Druckbehälter: äußere Prüfung", 24}, {"behaelter-innen", "Druckbehälter: innere Prüfung", 60}, {"behaelter-fest", "Druckbehälter: Festigkeitsprüfung", 120},
 		{"einfach-innen", "Einfacher Druckbehälter: innere Prüfung", 60}, {"einfach-fest", "Einfacher Druckbehälter: Festigkeitsprüfung", 120},
 		{"kessel-aussen", "Dampfkessel: äußere Prüfung", 12}, {"kessel-innen", "Dampfkessel: innere Prüfung", 36}, {"kessel-fest", "Dampfkessel: Festigkeitsprüfung", 108},
 		{"leitung-aussen", "Rohrleitung unter Druck: äußere Prüfung", 60}, {"leitung-fest", "Rohrleitung unter Druck: Festigkeitsprüfung", 60},
 	} {
 		text := pressure
 		if p.key == "behaelter-aussen" {
-			text += " Bei bestimmten Behältern entfällt die äußere Prüfung (Nr. 5.6)."
+			text += " Bei Druckbehältern nach Nr. 2.2 Buchstabe a kann die äußere Prüfung entfallen, außer sie sind feuerbeheizt, abgasbeheizt oder elektrisch beheizt (Nr. 5.6)."
 		}
 		add(bs, p.key, p.title, "BetrSichV Anhang 2 Abschnitt 4 Nr. 5.8 Tabelle 1", a2, text, legalRequired, "inspection", p.months, true, legalZUES, legalZUESRecord)
 	}
@@ -123,7 +133,7 @@ func legalDutyList() []legalDutyShipped {
 		{"gas-fluessig", "Arbeitsgerät mit Gasentnahme aus der Flüssigphase prüfen", 12},
 		{"gas-motor", "Fahrzeug mit Flüssiggasmotor (nicht nach StVZO) prüfen", 12},
 	} {
-		add(kr, g.key, g.title, "BetrSichV Anhang 3 Abschnitt 2, Tabelle 1", a3, "Höchstfrist aus Tabelle 1.", legalRequired, "inspection", g.months, true, legalBP, "Aufzeichnung der Prüfung")
+		add(kr, g.key, g.title, "BetrSichV Anhang 3 Abschnitt 2, Tabelle 1", a3, "Höchstfrist aus Tabelle 1. Weitere Fälle, z. B. Räucheranlagen und Baumaschinen, stehen dort.", legalRequired, "inspection", g.months, true, legalBP, legalGasProof)
 	}
 
 	// ── AwSV ──
@@ -169,7 +179,11 @@ func legalDutyList() []legalDutyShipped {
 		{"hu-anhaenger", "Hauptuntersuchung Anhänger über 3,5 t", "Alle 12 Monate.", 12},
 		{"sp", "Sicherheitsprüfung (SP)", "Alle 6 Monate für Kraftfahrzeuge über 7,5 t (bis 12 t ab dem 37. Monat, über 12 t ab dem 25. Monat nach der Erstzulassung) und Anhänger über 10 t (ab dem 25. Monat). Für Busse gelten andere Fristen.", 6},
 	} {
-		add(st, x.key, x.title, "StVZO § 29 mit Anlage VIII Nr. 2.1", a8, x.text+" Die Frist endet mit Ablauf des Monats (Nr. 2.3).",
+		end := "Nr. 2.3"
+		if x.key == "sp" {
+			end = "Nr. 2.4"
+		}
+		add(st, x.key, x.title, "StVZO § 29 mit Anlage VIII Nr. 2.1", a8, x.text+" Die Frist endet mit Ablauf des Monats ("+end+").",
 			legalRequired, "inspection", x.months, true, "Amtlich anerkannte Prüfstelle; Sicherheitsprüfung auch anerkannte Werkstatt", legalStVZOProof)
 	}
 

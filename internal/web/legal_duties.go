@@ -38,8 +38,8 @@ type legalDuty struct {
 	ID, SourceID, SourceTitle, Key          string
 	Title, Paragraph, Link, Description     string
 	Binding, Kind                           string
-	Months, Remind                          int // Months: legalOpenTerm = Frist legt der Betrieb fest
-	MonthEnd                                bool
+	Months, Remind                          int  // Months: legalOpenTerm = Frist legt der Betrieb fest
+	TermMax, MonthEnd                       bool // TermMax: Höchstfrist, „spätestens alle …“
 	Inspector, Proof                        string
 	ResponsibleID, Responsible              string
 	State, ConfirmedText                    string // Stand der Vorschrift jetzt; „bestätigt am … von …“
@@ -75,7 +75,7 @@ func (d legalDuty) RemindText() string {
 	return strconv.Itoa(d.Remind)
 }
 
-func legalTermText(lang string, months int, monthEnd bool) string {
+func legalTermText(lang string, months int, latest, monthEnd bool) string {
 	switch {
 	case months < 0:
 		return tr(lang, "Frist legt der Betrieb fest")
@@ -83,13 +83,18 @@ func legalTermText(lang string, months int, monthEnd bool) string {
 		return tr(lang, "einmalig")
 	}
 	s := tr(lang, "alle %d Monate", months)
+	if latest {
+		s = tr(lang, "spätestens alle %d Monate", months)
+	}
 	if monthEnd {
 		s += " · " + tr(lang, "zum Monatsende")
 	}
 	return s
 }
 
-func (d legalDuty) TermText(lang string) string { return legalTermText(lang, d.Months, d.MonthEnd) }
+func (d legalDuty) TermText(lang string) string {
+	return legalTermText(lang, d.Months, d.TermMax, d.MonthEnd)
+}
 
 // NextDue: früheste Frist der sichtbaren Prüfpflichten (TT.MM.JJJJ).
 func (d legalDuty) NextDue() string {
@@ -107,7 +112,7 @@ const legalDutySelect = `SELECT ld.id::text, ld.source_id::text, s.title, COALES
 	COALESCE(ld.responsible_id::text, ''), COALESCE(TRIM(u.first_name || ' ' || u.last_name), ''),
 	` + legalStateSQL + `, ` + legalDutyChangedSQL + `,
 	EXISTS (SELECT 1 FROM legal_proposals lp WHERE lp.source_id = s.id AND lp.status = 'open' AND lp.kind IN ('change', 'replaced')),
-	ld.confirmed_at, COALESCE(TRIM(c.first_name || ' ' || c.last_name), ''), s.edition, s.applies, s.citation, s.replaced_by IS NOT NULL
+	ld.confirmed_at, COALESCE(TRIM(c.first_name || ' ' || c.last_name), ''), s.edition, s.applies, s.citation, s.replaced_by IS NOT NULL, ld.term_max
 	FROM legal_duties ld JOIN legal_sources s ON s.id = ld.source_id
 	LEFT JOIN users u ON u.id = ld.responsible_id LEFT JOIN users c ON c.id = ld.confirmed_by`
 
@@ -116,7 +121,7 @@ func scanLegalDuty(row pgx.Row) (d legalDuty, err error) {
 	var by string
 	err = row.Scan(&d.ID, &d.SourceID, &d.SourceTitle, &d.Key, &d.Title, &d.Paragraph, &d.Link, &d.Description,
 		&d.Binding, &d.Kind, &d.Months, &d.Remind, &d.MonthEnd, &d.Inspector, &d.Proof, &d.ResponsibleID, &d.Responsible,
-		&d.State, &d.Changed, &d.OpenProposal, &at, &by, &d.SourceEdition, &d.SourceApplies, &d.SourceCit, &d.SourceReplaced)
+		&d.State, &d.Changed, &d.OpenProposal, &at, &by, &d.SourceEdition, &d.SourceApplies, &d.SourceCit, &d.SourceReplaced, &d.TermMax)
 	d.ConfirmedText = legalDate(at)
 	if by != "" {
 		d.ConfirmedText += " · " + by
@@ -193,7 +198,7 @@ func (h *Handler) legalDutiesOf(r *http.Request, _ string, sources []string) ([]
 func parseLegalDuty(v url.Values) (legalDuty, error) {
 	get := func(k string) string { return strings.TrimSpace(v.Get(k)) }
 	d := legalDuty{SourceID: get("source_id"), Title: get("title"), Paragraph: get("paragraph"), Link: get("link"), Description: get("description"),
-		Binding: get("binding"), Kind: get("kind"), Months: legalOpenTerm, MonthEnd: get("month_end") != "", Inspector: get("inspector"),
+		Binding: get("binding"), Kind: get("kind"), Months: legalOpenTerm, TermMax: get("term_max") != "", MonthEnd: get("month_end") != "", Inspector: get("inspector"),
 		Proof: get("proof"), ResponsibleID: get("responsible_id"), Remind: 30, MonthsRaw: get("interval_months"), RemindRaw: get("remind_days")}
 	months, merr := strconv.Atoi(d.MonthsRaw)
 	if merr == nil {
@@ -257,12 +262,12 @@ func (h *Handler) LegalDutySaveWeb(w http.ResponseWriter, r *http.Request) {
 			return legalGone(err)
 		}
 		args := []any{d.SourceID, d.Title, d.Paragraph, d.Link, d.Description, d.Binding, d.Kind, d.monthsArg(), d.Remind, d.MonthEnd,
-			d.Inspector, d.Proof, d.ResponsibleID, state, uid}
+			d.Inspector, d.Proof, d.ResponsibleID, state, uid, d.TermMax && d.Months > 0}
 		msg := "Pflicht angelegt: " + d.Title
 		if id == "" {
 			err = tx.QueryRow(ctx, `INSERT INTO legal_duties (source_id, title, paragraph, link, description, binding, kind, interval_months, remind_days,
-					month_end, inspector, proof, responsible_id, confirmed_state, confirmed_by, created_by)
-				VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NULLIF($13, '')::uuid, $14, NULLIF($15, '')::uuid, NULLIF($15, '')::uuid)
+					month_end, inspector, proof, responsible_id, confirmed_state, confirmed_by, created_by, term_max)
+				VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NULLIF($13, '')::uuid, $14, NULLIF($15, '')::uuid, NULLIF($15, '')::uuid, $16)
 				RETURNING id::text`, args...).Scan(&d.ID)
 		} else {
 			// Ändern bestätigt keinen neuen Stand; nur der Wechsel zu einer anderen Vorschrift tut das.
@@ -272,13 +277,13 @@ func (h *Handler) LegalDutySaveWeb(w http.ResponseWriter, r *http.Request) {
 					confirmed_state = CASE WHEN source_id = $1::uuid THEN confirmed_state ELSE $14 END,
 					confirmed_by = CASE WHEN source_id = $1::uuid THEN confirmed_by ELSE NULLIF($15, '')::uuid END,
 					confirmed_at = CASE WHEN source_id = $1::uuid THEN confirmed_at ELSE now() END,
-					source_id = $1::uuid, updated_at = now()
-				WHERE id = $16::uuid RETURNING id::text`, append(args, id)...).Scan(&d.ID)
+					source_id = $1::uuid, term_max = $16, updated_at = now()
+				WHERE id = $17::uuid RETURNING id::text`, append(args, id)...).Scan(&d.ID)
 		}
 		if err != nil {
 			return legalGone(err)
 		}
-		return writeHistory(ctx, tx, legalRefType, d.SourceID, "duty", "Pflicht", "", legalTermText("de", d.Months, d.MonthEnd), msg, uid)
+		return writeHistory(ctx, tx, legalRefType, d.SourceID, "duty", "Pflicht", "", legalTermText("de", d.Months, d.TermMax, d.MonthEnd), msg, uid)
 	})
 	if err != nil {
 		d.ID = id
@@ -363,7 +368,7 @@ type legalDutySuggestion struct {
 func (s legalDutySuggestion) BindingLabel() string { return legalLabel(legalBindings, s.Binding) }
 func (s legalDutySuggestion) KindLabel() string    { return legalLabel(legalDutyKinds, s.Kind) }
 func (s legalDutySuggestion) TermText(lang string) string {
-	return legalTermText(lang, s.Months, s.MonthEnd)
+	return legalTermText(lang, s.Months, s.Max, s.MonthEnd)
 }
 
 func (h *Handler) legalDutyEntries() []legalDutyShipped {
@@ -393,14 +398,14 @@ func (h *Handler) legalSuggestionsFor(ctx context.Context, s legalSource) ([]leg
 	return out, nil
 }
 
-// legalShippedState: Stand und Lesedatum der Vorschrift, aus der ein Vorschlag stammt.
+// legalShippedState: Stand der Vorschrift, aus der ein Vorschlag stammt, und Tag, an dem der Text gelesen wurde (leer = nicht).
 func (h *Handler) legalShippedState(e legalDutyShipped) (stand, read string) {
 	for _, s := range h.legalEntries() {
 		if s.Key == e.Source {
-			stand, read = s.Edition, s.Retrieved
+			stand = s.Edition
 		}
 	}
-	if strings.HasPrefix(e.Link, legalGII) {
+	if strings.HasPrefix(e.Link, legalGII) { // alles andere hat das PDH nicht gelesen (legalUnread)
 		read = legalDutyRead
 	}
 	return stand, read
@@ -487,14 +492,14 @@ func (h *Handler) legalSuggestionWeb(w http.ResponseWriter, r *http.Request, acc
 			stand, _ := h.legalShippedState(e)
 			d := legalDuty{Months: e.Months}
 			if err := tx.QueryRow(ctx, `INSERT INTO legal_duties (source_id, key, title, paragraph, link, description, binding, kind, interval_months,
-					month_end, inspector, proof, confirmed_state, confirmed_by, created_by)
-				VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, NULLIF($14, '')::uuid, NULLIF($14, '')::uuid) RETURNING id::text`,
-				source, e.Key, e.Title, e.Paragraph, e.Link, e.Description, e.Binding, e.Kind, d.monthsArg(), e.MonthEnd, e.Inspector, e.Proof, stand, uid).
+					month_end, inspector, proof, confirmed_state, confirmed_by, created_by, term_max)
+				VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, NULLIF($14, '')::uuid, NULLIF($14, '')::uuid, $15) RETURNING id::text`,
+				source, e.Key, e.Title, e.Paragraph, e.Link, e.Description, e.Binding, e.Kind, d.monthsArg(), e.MonthEnd, e.Inspector, e.Proof, stand, uid, e.Max).
 				Scan(&duty); err != nil {
 				return err
 			}
 		}
-		return writeHistory(ctx, tx, legalRefType, source, "duty_"+status, "Pflicht", "", legalTermText("de", e.Months, e.MonthEnd), verb+e.Title, uid)
+		return writeHistory(ctx, tx, legalRefType, source, "duty_"+status, "Pflicht", "", legalTermText("de", e.Months, e.Max, e.MonthEnd), verb+e.Title, uid)
 	})
 	if err != nil {
 		h.renderLegalPage(w, r, legalView{sel: source, status: http.StatusConflict, err: tr(lang, plainErr(err))})
