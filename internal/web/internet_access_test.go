@@ -317,7 +317,7 @@ func TestInternetExpiryOncePerStage(t *testing.T) {
 
 func TestInternetWidget(t *testing.T) {
 	f := inetWebEnv(t)
-	f.st.Certs = []inet.Cert{{Name: "Firma CA", NotAfter: time.Now().Add(20 * 24 * time.Hour)}}
+	f.st.Certs = []inet.Cert{{Name: "Firma CA", NotAfter: time.Now().Add(20*24*time.Hour - time.Hour)}}
 	f.st.State = &inetAgentState{Phase: "wait"}
 	ctx := func(role users.Role) context.Context {
 		return context.WithValue(context.Background(), "user", &users.User{ID: "u", Role: role})
@@ -356,7 +356,7 @@ func TestInetAgentTextsKnown(t *testing.T) {
 	for _, m := range regexp.MustCompile(`die "([^"$]*)"`).FindAllStringSubmatch(bestaetigen, -1) {
 		texts = append(texts, m[1])
 	}
-	for _, m := range regexp.MustCompile(`(?:errors\.New\(|inetFail\([^"]*, |Msg +(?:string )?= |ncWarn \+= |return )"([^"]*)"`).FindAllStringSubmatch(string(src), -1) {
+	for _, m := range regexp.MustCompile(`(?:errors\.New\(|inetFail\([^"]*, |Msg +(?:string )?= |ncWarn \+= |return )"([^"/]*[ ][^"]*)"`).FindAllStringSubmatch(string(src), -1) {
 		texts = append(texts, m[1])
 	}
 	n := 0

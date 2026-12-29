@@ -188,6 +188,9 @@ func saveViews(t *testing.T) []saveView {
 	tabs, cores := saveTabs()
 	var out []saveView
 	for _, tab := range tabs {
+		if tab == "internet" { // nur im neuen Rahmen, dort ohne „Speichern“ (TestInternetOnlyNewFrame)
+			continue
+		}
 		for _, v := range saveVariants(tab) {
 			c, _ := srvPane(t, saveServerData(tab, false, v), tab)
 			n, open := srvPane(t, saveServerData(tab, true, v), tab)

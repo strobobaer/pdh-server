@@ -793,7 +793,7 @@ func loadInternetWidget(h *Handler, ctx context.Context, uid string, _ WidgetIns
 		case "applying":
 			add("info", "ti-loader-2", tr(lang, "Eine Änderung wird gerade angewendet"))
 		case "restore_failed":
-			add("err", "ti-alert-triangle", tr(lang, "Die Rücknahme einer Änderung ist noch nicht fertig"))
+			add("err", "ti-alert-circle", tr(lang, "Die Rücknahme einer Änderung ist noch nicht fertig"))
 		}
 	}
 	for _, c := range inetCertRows(lang, st.Certs, time.Now()) {

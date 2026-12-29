@@ -16,7 +16,7 @@
   <dt>{{t "Schlüssel"}}</dt><dd>{{.Key}}</dd>
   <dt>{{t "Fingerabdruck (SHA-256)"}}</dt><dd><code>{{.Pretty}}</code></dd>
 </dl>
-{{if not .SelfSigned}}<p class="ia-warn" style="margin:0"><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{t "Das ist kein Stammzertifikat, sondern ein Zwischenzertifikat. Manche Programme am Server nehmen es nicht an. Bitte beim Betreuer das oberste Zertifikat (Stammzertifikat) anfordern."}}</p>{{end}}
+{{if not .SelfSigned}}<p class="ia-warn" style="margin:0"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{t "Das ist kein Stammzertifikat, sondern ein Zwischenzertifikat. Manche Programme am Server nehmen es nicht an. Bitte beim Betreuer das oberste Zertifikat (Stammzertifikat) anfordern."}}</p>{{end}}
 {{end}}
 
 {{define "internet-pass"}}{{if .}}<label class="ia-field">{{t "Dein Kennwort zur Bestätigung"}}
@@ -57,11 +57,11 @@
     <form hx-post="/admin/server-config/internet/revert" hx-sync="#internet-panel:replace" hx-target="#internet-panel" hx-swap="outerHTML" hx-disabled-elt="find button" data-band-action><input type="hidden" name="id" value="{{.St.State.ID}}"><button class="btn" type="submit"><i class="ti ti-arrow-back-up" aria-hidden="true"></i> {{t "Zurücknehmen"}}</button></form>
   </div></div>
 {{else if .Failed}}<div class="ia-box err" role="alert">
-  <p style="margin:0 0 var(--sp-2)"><i class="ti ti-alert-triangle ia-err" aria-hidden="true"></i> <b>{{t "Die Rücknahme ist noch nicht fertig."}}</b> {{.LastMsg}}</p>
+  <p style="margin:0 0 var(--sp-2)"><i class="ti ti-alert-circle ia-err" aria-hidden="true"></i> <b>{{t "Die Rücknahme ist noch nicht fertig."}}</b> {{.LastMsg}}</p>
   {{if not .St.Running}}<form hx-post="/admin/server-config/internet/revert" hx-sync="#internet-panel:replace" hx-target="#internet-panel" hx-swap="outerHTML" hx-disabled-elt="find button" data-band-action><input type="hidden" name="id" value="{{.St.State.ID}}"><button class="btn" type="submit"><i class="ti ti-arrow-back-up" aria-hidden="true"></i> {{t "Zurücknehmen"}}</button></form>{{end}}</div>
 {{else if .LastMsg}}<div class="ia-box {{.LastKind}}"><i class="ti ti-info-circle ia-{{.LastKind}}" aria-hidden="true"></i> {{.LastMsg}}</div>{{end}}
 {{if .Note}}<div class="ia-box warn" role="status"><i class="ti ti-info-circle ia-warn" aria-hidden="true"></i> {{.Note}}</div>{{end}}
-{{if .Warn}}<div class="ia-box warn"><i class="ti ti-alert-triangle ia-warn" aria-hidden="true"></i> {{.Warn}}</div>{{end}}
+{{if .Warn}}<div class="ia-box warn"><i class="ti ti-alert-circle ia-warn" aria-hidden="true"></i> {{.Warn}}</div>{{end}}
 
 <div class="card">
   <div class="card-title"><span><i class="ti ti-world-check" aria-hidden="true"></i> {{t "Verbindung prüfen"}}</span><span class="sc-sub">{{t "ändert nichts am Server"}}</span></div>

@@ -128,7 +128,7 @@ func TestSettingsFormRendered(t *testing.T) {
 		d.Tab = tab
 		d.Groups = groups
 		d.Policy = &users.PasswordPolicy{}
-		d.Unifi.Can, d.Omada.Can, d.SNMP.Can = true, true, true
+		d.Unifi.Can, d.Omada.Can, d.SNMP.Can, d.InternetCan = true, true, true, true
 		d.Unifi.NewFrame, d.Omada.NewFrame, d.SNMP.NewFrame = true, true, true // im Betrieb setzt sie der Handler (newFrameFor)
 		d.SNMP.Profiles = []snmpProfileRow{{SNMPProfile: SNMPProfile{ID: "p1", Name: "Drucker"}}}
 		d.VPN.Admin, d.VPN.NewFrame, d.DR.NewFrame, d.VPN.Base = true, true, true, "/vpn" // im Betrieb ist Base „/vpn“

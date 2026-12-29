@@ -298,7 +298,7 @@
 <div class="rec-pane{{if eq $.ActiveTab "internet"}} active{{end}}" data-pane="internet">
 {{if .Internet}}{{template "internet-panel" .Internet}}{{else}}<div class="card"><a class="btn" href="?tab=internet"><i class="ti ti-world-check"></i> {{t "Internetzugang laden"}}</a></div>{{end}}
 </div>
-{{end}}
+{{end -}}
 <!-- ── Zwischenspeicher Valkey (cache_valkey.go, widgets/cache_settings.gohtml) ── -->
 <div class="rec-pane{{if and $.NewFrame (eq $.ActiveTab "cache")}} active{{end}}" data-pane="cache"{{if $.NewFrame}} data-settings-watch="Zwischenspeicher"{{end}}>
 {{if eq .Tab "cache"}}{{template "cache-panel" .Cache}}{{else}}<div class="card"><a class="btn" href="?tab=cache"><i class="ti ti-bolt"></i> Zwischenspeicher laden</a></div>{{end}}
