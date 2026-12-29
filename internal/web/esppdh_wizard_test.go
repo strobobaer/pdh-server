@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"pdh/internal/core/mqttbroker"
+	"pdh/internal/core/rbac"
 	"pdh/internal/core/users"
 	"pdh/internal/modules/esppdh"
 )
@@ -751,6 +752,78 @@ func TestESPPDHLimitSendOneRecipientFails(t *testing.T) {
 	now = now.Add(time.Minute)
 	f.run("11", now, now)
 	f.want("eine Person nicht erreichbar", "sent", 1)
+}
+
+// Wer Geräte nur bearbeitet, erfährt auch nichts, was aus dem Messwert folgt: weder „außerhalb“ oder „läuft“ noch die
+// Reihenfolge im Widget. Den plausiblen Wert bestätigt nur, wer ihn sieht.
+func TestESPPDHLightNeedsValuesRight(t *testing.T) {
+	e := tplEnv(t)
+	ctx := context.Background()
+	f := e.newTick(t, "sicht")
+	u := &users.User{FirstName: "Emil", LastName: "Editor", Role: "admin"}
+	if err := e.pool.QueryRow(ctx, `SELECT id::text FROM users WHERE username = $1`, "espwiz"+e.sfx).Scan(&u.ID); err != nil {
+		t.Fatal(err)
+	}
+	other := e.tplCreate(t, "maschine", "sichtok-"+e.sfx, espTplAll)
+	e.h.rbac = rbac.NewService(rbac.NewRepository(e.pool))
+	if _, err := e.pool.Exec(ctx, `UPDATE esppdh_devices SET name = CASE WHEN id = $1::uuid THEN 'ZZ außen' ELSE 'AA innen' END WHERE id IN ($1::uuid, $2::uuid)`, f.id, other); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	src := f.source("77.125", now)
+	src.vals = append(src.vals, mqttbroker.TopicValue{Topic: "esppdh/sichtok-" + e.sfx + "/" + f.topic, Payload: "66.5", At: now})
+	e.h.topicSrc = src
+	page := func() string { // ungültige Grenzen: die Seite kommt mit Meldung zurück, auch ohne „ansehen“
+		w := esppdhDo(e.h.EsppdhLimitsWeb, "POST", "/x", f.id, u, url.Values{"limit_max": {"quatsch"}})
+		if w.Code != http.StatusOK {
+			t.Fatalf("Seite: %d", w.Code)
+		}
+		return w.Body.String()
+	}
+	widget := func() []listItem {
+		t.Helper()
+		v, err := loadListESPPDH(e.h, context.WithValue(ctx, "user", u), u.ID, WidgetInstance{}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []listItem
+		for _, it := range v.([]listItem) {
+			if it.Title == "ZZ außen" || it.Title == "AA innen" {
+				out = append(out, it)
+			}
+		}
+		return out
+	}
+	if b := page(); !strings.Contains(b, "77,125") || !strings.Contains(b, `data-light="out"`) || !strings.Contains(b, "Der Wert ist plausibel") {
+		t.Fatal("mit Recht fehlt die Ampel")
+	}
+	if l := widget(); len(l) != 2 || l[0].Title != "ZZ außen" || !strings.Contains(l[0].Sub, "77,125") {
+		t.Fatalf("Widget mit Recht: %+v", l)
+	}
+	e.allow[permESPView] = false
+	b := page()
+	for _, bad := range []string{"77,125", "77.125", `data-light="out"`, `data-light="ok"`, "Der Wert ist plausibel</button>", "/values\""} {
+		if strings.Contains(b, bad) {
+			t.Errorf("ohne Werterecht steht %q auf der Seite", bad)
+		}
+	}
+	if !strings.Contains(b, "Recht auf die Messwerte") {
+		t.Error("die Karte nennt das fehlende Recht nicht")
+	}
+	l := widget()
+	if len(l) != 2 || l[0].Title != "AA innen" || l[0].Badge != l[1].Badge || strings.Contains(l[0].Sub+l[1].Sub, "7,125") {
+		t.Errorf("Widget ohne Werterecht: %+v", l)
+	}
+	if w := esppdhDo(e.h.EsppdhCheckedWeb, "POST", "/x", f.id, u, nil); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Recht auf die Messwerte") {
+		t.Errorf("plausibel ohne Werterecht: %d", w.Code)
+	}
+	if d, _ := e.h.esppdhLoad(ctx, f.id); d.Tpl.CheckedAt != nil {
+		t.Error("ohne Werterecht bestätigt")
+	}
+	e.allow[permESPValues] = true
+	if b := page(); !strings.Contains(b, "77,125") || !strings.Contains(b, `data-light="out"`) {
+		t.Error("esppdh.values reicht für die Ampel nicht")
+	}
 }
 
 // Kleine Grenzen und Schwellen bleiben beim Anzeigen und erneuten Speichern, wie sie eingegeben wurden.

@@ -607,7 +607,8 @@ type ESPPDHDevicePageData struct {
 	MQTTUser, Topic    string
 	APName, APPassword string           // Notzugang; das Kennwort nur mit esppdh.edit
 	WebNeedsInternet   bool             // ESP8266 mit Webseite: Seite lädt ihr Programm aus dem Internet
-	Values             esppdhValuesView // letzte Werte, Handshake, Adresse (esppdh_values.go)
+	Values             esppdhValuesView // letzte Werte, Handshake, Adresse (esppdh_values.go); leer ohne SeesValues
+	SeesValues         bool             // darf die Messwerte an der Anlage sehen
 	Problems           []string
 	Hints              []esppdhHint
 	PlainPort          int
@@ -786,7 +787,9 @@ func (h *Handler) esppdhRenderDeviceWith(w http.ResponseWriter, r *http.Request,
 		pd.APPassword = apPW
 	}
 	pd.WebNeedsInternet = d.WebEnabled && res.Platform == "esp8266"
-	pd.Values = h.esppdhValues(ctx, []esppdhDevice{d}, time.Now())[0]
+	if pd.SeesValues = h.esppdhCanSeeValues(r, d.InfraID); pd.SeesValues { // nach einer Aktion steht die Seite auch ohne „ansehen“ da
+		pd.Values = h.esppdhValues(ctx, []esppdhDevice{d}, time.Now())[0]
+	}
 
 	b := res.Broker
 	if pd.PlainPort == 0 && res.Platform == "esp8266" && b.TLSPort > 0 && b.PlainPort > 0 {

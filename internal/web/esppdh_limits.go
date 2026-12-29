@@ -60,6 +60,13 @@ type esppdhReading struct {
 	HourNote string
 }
 
+// esppdhLightHidden: Ampel für Personen ohne Recht auf die Messwerte – sie verrät nichts, was aus dem Wert folgt.
+func esppdhLightHidden() esppdhLight {
+	return esppdhLight{Key: "hidden", Label: "nicht sichtbar", Badge: "b-gray", Icon: "ti-eye-off", Hint: esppdhNoValuesRight}
+}
+
+const esppdhNoValuesRight = "Dir fehlt das Recht auf die Messwerte an dieser Anlage."
+
 func esppdhLightOf(d esppdhDevice, t esppdh.Template, r esppdhReading, now time.Time) esppdhLight {
 	l := esppdhLight{Key: "none", Label: "kein Wert", Badge: "b-gray", Icon: "ti-circle-dashed"}
 	unit := ""
@@ -424,6 +431,10 @@ func (h *Handler) EsppdhCheckedWeb(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if !h.esppdhCanSeeValues(r, d.InfraID) {
+		h.esppdhRenderDevice(w, r, d, esppdhFormOf(d), d.Blocks, []string{esppdhNoValuesRight + " Bestätigen kann nur, wer den Wert sieht."}, 0)
+		return
+	}
 	if l := h.esppdhLights(r.Context(), []esppdhDevice{d}, time.Now())[d.ID]; !l.Fresh {
 		h.esppdhRenderDevice(w, r, d, esppdhFormOf(d), d.Blocks, []string{"Es liegt gerade kein aktueller Wert vor – erst bestätigen, wenn das Gerät misst."}, 0)
 		return
@@ -645,8 +656,9 @@ func (h *Handler) esppdhNames(ctx context.Context, ids []string) string {
 const permESPWidget = permESPView + "|" + permESPEdit + "|" + permESPValues
 
 // loadListESPPDH: Widget „Messgeräte“ – auffällige zuerst, nie mehr als die Seiten: nur Geräte, die auch die Liste
-// zeigte (Abteilung der Rolle, Bau-Sperre), und ohne Recht auf die Geräteseite nur mit dem Reiter der Anlage. Den
-// Wert sieht nur, wer die Werte an der Anlage sehen darf; wer nur Geräte bearbeitet, sieht den Zustand.
+// zeigte (Abteilung der Rolle, Bau-Sperre), und ohne Recht auf die Geräteseite nur mit dem Reiter der Anlage. Wert,
+// Ampel und die Reihenfolge danach sieht nur, wer die Werte an der Anlage sehen darf; wer nur Geräte bearbeitet, sieht,
+// ob sie verbunden sind.
 func loadListESPPDH(h *Handler, ctx context.Context, uid string, _ WidgetInstance, _ func(string) bool) (any, error) {
 	r, err := h.areaRequest(ctx, uid, permESPWidget)
 	if r == nil || err != nil {
@@ -689,7 +701,7 @@ func loadListESPPDH(h *Handler, ctx context.Context, uid string, _ WidgetInstanc
 		it := listItem{Icon: "ti-cpu", Title: d.Name}
 		rank := 2
 		value := ""
-		if l, ok := lights[d.ID]; ok {
+		if l, ok := lights[d.ID]; ok && s.values {
 			it.Badge, it.BadgeClass, value = tr(lang, l.Label), l.Badge, l.Value
 			switch l.Key {
 			case "out":
@@ -703,9 +715,6 @@ func loadListESPPDH(h *Handler, ctx context.Context, uid string, _ WidgetInstanc
 			if l.Key == "silent" {
 				rank = 1
 			}
-		}
-		if !s.values {
-			value = ""
 		}
 		it.Sub = joinSub(value, paths[d.InfraID])
 		if s.page {

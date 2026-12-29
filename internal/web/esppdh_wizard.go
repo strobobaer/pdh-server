@@ -443,7 +443,9 @@ func (h *Handler) esppdhTplCard(r *http.Request, pd *ESPPDHDevicePageData, d esp
 	if lf != nil {
 		v.LF = *lf
 	}
-	if pd.Values.Light != nil {
+	if !pd.SeesValues {
+		v.Light = esppdhLightHidden()
+	} else if pd.Values.Light != nil {
 		v.Light = *pd.Values.Light
 	} else {
 		v.Light = h.esppdhLights(ctx, []esppdhDevice{d}, time.Now())[d.ID]
