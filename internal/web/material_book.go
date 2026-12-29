@@ -857,6 +857,41 @@ func (h *Handler) bookFollowUp(ctx context.Context, art string, items []inventor
 	return kanbanFull, empty
 }
 
+// bookPos: eine Position, wie sie eingegeben wurde.
+type bookPos struct{ Part, Place, Qty string }
+
+// bookPositions prüft die Positionen (Teil, Lagerort, Menge, Recht am Ort) und macht Buchungen daraus – für die Seite
+// und die App. Dazu die Pfade aller Lagerorte. code: 403 bei fehlendem Recht, sonst 400.
+func (h *Handler) bookPositions(r *http.Request, art bookArt, perm string, tgt bookTarget, pos []bookPos, reference, notes, reason string) ([]inventory.BatchItem, map[string]string, int, error) {
+	ctx := r.Context()
+	_, paths := h.storagePaths(ctx)
+	items := make([]inventory.BatchItem, 0, len(pos))
+	known := map[string]bool{}
+	for i, p := range pos {
+		pid, loc := strings.TrimSpace(p.Part), strings.TrimSpace(p.Place)
+		if !isUUIDString(pid) || !isUUIDString(loc) || paths[loc] == "" {
+			return nil, nil, http.StatusBadRequest, fmt.Errorf("Position %d: bitte Teil und Lagerort wählen", i+1)
+		}
+		qty, err := parseQty(p.Qty)
+		if err != nil || qty < 0 || (!art.Correct && qty <= 0) {
+			return nil, nil, http.StatusBadRequest, fmt.Errorf("Position %d: bitte eine gültige Menge eingeben", i+1)
+		}
+		if !known[pid] {
+			var exists bool
+			if h.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM spare_parts WHERE id = $1::uuid AND active)`, pid).Scan(&exists) != nil || !exists {
+				return nil, nil, http.StatusBadRequest, fmt.Errorf("Position %d: Ersatzteil nicht gefunden", i+1)
+			}
+			known[pid] = true
+		}
+		// das Recht gilt in der Abteilung des Lagerorts (ohne sie: Anlage des Teils, wie bis 0.82.99)
+		if !h.bookAllowedAt(r, perm, pid, loc) {
+			return nil, nil, http.StatusForbidden, errors.New(tr(h.requestLang(r), "Position %d: Für diesen Lagerort fehlt das Recht zum Buchen.", i+1))
+		}
+		items = append(items, bookItem(art.Key, tgt, pid, loc, qty, reference, notes, reason))
+	}
+	return items, paths, 0, nil
+}
+
 // MaterialBookWeb: POST /inventory/book – alle Positionen in einer Transaktion.
 func (h *Handler) MaterialBookWeb(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
@@ -947,34 +982,18 @@ func (h *Handler) MaterialBookWeb(w http.ResponseWriter, r *http.Request) {
 	if term != nil {
 		notes = strings.TrimSpace(notes + " (am Terminal " + term.Name + ")")
 	}
-	_, paths := h.storagePaths(ctx)
-	items := make([]inventory.BatchItem, 0, len(parts))
-	known := map[string]bool{}
+	pos := make([]bookPos, len(parts))
 	for i := range parts {
-		pid, loc := strings.TrimSpace(parts[i]), strings.TrimSpace(locs[i])
-		if !isUUIDString(pid) || !isUUIDString(loc) || paths[loc] == "" {
-			bookBack(w, r, art.Key, keep, "", fmt.Errorf("Position %d: bitte Teil und Lagerort wählen", i+1))
-			return
-		}
-		qty, err := parseQty(qtys[i])
-		if err != nil || qty < 0 || (!art.Correct && qty <= 0) {
-			bookBack(w, r, art.Key, keep, "", fmt.Errorf("Position %d: bitte eine gültige Menge eingeben", i+1))
-			return
-		}
-		if !known[pid] {
-			var exists bool
-			if h.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM spare_parts WHERE id = $1::uuid AND active)`, pid).Scan(&exists) != nil || !exists {
-				bookBack(w, r, art.Key, keep, "", fmt.Errorf("Position %d: Ersatzteil nicht gefunden", i+1))
-				return
-			}
-			known[pid] = true
-		}
-		// das Recht gilt in der Abteilung des Lagerorts (ohne sie: Anlage des Teils, wie bis 0.82.99)
-		if !h.bookAllowedAt(r, perm, pid, loc) {
-			http.Error(w, tr(h.requestLang(r), "Position %d: Für diesen Lagerort fehlt das Recht zum Buchen.", i+1), http.StatusForbidden)
-			return
-		}
-		items = append(items, bookItem(art.Key, tgt, pid, loc, qty, v("reference"), notes, reason))
+		pos[i] = bookPos{Part: parts[i], Place: locs[i], Qty: qtys[i]}
+	}
+	items, paths, code, err := h.bookPositions(r, art, perm, tgt, pos, v("reference"), notes, reason)
+	if code == http.StatusForbidden {
+		http.Error(w, err.Error(), http.StatusForbidden)
+		return
+	}
+	if err != nil {
+		bookBack(w, r, art.Key, keep, "", err)
+		return
 	}
 	// nichts gebucht (auch die Einmal-Kennung nicht): erneutes Absenden ist erlaubt
 	res, err := h.inv.BookBatchWith(ctx, items, actor, inventory.BookBatchOpts{BeforeBook: bookOnceClaimTx(getUser(r).ID, once)})

@@ -10,6 +10,20 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.494] – 2026-12-29
+
+### Neu
+- PDH-App: Ersatzteile lassen sich in der App je Lagerort ansehen, suchen und buchen (ab App-Version 1.5); fällt die Verbindung aus, wird trotzdem nur einmal gebucht.
+- PDH-App: Beim Beenden eines Vorgangs führt derselbe Assistent wie im Browser durch Material, Zeit, Mitwirkende, Kommentar und Abschluss.
+- PDH-App: Zeiten von Hand eintragen, zurücknehmen und Vorschläge bestätigen, aufgebaut wie im Browser.
+- PDH-App: Schichtplan der Woche ansehen sowie Chat lesen und schreiben; es gelten dieselben Rechte wie im Browser.
+
+## [0.82.493] – 2026-12-29
+
+### Neu
+- PDH-App: Der Server liefert Anlagen und Betriebsmittel mit Stammdaten, Prüfungen und gespeicherten Dokumenten zum Nachschlagen an die App (ab App-Version 1.4).
+- PDH-App: Freigegebene Dokumente der Managementsysteme und Ersatzteile mit Bestand je Lagerort lassen sich in der App lesen; es gelten dieselben Rechte wie im Browser.
+
 ## [0.82.492] – 2026-12-29
 
 ### Neu
