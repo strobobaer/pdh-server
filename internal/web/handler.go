@@ -793,8 +793,10 @@ func NewHandler(
 	if db != nil { // importierte Schriften in Ausdrucken (design_import.go)
 		protocol.SetFontSource(designFontSource(db))
 	}
-	assignees.SetRemovedHook(h.notifyUnassigned)
-	assignees.SetAddedHook(h.notifyAssigned)
+	if db != nil { // gilt programmweit: ein Handler ohne Datenbank (Tests) darf ihn nicht ersetzen
+		assignees.SetRemovedHook(h.notifyUnassigned)
+		assignees.SetAddedHook(h.notifyAssigned)
+	}
 	h.construction = &constructionCache{load: h.loadConstructionSnapshot}
 	// Projektmodus schalten: freigegeben seit 0.82.421; PDH_CONSTRUCTION_PREVIEW=0 verbirgt den Schalter wieder
 	// (die Sperre bestehender Anlagen im Bau gilt unabhängig davon)
