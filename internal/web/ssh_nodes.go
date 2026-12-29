@@ -94,15 +94,18 @@ func sshRoleText(lang, role string) string {
 
 // sshRemoveCmd: Befehl, der genau den Schlüssel mit diesem Fingerabdruck von Hand aus authorized_keys entfernt. Verglichen
 // wird nur das Feld mit dem Fingerabdruck (nicht der Kommentar). Geschrieben wird in eine neue Datei mit denselben Rechten
-// und demselben Eigentümer, die die alte in einem Schritt ersetzt; ist authorized_keys ein Verweis, geschieht nichts.
+// und demselben Eigentümer, die die alte in einem Schritt ersetzt; ist authorized_keys ein Verweis oder hat sich die Datei seit der Kopie geändert,
+// geschieht nichts. Die Kopie bekommt jedes Mal einen neuen Namen.
 func sshRemoveCmd(fp string) string {
 	if !sshnode.FPRe.MatchString(fp) {
 		return ""
 	}
 	return "( cd ~/.ssh && if [ -L authorized_keys ]; then echo 'authorized_keys ist ein Verweis - bitte die Zieldatei von Hand bearbeiten'; exit 1; fi" +
-		" && rm -f authorized_keys.vorher && cp -p authorized_keys authorized_keys.vorher && n=$(mktemp ./authorized_keys.XXXXXX) && cp -p authorized_keys \"$n\"" +
+		" && v=$(mktemp ./authorized_keys.vorher.XXXXXX) && cp -p authorized_keys \"$v\" && n=$(mktemp ./authorized_keys.neu.XXXXXX) && cp -p authorized_keys \"$n\"" +
 		" && while IFS= read -r z || [ -n \"$z\" ]; do if [ \"$(printf '%s\\n' \"$z\" | ssh-keygen -lf - 2>/dev/null | cut -d' ' -f2)\" != '" + fp +
-		"' ]; then printf '%s\\n' \"$z\" || exit 1; fi; done < authorized_keys.vorher > \"$n\" && mv -f \"$n\" authorized_keys )"
+		"' ]; then printf '%s\\n' \"$z\" || exit 1; fi; done < \"$v\" > \"$n\"" +
+		" && if cmp -s authorized_keys \"$v\"; then mv -f \"$n\" authorized_keys && echo \"Sicherung: ~/.ssh/${v#./}\"" +
+		"; else rm -f \"$n\"; echo 'authorized_keys wurde inzwischen geändert - nichts entfernt, bitte noch einmal ausführen'; exit 1; fi )"
 }
 
 // sshServerRows: je Server eine Zeile mit Rolle, SSH-Dienst, Schlüssel und Host-Fingerabdruck. rec: gemerkter Schlüssel.

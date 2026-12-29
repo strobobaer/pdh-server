@@ -200,12 +200,13 @@ func TestSSHRemoveCmd(t *testing.T) {
 		t.Skip("kein ssh-keygen")
 	}
 	hk, _ := sshnode.ParseHostKey([]byte(testHostB))
+	path := os.Getenv("PATH")
 	run := func(setup, after string) string {
 		t.Helper()
 		cmd := exec.Command(bash, "-c", `mkdir .ssh; cd .ssh; `+setup+`; cd ..; `+sshRemoveCmd(hk.FP)+`; cd .ssh; `+after)
 		dir := t.TempDir()
 		cmd.Dir = dir
-		cmd.Env = append(os.Environ(), "HOME="+filepath.ToSlash(dir))
+		cmd.Env = append(os.Environ(), "HOME="+filepath.ToSlash(dir), "PATH="+path)
 		out, err := cmd.CombinedOutput()
 		if err != nil {
 			t.Fatalf("%v\n%s", err, out)
@@ -215,13 +216,25 @@ func TestSSHRemoveCmd(t *testing.T) {
 	// Der Fingerabdruck im Kommentar einer anderen Zeile zählt nicht; Kommentare, Optionen und die letzte Zeile ohne
 	// Zeilenende bleiben.
 	other := testHostA + " eins " + hk.FP + " (ED25519)"
-	got := run(`printf '%s\n%s\n%s' '# Kommentar `+hk.FP+`' 'from="127.0.0.1" `+testHostB+` zwei' '`+other+`' > authorized_keys; chmod 600 authorized_keys; echo fremd > ziel; ln -s ziel authorized_keys.vorher`,
-		`cat authorized_keys; echo --; cat ziel; ls | sort | tr '\n' ' '; grep -c zwei authorized_keys.vorher`)
-	if want := "# Kommentar " + hk.FP + "\n" + other + "\n--\nfremd\nauthorized_keys authorized_keys.vorher ziel 1\n"; got != want {
+	got := run(`printf '%s\n%s\n%s' '# Kommentar `+hk.FP+`' 'from="127.0.0.1" `+testHostB+` zwei' '`+other+`' > authorized_keys; chmod 600 authorized_keys; echo fremd > authorized_keys.vorher`,
+		`cat authorized_keys; echo --; cat authorized_keys.vorher; ls | wc -l | tr -d ' '; grep -c zwei authorized_keys.vorher.*`)
+	if want := "# Kommentar " + hk.FP + "\n" + other + "\n--\nfremd\n3\n1\n"; !strings.HasSuffix(got, want) || !strings.Contains(got, "Sicherung: ") {
 		t.Fatalf("%q\nerwartet %q", got, want)
 	}
+	// Ein anderer trägt währenddessen etwas ein: nichts überschreiben.
+	real, _ := exec.LookPath("ssh-keygen")
+	shim := t.TempDir()
+	if err := os.WriteFile(filepath.Join(shim, "ssh-keygen"), []byte("#!/bin/sh\necho neu >> \"$HOME/.ssh/authorized_keys\"\nexec '"+filepath.ToSlash(real)+"' \"$@\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	path = shim + string(os.PathListSeparator) + path
+	got = run(`printf '%s\n' '`+testHostB+` zwei' > authorized_keys`, `grep -c zwei authorized_keys; grep -c neu authorized_keys; ls | wc -l | tr -d ' '`)
+	if !strings.Contains(got, "inzwischen") || !strings.HasSuffix(got, "1\n1\n2\n") {
+		t.Fatalf("Änderung von inzwischen verloren: %q", got)
+	}
+	path = os.Getenv("PATH")
 	if runtime.GOOS != "windows" {
-		if m := run(`echo x > authorized_keys; chmod 640 authorized_keys`, `stat -c %a authorized_keys`); m != "640\n" {
+		if m := run(`echo x > authorized_keys; chmod 640 authorized_keys`, `stat -c %a authorized_keys`); !strings.HasSuffix(m, "\n640\n") {
 			t.Fatalf("Rechte: %s", m)
 		}
 	}
