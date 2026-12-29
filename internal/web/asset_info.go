@@ -127,7 +127,7 @@ func (h *Handler) AssetInfoPage(w http.ResponseWriter, r *http.Request) {
 	}
 	a, err := h.loadAssetInfo(ctx, kind, id)
 	if err != nil {
-		http.Error(w, "Anlage konnte nicht geladen werden: "+err.Error(), http.StatusInternalServerError)
+		http.Error(w, "Anlage konnte nicht geladen werden: "+plainErr(err), http.StatusInternalServerError)
 		return
 	}
 	if kind == "it" && a.InfraID != "" {
@@ -358,7 +358,7 @@ func (h *Handler) RecordITAssetWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err := h.db.Exec(ctx, `UPDATE `+t.table+` SET it_asset_id = NULLIF($2, '')::uuid WHERE id = $1::uuid`, id, assetID); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, plainErr(err), http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -491,12 +491,14 @@ func (h *Handler) AssetLabelsPage(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	data := LabelsPageData{
 		Size: labelSizeByKey(q.Get("size")), Sizes: labelSizes,
-		Copies: clampInt(q.Get("copies"), 1, 1, 50), Start: clampInt(q.Get("start"), 0, 0, 40),
 		ShowCat: q.Get("cat_line") != "0",
 		Title:   "QR-Etiketten",
 		Logo:    h.labelLogo(),
 		Action:  "/a/labels", PrintURL: "/a/labels/print", Assets: true,
 	}
+	var bad error
+	data.Copies, data.Start, bad = labelCounts(q)
+	data.BadCopies, data.BadStart = labelBad(q)
 	for _, k := range []string{"infra", "sub", "it", "infra_all", "it_all"} {
 		for _, v := range q[k] {
 			data.Params = append(data.Params, struct{ Key, Value string }{k, v})
@@ -504,7 +506,9 @@ func (h *Handler) AssetLabelsPage(w http.ResponseWriter, r *http.Request) {
 	}
 	items, err := h.assetLabelItems(r, q)
 	if err != nil {
-		data.Error = err.Error()
+		data.Error = plainErr(err)
+	} else if bad != nil {
+		data.Error = trErr(h.requestLang(r), bad)
 	}
 	h.renderLabelsPage(w, r, data, items)
 }
@@ -514,7 +518,7 @@ func (h *Handler) AssetLabelsPrintWeb(w http.ResponseWriter, r *http.Request) {
 	_ = r.ParseForm()
 	items, err := h.assetLabelItems(r, r.Form)
 	if err != nil {
-		writeGlobalBoardError(w, http.StatusForbidden, err.Error())
+		writeGlobalBoardError(w, http.StatusForbidden, plainErr(err))
 		return
 	}
 	if len(items) == 0 {

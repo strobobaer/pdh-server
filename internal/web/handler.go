@@ -4865,6 +4865,9 @@ func (h *Handler) StorageCreateRoot(w http.ResponseWriter, r *http.Request) {
 	}
 	node, err := h.storage.CreateWithDept(r.Context(), nil, name, "lagerort", r.FormValue("description"), r.FormValue("location"), "", u.ID, dept)
 	if err != nil {
+		if f := errField(err); f != "" {
+			w.Header().Set("X-PDH-Field", f)
+		}
 		storageFormError(w, r, http.StatusBadRequest, h.storageErrText(r, err)) // FIX: sonst haelt htmx den Fehler fuer einen Erfolg
 		return
 	}
@@ -4888,6 +4891,9 @@ func (h *Handler) StorageAddChild(w http.ResponseWriter, r *http.Request) {
 	}
 	_, err := h.storage.Create(r.Context(), &parentID, r.FormValue("name"), r.FormValue("type"), r.FormValue("description"), "", r.FormValue("capacity"), u.ID)
 	if err != nil {
+		if f := errField(err); f != "" {
+			w.Header().Set("X-PDH-Field", f)
+		}
 		storageFormError(w, r, http.StatusBadRequest, h.storageErrText(r, err)) // FIX: sonst haelt htmx den Fehler fuer einen Erfolg
 		return
 	}

@@ -55,7 +55,7 @@
   <div class="pr-head">
     <div class="ico"><i class="ti {{if eq .Kind "zebra"}}ti-barcode{{else if eq .Kind "dymo"}}ti-tag{{else}}ti-printer{{end}}"></i></div>
     <div>
-      <b>{{.Name}}</b> {{if .IsDefault}}<span class="badge" style="background:var(--accent)">Standard</span>{{end}} {{if not .Enabled}}<span class="badge" style="background:var(--muted)">aus</span>{{end}}
+      <b>{{.Name}}</b> {{if .IsDefault}}<span class="badge" style="background:var(--info-soft);color:var(--text)">Standard</span>{{end}} {{if not .Enabled}}<span class="badge" style="background:var(--bg3);color:var(--text)">aus</span>{{end}}
       <div class="sub">{{.KindLabel}} · {{.Summary}}{{if .Location}} · {{.Location}}{{end}}</div>
       <div class="sub">
         {{with .Check}}<span class="pr-st {{.Overall}}"><i class="ti {{if eq .Overall "ok"}}ti-circle-check{{else if eq .Overall "warn"}}ti-alert-triangle{{else}}ti-alert-circle{{end}}"></i> {{if eq .Overall "ok"}}geprüft{{else if eq .Overall "warn"}}{{.Warn}} Hinweis(e){{else}}{{.Fail}} Fehler{{end}}</span> am {{$p.CheckAt}}{{else}}noch nicht geprüft{{end}}

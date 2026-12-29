@@ -80,6 +80,33 @@ func TestProbeHTTPDenied(t *testing.T) {
 	}
 }
 
+// Auf „/“ antwortet archive.ubuntu.com je nach Rechner mit 200 oder 403: Geprüft wird die Datei, die apt holt.
+func TestAptProbePath(t *testing.T) {
+	got := AptTargets("deb [arch=amd64 signed-by=/k.gpg] http://an.example/ubuntu/ noble-updates main\ndeb https://flach.example ./\ndeb https://ordner.example/x stable/\n",
+		"Types: deb\r\nURIs: http://neu.example/ubuntu\r\nSuites: noble noble-security\r\n\r\nTypes: deb\nURIs: https://ohne.example/a\n")
+	want := []string{"http://an.example:80/ubuntu/dists/noble-updates/InRelease", "https://flach.example:443/InRelease", "https://ordner.example:443/x/stable/InRelease",
+		"http://neu.example:80/ubuntu/dists/noble/InRelease", "https://ohne.example:443/"}
+	if len(got) != len(want) {
+		t.Fatalf("%d Ziele: %+v", len(got), got)
+	}
+	for i := range want {
+		if got[i].Probe != want[i] {
+			t.Errorf("Ziel %d: %s, erwartet %s", i, got[i].Probe, want[i])
+		}
+	}
+}
+
+func TestWorseIgnoresHTTPDenial(t *testing.T) {
+	must := map[string]bool{"a": true}
+	before := []Result{{Key: "a", State: StateOK}}
+	if w := Worse(before, []Result{{Key: "a", State: StateDenied}}, must); len(w) != 0 {
+		t.Errorf("Ablehnung über http nimmt die Änderung zurück: %v", w)
+	}
+	if w := Worse(before, []Result{{Key: "a", State: StateDown}}, must); len(w) != 1 {
+		t.Error("Ausfall wird nicht erkannt")
+	}
+}
+
 func TestAptTargetsOnlyActive(t *testing.T) {
 	got := AptTargets("deb http://an.example/ubuntu noble main # früher http://kommentar.example/ubuntu\n",
 		"Types: deb\nURIs: https://aus.example/repo\nEnabled: no\n\nTypes: deb\nURIs: https://zwei.example/repo\nEnabled: yes\n",

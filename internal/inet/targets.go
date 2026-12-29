@@ -26,6 +26,7 @@ const (
 	Push       Feature = "push"
 	MailSMTP   Feature = "smtp"
 	MQTT       Feature = "mqtt"
+	Vault      Feature = "vault" // Kennwort-Tresor
 	Laws       Feature = "laws"   // automatische Prüfung der Rechtsquellen
 	Ollama     Feature = "ollama" // Copilot mit eigenem Modell
 )
@@ -59,6 +60,9 @@ var targets = []Target{
 	{Key: "docker-n8n", Host: "docker.n8n.io", Port: https, Purpose: "Zusatzdienste (Docker)", Feature: Docker, Probe: "https://docker.n8n.io/v2/"},
 	{Key: "ollama", Host: "ollama.com", Port: https, Purpose: "Copilot (Ollama)", Feature: Ollama, Probe: "https://ollama.com/"},
 
+	// Kennwort-Tresor (core/vaultdist): Abbild von ghcr.io (Dateien über *.githubusercontent.com, oben), Herkunftsprüfung über Sigstore
+	{Key: "vault-registry", Host: "ghcr.io", Port: https, Purpose: "Kennwort-Tresor", Feature: Vault, Probe: "https://ghcr.io/v2/"},
+	{Key: "vault-origin", Host: "tuf-repo-cdn.sigstore.dev", Port: https, Purpose: "Kennwort-Tresor", Feature: Vault, Probe: "https://tuf-repo-cdn.sigstore.dev/"},
 	{Key: "nc-download", Host: "download.nextcloud.com", Port: https, Purpose: "Nextcloud-Updates", Feature: Nextcloud, Probe: "https://download.nextcloud.com/"},
 	{Key: "nc-apps", Host: "apps.nextcloud.com", Port: https, Purpose: "Nextcloud-Updates", Feature: Nextcloud, Probe: "https://apps.nextcloud.com/"},
 	{Key: "pypi", Host: "pypi.org", Port: https, Purpose: "ESPHome (ESPPDH)", Feature: ESPHome, Probe: "https://pypi.org/simple/pip/"},
@@ -100,6 +104,8 @@ func Targets() []Target { return slices.Clone(targets) }
 
 const aptPrefix = "apt:"
 
+var aptSuiteRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]*$`)
+
 var aptURLRe = regexp.MustCompile(`(https?)://([A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?)(?::([0-9]{1,5}))?(?:[/\s]|$)`)
 
 // AptTargets: die Paketserver aus den Quellenlisten des Betriebssystems (*.list und *.sources). Nur der Update-Agent
@@ -127,11 +133,60 @@ func AptTargets(lists ...string) []Target {
 				}
 				seen[key] = true
 				out = append(out, Target{Key: key, Host: host, Port: port + " TCP", Purpose: "Betriebssystem-Updates",
-					Probe: scheme + "://" + host + ":" + port + "/", Must: true})
+					Probe: scheme + "://" + host + ":" + port + aptProbePath(lines, i, m[0]), Must: true})
 			}
 		}
 	}
 	return out
+}
+
+// aptProbePath: die Datei, die apt zuerst holt. Auf „/“ antworten manche Paketserver mit 403, obwohl sie Pakete liefern.
+func aptProbePath(lines []string, i int, url string) string {
+	line, _, _ := strings.Cut(lines[i], "#")
+	at := strings.Index(line, strings.TrimSpace(url))
+	if at < 0 {
+		return "/"
+	}
+	f := strings.Fields(line[at:])
+	_, rest, _ := strings.Cut(f[0], "://")
+	_, path, _ := strings.Cut(rest, "/")
+	suite := ""
+	if t := strings.Fields(line); t[0] == "deb" || t[0] == "deb-src" {
+		if len(f) > 1 {
+			suite = f[1]
+		}
+	} else { // *.sources: „Suites:“ steht im selben Absatz
+		suite = aptField(lines, i, "suites:")
+	}
+	if path = strings.Trim(path, "/"); path != "" {
+		path += "/"
+	}
+	if suite == "./" || suite == "/" { // Quelle ohne Ausgabe: direkt im Ordner
+		if path == "" || aptSuiteRe.MatchString(path) && !strings.Contains(path, "..") {
+			return "/" + path + "InRelease"
+		}
+		return "/"
+	}
+	if !aptSuiteRe.MatchString(suite) || (path != "" && !aptSuiteRe.MatchString(path)) || strings.Contains(path+suite, "..") {
+		return "/"
+	}
+	if strings.HasSuffix(suite, "/") { // Quelle ohne „dists“
+		return "/" + path + suite + "InRelease"
+	}
+	return "/" + path + "dists/" + suite + "/InRelease"
+}
+
+// aptField: erster Wert eines Feldes im Absatz (*.sources) um Zeile i.
+func aptField(lines []string, i int, name string) string {
+	for i > 0 && strings.TrimSpace(lines[i-1]) != "" {
+		i--
+	}
+	for ; i < len(lines) && strings.TrimSpace(lines[i]) != ""; i++ {
+		if f := strings.Fields(lines[i]); len(f) > 1 && strings.EqualFold(f[0], name) {
+			return f[1]
+		}
+	}
+	return ""
 }
 
 var aptOffRe = regexp.MustCompile(`(?i)^enabled:\s*(no|false|0|off|without|disable)\s*$`)

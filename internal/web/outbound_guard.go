@@ -41,6 +41,7 @@ import (
 type outboundPolicy struct {
 	AllowPrivate  bool // 10/8, 172.16/12, 192.168/16, fc00::/7, 100.64/10 ... (Firmennetz)
 	allowLoopback bool // nur Tests
+	denyOwn       bool // auch die eigenen Adressen dieses Servers im Netz sperren
 }
 
 // outboundPublic: nur oeffentliche Ziele (Push-Dienste, Bild- und Dokumentensuche).
@@ -132,10 +133,31 @@ func outboundIPAllowed(ip net.IP, pol outboundPolicy) bool {
 	if ip = ipNormalize(ip); ip.IsLoopback() && pol.allowLoopback {
 		return true
 	}
-	if ipAlwaysBlocked(ip) {
+	if ipAlwaysBlocked(ip) || pol.denyOwn && ipOwn(ip) {
 		return false
 	}
 	return pol.AllowPrivate || !ipPrivate(ip)
+}
+
+// ifaceAddrs: Adressen der Schnittstellen dieses Servers, bei jeder Pruefung neu gelesen (im Verbund wandert die gemeinsame
+// Adresse); Tests setzen eigene.
+var ifaceAddrs = net.InterfaceAddrs
+
+// ipOwn: Gehoert die Adresse (auch in IPv6 eingebettet) diesem Server? Lassen sich die eigenen nicht lesen, gilt sie als eigene.
+func ipOwn(ip net.IP) bool {
+	list, err := ifaceAddrs()
+	if err != nil {
+		return true
+	}
+	if e := ipEmbeddedV4(ip); e != nil {
+		ip = e
+	}
+	for _, a := range list {
+		if n, ok := a.(*net.IPNet); ok && n.IP.Equal(ip) {
+			return true
+		}
+	}
+	return false
 }
 
 // blockedIP: nur oeffentliche Ziele (Bild- und Dokumentensuche).
@@ -486,7 +508,11 @@ func outboundRedirect(pol outboundPolicy, redirects int, sameHost bool) func(*ht
 // allowLoopback nur für Ziele, die der Betreiber selbst in der Server-Konfiguration festlegt
 // (Ollama läuft oft auf demselben Rechner); Link-local und Metadaten bleiben auch dann gesperrt.
 func NewFirmennetzClient(timeout time.Duration, allowLoopback bool) *http.Client {
-	c := newOutboundClient(outboundPolicy{AllowPrivate: true, allowLoopback: allowLoopback}, timeout, 0, true)
+	return firmennetzClient(outboundPolicy{AllowPrivate: true, allowLoopback: allowLoopback}, timeout)
+}
+
+func firmennetzClient(pol outboundPolicy, timeout time.Duration) *http.Client {
+	c := newOutboundClient(pol, timeout, 0, true)
 	if t, ok := c.Transport.(*http.Transport); ok {
 		t.ResponseHeaderTimeout = timeout
 	}

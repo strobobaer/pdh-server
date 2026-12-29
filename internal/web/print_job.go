@@ -32,7 +32,12 @@ type printChoice struct {
 
 // printDeposit: Zusatzknopf „ablegen“ (Labor, nachträgliches Inventurprotokoll); Action nimmt ein POST mit „job“ und
 // „stand“ (Prüfsumme der gezeigten Daten, "" = wird nicht verglichen).
-type printDeposit struct{ Action, Label, Stand string }
+type printDeposit struct {
+	Action, Label, Stand string
+	Confirm              string // Häkchen, das vor dem Ablegen gesetzt sein muss (depositAgain)
+}
+
+const depositAgain = "trotzdem"
 
 // printLink: zusätzlicher Link der Vorschau (dieselben Protokolle einzeln als ZIP).
 type printLink struct{ URL, Label string }

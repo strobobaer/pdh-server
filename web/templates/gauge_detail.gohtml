@@ -134,7 +134,7 @@
 {{if .Brief.MayCalibrate}}
 <form method="post" action="/gauges/{{.G.ID}}/calibrate" enctype="multipart/form-data" class="card" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:var(--sp-3);align-items:start;margin-bottom:var(--sp-3)">
   <div class="card-title" style="grid-column:1/-1"><span><i class="ti ti-ruler-measure" aria-hidden="true"></i> {{t "Kalibrierung erfassen"}}</span></div>
-  <label class="lb-f"><span>{{t "Datum der Kalibrierung"}} *</span><input class="form-input" type="date" name="done_on" value="{{.Today}}" max="{{.Today}}" required></label>
+  <label class="lb-f"><span>{{t "Datum der Kalibrierung"}} *</span><input class="form-input" type="date" name="done_on" value="{{.Today}}" data-pp-default max="{{.Today}}" required></label>
   <label class="lb-f"><span>{{t "Ergebnis"}} *</span>
     <select class="form-input" name="result" required>{{range .ResultKeys}}<option value="{{.Value}}">{{t .Label}}</option>{{end}}</select></label>
   <label class="lb-f"><span>{{t "Durchgeführt von"}}</span><input class="form-input" name="performed_by" maxlength="200"></label>

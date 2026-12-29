@@ -10,6 +10,11 @@
 .pp-f select,.pp-f input{min-height:44px;max-width:min(260px,80vw);padding:0 var(--sp-2);font:inherit;font-size:var(--fs-md);color:var(--text);
   background:var(--bg3);border:1px solid var(--field-border,var(--border));border-radius:var(--r-s)}
 .pp-f input[type=number]{width:84px}
+.pp-f [aria-invalid=true]{border-color:var(--err);outline:1px solid var(--err)}
+.pp-ok{display:inline-flex;align-items:center;gap:var(--sp-2);min-height:44px;font-size:var(--fs-md)}
+.pp-ok input{width:20px;height:20px}
+.pp-bad{max-width:220px;color:var(--err-text);font-size:var(--fs-xs)}
+.pp-refused{margin:var(--sp-4);padding:var(--sp-3);background:var(--err-soft);color:var(--text);border-radius:var(--r-s)}
 .pp-f select:disabled,.pp-f input:disabled{opacity:.6}
 .pp-acts{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
 .pp-acts form{display:contents}
@@ -42,6 +47,7 @@ html[data-style="fiori"] .pp-btn,html[data-style="fiori"] .pp-f select,html[data
 .pp-doc{box-sizing:border-box;width:210mm;max-width:calc(100% - 2 * var(--sp-2));min-height:200px;margin:var(--sp-4) auto;padding:10mm;color-scheme:light;
   background:Canvas;color:CanvasText;font-family:var(--font);box-shadow:var(--shadow-float)}
 .pp-doc[data-wide]{width:297mm}
+.pp-filter{display:none}
 .pp-doc[data-paper=a3]{width:420mm}
 
 /* Fenster „Seite drucken“ */
@@ -64,8 +70,15 @@ dialog.pp-dlg:modal{display:flex;flex-direction:column;max-height:none}
 }
 /* Auf dem Handy nimmt die Leiste sonst den halben Bildschirm: nur die Knöpfe bleiben stehen */
 @media (max-width:640px) and (max-height:900px){.pp-bar:not(.pp-dlg *){position:static}}
-@media print{.pp-bar,.pp-dlg{display:none !important}
-  /* Schaltflächen in Listenzeilen („Zuweisen“, „Fertigstellen“ …) gehören nicht aufs Papier; Überschriften, Links und Zellen, die selbst Knöpfe sind (Schichtplan), bleiben */
-  tbody td :is(.btn,.btn-icon),li button:is(.btn,.btn-icon),.wa-row-acts,.ab-action{display:none !important}
+@media print{.pp-bar,.pp-dlg,.pp-refused{display:none !important}
+  /* Bedienelemente gehören nicht aufs Papier: Knöpfe, Reiter, Filter und Auswahl der Ansicht. Formulare und leere Karten
+     kennzeichnet pdh-print.js (offPaper) mit data-pp-off. Texte, Tabellen, ausgefüllte Felder und Zellen, die selbst Knöpfe
+     sind (Schichtplan), bleiben. */
+  :is(.main,.frame-main) :is(:is(.btn,.btn-icon):not(td,th,[data-pp-text]),.rec-tabs,[role=tablist],.list-tabs,.cat-toggle,.rec-pin,.tree-grip,.md-do,input[type=search],.wa-feed-add,.lb-filter,.dv-filter,.dv-chip,.dv-switch,
+    .wa-row-acts,.ab-action,.wv-m,.dw-qa,.pl-side,.pl-add,.pl-sep a,label:has(#pl-height),span:has(>.ti-hand-click),.team-all,.lb-noprint,.card-title button,.card-title a[href*="tab="],td[colspan] a[href="#"],[data-pp-off]),.tour-offer{display:none !important}
+  :is(td,th):is(.btn,.btn-icon){display:table-cell !important}
+  [data-pp-text],:is(td,th):is(.btn,.btn-icon){padding:0;border:0;background:none;box-shadow:none;color:inherit;white-space:normal}
+  .pp-filter{display:block;margin:0 0 var(--sp-3);font-size:var(--fs-sm)}
+  .pl-wrap{grid-template-columns:minmax(0,1fr)!important}.pl-wrap .card{overflow:visible!important}
   .pp-page{background:none}
   .pp-doc{width:auto;max-width:none;margin:0;padding:0;box-shadow:none}}

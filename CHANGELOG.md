@@ -22,6 +22,32 @@ im Kapitel „Versionen & Updates“ an.
 ### Sicherheit
 - Der Werkzeugwechsel am Terminal gilt nur für Einsatzstellen an der Anlage des Terminals und darunter; es zählen die eigenen Rechte der Person mit der Karte.
 
+## [0.82.508] – 2026-12-29
+
+### Geändert
+
+- Ausdruck von Listen und Seiten: Knöpfe, Reiter, Filter und leere Eingabeformulare stehen nicht mehr auf dem Papier; wonach gefiltert ist (auch über Links), steht als Zeile oben. Gespeicherte Angaben werden immer gedruckt.
+- Druckvorschau: Eine ungültige Anzahl (0, leer, zu groß, 2,5) wird am Feld gemeldet und nicht mehr still geändert; Drucken und Speichern bleiben so lange gesperrt.
+- Druckmeldungen nennen die Ursache auf Deutsch, und „Bitte am Drucker nachsehen“ steht nur noch da, wenn etwas gesendet worden sein kann. Übernimmt ein Netzwerkdrucker die Angaben eines Auftrags nicht, steht dabei, dass die Anzahl zu prüfen ist.
+- Kanban: Die Meldung nach dem Senden zählt Karten statt Etiketten.
+
+### Behoben
+
+- Drucker lassen sich wieder anlegen (Netzwerk, Zebra und Dymo).
+- Druckvorschau kleiner Seiten: Manchmal zeigte sie die Bildschirmansicht statt des Druckbilds.
+- Kanban-Vorschau am Handy: Der linke Rand der Karten ist wieder zu sehen; die Auswahl „Lagerort wählen“ bleibt am Tablet im Bild.
+- Gespeicherte PDF heißen, wie der Server sie ausgibt: Das Original des Inventurprotokolls heißt nicht mehr „Kopie“, das Laborprotokoll heißt „Prüfprotokoll“.
+- Laborprotokoll: Nach der Zurück-Taste entsteht keine zweite gleiche Datei mehr am Auftrag. Liegt dort schon ein älteres Protokoll, fragt das PDH vor dem Ablegen nach.
+- Schichtplan: Der Ausdruck im Hochformat zeigt wieder alle sieben Tage.
+- Lagerort ohne Namen wird abgelehnt.
+- KVP: Die Wirksamkeitsprüfung lässt sich wieder speichern.
+- Projekte: Meilensteine lassen sich wieder nach oben und unten verschieben.
+- Druckerliste: Die Marken „Standard“ und „aus“ sind besser lesbar.
+
+### Sicherheit
+
+- Drucker: Die Adressen des Servers selbst, auch die im Firmennetz, werden jetzt bei allen Netzwerkdruckern und bei Zebra abgelehnt.
+
 ## [0.82.507] – 2026-12-29
 
 ### Neu

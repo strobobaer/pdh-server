@@ -97,6 +97,16 @@ func TestMilestonesRightsAndWidget(t *testing.T) {
 		e.must(e.pool.QueryRow(e.ctx, `SELECT status FROM project_milestones WHERE id = $1::uuid`, id).Scan(&s))
 		return s
 	}
+	// Verschieben tauscht die Reihenfolge
+	order := func() string {
+		return e.id(`SELECT string_agg(name, ',' ORDER BY sort_order) FROM project_milestones WHERE project_id = $1::uuid`, project)
+	}
+	first := order()
+	id1 := map[bool]string{true: mid, false: late}[strings.HasPrefix(first, "Fundament")]
+	do(editor, http.MethodPost, "/projects/"+project+"/milestones/"+id1+"/move", url.Values{"dir": {"down"}})
+	if order() == first {
+		t.Errorf("Verschieben ändert die Reihenfolge nicht: %s", first)
+	}
 	// Verantwortlicher Meilenstein: Person darf Status setzen, aber nicht „Entfällt“
 	base := "/projects/" + project + "/milestones/" + mid
 	do(viewer, http.MethodPost, base+"/status", url.Values{"act": {"risk"}})

@@ -7,6 +7,7 @@ import (
 	"html/template"
 	"math"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -204,17 +205,18 @@ func fitPt(t string, w, size float64) float64 {
 
 type LabelsPageData struct {
 	printView
-	Size    labelSize
-	Sizes   []labelSize
-	Labels  []labelItem
-	Pages   [][]*labelItem // Seiten (A4) bzw. einzelne Etiketten (Rolle)
-	Copies  int
-	Start   int
-	ShowCat bool
-	Params  []struct{ Key, Value string } // Auswahl fuer das Einstellungsformular
-	Title   string
-	Logo    string // Drucklogo (Erscheinungsbild: "Logo auf Etiketten")
-	Error   string
+	Size                labelSize
+	Sizes               []labelSize
+	Labels              []labelItem
+	Pages               [][]*labelItem // Seiten (A4) bzw. einzelne Etiketten (Rolle)
+	Copies              int
+	BadCopies, BadStart string // abgelehnte Eingaben (badCount)
+	Start               int
+	ShowCat             bool
+	Params              []struct{ Key, Value string } // Auswahl fuer das Einstellungsformular
+	Title               string
+	Logo                string // Drucklogo (Erscheinungsbild: "Logo auf Etiketten")
+	Error               string
 	// direkt drucken (printers.go): eingerichtete, aktive Drucker
 	Printers  []labelPrintOption
 	Printer   string // gewählter Drucker ("" = dieses Gerät)
@@ -253,11 +255,13 @@ func (h *Handler) PartLabelsPage(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	data := LabelsPageData{
 		Size: labelSizeByKey(q.Get("size")), Sizes: labelSizes,
-		Copies: clampInt(q.Get("copies"), 1, 1, 50), Start: clampInt(q.Get("start"), 0, 0, 40),
 		ShowCat: q.Get("cat_line") != "0",
 		Title:   "Lagerplatz-Etiketten",
 		Logo:    h.labelLogo(),
 	}
+	var bad error
+	data.Copies, data.Start, bad = labelCounts(q)
+	data.BadCopies, data.BadStart = labelBad(q)
 	// Lagerorte wählt der Baum im Formular selbst (node, stock)
 	for _, k := range []string{"part", "loc", "list", "cat", "q", "status", "lagerort"} {
 		for _, v := range q[k] {
@@ -276,8 +280,11 @@ func (h *Handler) PartLabelsPage(w http.ResponseWriter, r *http.Request) {
 		data.NeedSelect = true
 	} else {
 		if items, err = h.loadLabelItems(ctx, q, sc); err != nil {
-			data.Error = err.Error()
+			data.Error = plainErr(err)
 		}
+	}
+	if bad != nil {
+		data.Error = trErr(h.requestLang(r), bad)
 	}
 	base := h.publicBaseURL(r)
 	for i := range items {
@@ -361,6 +368,47 @@ func (h *Handler) renderLabelsPage(w http.ResponseWriter, r *http.Request, data 
 		data.Pages = append(data.Pages, flat[i:end])
 	}
 	h.renderPlain(w, "labels", "labels-page", data)
+}
+
+// printCount: eine Zahl der Druckansicht (Anzahl, freie Felder). Fehlt sie ganz, gilt def; leer, keine ganze Zahl oder
+// außerhalb der Grenzen wird abgelehnt, nie still begrenzt.
+func printCount(v url.Values, field, label string, def, min, max int) (int, error) {
+	if !v.Has(field) {
+		return def, nil
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(v.Get(field)))
+	if err != nil || n < min || n > max {
+		return def, inField(field, trErrorf("%s: Bitte eine ganze Zahl von %d bis %d eingeben.", trWord(label), min, max))
+	}
+	return n, nil
+}
+
+// badCount: die abgelehnte Eingabe dieses Feldes, wie sie war. Sie bleibt im Feld stehen und sperrt „Drucken“ und „Als PDF
+// speichern“ (pdh-print.js), bis die Vorschau mit einer gültigen Zahl neu geladen ist; "" = in Ordnung.
+func badCount(v url.Values, field string, bad error) string {
+	if bad == nil || errField(bad) != field {
+		return ""
+	}
+	return cmp.Or(strings.TrimSpace(v.Get(field)), "leer")
+}
+
+// labelCounts: Anzahl und freie Felder am Anfang eines Bogens.
+func labelCounts(v url.Values) (copies, start int, err error) {
+	copies, e1 := printCount(v, "copies", "Anzahl", 1, 1, 50)
+	start, e2 := printCount(v, "start", "Freie Felder am Anfang", 0, 0, 40)
+	return copies, start, cmp.Or(e1, e2)
+}
+
+// labelBad: Sind beide Zahlen falsch, bleiben beide stehen und sperren den Druck, auch wenn die Meldung nur die erste nennt.
+func labelBad(v url.Values) (copies, start string) {
+	one := func(field string) string {
+		if !v.Has(field) {
+			return ""
+		}
+		_, _, err := labelCounts(url.Values{field: v[field]})
+		return badCount(v, field, err)
+	}
+	return one("copies"), one("start")
 }
 
 func clampInt(s string, def, min, max int) int {

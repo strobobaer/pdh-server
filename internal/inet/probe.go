@@ -239,7 +239,8 @@ func (v *seen) note(cs tls.ConnectionState) error {
 	return nil
 }
 
-// Worse: Pflichtziele, die vorher nutzbar waren und es jetzt nicht mehr sind.
+// Worse: Pflichtziele, die vorher nutzbar waren und es jetzt nicht mehr sind. Eine Ablehnung über http zählt nicht: Dort
+// spielt kein Zertifikat mit, und die Rechner hinter einem Namen antworten verschieden (archive.ubuntu.com).
 func Worse(before, after []Result, must map[string]bool) []string {
 	now := map[string]State{}
 	for _, r := range after {
@@ -247,7 +248,7 @@ func Worse(before, after []Result, must map[string]bool) []string {
 	}
 	var out []string
 	for _, r := range before {
-		if must[r.Key] && r.State.Good() && !now[r.Key].Good() {
+		if must[r.Key] && r.State.Good() && !now[r.Key].Good() && now[r.Key] != StateDenied {
 			out = append(out, r.Key)
 		}
 	}

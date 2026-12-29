@@ -55,7 +55,7 @@
   <h1 class="pp-title">{{t .Title}}<small>{{t "Druckvorschau"}} · {{len .Labels}} {{t "Etikett(en)"}}{{if gt .Copies 1}} × {{.Copies}}{{end}}</small></h1>
   {{range .Params}}<input type="hidden" name="{{.Key}}" value="{{.Value}}">{{end}}
   {{if not .Assets}}
-  <details class="lsel pp-pop" {{if .NeedSelect}}open{{end}}>
+  <details class="lsel pp-pop" ontoggle="lselFit()" {{if .NeedSelect}}open{{end}}>
     <summary class="pp-btn">{{t "Lagerort wählen"}}{{$n := 0}}{{range .Tree}}{{if .Selected}}{{$n = 1}}{{end}}{{end}}{{if $n}} ✓{{end}}</summary>
     <div class="lsel-box">
       <input type="search" placeholder="{{t "Lager, Regal, Fach, Platz suchen …"}}" aria-label="{{t "Lager, Regal, Fach, Platz suchen …"}}" oninput="lselFilter(this.value)">
@@ -75,8 +75,8 @@
   {{end}}
   {{if .FixedSize}}<label class="pp-f"><span>{{t "Format"}}</span><select disabled><option>{{t "wie im Drucker"}} ({{.FixedSize}})</option></select></label><input type="hidden" name="size" value="{{.SizeSel}}">
   {{else}}<label class="pp-f"><span>{{t "Format"}}</span><select name="size" data-pp-auto>{{if .Choices}}<option value="" {{if not .SizeSel}}selected{{end}}>{{t "wie Vorlage"}}{{if not .SizeSel}} ({{.Size.Label}}){{end}}</option>{{end}}{{range .Sizes}}<option value="{{.Key}}" {{if eq .Key $.SizeSel}}selected{{end}}>{{.Label}}</option>{{end}}</select></label>{{end}}
-  <label class="pp-f"><span>{{t "Anzahl"}}</span><input type="number" name="copies" min="1" max="50" value="{{.Copies}}" data-pp-auto></label>
-  {{if .Size.Sheet}}<label class="pp-f" title="{{t "Bereits verbrauchte Felder auf einem angebrochenen Bogen überspringen"}}"><span>{{t "Freie Felder am Anfang"}}</span><input type="number" name="start" min="0" max="40" value="{{.Start}}" data-pp-auto></label>{{end}}
+  <label class="pp-f"><span>{{t "Anzahl"}}</span><input type="number" name="copies" min="1" max="50" value="{{or .BadCopies .Copies}}"{{if .BadCopies}} data-pp-bad{{end}} data-pp-auto></label>
+  {{if or .Size.Sheet .BadStart}}<label class="pp-f" title="{{t "Bereits verbrauchte Felder auf einem angebrochenen Bogen überspringen"}}"><span>{{t "Freie Felder am Anfang"}}</span><input type="number" name="start" min="0" max="40" value="{{or .BadStart .Start}}"{{if .BadStart}} data-pp-bad{{end}} data-pp-auto></label>{{end}}
   {{if not .AllDesigned}}<label class="pp-f"><span>{{if .Assets}}{{t "Pfad"}}{{else}}{{t "Kategorie"}}{{end}}</span><select name="cat_line" data-pp-auto><option value="1">{{t "anzeigen"}}</option><option value="0" {{if not .ShowCat}}selected{{end}}>{{t "ausblenden"}}</option></select></label>{{end}}
   <div class="pp-acts"><button type="button" class="pp-btn pp-main" data-pp-print{{if not .Labels}} disabled{{end}}>{{t "Drucken"}}</button>
     {{if not .Mirror}}<button type="button" class="pp-btn" data-pp-save{{if not .Labels}} disabled{{end}}>{{t "Als PDF speichern"}}</button>{{end}}
@@ -86,7 +86,7 @@
   <p class="pp-msg" role="status" aria-live="polite"></p>
 </form>
 
-{{if .Error}}<div class="err">{{.Error}}</div>{{end}}
+{{if .Error}}<div class="err" role="alert">{{.Error}}</div>{{end}}
 
 <div class="preview {{if not .Size.Sheet}}roll{{end}}">
 {{range .Pages}}
@@ -102,7 +102,11 @@
 {{end}}
 </div>
 {{if .Printers}}{{template "dymo-connect-js"}}{{end}}
-<script>function lselFilter(q){  q = q.trim().toLowerCase();  document.querySelectorAll('.lsel-box label[data-path]').forEach(function(l){ l.style.display = !q || l.dataset.path.toLowerCase().indexOf(q) >= 0 ? '' : 'none'; });}</script>
+<script>
+// die Auswahl bleibt im Bild, wo auch immer ihr Knopf steht
+function lselFit(){ var b = document.querySelector('.lsel-box'); if (!b) return; b.style.left = '0'; var over = b.getBoundingClientRect().right - document.documentElement.clientWidth + 8; if (over > 0) b.style.left = -over + 'px'; }
+addEventListener('resize', lselFit);
+function lselFilter(q){  q = q.trim().toLowerCase();  document.querySelectorAll('.lsel-box label[data-path]').forEach(function(l){ l.style.display = !q || l.dataset.path.toLowerCase().indexOf(q) >= 0 ? '' : 'none'; });}</script>
 </body>
 </html>
 {{end}}

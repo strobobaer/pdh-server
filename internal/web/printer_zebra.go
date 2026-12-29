@@ -5,7 +5,6 @@ import (
 	"context"
 	"fmt"
 	"math"
-	"net"
 	"strconv"
 	"strings"
 	"time"
@@ -111,15 +110,15 @@ func zplTestLabel(printerName, url string, z zebraSettings) string {
 
 // rawSend schickt Daten an einen Drucker (Port 9100 / JetDirect).
 func rawSend(ctx context.Context, host, port string, data []byte) error {
-	d := net.Dialer{Timeout: 5 * time.Second}
-	conn, err := d.DialContext(ctx, "tcp", net.JoinHostPort(host, port))
+	conn, err := printerDial(ctx, host, port)
 	if err != nil {
-		return fmt.Errorf("Drucker nicht erreichbar: %w", err)
+		return err
 	}
 	defer conn.Close()
 	_ = conn.SetWriteDeadline(time.Now().Add(30 * time.Second))
 	if _, err := conn.Write(data); err != nil {
-		return fmt.Errorf("Senden fehlgeschlagen: %w", err)
+		componentLog("druck").Warn().Err(err).Msg("senden an den drucker")
+		return printerFault{msg: msgPrinterBroken, sent: true}
 	}
 	return nil
 }
@@ -127,15 +126,14 @@ func rawSend(ctx context.Context, host, port string, data []byte) error {
 // zebraQuery sendet einen Abfragebefehl (~HS, ~HI) und liest die Antwort
 // (Bloecke zwischen STX und ETX).
 func zebraQuery(ctx context.Context, host, port, cmd string, blocks int) ([]string, error) {
-	d := net.Dialer{Timeout: 5 * time.Second}
-	conn, err := d.DialContext(ctx, "tcp", net.JoinHostPort(host, port))
+	conn, err := printerDial(ctx, host, port)
 	if err != nil {
 		return nil, err
 	}
 	defer conn.Close()
 	_ = conn.SetDeadline(time.Now().Add(4 * time.Second))
 	if _, err := conn.Write([]byte(cmd)); err != nil {
-		return nil, err
+		return nil, printerFault{msg: msgPrinterBroken, sent: true}
 	}
 	var buf bytes.Buffer
 	tmp := make([]byte, 512)

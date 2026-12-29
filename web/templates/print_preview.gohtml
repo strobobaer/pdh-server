@@ -17,7 +17,7 @@
   {{if and .Printers (not .Single)}}<label class="pp-f"><span>{{t "Anzahl"}}</span><input type="number" min="1" max="50" value="1" data-pp-copies autocomplete="off"></label>{{end}}{{end}}
   <div class="pp-acts">{{if not .ViewOnly}}<button type="button" class="pp-btn pp-main" data-pp-print disabled>{{t "Drucken"}}</button>
     <button type="button" class="pp-btn" data-pp-save disabled>{{t "Als PDF speichern"}}</button>
-    {{with .Deposit}}<form method="post" action="{{.Action}}" data-pp-deposit><input type="hidden" name="job" value="{{$.Job}}"><input type="hidden" name="stand" value="{{.Stand}}"><button type="submit" class="pp-btn" disabled>{{t .Label}}</button></form>{{end}}{{end}}
+    {{with .Deposit}}<form method="post" action="{{.Action}}" data-pp-deposit><input type="hidden" name="job" value="{{$.Job}}"><input type="hidden" name="stand" value="{{.Stand}}">{{with .Confirm}}<label class="pp-ok"><input type="checkbox" name="trotzdem" value="1" required autocomplete="off"> {{t .}}</label>{{end}}<button type="submit" class="pp-btn" disabled>{{t .Label}}</button></form>{{end}}{{end}}
     {{with .Extra}}<a class="pp-btn" href="{{.URL}}" download>{{t .Label}}</a>{{end}}
     <button type="button" class="pp-btn" data-pp-cancel>{{t "Abbrechen"}}</button></div>
   {{with .Note}}<p class="pp-note">{{t .}}</p>{{end}}
