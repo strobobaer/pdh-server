@@ -301,9 +301,15 @@ func TestHADivergedDeleteCallsSocket(t *testing.T) {
 
 func TestHASwapConfirmText(t *testing.T) {
 	startFakeHA(t, &fakeHA{status: haMirrorStatus, events: `[]`})
-	out := renderDR(t, drView{HA: (&Handler{}).haLoadView(context.Background())})
-	if !strings.Contains(out, "Dateien werden erst mit Teil 6 gespiegelt – auf dem anderen Knoten fehlen neue Anhänge") {
-		t.Error("Warnung beim Rollentausch fehlt")
+	v := (&Handler{}).haLoadView(context.Background())
+	for on, want := range map[bool]string{
+		false: "Die Datei-Spiegelung ist aus – auf dem anderen Server fehlen neue Anhänge.",
+		true:  "Neue Dateien werden vorher noch abgeglichen.",
+	} {
+		v.Status.Settings.MirrorOn = on
+		if out := renderDR(t, drView{HA: v}); !strings.Contains(out, `data-pdh-confirm="Rollen tauschen? `+want) || strings.Contains(out, "erst mit Teil 6") {
+			t.Errorf("Rückfrage beim Rollentausch (Spiegelung %v) falsch", on)
+		}
 	}
 }
 
