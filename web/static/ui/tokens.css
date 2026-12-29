@@ -59,7 +59,11 @@ html[data-style="fiori"][data-theme="light"]{
   --err-soft:color-mix(in srgb,var(--err) 14%,transparent);--info-soft:color-mix(in srgb,var(--info) 12%,transparent);
   /* Jede zweite Zeile einer Liste (Vorgangslisten, Dashboard, Terminal): leicht abgesetzt, folgt Stil und Helligkeit über --text */
   --row-alt:color-mix(in srgb,var(--text) 5%,transparent);
-  --chat:var(--accent2);--chat-soft:color-mix(in srgb,var(--chat) 14%,transparent)
+  --chat:var(--accent2);--chat-soft:color-mix(in srgb,var(--chat) 14%,transparent);
+  /* Schrift in der Farbe einer Marke auf ihrer blassen Fläche (…-soft): zur Textfarbe hin gemischt, damit sie in hell und dunkel lesbar bleibt */
+  --ok-text:color-mix(in srgb,var(--ok) 55%,var(--text));--warn-text:color-mix(in srgb,var(--warn) 55%,var(--text));
+  --err-text:color-mix(in srgb,var(--err) 60%,var(--text));--info-text:color-mix(in srgb,var(--info) 60%,var(--text));
+  --chat-text:color-mix(in srgb,var(--chat) 45%,var(--text))
 }
 
 /* Datums- und Zeitfelder: ohne color-scheme zeichnet der Browser das Kalendersymbol dunkel auf dunkel (unsichtbar) */

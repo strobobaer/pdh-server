@@ -66,6 +66,30 @@ if [[ -n "$preflight_fail" ]]; then
     exit 1
 fi
 
+# Nicht neben einem Update: Dieses Skript ersetzt bin/pdh und startet das PDH neu. Dieselbe Sperre und dieselbe Frage nach
+# einem laufenden Auftrag wie install_update.sh. Laeuft der Agent nicht, bleibt der Aufruf als Rettung moeglich.
+if command -v flock >/dev/null 2>&1; then
+    (umask 077; : >> /run/pdh-install-update.lock)
+    chmod 0600 /run/pdh-install-update.lock
+    exec 9>/run/pdh-install-update.lock
+    if ! flock -n 9; then
+        echo "Abbruch, nichts geaendert: Ein anderes Update laeuft gerade." >&2
+        exit 1
+    fi
+fi
+job_phase="$(grep -o '"Phase": *"[^"]*"' /var/lib/pdh-dr/update-job.json 2>/dev/null | head -n 1 | cut -d'"' -f4 || true)"
+case "$job_phase" in
+    ""|fertig|abgebrochen) ;;
+    *)
+        case "$(systemctl show -p ActiveState --value pdh-update-agent 2>/dev/null || true)" in
+            active|activating|reloading)
+                echo "Abbruch, nichts geaendert: Das PDH fuehrt gerade selbst ein Update aus (Schritt $job_phase). Bitte abwarten oder es im PDH abbrechen." >&2
+                exit 1
+                ;;
+        esac
+        ;;
+esac
+
 missing_packages=()
 command -v git >/dev/null 2>&1 || missing_packages+=(git)
 command -v go >/dev/null 2>&1 || missing_packages+=(golang-go)
@@ -182,6 +206,12 @@ for f in pdh update-agent; do
     as_checkout_owner sh -c 'umask 022 && cat > "$1" && chmod 0755 "$1"' _ "$repo_dir/bin/$f.neu" < "$build_tmp/out/$f"
     as_checkout_owner mv -f "$repo_dir/bin/$f.neu" "$repo_dir/bin/$f"
 done
+# Welcher Stand in bin/pdh liegt, liest install_update.sh und der Agent in der Ablage nach.
+if [[ ! -L /var/lib/pdh-build && ! -L /var/lib/pdh-build/stage ]]; then
+    install -d -m 0755 -o root -g root /var/lib/pdh-build /var/lib/pdh-build/stage
+    printf '%s %s\n' "$build_commit" "$(sha256sum < "$build_tmp/out/pdh" | cut -d' ' -f1)" > /var/lib/pdh-build/stage/.eingesetzt.tmp
+    mv -f /var/lib/pdh-build/stage/.eingesetzt.tmp /var/lib/pdh-build/stage/.eingesetzt
+fi
 install -m 0755 "$build_tmp/out/update-agent" /usr/local/bin/pdh-update-agent
 
 cat > /etc/systemd/system/pdh-update-agent.service <<EOF

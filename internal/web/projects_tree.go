@@ -35,6 +35,7 @@ type projectFrame struct {
 	Tree    *treeView
 	Page    string // list | detail
 	ID      string
+	Name    string     // für die Rückfrage vor dem Löschen
 	Query   url.Values // bleibende Filter der Adresse
 	Grouped bool
 	New     workAct
@@ -241,11 +242,12 @@ func attachProjectFrame(b *BaseData, f *projectFrame) {
 }
 
 // attachProjectDetail: Baum und Menüband der Detailseite (nur neuer Rahmen, nicht eingebettet).
-func (h *Handler) attachProjectDetail(r *http.Request, b *BaseData, id string) {
+func (h *Handler) attachProjectDetail(r *http.Request, b *BaseData, id, name string) {
 	if !b.NewFrame || r.URL.Query().Get("embed") == "1" {
 		return
 	}
 	f := h.projectFrameFor(r, b.Lang, "detail", id)
+	f.Name = name
 	if h.db != nil && h.projects != nil {
 		q := r.URL.Query()
 		set, err := h.projectsShown(r, q.Get("status"))
@@ -362,7 +364,7 @@ func projectRecordGroups(b *BaseData) []ribbonGroup {
 	}
 	acts = append(acts, proto)
 	del := ribbonItem{Key: "prj-delete", Label: l("Löschen"), Icon: "ti-trash", Action: "rec-post", Arg: "/projects/" + f.ID + "/delete-web",
-		Confirm: l("Projekt endgültig löschen? Meilensteine, Budget, Ressourcen, Mitglieder und Anhänge werden mitgelöscht. Die Aufgaben bleiben, gehören dann aber zu keinem Projekt mehr.")}
+		Confirm: askNamed(l("Projekt endgültig löschen? Meilensteine, Budget, Ressourcen, Mitglieder und Anhänge werden mitgelöscht. Die Aufgaben bleiben, gehören dann aber zu keinem Projekt mehr."), f.Name)}
 	if f.ID == "" {
 		del.Arg = ""
 	}

@@ -30,7 +30,7 @@ import (
 
 var (
 	errCompanyFile     = uiError("Eine Datei konnte nicht gespeichert werden, deshalb ist nichts gespeichert. Erlaubt sind Bilder, PDF, Office-Dateien, Text und CSV bis 20 MB. Bitte die Dateien noch einmal wählen.")
-	errCompanyNeedFile = uiError("Für „vollständig erledigt“ braucht diese Pflicht eine Datei als Nachweis.")
+	errCompanyNeedFile = inField("file", uiError("Für „vollständig erledigt“ braucht diese Pflicht eine Datei als Nachweis."))
 	errCompanyRead     = uiError("Die Datei konnte nicht gelesen werden – sie ist zu groß (höchstens 64 MB je Vorgang) oder die Übertragung wurde unterbrochen.")
 	errCompanySource   = uiError("Die Vorschrift wurde inzwischen geändert. Bitte den neuen Stand prüfen und den Nachweis noch einmal speichern.")
 	errCompanyBooked   = uiError("Dieses Formular ist schon gespeichert, aber mit anderen Angaben. Bitte unten bei den Nachweisen nachsehen. Soll es ein weiterer Nachweis sein, die Datei neu wählen und noch einmal speichern.")
@@ -180,11 +180,11 @@ func (h *Handler) LegalCompanyDoneWeb(w http.ResponseWriter, r *http.Request) {
 			f.Token = ""
 			return errLegalDutyChanged
 		case derr != nil || f.Day > listToday().Format(dayISO):
-			return uiError("Bitte bei „Erledigt am“ einen Tag angeben, der nicht in der Zukunft liegt.")
+			return inField("done_on", uiError("Bitte bei „Erledigt am“ einen Tag angeben, der nicht in der Zukunft liegt."))
 		case legalLabel(companyResults, f.Result) == "":
-			return uiError("Bitte wählen, ob die Pflicht vollständig oder teilweise erledigt ist.")
+			return inField("result", uiError("Bitte wählen, ob die Pflicht vollständig oder teilweise erledigt ist."))
 		case len([]rune(f.Note)) > 2000:
-			return uiError("Ein Text ist zu lang. Bitte kürzen.")
+			return inField("note", uiError("Ein Text ist zu lang. Bitte kürzen."))
 		}
 		sum, err := companyDoneSum(f, companyFiles(r))
 		if err != nil {
@@ -306,7 +306,7 @@ func (h *Handler) LegalCompanyProofFileWeb(w http.ResponseWriter, r *http.Reques
 	}
 	err := func() error {
 		if len(companyFiles(r)) == 0 {
-			return uiError("Bitte eine Datei wählen.")
+			return inField("file", uiError("Bitte eine Datei wählen."))
 		}
 		return h.companyStore(r, func(tx pgx.Tx) (string, error) {
 			ctx := r.Context()

@@ -588,7 +588,7 @@ func TestTimeRecLockSQL(t *testing.T) {
 	}
 	c, a := timeRecLockSQL(&deptScope{Blocked: []string{"b"}}, nil, "te", 2)
 	withKinds("Menge in SQL", c)
-	if !strings.HasPrefix(c, "COALESCE((te.ref_type::text, te.ref_id) NOT IN (") || len(a) != 1 {
+	if !strings.HasPrefix(c, "(COALESCE((te.ref_type::text, te.ref_id) NOT IN (") || len(a) != 1 {
 		t.Errorf("Menge in SQL: %q %v", c, a)
 	}
 	sightPlaceholdersOK(t, "timeRecLockSQL", c, a, 2)

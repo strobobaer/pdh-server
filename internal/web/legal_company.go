@@ -303,6 +303,7 @@ type LegalCompanyData struct {
 	Users                     []UserOption
 	Today                     string
 	CanCreate, CanDelete, All bool
+	refused                   error // Grund der Ablehnung, nennt das Feld
 }
 
 var companyFilters = []legalChoice{{"ueberfaellig", "überfällig"}, {"bald", "bald fällig"}, {"ohne", "ohne Frist"}, {"meine", "meine"}, {"beendet", "beendet"}}
@@ -329,6 +330,9 @@ func (h *Handler) renderCompany(w http.ResponseWriter, r *http.Request, d LegalC
 	d.Today, d.Kinds, d.Bindings, d.Results = listToday().Format(dayISO), legalCompanyKinds, legalBindings, companyResults
 	d.CanCreate, d.All = h.hasPermEverywhere(r, permLegalEdit), h.canLegalView(r)
 	if d.Error != "" {
+		if d.ErrField = errField(d.refused); d.ErrField != "" {
+			w.Header().Set("X-PDH-Field", d.ErrField)
+		}
 		setErrHead(w, d.Error) // das Formular sendet per fetch: der Grund steht in der Statusleiste
 	}
 	fail := func(err error, what string) {

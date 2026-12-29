@@ -400,6 +400,7 @@ function waToggleGroup(btn){
 .wa-grp-btn + .wa-grp-btn{border-left:1px solid var(--border)}
 .wa-grp-btn:hover{background:var(--bg3);color:var(--text)}
 .wa-grp-btn.on{background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent);font-weight:600}
+.frame-ui .wa-grp-btn.on{color:var(--info-text)}
 .wa-table tr.wa-grp th{text-align:left;font-weight:600;font-size:12.5px;background:var(--bg3);border-top:1px solid var(--border);white-space:nowrap}
 .wa-table tr.wa-grp th i{color:var(--muted);margin-right:4px}
 .wa-table tr.wa-grp:first-child th{border-top:0}
@@ -579,6 +580,7 @@ a.wa-grp-n:hover{color:var(--accent);border-color:var(--accent)}
   // Ausgangswert aus dem HTML: Kostenstellen-Auswahl merkt ihn in data-selected,
   // nachgeladene Optionen (Gruppe) tragen das selected-Attribut.
   function initial(el){
+    if(el._pdhSaved !== undefined) return el._pdhSaved; // seit dem Laden der Seite gespeichert (send)
     // Versteckte Felder (Anlagen-Auswahl): .value ändert auch defaultValue, deshalb
     // der Ausgangswert aus data-initial.
     if(el.dataset.initial !== undefined) return el.dataset.initial;
@@ -602,7 +604,8 @@ a.wa-grp-n:hover{color:var(--accent);border-color:var(--accent)}
     return pdhErrText(res.status, type, text, res.headers.get('X-PDH-Error')) || (res.ok ? window.pdhT('Nicht ausgeführt') : window.pdhT('Nicht ausgeführt (Fehler %s)').replace('%s', res.status));
   }
   async function send(sec){
-    const opts = {method: 'POST', credentials: 'same-origin'};
+    const opts = {method: 'POST', credentials: 'same-origin'}, sent = fields(sec).map(el => [el, vals(el).join(',')]);
+    const stand = window.pdhStd && window.pdhStd.snap ? window.pdhStd.snap(sec) : null;
     if(sec.hasAttribute('data-json')){
       const o = {};
       fields(sec).forEach(el => { o[el.name] = el.multiple ? vals(el) : el.value; });
@@ -617,7 +620,29 @@ a.wa-grp-n:hover{color:var(--accent);border-color:var(--accent)}
     }
     const res = await fetch(sec.dataset.save, opts), text = await res.text();
     const err = recErr(res, text);
-    if(err) throw new Error((sec.dataset.label ? sec.dataset.label + ': ' : '') + err);
+    if(err){
+      const e = new Error((sec.dataset.label ? sec.dataset.label + ': ' : '') + err), name = res.headers.get('X-PDH-Field');
+      e.field = name && fields(sec).find(el => el.name === name);
+      throw e;
+    }
+    // Der gesendete Stand ist der neue Ausgangsstand: Scheitert ein späterer Abschnitt, geht dieser nicht noch einmal
+    // hinaus und überschreibt keine Änderung, die jemand anderes inzwischen gemacht hat.
+    sent.forEach(([el, v]) => { el._pdhSaved = v; });
+    if(stand) window.pdhStd.saved(sec.closest('.rec-edit'), stand);
+  }
+  // Pflichtfelder vor dem Senden: Hier gibt es kein Formular, das der Browser prüft.
+  function invalid(secs){
+    for(const el of secs.flatMap(fields)){
+      if(!el.willValidate) continue;
+      if(el.required && el.type !== 'checkbox' && !el.value.trim()) el.value = '';
+      if(!el.checkValidity()) return el;
+    }
+  }
+  function jump(el){
+    el.setAttribute('aria-invalid', 'true');
+    el.addEventListener('input', () => el.removeAttribute('aria-invalid'), {once: true});
+    if(window.pdhSave && window.pdhSave.reveal) window.pdhSave.reveal(el);
+    else { el.scrollIntoView({block: 'center'}); el.focus(); }
   }
   window.pdhRecSave = async function(btn){
     const box = btn.closest('.rec-edit'), msg = box.querySelector('.w11-infobar');
@@ -625,14 +650,25 @@ a.wa-grp-n:hover{color:var(--accent);border-color:var(--accent)}
     const secs = Array.from(box.querySelectorAll('[data-save]')).filter(dirty);
     const clean = () => { box.removeAttribute('data-rec-dirty'); if(window.pdhStd) window.pdhStd.refresh(); }; // erst nach dem Speichern nicht mehr geändert
     if(!secs.length){ clean(); show('Keine Änderungen.'); return; }
+    const bad = invalid(secs);
+    if(bad){
+      const why = (bad.getAttribute('aria-label') || bad.name) + ': ' + bad.validationMessage;
+      show('Nicht gespeichert – ' + why, 'error');
+      if(window.setGlobalStatus) window.setGlobalStatus('error', window.pdhT('Nicht gespeichert'), 0, why);
+      jump(bad);
+      return;
+    }
     btn.disabled = true; show('Wird gespeichert …');
+    const done = [];
     try{
-      for(const s of secs) await send(s);
+      for(const s of secs){ await send(s); done.push(s.dataset.label || ''); }
       clean(); show('Gespeichert.', 'success');
       setTimeout(() => location.reload(), 500);
     }catch(e){
-      show('Nicht gespeichert – ' + e.message, 'error');
+      const kept = done.filter(Boolean).join(', ');
+      show('Nicht gespeichert – ' + e.message + (kept ? (/[.!?]$/.test(e.message) ? ' ' : '. ') + window.pdhT('Schon gespeichert: %s').replace('%s', kept) : ''), 'error');
       btn.disabled = false;
+      if(e.field) jump(e.field);
     }
   };
 })();

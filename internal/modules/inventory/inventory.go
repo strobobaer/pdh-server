@@ -1010,6 +1010,9 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, 400, "ungültige eingabe")
 		return
 	}
+	if response.Refused(w, response.Need("part_number", in.PartNumber, "Bitte eine Teilenummer angeben"), response.Need("name", in.Name, "Bitte einen Namen angeben")) {
+		return
+	}
 	if infra := normID(derefID(in.InfrastructureID)); infra == "" {
 		in.InfrastructureID = nil
 	} else if !h.assetAllowed(w, r, "", "", infra) {
@@ -1029,6 +1032,9 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	var in UpdatePartInput
 	if err := decodeJSONOrForm(r, &in, func() { in = updateInputFromForm(r) }); err != nil {
 		response.Error(w, 400, "ungültige eingabe")
+		return
+	}
+	if response.Refused(w, response.Need("part_number", in.PartNumber, "Bitte eine Teilenummer angeben"), response.Need("name", in.Name, "Bitte einen Namen angeben")) {
 		return
 	}
 	id := chi.URLParam(r, "id")

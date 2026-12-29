@@ -177,10 +177,10 @@ type toolingPlacesData struct {
 
 // ToolingPlacesWeb: GET /werkzeuge/stellen.
 func (h *Handler) ToolingPlacesWeb(w http.ResponseWriter, r *http.Request) {
-	h.toolingPlacesRender(w, r, nil, "", http.StatusOK)
+	h.toolingPlacesRender(w, r, nil, nil, http.StatusOK)
 }
 
-func (h *Handler) toolingPlacesRender(w http.ResponseWriter, r *http.Request, form url.Values, msg string, status int) {
+func (h *Handler) toolingPlacesRender(w http.ResponseWriter, r *http.Request, form url.Values, bad error, status int) {
 	lang := h.requestLang(r)
 	if !h.hasPerm(r, permToolingView) {
 		http.Error(w, tr(lang, "Keine Berechtigung."), http.StatusForbidden)
@@ -188,7 +188,10 @@ func (h *Handler) toolingPlacesRender(w http.ResponseWriter, r *http.Request, fo
 	}
 	ctx, q := r.Context(), r.URL.Query()
 	d := toolingPlacesData{BaseData: h.baseData(r, "tooling-places", "Einsatzstellen", tr(lang, "Werkzeuge")), Infra: q.Get("anlage"), Kind: q.Get("art"),
-		State: q.Get("zustand"), By: q.Get("nach"), F: form, ShowNew: form != nil || q.Get("neu") == "1", CanEdit: h.toolingMay(r, permToolingEdit), Msg: q.Get("msg"), Err: msg}
+		State: q.Get("zustand"), By: q.Get("nach"), F: form, ShowNew: form != nil || q.Get("neu") == "1", CanEdit: h.toolingMay(r, permToolingEdit), Msg: q.Get("msg")}
+	if bad != nil {
+		d.Err, d.ErrField = toolingErr(lang, bad), errField(bad)
+	}
 	all, places, err := h.toolingAll(r)
 	var list []toolingPlaceRow
 	if err == nil {
@@ -261,13 +264,15 @@ func toolingPlaceForm(f url.Values) (toolingPlaceInput, error) {
 		Group: get("responsible_group_id"), Notes: get("notes"), Active: get("active") != "0", Sort: 100}
 	switch {
 	case !bareUUIDRe.MatchString(in.Infra):
-		return in, errors.New("Bitte eine Anlage wählen.")
+		return in, inField("infrastructure_id", errors.New("Bitte eine Anlage wählen."))
 	case in.Name == "":
-		return in, errors.New("Bitte eine Bezeichnung angeben.")
+		return in, inField("name", errors.New("Bitte eine Bezeichnung angeben."))
 	case !bareUUIDRe.MatchString(in.Kind):
-		return in, errors.New("Bitte eine Art wählen.")
-	case len([]rune(in.Name)) > 120 || len([]rune(in.Notes)) > 4000:
-		return in, errors.New("Ein Text ist zu lang.")
+		return in, inField("kind_id", errors.New("Bitte eine Art wählen."))
+	case len([]rune(in.Name)) > 120:
+		return in, inField("name", errors.New("Ein Text ist zu lang."))
+	case len([]rune(in.Notes)) > 4000:
+		return in, inField("notes", errors.New("Ein Text ist zu lang."))
 	}
 	for _, id := range []string{in.Resp, in.Group} {
 		if id != "" && !bareUUIDRe.MatchString(id) {
@@ -277,7 +282,7 @@ func toolingPlaceForm(f url.Values) (toolingPlaceInput, error) {
 	if s := get("sort"); s != "" {
 		n, err := strconv.Atoi(s)
 		if err != nil || n < 0 || n > 100000 {
-			return in, errors.New("Die Reihenfolge ist keine gültige Zahl.")
+			return in, inField("sort", errors.New("Die Reihenfolge ist keine gültige Zahl."))
 		}
 		in.Sort = n
 	}
@@ -288,7 +293,7 @@ func toolingPlaceForm(f url.Values) (toolingPlaceInput, error) {
 func toolingPlaceErr(err error) error {
 	var pe *pgconn.PgError
 	if errors.As(err, &pe) && pe.Code == "23505" {
-		return errors.New("An dieser Anlage gibt es schon eine Einsatzstelle mit diesem Namen.")
+		return inField("name", errors.New("An dieser Anlage gibt es schon eine Einsatzstelle mit diesem Namen."))
 	}
 	return err
 }
@@ -323,7 +328,7 @@ func (h *Handler) ToolingPlaceCreateWeb(w http.ResponseWriter, r *http.Request) 
 		})
 	}
 	if err != nil {
-		h.toolingPlacesRender(w, r, r.PostForm, toolingErr(lang, err), http.StatusUnprocessableEntity)
+		h.toolingPlacesRender(w, r, r.PostForm, err, http.StatusUnprocessableEntity)
 		return
 	}
 	// Formular bleibt offen, mit derselben Anlage und Art: Eine Maschine hat oft mehrere Einsatzstellen.
@@ -347,10 +352,10 @@ type toolingPlaceData struct {
 
 // ToolingPlaceWeb: GET /werkzeuge/stellen/{id}.
 func (h *Handler) ToolingPlaceWeb(w http.ResponseWriter, r *http.Request) {
-	h.toolingPlaceRender(w, r, nil, "", http.StatusOK)
+	h.toolingPlaceRender(w, r, nil, nil, http.StatusOK)
 }
 
-func (h *Handler) toolingPlaceRender(w http.ResponseWriter, r *http.Request, form url.Values, msg string, status int) {
+func (h *Handler) toolingPlaceRender(w http.ResponseWriter, r *http.Request, form url.Values, bad error, status int) {
 	id, lang, ctx := chi.URLParam(r, "id"), h.requestLang(r), r.Context()
 	if !bareUUIDRe.MatchString(id) {
 		http.NotFound(w, r)
@@ -377,7 +382,10 @@ func (h *Handler) toolingPlaceRender(w http.ResponseWriter, r *http.Request, for
 	}
 	p := list[0]
 	d := toolingPlaceData{BaseData: h.baseData(r, "tooling-places", p.Name, tr(lang, "Einsatzstellen")), P: p, F: form, InfraLabel: p.Infra,
-		CanEdit: h.toolingAtInfra(r, permToolingEdit, p.InfraID), Msg: r.URL.Query().Get("msg"), Err: msg}
+		CanEdit: h.toolingAtInfra(r, permToolingEdit, p.InfraID), Msg: r.URL.Query().Get("msg")}
+	if bad != nil {
+		d.Err, d.ErrField = toolingErr(lang, bad), errField(bad)
+	}
 	mayChange := h.toolingAtInfra(r, permToolingChange, p.InfraID)
 	d.P.CanChange = p.Usable() && mayChange
 	if d.Uses, err = h.toolingUses(ctx, places, `u.place_id = $1::uuid AND u.parent_use_id IS NULL`, 1000, id); err != nil {
@@ -498,7 +506,7 @@ func (h *Handler) ToolingPlaceSaveWeb(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	if err != nil {
-		h.toolingPlaceRender(w, r, r.PostForm, toolingErr(lang, err), http.StatusUnprocessableEntity)
+		h.toolingPlaceRender(w, r, r.PostForm, err, http.StatusUnprocessableEntity)
 		return
 	}
 	http.Redirect(w, r, toolingPlacesURL+"/"+id+"?msg="+url.QueryEscape(tr(lang, "Gespeichert.")), http.StatusSeeOther)

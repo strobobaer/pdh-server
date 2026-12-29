@@ -27,7 +27,7 @@ type Shipped struct {
 	SizeKey   string   // nur Etiketten: Schlüssel der festen Größe
 	Rev       int      // Stand der Gestaltung, 0 = erste (shipped_renew.go)
 	Old       []string // Prüfsummen aller früheren Auslieferungen
-	Unsure    bool     // nur MissingShipped: vielleicht nie angelegt, weil es schon eine eigene Vorlage gab
+	Unsure    bool     // nur MissingShipped: gelöscht oder nie angelegt, das lässt sich nicht mehr feststellen
 }
 
 // Key: Kennung der Vorlage (Art und Richtung) für die Auswahl beim Wiederherstellen.
@@ -50,7 +50,8 @@ const (
 )
 
 // MissingShipped: die mitgelieferten Vorlagen aus list, die angelegt waren und nicht mehr da sind. Unsure = nicht sicher, ob es
-// sie je gab: Der alte Merker „1“ steht auch dort, wo wegen einer eigenen Vorlage nichts angelegt wurde.
+// sie je gab: Der alte Merker „1“ steht auch dort, wo wegen einer eigenen Vorlage nichts angelegt wurde. Die eigene kann
+// inzwischen gelöscht sein, deshalb belegt ihr Fehlen nichts.
 func MissingShipped(ctx context.Context, s Store, list []Shipped) ([]Shipped, error) {
 	var out []Shipped
 	for _, x := range list {

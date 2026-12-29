@@ -47,7 +47,7 @@ func TestStatMigrationTwice(t *testing.T) {
 	for i := 1; i <= 2; i++ {
 		for _, f := range []string{"453_statistics_views", "457_statistics_time_daily", "458_statistics_department_sight",
 			"461_production_calendar", "461_production_calendar", "468_planned_stop", "469_statistics_planned_records",
-			"471_statistics_time_construction", "567_statistics_energy_consumption"} {
+			"471_statistics_time_construction", "567_statistics_energy_consumption", "570_time_entries_gone_records"} {
 			b, err := os.ReadFile(migrationsDir + "/" + f + ".up.sql")
 			if err != nil {
 				t.Fatal(err)

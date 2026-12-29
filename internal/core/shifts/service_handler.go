@@ -219,6 +219,9 @@ func (h *Handler) ListModels(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) CreateModel(w http.ResponseWriter, r *http.Request) {
 	var in CreateModelInput
 	if err := decode(r, &in); err != nil { response.Error(w, 400, "ungültige eingabe"); return }
+	if response.Refused(w, response.Need("name", in.Name, "Bitte einen Namen angeben")) {
+		return
+	}
 	m, err := h.svc.CreateModel(r.Context(), &in)
 	if err != nil { response.Error(w, 500, err.Error()); return }
 	response.JSON(w, 201, m)
@@ -233,6 +236,9 @@ func (h *Handler) ListShifts(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) CreateShift(w http.ResponseWriter, r *http.Request) {
 	var in CreateShiftInput
 	if err := decode(r, &in); err != nil { response.Error(w, 400, "ungültige eingabe"); return }
+	if response.Refused(w, response.Need("name", in.Name, "Bitte einen Namen angeben")) {
+		return
+	}
 	in.ModelID = chi.URLParam(r, "id")
 	s, err := h.svc.CreateShift(r.Context(), &in)
 	if err != nil { response.Error(w, 500, err.Error()); return }

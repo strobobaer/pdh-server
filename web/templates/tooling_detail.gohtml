@@ -8,7 +8,7 @@
     <span class="badge {{.T.StateClass}}">{{t .T.StateLabel}}</span>
     {{if .T.AtLimit}}<span class="badge b-red">{{t "Schärfgrenze erreicht"}}</span>{{end}}
     {{template "tooling-badges" .Due}}
-    {{if .Can.Admin}}<form method="post" action="{{.T.URL}}/delete" style="margin-left:auto" data-band-action data-pdh-confirm="{{t "Werkzeug endgültig löschen? Das geht nur ohne Einsatz und ohne Schärfung."}}"><button class="btn" type="submit" title="{{t "Endgültig löschen"}}" aria-label="{{t "Endgültig löschen"}}"><i class="ti ti-trash" aria-hidden="true"></i></button></form>{{end}}
+    {{if .Can.Admin}}<form method="post" action="{{.T.URL}}/delete" style="margin-left:auto" data-band-action data-pdh-confirm="{{askNamed (t "Werkzeug endgültig löschen? Das geht nur ohne Einsatz und ohne Schärfung.") (printf "%s · %s" .T.Number .T.Name)}}"><button class="btn" type="submit" title="{{t "Endgültig löschen"}}" aria-label="{{t "Endgültig löschen"}}"><i class="ti ti-trash" aria-hidden="true"></i></button></form>{{end}}
   </div>{{end}}
   {{template "tooling-msgs" .}}
   {{if .New}}{{template "tooling-form-new" .}}{{else}}
@@ -54,14 +54,14 @@
     {{template "tooling-uses" (dict "Uses" .Uses "Place" true "Note" $note)}}
   {{else if eq .Tab "sharpen"}}
     <p class="rec-sub">{{t "Schärfungen gesamt"}}: <b>{{.T.Sharpenings}}</b>{{if .T.StartSharpenings}} ({{t "davon vor dem PDH"}}: {{.T.StartSharpenings}}){{end}}{{with .T.MaxEff}} · {{t "höchstens"}} {{.}}{{end}}{{with .SharpCost}} · {{t "Kosten gesamt"}}: <b>{{.}} €</b>{{end}}</p>
-    {{if .Sharp}}<div class="lb-scroll"><table class="lb-table"><thead><tr><th>{{t "Datum"}}</th><th>{{t "Ergebnis"}}</th><th>{{t "Wo"}}</th><th class="lb-num">{{t "Maß"}}</th><th class="lb-num">{{t "Kosten (€)"}}</th><th>{{t "Gebucht von"}}</th><th>{{t "Bemerkung"}}</th></tr></thead>
-      <tbody>{{range .Sharp}}<tr><td>{{.At}}</td><td>{{t .Label}}</td><td>{{if .External}}{{t "extern"}}{{with .Partner}} · {{.}}{{end}}{{else}}{{t "intern"}}{{end}}</td><td class="lb-num">{{or .Size "–"}}</td><td class="lb-num">{{or .Cost "–"}}</td><td>{{or .By "–"}}</td><td class="lb-wrap">{{or .Note "–"}}</td></tr>{{end}}</tbody></table></div>
+    {{if .Sharp}}<div class="lb-scroll"><table class="lb-table tl-row"><thead><tr><th>{{t "Datum"}}</th><th>{{t "Ergebnis"}}</th><th>{{t "Wo"}}</th><th class="lb-num">{{t "Maß"}}</th><th class="lb-num">{{t "Kosten (€)"}}</th><th>{{t "Gebucht von"}}</th><th>{{t "Bemerkung"}}</th></tr></thead>
+      <tbody>{{range .Sharp}}<tr><td data-label="{{t "Datum"}}">{{.At}}</td><td data-label="{{t "Ergebnis"}}">{{t .Label}}</td><td data-label="{{t "Wo"}}">{{if .External}}{{t "extern"}}{{with .Partner}} · {{.}}{{end}}{{else}}{{t "intern"}}{{end}}</td><td data-label="{{t "Maß"}}" class="lb-num">{{or .Size "–"}}</td><td data-label="{{t "Kosten (€)"}}" class="lb-num">{{or .Cost "–"}}</td><td data-label="{{t "Gebucht von"}}">{{or .By "–"}}</td><td data-label="{{t "Bemerkung"}}" class="lb-wrap">{{or .Note "–"}}</td></tr>{{end}}</tbody></table></div>
     {{else}}<p class="rec-sub">{{t "Noch keine Schärfung gebucht."}}</p>{{end}}
   {{else if eq .Tab "bookings"}}
-    <p class="rec-sub">{{t "Zeit der Schärfaufträge"}}: <b>{{or .Time "–"}}</b> · {{t "Anteil dieses Werkzeugs"}}: <b>{{or .TimeShare "–"}}</b>{{if .SeeCost}} · {{t "Kosten gesamt"}}: <b>{{with .SharpCost}}{{.}} €{{else}}–{{end}}</b>{{end}}</p>
-    {{if .Bookings}}<div class="lb-scroll"><table class="lb-table"><thead><tr><th>{{t "Auftrag"}}</th><th>{{t "Beginn"}}</th><th>{{t "Wo"}}</th><th>{{t "Ergebnis"}}</th><th class="lb-num">{{t "Zeit"}}</th><th class="lb-num">{{t "Anteil"}}</th>{{if .SeeCost}}<th class="lb-num">{{t "Kosten (€)"}}</th>{{end}}<th>{{t "Einzelbuchungen"}}</th></tr></thead>
-      <tbody>{{range .Bookings}}<tr><td><a href="{{.URL}}">{{.Number}}</a></td><td>{{.Sent}}</td><td class="lb-wrap">{{if .External}}{{t "extern"}}{{with .Partner}} · {{.}}{{end}}{{else}}{{t "intern"}}{{end}}</td><td>{{t .Item.Label}}{{with .Item.At}}<br><small class="rec-sub">{{.}}</small>{{end}}</td>
-        <td class="lb-num">{{or .Time "–"}}</td><td class="lb-num">{{or .ShareText "–"}}</td>{{if $.SeeCost}}<td class="lb-num">{{or .Item.Cost "–"}}</td>{{end}}<td>{{if .TaskLink}}<a href="/tasks/{{.TaskID}}">{{t "Aufgabe öffnen"}}</a>{{else}}–{{end}}</td></tr>{{end}}</tbody></table></div>
+    <p class="rec-sub">{{t "Zeit der Schärfaufträge"}}: <b>{{or .Time "–"}}</b> · {{t "Anteil dieses Werkzeugs"}}: <b>{{t (or .TimeShare "–")}}</b>{{if .SeeCost}} · {{t "Kosten gesamt"}}: <b>{{with .SharpCost}}{{.}} €{{else}}–{{end}}</b>{{end}}</p>
+    {{if .Bookings}}<div class="lb-scroll"><table class="lb-table tl-row"><thead><tr><th>{{t "Auftrag"}}</th><th>{{t "Beginn"}}</th><th>{{t "Wo"}}</th><th>{{t "Ergebnis"}}</th><th class="lb-num">{{t "Zeit"}}</th><th class="lb-num">{{t "Anteil"}}</th>{{if .SeeCost}}<th class="lb-num">{{t "Kosten (€)"}}</th>{{end}}<th>{{t "Einzelbuchungen"}}</th></tr></thead>
+      <tbody>{{range .Bookings}}<tr><td data-label="{{t "Auftrag"}}"><a href="{{.URL}}">{{.Number}}</a></td><td data-label="{{t "Beginn"}}">{{.Sent}}</td><td data-label="{{t "Wo"}}" class="lb-wrap">{{if .External}}{{t "extern"}}{{with .Partner}} · {{.}}{{end}}{{else}}{{t "intern"}}{{end}}</td><td data-label="{{t "Ergebnis"}}">{{t .Item.Label}}{{with .Item.At}}<br><small class="rec-sub">{{.}}</small>{{end}}</td>
+        <td data-label="{{t "Zeit"}}" class="lb-num">{{or .Time "–"}}</td><td data-label="{{t "Anteil"}}" class="lb-num">{{t (or .ShareText "–")}}</td>{{if $.SeeCost}}<td data-label="{{t "Kosten (€)"}}" class="lb-num">{{or .Item.Cost "–"}}</td>{{end}}<td data-label="{{t "Einzelbuchungen"}}">{{if .TaskLink}}<a href="/tasks/{{.TaskID}}">{{t "Aufgabe öffnen"}}</a>{{else}}–{{end}}</td></tr>{{end}}</tbody></table></div>
     <p class="rec-sub">{{t "Die Zeit der Aufgabe wird gleichmäßig auf die Werkzeuge des Auftrags verteilt."}}</p>
     {{else}}<p class="rec-sub">{{t "Noch kein Schärfauftrag und keine Sendung."}}</p>{{end}}
   {{else if eq .Tab "docs"}}
@@ -118,7 +118,7 @@
 {{define "tooling-action"}}
 {{$a := .Action}}{{$c := .Can}}
 {{$ok := or (and $c.Sharpen (or (eq $a "geschaerft") (eq $a "lager") (eq $a "stumpf"))) (and $c.Retire (or (eq $a "ausmustern") (eq $a "ablehnen"))) (and $c.Change (eq $a "vorschlag")) (and .CanUndo (eq $a "zurueck"))}}
-{{if $ok}}<form method="post" action="{{.T.URL}}/{{$a}}" class="card tl-form" data-band-action>
+{{if $ok}}<form method="post" action="{{.T.URL}}/{{$a}}" class="card tl-form" data-band-action data-refuse-stay>
   <input type="hidden" name="once" value="{{.Once}}"><input type="hidden" name="at0" value="{{.Now}}"><input type="hidden" name="letzter" value="{{.Last.ID}}">
   <div class="card-title tl-wide"><span>{{if eq $a "geschaerft"}}{{t "Geschärft zurück"}}{{else if eq $a "lager"}}{{t "Ohne Schärfen ins Lager"}}{{else if eq $a "stumpf"}}{{t "Zum Schärfen legen"}}{{else if eq $a "ausmustern"}}{{t "Ausmustern"}}{{else if eq $a "ablehnen"}}{{t "Vorschlag ablehnen"}}{{else if eq $a "vorschlag"}}{{t "Ausmustern vorschlagen"}}{{else}}{{t "Letzten Schritt zurücknehmen"}}{{end}}</span></div>
   {{if eq $a "zurueck"}}<input type="hidden" name="event" value="{{.Last.ID}}">

@@ -119,7 +119,7 @@ func TestInstallScriptsRootHardening(t *testing.T) {
 		}
 	}
 	// Der Bau steht nach der Zielprüfung und vor dem Austausch.
-	if b, m := strings.Index(s, `"$build_tmp/out/update-agent" ./cmd/update-agent`), strings.Index(s, `as_checkout_owner mv -f "$bin_dir/pdh.neu"`); b < 0 || m < b {
+	if b, m := strings.Index(s, `"$build_tmp/out/update-agent" ./cmd/update-agent`), strings.LastIndex(s, "swap_in"); b < 0 || m < b {
 		t.Errorf("Bau (%d) muss vor dem Austausch (%d) stehen", b, m)
 	}
 

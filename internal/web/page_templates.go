@@ -220,6 +220,8 @@ var pageExtraUses = []pageUse{
 	{"checklists", "Checklisten", "checklists", "/checklists", "maintenance", tplListe},
 	{"it-categories", "IT-Kategorien", "it-categories", "/it/categories", "it", tplListe},
 	{"it-net", "Netz-Abgleich", "it-net", "/it/net", "it", tplListe},
+	{"it-deletions", "IT: Löschungen", "it-deletions", "/it/loeschungen", "it", tplListe},
+	{"it-deletion", "IT-Assets löschen", "it-deletion", "/it/loeschungen/{did}", "it", tplDetail},
 	{"hmi", "HMI-Ansicht", "hmi", "/infrastructure/{id}/hmi/{hmiID}", "infrastructure", tplDienst},
 	{"dept-unlock", "Abteilung freigeben", "dept-unlock", "/abteilung/freigeben", "", tplAktion},
 	{"service", "Dienst im Rahmen", "service", "/dienste/{id}", "services", tplDienst},

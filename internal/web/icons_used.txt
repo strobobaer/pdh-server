@@ -429,6 +429,7 @@ ti-scan
 ti-school
 ti-search
 ti-select
+ti-select-all
 ti-send
 ti-server
 ti-server-2
@@ -539,3 +540,4 @@ ti-world-www
 ti-x
 ti-zoom-reset
 ti-zzz
+ti-trash-off
