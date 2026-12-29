@@ -52,7 +52,9 @@ func (d *daemon) sshCloseHook(parent context.Context, why string) error {
 		case err := <-done:
 			return err
 		case <-role.C:
-			d.mu.Lock()
+			if !d.mu.TryLock() { // der Takt hält sie auch über Dateizugriffe: Die eigene Frist hängt nie daran
+				continue
+			}
 			goOn := d.p.Role == ha.Active
 			if why == sshnode.CloseGive {
 				goOn = d.handingOverLocked()
@@ -90,8 +92,12 @@ func (d *daemon) sshCloseTry(ctx context.Context, why string) error {
 	}
 }
 
+// sshClosePorts: wo das PDH an diesem Server zu erreichen ist (Variable für Tests).
+var sshClosePorts = func() []string { return listenport.Candidates(pdhEnv("PDH_SERVER_PORT"), pdhRepo()) }
+
 // sshClosePost ruft das PDH an diesem Server. retry: es ist noch nicht bereit (startet gerade). Fehler nennen nur eigene
-// Texte und den Statuscode: Was hinter dem Port antwortet, gehört nicht ins Ereignisprotokoll.
+// Texte und den Statuscode: Was hinter dem Port antwortet, gehört nicht ins Ereignisprotokoll. Es zählt nur eine Antwort mit
+// dem Kennzeichen des PDH; sonst ist der nächste Port dran.
 func sshClosePost(ctx context.Context, why string) (retry bool, err error) {
 	token := pdhEnv("PDH_UPDATE_AGENT_TOKEN")
 	if token == "" {
@@ -99,8 +105,8 @@ func sshClosePost(ctx context.Context, why string) (retry bool, err error) {
 	}
 	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	err = errors.New("PDH antwortet nicht")
-	old, silent := false, false
-	for _, port := range listenport.Candidates(pdhEnv("PDH_SERVER_PORT"), pdhRepo()) {
+	old, silent, other := false, false, false
+	for _, port := range sshClosePorts() {
 		req, e := http.NewRequestWithContext(ctx, http.MethodPost, "http://127.0.0.1:"+port+sshnode.ClosePath+"?why="+why, nil)
 		if e != nil {
 			continue
@@ -112,12 +118,20 @@ func sshClosePost(ctx context.Context, why string) (retry bool, err error) {
 			continue
 		}
 		resp.Body.Close()
+		if resp.Header.Get(sshnode.CloseReply) == "" {
+			switch resp.StatusCode {
+			case http.StatusNotFound:
+				old = true
+			case http.StatusBadGateway, http.StatusServiceUnavailable: // vielleicht startet das PDH dahinter noch
+				silent = true
+			default:
+				other = true
+			}
+			continue
+		}
 		switch resp.StatusCode {
 		case http.StatusOK, http.StatusNoContent:
 			return false, nil
-		case http.StatusNotFound:
-			old = true
-			continue
 		case http.StatusServiceUnavailable:
 			return true, errors.New("PDH ist noch nicht bereit (HTTP 503)")
 		case http.StatusBadGateway:
@@ -125,8 +139,13 @@ func sshClosePost(ctx context.Context, why string) (retry bool, err error) {
 		}
 		return false, fmt.Errorf("PDH meldet HTTP %d", resp.StatusCode)
 	}
-	if old {
-		err = errors.New("PDH kennt den Aufruf nicht (ältere Version)")
+	switch { // hat jeder Port geantwortet, hilft Warten nicht
+	case silent:
+		return true, err
+	case old:
+		return false, errors.New("PDH kennt den Aufruf nicht (ältere Version)")
+	case other:
+		return false, errors.New("Am Port des PDH antwortet etwas anderes")
 	}
-	return silent || !old, err // hat jeder Port „unbekannt“ gesagt, hilft Warten nicht
+	return true, err
 }

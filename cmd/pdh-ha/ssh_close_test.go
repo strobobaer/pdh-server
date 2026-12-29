@@ -86,7 +86,14 @@ func TestSSHCloseHookLimits(t *testing.T) {
 func TestSSHClosePost(t *testing.T) {
 	var code int
 	var got *http.Request
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { got = r; w.WriteHeader(code) }))
+	marked := true
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = r
+		if marked {
+			w.Header().Set(sshnode.CloseReply, "1")
+		}
+		w.WriteHeader(code)
+	}))
 	defer srv.Close()
 	u, _ := url.Parse(srv.URL)
 	t.Setenv("PDH_SERVER_PORT", u.Port())
@@ -100,6 +107,17 @@ func TestSSHClosePost(t *testing.T) {
 		!sshnode.CloseVerify("geheimes-token", sshnode.CloseGive, sign, time.Now()) {
 		t.Fatalf("%v %q", got.URL, sign)
 	}
+	marked = false // etwas anderes antwortet auf dem Port
+	for _, code = range []int{200, 204} {
+		if retry, err := sshClosePost(context.Background(), sshnode.CloseGive); err == nil || retry || strings.Contains(err.Error(), "ältere Version") {
+			t.Fatalf("fremde Antwort %d gilt als geschlossen: %v %v", code, retry, err)
+		}
+	}
+	code = 503 // z. B. eine Wartungsseite, solange das PDH startet
+	if retry, err := sshClosePost(context.Background(), sshnode.CloseTake); err == nil || !retry {
+		t.Fatal(retry, err)
+	}
+	marked = true
 	code = 503
 	if retry, err := sshClosePost(context.Background(), sshnode.CloseTake); err == nil || !retry {
 		t.Fatal(retry, err)
@@ -108,11 +126,14 @@ func TestSSHClosePost(t *testing.T) {
 	if retry, _ := sshClosePost(context.Background(), sshnode.CloseTake); !retry {
 		t.Fatal("502 = Cloudflare antwortet nicht: innerhalb der Frist wiederholen")
 	}
-	code = 404
+	code, marked = 404, false
 	start := time.Now()
 	if retry, err := sshClosePost(context.Background(), sshnode.CloseTake); err == nil || retry || time.Since(start) > time.Second {
 		t.Fatal("ältere Version des PDH: sofort aufgeben", retry, err)
+	} else if !strings.Contains(err.Error(), "ältere Version") {
+		t.Fatal(err)
 	}
+	marked = true
 	code = 303
 	if retry, err := sshClosePost(context.Background(), sshnode.CloseGive); err == nil || retry {
 		t.Fatal(retry, err)
@@ -257,6 +278,7 @@ func TestSSHCloseInRealSwap(t *testing.T) {
 func TestSSHClosePostOwnTexts(t *testing.T) {
 	var code int
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set(sshnode.CloseReply, "1")
 		w.WriteHeader(code)
 		_, _ = w.Write([]byte("fremder text Bearer abc123"))
 		w.(http.Flusher).Flush()
@@ -275,5 +297,48 @@ func TestSSHClosePostOwnTexts(t *testing.T) {
 			!strings.Contains(err.Error(), strconv.Itoa(code)) || time.Since(start) > 2*time.Second {
 			t.Errorf("HTTP %d: %v nach %v", code, err, time.Since(start))
 		}
+	}
+}
+
+// Ein Port sagt „unbekannt“, am anderen hört niemand: Das ist keine ältere Version, das PDH startet wohl noch.
+// Antwortet am ersten Port etwas Fremdes, zählt die Antwort des PDH am zweiten.
+func TestSSHClosePostTwoPorts(t *testing.T) {
+	foreign := httptest.NewServer(http.NotFoundHandler())
+	defer foreign.Close()
+	pdh := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set(sshnode.CloseReply, "1")
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	port := func(s *httptest.Server) string { u, _ := url.Parse(s.URL); return u.Port() }
+	old := sshClosePorts
+	t.Cleanup(func() { sshClosePorts = old })
+	sshClosePorts = func() []string { return []string{port(foreign), port(pdh)} }
+	t.Setenv("PDH_UPDATE_AGENT_TOKEN", "geheimes-token")
+	if retry, err := sshClosePost(context.Background(), sshnode.CloseGive); err != nil || retry {
+		t.Fatal(retry, err)
+	}
+	pdh.Close()
+	if retry, err := sshClosePost(context.Background(), sshnode.CloseGive); err == nil || !retry || strings.Contains(err.Error(), "ältere Version") {
+		t.Fatal(retry, err)
+	}
+}
+
+// d.mu wird im Takt auch über kleine Dateizugriffe gehalten. Die Frist des Schließens darf davon nicht abhängen.
+func TestSSHCloseHookIgnoresHeldLock(t *testing.T) {
+	give := sshCloseGiveWait
+	sshCloseGiveWait = 600 * time.Millisecond
+	t.Cleanup(func() { sshCloseGiveWait = give })
+	d := fakeDaemon(t, nodeConfig{ID: "a", Kind: "node"}, duoCluster(), ha.Persisted{Role: ha.Passive, Term: 3}, newFakeNet())
+	d.carry.HandoverPending = 4
+	d.sshCloseFn = func(ctx context.Context, _ string) (bool, error) { <-ctx.Done(); return false, ctx.Err() }
+	d.mu.Lock()
+	done := make(chan error, 1)
+	go func() { done <- d.sshCloseHook(context.Background(), sshnode.CloseGive) }()
+	select {
+	case <-done:
+		d.mu.Unlock()
+	case <-time.After(3 * time.Second):
+		d.mu.Unlock()
+		t.Fatal("Schließen wartet auf d.mu")
 	}
 }

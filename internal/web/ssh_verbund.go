@@ -391,6 +391,7 @@ func (h *Handler) SSHCloseHA(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	w.Header().Set(sshnode.CloseReply, "1")
 	if why == sshnode.CloseGive { // vor der Sperre: Eine laufende Freischaltung bricht dann ab und räumt selbst auf
 		h.sshGiveUntil.Store(h.sshNow().Add(sshGiveBlock).UnixNano())
 	}
@@ -412,9 +413,16 @@ func (h *Handler) SSHCloseHA(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "das PDH läuft als Spiegel", http.StatusServiceUnavailable)
 		return
 	}
-	var err error
+	sv, err := h.sshLoadE(ctx)
+	if err != nil { // nicht lesbar heißt nicht „nichts offen“
+		componentLog("ssh").Warn().Err(err).Str("anlass", why).Msg("ssh-zugang beim rollentausch: gespeicherter stand nicht lesbar")
+		h.sshSoon.Store(true)
+		h.sshKick()
+		http.Error(w, "der gespeicherte Stand ist nicht lesbar", http.StatusServiceUnavailable)
+		return
+	}
 	if why == sshnode.CloseGive {
-		if sv := h.sshLoad(ctx); sv.Active() || sv.Closing != "" {
+		if sv.Active() || sv.Closing != "" {
 			err = h.sshCloseForSwap(ctx, "")
 		}
 	} else {
@@ -423,7 +431,7 @@ func (h *Handler) SSHCloseHA(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "dieser Server ist noch nicht als aktiv gemeldet", http.StatusServiceUnavailable)
 			return
 		}
-		if h.sshSwapDue(ctx, st, h.sshLoad(ctx)) {
+		if h.sshSwapDue(ctx, st, sv) {
 			err = h.sshCloseForSwap(ctx, st.Key())
 		}
 	}

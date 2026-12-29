@@ -188,6 +188,8 @@ const (
 	// ClosePath und CloseHeader: Weg und Nachweis des Aufrufs.
 	ClosePath   = "/ha/ssh-close"
 	CloseHeader = "X-Pdh-Ha-Sign"
+	// CloseReply: Kennzeichen jeder Antwort des PDH auf einen Aufruf mit gültigem Nachweis. Ohne es hat etwas anderes geantwortet.
+	CloseReply = "X-Pdh-Ssh-Close"
 
 	closeSkew = 5 * time.Minute
 )
