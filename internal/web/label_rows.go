@@ -59,6 +59,11 @@ type fitGrow struct {
 var partGrow = []fitGrow{{"path", 1}, {"path", 2}, {"name", 3}, {"pair", 2}, {"pn", 2}, {"name", 4}, {"path", 3}, {"logo", 1}, {"cat", 1}, {"loc", 2},
 	{"path", 4}, {"name", 5}, {"mf", 2}, {"cat", 2}, {"path", 5}, {"name", 6}, {"mf", 3}}
 
+// partGrowNarrow: In einer schmalen Spalte steht ein üblicher Platzname („ZZ-499 Regal 12 Platz 3“) nicht in einer Zeile – seine zweite
+// Zeile geht dort vor weiteren Zeilen des Lagerpfads, aber nicht zulasten der Bezeichnung.
+var partGrowNarrow = []fitGrow{{"path", 1}, {"path", 2}, {"name", 3}, {"pair", 2}, {"pn", 2}, {"name", 4}, {"loc", 2}, {"path", 3}, {"logo", 1}, {"cat", 1},
+	{"path", 4}, {"name", 5}, {"mf", 2}, {"cat", 2}, {"path", 5}, {"name", 6}, {"mf", 3}}
+
 var assetGrow = []fitGrow{{"pair", 2}, {"type", 2}, {"name", 2}, {"path", 1}, {"num", 2}, {"path", 2}, {"logo", 1}, {"type", 3}, {"name", 3}, {"path", 3}, {"type", 4}, {"path", 4},
 	{"name", 4}, {"path", 5}, {"type", 5}}
 
@@ -257,6 +262,9 @@ func fitLabelSide(kind string, s labelSize, under bool) (labelLayout, bool) {
 	rows, grow := assetRows(kind, s), assetGrow
 	if kind == "part" {
 		rows, grow = partRows(s), partGrow
+		if w < labelPairW {
+			grow = partGrowNarrow
+		}
 	}
 	wide := w >= 36 // das Logo steht neben der ersten Zeile, sonst darüber
 	logo, top := !s.Compact && wide, 0.0

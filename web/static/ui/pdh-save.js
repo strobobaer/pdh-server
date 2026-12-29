@@ -130,7 +130,9 @@
   // showField: zum beanstandeten Feld springen, sonst zur Meldung selbst
   function showField(a) {
     var f = null;
-    if (a.field) toArray(document.getElementsByName(a.field)).forEach(function (el) { if (!f && el.type !== 'hidden') f = el; });
+    var named = a.field ? toArray(document.getElementsByName(a.field)).filter(function (el) { return el.type !== 'hidden'; }) : [];
+    // gleiche Feldnamen in mehreren Formularen der Seite: das Feld des gesendeten Formulars geht vor
+    f = named.filter(function (el) { return a.el && el.form === a.el; })[0] || named[0] || null;
     if (!f) { if (a.el) reveal(a.el); return; }
     f.setAttribute('aria-invalid', 'true');
     if (a.el && !f.getAttribute('aria-describedby')) { if (!a.el.id) a.el.id = 'pdh-answer'; f.setAttribute('aria-describedby', a.el.id); }

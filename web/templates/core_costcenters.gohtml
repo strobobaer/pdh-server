@@ -76,7 +76,7 @@
 <div class="rec-pane" data-pane="centers">
   <details class="card" {{if not .All}}open{{end}}>
     <summary class="card-title" style="cursor:pointer"><span><i class="ti ti-plus"></i> Kostenstelle oder Unterstelle anlegen</span></summary>
-    <form method="post" action="/core/costcenters" class="cc-form" style="margin-top:8px">
+    <form method="post" action="/core/costcenters" class="cc-form" data-refuse-stay style="margin-top:8px">
       {{template "cc-fields" (dict "D" $d "C" nil)}}
       <div class="wide" style="display:flex;justify-content:flex-end">{{template "icon-button" (dict "Action" "save" "ShowLabel" true "Type" "submit" "Label" "Anlegen")}}</div>
     </form>
@@ -94,7 +94,7 @@
 <div class="rec-pane" data-pane="activities">
   <details class="card" {{if not .Activities}}open{{end}}>
     <summary class="card-title" style="cursor:pointer"><span><i class="ti ti-plus"></i> Tätigkeit anlegen</span></summary>
-    <form method="post" action="/core/costcenters/activities" class="cc-form" style="margin-top:8px">
+    <form method="post" action="/core/costcenters/activities" class="cc-form" data-refuse-stay style="margin-top:8px">
       {{template "cc-activity-fields" (dict "D" $d "A" nil)}}
       <div class="wide" style="display:flex;justify-content:flex-end">{{template "icon-button" (dict "Action" "save" "ShowLabel" true "Type" "submit" "Label" "Anlegen")}}</div>
     </form>
@@ -114,7 +114,7 @@
       </div>
     </div>
     <div class="cc-edit" id="act-{{.ID}}" style="display:none">
-      <form method="post" action="/core/costcenters/activities/{{.ID}}" class="cc-form">
+      <form method="post" action="/core/costcenters/activities/{{.ID}}" class="cc-form" data-refuse-stay>
         {{template "cc-activity-fields" (dict "D" $d "A" .)}}
         <div class="wide" style="display:flex;justify-content:flex-end;gap:8px">
           <button type="button" class="btn" onclick="ccToggle('act-{{.ID}}')">Abbrechen</button>
@@ -149,7 +149,7 @@
   </div>
 </div>
 <div class="cc-edit {{if .Sub}}sub{{end}}" id="cc-{{$c.ID}}" style="display:none">
-  <form method="post" action="/core/costcenters/{{$c.ID}}" class="cc-form">
+  <form method="post" action="/core/costcenters/{{$c.ID}}" class="cc-form" data-refuse-stay>
     {{template "cc-fields" (dict "D" .D "C" $c)}}
     <div class="wide" style="display:flex;justify-content:flex-end;gap:8px">
       <button type="button" class="btn" onclick="ccToggle('cc-{{$c.ID}}')">Abbrechen</button>

@@ -274,3 +274,58 @@ test('von der Firmenvorlage gesperrt (fixed): nicht zu ändern, zu lösen oder z
   assert.equal(c.fixed, undefined);
   assert.equal(c.lock, undefined);
 });
+
+// ── Zahlenfelder und Vorschau ────────────────────────────────────
+
+function numberPage() {
+  const on = { input: [], change: [] }, ids = {};
+  const doc = {
+    addEventListener: (k, f) => on[k].push(f),
+    getElementById: (id) => ids[id] || null,
+    createElement: () => {
+      const n = { attrs: {}, classList: { contains: (c) => n.className === c }, setAttribute: (k, v) => { n.attrs[k] = v; }, remove: () => { delete ids[n.id]; } };
+      return n;
+    },
+  };
+  const input = (o) => {
+    const i = { tagName: 'INPUT', type: 'number', min: '', max: '', validity: {}, attrs: {}, closest: () => null,
+      getAttribute: (k) => i.attrs[k] || null, setAttribute: (k, v) => { i.attrs[k] = v; }, removeAttribute: (k) => { delete i.attrs[k]; },
+      insertAdjacentElement: (where, n) => { ids[n.id] = n; }, ...o };
+    return i;
+  };
+  const fire = (k, i) => { let stopped = false; on[k].forEach((f) => f({ target: i, stopImmediatePropagation: () => { stopped = true; } })); return stopped; };
+  D.watchNumbers(doc);
+  return { input, fire, notes: () => Object.values(ids).map((n) => n.textContent) };
+}
+
+test('ungültige Zahl: Hinweis am Feld, das Objekt erfährt nichts davon', () => {
+  const p = numberPage();
+  const i = p.input({ min: '4', max: '72', validity: { rangeOverflow: true } });
+  assert.equal(p.fire('change', i), true);
+  assert.deepEqual(p.notes(), ['Bitte eine Zahl von 4 bis 72 eingeben.']);
+  assert.equal(i.attrs['aria-invalid'], 'true');
+  p.fire('change', i); // noch einmal: kein zweiter Hinweis
+  assert.equal(p.notes().length, 1);
+  p.fire('input', i);
+  assert.deepEqual(p.notes(), []);
+  assert.equal(i.attrs['aria-invalid'], undefined);
+  i.validity = {};
+  assert.equal(p.fire('change', i), false);
+});
+
+test('Zahl: Text statt Zahl und leeres Pflichtfeld gelten nicht, krumme Schritte schon', () => {
+  assert.equal(D.numberFault({ min: '', max: '', validity: { badInput: true } }), 'Bitte eine Zahl eingeben.');
+  assert.equal(D.numberFault({ min: '0.5', max: '', validity: { valueMissing: true } }), 'Bitte eine Zahl ab 0,5 eingeben.');
+  assert.equal(D.numberFault({ min: '1', max: '9', validity: { stepMismatch: true } }), '');
+});
+
+test('Vorschau: jeder Klick mit eigener Kennung', () => {
+  let n = 0;
+  globalThis.pdhOnce = () => 'k' + (++n);
+  try {
+    const a = globalThis.PDHDesigner.lookHeaders(), b = globalThis.PDHDesigner.lookHeaders();
+    assert.equal(a['Content-Type'], 'application/json');
+    assert.notEqual(a['X-PDH-Once'], b['X-PDH-Once']);
+  } finally { delete globalThis.pdhOnce; }
+  assert.equal(globalThis.PDHDesigner.lookHeaders()['X-PDH-Once'], undefined);
+});

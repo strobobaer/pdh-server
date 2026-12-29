@@ -888,7 +888,7 @@
   function stylePatch(o, k, v) { var s = {}; s[k] = v; patch(o, { style: s }); }
   function numIn(o, key, min, max) {
     var i = inp('number', r2(o[key]), function (v) { var n = Number(v); if (!isFinite(n)) return; var p = {}; p[key] = clamp(n, min, max); patch(o, p); }, { min: min, max: max, step: 'any' });
-    i.dataset.key = key;
+    i.dataset.key = key; i.required = true; // leer wäre 0
     return i;
   }
   function setIn(o, p) {

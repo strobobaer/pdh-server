@@ -609,13 +609,11 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     (dauerhafte Hinweise nie; `TestAnswersMarked`). IP-Adressen prüft `it.CheckIP`. Lehnt eine Seite eine Eingabe ab, nennt sie das Feld
     (`inField`/`setFieldHead` in `form_error.go`, `data-refuse-stay` am Formular); fehlende mitgelieferte Vorlagen legt nur
     `document.RestoreShipped` wieder an.
-    **Browserprüfung 0.82.499** (29.12.2026): Etiketten samt QR-Codes und Team-Gerät ok, keine wichtigen Funde. Folgepaket (klein, offen): Designer-Vorschau
-    meldet bei zwei raschen Klicks einen Fehler (`request_once.go`, 303); Platzname in der Hauptzeile schmaler Teile-Etiketten gekürzt statt
-    zweizeilig; „Text nachtragen“ auf dem Handy versteckt und Zeile erst nach Neuladen aktuell; `/inventory/labels` auf dem Handy zu breit und
-    kontrastarm; Worttrennung „sch“; ungültige Zahlen im Designer ohne Hinweis. Bericht und Bilder: `D:/pdh-tmp/abn499`. Nicht geprüft: Team-Gerät mit echtem Telefon.
-    **Browserprüfung 0.82.502** (29.12.2026): nichts Kritisches. Offen im selben Folgepaket (**im Bau**, `D:/pdh-p-brow502`): `.btn-danger` in Fluent
-    kaum lesbar, Doppelklick im Projekt-Zeitstrahl öffnet das Fenster nie, Werkzeug- und Einsatzstellenliste am Handy keine Karten, dazu
-    kleinere Texte und Meldungen. Nicht geprüft: IT-Löschen ohne `it.admin`, mit SSO, Tageslauf, Rollentausch währenddessen.
+    **Browserprüfungen 0.82.499 und 0.82.502** (29.12.2026): keine kritischen Funde; behoben mit 0.82.507, keine Migration (offen Browserprüfung am
+    Testverbund). `/inventory/labels` am Handy (Breite, Kontrast) löst die Druckvorschau (Punkt 31), die die Seite neu baut. Nicht geprüft: Team-Gerät
+    mit echtem Telefon, IT-Löschen ohne `it.admin`, mit SSO, Tageslauf, Rollentausch währenddessen. Dauerregeln: gefüllte Knöpfe nur mit `--ok-fill`/`--err-fill` samt `--on-fill`; „Endgültig löschen“ nennt den
+    Namen (`askNamed`, `TestFinalDeleteAsksWithName`); „sch“, „ch“ und „ck“ trennt nur die gemeinsame Regel in `labelSyllable` und `syllable`;
+    „aufgehoben“ bei Vormerkungen steht nirgends in der Tabelle, sondern kommt aus dem heutigen Stand (`it_deletion_state.go`).
 
 28. **IT-Assets samt Vorgängen löschen** (Entwurf und Plan `2026-12-29-it-assets-loeschen`): mit 0.82.501 gebaut (Migrationen 570–574,
     `core/itdelete`, `it_deletion*.go`), im Browser geprüft 29.12.; offen Probe mit zwei Servern. Dauerregeln: Gelöscht wird nur über einen
