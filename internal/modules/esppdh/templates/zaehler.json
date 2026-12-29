@@ -1,0 +1,39 @@
+{
+  "key": "zaehler", "version": 1, "order": 2,
+  "name": "Vorhandener Stromzähler",
+  "icon": "ti-dashboard",
+  "measures": "Leistung und verbrauchte Energie (kWh) eines Stromzählers, der schon eingebaut ist und einen S0-Ausgang hat.",
+  "needs": "Zwei freie Klemmen S0+ und S0− am Zähler. Die Impulse je kWh stehen auf dem Zähler.",
+  "danger": [
+    "Der Zähler sitzt im Verteiler oder Schaltschrank neben Teilen unter Spannung. Öffnen und an den S0-Klemmen anschließen darf nur eine Elektrofachkraft.",
+    "Am S0-Ausgang nur Kleinspannung anschließen, nie 230 V. Die Leitung getrennt von den Netzleitungen führen.",
+    "Zähler des Netzbetreibers nicht öffnen und keine Plombe verletzen."
+  ],
+  "kind": "s0",
+  "pins": {
+    "esp32dev": {"pin": "GPIO4"},
+    "esp32-s3": {"pin": "GPIO4"},
+    "esp32-c3": {"pin": "GPIO4"},
+    "d1-mini": {"pin": "D5"},
+    "wt32-eth01": {"pin": "GPIO4"},
+    "olimex-poe": {"pin": "GPIO4"}
+  },
+  "questions": [{"field": "pulses"}],
+  "values": [
+    {"key": "leistung", "meter": "instant"},
+    {"key": "zaehlerstand", "meter": "counter"}
+  ],
+  "main": "leistung",
+  "limit_label": "Leistung", "limit_unit": "W",
+  "parts": [
+    {"qty": "1", "name": "Zweiadrige Leitung vom Zähler zur Platine", "note": "möglichst kurz, höchstens einige Meter"},
+    {"qty": "1", "name": "Widerstand 4,7 kΩ", "note": "nur bei Störungen auf der Leitung, als externer Pull-up"},
+    {"qty": "1", "name": "Gehäuse, für den Schaltschrank mit Hutschienenhalter"}
+  ],
+  "wiring": [
+    "S0+ des Zählers an den Pin, S0− an GND. Der Pull-up ist im Pin eingebaut und reicht bei kurzer Leitung.",
+    "Zählt das Gerät zu viel oder zu wenig: die Leitung kürzen, verdrillen und von Netzleitungen fernhalten. Hilft das nicht, einen Widerstand von 4,7 kΩ zwischen 3,3 V und den Pin setzen (externer Pull-up).",
+    "S0+ und S0− nicht vertauschen – sonst kommt kein Impuls an."
+  ],
+  "check": "Leistung mit der Anzeige des Zählers vergleichen. Der erste Wert kommt erst mit den ersten Impulsen – bei kleiner Last dauert das einige Minuten. Ist die Leistung um einen festen Faktor falsch, stimmen die Impulse je kWh nicht."
+}

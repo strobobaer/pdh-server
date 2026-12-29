@@ -468,6 +468,8 @@ func blockSensors(slug string, r resolvedBlock, platform string, adcScale float6
 		// pulse_meter misst Impulse je Minute aus dem Abstand der Impulse:
 		// W = Impulse/min · 60 min/h · 1000 W/kW / (Impulse je kWh). Ein S0-Impuls dauert
 		// mindestens 30 ms (DIN EN 62053-31) – 20 ms Filter verwirft nur Störungen.
+		// heartbeat wiederholt den letzten Mittelwert, auch 0 W nach dem Ausbleiben der Impulse: Ein lebendes Gerät
+		// hat so immer eine aktuelle Leistung (TestTopicsWithIntervalAreSentRegularly).
 		imp := num("pulses")
 		return []*yaml.Node{newMap().
 			add("platform", plain("pulse_meter")).
@@ -478,7 +480,7 @@ func blockSensors(slug string, r resolvedBlock, platform string, adcScale float6
 			add("device_class", plain("power")).
 			add("state_class", plain("measurement")).
 			add("accuracy_decimals", plain("0")).
-			add("filters", seq(filter("multiply", fnum(60000/imp)), filter("throttle_average", interval))).
+			add("filters", seq(filter("multiply", fnum(60000/imp)), filter("throttle_average", interval), filter("heartbeat", interval))).
 			add("state_topic", topic("leistung")).
 			add("total", newMap().
 				add("name", name("Zählerstand")).

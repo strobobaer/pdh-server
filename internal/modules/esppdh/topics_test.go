@@ -116,3 +116,59 @@ func TestTopicsGroupsAndHandshake(t *testing.T) {
 		}
 	}
 }
+
+// Ein Wert mit festem Takt (Interval > 0) gilt nach drei Takten ohne Meldung als veraltet – die Firmware muss ihn
+// deshalb auch unverändert senden. Beim S0-Zähler meldet pulse_meter sonst nur mit Impulsen und 0 W nur einmal.
+func TestTopicsWithIntervalAreSentRegularly(t *testing.T) {
+	for _, s := range Samples() {
+		cfg, _, err := Generate(s.Device)
+		if err != nil {
+			t.Fatal(err)
+		}
+		regular := map[string]bool{}
+		var walk func(v any, poll bool)
+		walk = func(v any, poll bool) {
+			switch x := v.(type) {
+			case []any:
+				for _, e := range x {
+					walk(e, poll)
+				}
+			case map[string]any:
+				if _, ok := x["update_interval"]; ok {
+					poll = true
+				}
+				switch x["platform"] {
+				case "pulse_meter":
+					poll = false
+				case "copy": // folgt seiner Quelle
+					poll = true
+				}
+				beat := false
+				if list, ok := x["filters"].([]any); ok && len(list) > 0 {
+					last, _ := list[len(list)-1].(map[string]any)
+					beat = last["heartbeat"] == "10s"
+				}
+				if topic, ok := x["state_topic"].(string); ok && (poll || beat) {
+					regular[topic] = true
+				}
+				for _, e := range x {
+					walk(e, poll)
+				}
+			}
+		}
+		var doc any
+		if err := parseYAML(t, cfg).Decode(&doc); err != nil {
+			t.Fatal(err)
+		}
+		walk(doc, false)
+		list, err := Topics(s.Device)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, ti := range list {
+			if ti.Interval > 0 && !regular[ti.Topic] {
+				t.Errorf("%s: %s hat einen festen Takt, die Firmware sendet den Wert aber nur bei Änderung", s.Name, ti.Topic)
+			}
+		}
+	}
+}

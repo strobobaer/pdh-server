@@ -698,6 +698,7 @@ type Handler struct {
 	esppdhSyncMu sync.Mutex
 	// nur Tests: läuft in esppdhSyncBroker nach dem Lesen der Liste; ein Fehler gilt als Lesefehler
 	esppdhSyncHook func(connID string) error
+	esppdhTplHook  func() error // nur Tests: Fehler kurz vor dem Commit des Assistenten (esppdh_template.go)
 	// ESPPDH (esppdh_build.go): der eine Arbeiter, der Firmware baut, und sein Runner
 	// (nil = esppdh.NewRunner; Tests setzen eine Attrappe)
 	esppdhQ      esppdhQueue
@@ -2179,6 +2180,11 @@ func (h *Handler) Routes() chi.Router {
 	// ESPPDH: eigene Mess- und Zählgeräte auf ESP-Basis (esppdh.go)
 	r.Get("/import/esppdh", h.EsppdhPage)
 	r.Post("/import/esppdh", h.EsppdhCreateWeb)
+	r.Get("/import/esppdh/vorlage", h.EsppdhWizardPage) // „Aus Vorlage“: Assistent in fünf Schritten (esppdh_wizard.go)
+	r.Post("/import/esppdh/vorlage", h.EsppdhWizardPage)
+	r.Post("/import/esppdh/{id}/grenzen", h.EsppdhLimitsWeb)     // Ampel und Meldung (esppdh_limits.go)
+	r.Post("/import/esppdh/{id}/geprueft", h.EsppdhCheckedWeb)   // Inbetriebnahme: Wert ist plausibel
+	r.Post("/import/esppdh/{id}/ergaenzen", h.EsppdhCompleteWeb) // fehlende Zuordnungen und Messstellen
 	r.Get("/import/esppdh/{id}", h.EsppdhDevicePage)
 	r.Post("/import/esppdh/{id}", h.EsppdhSaveWeb)
 	r.Post("/import/esppdh/{id}/lock", h.EsppdhLockWeb)
