@@ -5,6 +5,7 @@ package web
 import (
 	"context"
 	"errors"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -132,6 +133,20 @@ func TestTemplateCreateAll(t *testing.T) {
 			made, err := e.h.esppdhComplete(context.Background(), id, espTplAll, esppdhUser.ID)
 			if err != nil || made.any() {
 				t.Errorf("zweites Ergänzen: %+v %v", made, err)
+			}
+			// die Rückfrage vor dem Löschen nennt, was bleibt – und genau das bleibt
+			maps, mtrs, err := e.h.esppdhLeft(context.Background(), d)
+			if err != nil || maps != len(tpl.Values)+calcs || mtrs != meters {
+				t.Errorf("bleiben stehen: %d Zuordnungen, %d Messstellen (%v), erwartet %d und %d", maps, mtrs, err, len(tpl.Values)+calcs, meters)
+			}
+			if ask := e.h.esppdhDeleteAsk(context.Background(), d); !strings.Contains(ask, "bleiben stehen: "+strconv.Itoa(maps)+" Zuordnung") {
+				t.Errorf("Rückfrage: %s", ask)
+			}
+			if _, _, err := e.h.esppdhDelete(context.Background(), id); err != nil {
+				t.Fatal(err)
+			}
+			if n := e.tplCounts(t); n != [4]int{0, len(tpl.Values), calcs, meters} {
+				t.Errorf("nach dem Löschen: %v", n)
 			}
 		})
 	}

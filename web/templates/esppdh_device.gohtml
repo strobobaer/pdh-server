@@ -152,7 +152,7 @@ html[data-style="fiori"] ewt-install-dialog,html[data-style="fiori"] ewt-no-port
       </form>
       {{end}}
       {{if .CanDelete}}
-      <form method="POST" action="/import/esppdh/{{.Dev.ID}}/delete" data-pdh-confirm="Gerät „{{.Dev.Name}}“ endgültig löschen? Sein Zugang am Broker endet sofort.">
+      <form method="POST" action="/import/esppdh/{{.Dev.ID}}/delete" data-pdh-confirm="{{.DeleteAsk}}">
         <button type="submit" class="btn btn-danger"><i class="ti ti-trash" aria-hidden="true"></i> Gerät löschen</button>
       </form>
       {{end}}
