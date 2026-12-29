@@ -209,6 +209,7 @@ alt_weg() {
         echo "HINWEIS: Der weggestellte Stand ließ sich nicht sichern und bleibt als Datenbank $NAME"_"alt liegen."
         return 1
     fi
+    [[ -z "${ALT_HINWEIS:-}" ]] || echo "### Ein Rückspielen war beim Wechsel mitten im Tauschen: Es gilt der zurückgespielte Stand. Der Stand davor liegt bei den Sicherungen, „vor dem Zurückspielen“."
     db_drop "$NAME"_alt
 }
 db_swap() { # von nach: laufende Datenbank wegstellen, vorbereitete einsetzen – beides in einem Schritt
@@ -356,6 +357,10 @@ cd /
 row="$(timeout 8 runuser -u postgres -- psql -X -q -At -d postgres -c "` + vaultnode.Query + `")" || { echo "Die Datenbank antwortet nicht."; exit 255; }
 IFS='|' read -r ro _ _ _ want db <<<"$row"
 [[ "$ro" == false ]] || nein "Die Datenbank ist auf diesem Server nur lesbar."
+if [[ -e /etc/pdh/ha/node.json ]]; then # nach einem Neustart weiß erst pdh-ha, ob inzwischen der andere Server übernommen hat
+    ha="$(timeout 5 /usr/local/bin/pdh-ha status --json 2>/dev/null)"
+    [[ "$ha" =~ \"self\":\{[^{}]*\"role\":\"aktiv\" ]] || { echo "Der Ausfallschutz hat noch nicht bestätigt, dass dieser Server der aktive ist."; exit 255; }
+fi
 if ! flock -n -s /run/pdh-tresor-job.lock true; then
     [[ -e /run/pdh-tresor-start ]] || { echo "Ein Auftrag am Tresor läuft."; exit 255; }
 else
@@ -457,6 +462,7 @@ if [[ "$own" == 0 && -n "$(soll)" ]]; then
     meta_new
 elif [[ "$own" == 0 ]]; then
     for d in "$UNIT" "$CONF" "$VAR" "$VAR.neu" "$VAR.alt" "$META" "$BAK"; do
+        if [[ "$d" == "$CONF" && -d "$d" && "$(ls -A -- "$d")" == .pdh-mirror-id ]]; then continue; fi # blieb beim Entfernen
         if [[ -e "$d" ]]; then fail "$d existiert und gehört nicht zum PDH. Es wurde nichts verändert."; fi
     done
     if getent passwd "$NAME" >/dev/null; then fail "Der Benutzer $NAME existiert und gehört nicht zum PDH. Es wurde nichts verändert."; fi
@@ -651,8 +657,8 @@ if [[ -e "$UNIT" ]]; then
     systemctl daemon-reload
 fi
 soll_set entfernt || echo "HINWEIS: Das Entfernen ließ sich in der Datenbank nicht vermerken."
-rm -f -- "$ENVF" "$CONF/.pdh-mirror-id"
-rmdir -- "$CONF" 2>/dev/null || true
+rm -f -- "$ENVF" # der leere Ordner bleibt: Seine Kennung braucht die Datei-Spiegelung nach einem neuen Einrichten
+[[ -f "$CONF/.pdh-mirror-id" ]] || rmdir -- "$CONF" 2>/dev/null || true
 rm -f -- "$OPT/current" "$OPT/.current.neu"
 rm -rf -- "$OPT/.sigstore"
 rm -f -- "$OPT/.pdh" "$GATE"
@@ -733,8 +739,8 @@ if [[ -e "$UNIT" ]]; then
     rm -f -- "$UNIT"
     systemctl daemon-reload
 fi
-rm -f -- "$ENVF" "$CONF/.pdh-mirror-id" "$OPT/current" "$OPT/.current.neu" "$OPT/.pdh" "$GATE"
-rmdir -- "$CONF" 2>/dev/null || true
+rm -f -- "$ENVF" "$OPT/current" "$OPT/.current.neu" "$OPT/.pdh" "$GATE"
+[[ -f "$CONF/.pdh-mirror-id" ]] || rmdir -- "$CONF" 2>/dev/null || true
 rm -rf -- "$OPT/.sigstore"
 prune_programs - -
 rmdir -- "$OPT" 2>/dev/null || true
@@ -749,7 +755,7 @@ if want_run; then
 fi
 # Reste eines Auftrags, der am anderen Server abgebrochen ist
 db_drop "$NAME"_neu || true
-alt_weg || true
+ALT_HINWEIS=1 alt_weg || true
 rows="$(runuser -u postgres -- psql -X -q -At -v ON_ERROR_STOP=1 -d "$NAME" -c "SELECT cipher_uuid || '/' || id FROM attachments")" || fail "Die Liste der Anhänge ist nicht lesbar."
 n=0
 while read -r f; do

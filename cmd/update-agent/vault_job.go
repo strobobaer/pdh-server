@@ -193,8 +193,11 @@ func (a *updateAgent) vaultRunJob(rec vaultJobRec, f func(ctx context.Context, o
 		cancel()
 	}
 	if own := a.vaultOwnDB(context.Background()); !own {
-		if err != nil && rec.Kind != "standby" && rec.Kind != "backup" && rec.Kind != "disable" {
-			err = fmt.Errorf("%s – %s", vaultJobError(err, a.vaultLog()), vaultMoveMsg)
+		if early := (errVaultNotHere{}); err != nil && !errors.As(err, &early) && rec.Kind != "standby" && rec.Kind != "backup" && rec.Kind != "disable" {
+			if msg := vaultJobError(err, a.vaultLog()); !strings.Contains(a.vaultLog(), msg) {
+				fmt.Fprintf(j, "FEHLER: %s\n", msg)
+			}
+			err = errors.New(vaultMoveMsg)
 		}
 	} else if err != nil && rec.Kind != "recover" && a.vaultPending() {
 		msg := vaultJobError(err, a.vaultLog())
@@ -210,7 +213,7 @@ func (a *updateAgent) vaultRunJob(rec vaultJobRec, f func(ctx context.Context, o
 	}
 	// War die Datenbank am Anfang nicht da, entscheidet erst der nächste Durchgang, welcher Stand der neuere ist
 	if (synced || rec.Kind == "setup") && rec.Kind != "standby" && a.vaultInstalled() && a.vaultOwnDB(context.Background()) {
-		if perr := a.vaultPush(context.Background()); perr != nil {
+		if perr := a.vaultPush(context.Background(), !synced || rec.Kind == "disable"); perr != nil {
 			fmt.Fprintf(j, "HINWEIS: %v. Das PDH holt es nach.\n", perr)
 		}
 	}

@@ -576,6 +576,9 @@ func (m *mirrorInbox) Accept(ctx context.Context, peerID, peerKind string, req m
 	// sie jetzt. Ein anderer Ordner (Datenträger getauscht oder nicht eingehängt) wird abgelehnt,
 	// auch ohne --delete: Gewollter Tausch heißt Spiegelung aus und ein.
 	idPath := mirrorIDPath(src, target)
+	if _, known := readMirrorID(idPath); src.Soft && !known && mirrorTargetEmpty(target, nil) {
+		m.forgetID(label) // Tresor entfernt und neu eingerichtet: Der leere Ordner ist neu, der alte Beleg gilt nicht mehr
+	}
 	switch m.checkID(label, idPath) {
 	case idOther:
 		m.alarm("id:"+label, "Quelle "+label+": Der Zielordner ist ein anderer – die Kennung "+ha.MirrorIDName+" fehlt oder weicht ab. Spiegelung wird nicht angenommen. Nicht eingehängt: einhängen, dann läuft es von selbst weiter. Nur bei gewolltem Tausch: Spiegelung aus- und wieder einschalten")

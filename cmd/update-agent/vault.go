@@ -608,7 +608,7 @@ func (a *updateAgent) vaultDisable(ctx context.Context, out io.Writer) error {
 	case err != nil:
 		return fmt.Errorf("Der Dienst ist gestoppt, niemand erreicht den Tresor mehr. Offen ist noch: %w. Das PDH versucht es weiter", err)
 	}
-	if err := a.vaultPush(ctx); errors.Is(err, errVaultDB) {
+	if err := a.vaultPush(ctx, true); errors.Is(err, errVaultDB) {
 		return fmt.Errorf("Der Dienst ist gestoppt, niemand erreicht den Tresor mehr. Offen ist noch: %w. Das PDH versucht es weiter", err)
 	}
 	fmt.Fprintln(out, "### Datenbank, Dateien und Sicherungen bleiben.")

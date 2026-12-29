@@ -42,7 +42,7 @@ const (
 const (
 	vaultOffFile   = "/run/pdh-tresor-aus" // abgeschaltet, auch wenn es sich in der Datenbank nicht vermerken ließ
 	vaultStartGate = vaultOptDir + "/startpruefung"
-	vaultMoveMsg   = "Der Server hat während des Auftrags die Rolle gewechselt"
+	vaultMoveMsg   = "Während des Auftrags hat der andere Server übernommen. Welcher Stand jetzt gilt, steht dort beim Kennwort-Tresor. Verloren ist nichts: Ein ersetzter Stand liegt dort oder hier bei den Sicherungen."
 )
 
 var (
@@ -71,6 +71,16 @@ func (a *updateAgent) vaultRoleNow(ctx context.Context) (vaultRole, haVerbund) {
 // vaultMay: Aufträge laufen am Einzelserver oder am aktiven. Gefragt wird beim Annehmen und noch einmal unmittelbar vor der
 // Änderung.
 func (a *updateAgent) vaultMay(ctx context.Context) error {
+	if err := a.vaultMayNot(ctx); err != nil {
+		return errVaultNotHere{err}
+	}
+	return nil
+}
+
+// errVaultNotHere: abgelehnt, bevor sich etwas geändert hat.
+type errVaultNotHere struct{ error }
+
+func (a *updateAgent) vaultMayNot(ctx context.Context) error {
 	if a.ha.status().Running {
 		return errors.New("Auf diesem Server wird gerade der Ausfallschutz-Verbund eingerichtet. Bitte danach erneut versuchen.")
 	}
@@ -182,8 +192,10 @@ func (a *updateAgent) vaultWant(ctx context.Context, d vaultnode.DB, st vaultSta
 }
 
 // vaultPush schreibt den eigenen Stand in die Datenbank, wenn er abweicht. Geht das nicht, holt der nächste Durchgang es nach.
+// first = seit einem Wechsel auf diesen Server noch nicht abgeglichen: Dann gelten zuerst die Angaben des anderen. Nach einem
+// Auftrag, der abgeglichen begonnen hat, gilt das eigene Ergebnis (seine Skripte zählen den Stand selbst weiter).
 // Der Aufrufer hält die gemeinsame Sperre.
-func (a *updateAgent) vaultPush(ctx context.Context) error {
+func (a *updateAgent) vaultPush(ctx context.Context, first bool) error {
 	d, err := a.vaultDB(ctx)
 	if err == nil && !d.Role {
 		return nil
@@ -192,7 +204,7 @@ func (a *updateAgent) vaultPush(ctx context.Context) error {
 		err = errVaultDB
 	}
 	st := a.vaultLoad()
-	if err == nil && st.Passive && d.Soll != "" && d.Nr != st.Nr { // eben übernommen: die Angaben des anderen Servers gelten
+	if err == nil && first && st.Passive && d.Soll != "" && d.Nr != st.Nr {
 		if err := a.vaultAdopt(d, true); err != nil {
 			return err
 		}
@@ -248,7 +260,7 @@ func (a *updateAgent) vaultSync(ctx context.Context) error {
 	if d.Soll != "" && d.Nr != st.Nr && !st.Passive && !st.Unsent && !st.Off {
 		return a.vaultAdopt(d, false)
 	}
-	return a.vaultPush(ctx)
+	return a.vaultPush(ctx, true)
 }
 
 // vaultOffWrite sperrt den Start, noch bevor etwas gestoppt ist. Die Datei liegt im Arbeitsspeicher: Das geht auch bei vollem
@@ -524,7 +536,7 @@ func (a *updateAgent) vaultAnnounce(ctx context.Context, version string, out io.
 	if err := a.vaultChange(func(s *vaultState) { s.Next = version }); err != nil {
 		return err
 	}
-	if err := a.vaultPush(ctx); err != nil {
+	if err := a.vaultPush(ctx, false); err != nil {
 		return err
 	}
 	fmt.Fprintln(out, "### Der andere Server lädt und prüft Version "+version)

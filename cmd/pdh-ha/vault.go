@@ -8,6 +8,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"sync/atomic"
@@ -17,7 +18,7 @@ import (
 )
 
 var (
-	vaultStopWait  = 5 * time.Second
+	vaultStopWait  = 2 * time.Second // üblich sind Millisekunden
 	vaultStartWait = 5 * time.Second
 	// vaultUnitFile gibt es nur, wenn hier der Kennwort-Tresor des PDH eingerichtet oder bereitgestellt ist.
 	vaultUnitFile = "/etc/systemd/system/pdh-tresor.service"
@@ -75,7 +76,18 @@ func (v vaultService) Stop(ctx context.Context) error {
 	if !v.here() {
 		return nil
 	}
-	return v.s.Stop(ctx)
+	err := v.s.Stop(ctx)
+	if err == nil || ctx.Err() == nil || v.cmd {
+		return err
+	}
+	// Er hängt: hart beenden, damit er nicht neben dem neuen aktiven Server weiterläuft. Verloren geht nichts – was
+	// die Datenbank bestätigt hat, ist dort sicher.
+	kctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), vaultStopWait)
+	defer cancel()
+	if _, kerr := v.r.Run(kctx, []string{"systemctl", "kill", "--signal=SIGKILL", vaultnode.Unit}, nil, nil); kerr != nil {
+		return errors.New("er reagiert nicht und ließ sich nicht beenden")
+	}
+	return nil
 }
 
 func (v vaultService) Restart(ctx context.Context) error { return v.Start(ctx) }
@@ -105,8 +117,8 @@ func (a *pgActor) vaultStart(ctx context.Context) {
 	a.ncNote("tresor-start", "Kennwort-Tresor nicht gestartet: ", a.vault.Start(cctx))
 }
 
-// vaultStop beginnt mit dem Stoppen und liefert das Warten darauf. Bleibt der Dienst hängen, beendet systemd ihn; an
-// der Datenbank kann er nach dem Abschotten nichts mehr ändern, und der nächste Abgleich stoppt ihn erneut.
+// vaultStop beginnt mit dem Stoppen und liefert das Warten darauf. Bleibt der Dienst hängen, wird er
+// beendet; an der Datenbank kann er nach dem Abschotten nichts mehr ändern, und der nächste Abgleich stoppt ihn erneut.
 func (a *pgActor) vaultStop(ctx context.Context) (wait func()) {
 	if a.vault == nil {
 		return func() {}

@@ -218,6 +218,8 @@ func (a *updateAgent) vaultLoop(ctx context.Context) {
 	}
 	try := map[string]time.Time{}
 	tries, took := 0, time.Duration(0)
+	role, _ := a.vaultRoleNow(ctx)
+	a.vault.pair.Store(role != vaultAlone) // sonst käme der erste Durchgang im Verbund erst nach fünf Minuten
 	for {
 		select {
 		case <-ctx.Done():

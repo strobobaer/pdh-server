@@ -296,3 +296,31 @@ func TestVaultMirrorUIDs(t *testing.T) {
 		t.Error(n)
 	}
 }
+
+type hangRunner struct{ calls []string }
+
+func (r *hangRunner) Run(ctx context.Context, argv []string, _ []string, _ []byte) ([]byte, error) {
+	r.calls = append(r.calls, argv[1])
+	if argv[1] == "stop" {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	return nil, ctx.Err()
+}
+
+// Hängt der Dienst, wird er hart beendet: Er darf nicht neben dem neuen aktiven Server weiterlaufen.
+func TestVaultStopKillsHanging(t *testing.T) {
+	old := vaultUnitFile
+	defer func() { vaultUnitFile = old }()
+	vaultUnitFile = filepath.Join(t.TempDir(), "u")
+	if err := os.WriteFile(vaultUnitFile, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r := &hangRunner{}
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	v := vaultService{s: systemdService{r: r, unit: "pdh-tresor.service"}, r: r}
+	if err := v.Stop(ctx); err != nil || r.calls[len(r.calls)-1] != "kill" {
+		t.Errorf("%v %v", err, r.calls)
+	}
+}

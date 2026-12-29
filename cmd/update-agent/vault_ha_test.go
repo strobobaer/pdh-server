@@ -295,3 +295,43 @@ func TestVaultStatusPartner(t *testing.T) {
 		t.Errorf("%v", m)
 	}
 }
+
+// Einschalten gleich nach dem Wechsel: Die Skripte zählen den Stand selbst weiter, trotzdem gilt danach das eigene Ergebnis.
+func TestVaultEnableRightAfterMove(t *testing.T) {
+	f := vaultPassive(t)
+	ctx, now, try := context.Background(), time.Now(), map[string]time.Time{}
+	f.mirrored(t)
+	f.db.Live, f.db.Soll = false, vaultnode.Off
+	f.agent.vaultTick(ctx, now, try)
+	f.role, f.db.ReadOnly, f.db.Standby = vaultHere, false, false
+	run := f.agent.vault.run
+	f.agent.vault.run = func(ctx context.Context, s string, env map[string]string, stdin string, out io.Writer) error {
+		err := run(ctx, s, env, stdin, out)
+		if f.db.Soll != vaultnode.On {
+			f.db.Nr, f.db.Soll = f.db.Nr+1, vaultnode.On
+		}
+		return err
+	}
+	_, _ = f.call(t, "POST", "/v1/vault/enable", "")
+	if st := f.agent.vaultLoad(); f.jobErr() != "" || !st.Live || !f.db.Live || f.db.Soll != vaultnode.On || st.Nr != f.db.Nr {
+		t.Fatalf("%s %+v %+v", f.jobErr(), st, f.db.Stand)
+	}
+}
+
+// Mitten in der Prüfung beginnt ein Rollentausch: Der gestoppte Dienst macht aus der Sperre keine offene.
+func TestVaultGateDuringMove(t *testing.T) {
+	f := vaultLive(t)
+	f.gate = vaultGate{Open: true, Err: "HTTP 502"}
+	f.role, f.down = vaultBetween, true
+	if err := f.agent.vaultGateCheck(context.Background(), io.Discard); err == nil {
+		t.Error("kein Fehler")
+	}
+	if st := f.agent.vaultLoad(); !st.Live || st.GateOpen || !f.agent.vault.recheck.Load() || len(f.agent.vaultOwnSites()) == 0 {
+		t.Errorf("%+v", st)
+	}
+	f.down = false // läuft er noch, wird wie sonst geschlossen
+	_ = f.agent.vaultGateCheck(context.Background(), io.Discard)
+	if st := f.agent.vaultLoad(); st.Live || !st.GateOpen {
+		t.Errorf("%+v", st)
+	}
+}

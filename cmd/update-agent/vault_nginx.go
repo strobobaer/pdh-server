@@ -628,6 +628,12 @@ func (a *updateAgent) vaultGateCheck(ctx context.Context, out io.Writer) error {
 			break
 		}
 	}
+	if g.Err != "" { // Rollentausch: Der Dienst ist hier schon gestoppt, eine Antwort von nginx sagt nichts über die Sperre
+		if r, _ := a.vaultRoleNow(ctx); (r == vaultThere || r == vaultBetween) && !a.vaultActive(ctx) {
+			a.vault.recheck.Store(true)
+			return errors.New("Die Prüfung der Sperre wurde durch einen Rollentausch unterbrochen und wird wiederholt")
+		}
+	}
 	how, also := "", []string{}
 	if g.Open {
 		var err error
