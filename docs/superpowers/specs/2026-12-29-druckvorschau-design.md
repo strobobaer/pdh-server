@@ -20,10 +20,19 @@ Ein Baustein, drei Formen – gleiche Leiste, gleiche Tasten (Esc = Abbrechen), 
 - **Die Vorschau ändert nichts.** Sie läuft mit `printRun` im Zustand „Vorschau“: kein Verwendungsvermerk, keine Ablage, und das einmalige
   Original eines Inventurprotokolls bleibt unverbraucht (die Vorschau trägt „Kopie“). Vermerke laufen über `printDone`.
 - **Genau einmal senden.** Die Vorschauseite erzeugt je Auftrag eine Kennung (UUID). `POST` meldet sie in `request_once` an (Weg `druck:…`),
-  gebunden an die Person. Dieselbe Kennung sendet nie ein zweites Mal: Der Server nennt das Ergebnis des ersten Auftrags. Blieb der Auftrag
-  hängen, sagt er „am Drucker nachsehen“. Noch einmal drucken geht nur bewusst („Noch einmal drucken“, neue Kennung). Ohne Kennung: 400.
-- **Rechte unverändert.** Vorschau und Bestätigung laufen durch denselben Handler wie bisher. Einen Drucker des PDH wählt nur, wer
-  „Drucker benutzen“ (`printers.use`) hat. Kein neues Recht, keine Migration (die Tabelle `request_once` gibt es).
+  gebunden an Person, Weg, Drucker und Prüfsumme der Auswahl. Dieselbe Kennung sendet nie ein zweites Mal und nie etwas anderes: Der Server
+  nennt das Ergebnis des ersten Auftrags. Kommt keine Antwort (Netz weg, 502, 504), behält die Seite die Kennung und fragt `/druck/stand`.
+  Bleibt der Ausgang unklar, heißt es „am Drucker nachsehen“; ein neuer Auftrag entsteht nur mit „Erneut drucken“. Ohne Kennung: 400.
+- **DYMO** druckt der Browser: Der Auftrag ist erst „bereitgestellt“, der Browser meldet „n von m“, gedruckt und vermerkt ist er mit dem letzten.
+- **Gezeigt = gedruckt.** Der Server hebt die gezeigte PDF 30 Minuten auf und gibt genau sie aus; danach verlangt er eine neue Vorschau.
+  Etiketten, Kanban-Karten und das Ablegen des Laborprotokolls vergleichen eine Prüfsumme der Daten. Ausnahme: Das Original eines
+  Inventurprotokolls ist bewusst ein anderes Bild als die Vorschau („Kopie“); seine Daten sind festgeschrieben.
+- **Ablegen** aus der Vorschau gilt erst, wenn die Ablage und das Ergebnis in derselben Transaktion stehen; ein hängender Versuch wird nach
+  drei Minuten übernommen. Vorher ausgegebene Protokolle tragen auf jeder Seite „Entwurf“ (Anwender 29.12.2026).
+- **Rechte.** Vorschau und Bestätigung laufen durch denselben Handler. Etiketten auf Drucker des PDH: „Drucker benutzen“ (`printers.use`).
+  PDF-Unterlagen und Kanban-Karten an Netzwerkdrucker: eigenes Recht `printers.pages` (Migration 580), ab Werk Administrator, Manager, Techniker
+  (Anwender 29.12.2026). Protokolle drucken und speichern: „Formulare drucken“, ansehen ohne. Die Vorschau ist Bedienhilfe, keine Rechtegrenze.
+- **Vorgewählt** ist der Standarddrucker für den Ausdruck, sonst „Dieses Gerät“ (Anwender 29.12.2026).
 - **Word und Excel** (`?datei=…`) sind Dateien zum Weiterbearbeiten und laden wie bisher.
 - **Spiegel** (nur lesen): Vorschau, Drucken am PC und Speichern gehen ohne Vermerk; Drucker des PDH sind dort nicht wählbar.
 - **Automatische Wege** (Zeitplan, Mail, Regeln, Ablage beim Abschluss) laufen ohne Vorschau weiter.

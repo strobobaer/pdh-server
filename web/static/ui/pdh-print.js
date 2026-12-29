@@ -147,7 +147,8 @@
           forget(p);
           ask(bar, j.error, [['Vorschau neu laden', function () { W.location.reload(); }]]);
           return null;
-        case 'fehler': case 'unklar':
+        case 'fehler': case 'unklar': // steht fest und ist gemeldet; neu gesendet wird nur auf ausdrückliche Wahl
+          forget(p);
           hold = true;
           ask(bar, j.error || j.message, [['Erneut drucken', function () { again(p); }]]);
           return null;
