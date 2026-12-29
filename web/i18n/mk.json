@@ -9747,5 +9747,8 @@
  "Der Drucker ist beschäftigt": "Печатачот е зафатен",
  "Der Drucker hat den Auftrag abgelehnt (IPP-Status %s)": "Печатачот го одби налогот (IPP-статус %s)",
  "Dymo-Testdruck läuft über den Browser am PC (DYMO Connect)": "Пробното печатење на Dymo оди преку прелистувачот на компјутерот (DYMO Connect)",
- "Die Seite konnte nicht angezeigt werden.": "Страницата не може да се прикаже."
+ "Die Seite konnte nicht angezeigt werden.": "Страницата не може да се прикаже.",
+ "Der Drucker hat Angaben des Auftrags nicht übernommen. Bitte am Drucker prüfen, ob die Anzahl stimmt.": "Печатачот не презеде дел од поставките на налогот. Проверете кај печатачот дали бројот на примероци е точен.",
+ "Am Auftrag liegt schon ein früher abgelegtes Protokoll. Ob es denselben Inhalt hat, kann das PDH nicht feststellen – bitte zuerst dort nachsehen (Reiter „Protokoll“).": "Кај налогот веќе има порано зачуван извештај. PDH не може да утврди дали содржината е иста – прво проверете таму (картичка „Протокол“).",
+ "Trotzdem noch einmal ablegen": "Сепак зачувај повторно"
 }

@@ -507,8 +507,16 @@ func (h *Handler) LabProtocolPreview(w http.ResponseWriter, r *http.Request) {
 		if stored {
 			run.note = msgLabProtocolKept
 		} else {
+			old, err := labProtocolUnknown(ctx, tx, id)
+			if err != nil {
+				fail(err)
+				return
+			}
 			run.note = "Dieses Protokoll ist noch nicht am Auftrag abgelegt. Bis dahin trägt jede Seite den Aufdruck „Entwurf“."
 			run.deposit = &printDeposit{Action: "/lab/" + id + "/protocol", Label: "Am Auftrag ablegen", Stand: p.stand()}
+			if old {
+				run.note, run.deposit.Confirm = msgLabProtocolOld, "Trotzdem noch einmal ablegen"
+			}
 		}
 	}
 	w.Header().Set("Content-Type", "application/pdf")
@@ -525,7 +533,15 @@ func (p *labProtocol) stand() string {
 const (
 	msgLabProtocolKept = "Dieses Protokoll ist schon am Auftrag abgelegt, seitdem hat sich nichts geändert. Ohne den Aufdruck „Entwurf“ druckst du es aus der abgelegten Datei am Auftrag, Reiter „Protokoll“."
 	msgLabProtocolSame = "Dieses Protokoll ist schon am Auftrag abgelegt, seitdem hat sich nichts geändert. Es wurde keine zweite Datei angelegt."
+	msgLabProtocolOld  = "Am Auftrag liegt schon ein früher abgelegtes Protokoll. Ob es denselben Inhalt hat, kann das PDH nicht feststellen – bitte zuerst dort nachsehen (Reiter „Protokoll“)."
 )
+
+// labProtocolUnknown: Das jüngste Protokoll am Auftrag stammt aus der Zeit, als der Stand noch nicht im Pfad stand.
+func labProtocolUnknown(ctx context.Context, tx pgx.Tx, id string) (old bool, err error) {
+	err = tx.QueryRow(ctx, `SELECT COALESCE((SELECT filepath !~ '-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9a-f]{32}-[0-9a-f]+\.pdf$' FROM attachments
+		WHERE ref_type = $1 AND ref_id = $2::uuid AND doc_kind = 'protocol' ORDER BY created_at DESC, id DESC LIMIT 1), false)`, refLabOrder, id).Scan(&old)
+	return old, err
+}
 
 // labProtocolStored: Liegt am Auftrag schon ein Protokoll mit genau diesem Stand? Der Stand steht im Dateipfad.
 func labProtocolStored(ctx context.Context, tx pgx.Tx, id, stand string) (ok bool, err error) {
@@ -610,6 +626,14 @@ func (h *Handler) LabProtocolWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	case same:
 		labBack(w, r, id, "protocol", msgLabProtocolSame, "")
+		return
+	}
+	switch old, err := labProtocolUnknown(ctx, tx, id); {
+	case err != nil:
+		labBack(w, r, id, "protocol", "", plainErr(err))
+		return
+	case old && r.PostFormValue(depositAgain) != "1":
+		labBack(w, r, id, "protocol", "", msgLabProtocolOld)
 		return
 	}
 	data, err := renderLabProtocolPDF(p)

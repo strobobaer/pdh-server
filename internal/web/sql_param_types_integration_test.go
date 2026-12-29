@@ -17,14 +17,23 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
+func sqlParamFault(code string) bool { return code == "42P08" || code == "42P18" }
+
 // Jede fest im Programm stehende Abfrage wird von PostgreSQL nur vorbereitet, nicht ausgeführt. Steht derselbe Parameter
 // einmal in einer varchar-Spalte und einmal in einem Vergleich, kennt PostgreSQL zwei Typen und lehnt die Abfrage immer ab
-// (42P08) – so ließ sich lange kein Drucker anlegen. Zusammengesetzte Abfragen (Platzhalter, +) prüft der Test nicht.
+// (42P08); einen Parameter ohne erkennbaren Typ ebenso (42P18) – so ließ sich lange kein Drucker anlegen. Zusammengesetzte Abfragen (Platzhalter, +) prüft der Test nicht.
 func TestSQLParameterTypes(t *testing.T) {
 	e := newATEnv(t)
 	conn, err := e.pool.Acquire(e.ctx)
 	e.must(err)
 	defer conn.Release()
+	for _, q := range []string{"SELECT $1 IS NULL", "UPDATE users SET username = $1, first_name = CASE WHEN $1 = '' THEN '' ELSE first_name END"} { // Gegenprobe
+		_, err := conn.Conn().PgConn().Prepare(e.ctx, "", q, nil)
+		var pe *pgconn.PgError
+		if !errors.As(err, &pe) || !sqlParamFault(pe.Code) {
+			t.Errorf("Gegenprobe %q: %v", q, err)
+		}
+	}
 	head := regexp.MustCompile(`(?is)^\s*(--[^\n]*\n\s*)*(INSERT|UPDATE|DELETE|SELECT|WITH)\b`)
 	checked, skipped := 0, map[string]int{}
 	for _, root := range []string{"../../internal", "../../cmd", "../../pkg"} {
@@ -53,7 +62,7 @@ func TestSQLParameterTypes(t *testing.T) {
 					checked++
 				case errors.As(err, &pe):
 					skipped[pe.Code]++
-					if pe.Code == "42P08" || (pe.Code == "42804" && strings.Contains(pe.Message, "but expression is of type")) {
+					if sqlParamFault(pe.Code) || (pe.Code == "42804" && strings.Contains(pe.Message, "but expression is of type")) {
 						t.Errorf("%s: %s\n%s", set.Position(lit.Pos()), pe.Message, q)
 					} else if pe.Code != "42601" {
 						t.Logf("%s: %s %s", set.Position(lit.Pos()), pe.Code, pe.Message)

@@ -498,6 +498,7 @@ func (h *Handler) AssetLabelsPage(w http.ResponseWriter, r *http.Request) {
 	}
 	var bad error
 	data.Copies, data.Start, bad = labelCounts(q)
+	data.BadCopies, data.BadStart = badCount(q, "copies", bad), badCount(q, "start", bad)
 	for _, k := range []string{"infra", "sub", "it", "infra_all", "it_all"} {
 		for _, v := range q[k] {
 			data.Params = append(data.Params, struct{ Key, Value string }{k, v})

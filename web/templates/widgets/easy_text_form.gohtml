@@ -8,7 +8,7 @@
     <input name="text" class="form-input" maxlength="200" minlength="3" required value="{{with .T}}{{.Text}}{{end}}" placeholder="z. B. Band steht, Not-Aus ausgelöst"></div>
   <div class="cols">
     <div class="form-group"><label class="form-label">Gilt für</label>
-      <select name="report_type" class="form-input">
+      <select name="report_type" class="form-input"{{if not .T}} data-pp-default{{end}}>
         {{$ty := "both"}}{{with .T}}{{$ty = .Type}}{{end}}
         <option value="both"{{if eq $ty "both"}} selected{{end}}>Störung &amp; Ticket</option>
         <option value="fault"{{if eq $ty "fault"}} selected{{end}}>nur Störung</option>

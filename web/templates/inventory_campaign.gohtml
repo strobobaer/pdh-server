@@ -20,8 +20,8 @@
     <h2 id="gi-new-h">{{t "Neue Gesamtinventur"}}</h2>
     <form method="post" action="/inventory/campaigns">
       <label class="mb-f"><span>{{t "Bezeichnung"}}</span><input class="form-input mb-big" name="title" required maxlength="120"></label>
-      <label class="mb-f"><span>{{t "Stichtag"}}</span><input class="form-input mb-big" type="date" name="stichtag" value="{{.Today}}" required></label>
-      <label class="mb-f"><span>{{t "Wertgrenze (Euro): ab dieser Positionswert wird geprüft"}}</span><input class="form-input mb-big" name="threshold" inputmode="decimal" value="0"></label>
+      <label class="mb-f"><span>{{t "Stichtag"}}</span><input class="form-input mb-big" type="date" name="stichtag" value="{{.Today}}" data-pp-default required></label>
+      <label class="mb-f"><span>{{t "Wertgrenze (Euro): ab dieser Positionswert wird geprüft"}}</span><input class="form-input mb-big" name="threshold" inputmode="decimal" value="0" data-pp-default></label>
       <label class="mb-f"><span>{{t "Anteil der Stichprobe (Prozent)"}}</span><input class="form-input mb-big" name="pct" inputmode="decimal" value="10"></label>
       <p class="mb-hint">{{t "Jede Abteilung bekommt einen eigenen Teil. Die Lagerorte werden mit den Unterorten nach ihrer Abteilung verteilt."}}</p>
       <div><button type="submit" class="btn btn-primary mb-big"><i class="ti ti-plus" aria-hidden="true"></i> {{t "Gesamtinventur anlegen"}}</button></div>

@@ -212,7 +212,7 @@ func (h *Handler) printLabelOutput(w http.ResponseWriter, r *http.Request, o lab
 				componentLog("etiketten").Error().Err(err).Msg("pdf für den druck")
 				return printOut{}, printReject{http.StatusInternalServerError, "Der Ausdruck konnte nicht erzeugt werden.", ""}
 			}
-			err = sendToNetworkPrinter(ctx, p.Config, "PDH "+strings.TrimSuffix(o.File, ".pdf"), pdf, 1)
+			_, err = sendToNetworkPrinter(ctx, p.Config, "PDH "+strings.TrimSuffix(o.File, ".pdf"), pdf, 1)
 		case "dymo": // das XML geht an den Browser, der es an DYMO Connect auf dem PC weitergibt; gedruckt ist damit noch nichts
 			if handParam(r, handWindow) == "" {
 				return printOut{}, printReject{http.StatusBadRequest, msgPrintNoJob, ""}
