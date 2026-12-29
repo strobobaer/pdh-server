@@ -10,6 +10,36 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.495] – 2026-12-29
+
+### Neu
+- Aufgaben und Projekte lassen sich im Menüband endgültig löschen (nur Bereichsadministrator); die Rückfrage beim Projekt nennt, was mitgelöscht wird und was bleibt.
+- Design-Arbeitsplatz: Gelöschte mitgelieferte Vorlagen (Etiketten und Formulare) lassen sich mit „Mitgelieferte Vorlagen wiederherstellen“ zurückholen; Vorhandenes bleibt unverändert.
+- Werkzeuge: Beim Anlegen lässt sich ein fehlender Lagerort mit „+“ gleich neu anlegen.
+
+### Geändert
+- Rechtskataster: Wird eine vorhandene Prüfpflicht mit längerem Abstand zugeordnet, als die Pflicht verlangt, warnt das PDH mit beiden Abständen und verlangt eine Bestätigung.
+- ESPPDH: Die Rückfrage beim Löschen eines Geräts nennt, wie viele Zuordnungen und Messstellen stehen bleiben und wo.
+- ESPPDH: Die Einkaufsliste nennt den Bürdenwiderstand nur noch, wenn der gewählte Stromwandler ihn braucht.
+- Werkzeuge: Neue und frisch geschärfte Werkzeuge stehen bei 0 statt „Stand unbekannt“; mehr Betriebsstunden als seit dem Einbau vergangen sind ergeben einen Hinweis.
+- Werkzeuge: Das Widget wird erst rot, wenn ein Wechsel fällig ist, „bald fällig“ ist gelb; stillgelegte Einsatzstellen bieten kein „Wechseln“ mehr an.
+- „Speichern“ und „Abbrechen“ im Menüband eines Vorgangs sind erst aktiv, wenn etwas geändert wurde.
+- Gebuchte Zeiten unter einer Minute heißen „unter 1 min“ statt „0min“.
+- Zeitplan für Protokolle: Zur gewählten Protokollart stehen nur noch passende Bereiche und Zeiträume zur Wahl.
+- SSH im Verbund: Die Karte sagt klarer, was schon geht (eigenes Netz, Schlüssel für beide Server) und was noch kommt (befristeter Zugang von außen).
+
+### Behoben
+- Lehnt das PDH eine Eingabe ab, steht der Grund jetzt in der Statusleiste, und die Seite springt zum betroffenen Feld, zum Beispiel bei einer neuen Vorschrift ohne Link.
+- IT-Geräte: Ungültige IP-Adressen wie „999.1.1“ werden abgelehnt; schon gespeicherte alte Angaben verhindern das Speichern anderer Felder nicht.
+- Rechtskataster: Der alte Grund verschwindet nach „gilt für uns“, und Druckseite und Prüfpflichten passen auf das Handy.
+- ESPPDH: Der Reiter „Messwerte“ an der Anlage nennt die vorhandenen Messstellen, statt „keine Messgrößen“ zu melden.
+- Archivierte statt gelöschte Aufträge melden das jetzt auch so, statt „Gelöscht.“ anzuzeigen.
+- Etikettenvorschau: Hinweise nennen das Feld beim Namen („Serien-Nr.“) statt mit seiner internen Kennung.
+- Designer: Die Objektliste zeigt lesbare Namen, und „Speichern“ steht nur noch einmal im Menüband.
+- Chat: Hervorhebungen erscheinen fett statt mit Sternchen.
+- Dashboard am Handy und Tablet: Die Leiste mit „Speichern“ und das Angebot „Neu im PDH?“ verdecken keine Inhalte mehr.
+- Werkzeuge: Auswahl „Zustand“, Spalte „Schärfungen“ und die Felder beim Schärfen sind auch auf schmalen Bildschirmen ganz zu sehen.
+
 ## [0.82.492] – 2026-12-29
 
 ### Neu

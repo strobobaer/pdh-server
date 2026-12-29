@@ -595,9 +595,13 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     Etappe 2–4. Vorhandene S0-Geräte brauchen neu gebaute Firmware, damit die Leistung auf 0 zurückgeht. Dauerregel: Stundenwerte
     zählen nur über die mit dem Gerät verbundene Zuordnung an seiner Anlage.
 
-27. **Browserprüfung am Testverbund mit 0.82.487** (28.12.2026, alle Seiten, zwei Prüfer): Funde mit 0.82.488 behoben. Offen: „0min“
-    als Dauer, Etiketten 62 × 29 quer und Kanban 90 × 128 schneiden Text ab (Frage an den Anwender), Freigeben von
+27. **Browserprüfung am Testverbund mit 0.82.487** (28.12.2026, alle Seiten, zwei Prüfer): Funde mit 0.82.488 behoben. Offen:
+    Etiketten 62 × 29 quer und Kanban 90 × 128 schneiden Text ab (Frage an den Anwender), Freigeben von
     Vorlagen und Ausfüllformulare am PC nicht geprüft.
+    Funde vom 29.12.2026 (0.82.492) mit 0.82.495 behoben, keine Migration. Offen: Projektstatus ändern (es gibt keinen eigenen Weg, nur
+    `POST /api/v1/projects/{id}/edit`, der alle Felder überschreibt). Dauerregeln: Lehnt eine Seite eine Eingabe ab, nennt sie das Feld
+    (`inField`/`setFieldHead` in `form_error.go`, `data-refuse-stay` am Formular); fehlende mitgelieferte Vorlagen legt nur
+    `document.RestoreShipped` wieder an.
 
 28. **IT-Assets samt Vorgängen löschen** (Anwender 29.12.2026, **eingereiht**, Kurzentwurf nötig): heute verhindert `it_delete.go` das
     Löschen, sobald etwas am Gerät hängt. Gewünscht: einzeln, mehrere angekreuzte oder alle gefilterten IT-Assets löschen, zugehörige
