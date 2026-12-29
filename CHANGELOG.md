@@ -10,6 +10,65 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.497] – 2026-12-29
+
+### Neu
+- Werkzeuge: Stumpfe Werkzeuge gibst du jetzt gesammelt zum Schärfen – im Haus als Aufgabe mit Zuständigen, Termin und Arbeitszeit oder als Sendung an einen Schärfdienst.
+- Werkzeuge: Beim Fertigstellen eines Schärfauftrags fragt der Assistent je Werkzeug nach dem Ergebnis; „Alle geschärft“ füllt alles auf einmal aus.
+- Werkzeuge: Die Rückkehr einer Sendung lässt sich in Teilen buchen, mit Kosten je Werkzeug oder als Gesamtbetrag.
+- Werkzeuge: Zu jeder Sendung gibt es einen Lieferschein als PDF, mit mitgelieferten Vorlagen im Hoch- und Querformat.
+- Werkzeuge: Je Art lässt sich einstellen, ab wie vielen wartenden Werkzeugen ein Schärfauftrag von selbst entsteht; ab Werk ist das aus.
+- Werkzeuge: Ist eine Sendung überfällig, bekommt die Person, die sie verschickt hat, einmal eine Nachricht.
+- Werkzeuge: Die Akte zeigt im Reiter „Buchungen“ Aufträge, Sendungen und Arbeitszeit; an der Anlage stehen die Schärfkosten.
+- Verzeichnis: Firmen lassen sich als „Schärfdienst“ kennzeichnen und zeigen ihre Sendungen.
+- Neues Widget „Werkzeuge beim Schärfen“ mit überfälligen Rückkehren und fehlenden Ergebnissen zuerst.
+- Rechtskataster: Betriebliche Pflichten ohne Anlage, zum Beispiel Unterweisung, Meldung oder Gefährdungsbeurteilung, mit eigener Frist, Zuständigen und freiwilliger Abteilung.
+- „Erledigt“ an einer betrieblichen Pflicht speichert Tag, Person, Notiz und Nachweisdatei und setzt die nächste Frist; Dateien lassen sich nachreichen.
+- Das PDH erinnert die Zuständigen vor der Frist und noch einmal, wenn sie abgelaufen ist.
+- Zwei neue Vorschläge mit Quelle: Unterweisung zu Arbeitsmitteln (BetrSichV § 12) und zu wassergefährdenden Stoffen (AwSV § 44).
+- Dashboard: Widget „Betriebliche Pflichten“; das Widget „Rechtskataster“ zeigt fällige betriebliche Pflichten zuerst.
+- Aufgaben und Projekte lassen sich im Menüband endgültig löschen (nur Bereichsadministrator); die Rückfrage beim Projekt nennt, was mitgelöscht wird und was bleibt.
+- Design-Arbeitsplatz: Gelöschte mitgelieferte Vorlagen (Etiketten und Formulare) lassen sich mit „Mitgelieferte Vorlagen wiederherstellen“ zurückholen; Vorhandenes bleibt unverändert.
+- Werkzeuge: Beim Anlegen lässt sich ein fehlender Lagerort mit „+“ gleich neu anlegen.
+- Projekte: Der Status lässt sich im Menüband ändern; der Wechsel steht in der Historie.
+
+### Geändert
+- Werkzeuge: Ein Werkzeug, das beim Schärfen ist, wird über das Ergebnis des Auftrags ausgemustert und nicht mehr über die eigene Akte.
+- Druck und CSV des Rechtskatasters enthalten die betrieblichen Pflichten mit Abteilung und Stand der Frist.
+- Eine Vorschrift mit Nachweisen und eine Abteilung mit betrieblichen Pflichten lassen sich nicht mehr löschen; die Meldung nennt Zahl und Weg.
+- Nächste Frist einer Prüfpflicht: Gibt es den Tag im Zielmonat nicht, gilt dessen letzter (31. August plus 6 Monate ist der 28. Februar statt Anfang März). Bestehende Termine bleiben.
+- Rechtskataster: Wird eine vorhandene Prüfpflicht mit längerem Abstand zugeordnet, als die Pflicht verlangt, warnt das PDH mit beiden Abständen und verlangt eine Bestätigung.
+- ESPPDH: Die Rückfrage beim Löschen eines Geräts nennt, wie viele Zuordnungen und Messstellen stehen bleiben und wo.
+- ESPPDH: Die Einkaufsliste nennt den Bürdenwiderstand nur noch, wenn der gewählte Stromwandler ihn braucht.
+- Projekte mit gebuchter oder laufender Zeit lassen sich nicht löschen, auch nicht über die Schnittstelle; das PDH nennt den Grund.
+- Werkzeuge: Neue und frisch geschärfte Werkzeuge stehen bei 0 statt „Stand unbekannt“, Altbestand ohne Laufleistung bleibt offen; mehr Betriebsstunden als seit dem Einbau vergangen sind ergeben einen Hinweis.
+- Werkzeuge: Das Widget wird erst rot, wenn ein Wechsel fällig ist, „bald fällig“ ist gelb; stillgelegte Einsatzstellen bieten kein „Wechseln“ mehr an.
+- „Speichern“ und „Abbrechen“ im Menüband eines Vorgangs sind erst aktiv, wenn etwas geändert wurde.
+- Gebuchte Zeiten unter einer Minute heißen „unter 1 min“ statt „0min“.
+- Zeitplan für Protokolle: Zur gewählten Protokollart stehen nur noch passende Bereiche und Zeiträume zur Wahl.
+- SSH im Verbund: Die Karte sagt klarer, was schon geht (eigenes Netz, Schlüssel für beide Server) und was noch kommt (befristeter Zugang von außen).
+
+### Behoben
+- Werkzeuge: Wer beim Zurücknehmen eines Ausbaus schon denselben Wert als Endstand nachgetragen hatte, verliert diese Angabe nicht mehr.
+- Abteilungen & Gruppen: Lässt sich etwas nicht speichern oder löschen, steht dort kein technischer Datenbanktext mehr.
+- Pflicht auf Anlagen anwenden: Wird eine Prüfpflicht nach der Vorschau umbenannt, ordnet das PDH sie nicht mehr zu, sondern meldet es.
+- Lehnt das PDH eine Eingabe ab, steht der Grund jetzt in der Statusleiste, und die Seite springt zum betroffenen Feld, zum Beispiel bei einer neuen Vorschrift ohne Link.
+- IT-Geräte: Ungültige IP-Adressen wie „999.1.1“ werden abgelehnt, auch über die Schnittstelle; schon gespeicherte alte Angaben verhindern das Speichern anderer Felder nicht.
+- Rechtskataster: Der alte Grund verschwindet nach „gilt für uns“, und Druckseite und Prüfpflichten passen auf das Handy.
+- ESPPDH: Der Reiter „Messwerte“ an der Anlage nennt die vorhandenen Messstellen, statt „keine Messgrößen“ zu melden.
+- Archivierte statt gelöschte Aufträge melden das jetzt auch so, statt „Gelöscht.“ anzuzeigen.
+- Etikettenvorschau: Hinweise nennen das Feld beim Namen („Serien-Nr.“) statt mit seiner internen Kennung.
+- Designer: Die Objektliste zeigt lesbare Namen, und „Speichern“ steht nur noch einmal im Menüband.
+- Chat: Hervorhebungen erscheinen fett statt mit Sternchen.
+- Der Hinweis auf die Zwei-Faktor-Anmeldung verdeckt am Handy und Tablet keine Inhalte mehr.
+- Dashboard am Handy und Tablet: Die Leiste mit „Speichern“ und das Angebot „Neu im PDH?“ verdecken keine Inhalte mehr.
+- Werkzeuge: Auswahl „Zustand“, Spalte „Schärfungen“ und die Felder beim Schärfen sind auch auf schmalen Bildschirmen ganz zu sehen.
+
+### Sicherheit
+- Werkzeuge: Schärfkosten sieht nur noch, wer an dem Werkzeug schärfen oder es pflegen darf.
+- Aufgaben: Die Aufgabe eines Schärfauftrags löscht nur, wer an allen Werkzeugen ohne Ergebnis schärfen darf.
+- Betriebliche Pflichten sehen nur Personen mit dem Recht in der Abteilung und die Zuständigen; Nachweise lassen sich weder ändern noch löschen und nur über die Pflicht herunterladen.
+
 ## [0.82.496] – 2026-12-29
 
 ### Neu

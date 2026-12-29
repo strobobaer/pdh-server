@@ -8,8 +8,8 @@
 .er-form .form-input{flex:1 1 160px}
 </style>
 <div class="lb-page" style="display:flex;flex-direction:column;gap:var(--sp-3);max-width:1400px">
-  {{with .Message}}<div class="alert alert-success lb-noprint" role="status">{{t .}}</div>{{end}}
-  {{with .Error}}<div class="alert alert-error" role="alert">{{.}}</div>{{end}}
+  {{with .Message}}<div data-answer="ok" class="alert alert-success lb-noprint" role="status">{{t .}}</div>{{end}}
+  {{with .Error}}<div data-answer="err" class="alert alert-error" role="alert">{{.}}</div>{{end}}
   <form class="lb-filter" method="get" action="/betriebsmittel/werte" aria-label="{{t "Filter"}}">
     <label class="lb-f"><span>{{t "Von"}}</span><input class="form-input" type="date" name="von" value="{{.Von}}"></label>
     <label class="lb-f"><span>{{t "Bis"}}</span><input class="form-input" type="date" name="bis" value="{{.Bis}}"></label>

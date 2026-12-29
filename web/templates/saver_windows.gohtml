@@ -34,8 +34,8 @@
   {{if not .NewFrame}}<h1><i class="ti ti-brand-windows" aria-hidden="true"></i> {{t "Bildschirmschoner für Windows"}}</h1>{{end}}
   <p class="sw-note"><i class="ti ti-info-circle" aria-hidden="true"></i> {{t "Ein Windows-PC zeigt als Bildschirmschoner die freigegebenen Folien seines Profils – auch ohne offenes PDH. Gekoppelt wird mit einem Verteilcode; danach meldet sich der PC selbst an."}}</p>
 
-  {{if .Msg}}<div class="sw-msg ok" role="status"><i class="ti ti-check" aria-hidden="true"></i> {{.Msg}}</div>{{end}}
-  {{if .Err}}<div class="sw-msg err" role="alert"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{.Err}}</div>{{end}}
+  {{if .Msg}}<div data-answer="ok" class="sw-msg ok" role="status"><i class="ti ti-check" aria-hidden="true"></i> {{.Msg}}</div>{{end}}
+  {{if .Err}}<div data-answer="err" class="sw-msg err" role="alert"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{.Err}}</div>{{end}}
   {{if .OnMirror}}<div class="sw-msg warn" role="status"><i class="ti ti-lock" aria-hidden="true"></i> {{t "Dies ist der Spiegelserver (nur lesen). Codes, Befehle und Änderungen nur am aktiven Server."}}</div>{{end}}
   {{if not .SaverOn}}<div class="sw-msg warn" role="status"><i class="ti ti-info-circle" aria-hidden="true"></i> {{t "Der Bildschirmschoner ist ausgeschaltet (Verwaltung › Gestaltung). PCs zeigen dann nur Uhr und Logo."}}</div>{{end}}
   {{if .LoadErr}}<div class="sw-msg warn" role="alert"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{t "Ein Teil der Seite ist gerade nicht lesbar – bitte später noch einmal öffnen."}}</div>{{end}}

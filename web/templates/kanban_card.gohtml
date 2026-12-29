@@ -12,8 +12,8 @@
     </div>
   </div>
 
-  {{if .Message}}<div class="rec-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
-  {{if .Error}}<div class="rec-msg err"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
+  {{if .Message}}<div data-answer="ok" class="rec-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
+  {{if .Error}}<div data-answer="err" class="rec-msg err"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
 
   <div class="card" style="text-align:center">
     <div style="font-size:44px;font-weight:800;line-height:1">{{$c.No}}<span style="font-size:20px;color:var(--muted)">/{{$k.CardCount}}</span></div>

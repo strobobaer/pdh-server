@@ -594,7 +594,7 @@ func (h *Handler) timeTargetRows(r *http.Request, lang string, t timeTarget, row
 			x.Span += "–" + e.EndedAt.In(workLocation).Format("15:04")
 		}
 		if e.DurationMin != nil {
-			x.Dur = durationText(*e.DurationMin)
+			x.Dur = tr(lang, entryDurationText(*e.DurationMin))
 		}
 		if s := splits[e.ID]; s.FreeMin() > 0 {
 			x.Free = durationText(s.FreeMin())

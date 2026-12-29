@@ -40,6 +40,7 @@ var errObligationFileUnreadable = errors.New("Die Datei konnte nicht gelesen wer
 func attachmentRefPrivate(refType string) bool {
 	t := strings.ToLower(strings.TrimSpace(refType))
 	return t == refObligation || t == refObligationLog || t == refGaugeCalibration || t == refLabOrder || // Kalibrierscheine: nur /gauges/{id}/files/{aid}
+		t == refCompanyLog || // Nachweise betrieblicher Pflichten: nur /rechtsquellen/betrieb/{id}/datei/{aid}
 		t == refStocktake || // Inventur: nur /inventory/stocktake/{id}/documents/{att}
 		t == refInfraMeasure // Vergleichsbilder eines Messwerts: nur /infrastructure/{id}/measures/{field}/images (measure_images.go)
 }
@@ -271,6 +272,11 @@ func (h *Handler) InfraObligationFileWeb(w http.ResponseWriter, r *http.Request)
 		http.Error(w, "Die Datei konnte gerade nicht gelesen werden", http.StatusInternalServerError)
 		return
 	}
+	servePrivateFile(w, r, aid, name, fp)
+}
+
+// servePrivateFile liefert eine Datei aus den gesperrten Ordnern als Download; Recht und Zugehörigkeit prüft der Aufrufer.
+func servePrivateFile(w http.ResponseWriter, r *http.Request, aid, name, fp string) {
 	full, ok := obligationFilePath(fp)
 	if !ok {
 		componentLog("pruefpflichten").Error().Str("anhang", aid).Msg("dateipfad außerhalb der gesperrten Ordner")
@@ -398,14 +404,14 @@ func (h *Handler) obligationFileRow(ctx context.Context, infraID, oid, aid, kind
 }
 
 // obligationFilePath: der Pfad einer Datei auf der Platte aus dem Datensatz des Anhangs – nur unterhalb von
-// uploads/obligation und uploads/obligation_log.
+// uploads/obligation, uploads/obligation_log und uploads/legal_duty_log.
 func obligationFilePath(fp string) (string, bool) {
 	rel := filepath.Clean(filepath.FromSlash(strings.ReplaceAll(fp, `\`, "/")))
 	if !filepath.IsLocal(rel) {
 		return "", false
 	}
 	first := strings.Split(filepath.ToSlash(rel), "/")[0]
-	if first != refObligation && first != refObligationLog {
+	if first != refObligation && first != refObligationLog && first != refCompanyLog {
 		return "", false
 	}
 	return filepath.Join(attachments.UploadDir, rel), true

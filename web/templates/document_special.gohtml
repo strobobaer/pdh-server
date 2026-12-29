@@ -6,8 +6,8 @@
   <div class="proto-actions"><a class="btn btn-small" href="/documents/{{.ID}}"><i class="ti ti-arrow-left"></i> {{t "Formulare"}}</a></div>
 </div>
 {{end}}
-{{if .Msg}}<div class="alert alert-success" role="status">{{.Msg}}</div>{{end}}
-{{if .Err}}<div class="alert alert-error" role="alert">{{.Err}}</div>{{end}}
+{{if .Msg}}<div data-answer="ok" class="alert alert-success" role="status">{{.Msg}}</div>{{end}}
+{{if .Err}}<div data-answer="err" class="alert alert-error" role="alert">{{.Err}}</div>{{end}}
 {{if .Problems}}<div class="alert alert-warning" role="status"><b>{{t "Das muss vor der Prüfung noch behoben werden:"}}</b><ul>{{range .Problems}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
 <nav class="tabs" aria-label="{{t "Teil des Dokuments"}}">
 <a class="tab" href="/documents/{{.ID}}/revisions/{{.RevNum}}/preview.pdf" target="_blank" rel="noopener"><i class="ti ti-eye"></i> {{t "Vorschau"}}</a>

@@ -53,6 +53,7 @@ func newEnv(t *testing.T) *env {
 	e.place2 = e.newPlace("Band unten")
 	t.Cleanup(func() {
 		for _, q := range []string{
+			`DELETE FROM tooling_order_items WHERE item_id IN (SELECT id FROM tooling_items WHERE kind_id IN ($1, $2))`,
 			`DELETE FROM tooling_events WHERE item_id IN (SELECT id FROM tooling_items WHERE kind_id IN ($1, $2))`,
 			`DELETE FROM tooling_uses WHERE item_id IN (SELECT id FROM tooling_items WHERE kind_id IN ($1, $2))`,
 			`DELETE FROM tooling_items WHERE kind_id IN ($1, $2)`,
@@ -319,6 +320,9 @@ func TestOpenUseIndexes(t *testing.T) {
 
 func (e *env) undo(item string, admin bool) error {
 	return e.tx(func(tx pgx.Tx) error {
+		if err := LockTasks(context.Background(), tx, nil, []string{item}); err != nil {
+			return err
+		}
 		last, err := LastStep(context.Background(), tx, item)
 		if err != nil {
 			return err

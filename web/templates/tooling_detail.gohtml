@@ -17,6 +17,7 @@
     {{if .Can.Edit}}<a class="rec-tab{{if eq .Tab "master"}} active{{end}}" data-pin-tab="master" href="{{.T.URL}}?tab=master"><i class="ti ti-edit" aria-hidden="true"></i> {{t "Stammdaten"}}</a>{{end}}
     <a class="rec-tab{{if eq .Tab "uses"}} active{{end}}" data-pin-tab="uses" href="{{.T.URL}}?tab=uses"><i class="ti ti-replace" aria-hidden="true"></i> {{t "Einsätze"}}{{if .Uses}} <b>{{len .Uses}}</b>{{end}}</a>
     <a class="rec-tab{{if eq .Tab "sharpen"}} active{{end}}" data-pin-tab="sharpen" href="{{.T.URL}}?tab=sharpen"><i class="ti ti-diamond" aria-hidden="true"></i> {{t "Schärfungen"}}{{if .T.Sharpenings}} <b>{{.T.Sharpenings}}</b>{{end}}</a>
+    <a class="rec-tab{{if eq .Tab "bookings"}} active{{end}}" data-pin-tab="bookings" href="{{.T.URL}}?tab=bookings"><i class="ti ti-clock" aria-hidden="true"></i> {{t "Buchungen"}}{{if .Bookings}} <b>{{len .Bookings}}</b>{{end}}</a>
     <a class="rec-tab{{if eq .Tab "docs"}} active{{end}}" data-pin-tab="docs" href="{{.T.URL}}?tab=docs"><i class="ti ti-files" aria-hidden="true"></i> {{t "Dokumente"}}</a>
     <a class="rec-tab{{if eq .Tab "history"}} active{{end}}" data-pin-tab="history" href="{{.T.URL}}?tab=history"><i class="ti ti-history" aria-hidden="true"></i> {{t "Änderungen"}}</a>
   </div>
@@ -56,6 +57,13 @@
     {{if .Sharp}}<div class="lb-scroll"><table class="lb-table"><thead><tr><th>{{t "Datum"}}</th><th>{{t "Ergebnis"}}</th><th>{{t "Wo"}}</th><th class="lb-num">{{t "Maß"}}</th><th class="lb-num">{{t "Kosten (€)"}}</th><th>{{t "Gebucht von"}}</th><th>{{t "Bemerkung"}}</th></tr></thead>
       <tbody>{{range .Sharp}}<tr><td>{{.At}}</td><td>{{t .Label}}</td><td>{{if .External}}{{t "extern"}}{{with .Partner}} · {{.}}{{end}}{{else}}{{t "intern"}}{{end}}</td><td class="lb-num">{{or .Size "–"}}</td><td class="lb-num">{{or .Cost "–"}}</td><td>{{or .By "–"}}</td><td class="lb-wrap">{{or .Note "–"}}</td></tr>{{end}}</tbody></table></div>
     {{else}}<p class="rec-sub">{{t "Noch keine Schärfung gebucht."}}</p>{{end}}
+  {{else if eq .Tab "bookings"}}
+    <p class="rec-sub">{{t "Zeit der Schärfaufträge"}}: <b>{{or .Time "–"}}</b> · {{t "Anteil dieses Werkzeugs"}}: <b>{{or .TimeShare "–"}}</b>{{if .SeeCost}} · {{t "Kosten gesamt"}}: <b>{{with .SharpCost}}{{.}} €{{else}}–{{end}}</b>{{end}}</p>
+    {{if .Bookings}}<div class="lb-scroll"><table class="lb-table"><thead><tr><th>{{t "Auftrag"}}</th><th>{{t "Beginn"}}</th><th>{{t "Wo"}}</th><th>{{t "Ergebnis"}}</th><th class="lb-num">{{t "Zeit"}}</th><th class="lb-num">{{t "Anteil"}}</th>{{if .SeeCost}}<th class="lb-num">{{t "Kosten (€)"}}</th>{{end}}<th>{{t "Einzelbuchungen"}}</th></tr></thead>
+      <tbody>{{range .Bookings}}<tr><td><a href="{{.URL}}">{{.Number}}</a></td><td>{{.Sent}}</td><td class="lb-wrap">{{if .External}}{{t "extern"}}{{with .Partner}} · {{.}}{{end}}{{else}}{{t "intern"}}{{end}}</td><td>{{t .Item.Label}}{{with .Item.At}}<br><small class="rec-sub">{{.}}</small>{{end}}</td>
+        <td class="lb-num">{{or .Time "–"}}</td><td class="lb-num">{{or .ShareText "–"}}</td>{{if $.SeeCost}}<td class="lb-num">{{or .Item.Cost "–"}}</td>{{end}}<td>{{if .TaskLink}}<a href="/tasks/{{.TaskID}}">{{t "Aufgabe öffnen"}}</a>{{else}}–{{end}}</td></tr>{{end}}</tbody></table></div>
+    <p class="rec-sub">{{t "Die Zeit der Aufgabe wird gleichmäßig auf die Werkzeuge des Auftrags verteilt."}}</p>
+    {{else}}<p class="rec-sub">{{t "Noch kein Schärfauftrag und keine Sendung."}}</p>{{end}}
   {{else if eq .Tab "docs"}}
     <div id="attachments-{{$id}}" data-attach-ref="tooling:{{$id}}" style="display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-bottom:var(--sp-3);min-height:20px"></div>
     {{if or .Can.Edit .Can.Change}}<div class="tl-btns">
@@ -77,6 +85,8 @@
     <div class="rec-sub">{{.T.PropBy}}</div>
     {{if .Can.Retire}}<div class="tl-btns" style="margin-top:var(--sp-2)"><a class="btn btn-primary" href="{{$u}}?aktion=ausmustern#aktion">{{t "Ausmustern"}}</a><a class="btn" href="{{$u}}?aktion=ablehnen#aktion">{{t "Vorschlag ablehnen"}}</a></div>{{end}}
   </div>{{end}}
+  {{with .Order}}<div class="card"><b>{{if .External}}{{t "Außer Haus"}}{{else}}{{t "Beim Schärfen"}}{{end}}</b>: <a href="{{.URL}}">{{.Number}}</a>{{with .Partner}} · {{.}}{{end}} · {{t "seit"}} {{.Sent}}{{with .Expected}} · {{t "erwartet zurück am"}} {{.}}{{end}}{{if .Overdue}} <span class="badge b-red">{{t "überfällig"}}</span>{{end}}{{if .Missing}} <span class="badge b-red">{{t "Ergebnis fehlt"}}</span>{{end}}
+    {{if $.Can.Sharpen}}<div class="tl-btns" style="margin-top:var(--sp-2)"><a class="btn btn-primary" href="{{.URL}}">{{t "Ergebnis buchen"}}</a></div>{{end}}</div>{{end}}
   {{if .Action}}<div id="aktion">{{template "tooling-action" .}}</div>{{end}}
   <div class="card"><dl class="tl-facts">
     {{if .T.UseID}}<div><dt>{{t "Einsatzort"}}</dt><dd>{{.T.InfraPath}}{{if .T.PlaceName}} · <a href="/werkzeuge/stellen/{{.T.PlaceID}}">{{.T.PlaceName}}</a>{{end}}</dd></div>

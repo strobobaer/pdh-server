@@ -27,6 +27,7 @@ const (
 	settingFallbackIssue      = "forms.fallback.issue"
 	settingFallbackWork       = "forms.fallback.work"
 	settingFallbackInspection = "forms.fallback.inspection"
+	settingFallbackDelivery   = "forms.fallback.delivery"
 )
 
 // formFallbackKeys: Einstellung und Beschriftung je Scheinart (Reihenfolge der Einstellungsseite).
@@ -39,6 +40,7 @@ var formFallbackKeys = []struct {
 	{document.KindFormIssue, settingFallbackIssue, "Ausgabe-/Übergabeschein", "rueckfall_ausgabe"},
 	{document.KindFormWork, settingFallbackWork, "Arbeitsschein", "rueckfall_arbeit"},
 	{document.KindFormInspection, settingFallbackInspection, "Prüfprotokoll", "rueckfall_pruefung"},
+	{document.KindFormDelivery, settingFallbackDelivery, "Lieferschein", "rueckfall_lieferung"},
 }
 
 // formFallbackOpt: ein Schalter der Einstellungsseite.

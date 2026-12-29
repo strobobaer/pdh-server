@@ -589,6 +589,7 @@ a.wa-grp-n:hover{color:var(--accent);border-color:var(--accent)}
   }
   const fields = sec => Array.from(sec.querySelectorAll('[name]')).filter(el => !el.disabled);
   const dirty = sec => fields(sec).some(el => !vals(el).includes('__keep__') && vals(el).join(',') !== initial(el));
+  window.pdhRecDirty = box => Array.from(box.querySelectorAll('[data-save]')).some(dirty); // pdh-std.js nach dem Neuladen
   // recErr: warum nicht gespeichert wurde, mit den Regeln der Statusleiste (pdhErrText); '' = gespeichert.
   // HTML-Endpunkte melden Fehler als roten Text, auch mit Status 200. Eine ganze Seite ist nie ein Text.
   function recErr(res, text){
@@ -622,11 +623,12 @@ a.wa-grp-n:hover{color:var(--accent);border-color:var(--accent)}
     const box = btn.closest('.rec-edit'), msg = box.querySelector('.w11-infobar');
     const show = (t, cls) => { msg.textContent = t; msg.className = 'w11-infobar' + (cls ? ' ' + cls : ''); };
     const secs = Array.from(box.querySelectorAll('[data-save]')).filter(dirty);
-    if(!secs.length){ show('Keine Änderungen.'); return; }
+    const clean = () => { box.removeAttribute('data-rec-dirty'); if(window.pdhStd) window.pdhStd.refresh(); }; // erst nach dem Speichern nicht mehr geändert
+    if(!secs.length){ clean(); show('Keine Änderungen.'); return; }
     btn.disabled = true; show('Wird gespeichert …');
     try{
       for(const s of secs) await send(s);
-      show('Gespeichert.', 'success');
+      clean(); show('Gespeichert.', 'success');
       setTimeout(() => location.reload(), 500);
     }catch(e){
       show('Nicht gespeichert – ' + e.message, 'error');

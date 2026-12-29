@@ -109,11 +109,17 @@
     if (s && s.classList.contains('btn-danger')) return false;
     return f.hasAttribute('data-band-save') || !!f.querySelector('select, textarea, input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="search"])');
   }
+  // Formular ist unterwegs, die Seite wechselt gleich: ein zweites „Speichern“ sendet es nicht noch einmal
+  window.addEventListener('submit', function (e) {
+    var f = e.target;
+    if (f && !e.defaultPrevented && /^post$/i.test(f.getAttribute && f.getAttribute('method') || '')) f._pdhGone = Date.now();
+  });
   function recSubmit(list) {
+    list = list.filter(function (f) { return !(f._pdhGone && Date.now() - f._pdhGone < 3000); });
+    if (!list.length) return;
     var rows = list.filter(function (x) { return x.tagName !== 'FORM'; }), forms = list.filter(function (x) { return x.tagName === 'FORM'; });
     var clickRows = function () {
-      rows.forEach(function (f) {
-        f.removeAttribute('data-rec-dirty');
+      rows.forEach(function (f) { // pdhRecSave nimmt das Merkmal nach dem Speichern weg
         var b = $('.rec-actbtn', f) || $('.rec-actbar .btn-primary', f); if (b) b.click();
       });
       refresh();
@@ -122,9 +128,10 @@
     var res = window.pdhSave.run(forms, {
       // Stammdatenformulare senden wie bisher ohne Knopf; Formulare mit eigenem Knopf mit diesem
       send: function (f, isLast, btn) {
-        f.removeAttribute('data-rec-dirty');
+        // geändert bleibt es, bis der Server gespeichert hat (nicht, wenn inzwischen weitergetippt wurde)
+        f._pdhTyped = false;
         var p = window.pdhSave.send(f, isLast && !rows.length, f.querySelector('.rec-actbar, .rec-actbtn') ? null : btn);
-        return p && p.then(function (r) { if (!r.ok) f.setAttribute('data-rec-dirty', '1'); refresh(); return r; });
+        return p && p.then(function (r) { if (r.ok && !f._pdhTyped) f.removeAttribute('data-rec-dirty'); refresh(); return r; });
       }
     });
     if (res && rows.length) res.then(function (ok) { if (ok) clickRows(); });
@@ -134,11 +141,34 @@
     var t = e.target;
     if (!t || !t.closest) return;
     var f = t.form || t.closest('form, .rec-edit'); // auch Felder außerhalb mit form="…"
-    if (f) f._pdhSent = false;
+    if (f) { f._pdhSent = false; f._pdhTyped = true; f._pdhGone = 0; }
+    touch(f);
+  }
+  function touch(f) {
     if (!f || f.getAttribute('data-rec-dirty') === '1' || !(f.querySelector('.rec-actbar, .rec-actbtn') || ownForm(f))) return;
     f.setAttribute('data-rec-dirty', '1');
     refresh();
   }
+  // Nach dem Neuladen oder „Zurück“ füllt der Browser die Felder wieder mit den alten Eingaben, ohne Ereignis:
+  // weicht ein Feld vom Stand des Servers ab, gilt das Formular als geändert.
+  function differs(el) {
+    if (!el.name || el.disabled || /^(hidden|submit|button|reset|image|file|password|search)$/.test(el.type || '')) return false;
+    if (el.type === 'checkbox' || el.type === 'radio') return el.checked !== el.defaultChecked;
+    if (el.tagName !== 'SELECT') return el.value !== el.defaultValue;
+    var o = [].slice.call(el.options || []), set = o.some(function (x) { return x.defaultSelected; });
+    if (!set && !el.multiple) return el.selectedIndex > 0;
+    return o.some(function (x) { return x.selected !== x.defaultSelected; });
+  }
+  function restored(e) {
+    var n = {};
+    try { n = performance.getEntriesByType('navigation')[0] || {}; } catch (x) { /* unbekannt */ }
+    if (!(e && e.persisted) && n.type !== 'reload' && n.type !== 'back_forward') return;
+    $$('form, .rec-edit').forEach(function (f) {
+      f._pdhGone = 0;
+      if (f.tagName === 'FORM' ? [].slice.call(f.elements || []).some(differs) : window.pdhRecDirty && window.pdhRecDirty(f)) touch(f);
+    });
+  }
+  window.addEventListener('pageshow', function (e) { window.setTimeout(function () { restored(e); }, 0); });
   document.addEventListener('input', touched);
   document.addEventListener('change', touched);
   document.addEventListener('pdh:rectab', function () { refresh(); });
@@ -202,8 +232,8 @@
 
   function refresh() {
     var s = sel(), c = clip.get(), d = dirty(), k = kind();
-    $$('.ribbon-group[data-std-group] [data-why-idle], .fbar [data-why-idle]').forEach(function (el) {
-      var key = el.getAttribute('data-std'), idle = false, why = '', right = el.getAttribute('data-why-right') || '';
+    $$('.ribbon-group[data-std-group] [data-why-idle], .fbar [data-why-idle], [data-ribbon-action="std-save"][data-why-idle], [data-ribbon-action="std-cancel"][data-why-idle]').forEach(function (el) {
+      var key = el.getAttribute('data-std') || String(el.getAttribute('data-ribbon-action') || '').replace('std-', ''), idle = false, why = '', right = el.getAttribute('data-why-right') || '';
       switch (key) {
         case 'save': case 'cancel': idle = !d; break;
         case 'copy': idle = !s.id; break;
@@ -218,6 +248,9 @@
       }
       setIdle(el, idle, idle ? why : '');
     });
+    // Leiste im Formular: nichts zu speichern → sie rollt mit, statt über dem Inhalt zu liegen (frame.css)
+    var bar = $('.fbar');
+    if (bar) bar.classList.toggle('idle', !d);
     markCut();
   }
 
@@ -393,6 +426,7 @@
   window.pdhStd = {
     register: function (o) { reg = Object.assign(reg, o || {}); refresh(); },
     sel: sel,
+    touch: touch, // Formular gilt als geändert (pdh-stay.js nach einer Ablehnung)
     // Taste „Status“ im Menüband (record_status_ribbon.go): arg = „<Modul>:<id>:<Aktion>“, Aktionen wie
     // POST /records/state/{Modul}/{id} (lock, unlock, deactivate, activate, mark, unmark, delete_now)
     state: function (arg, el) {

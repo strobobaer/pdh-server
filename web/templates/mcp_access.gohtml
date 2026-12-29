@@ -46,7 +46,7 @@
   {{end}}
   {{if not .Sectioned}}<p class="mcp-prop"><a class="btn" href="/ki-vorschlaege"><i class="ti ti-sparkles"></i> {{t "KI-Vorschläge"}}</a>
     <span class="mcp-note">{{if .ProposalsErr}}{{t "Die Zahl der offenen Vorschläge ist gerade nicht lesbar."}}{{else}}{{t "Offene Vorschläge, die du ansehen darfst"}}: <b data-ki-open>{{.Proposals}}</b>{{end}}</span></p>{{end}}
-  {{if .Msg}}<div class="mcp-msg" role="status">{{.Msg}}</div>{{end}}
+  {{if .Msg}}<div data-answer="ok" class="mcp-msg" role="status">{{.Msg}}</div>{{end}}
   {{if .ReadErr}}<div class="mcp-msg" role="status"><i class="ti ti-alert-circle"></i> {{t "Zugangsschlüssel sind gerade nicht lesbar – bitte später noch einmal öffnen."}}</div>{{end}}
 
   {{if .NewToken}}

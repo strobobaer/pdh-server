@@ -19,8 +19,8 @@
   <p class="si-note" style="margin-top:var(--sp-1)">{{t "Hier nimmst du Vorgänge zurück, die ein Abgleich aus einem Fremdsystem angelegt hat – zum Beispiel nach einer falschen Einrichtung. Normal angelegte Vorgänge, Zeit- und Materialbuchungen und das Fremdsystem bleiben unberührt."}}</p>
 </div>
 
-{{if .Notice}}<div class="card" role="status" style="margin-bottom:var(--sp-3)"><i class="ti ti-circle-check"></i> {{.Notice}}</div>{{end}}
-{{if .Err}}<div class="card" role="alert" style="margin-bottom:var(--sp-3)"><i class="ti ti-alert-circle"></i> {{.Err}}</div>{{end}}
+{{if .Notice}}<div data-answer="ok" class="card" role="status" style="margin-bottom:var(--sp-3)"><i class="ti ti-circle-check"></i> {{.Notice}}</div>{{end}}
+{{if .Err}}<div data-answer="err" class="card" role="alert" style="margin-bottom:var(--sp-3)"><i class="ti ti-alert-circle"></i> {{.Err}}</div>{{end}}
 
 <div class="card" style="margin-bottom:var(--sp-3)">
   <div class="card-title"><span><i class="ti ti-list-details"></i> {{t "Importierte Vorgänge je Profil"}}</span></div>

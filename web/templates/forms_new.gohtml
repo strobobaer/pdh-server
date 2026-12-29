@@ -9,7 +9,7 @@
 {{end}}
 <div class="card ff-new">
   <h2>{{.DocNumber}} · {{.DocName}}</h2>
-  {{if .Err}}<div class="alert alert-error" role="alert">{{.Err}}</div>{{end}}
+  {{if .Err}}<div data-answer="err" class="alert alert-error" role="alert">{{.Err}}</div>{{end}}
   <form method="post" action="/forms/{{.DocID}}/start" class="ff-form">
     {{if .Kinds}}
     <p class="muted">{{if .AnyRequired}}{{t "Dieses Formular braucht einen Bezug. Wähle genau einen."}}{{else}}{{t "Du kannst einen Bezug wählen. Er bestimmt, wer das Formular sehen darf und wo es abgelegt wird."}}{{end}}</p>

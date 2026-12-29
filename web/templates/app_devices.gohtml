@@ -24,9 +24,9 @@
   {{if .Revoked}}<p class="rec-msg" role="status" style="margin-bottom:12px"><i class="ti ti-check"></i> {{t "Das App-Gerät wurde gesperrt."}}</p>{{end}}
   {{if .Approved}}<p class="rec-msg" role="status" style="margin-bottom:12px"><i class="ti ti-check"></i> {{t "Das App-Gerät wurde freigegeben."}}</p>{{end}}
   {{if .Rejected}}<p class="rec-msg" role="status" style="margin-bottom:12px"><i class="ti ti-check"></i> {{t "Die Anfrage wurde abgelehnt."}}</p>{{end}}
-  {{if .Saved}}<p class="rec-msg" role="status" style="margin-bottom:12px"><i class="ti ti-check"></i> {{t "Die App-Einstellungen sind gespeichert."}}</p>{{end}}
+  {{if .Saved}}<p data-answer="ok" class="rec-msg" role="status" style="margin-bottom:12px"><i class="ti ti-check"></i> {{t "Die App-Einstellungen sind gespeichert."}}</p>{{end}}
   {{if eq .PackageMsg "saved"}}<p class="rec-msg" role="status" style="margin-bottom:12px"><i class="ti ti-check"></i> {{t "Die App-Datei ist abgelegt."}}</p>{{else if eq .PackageMsg "removed"}}<p class="rec-msg" role="status" style="margin-bottom:12px"><i class="ti ti-check"></i> {{t "Die App-Datei ist entfernt."}}</p>{{end}}
-  {{if .Error}}<p class="rec-msg err" role="alert" style="margin-bottom:12px"><i class="ti ti-alert-circle"></i> {{.Error}}</p>{{end}}
+  {{if .Error}}<p data-answer="err" class="rec-msg err" role="alert" style="margin-bottom:12px"><i class="ti ti-alert-circle"></i> {{.Error}}</p>{{end}}
 
   {{if .Requests}}
   <div class="card" style="margin-bottom:14px">

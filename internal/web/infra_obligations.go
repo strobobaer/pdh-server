@@ -759,6 +759,11 @@ func (h *Handler) StartObligationReminders(ctx context.Context) {
 				} else if n > 0 {
 					componentLog("pruefpflichten").Info().Int("erinnert", n).Msg("erinnerungen verschickt")
 				}
+				if n, err := h.runCompanyReminders(runCtx); err != nil {
+					componentLog("rechtsquellen").Error().Err(err).Msg("erinnerungen an betriebliche pflichten")
+				} else if n > 0 {
+					componentLog("rechtsquellen").Info().Int("erinnert", n).Msg("erinnerungen an betriebliche pflichten verschickt")
+				}
 				cancel()
 				timer.Reset(6 * time.Hour)
 			}

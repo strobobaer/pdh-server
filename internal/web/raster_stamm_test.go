@@ -266,6 +266,9 @@ func TestRecSaveItems(t *testing.T) {
 		t.Fatalf("%+v", items)
 	}
 	for _, it := range items {
+		if it.Idle == "" { // ohne Änderung grau mit Grund (pdh-std.js)
+			t.Errorf("%q ohne Grund für den Ruhezustand", it.Label)
+		}
 		found := false
 		for _, a := range ribbonActions {
 			if a == it.Action {

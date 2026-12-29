@@ -2,6 +2,7 @@ package esppdh
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -86,6 +87,17 @@ func TestTemplateBlock(t *testing.T) {
 	for _, bad := range []string{"", "0", "abc", "1.000", "5000"} {
 		if _, msgs := m.Block("esp32dev", map[string]string{"clamp": "30A/1V", "threshold": bad}); len(msgs) != 1 {
 			t.Errorf("Schwelle %q: %v", bad, msgs)
+		}
+	}
+}
+
+// Einkaufsliste je Wandlertyp: der Bürdenwiderstand nur beim Typ mit Stromausgang (oder solange der Typ offen ist).
+func TestTemplateBuyParts(t *testing.T) {
+	m, _ := TemplateByKey("maschine")
+	for clamp, want := range map[string]bool{"30A/1V": false, "5A/1V": false, "100A/50mA": true, "": true} {
+		got := slices.ContainsFunc(m.BuyParts(map[string]string{"clamp": clamp}), func(p Part) bool { return strings.HasPrefix(p.Name, "Bürdenwiderstand") })
+		if got != want {
+			t.Errorf("%q: Bürdenwiderstand in der Liste = %v", clamp, got)
 		}
 	}
 }

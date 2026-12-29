@@ -14,7 +14,7 @@
   {{if not $tree}}<a class="btn btn-small" href="/inventory/labels?node={{.ID}}" target="_blank" rel="noopener"><i class="ti ti-printer"></i> Etiketten</a>{{end}}
 </div>
 
-{{if .Error}}<div class="rec-msg err"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
+{{if .Error}}<div data-answer="err" class="rec-msg err"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
 
 {{template "record-meta-slot" (dict "Module" "storage" "ID" .ID)}}
 <div class="rec-tabs" role="tablist">

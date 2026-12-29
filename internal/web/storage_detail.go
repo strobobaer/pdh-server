@@ -103,6 +103,7 @@ func (h *Handler) StorageDetailPage(w http.ResponseWriter, r *http.Request) {
 	d.TypeLabel, d.Icon = storageNodeLabels[d.Type], storageNodeIcons[d.Type]
 	d.BaseData = h.baseData(r, "storage", d.Name, "Unterplätze")
 	d.Tooling = h.toolingTab(r, d.NewFrame, toolingByStorage, id)
+	d.Tooling.Hint = tr(d.Lang, "Hier zählt der Stammplatz: Auch eingebaute Werkzeuge stehen in dieser Liste, solange sie hierher gehören. Wo sie gerade sind, steht unter „Ort“.")
 
 	// Pfad (Brotkrumen) von der Wurzel bis zum Platz – nur sichtbare Orte
 	if rows, err := h.db.Query(ctx, `

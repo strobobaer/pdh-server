@@ -24,8 +24,8 @@
 </style>
 <div class="tfa">
   <h1><i class="ti ti-device-mobile-check"></i> {{t "Zwei-Faktor-Anmeldung"}}</h1>
-  {{with .Msg}}<div class="tfa-msg" role="status">{{.}}</div>{{end}}
-  {{with .Err}}<div class="tfa-err" role="alert">{{.}}</div>{{end}}
+  {{with .Msg}}<div data-answer="ok" class="tfa-msg" role="status">{{.}}</div>{{end}}
+  {{with .Err}}<div data-answer="err" class="tfa-err" role="alert">{{.}}</div>{{end}}
 
   {{if .Codes}}
   <section class="card">

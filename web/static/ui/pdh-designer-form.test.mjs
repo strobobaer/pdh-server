@@ -339,6 +339,7 @@ test('Objektliste: Feldnamen statt nur „Feld“, Gleiches nummeriert', () => {
   const name = (list, key) => ({ fields: { due: 'Fällig am' }, tables: { actions: 'Maßnahmen' } })[list][key] || key;
   assert.deepEqual(F.outlineNames([
     { type: 'field', field: 'due' }, { type: 'field', field: 'due' }, { type: 'field', field: 'unbekannt' }, { type: 'field' },
-    { type: 'table', source: 'actions' }, { type: 'line' }, { type: 'line' }, { type: 'text', text: 'Ein  langer Text, der gekürzt wird' }, { type: 'in.text', input: { label: 'Bemerkung' } }
-  ], type, name), ['Feld: Fällig am (1)', 'Feld: Fällig am (2)', 'Feld: unbekannt', 'Feld', 'Tabelle: Maßnahmen', 'Linie (1)', 'Linie (2)', 'Text: Ein langer Text, der gek…', 'Text: Bemerkung']);
+    { type: 'table', source: 'actions' }, { type: 'line' }, { type: 'line' }, { type: 'text', text: 'Ein  langer Text, der gekürzt wird' }, { type: 'in.text', input: { label: 'Bemerkung' } },
+    { type: 'text', text: '{due}' }, { type: 'text', text: 'Bis {due} ({x})' }
+  ], type, name), ['Feld: Fällig am (1)', 'Feld: Fällig am (2)', 'Feld: unbekannt', 'Feld', 'Tabelle: Maßnahmen', 'Linie (1)', 'Linie (2)', 'Text: Ein langer Text, der gek…', 'Text: Bemerkung', 'Text: {Fällig am}', 'Text: Bis {Fällig am} ({x})']);
 });

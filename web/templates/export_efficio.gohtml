@@ -16,8 +16,8 @@
   {{end}}{{end}}
 </div>
 
-{{if .Notice}}<div class="card" role="status" style="margin-bottom:14px;border-color:var(--green)"><i class="ti ti-circle-check" style="color:var(--green)" aria-hidden="true"></i> {{.Notice}}</div>{{end}}
-{{if .Err}}<div class="card" role="alert" style="margin-bottom:14px;border-color:var(--red);color:var(--red)"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{.Err}}</div>{{end}}
+{{if .Notice}}<div data-answer="ok" class="card" role="status" style="margin-bottom:14px;border-color:var(--green)"><i class="ti ti-circle-check" style="color:var(--green)" aria-hidden="true"></i> {{.Notice}}</div>{{end}}
+{{if .Err}}<div data-answer="err" class="card" role="alert" style="margin-bottom:14px;border-color:var(--red);color:var(--red)"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{.Err}}</div>{{end}}
 {{if .ConfigErr}}<div class="card" role="alert" style="margin-bottom:14px;border-color:var(--amber)"><i class="ti ti-alert-triangle" style="color:var(--amber)" aria-hidden="true"></i> Die Einstellungen sind nicht in Ordnung, der Export läuft so nicht: {{.ConfigErr}} <a href="/export?edit={{.ID}}" style="color:var(--accent)">Einstellungen bearbeiten</a></div>{{end}}
 {{if .Mirror}}<div class="card" role="status" style="margin-bottom:14px"><i class="ti ti-info-circle" aria-hidden="true"></i> Dies ist der Spiegelserver. Hier wird nichts exportiert; die Dateien erzeugt der aktive Server.</div>{{end}}
 

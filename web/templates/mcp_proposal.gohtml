@@ -34,7 +34,7 @@
   </div>
 
   <p class="kiv-note">{{t "Diesen Vorschlag hat ein KI-Werkzeug über den KI-Zugang gemacht. Angelegt ist noch nichts – erst mit „Anlegen“ entsteht der Feldsatz mit seinen Feldern."}}</p>
-  {{if .Error}}<div class="kiv-msg" role="alert"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
+  {{if .Error}}<div data-answer="err" class="kiv-msg" role="alert"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
 
   <section class="card">
     <div class="card-title"><span><i class="ti ti-forms"></i> {{$v.Name}}</span></div>
