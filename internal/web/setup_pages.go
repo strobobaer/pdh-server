@@ -205,7 +205,7 @@ func (h *Handler) SetupDetailPage(w http.ResponseWriter, r *http.Request) {
 			d.Users = h.assigneeOptions(r.Context())
 		}
 	}
-	h.attachWorkTree(r, &d.BaseData, setupRef, workSel{ID: id, InfraID: e.InfraID, Open: e.Status == ruesten.StatusRunning, Archived: d.RecArchived}, nil) // nur im neuen Rahmen
+	h.attachWorkTree(r, &d.BaseData, setupRef, workSel{ID: id, Name: d.Code + " · " + setupName(e), InfraID: e.InfraID, Open: e.Status == ruesten.StatusRunning, Archived: d.RecArchived}, nil) // nur im neuen Rahmen
 	h.render(w, "setup_detail", d)
 }
 

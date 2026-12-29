@@ -53,8 +53,8 @@ func TestSizesUseComma(t *testing.T) {
 	}
 }
 
-// Der Hinweis steht am Handy als eigene Zeile über dem Inhalt und verdeckt nichts; er bleibt im Rahmen, nicht im Inhalt.
-func TestTwoFactorHintInFlowOnPhone(t *testing.T) {
+// Der Hinweis steht als eigene Zeile über dem Inhalt und verdeckt nie einen Knopf (z. B. „Anlegen“ unten rechts); er bleibt im Rahmen, nicht im Inhalt.
+func TestTwoFactorHintInFlow(t *testing.T) {
 	raw, err := os.ReadFile("../../web/templates/frame.gohtml")
 	if err != nil {
 		t.Fatal(err)
@@ -63,8 +63,10 @@ func TestTwoFactorHintInFlowOnPhone(t *testing.T) {
 	if !strings.Contains(page, "{{template \"frame-2fa-hint\" .}}\n    <main class=\"main\">") {
 		t.Error("der Hinweis muss direkt vor dem Inhalt stehen")
 	}
-	if !strings.Contains(uiFile(t, "frame.css"), "@media (max-width:820px){.tfa-hint{position:static;") {
-		t.Error("am Handy schwebt der Hinweis über dem Inhalt")
+	css := uiFile(t, "frame.css")
+	at := strings.Index(css, ".tfa-hint{")
+	if at < 0 || strings.Contains(css, "tfa-hint{position:") || strings.Contains(css[at:at+strings.Index(css[at:], "}")], "position:") {
+		t.Error("der Hinweis schwebt über dem Inhalt")
 	}
 }
 

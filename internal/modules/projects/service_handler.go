@@ -156,7 +156,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, 400, "ungültige eingabe")
 		return
 	}
-	if response.Refused(w, response.Need("name", in.Name, "Bitte einen Namen angeben")) {
+	if response.Refused(w, response.Need("name", in.Name, "Bitte einen Namen angeben"), response.Day("start_date", in.StartDate), response.Day("end_date", in.EndDate)) {
 		return
 	}
 	in.InfrastructureID = NormalizeInfraID(in.InfrastructureID)
@@ -212,7 +212,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, 400, "ungültige eingabe")
 		return
 	}
-	if response.Refused(w, response.Need("name", in.Name, "Bitte einen Namen angeben")) {
+	if response.Refused(w, response.Need("name", in.Name, "Bitte einen Namen angeben"), response.Day("start_date", in.StartDate), response.Day("end_date", in.EndDate)) {
 		return
 	}
 	if h.PeopleAllowed != nil && h.LockPeople != nil {

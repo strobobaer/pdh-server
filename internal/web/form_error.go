@@ -18,8 +18,13 @@ func (e *fieldError) Error() string     { return e.err.Error() }
 func (e *fieldError) Unwrap() error     { return e.err }
 func (e *fieldError) FormField() string { return e.field }
 
-// inField: err gehört zum Formularfeld field (name="…").
-func inField(field string, err error) error { return &fieldError{field, err} }
+// inField: err gehört zum Formularfeld field (name="…"); ohne Fehler bleibt es bei keinem.
+func inField(field string, err error) error {
+	if err == nil {
+		return nil
+	}
+	return &fieldError{field, err}
+}
 
 // errField: Name des beanstandeten Felds, leer = keins bekannt.
 func errField(err error) string {

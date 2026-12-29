@@ -46,17 +46,20 @@ type toolingSharpenData struct {
 
 // ToolingSharpenPage: GET /werkzeuge/schaerfen.
 func (h *Handler) ToolingSharpenPage(w http.ResponseWriter, r *http.Request) {
-	h.toolingSharpenRender(w, r, nil, "", http.StatusOK)
+	h.toolingSharpenRender(w, r, nil, nil, http.StatusOK)
 }
 
-func (h *Handler) toolingSharpenRender(w http.ResponseWriter, r *http.Request, form url.Values, msg string, status int) {
+func (h *Handler) toolingSharpenRender(w http.ResponseWriter, r *http.Request, form url.Values, bad error, status int) {
 	lang := h.requestLang(r)
 	if !h.hasPerm(r, permToolingView) {
 		http.Error(w, tr(lang, "Keine Berechtigung."), http.StatusForbidden)
 		return
 	}
-	d := toolingSharpenData{BaseData: h.baseData(r, "tooling-sharpen", "Schärfen", tr(lang, "Werkzeuge")), F: form, Err: msg, Msg: r.URL.Query().Get("msg"),
+	d := toolingSharpenData{BaseData: h.baseData(r, "tooling-sharpen", "Schärfen", tr(lang, "Werkzeuge")), F: form, Msg: r.URL.Query().Get("msg"),
 		Picked: map[string]bool{}, Count: map[string]int{}, CanSharpen: h.toolingMay(r, permToolingSharpen), CanRetire: h.toolingMay(r, permToolingRetire), Now: toolingNow(), Once: newBookOnce()}
+	if bad != nil {
+		d.Err, d.ErrField = toolingErr(lang, bad), errField(bad)
+	}
 	all, places, err := h.toolingAll(r)
 	if err != nil {
 		componentLog("werkzeuge").Error().Err(err).Msg("schärfen laden")
@@ -148,9 +151,16 @@ func (h *Handler) toolingSharpenOrders(r *http.Request, d *toolingSharpenData, p
 }
 
 func (h *Handler) toolingSharpenFail(w http.ResponseWriter, r *http.Request, err error) {
-	text := toolingErr(h.requestLang(r), err)
-	setErrHead(w, text) // das Formular wird per fetch gesendet (Rückfrage zum freien Tag)
-	h.toolingSharpenRender(w, r, r.PostForm, text, http.StatusUnprocessableEntity)
+	toolingFieldHead(w, h.requestLang(r), err) // das Formular wird per fetch gesendet (Rückfrage zum freien Tag)
+	h.toolingSharpenRender(w, r, r.PostForm, err, http.StatusUnprocessableEntity)
+}
+
+// toolingFieldHead: Satz und beanstandetes Feld für Formulare, die ohne Seitenwechsel senden.
+func toolingFieldHead(w http.ResponseWriter, lang string, err error) {
+	setErrHead(w, toolingErr(lang, err))
+	if f := errField(err); f != "" {
+		w.Header().Set("X-PDH-Field", f)
+	}
 }
 
 // toolingSharpenStorages: von den sichtbaren Lagerorten die, an denen die Person schärfen darf – nur dort nimmt die Buchung sie an.
@@ -223,11 +233,11 @@ func (h *Handler) ToolingSharpenWeb(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case err != nil:
 	case len(ids) == 0:
-		err = errors.New("Bitte mindestens ein Werkzeug ankreuzen.")
+		err = inField("ids", errors.New("Bitte mindestens ein Werkzeug ankreuzen."))
 	case len(ids) > 500 || slices.ContainsFunc(ids, func(id string) bool { return !bareUUIDRe.MatchString(id) }) || (node != "" && !bareUUIDRe.MatchString(node)):
 		err = errors.New("Ungültige Auswahl.")
 	case len([]rune(f.Get("note"))) > 2000:
-		err = errors.New("Ein Text ist zu lang.")
+		err = inField("note", errors.New("Ein Text ist zu lang."))
 	}
 	if a := f.Get("aktion"); err == nil && (a == "auftrag" || a == "versand") {
 		items := make([]tooling.OrderItem, len(ids))
@@ -248,8 +258,10 @@ func (h *Handler) ToolingSharpenWeb(w http.ResponseWriter, r *http.Request) {
 		}
 		in := base
 		in.ItemID, in.Expect = id, strings.TrimSpace(f.Get("letzter_"+id))
-		if in.Size, err = toolingPosNum(f.Get("size_"+id), "Maß nach dem Schärfen"); err == nil {
-			in.Cost, err = toolingPosNum(f.Get("cost_"+id), "Kosten")
+		if in.Size, err = toolingPosNum(f.Get("size_"+id), "Maß nach dem Schärfen"); err != nil {
+			err = inField("size_"+id, err)
+		} else if in.Cost, err = toolingPosNum(f.Get("cost_"+id), "Kosten"); err != nil {
+			err = inField("cost_"+id, err)
 		}
 		list = append(list, in)
 	}

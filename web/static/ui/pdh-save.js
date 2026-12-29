@@ -254,6 +254,7 @@
       if (!why && code && /\s/.test(code)) why = code;
       if (why || (r.ok && !code)) {
         var field = r.headers.get('X-PDH-Field');
+        try { field = field || new URL(r.url, location.href).searchParams.get('feld'); } catch (e) { /* ohne Adresse */ }
         done(!why, why, false, why ? '' : r.url);
         if (why && field) showField({ field: field, el: f });
         return;

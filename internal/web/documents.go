@@ -449,7 +449,7 @@ func (h *Handler) docDeleteItem(r *http.Request, doc *document.Document, back st
 	case doc.CurrentRev > 0:
 		it.Why = tr(lang, msgDocDeleteUsed)
 	default:
-		it.Post, it.Confirm = "/documents/"+doc.ID+"/delete"+back, tr(lang, "Dieses Dokument wirklich löschen?")
+		it.Post, it.Confirm = "/documents/"+doc.ID+"/delete"+back, askNamed(tr(lang, "Dieses Dokument wirklich löschen?"), doc.Name)
 	}
 	return it
 }

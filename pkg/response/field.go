@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 )
 
 // FieldError: eine Eingabe wird abgelehnt, Field nennt das Formularfeld (name="…"). Die Seite springt dorthin
@@ -19,6 +20,14 @@ func (e *FieldError) FormField() string { return e.Field }
 func Need(field, value, text string) error {
 	if strings.TrimSpace(value) == "" {
 		return &FieldError{field, text}
+	}
+	return nil
+}
+
+// Day: Datum JJJJ-MM-TT oder leer; anderes ist eine Ablehnung, nie still „ohne Datum“.
+func Day(field, value string) error {
+	if _, err := time.Parse(time.DateOnly, value); value != "" && err != nil {
+		return &FieldError{field, "Bitte ein gültiges Datum angeben"}
 	}
 	return nil
 }

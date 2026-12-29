@@ -1665,13 +1665,14 @@ html.frame-ui input[type=file].form-input::file-selector-button{margin-right:var
 .tl-pick label:has(input:checked),.tl-pick a:hover{border-color:var(--accent)}
 .tl-pick small{display:block;color:var(--muted);overflow-wrap:anywhere}
 .tl-row td{vertical-align:top}
+.tl-row [data-tl-all-text]{display:none}
 .tl-row input:not([type=checkbox]),.tl-row select{min-width:7em}
 .tl-row :is(td,th):has(>[data-tl-one],>[data-tl-all]){width:1%}
 .tl-row select[name=r_state]{min-width:14em}
 .lb-table td.tl-brk{white-space:normal;min-width:6em}
 .tl-list td.lb-wrap{min-width:9em}
 /* Handy: je Werkzeug ein Block, Felder untereinander statt seitlich rollen (data-label setzt pdh-tooling.js) */
-@media (max-width:640px){.tl-row thead tr{display:flex}.tl-row thead th{display:none}.tl-row thead th:has([data-tl-all]){display:block;border:0}.tl-row,.tl-row tbody,.tl-row tr,.tl-row td{display:block;width:auto}.tl-row tr{padding:var(--sp-2) 0;border-bottom:1px solid var(--border)}.tl-row td,.lb-table.tl-row td.lb-wrap,.lb-table.tl-row td.lb-num{display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-2);align-items:center;text-align:left;white-space:normal;min-width:0;border:0;padding:var(--sp-1) var(--sp-3)}.tl-row td[data-label]::before{content:attr(data-label);flex:0 0 9em;font-size:var(--fs-sm);color:var(--muted)}.tl-row td>.form-input{flex:1 1 10em;width:auto;min-width:0}.tl-row td>.tl-err{flex:1 1 100%}}
+@media (max-width:640px){.tl-row thead:not(:has([data-tl-all])){display:none}.tl-row thead tr{display:flex}.tl-row thead th{display:none}.tl-row thead th:has([data-tl-all]){display:flex;align-items:center;gap:var(--sp-2);width:auto;border:0}.tl-row [data-tl-all-text]:not([hidden]){display:inline}.tl-row,.tl-row tbody,.tl-row tr,.tl-row td{display:block;width:auto}.tl-row tr{padding:var(--sp-2) 0;border-bottom:1px solid var(--border)}.tl-row td,.lb-table.tl-row td.lb-wrap,.lb-table.tl-row td.lb-num{display:flow-root;text-align:left;white-space:normal;min-width:0;border:0;padding:var(--sp-1) var(--sp-3)}.lb-table.tl-row td[data-label]{padding-left:calc(var(--sp-3) + 9rem)}.tl-row td[data-label]::before{content:attr(data-label);float:left;width:8.5rem;margin-left:-9rem;font-size:var(--fs-sm);color:var(--muted);overflow-wrap:anywhere}.tl-row td>.form-input{width:100%;min-width:0}}
 
 .lg-pick{display:flex;gap:var(--sp-2);align-items:center}
 .lg-pick select{flex:1 1 auto;min-width:0}

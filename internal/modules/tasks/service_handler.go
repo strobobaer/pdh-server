@@ -200,7 +200,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, 400, "ungültige eingabe")
 		return
 	}
-	if response.Refused(w, response.Need("title", in.Title, "Bitte einen Titel angeben")) {
+	if response.Refused(w, response.Need("title", in.Title, "Bitte einen Titel angeben"), response.Day("due_date", in.DueDate), response.Day("start_date", in.StartDate)) {
 		return
 	}
 	if h.projectRefused(r, in.ProjectID, "") {

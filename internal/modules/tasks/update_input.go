@@ -34,8 +34,8 @@ func (in *UpdateTaskInput) refusal() error {
 		}
 	}
 	for _, d := range []struct{ field, day string }{{"due_date", in.DueDate}, {"start_date", in.StartDate}} {
-		if _, err := parseDate(d.day); d.day != "" && err != nil {
-			return &response.FieldError{Field: d.field, Text: "Bitte ein gültiges Datum angeben"}
+		if err := response.Day(d.field, d.day); err != nil {
+			return err
 		}
 	}
 	return nil

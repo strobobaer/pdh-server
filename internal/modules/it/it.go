@@ -439,7 +439,7 @@ func (h *Handler) UpdateStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !in.Status.Valid() {
-		response.Error(w, 400, "Bitte einen gültigen Status wählen")
+		response.Fail(w, 400, &response.FieldError{Field: "status", Text: "Bitte einen gültigen Status wählen"})
 		return
 	}
 	if err := h.svc.UpdateStatus(r.Context(), chi.URLParam(r, "id"), in.Status); err != nil {

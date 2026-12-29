@@ -66,6 +66,7 @@ import (
 // ── Template-Daten ───────────────────────────────────────────
 
 type BaseData struct {
+	ErrField      string                 // Name des beanstandeten Felds nach einer Ablehnung (form_error.go)
 	Back          string                 // geprüfte Rücksprung-Adresse (?back=, feed_columns.go); "" = keine
 	navCan        func(perm string) bool // Rechteprüfung für die Navigation (nav.go); nil = alles zeigen
 	navSees       func(kind string) bool // Vorgangsart sichtbar ohne Recht (beteiligt, view_menu.go)
@@ -3631,6 +3632,17 @@ func timeRefDot(t timetracking.RefType) string {
 
 func durationText(min int) string { return protocol.DurationText(min) }
 
+// entryDuration: Dauer einer Buchung für die Anzeige. Eine kurze Buchung zählt als 1 Minute (timecheck.Minutes), dauerte aber weniger.
+func entryDuration(e *timetracking.TimeEntry) string {
+	if e.DurationMin == nil {
+		return ""
+	}
+	if e.EndedAt != nil && *e.DurationMin <= 1 && e.EndedAt.Sub(e.StartedAt) < time.Minute {
+		return entryDurationText(0)
+	}
+	return entryDurationText(*e.DurationMin)
+}
+
 // entryDurationText: Dauer einer einzelnen Buchung. Gespeichert werden ganze Minuten; „0min“ hieße, es sei nichts gebucht.
 // Summen bleiben bei durationText (0 ist dort 0). Die Vorlagen übersetzen den Text ({{t}}).
 func entryDurationText(min int) string {
@@ -3665,9 +3677,7 @@ func timeEntryView(e *timetracking.TimeEntry) TimeEntryView {
 		v.EndedStr = endedLocal.Format("15:04 02.01.")
 		v.EndedISO = endedLocal.Format("2006-01-02T15:04")
 	}
-	if e.DurationMin != nil {
-		v.DurationStr = entryDurationText(*e.DurationMin)
-	}
+	v.DurationStr = entryDuration(e)
 	return v
 }
 

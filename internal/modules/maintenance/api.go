@@ -164,6 +164,9 @@ func (h *Handler) CreatePlan(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, 400, "ungültige eingabe")
 		return
 	}
+	if response.Refused(w, response.Day("next_due_at", in.NextDueAt), response.Day("first_due_at", in.FirstDueAt)) {
+		return
+	}
 	_, err := h.svc.CheckPlanDue(r.Context(), "", &in, duedate.AnswerFrom(r, confirmDue(r)))
 	if duedate.WriteFreeDay(w, err) {
 		return
@@ -183,6 +186,9 @@ func (h *Handler) UpdatePlan(w http.ResponseWriter, r *http.Request) {
 	var keys map[string]json.RawMessage
 	if !decode(r, &raw) || json.Unmarshal(raw, &in) != nil || json.Unmarshal(raw, &keys) != nil {
 		response.Error(w, 400, "ungültige eingabe")
+		return
+	}
+	if response.Refused(w, response.Day("next_due_at", in.NextDueAt)) {
 		return
 	}
 	id := chi.URLParam(r, "id")
@@ -263,6 +269,9 @@ func (h *Handler) CreateTask(w http.ResponseWriter, r *http.Request) {
 	var in CreateTaskInput
 	if !decode(r, &in) {
 		response.Error(w, 400, "ungültige eingabe")
+		return
+	}
+	if response.Refused(w, response.Day("due_date", in.DueDate)) {
 		return
 	}
 	if err := h.svc.CheckDue(r.Context(), &in, duedate.AnswerFrom(r, in.ConfirmDue)); duedate.WriteFreeDay(w, err) {

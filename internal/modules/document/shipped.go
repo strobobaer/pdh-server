@@ -47,8 +47,16 @@ const (
 	shippedOwn  = "eigene"
 )
 
+// shippedRival: Als der Merker „1“ entstand, gab es schon eine eigene Vorlage dieser Art und Richtung, und sie ist noch da. Nur dann
+// kann es sein, dass die mitgelieferte nie angelegt wurde.
+const shippedRival = `SELECT EXISTS (SELECT 1 FROM documents d JOIN document_revisions r ON r.document_id = d.id
+	JOIN app_settings a ON a.key = $3 AND d.created_at <= a.updated_at
+	WHERE d.kind = $1 AND d.scope = 'company' AND r.released_at IS NOT NULL
+	  AND COALESCE((r.definition->'format'->>'w')::numeric > (r.definition->'format'->>'h')::numeric, false) = $2)`
+
 // MissingShipped: die mitgelieferten Vorlagen aus list, die angelegt waren und nicht mehr da sind. Unsure = nicht sicher, ob es
-// sie je gab: Der alte Merker „1“ steht auch dort, wo wegen einer eigenen Vorlage nichts angelegt wurde.
+// sie je gab: Der alte Merker „1“ steht auch dort, wo wegen einer eigenen Vorlage nichts angelegt wurde. Ohne eine solche eigene
+// Vorlage war es sicher angelegt.
 func MissingShipped(ctx context.Context, s Store, list []Shipped) ([]Shipped, error) {
 	var out []Shipped
 	for _, x := range list {
@@ -78,7 +86,11 @@ func shippedMissing(ctx context.Context, q Q, x Shipped) (missing, unsure bool, 
 		if err := q.QueryRow(ctx, shippedTrace, args...).Scan(&trace); err != nil {
 			return false, false, err
 		}
-		unsure = !trace
+		if !trace {
+			if err := q.QueryRow(ctx, shippedRival, string(x.Kind), x.Landscape, x.settingKey()).Scan(&unsure); err != nil {
+				return false, false, err
+			}
+		}
 	}
 	return true, unsure, nil
 }

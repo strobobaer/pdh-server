@@ -73,10 +73,10 @@ func parseCompanyDuty(v url.Values) (legalDuty, error) {
 		return d, err
 	}
 	if d.DeptID != "" && !bareUUIDRe.MatchString(d.DeptID) {
-		return d, uiError("Bitte eine Abteilung aus der Liste wählen.")
+		return d, inField("department_id", uiError("Bitte eine Abteilung aus der Liste wählen."))
 	}
 	if _, derr := time.Parse(dayISO, d.DueISO); d.DueISO != "" && derr != nil {
-		return d, uiError("Bitte bei der nächsten Frist ein Datum angeben.")
+		return d, inField("next_due", uiError("Bitte bei der nächsten Frist ein Datum angeben."))
 	}
 	return d, nil
 }
@@ -130,7 +130,7 @@ func (h *Handler) LegalCompanySaveWeb(w http.ResponseWriter, r *http.Request) {
 	d.ID = id
 	again := func(status int, err error) {
 		h.companyNames(ctx, d.Assigned)
-		h.renderCompany(w, r, LegalCompanyData{Form: &d, Error: tr(lang, plainErr(err))}, status)
+		h.renderCompany(w, r, LegalCompanyData{Form: &d, Error: tr(lang, plainErr(err)), refused: err}, status)
 	}
 	var old legalDuty
 	if id != "" {
@@ -148,7 +148,7 @@ func (h *Handler) LegalCompanySaveWeb(w http.ResponseWriter, r *http.Request) {
 		again(http.StatusBadRequest, perr)
 		return
 	case !h.mayEditCompany(r, d.DeptID):
-		again(http.StatusForbidden, errCompanyDept)
+		again(http.StatusForbidden, inField("department_id", errCompanyDept))
 		return
 	case id == "" && d.FormToken == "":
 		again(http.StatusConflict, errCompanyStale)
@@ -186,7 +186,7 @@ func (h *Handler) LegalCompanySaveWeb(w http.ResponseWriter, r *http.Request) {
 		} else if d.DeptID != old.DeptID {
 			err := tx.QueryRow(ctx, `SELECT name FROM departments WHERE id = $1::uuid AND active FOR KEY SHARE`, d.DeptID).Scan(&d.Dept)
 			if errors.Is(err, pgx.ErrNoRows) {
-				return uiError("Bitte eine Abteilung aus der Liste wählen.")
+				return inField("department_id", uiError("Bitte eine Abteilung aus der Liste wählen."))
 			}
 			if err != nil {
 				return err
@@ -272,7 +272,7 @@ func companyMarkerSet(param string) string {
 
 // companyFail zeigt die Pflicht mit der Meldung; ist sie inzwischen weg, die Liste.
 func (h *Handler) companyFail(w http.ResponseWriter, r *http.Request, id string, done companyDoneForm, status int, err error) {
-	v := LegalCompanyData{Error: tr(h.requestLang(r), plainErr(err)), Done: done}
+	v := LegalCompanyData{Error: tr(h.requestLang(r), plainErr(err)), refused: err, Done: done}
 	if d, derr := h.companyDutyByID(r, id); derr == nil {
 		v.Sel = &d
 	}
@@ -326,9 +326,9 @@ func (h *Handler) companyEnd(w http.ResponseWriter, r *http.Request, end bool) {
 		case companyFormRev(r) != d.Rev:
 			return errLegalDutyChanged
 		case end && reason == "":
-			return uiError("Bitte begründen, warum die Pflicht endet.")
+			return inField("grund", uiError("Bitte begründen, warum die Pflicht endet."))
 		case len([]rune(reason)) > 1000:
-			return uiError("Die Begründung ist zu lang (höchstens 1000 Zeichen).")
+			return inField("grund", uiError("Die Begründung ist zu lang (höchstens 1000 Zeichen)."))
 		}
 		return pgx.BeginFunc(ctx, h.db, func(tx pgx.Tx) error {
 			ended, err := lockCompany(ctx, tx, d.ID, d.Rev)

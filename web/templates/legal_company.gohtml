@@ -3,7 +3,7 @@
 {{/* Rechtskataster: betriebliche Pflichten ohne Anlage (legal_company*.go) – Liste, Pflicht mit Nachweisen, Formular */}}
 <div class="lb-page st-list-page lg-page">
   {{with .Message}}<div data-answer="ok" class="rec-msg ok" role="status"><i class="ti ti-check" aria-hidden="true"></i> {{.}}</div>{{end}}
-  {{with .Error}}<div data-answer="err" class="rec-msg err" role="alert"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{.}}</div>{{end}}
+  {{with .Error}}<div data-answer="err" class="rec-msg err" role="alert"{{with $.ErrField}} data-field="{{.}}"{{end}}><i class="ti ti-alert-circle" aria-hidden="true"></i> {{.}}</div>{{end}}
   {{if .Form}}{{template "company-form" .}}{{else if .Sel}}{{template "company-duty" .}}{{else}}{{template "company-list" .}}{{end}}
 </div>
 <script src="{{uiURL "pdh-legal.js"}}" defer></script>
@@ -97,7 +97,7 @@
         <p class="lg-muted">{{t "Danach erinnert das PDH nicht mehr. Nachweise und Verlauf bleiben lesbar."}}</p>
         <label class="lb-f"><span>{{t "Begründung"}} *</span><textarea class="form-input" name="grund" rows="2" maxlength="1000" required></textarea></label>
         <button type="submit" class="btn btn-small"><i class="ti ti-archive" aria-hidden="true"></i> {{t "Pflicht beenden"}}</button></form></details>{{end}}
-    {{if .CanDelete}}<form method="post" action="/rechtsquellen/betrieb/{{$x.ID}}/delete" data-band-action data-pdh-confirm="{{t "Pflicht endgültig löschen?"}}"><input type="hidden" name="rev" value="{{$x.Rev}}"><button type="submit" class="btn btn-small"><i class="ti ti-trash" aria-hidden="true"></i> {{t "Löschen"}}</button></form>{{end}}
+    {{if .CanDelete}}<form method="post" action="/rechtsquellen/betrieb/{{$x.ID}}/delete" data-band-action data-pdh-confirm="{{askNamed (t "Pflicht endgültig löschen?") $x.Title}}"><input type="hidden" name="rev" value="{{$x.Rev}}"><button type="submit" class="btn btn-small"><i class="ti ti-trash" aria-hidden="true"></i> {{t "Löschen"}}</button></form>{{end}}
   </section>
   {{end}}
   {{template "legal-history" .History}}

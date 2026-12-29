@@ -251,6 +251,15 @@ function switchPane(t, name) {
   t.doc.querySelectorAll = ((orig) => (s) => (s === '[data-rec-dirty="1"]' ? [a, b].filter((f) => f.attrs['data-rec-dirty'] === '1') : orig.call(t.doc, s)))(t.doc.querySelectorAll);
   t.doc.listeners.input.forEach((f) => f({ target: { closest: () => a } }));
   t.doc.listeners.input.forEach((f) => f({ target: { form: b, closest: () => null } }));
+  { // zurückgetippt: das Formular gilt wieder als unverändert
+    const field = { name: 'title', type: 'text', tagName: 'INPUT', value: 'alt' }, f = rec('z');
+    f.elements = [field]; field.form = f; field.closest = () => f;
+    t.doc.listeners.focusin.forEach((x) => x({ target: field }));
+    field.value = 'altx'; t.doc.listeners.input.forEach((x) => x({ target: field }));
+    assert.strictEqual(f.attrs['data-rec-dirty'], '1', 'geändert');
+    field.value = 'alt'; t.doc.listeners.input.forEach((x) => x({ target: field }));
+    assert.ok(!('data-rec-dirty' in f.attrs), 'zurückgetippt');
+  }
   assert.strictEqual(b.attrs['data-rec-dirty'], '1', 'Feld außerhalb zählt');
   t.win.pdhStd.run('save');
   await new Promise((r) => setTimeout(r, 5));
