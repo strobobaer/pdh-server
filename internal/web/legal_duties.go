@@ -53,14 +53,22 @@ type legalDuty struct {
 	SourceEdition, SourceApplies, SourceCit string
 	SourceReplaced                          bool
 	MonthsRaw, RemindRaw                    string // Eingabe im Formular, auch wenn sie keine gültige Zahl ist
+	companyDuty                                    // nur betriebliche Pflichten (legal_company.go)
 	Entered                                 bool   // aus dem Formular: Geleertes bleibt leer
 }
 
 func (d legalDuty) BindingLabel() string { return legalLabel(legalBindings, d.Binding) }
-func (d legalDuty) KindLabel() string    { return legalLabel(legalDutyKinds, d.Kind) }
+func (d legalDuty) KindLabel() string    { return legalDutyKindLabel(d.Kind) }
+
+func legalDutyKindLabel(kind string) string {
+	if s := legalLabel(legalDutyKinds, kind); s != "" {
+		return s
+	}
+	return legalLabel(legalCompanyKinds, kind)
+}
 
 // Usable: auf Anlagen anwendbar – die Vorschrift gilt (oder ist noch nicht bewertet) und ist nicht ersetzt.
-func (d legalDuty) Usable() bool { return d.SourceApplies != "no" && !d.SourceReplaced }
+func (d legalDuty) Usable() bool { return !d.Company && d.SourceApplies != "no" && !d.SourceReplaced }
 
 // MonthsText: Wert des Formularfelds.
 func (d legalDuty) MonthsText() string {
@@ -111,9 +119,9 @@ func (d legalDuty) TermText(lang string) string {
 	return legalTermText(lang, d.Months, d.TermMax, d.MonthEnd)
 }
 
-// NextDue: früheste Frist der sichtbaren Prüfpflichten (TT.MM.JJJJ).
+// NextDue: früheste Frist der sichtbaren Prüfpflichten, bei einer betrieblichen Pflicht ihre eigene (TT.MM.JJJJ).
 func (d legalDuty) NextDue() string {
-	first := ""
+	first := d.DueISO
 	for _, o := range d.Linked {
 		if o.NextDueISO != "" && (first == "" || o.NextDueISO < first) {
 			first = o.NextDueISO
@@ -122,21 +130,30 @@ func (d legalDuty) NextDue() string {
 	return isoDay(first)
 }
 
-const legalDutySelect = `SELECT ld.id::text, ld.source_id::text, s.title, COALESCE(ld.key, ''), ld.title, ld.paragraph, ld.link, ld.description,
+var legalDutySelect = `SELECT ld.id::text, ld.source_id::text, s.title, COALESCE(ld.key, ''), ld.title, ld.paragraph, ld.link, ld.description,
 	ld.binding, ld.kind, COALESCE(ld.interval_months, -1), ld.remind_days, ld.month_end, ld.inspector, ld.proof,
 	COALESCE(ld.responsible_id::text, ''), COALESCE(TRIM(u.first_name || ' ' || u.last_name), ''),
 	` + legalStateSQL + `, ` + legalDutyChangedSQL + `,
 	EXISTS (SELECT 1 FROM legal_proposals lp WHERE lp.source_id = s.id AND lp.status = 'open' AND lp.kind IN ('change', 'replaced')),
-	ld.confirmed_at, COALESCE(TRIM(c.first_name || ' ' || c.last_name), ''), s.edition, s.applies, s.citation, s.replaced_by IS NOT NULL, ld.term_max, COALESCE(NOT u.active, FALSE)
+	ld.confirmed_at, COALESCE(TRIM(c.first_name || ' ' || c.last_name), ''), s.edition, s.applies, s.citation, s.replaced_by IS NOT NULL, ld.term_max, COALESCE(NOT u.active, FALSE)` + companyDutyCols + `
 	FROM legal_duties ld JOIN legal_sources s ON s.id = ld.source_id
-	LEFT JOIN users u ON u.id = ld.responsible_id LEFT JOIN users c ON c.id = ld.confirmed_by`
+	LEFT JOIN users u ON u.id = ld.responsible_id LEFT JOIN users c ON c.id = ld.confirmed_by
+	LEFT JOIN departments dep ON dep.id = ld.department_id LEFT JOIN users eu ON eu.id = ld.ended_by`
 
 func scanLegalDuty(row pgx.Row) (d legalDuty, err error) {
 	var at time.Time
 	var by string
+	var ended *time.Time
 	err = row.Scan(&d.ID, &d.SourceID, &d.SourceTitle, &d.Key, &d.Title, &d.Paragraph, &d.Link, &d.Description,
 		&d.Binding, &d.Kind, &d.Months, &d.Remind, &d.MonthEnd, &d.Inspector, &d.Proof, &d.ResponsibleID, &d.Responsible,
-		&d.State, &d.Changed, &d.OpenProposal, &at, &by, &d.SourceEdition, &d.SourceApplies, &d.SourceCit, &d.SourceReplaced, &d.TermMax, &d.ResponsibleGone)
+		&d.State, &d.Changed, &d.OpenProposal, &at, &by, &d.SourceEdition, &d.SourceApplies, &d.SourceCit, &d.SourceReplaced, &d.TermMax, &d.ResponsibleGone,
+		&d.Company, &d.DeptID, &d.Dept, &d.NeedsFile, &d.LastISO, &d.DueISO, &d.WorkDay, &ended, &d.EndedText, &d.EndReason, &d.Rev, &d.Assigned, &d.ProofCount)
+	if ended != nil {
+		d.Ended, d.EndedText = true, joinSub(legalDate(*ended), d.EndedText)
+	}
+	if d.Company {
+		d.Responsible = d.AssignedNames()
+	}
 	d.ConfirmedText = legalDate(at)
 	if by != "" {
 		d.ConfirmedText += " · " + by
@@ -144,20 +161,26 @@ func scanLegalDuty(row pgx.Row) (d legalDuty, err error) {
 	return d, err
 }
 
+// legalDutyByID: eine Pflicht für Anlagen; betriebliche lädt companyDutyByID mit der Sicht der Person.
 func (h *Handler) legalDutyByID(ctx context.Context, id string) (legalDuty, error) {
 	if !bareUUIDRe.MatchString(id) {
 		return legalDuty{}, pgx.ErrNoRows
 	}
-	return scanLegalDuty(h.db.QueryRow(ctx, legalDutySelect+` WHERE ld.id = $1::uuid`, id))
+	return scanLegalDuty(h.db.QueryRow(ctx, legalDutySelect+` WHERE ld.id = $1::uuid AND ld.scope = 'plant'`, id))
 }
 
-// legalDutiesOf: Pflichten der Vorschriften samt den Prüfpflichten, die die Person sehen darf.
+// legalDutiesOf: Pflichten der Vorschriften samt den Prüfpflichten, die die Person sehen darf; betriebliche nur in ihrer Sicht.
 func (h *Handler) legalDutiesOf(r *http.Request, _ string, sources []string) ([]legalDuty, error) {
 	if len(sources) == 0 {
 		return nil, nil
 	}
 	ctx := r.Context()
-	rows, err := h.db.Query(ctx, legalDutySelect+` WHERE ld.source_id = ANY($1::uuid[]) ORDER BY s.title, ld.title, ld.id`, sources)
+	sight, err := h.companySightFor(r)
+	if err != nil {
+		return nil, err
+	}
+	cond, sargs := sight.duties("ld", 2)
+	rows, err := h.db.Query(ctx, legalDutySelect+` WHERE ld.source_id = ANY($1::uuid[]) AND `+cond+` ORDER BY s.title, ld.title, ld.id`, append([]any{sources}, sargs...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -210,7 +233,9 @@ func (h *Handler) legalDutiesOf(r *http.Request, _ string, sources []string) ([]
 }
 
 // parseLegalDuty liest das Formular; die Eingaben stehen auch bei einem Fehler im Ergebnis.
-func parseLegalDuty(v url.Values) (legalDuty, error) {
+func parseLegalDuty(v url.Values) (legalDuty, error) { return parseLegalDutyAs(v, legalDutyKinds) }
+
+func parseLegalDutyAs(v url.Values, kinds []legalChoice) (legalDuty, error) {
 	get := func(k string) string { return strings.TrimSpace(v.Get(k)) }
 	d := legalDuty{SourceID: get("source_id"), Title: get("title"), Paragraph: get("paragraph"), Link: get("link"), Description: get("description"),
 		Binding: get("binding"), Kind: get("kind"), Months: legalOpenTerm, TermMax: get("term_max") != "", MonthEnd: get("month_end") != "", Inspector: get("inspector"),
@@ -237,7 +262,7 @@ func parseLegalDuty(v url.Values) (legalDuty, error) {
 		return d, uiError("Der Link muss mit https:// oder http:// beginnen.")
 	case legalLabel(legalBindings, d.Binding) == "":
 		return d, uiError("Bitte wählen, ob die Pflicht vorgeschrieben oder ein Richtwert ist.")
-	case legalLabel(legalDutyKinds, d.Kind) == "":
+	case legalLabel(kinds, d.Kind) == "":
 		return d, uiError("Bitte eine Art wählen.")
 	case d.ResponsibleID != "" && !bareUUIDRe.MatchString(d.ResponsibleID):
 		return d, uiError("Bitte eine Person aus der Liste wählen.")
@@ -293,7 +318,7 @@ func (h *Handler) LegalDutySaveWeb(w http.ResponseWriter, r *http.Request) {
 					confirmed_by = CASE WHEN source_id = $1::uuid THEN confirmed_by ELSE NULLIF($15, '')::uuid END,
 					confirmed_at = CASE WHEN source_id = $1::uuid THEN confirmed_at ELSE now() END,
 					source_id = $1::uuid, term_max = $16, updated_at = now()
-				WHERE id = $17::uuid RETURNING id::text`, append(args, id)...).Scan(&d.ID)
+				WHERE id = $17::uuid AND scope = 'plant' RETURNING id::text`, append(args, id)...).Scan(&d.ID)
 		}
 		if err != nil {
 			return legalGone(err)
@@ -315,19 +340,29 @@ func (h *Handler) LegalDutyConfirmWeb(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	lang, uid := h.requestLang(r), getUser(r).ID
-	source := ""
-	err := pgx.BeginFunc(r.Context(), h.db, func(tx pgx.Tx) error {
+	source, err := h.legalConfirmDuty(r, id, "plant", "")
+	if err != nil {
+		h.renderLegalPage(w, r, legalView{sel: source, status: http.StatusConflict, err: tr(h.requestLang(r), plainErr(err))})
+		return
+	}
+	http.Redirect(w, r, legalURL+"?id="+source+"&ok=saved#pflicht-"+id, http.StatusSeeOther)
+}
+
+// legalConfirmDuty bestätigt eine Pflicht der Art scope; dept = die Abteilung, für die das Recht geprüft ist.
+func (h *Handler) legalConfirmDuty(r *http.Request, id, scope, dept string) (source string, err error) {
+	uid := getUser(r).ID
+	err = pgx.BeginFunc(r.Context(), h.db, func(tx pgx.Tx) error {
 		ctx := r.Context()
 		var title, state, edition string
-		if err := tx.QueryRow(ctx, `SELECT s.id::text FROM legal_sources s JOIN legal_duties ld ON ld.source_id = s.id WHERE ld.id = $1::uuid FOR UPDATE OF s`, id).
+		if err := tx.QueryRow(ctx, `SELECT s.id::text FROM legal_sources s JOIN legal_duties ld ON ld.source_id = s.id WHERE ld.id = $1::uuid AND ld.scope = $2 FOR UPDATE OF s`, id, scope).
 			Scan(&source); err != nil {
 			return legalGone(err)
 		}
 		var open bool
 		if err := tx.QueryRow(ctx, `SELECT ld.title, `+legalStateSQL+`, s.edition, EXISTS (SELECT 1 FROM legal_proposals lp WHERE lp.source_id = s.id
 				AND lp.status = 'open' AND lp.kind IN ('change', 'replaced'))
-			FROM legal_duties ld JOIN legal_sources s ON s.id = ld.source_id WHERE ld.id = $1::uuid AND s.id = $2::uuid FOR UPDATE OF ld`, id, source).
+			FROM legal_duties ld JOIN legal_sources s ON s.id = ld.source_id WHERE ld.id = $1::uuid AND s.id = $2::uuid
+				AND ld.scope = $3 AND COALESCE(ld.department_id::text, '') = $4 FOR UPDATE OF ld`, id, source, scope, dept).
 			Scan(&title, &state, &edition, &open); err != nil {
 			return legalGone(err)
 		}
@@ -341,13 +376,12 @@ func (h *Handler) LegalDutyConfirmWeb(w http.ResponseWriter, r *http.Request) {
 			id, state, uid); err != nil {
 			return err
 		}
+		if scope == "company" { // der Verlauf der Vorschrift ist für alle lesbar: der Titel steht nur an der Pflicht
+			return writeHistory(ctx, tx, companyRef, id, "confirmed", "Stand", "", edition, "Nach Änderung der Vorschrift geprüft", uid)
+		}
 		return writeHistory(ctx, tx, legalRefType, source, "duty_confirmed", "Stand", "", edition, "Pflicht nach Änderung geprüft: "+title, uid)
 	})
-	if err != nil {
-		h.renderLegalPage(w, r, legalView{sel: source, status: http.StatusConflict, err: tr(lang, plainErr(err))})
-		return
-	}
-	http.Redirect(w, r, legalURL+"?id="+source+"&ok=saved#pflicht-"+id, http.StatusSeeOther)
+	return source, err
 }
 
 // LegalDutyDeleteWeb: POST /rechtsquellen/pflicht/{id}/delete – die Prüfpflichten an den Anlagen bleiben.
@@ -358,7 +392,7 @@ func (h *Handler) LegalDutyDeleteWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	source, title := "", ""
 	err := pgx.BeginFunc(r.Context(), h.db, func(tx pgx.Tx) error {
-		if err := tx.QueryRow(r.Context(), `DELETE FROM legal_duties WHERE id = $1::uuid RETURNING source_id::text, title`, id).Scan(&source, &title); err != nil {
+		if err := tx.QueryRow(r.Context(), `DELETE FROM legal_duties WHERE id = $1::uuid AND scope = 'plant' RETURNING source_id::text, title`, id).Scan(&source, &title); err != nil {
 			return legalGone(err)
 		}
 		return writeHistory(r.Context(), tx, legalRefType, source, "duty_deleted", "Pflicht", "", "", "Pflicht gelöscht: "+title, getUser(r).ID)
@@ -381,7 +415,7 @@ type legalDutySuggestion struct {
 }
 
 func (s legalDutySuggestion) BindingLabel() string { return legalLabel(legalBindings, s.Binding) }
-func (s legalDutySuggestion) KindLabel() string    { return legalLabel(legalDutyKinds, s.Kind) }
+func (s legalDutySuggestion) KindLabel() string    { return legalDutyKindLabel(s.Kind) }
 func (s legalDutySuggestion) TermText(lang string) string {
 	return legalTermText(lang, s.Months, s.Max, s.MonthEnd)
 }
@@ -466,7 +500,7 @@ func (h *Handler) legalSuggestionWeb(w http.ResponseWriter, r *http.Request, acc
 		return
 	}
 	lang, uid := h.requestLang(r), getUser(r).ID
-	source, duty := "", ""
+	source, duty, company := "", "", false
 	err := pgx.BeginFunc(r.Context(), h.db, func(tx pgx.Tx) error {
 		ctx := r.Context()
 		var e legalDutyShipped
@@ -505,12 +539,20 @@ func (h *Handler) legalSuggestionWeb(w http.ResponseWriter, r *http.Request, acc
 		if accept {
 			// Bestätigt ist der Stand, aus dem der Vorschlag stammt. Steht bei euch ein anderer, erscheint gleich der Prüfhinweis.
 			stand, _ := h.legalShippedState(e)
-			d := legalDuty{Months: e.Months}
+			d, scope := legalDuty{Months: e.Months}, "plant"
+			if e.Company {
+				scope, company = "company", true
+			}
 			if err := tx.QueryRow(ctx, `INSERT INTO legal_duties (source_id, key, title, paragraph, link, description, binding, kind, interval_months,
-					month_end, inspector, proof, confirmed_state, confirmed_by, created_by, term_max)
-				VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, NULLIF($14, '')::uuid, NULLIF($14, '')::uuid, $15) RETURNING id::text`,
-				source, e.Key, e.Title, e.Paragraph, e.Link, e.Description, e.Binding, e.Kind, d.monthsArg(), e.MonthEnd, e.Inspector, e.Proof, stand, uid, e.Max).
+					month_end, inspector, proof, confirmed_state, confirmed_by, created_by, term_max, scope, needs_file)
+				VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, NULLIF($14, '')::uuid, NULLIF($14, '')::uuid, $15, $16, $17) RETURNING id::text`,
+				source, e.Key, e.Title, e.Paragraph, e.Link, e.Description, e.Binding, e.Kind, d.monthsArg(), e.MonthEnd, e.Inspector, e.Proof, stand, uid, e.Max, scope, e.Company).
 				Scan(&duty); err != nil {
+				return err
+			}
+		}
+		if company {
+			if err := writeHistory(ctx, tx, companyRef, duty, "create", "", "", "", "Aus einem Vorschlag übernommen", uid); err != nil {
 				return err
 			}
 		}
@@ -518,6 +560,10 @@ func (h *Handler) legalSuggestionWeb(w http.ResponseWriter, r *http.Request, acc
 	})
 	if err != nil {
 		h.renderLegalPage(w, r, legalView{sel: source, status: http.StatusConflict, err: tr(lang, plainErr(err))})
+		return
+	}
+	if company { // gleich ins Formular: Frist und Zuständige fehlen noch
+		http.Redirect(w, r, companyURL+"/"+duty+"?ok=accepted&bearbeiten=1", http.StatusSeeOther)
 		return
 	}
 	ok, anchor := "rejected", "#vorschlaege"
@@ -547,7 +593,7 @@ type legalDutyOption struct {
 }
 
 func (h *Handler) legalDutyOptions(ctx context.Context) []legalDutyOption {
-	rows, err := h.db.Query(ctx, legalDutySelect+` WHERE s.applies <> 'no' AND s.replaced_by IS NULL ORDER BY s.title, ld.title, ld.id`)
+	rows, err := h.db.Query(ctx, legalDutySelect+` WHERE ld.scope = 'plant' AND s.applies <> 'no' AND s.replaced_by IS NULL ORDER BY s.title, ld.title, ld.id`)
 	if err != nil {
 		componentLog("rechtsquellen").Error().Err(err).Msg("pflichten zur auswahl")
 		return nil
@@ -595,7 +641,7 @@ func lockLegalDuty(ctx context.Context, tx pgx.Tx, id string) (lockedDuty, error
 		return d, errLegalDutyGone
 	}
 	var source string
-	err := tx.QueryRow(ctx, `SELECT source_id::text FROM legal_duties WHERE id = $1::uuid`, id).Scan(&source)
+	err := tx.QueryRow(ctx, `SELECT source_id::text FROM legal_duties WHERE id = $1::uuid AND scope = 'plant'`, id).Scan(&source)
 	if err == nil {
 		err = tx.QueryRow(ctx, `SELECT applies <> 'no' AND replaced_by IS NULL FROM legal_sources WHERE id = $1::uuid FOR SHARE`, source).Scan(&d.Usable)
 	}

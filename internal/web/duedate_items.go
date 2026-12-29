@@ -82,6 +82,16 @@ func (h *Handler) dueItems(r *http.Request, refType string, ids []string) (map[s
 		}, `SELECT u.id::text, i.name || ' – ' || p.name, u.infrastructure_id::text, p.id::text FROM tooling_uses u
 			JOIN tooling_places p ON p.id = u.place_id JOIN infrastructure i ON i.id = u.infrastructure_id WHERE u.id = ANY($1::uuid[])`, ids)
 		return out, err
+	case duedate.LegalDuty:
+		sight, err := h.companySightFor(r)
+		if err != nil {
+			return out, err
+		}
+		cond, args := sight.company("ld", 2)
+		err = h.dueScan(ctx, func(id, title, dept, _ string) {
+			out[id] = dueItem{Title: title, URL: companyURL + "/" + id, CanEdit: h.mayEditCompany(r, dept)}
+		}, `SELECT ld.id::text, ld.title, COALESCE(ld.department_id::text, ''), '' FROM legal_duties ld WHERE ld.id = ANY($1::uuid[]) AND `+cond, append([]any{ids}, args...)...)
+		return out, err
 	case duedate.Loan:
 		rows, err := h.bmLoanRows(r, inventory.BMLoanFilter{})
 		if err != nil {

@@ -14,11 +14,16 @@ func loadListLegal(h *Handler, ctx context.Context, uid string, _ WidgetInstance
 	if r == nil || err != nil {
 		return []listItem(nil), err
 	}
+	sight, err := h.companySightFor(r)
+	if err != nil {
+		return nil, err
+	}
+	seen, args := sight.duties("ld", 1)
 	rows, err := h.db.Query(ctx, `SELECT s.id::text, s.title, s.citation, x.open, x.duties
 		FROM legal_sources s CROSS JOIN LATERAL (SELECT
 			EXISTS (SELECT 1 FROM legal_proposals p WHERE p.source_id = s.id AND p.status = 'open') AS open,
-			(SELECT count(*) FROM legal_duties ld WHERE ld.source_id = s.id AND `+legalDutyChangedSQL+`) AS duties) x
-		WHERE x.open OR x.duties > 0 ORDER BY s.title LIMIT `+strconv.Itoa(widgetRows))
+			(SELECT count(*) FROM legal_duties ld WHERE ld.source_id = s.id AND ld.ended_at IS NULL AND `+legalDutyChangedSQL+` AND `+seen+`) AS duties) x
+		WHERE x.open OR x.duties > 0 ORDER BY s.title LIMIT `+strconv.Itoa(widgetRows), args...)
 	if err != nil {
 		return nil, err
 	}
@@ -45,7 +50,11 @@ func loadListLegal(h *Handler, ctx context.Context, uid string, _ WidgetInstance
 	if err != nil {
 		return nil, err
 	}
-	out = append(due, out...)
+	company, err := h.companyDueItems(r, lang)
+	if err != nil {
+		return nil, err
+	}
+	out = append(append(company, due...), out...)
 	var unrated int
 	if err := h.db.QueryRow(ctx, `SELECT count(*) FROM legal_sources WHERE applies = 'open'`).Scan(&unrated); err != nil {
 		return nil, err

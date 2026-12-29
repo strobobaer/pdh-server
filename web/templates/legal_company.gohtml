@@ -1,0 +1,148 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Rechtskataster: betriebliche Pflichten ohne Anlage (legal_company*.go) – Liste, Pflicht mit Nachweisen, Formular */}}
+<div class="lb-page st-list-page lg-page">
+  {{with .Message}}<div class="rec-msg ok" role="status"><i class="ti ti-check" aria-hidden="true"></i> {{.}}</div>{{end}}
+  {{with .Error}}<div class="rec-msg err" role="alert"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{.}}</div>{{end}}
+  {{if .Form}}{{template "company-form" .}}{{else if .Sel}}{{template "company-duty" .}}{{else}}{{template "company-list" .}}{{end}}
+</div>
+<script src="{{uiURL "pdh-legal.js"}}" defer></script>
+{{end}}
+
+{{define "company-list"}}{{$d := .}}
+  <p class="mb-hint">{{t "Pflichten, die an keiner Anlage hängen: Unterweisung, Meldung, Gefährdungsbeurteilung, Organisation. Mit eigener Frist, Zuständigen und Nachweisen."}}</p>
+  <div class="lg-sum">
+    <a class="badge {{if index .Counts "ueberfaellig"}}b-red{{else}}b-gray{{end}}" href="/rechtsquellen/betrieb?filter=ueberfaellig">{{t "überfällig"}}: {{index .Counts "ueberfaellig"}}</a>
+    <a class="badge {{if index .Counts "bald"}}b-amber{{else}}b-gray{{end}}" href="/rechtsquellen/betrieb?filter=bald">{{t "bald fällig"}}: {{index .Counts "bald"}}</a>
+    <a class="badge {{if index .Counts "ohne"}}b-amber{{else}}b-gray{{end}}" href="/rechtsquellen/betrieb?filter=ohne">{{t "ohne Frist"}}: {{index .Counts "ohne"}}</a>
+    <a class="badge b-gray" href="/rechtsquellen/betrieb?filter=meine">{{t "meine"}}: {{index .Counts "meine"}}</a>
+    <a class="badge b-gray" href="/rechtsquellen/betrieb?filter=beendet">{{t "beendet"}}: {{index .Counts "beendet"}}</a>
+    {{if or .Filter .Dept}}<a href="/rechtsquellen/betrieb?liste=1"><i class="ti ti-filter-off" aria-hidden="true"></i> {{t "Alle betrieblichen Pflichten"}}</a>{{end}}
+  </div>
+  <div class="lb-scroll">
+    <table class="lb-table lg-table">
+      <thead><tr><th>{{t "Pflicht"}}</th><th>{{t "Nächste Frist"}}</th><th>{{t "Abteilung"}}</th><th>{{t "Zuständig"}}</th><th>{{t "Vorschrift"}}</th></tr></thead>
+      <tbody>{{range .Rows}}<tr>
+        <td class="lb-wrap" data-label="{{t "Pflicht"}}"><a href="/rechtsquellen/betrieb/{{.ID}}"><b>{{.Title}}</b></a><br><span class="lg-muted">{{t .KindLabel}} · {{.TermText $d.Lang}}</span>{{if .Changed}}<br><span class="badge b-amber">{{t "Vorschrift geändert – bitte prüfen"}}</span>{{end}}</td>
+        <td class="lb-wrap" data-label="{{t "Nächste Frist"}}">{{with .DueText}}{{.}} {{end}}<span class="badge {{.DueClass}}">{{.DueLabel $d.Lang}}</span></td>
+        <td class="lb-wrap" data-label="{{t "Abteilung"}}">{{or .Dept (t "Ganzer Betrieb")}}</td>
+        <td class="lb-wrap" data-label="{{t "Zuständig"}}">{{or .Responsible "–"}}</td>
+        <td class="lb-wrap" data-label="{{t "Vorschrift"}}">{{.SourceTitle}}<br><span class="lg-muted">{{.Paragraph}}</span></td>
+      </tr>{{end}}</tbody>
+    </table>
+    {{if not .Rows}}<p class="lb-empty">{{t "Keine betriebliche Pflicht in dieser Auswahl."}}</p>{{end}}
+  </div>
+  {{if .Others}}<p class="lg-muted">{{t "Weitere betriebliche Pflichten gibt es in anderen Abteilungen."}}</p>{{end}}
+{{end}}
+
+{{define "company-duty"}}{{$d := .}}{{$x := .Sel}}
+  <header class="lg-head">
+    <h2 class="lg-h">{{$x.Title}}</h2>
+    <div class="lg-badges"><span class="badge b-gray">{{t $x.KindLabel}}</span> <span class="badge {{if eq $x.Binding "required"}}b-blue{{else}}b-gray{{end}}">{{t $x.BindingLabel}}</span> <span class="badge {{$x.DueClass}}">{{$x.DueLabel .Lang}}</span></div>
+  </header>
+  {{if $x.Ended}}<div class="lg-warn" role="note"><span><i class="ti ti-archive" aria-hidden="true"></i> <b>{{t "Diese Pflicht ist beendet."}}</b> {{$x.EndedText}}{{with $x.EndReason}}<br>{{t "Begründung"}}: {{.}}{{end}}</span>
+    {{if $x.CanEdit}}<form method="post" action="/rechtsquellen/betrieb/{{$x.ID}}/wieder" data-band-action><input type="hidden" name="rev" value="{{$x.Rev}}"><button type="submit" class="btn btn-small"><i class="ti ti-player-play" aria-hidden="true"></i> {{t "Wieder aufnehmen"}}</button></form>{{end}}</div>
+  {{else if or (eq $x.SourceApplies "no") $x.SourceReplaced}}<div class="lg-warn" role="note"><span><i class="ti ti-alert-circle" aria-hidden="true"></i> {{t "Die Vorschrift gilt nicht für euch oder wurde ersetzt. Diese Pflicht erinnert weiter, bis sie beendet wird."}}</span></div>{{end}}
+  {{if and $x.Changed (not $x.Ended)}}<div class="lg-warn" role="note"><span><i class="ti ti-alert-circle" aria-hidden="true"></i> <b>{{t "Vorschrift geändert – bitte prüfen"}}</b> {{if $x.OpenProposal}}{{t "Zuerst über den Vorschlag zur Vorschrift entscheiden."}}{{else}}{{t "Passt die Pflicht noch? Die Frist ändert das PDH nicht."}}{{end}}</span>
+    {{if and $x.CanEdit (not $x.OpenProposal)}}<form method="post" action="/rechtsquellen/betrieb/{{$x.ID}}/bestaetigen" data-band-action><input type="hidden" name="stand" value="{{$x.State}}"><button type="submit" class="btn btn-small"><i class="ti ti-check" aria-hidden="true"></i> {{t "Geprüft, passt"}}</button></form>{{end}}</div>{{end}}
+  <section class="card lg-card">
+    <div class="card-title"><span><i class="ti ti-building" aria-hidden="true"></i> {{t "Pflicht"}}</span></div>
+    <dl class="lg-dl">
+      <dt>{{t "Nächste Frist"}}</dt><dd>{{or $x.DueText "–"}}{{with $x.WorkDay}} <span class="lg-muted">· {{t "Arbeitstag davor"}}: {{.}}</span>{{end}}</dd>
+      <dt>{{t "Turnus"}}</dt><dd>{{$x.TermText .Lang}} <span class="lg-muted">· {{t "Erinnern (Tage vorher)"}}: {{$x.Remind}}</span></dd>
+      <dt>{{t "Zuletzt erledigt"}}</dt><dd>{{or $x.LastText "–"}}</dd>
+      <dt>{{t "Zuständig"}}</dt><dd>{{or $x.Responsible (t "niemand – die Administratoren werden erinnert")}}</dd>
+      <dt>{{t "Abteilung"}}</dt><dd>{{or $x.Dept (t "Ganzer Betrieb")}}</dd>
+      <dt>{{t "Vorschrift"}}</dt><dd>{{if $x.SourceSeen}}<a href="/rechtsquellen?id={{$x.SourceID}}">{{$x.SourceTitle}}</a>{{else}}{{$x.SourceTitle}}{{end}} · {{$x.Paragraph}}{{with $x.Link}} · <a href="{{.}}" target="_blank" rel="noopener"><i class="ti ti-external-link" aria-hidden="true"></i> {{t "Quelle öffnen"}}</a>{{end}}<br><span class="lg-muted">{{t "bestätigt"}} {{$x.ConfirmedText}}</span></dd>
+      {{with $x.Inspector}}<dt>{{t "Wer erledigen darf"}}</dt><dd>{{.}}</dd>{{end}}
+      <dt>{{t "Nachweis"}}</dt><dd>{{$x.Proof}}{{if $x.NeedsFile}}{{if $x.Proof}} · {{end}}{{t "Datei ist Pflicht"}}{{else if not $x.Proof}}–{{end}}</dd>
+      {{with $x.Description}}<dt>{{t "Beschreibung"}}</dt><dd class="lg-pre">{{.}}</dd>{{end}}
+    </dl>
+  </section>
+  {{if and $x.CanDone (not $x.Ended)}}
+  <section class="card lg-card" id="erledigen">
+    <div class="card-title"><span><i class="ti ti-check" aria-hidden="true"></i> {{t "Erledigt"}}</span></div>
+    <form class="lg-duty-form" method="post" action="/rechtsquellen/betrieb/{{$x.ID}}/erledigt" enctype="multipart/form-data" data-band-action>
+      <input type="hidden" name="rev" value="{{$x.Rev}}"><input type="hidden" name="token" value="{{.Done.Token}}">
+      <label class="lb-f"><span>{{t "Erledigt am"}} *</span><input class="form-input" type="date" name="done_on" required max="{{.Today}}" value="{{.Done.Day}}"></label>
+      <label class="lb-f"><span>{{t "Ergebnis"}}</span><select class="form-input" name="result">{{range .Results}}<option value="{{.Key}}"{{if eq .Key $d.Done.Result}} selected{{end}}>{{t .Label}}</option>{{end}}</select></label>
+      <label class="lb-f"><span>{{t "Notiz (zum Beispiel wer teilgenommen hat)"}}</span><textarea class="form-input" name="note" rows="2" maxlength="2000">{{.Done.Note}}</textarea></label>
+      <label class="lb-f"><span>{{t "Datei als Nachweis"}}{{if $x.NeedsFile}} *{{end}}</span><input class="form-input" type="file" name="file" multiple accept=".pdf,.jpg,.jpeg,.png,.gif,.webp,.doc,.docx,.xls,.xlsx,.txt,.csv"></label>
+      <p class="lg-muted">{{t "Bei „teilweise erledigt“ bleibt die Frist stehen. Ein gespeicherter Nachweis lässt sich nicht mehr ändern oder löschen."}}</p>
+      <div class="lb-btns"><button type="submit" class="btn btn-primary"><i class="ti ti-check" aria-hidden="true"></i> {{t "Nachweis speichern"}}</button></div>
+    </form>
+  </section>
+  {{end}}
+  <section class="card lg-card" id="nachweise">
+    <div class="card-title"><span><i class="ti ti-file-certificate" aria-hidden="true"></i> {{t "Nachweise"}} ({{len .Proofs}})</span></div>
+    {{range .Proofs}}{{$p := .}}
+    <article class="lg-duty">
+      <div class="lg-duty-head"><b>{{.DoneOn}}</b> <span class="badge {{if .Partial}}b-amber{{else}}b-green{{end}}">{{t .ResultLabel}}</span></div>
+      {{with .Note}}<div class="lg-pre">{{.}}</div>{{end}}
+      {{if .Files}}<ul class="lg-linked">{{range .Files}}<li><a href="/rechtsquellen/betrieb/{{$x.ID}}/datei/{{.ID}}"><i class="ti ti-paperclip" aria-hidden="true"></i> {{.Name}}</a></li>{{end}}</ul>{{end}}
+      <div class="lg-muted">{{t "eingetragen"}} {{.At}}{{with .By}} · {{.}}{{end}} · {{t "Frist"}}: {{or .DueBefore "–"}} → {{or .DueAfter "–"}}</div>
+      <div class="lg-muted">{{.Title}} · {{.Basis}}</div>
+      {{if $x.CanDone}}<details><summary class="lg-muted">{{t "Datei nachreichen"}}</summary>
+        <form class="lg-acts" method="post" action="/rechtsquellen/betrieb/{{$x.ID}}/nachweis/{{.ID}}" enctype="multipart/form-data" data-band-action><input class="form-input" type="file" name="file" multiple required aria-label="{{t "Datei nachreichen"}}" accept=".pdf,.jpg,.jpeg,.png,.gif,.webp,.doc,.docx,.xls,.xlsx,.txt,.csv"><button type="submit" class="btn btn-small"><i class="ti ti-upload" aria-hidden="true"></i> {{t "Hochladen"}}</button></form></details>{{end}}
+    </article>
+    {{else}}<p class="lg-muted">{{t "Noch kein Nachweis."}}</p>{{end}}
+  </section>
+  {{if or (and $x.CanEdit (not $x.Ended)) .CanDelete}}
+  <section class="card lg-card">
+    <div class="card-title"><span><i class="ti ti-settings" aria-hidden="true"></i> {{t "Pflicht verwalten"}}</span></div>
+    {{if and $x.CanEdit (not $x.Ended)}}
+    <div class="lg-acts"><a class="btn btn-small" href="/rechtsquellen/betrieb/{{$x.ID}}?bearbeiten=1"><i class="ti ti-edit" aria-hidden="true"></i> {{t "Bearbeiten"}}</a></div>
+    <details><summary>{{t "Pflicht beenden"}}</summary>
+      <form class="lg-applies" method="post" action="/rechtsquellen/betrieb/{{$x.ID}}/beenden" data-band-action><input type="hidden" name="rev" value="{{$x.Rev}}">
+        <p class="lg-muted">{{t "Danach erinnert das PDH nicht mehr. Nachweise und Verlauf bleiben lesbar."}}</p>
+        <label class="lb-f"><span>{{t "Begründung"}} *</span><textarea class="form-input" name="grund" rows="2" maxlength="1000" required></textarea></label>
+        <button type="submit" class="btn btn-small"><i class="ti ti-archive" aria-hidden="true"></i> {{t "Pflicht beenden"}}</button></form></details>{{end}}
+    {{if .CanDelete}}<form method="post" action="/rechtsquellen/betrieb/{{$x.ID}}/delete" data-band-action data-pdh-confirm="{{t "Pflicht endgültig löschen?"}}"><input type="hidden" name="rev" value="{{$x.Rev}}"><button type="submit" class="btn btn-small"><i class="ti ti-trash" aria-hidden="true"></i> {{t "Löschen"}}</button></form>{{end}}
+  </section>
+  {{end}}
+  {{template "legal-history" .History}}
+{{end}}
+
+{{define "company-form"}}{{$x := .Form}}
+  <h2 class="lg-h">{{if $x.ID}}{{t "Betriebliche Pflicht bearbeiten"}}{{else}}{{t "Neue betriebliche Pflicht"}}{{end}}</h2>
+  <form class="lg-duty-form" method="post" action="/rechtsquellen/betrieb{{with $x.ID}}/{{.}}{{end}}" data-free-day{{if $x.ID}} data-band-save{{else}} data-lg-wizard data-band-action{{end}}>
+    <input type="hidden" name="rev" value="{{$x.Rev}}">
+    <fieldset data-lg-step><legend>{{t "Was ist zu tun?"}}</legend>
+      <label class="lb-f"><span>{{t "Bezeichnung"}} *</span><input class="form-input" name="title" maxlength="200" required value="{{$x.Title}}" placeholder="{{t "z. B. Jährliche Unterweisung"}}"></label>
+      <label class="lb-f"><span>{{t "Art"}}</span><select class="form-input" name="kind">{{range .Kinds}}<option value="{{.Key}}"{{if eq .Key $x.Kind}} selected{{end}}>{{t .Label}}</option>{{end}}</select></label>
+      <label class="lb-f"><span>{{t "Beschreibung in eigenen Worten"}}</span><textarea class="form-input" name="description" rows="3" maxlength="2000">{{$x.Description}}</textarea></label>
+    </fieldset>
+    <fieldset data-lg-step><legend>{{t "Woher kommt die Pflicht?"}}</legend>
+      <div class="lb-f"><span>{{t "Vorschrift"}} *</span><div class="lg-pick"><select class="form-input" name="source_id" required aria-label="{{t "Vorschrift"}}">{{if not $x.SourceID}}<option value="">{{t "– bitte wählen –"}}</option>{{end}}{{range .Sources}}<option value="{{.Key}}"{{if eq .Key $x.SourceID}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+        <a class="btn btn-small" href="/rechtsquellen?neu=1" target="_blank" rel="noopener" title="{{t "Neue Vorschrift anlegen (neues Fenster, danach diese Seite neu laden)"}}" aria-label="{{t "Neue Vorschrift anlegen (neues Fenster, danach diese Seite neu laden)"}}"><i class="ti ti-plus" aria-hidden="true"></i></a></div></div>
+      <label class="lb-f"><span>{{t "Paragraf oder Abschnitt"}} *</span><input class="form-input" name="paragraph" maxlength="200" required value="{{$x.Paragraph}}"></label>
+      <label class="lb-f"><span>{{t "Verbindlichkeit"}}</span><select class="form-input" name="binding">{{range .Bindings}}<option value="{{.Key}}"{{if eq .Key $x.Binding}} selected{{end}}>{{t .Label}}</option>{{end}}</select></label>
+      <label class="lb-f"><span>{{t "Link zur Fundstelle"}}</span><input class="form-input" type="url" name="link" maxlength="2000" placeholder="https://…" value="{{$x.Link}}"></label>
+    </fieldset>
+    <fieldset data-lg-step><legend>{{t "Bis wann und wie oft?"}}</legend>
+      <label class="lb-f"><span>{{t "Nächste Frist"}}</span><input class="form-input" type="date" name="next_due" value="{{$x.DueISO}}"></label>
+      <p class="lg-muted">{{t "Ohne Datum gibt es keine Erinnerung. Die Pflicht steht dann als „ohne Frist“ in der Liste."}}</p>
+      <label class="lb-f"><span>{{t "Turnus in Monaten (0 = einmalig, leer = legt der Betrieb fest)"}}</span><input class="form-input" type="number" name="interval_months" min="0" max="240" value="{{$x.MonthsText}}"></label>
+      <label class="lg-check"><input type="checkbox" name="term_max" value="1"{{if $x.TermMax}} checked{{end}}> {{t "Höchstfrist (spätestens alle … Monate, früher ist erlaubt)"}}</label>
+      <label class="lg-check"><input type="checkbox" name="month_end" value="1"{{if $x.MonthEnd}} checked{{end}}> {{t "Frist zum Monatsende"}}</label>
+      <label class="lb-f"><span>{{t "Erinnern (Tage vorher)"}}</span><input class="form-input" type="number" name="remind_days" min="0" max="365" value="{{$x.RemindText}}"></label>
+    </fieldset>
+    <fieldset data-lg-step><legend>{{t "Wer ist zuständig?"}}</legend>
+      <label class="lb-f"><span>{{t "Abteilung (freiwillig)"}}</span><select class="form-input" name="department_id"><option value="">{{t "Ganzer Betrieb"}}</option>{{range .Depts}}<option value="{{.Key}}"{{if eq .Key $x.DeptID}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+      <p class="lg-muted">{{t "Mit Abteilung sehen die Pflicht nur Personen mit dem Recht in dieser Abteilung und die Zuständigen."}}</p>
+      <div class="lb-f" data-team-scope><span>{{t "Zuständige (bekommen die Erinnerung)"}}</span>{{template "assignee-picker" (dict "Name" "assignees" "Users" .Users "Selected" $x.Assigned "Marker" true)}}{{template "team-all"}}</div>
+      <label class="lb-f"><span>{{t "Wer erledigen darf"}}</span><input class="form-input" name="inspector" maxlength="200" value="{{$x.Inspector}}" placeholder="{{t "z. B. Vorgesetzte oder Fachkraft für Arbeitssicherheit"}}"></label>
+    </fieldset>
+    <fieldset data-lg-step><legend>{{t "Welcher Nachweis?"}}</legend>
+      <label class="lb-f"><span>{{t "Art des Nachweises"}}</span><input class="form-input" name="proof" maxlength="300" value="{{$x.Proof}}" placeholder="{{t "z. B. Teilnehmerliste mit Datum und Unterschrift"}}"></label>
+      <label class="lg-check"><input type="checkbox" name="needs_file" value="1"{{if $x.NeedsFile}} checked{{end}}> {{t "„Vollständig erledigt“ nur mit Datei"}}</label>
+    </fieldset>
+    <div class="lb-btns">
+      <button type="button" class="btn" data-lg-back hidden><i class="ti ti-arrow-left" aria-hidden="true"></i> {{t "Zurück"}}</button>
+      <button type="button" class="btn btn-primary" data-lg-next hidden>{{t "Weiter"}} <i class="ti ti-arrow-right" aria-hidden="true"></i></button>
+      <button type="submit" class="btn btn-primary" data-lg-save><i class="ti ti-device-floppy" aria-hidden="true"></i> {{t "Speichern"}}</button>
+      <a class="btn" href="/rechtsquellen/betrieb{{with $x.ID}}/{{.}}{{end}}">{{if $x.ID}}{{t "Schließen"}}{{else}}{{t "Abbrechen"}}{{end}}</a>
+      <span class="lg-muted" data-lg-count data-word="{{t "Schritt"}}" aria-live="polite"></span>
+    </div>
+  </form>
+{{end}}
