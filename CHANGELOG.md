@@ -12,6 +12,32 @@ im Kapitel „Versionen & Updates“ an.
 
 ## [0.82.488] – 2026-12-28
 
+### Geändert
+- Eine neue „Eigene Folie“ ist erst ausgeschaltet und läuft auf keinem Bildschirm, bis du sie in der Folienliste einschaltest. Das PDH sagt das beim Anlegen und beim Speichern.
+- Dokumente, die nie freigegeben oder verwendet wurden, löschst du im Menüband der Dokumentseite oder im Design-Arbeitsplatz; geht es nicht, nennt die Taste den Grund.
+- Ausfüllformular-Designer: Die Werkzeuge stehen im Menüband gleich nach „Datei“ und sind niedriger, sodass sie auch auf kleineren Bildschirmen zu sehen sind.
+- Designer: Die Objektliste nennt bei Feldern und Tabellen den Namen und nummeriert gleiche Objekte; Bedingungen und Seitengestaltungen zeigen Namen statt technischer Kürzel.
+- Etiketten-Vorschau: Das PDH meldet, wenn ein Text nicht in sein Feld passt und abgeschnitten wird.
+- Zeitplan für Protokolle: Das Formular zeigt nur die Felder, die zur Auswahl passen.
+- Server-Protokoll: Die Kachel „Fehlgeschlagene Anmeldungen“ zeigt die Zahl der letzten 24 Stunden.
+- Infobildschirm, Server-Protokoll, Hersteller & Lieferanten und der Formular-Designer sind jetzt auch auf Englisch, Mazedonisch, Rumänisch und Türkisch beschriftet.
+
+### Behoben
+- „Seite nur, wenn Inhalt da ist“ wirkt jetzt auch in Dokumenten mit Firmenkopf, im PDF wie in Word und Excel.
+- Benutzer bearbeiten oder kopieren: Der Haken „Rufbereitschaft“ zeigte immer „aus“ und ging beim Speichern verloren.
+- Designer im dunklen Aussehen: Texte auf der weißen Zeichenfläche sind wieder lesbar.
+- Design-Prüfseite: Die Auswahl des Profils hat wieder ihren richtigen Wert.
+- Designer in Fiori: Die gewählte Seite ist in der Leiste wieder hervorgehoben.
+- Etikett 29 × 62 hochkant: Ausgeschaltete Felder verdecken nichts mehr, lange Teilenummern und der Mindestbestand passen auf neue Etiketten.
+- Der Hinweis zur Zwei-Faktor-Anmeldung verdeckt am Handy die untere Leiste nicht mehr, und „Später“ gilt bis zur nächsten Anmeldung.
+- Arbeitsschein: „Gemeldet am“ zeigt das Datum statt „vor 17d“, und interne Verweise werden nicht mehr mitgedruckt.
+- Infobildschirm am Handy: „Eigene Folie gestalten“ ragt nicht mehr aus der Seite.
+- Word und Excel aus dem Menüband öffnen kein leeres Fenster mehr.
+- Ausfallschutz: Der veraltete rote Hinweis bei echter Umschaltung ist weg; gewarnt wird nur noch, wenn die mitwandernde Adresse nicht eingeschaltet ist.
+- Handbuch: Findet die Suche nichts, steht jetzt „Keine Treffer.“ da. Im Datennetz sind die Zustände der Rechner wieder farbig.
+- Folien-Vorschau ohne Datenobjekte sagt das jetzt, statt nichts zu tun. Dateigrößen stehen mit Komma.
+- Verknüpfung mit domainctl: Die Felder der Ausfallwarnung sehen aus wie überall.
+
 ### Sicherheit
 - Setzt ein Administrator die Zwei-Faktor-Anmeldung einer Person zurück (oder die IT mit `pdh 2fa-reset`), wird jetzt auch die PDH-App auf allen ihren Geräten abgemeldet. Die Person bekommt darüber eine Nachricht und koppelt ihr Telefon wieder.
 

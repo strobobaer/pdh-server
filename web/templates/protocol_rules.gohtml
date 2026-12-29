@@ -131,6 +131,24 @@
   <button type="submit" class="btn btn-primary"><i class="ti ti-device-floppy"></i> {{t "Speichern"}}</button>
   {{if .Edit.ID}}<a class="btn" href="/protocols/zeitplan">{{t "Abbrechen"}}</a>{{end}}
 </form>
+{{if .NewFrame}}<script>
+// Nur die Felder zeigen, die zur Auswahl gehören; der Server liest ohnehin nur das passende.
+(function(){
+  var f = document.querySelector('form.proto-form[action="/protocols/zeitplan"]');
+  if(!f) return;
+  var el = function(n){ return f.elements[n]; };
+  function show(name, on){ var e = el(name); if(e) (e.closest ? e : e[0]).closest('label').hidden = !on; }
+  function group(name, on){ var e = f.querySelector('[name="' + name + '"]'); if(e) e.closest('fieldset').hidden = !on; }
+  function fit(){
+    var s = el('subject').value, q = el('frequency').value, art = el('art') ? el('art').value : 'time';
+    ['person','group','department','infra','project'].forEach(function(n){ show(n, n === s); });
+    show('weekday', q === 'weekly'); show('monthday', q === 'monthly');
+    group('week_type', art === 'week'); group('plan_type', art === 'planning'); group('project_type', art === 'project');
+  }
+  f.addEventListener('change', fit);
+  fit();
+})();
+</script>{{end}}
 {{end}}
 
 {{if eq .Mode "trigger"}}

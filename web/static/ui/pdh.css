@@ -1339,6 +1339,9 @@ tr.pdh-drop-over > td:first-child::after{content:attr(data-drop-text);float:righ
 .lb-page .alert{padding:var(--sp-2) var(--sp-3);border-radius:var(--r-m);font-size:var(--fs-sm)}
 .lb-page .alert-error{background:var(--err-soft);color:var(--err)}
 .lb-page .alert-success{background:var(--ok-soft);color:var(--ok)}
+.frame-ui .main .alert{padding:var(--sp-2) var(--sp-3);border-radius:var(--r-m);font-size:var(--fs-sm);margin-bottom:var(--sp-3)}
+.frame-ui .main .alert-error{background:var(--err-soft);color:var(--err)}
+.frame-ui .main .alert-success{background:var(--ok-soft);color:var(--ok)}
 
 /* Kategorien (#): ausgeblendet, bis „# Kategorien“ gedrückt wird (0.82.160, je Browser
    gemerkt). Ein laufender Filter bleibt sichtbar. */
@@ -1390,6 +1393,7 @@ li.wt-leaf.is-done:not(.on) > .wt-row,
 #proto-recipients label,#senden label{display:block;margin:var(--sp-2) 0;max-width:420px}
 #senden summary{cursor:pointer}
 .proto-form label{display:block;margin:var(--sp-2) 0;min-width:0}
+.proto-form [hidden]{display:none}
 .proto-form label.proto-check{display:flex;gap:var(--sp-2);align-items:center}
 .proto-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:var(--sp-3)}
 .proto-cols fieldset{border:1px solid var(--border);border-radius:var(--r-m);padding:var(--sp-3);min-width:0}
