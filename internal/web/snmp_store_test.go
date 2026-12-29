@@ -11,7 +11,23 @@ import (
 	"pdh/internal/integrations/snmp"
 )
 
-// snmpUpdateNow ändert ein Profil auf seinem aktuellen Stand – wie ein frisch geöffnetes Formular.
+// snmpOpenListOf: Kennzeichen der Geräteliste, die das Formular eines Profils gerade zeigt.
+func snmpOpenListOf(h *Handler, ctx context.Context, id string) (string, error) {
+	all, err := h.snmpTargets(ctx)
+	if err != nil {
+		return "", err
+	}
+	var own []SNMPTarget
+	for _, t := range all {
+		if t.ProfileID == id {
+			own = append(own, t)
+		}
+	}
+	return snmpOpenList(own), nil
+}
+
+// snmpUpdateNow ändert ein Profil auf seinem aktuellen Stand – wie ein frisch geöffnetes Formular
+// mit bestätigter Geräteliste.
 func snmpUpdateNow(h *Handler, ctx context.Context, id string, in SNMPProfileInput) error {
 	list, err := h.snmpProfiles(ctx)
 	if err != nil {
@@ -22,7 +38,118 @@ func snmpUpdateNow(h *Handler, ctx context.Context, id string, in SNMPProfileInp
 			in.Stand = p.Stand()
 		}
 	}
+	if in.OpenList, err = snmpOpenListOf(h, ctx, id); err != nil {
+		return err
+	}
+	in.OpenOK = true
 	return h.snmpProfileUpdate(ctx, id, in)
+}
+
+// Ein benutztes v3-Profil wird nur mit Bestätigung genau der gezeigten Adressen zu v1/v2c – auch
+// wenn jemand ohne system.snmp gerade eine Adresse ändert.
+func TestSNMPOpenConfirm(t *testing.T) {
+	e := newSNMPEnv(t)
+	ctx := context.Background()
+	h := e.h
+	in := SNMPProfileInput{Name: "Switches", Mode: snmp.ModeV2c, Community: "Gemeinde-3"}
+	stand := func() string {
+		list, err := h.snmpProfiles(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range list {
+			if p.ID == e.profile {
+				in.Name = p.Name
+				return p.Stand()
+			}
+		}
+		t.Fatal("Profil fehlt")
+		return ""
+	}
+	dev, err := h.snmpTargetCreate(ctx, "10.78.6.1", 0, e.profile, "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	shown, err := snmpOpenListOf(h, ctx, e.profile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refused := func(what string, list string, ok bool, want error) {
+		t.Helper()
+		in.Stand, in.OpenList, in.OpenOK = stand(), list, ok
+		err := h.snmpProfileUpdate(ctx, e.profile, in)
+		if !errors.Is(err, want) || snmpErrField(err) != "open_ok" {
+			t.Errorf("%s: %v (Feld %q)", what, err, snmpErrField(err))
+		}
+		if cfg, err := h.snmpProfileConfig(ctx, e.profile, "10.78.6.1", 161); err != nil || cfg.Mode != snmp.ModeV3Priv {
+			t.Fatalf("%s: Profil verändert: %v %v", what, cfg, err)
+		}
+	}
+	refused("ohne Angabe", "", false, errSNMPNeedOpenOK)
+	refused("Haken ohne Liste", "", true, errSNMPNeedOpenOK)
+	refused("Liste ohne Haken", shown, false, errSNMPNeedOpenOK)
+	if err := h.snmpTargetUpdate(ctx, dev, "10.78.6.1", 1161, e.profile, false); err != nil {
+		t.Fatal(err)
+	}
+	refused("Port geändert", shown, true, errSNMPOpenListNew)
+	if err := h.snmpTargetUpdate(ctx, dev, "10.78.6.1", 161, e.profile, false); err != nil {
+		t.Fatal(err)
+	}
+	second, err := h.snmpTargetCreate(ctx, "10.78.6.2", 0, e.profile, "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refused("Gerät dazugekommen", shown, true, errSNMPOpenListNew)
+	if err := h.snmpTargetRemove(ctx, second); err != nil {
+		t.Fatal(err)
+	}
+
+	// Die Adresse ändert sich, während gespeichert wird: Das Speichern wartet und sieht die neue.
+	tx, err := e.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := snmpModeLock(ctx, tx, e.profile); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE it_snmp_targets SET host = '10.78.6.9' WHERE id = $1::uuid`, dev); err != nil {
+		t.Fatal(err)
+	}
+	in.Stand, in.OpenList, in.OpenOK = stand(), shown, true
+	racing, got := in, make(chan error, 1)
+	go func() { got <- h.snmpProfileUpdate(ctx, e.profile, racing) }()
+	select {
+	case err := <-got:
+		t.Fatalf("nicht gewartet: %v", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-got; !errors.Is(err, errSNMPOpenListNew) {
+		t.Errorf("Adresse gleichzeitig geändert: %v", err)
+	}
+
+	stand()
+	if err := snmpUpdateNow(h, ctx, e.profile, in); err != nil {
+		t.Fatalf("bestätigt: %v", err)
+	}
+	// schon offen oder unbenutzt: keine Rückfrage
+	in.Mode, in.Community, in.OpenList, in.OpenOK, in.Stand = snmp.ModeV1, "", "", false, stand()
+	if err := h.snmpProfileUpdate(ctx, e.profile, in); err != nil {
+		t.Errorf("v2c auf v1: %v", err)
+	}
+	if err := h.snmpTargetRemove(ctx, dev); err != nil {
+		t.Fatal(err)
+	}
+	if err := snmpUpdateNow(h, ctx, e.profile, SNMPProfileInput{Name: in.Name, Mode: snmp.ModeV3NoAuth, User: "leser"}); err != nil {
+		t.Fatal(err)
+	}
+	in.Mode, in.Community, in.Stand = snmp.ModeV2c, "Gemeinde-4", stand()
+	if err := h.snmpProfileUpdate(ctx, e.profile, in); err != nil {
+		t.Errorf("unbenutztes Profil: %v", err)
+	}
 }
 
 // Ein altes Formular ändert nichts mehr: Sonst würde es eine inzwischen sichere Art

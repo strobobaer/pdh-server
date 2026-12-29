@@ -296,8 +296,8 @@ Gerät arbeitet. Bauplan: `plans/2026-12-29-snmp-arten.md`.
   in ein Byte). In einer Testkopie wird sie geleert, weil „Prüfen“ sie unverschlüsselt verschicken würde.
 - **Wechsel der Art:** nicht mehr gebrauchte Zugangsdaten werden gelöscht; fehlt der neuen Art etwas, wird mit Nennung des Felds
   abgelehnt und nichts geändert.
-- **v1:** Tabellen mit GetNext (höchstens 512 Zeilen je Spalte), mehrere Spalten je Anfrage. Lehnt das Gerät eine Sammelfrage ab (noSuchName, tooBig, genErr),
-  fragt das PDH jeden Wert einzeln. 64-Bit-Zähler gibt es bei v1 nicht; das PDH liest keine.
+- **v1:** Tabellen mit GetNext (höchstens 512 Zeilen je Spalte), mehrere Spalten je Anfrage. Lehnt das Gerät eine Sammelfrage mit noSuchName ab,
+  fragt das PDH jeden Wert einzeln; ist ihm die Anfrage zu groß (tooBig, genErr), wird sie halbiert. 64-Bit-Zähler gibt es bei v1 nicht; das PDH liest keine.
 - **Falsche Community:** Das Gerät schweigt. Der Zustand bleibt „keine Antwort“, der Text nennt die Community als mögliche Ursache.
   „Hat schon geantwortet“ gilt bei v1/v2c nur für genau diese Community (Prüfsumme im Speicher): Nach einer Änderung ist das
   Gerät „unbekannt“, bis es antwortet. Wird die Community dagegen **am Gerät** geändert, ist das von einem Ausfall nicht zu
@@ -309,5 +309,8 @@ Gerät arbeitet. Bauplan: `plans/2026-12-29-snmp-arten.md`.
 - **Community und Zieladresse (vorläufig festgelegt, der Anwender kann es noch ändern):** Wer die Geräteliste pflegt
   (`it.netsync`), könnte sich eine Community an ein eigenes Gerät schicken lassen. Ein v1/v2c-Profil zuweisen und Adresse
   oder Port eines solchen Geräts ändern verlangt deshalb `system.snmp`. Die Regel steht allein in `snmpBindErr`.
+- **Benutztes v3-Profil auf v1/v2c umstellen:** Das Formular zeigt alle Geräte mit Adresse und verlangt eine Bestätigung. Sie gilt
+  nur für genau die gezeigte Liste (`snmpOpenList`); hat sie sich geändert, wird abgelehnt und neu gefragt.
+- **Grenze:** Bei Gerätenamen gilt die Regel für den Namen, nicht für die IP-Adresse dahinter.
 - **Altes Formular:** Ändern nur auf dem gezeigten Stand (`updated_at`), sonst Ablehnung mit dem aktuellen Stand.
 - **Unverändert:** nur lesen, nur Adressen im eigenen Netz, Rechte `system.snmp`/`system.snmp_admin`.

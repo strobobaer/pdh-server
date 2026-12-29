@@ -266,44 +266,44 @@ func (s *goSession) Prefetch(cols []string, stop func(p gosnmp.SnmpPDU) bool) bo
 		all[i] = &column{col: col, last: col}
 	}
 	active := append([]*column(nil), all...)
-	single := false // das Gerät schafft keine Sammelfrage
+	// So viele Spalten gehen in eine Anfrage. Ist sie dem Gerät zu groß, wird halbiert und dann bis
+	// knapp unter die Größe erhöht, an der es scheiterte (tooMany).
+	size, tooMany := len(cols), len(cols)+1
 	var late error
 	// eine Zeile mehr als die Grenze: daran erkennt walkCol, dass abgeschnitten wurde
 	for n := 0; n <= maxRowsV1 && len(active) > 0 && late == nil; n++ {
 		got := make([]gosnmp.SnmpPDU, len(active)) // leer = Ende der Spalte
-		whole := false
-		if !single || len(active) == 1 {
-			oids := make([]string, len(active))
-			for i, c := range active {
-				oids[i] = c.last
+		// Bis zu dieser Stelle wird jede Spalte einzeln gefragt.
+		each := 0
+		for i := 0; i < len(active) && late == nil; {
+			n := min(size, len(active)-i)
+			if i < each {
+				n = 1
+			}
+			oids := make([]string, n)
+			for k := range oids {
+				oids[k] = active[i+k].last
 			}
 			res, err := s.nextV1(oids)
 			switch {
 			case err != nil:
-				late, whole = err, true
-			case res.Error == gosnmp.NoError && len(res.Variables) == len(active):
-				copy(got, res.Variables)
-				whole = true
-			case res.Error == gosnmp.NoError:
-				return false
-			case res.Error == gosnmp.TooBig, res.Error == gosnmp.GenErr:
-				single = true
-			}
-			if len(active) == 1 && res != nil && res.Error != gosnmp.NoError {
-				whole = true // einzeln abgelehnt: Ende der Spalte
-			}
-		}
-		// Die Sammelfrage wurde abgelehnt, weil eine der Spalten am Ende der MIB ist. Welche,
-		// melden nicht alle Geräte richtig – deshalb jede einzeln fragen.
-		for i := 0; !whole && i < len(active) && late == nil; i++ {
-			res, err := s.nextV1([]string{active[i].last})
-			switch {
-			case err != nil:
 				late = err
-			case res.Error == gosnmp.NoError && len(res.Variables) == 1:
-				got[i] = res.Variables[0]
+			case res.Error == gosnmp.NoError && len(res.Variables) == n:
+				copy(got[i:], res.Variables)
+				i += n
+				if n == size && size+1 < tooMany {
+					size = (size + tooMany) / 2
+				}
 			case res.Error == gosnmp.NoError:
 				return false
+			case n == 1: // einzeln abgelehnt: Ende der Spalte
+				i++
+			case res.Error == gosnmp.TooBig, res.Error == gosnmp.GenErr:
+				size, tooMany = n/2, n
+			default:
+				// Eine der Spalten ist am Ende der MIB. Welche, melden nicht alle Geräte richtig –
+				// deshalb jede dieser Anfrage einzeln fragen.
+				each = i + n
 			}
 		}
 		halt := false

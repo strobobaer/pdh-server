@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"html"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -437,6 +438,17 @@ func TestSNMPOpenProfileWeb(t *testing.T) {
 		t.Errorf("benutztes Profil umstellen ohne system.snmp: %d", w.Code)
 	}
 	e.h.hasPermHook = func(*http.Request, string) bool { return true }
+	// erst die Adressen zeigen und bestätigen lassen
+	w = itNetDo(e.h.SNMPProfileUpdateWeb, "POST", path, e.profile, "", switchForm)
+	body = w.Body.String()
+	list := regexp.MustCompile(`name="open_list" value="([0-9a-f]{64})"`).FindStringSubmatch(body)
+	if w.Header().Get("X-PDH-Field") != "open_ok" || !strings.Contains(body, "<code>10.79.8.1</code>, Port 161") || list == nil || len(*notes) != 0 ||
+		!strings.Contains(body, `<input type="checkbox" name="open_ok" value="1" required>`) {
+		t.Fatalf("Umstellen ohne Bestätigung: %v %v\n%s", w.Header(), *notes, body)
+	}
+	snmpNoSecrets(t, "Rückfrage", body, community)
+	switchForm.Set("open_list", list[1])
+	switchForm.Set("open_ok", "1")
 	w = itNetDo(e.h.SNMPProfileUpdateWeb, "POST", path, e.profile, "", switchForm)
 	if !strings.Contains(w.Body.String(), "Geräte mit diesem Profil: 1. An sie geht die Community ab jetzt unverschlüsselt") || len(*notes) != 1 || !strings.Contains((*notes)[0], "Geräte mit diesem Profil: 1.") {
 		t.Errorf("Umstellen eines benutzten Profils: %v\n%s", *notes, w.Body.String())
@@ -450,6 +462,57 @@ func TestSNMPOpenProfileWeb(t *testing.T) {
 	if card := do(e.h.ITNetSNMPTargetUpdateWeb, base+"/"+dev, dev, "10.79.8.1", "161", e.profile).Body.String(); strings.Contains(card, `hx-post="`+base+`"`) ||
 		!strings.Contains(card, "Hier kannst du kein Gerät hinzufügen") {
 		t.Error("alle Profile gesperrt: Formular oder kein Hinweis")
+	}
+}
+
+// Meldungen der Geräteliste und beim Löschen in der Sprache der Person; das Protokoll und die
+// Nachricht an die Administratoren bleiben deutsch.
+func TestSNMPMessagesTranslated(t *testing.T) {
+	e, notes := snmpWebEnv(t)
+	const base, prof = "/it/net/snmp/targets", "/admin/server-config/snmp/profiles/"
+	do := func(fn http.HandlerFunc, path, id string, f url.Values) (string, string) {
+		t.Helper()
+		w := itNetDo(func(w http.ResponseWriter, r *http.Request) {
+			fn(w, r.WithContext(context.WithValue(r.Context(), langCtxKey{}, "en")))
+		}, "POST", path, id, "", f)
+		if w.Code != http.StatusOK {
+			t.Fatalf("%s: %d", path, w.Code)
+		}
+		said, _ := url.PathUnescape(w.Header().Get("X-PDH-Error"))
+		return html.UnescapeString(w.Body.String()), said
+	}
+	has := func(what, body, want string) {
+		t.Helper()
+		if !strings.Contains(body, want) {
+			t.Errorf("%s: %q fehlt\n%s", what, want, body)
+		}
+	}
+	form := url.Values{"host": {"10.79.6.1"}, "port": {"161"}, "profile": {e.profile}}
+	body, _ := do(e.h.ITNetSNMPTargetCreateWeb, base, "", form)
+	has("aufnehmen", body, "Device 10.79.6.1 added.")
+	list, err := e.h.snmpTargets(context.Background())
+	if err != nil || len(list) != 1 {
+		t.Fatal(list, err)
+	}
+	id := list[0].ID
+	body, said := do(e.h.ITNetSNMPTargetCreateWeb, base, "", form)
+	has("doppelt", body, "is already in the list")
+	has("doppelt, Kopfzeile", said, "is already in the list")
+	body, _ = do(e.h.ITNetSNMPTargetUpdateWeb, base+"/"+id, id, form)
+	has("speichern", body, "Device 10.79.6.1 saved.")
+	body, _ = do(e.h.ITNetSNMPTargetEnabledWeb, base+"/"+id+"/enabled", id, url.Values{"on": {"0"}})
+	has("ausschalten", body, "Query switched off.")
+	body, _ = do(e.h.ITNetSNMPTargetEnabledWeb, base+"/"+id+"/enabled", id, url.Values{"on": {"1"}})
+	has("einschalten", body, "Query switched on.")
+	body, said = do(e.h.SNMPProfileDeleteWeb, prof+e.profile+"/delete", e.profile, nil)
+	has("benutzt", body, "is still used by 1 device")
+	has("benutzt, Kopfzeile", said, "is still used by 1 device")
+	body, _ = do(e.h.ITNetSNMPTargetRemoveWeb, base+"/"+id+"/remove", id, nil)
+	has("entfernen", body, "Device removed from the list.")
+	body, _ = do(e.h.SNMPProfileDeleteWeb, prof+e.profile+"/delete", e.profile, nil)
+	has("löschen", body, "deleted.")
+	if len(*notes) != 1 || !strings.Contains((*notes)[0], "gelöscht.") {
+		t.Errorf("Nachricht: %q", *notes)
 	}
 }
 

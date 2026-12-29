@@ -148,7 +148,9 @@ func i18nKeys(t *testing.T) map[string][]string {
 	for _, m := range snmpSaid { // Meldungen der SNMP-Zugangsprofile (snmp_web.go), übersetzt mit trErr
 		add(m, "snmpSaid")
 	}
-	for _, e := range []error{errSNMPNeedCommunity, errSNMPNeedAuth, errSNMPNeedPriv, errSNMPStale, errSNMPOpenProfile, errSNMPOpenAddr} {
+	for _, e := range []error{errSNMPNeedCommunity, errSNMPNeedAuth, errSNMPNeedPriv, errSNMPStale, errSNMPOpenProfile, errSNMPOpenAddr,
+		errSNMPNeedOpenOK, errSNMPOpenListNew, errSNMPNotFound, errSNMPNameTaken, errSNMPProfileInUse, errSNMPProfileLimit, errSNMPNoProfile, errSNMPTargetTaken,
+		errSNMPTargetLimit, errSNMPSecretUnread, errSNMPNameMissing, errSNMPNameTooLong, errSNMPPort} {
 		add(e.Error(), "snmpErrors")
 	}
 	for _, m := range []string{snmp.MsgPartial, snmp.MsgEmpty, snmp.MsgMute, snmpNeverCommunityText} {

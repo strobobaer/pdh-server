@@ -26,6 +26,7 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Sicherheit
 - SNMP: Bei v1 und v2c geht die Community unverschlüsselt an die Adresse des Geräts. Ein solches Profil zuweisen und Adresse oder Port eines solchen Geräts ändern darf deshalb nur, wer das Recht „SNMP-Zugangsprofile verwalten“ hat; sehen, prüfen und alles andere bleibt wie bisher.
+- SNMP: Wer ein benutztes v3-Profil auf v1 oder v2c umstellt, sieht vorher die Adressen aller betroffenen Geräte und muss sie bestätigen.
 - SNMP: Unsichere Arten und Verfahren tragen einen Warnhinweis; empfohlen und voreingestellt bleibt v3 mit Anmeldung und Verschlüsselung. Die Community von v1 und v2c wird verschlüsselt gespeichert, nie angezeigt und bei einer Testkopie entfernt.
 
 ## [0.82.502] – 2026-12-29

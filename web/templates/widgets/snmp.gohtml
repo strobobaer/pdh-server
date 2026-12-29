@@ -6,7 +6,7 @@
 
 {{/* Felder eines Profils. Daten: dict "F" snmpProfileForm "T" snmpTab "ID" Kennung "Edit" bool. Welche Felder die Art
      braucht, steht in data-snmp-for; umgeschaltet wird in web/static/ui/pdh-snmp.js. */}}
-{{define "snmp-profile-fields"}}{{$m := .F.M}}{{if .Edit}}<input type="hidden" name="stand" value="{{.F.Stand}}">{{end}}
+{{define "snmp-profile-fields"}}{{$m := .F.M}}{{if .Edit}}<input type="hidden" name="stand" value="{{.F.Stand}}">{{if .F.OpenList}}<input type="hidden" name="open_list" value="{{.F.OpenList}}">{{end}}{{end}}
     <div class="form-group" style="margin:0"><label class="form-label" for="snmp-name-{{.ID}}">Name des Profils</label><input class="form-input" id="snmp-name-{{.ID}}" name="name" value="{{.F.Name}}" maxlength="80" required placeholder="z. B. Switches" autocomplete="off"></div>
     <div class="form-group" style="margin:0"><label class="form-label" for="snmp-mode-{{.ID}}">{{t "Art der Abfrage – womit das Gerät arbeitet"}}</label>
       <select class="form-input" id="snmp-mode-{{.ID}}" name="mode" aria-describedby="snmp-warn-{{.ID}}">{{range .T.Modes}}<option value="{{.Key}}" {{if eq .Key $m.Key}}selected{{end}}>{{t .Name}}</option>{{end}}</select></div>
@@ -18,7 +18,12 @@
     <div class="form-group" style="margin:0" data-snmp-for="{{.F.ModesFor "priv"}}"{{if not $m.Priv}} hidden{{end}}><label class="form-label" for="snmp-priv-{{.ID}}">Verschlüsselung – Verfahren</label>
       <select class="form-input" id="snmp-priv-{{.ID}}" name="priv_proto"{{if not $m.Priv}} disabled{{end}}>{{range .T.PrivProtos}}<option value="{{.Key}}" {{if eq .Key $.F.Priv}}selected{{end}}>{{.Name}}{{if .Old}} (veraltet){{end}}{{if .Bad}} ({{t "unsicher"}}){{end}}</option>{{end}}</select></div>
     <div class="form-group" style="margin:0" data-snmp-for="{{.F.ModesFor "priv"}}"{{if not $m.Priv}} hidden{{end}}><label class="form-label" for="snmp-privpw-{{.ID}}">Verschlüsselung – Kennwort</label><input class="form-input" id="snmp-privpw-{{.ID}}" type="password" name="priv_pass" minlength="8" autocomplete="new-password"{{if not $m.Priv}} disabled{{end}} {{if .F.HasPriv}}placeholder="hinterlegt – nur zum Ändern eingeben"{{else}}required placeholder="mindestens 8 Zeichen"{{end}}></div>
-    <div class="snmp-warn" id="snmp-warn-{{.ID}}" aria-live="polite">
+    {{if .F.OpenList}}<div class="snmp-open" role="group" aria-labelledby="snmp-open-{{.ID}}" data-snmp-for="{{.F.ModesFor "community"}}"{{if not $m.Community}} hidden{{end}}>
+      <p id="snmp-open-{{.ID}}"><i class="ti ti-alert-circle"></i> <b>{{t "An diese Adressen geht die Community nach dem Speichern unverschlüsselt:"}}</b></p>
+      <ul>{{range .F.OpenTargets}}<li><code>{{.Host}}</code>, Port {{.Port}}{{if not .Enabled}} ({{t "Abfrage aus"}}){{end}}</li>{{end}}</ul>
+      <label><input type="checkbox" name="open_ok" value="1" required{{if not $m.Community}} disabled{{end}}> <span>{{t "Ich habe die Adressen geprüft – die Community darf dorthin gehen."}}</span></label>
+    </div>
+    {{end}}<div class="snmp-warn" id="snmp-warn-{{.ID}}" aria-live="polite">
       {{range .T.Modes}}{{if .Warn}}<p data-snmp-warn="{{.Key}}"{{if ne .Key $m.Key}} hidden{{end}}><i class="ti ti-alert-circle"></i> {{t .Warn}}</p>{{end}}{{end}}
       <p data-snmp-warn="{{.F.ModesFor "community"}}"{{if not $m.Community}} hidden{{end}}><i class="ti ti-info-circle"></i> {{t "„public“ und „private“ sind die Werkseinstellung vieler Geräte und allgemein bekannt – am Gerät eine eigene Community vergeben. Bei falscher Community schweigt das Gerät, das PDH kann das nicht von einem ausgeschalteten Gerät unterscheiden."}}</p>
       <p data-snmp-proto="auth_proto" data-snmp-value="md5"{{if not (and $m.Auth (eq .F.Auth "md5"))}} hidden{{end}}><i class="ti ti-alert-circle"></i> {{t "MD5 gilt als gebrochen. Nur wählen, wenn das Gerät kein SHA kann."}}</p>

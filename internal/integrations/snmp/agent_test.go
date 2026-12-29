@@ -32,6 +32,8 @@ type agent struct {
 	silentAfter int
 	// badIndex: Ablehnungen nennen immer die erste Kennung (Fehler mancher Geräte).
 	badIndex bool
+	// maxVars: mehr Werte je Anfrage beantwortet das Gerät mit tooBig (0 = keine Grenze).
+	maxVars int
 
 	mu   sync.Mutex
 	pdus []gosnmp.PDUType // angekommene Anfragen
@@ -191,6 +193,11 @@ func (a *agent) respond(req *gosnmp.SnmpPacket, v1 bool) *gosnmp.SnmpPacket {
 		for _, v := range req.Variables {
 			res.Variables = append(res.Variables, gosnmp.SnmpPDU{Name: v.Name, Type: gosnmp.Null})
 		}
+		return res
+	}
+	if a.maxVars > 0 && len(req.Variables) > a.maxVars {
+		refuse(0)
+		res.Error, res.ErrorIndex = gosnmp.TooBig, 0
 		return res
 	}
 	keys := make([]string, 0, len(a.vals))
@@ -374,6 +381,28 @@ func TestV1SpaltenGemeinsam(t *testing.T) {
 		}
 		if n := a.seen(gosnmp.GetNextRequest); n > 220 {
 			t.Errorf("falscher Index %v: %d Anfragen", bad, n)
+		}
+	}
+}
+
+// v1: Ist dem Gerät die Anfrage zu groß (tooBig), fragt das PDH in kleineren Gruppen – so groß,
+// wie das Gerät es schafft, nicht jede Spalte einzeln.
+func TestV1ZuGrosseAnfrage(t *testing.T) {
+	loopback(t)
+	const ports, cols = 200, 5 // Spalten wie in readPorts
+	for maxVars := 1; maxVars <= cols; maxVars++ {
+		for _, bad := range []bool{false, true} {
+			a := startAgent(t, Config{Mode: ModeV1, Community: "lesen"}, bigSwitch(ports))
+			a.maxVars, a.badIndex = maxVars, bad
+			d, err := New(a.cfg()).Detail(context.Background())
+			if err != nil || d.Partial || d.PortsCut || len(d.Ports) != ports || d.MAC != "00:11:22:33:00:01" ||
+				d.Ports[ports-1] != (Port{Idx: ports, Name: "ge200", Up: true, SpeedMbps: 1000}) {
+				t.Fatalf("höchstens %d Werte: %d Anschlüsse, %v, %q", maxVars, len(d.Ports), err, d.MAC)
+			}
+			perRow := (cols + maxVars - 1) / maxVars
+			if n := a.seen(gosnmp.GetNextRequest); n > ports*perRow+30 {
+				t.Errorf("höchstens %d Werte: %d Anfragen, erwartet etwa %d", maxVars, n, ports*perRow)
+			}
 		}
 	}
 }

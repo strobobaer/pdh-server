@@ -2,7 +2,11 @@ package web
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"fmt"
+	"sort"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -52,6 +56,9 @@ var (
 	// Community unverschlüsselt an eine Adresse: snmpBindErr.
 	errSNMPOpenProfile = snmpInputErr("Bei SNMP v1 und v2c geht die Community unverschlüsselt an die Adresse des Geräts. Ein solches Profil zuweisen darf nur, wer das Recht „SNMP-Zugangsprofile verwalten“ hat.")
 	errSNMPOpenAddr    = snmpInputErr("Bei SNMP v1 und v2c geht die Community unverschlüsselt an die Adresse des Geräts. Adresse und Port ändern darf nur, wer das Recht „SNMP-Zugangsprofile verwalten“ hat.")
+	// Ein benutztes v3-Profil auf v1/v2c umstellen: snmpOpenList.
+	errSNMPNeedOpenOK  = snmpInputErr("Nichts gespeichert: Bitte erst die Adressen der Geräte prüfen und bestätigen, dass die Community unverschlüsselt dorthin gehen darf.")
+	errSNMPOpenListNew = snmpInputErr("Nichts gespeichert: Die Geräte mit diesem Profil haben sich inzwischen geändert. Bitte die Adressen noch einmal prüfen und bestätigen.")
 	errSNMPNoDB        = errors.New("snmp: keine Datenbank")
 )
 
@@ -68,6 +75,10 @@ func snmpUserText(err error) (text string, ok bool) {
 	var se *snmp.Error
 	if errors.As(err, &se) {
 		return se.Msg, true
+	}
+	var te *trError // Meldung mit Platzhaltern
+	if errors.As(err, &te) {
+		return te.Error(), true
 	}
 	return "", false
 }
@@ -128,6 +139,10 @@ type SNMPProfileInput struct {
 	AuthProto, AuthPass string
 	PrivProto, PrivPass string
 	Stand               string // nur beim Ändern: SNMPProfile.Stand, auf dem die Eingabe beruht
+	// Nur beim Umstellen eines benutzten v3-Profils auf v1/v2c: die gezeigte Geräteliste
+	// (snmpOpenList) und die Bestätigung dazu.
+	OpenList string
+	OpenOK   bool
 }
 
 func (in *SNMPProfileInput) clean() error {
@@ -239,11 +254,36 @@ func (h *Handler) snmpProfileCreate(ctx context.Context, in SNMPProfileInput) (s
 	return id, err
 }
 
+// snmpOpenList kennzeichnet die Geräte eines Profils mit Adresse und Port. Beim Umstellen auf
+// v1/v2c gilt die Bestätigung nur für genau die gezeigte Liste – auch Adressen, die jemand ohne
+// system.snmp eingetragen hat, sieht so vorher ein Mensch, der Community verschicken lassen darf.
+func snmpOpenList(targets []SNMPTarget) string {
+	lines := make([]string, len(targets))
+	for i, t := range targets {
+		lines[i] = fmt.Sprintf("%s %s %d", t.ID, t.Host, t.Port)
+	}
+	sort.Strings(lines)
+	sum := sha256.Sum256([]byte(strings.Join(lines, "\n")))
+	return hex.EncodeToString(sum[:])
+}
+
+// snmpProfileTargetsTx: ID, Adresse und Port der Geräte eines Profils. Ist das Profil in tx
+// gesperrt, kann bis zum Ende keines dazukommen und keines seine Adresse ändern (snmpModeLock).
+func snmpProfileTargetsTx(ctx context.Context, tx pgx.Tx, profileID string) ([]SNMPTarget, error) {
+	rows, err := tx.Query(ctx, `SELECT id::text, host, port FROM it_snmp_targets WHERE profile_id = $1::uuid`, profileID)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (t SNMPTarget, err error) {
+		return t, r.Scan(&t.ID, &t.Host, &t.Port)
+	})
+}
+
 // snmpProfileUpdate ändert ein Profil. Ein leeres Kennwort (eine leere Community) bleibt, wie
 // es ist. Was die gewählte Art nicht braucht, wird gelöscht; braucht sie etwas, das noch
 // nicht hinterlegt ist, wird abgelehnt und nichts geändert. Ebenso, wenn das Profil seit
 // in.Stand geändert wurde: Ein altes Formular würde sonst eine sichere Art zurückstufen und
-// Kennwörter löschen.
+// Kennwörter löschen. Ein benutztes v3-Profil wird nur mit bestätigter Geräteliste zu v1/v2c.
 func (h *Handler) snmpProfileUpdate(ctx context.Context, id string, in SNMPProfileInput) error {
 	if h.db == nil {
 		return errSNMPNoDB
@@ -258,8 +298,8 @@ func (h *Handler) snmpProfileUpdate(ctx context.Context, id string, in SNMPProfi
 	defer func() { _ = tx.Rollback(ctx) }()
 	var comEnc, authEnc, privEnc string
 	var now SNMPProfile
-	err = tx.QueryRow(ctx, `SELECT community_enc, auth_secret_enc, priv_secret_enc, updated_at FROM it_snmp_profiles WHERE id = $1::uuid FOR UPDATE`, id).
-		Scan(&comEnc, &authEnc, &privEnc, &now.UpdatedAt)
+	err = tx.QueryRow(ctx, `SELECT community_enc, auth_secret_enc, priv_secret_enc, mode, updated_at FROM it_snmp_profiles WHERE id = $1::uuid FOR UPDATE`, id).
+		Scan(&comEnc, &authEnc, &privEnc, &now.Mode, &now.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return errSNMPNotFound
 	}
@@ -300,6 +340,18 @@ func (h *Handler) snmpProfileUpdate(ctx context.Context, id string, in SNMPProfi
 	}
 	if err := check.clean(); err != nil {
 		return err
+	}
+	if m.Community && !(snmpBind{mode: now.Mode}).open() {
+		targets, err := snmpProfileTargetsTx(ctx, tx, id)
+		switch {
+		case err != nil:
+			return err
+		case len(targets) == 0:
+		case in.OpenList != "" && in.OpenList != snmpOpenList(targets):
+			return inField("open_ok", errSNMPOpenListNew)
+		case in.OpenList == "" || !in.OpenOK:
+			return inField("open_ok", errSNMPNeedOpenOK)
+		}
 	}
 	tag, err := tx.Exec(ctx, `UPDATE it_snmp_profiles SET name = $2, username = $3, auth_proto = $4, auth_secret_enc = $5,
 			priv_proto = $6, priv_secret_enc = $7, mode = $8, community_enc = $9,
