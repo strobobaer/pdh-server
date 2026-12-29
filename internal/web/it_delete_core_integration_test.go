@@ -38,7 +38,7 @@ func newITDFx(t *testing.T) *itdFx {
 	f.boss = f.person("vf_itdb", f.role("vf_itdbr", map[string]string{"it.view": f.deptA, "it.edit": f.deptA, "it.admin": f.deptA}))
 	f.worker = f.person("vf_itdw", f.role("vf_itdwr", nil))
 	cc := func(s string) string {
-		return f.id(`INSERT INTO cost_centers (code, name) VALUES ($1, $1) RETURNING id::text`, s+f.sfx)
+		return f.id(`INSERT INTO cost_centers (number, name, created_by) VALUES ($1, $1, $2::uuid) RETURNING id::text`, s+f.sfx, f.creator)
 	}
 	f.ccA, f.ccB, f.ccRec = cc("KA"), cc("KB"), cc("KR")
 	f.exec(`UPDATE infrastructure SET cost_center_id = $2::uuid WHERE id = $1::uuid`, f.infraA, f.ccA)

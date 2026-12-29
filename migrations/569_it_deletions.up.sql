@@ -3,10 +3,11 @@
 -- Keine Namen von Personen, die gebucht haben. Wiederholbar.
 CREATE TABLE IF NOT EXISTS it_deletions (
     id             UUID PRIMARY KEY DEFAULT pdh_uuid_v7(),
-    state          TEXT NOT NULL DEFAULT 'vorschau' CHECK (state IN ('vorschau','laeuft','fertig','abgebrochen','fehlgeschlagen')),
+    state          TEXT NOT NULL DEFAULT 'vorschau' CHECK (state IN ('vorschau','laeuft','fertig','abgebrochen','fehlgeschlagen','vorgemerkt')),
     origin         TEXT NOT NULL DEFAULT 'sofort' CHECK (origin IN ('sofort','vormerkung')),
     mode           TEXT NOT NULL CHECK (mode IN ('einzeln','auswahl','alle')),
     filter         TEXT NOT NULL DEFAULT '',
+    skipped        INT  NOT NULL DEFAULT 0,    -- ausgewählt, aber ohne Recht: nicht aufgeführt
     user_id        UUID REFERENCES users(id) ON DELETE SET NULL,
     user_name      TEXT NOT NULL DEFAULT '',
     reason         TEXT NOT NULL DEFAULT '',
@@ -33,7 +34,7 @@ CREATE TABLE IF NOT EXISTS it_deletion_assets (
     from_net       BOOLEAN NOT NULL DEFAULT false,
     department_ids UUID[] NOT NULL DEFAULT '{}',
     fingerprint    TEXT NOT NULL DEFAULT '',
-    state          TEXT NOT NULL DEFAULT 'offen' CHECK (state IN ('offen','geloescht','teilweise','bleibt')),
+    state          TEXT NOT NULL DEFAULT 'offen' CHECK (state IN ('offen','geloescht','teilweise','bleibt','vorgemerkt')),
     why            TEXT NOT NULL DEFAULT '',
     foreign_count  INT NOT NULL DEFAULT 0,
     times          INT NOT NULL DEFAULT 0,

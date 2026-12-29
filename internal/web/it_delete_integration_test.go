@@ -7,11 +7,10 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
-	"os"
 	"strings"
 	"testing"
-	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"pdh/internal/core/infrastructure"
@@ -68,51 +67,19 @@ func TestITDeleteAndCreateNewFrame(t *testing.T) {
 		t.Errorf("Löschen in fremder Abteilung: %d", code)
 	}
 
-	// Verweis verhindert das Löschen und bleibt unangetastet
-	task := e.id(`INSERT INTO tasks (title, created_by, it_asset_id) VALUES ($1, $2::uuid, $3::uuid) RETURNING id::text`, name, boss.ID, id)
-	code, text := del("boss", id)
-	if code != http.StatusConflict || !strings.Contains(text, "Aufgaben (1)") || !strings.Contains(text, "Außer Dienst") {
-		t.Errorf("Löschen trotz Aufgabe: %d %s", code, text)
+	// „Löschen“ öffnet nur die Übersicht; gelöscht wird erst mit Grund und Kennwort (it_deletion_integration_test.go)
+	if code, text := del("boss", id); code != http.StatusSeeOther {
+		t.Errorf("Übersicht öffnen: %d %s", code, text)
 	}
-	if n := itCount(t, e.pool, `SELECT count(*) FROM tasks WHERE id = $1::uuid AND it_asset_id = $2::uuid`, task, id); n != 1 {
-		t.Error("die Aufgabe hat ihr Gerät verloren")
+	if n := itCount(t, e.pool, `SELECT count(*) FROM it_assets WHERE id = $1::uuid`, id); n != 1 {
+		t.Fatal("ohne Bestätigung gelöscht")
 	}
-	e.exec(`DELETE FROM tasks WHERE id = $1::uuid`, task)
-
-	// Anlage gewechselt, seit das Recht geprüft wurde: nichts löschen
-	tx, err := e.pool.Begin(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := itDeleteTx(t.Context(), tx, id, boss.ID, itDeleteScope{infra: e.infraB}); !errors.Is(err, errITDeleteMoved) {
-		t.Errorf("Löschen mit veraltetem Stand: %v", err)
-	}
-	_ = tx.Rollback(t.Context())
-
-	// Das Löschen kommt mit einer einzigen Verbindung aus (keine zweite, während die Sperren stehen)
-	cfg, err := pgxpool.ParseConfig(os.Getenv("PDH_TEST_DSN"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	cfg.MaxConns = 1
-	single, err := pgxpool.NewWithConfig(t.Context(), cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer single.Close()
-	full := e.h.db
-	e.h.db = single
-	done := make(chan struct{})
-	go func() { code, text = del("boss", id); close(done) }()
-	select {
-	case <-done:
-	case <-time.After(20 * time.Second):
-		t.Fatal("Löschen wartet auf eine zweite Verbindung")
-	}
-	e.h.db = full
-	if code != http.StatusSeeOther {
-		t.Fatalf("Löschen: %d %s", code, text)
-	}
+	depts, infra, err := e.h.recordScopeErr(t.Context(), "it_asset", id)
+	e.must(err)
+	e.must(pgx.BeginFunc(t.Context(), e.pool, func(tx pgx.Tx) error {
+		_, err := itDeleteTx(t.Context(), tx, id, boss, itDeleteScope{depts, infra}, nil)
+		return err
+	}))
 	if n := itCount(t, e.pool, `SELECT count(*) FROM it_assets WHERE id = $1::uuid`, id); n != 0 {
 		t.Error("Gerät steht noch da")
 	}
@@ -132,7 +99,7 @@ func TestITDeleteAndCreateNewFrame(t *testing.T) {
 	if n := itCount(t, e.pool, `SELECT count(*) FROM attachments WHERE ref_id = $1::uuid`, id); n != 0 {
 		t.Errorf("%d verwaiste Anhänge", n)
 	}
-	if code, _ = del("boss", id); code != http.StatusNotFound && code != http.StatusForbidden {
+	if code, _ := del("boss", id); code != http.StatusNotFound && code != http.StatusForbidden {
 		t.Errorf("zweites Löschen: %d", code)
 	}
 }

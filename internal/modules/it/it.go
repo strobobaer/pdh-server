@@ -297,7 +297,9 @@ func (r *Repository) List(ctx context.Context, assetType AssetType, status Asset
 }
 
 func (r *Repository) UpdateStatus(ctx context.Context, id string, status AssetStatus) error {
-	_, err := r.db.Exec(ctx, `UPDATE it_assets SET status=$1, updated_at=NOW() WHERE id=$2`, status, id)
+	// Wieder in Betrieb genommen: Eine Vormerkung zum Löschen gilt dann nicht mehr.
+	_, err := r.db.Exec(ctx, `WITH m AS (DELETE FROM it_deletion_marks WHERE asset_id = $2::uuid AND $1::text <> 'retired')
+		UPDATE it_assets SET status=$1::text::it_asset_status, updated_at=NOW() WHERE id=$2::uuid`, string(status), id)
 	return err
 }
 

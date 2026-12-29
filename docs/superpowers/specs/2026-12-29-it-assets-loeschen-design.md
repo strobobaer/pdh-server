@@ -126,14 +126,15 @@ Zeilen. Danach wird erneut gezählt; ist eine Person dazugekommen, beginnt der V
 selbst** weiter, „Rest löschen“ verlangt eine neue Übersicht. Am Spiegel und in der Wartungssperre startet nichts.
 
 **Vormerken:** dieselbe Übersicht, derselbe Grund, dasselbe Kennwort wie „Sofort löschen“. Die Seite nennt das Datum: „wird am TT.MM.JJJJ mit
-allen Vorgängen gelöscht“ (30 Tage ab der Vormerkung). `deletion_requests` (Modul `it_asset`) merkt Fälligkeit, bisherigen Status und die bestätigten
-Vorgänge samt Ergebnis. Das Gerät geht auf „Außer Dienst“ (der Netz-Wächter meldet nicht mehr); Aufheben stellt den alten Status wieder her und geht
+allen Vorgängen gelöscht“ (30 Tage ab der Vormerkung). Eine **eigene Tabelle** `it_deletion_marks` merkt Fälligkeit, bisherigen Status und die bestätigten
+Vorgänge samt Ergebnis; `deletion_requests` der übrigen Stammdaten kennt der Tageslauf nicht. Vorgemerkt wird nur, was sich auch sofort löschen
+ließe (keine laufende Arbeit, keine fremden Vorgänge). Geht das Gerät wieder in Betrieb, ist die Vormerkung aufgehoben. Das Gerät geht auf „Außer Dienst“ (der Netz-Wächter meldet nicht mehr); Aufheben stellt den alten Status wieder her und geht
 bis zuletzt. Vorgänge bleiben bis zum Lauf unverändert.
 
 **Tageslauf (nur IT-Assets):**
 
 - Nur am aktiven Server, je Gerät höchstens einmal am Tag. Bricht er ab, macht der nächste Lauf mit den übrigen Geräten weiter.
-- Gelöscht wird nur, was eine Fälligkeit trägt. Vormerkungen ohne Fälligkeit (aus der Zeit vor dem Update) fasst er **nie** an. Der
+- Gelöscht wird nur, was in `it_deletion_marks` steht. Vormerkungen aus der Zeit vor dem Update stehen dort nie. Der
   Bereinigungslauf der übrigen Stammdaten bleibt von Hand und lässt IT-Assets aus.
 - **Vorher Bescheid** 7 Tage und 1 Tag davor an die vormerkende Person und die Bereichsadministratoren IT. Ohne diesen Bescheid wird nicht gelöscht:
   War der Server aus, geht er nachträglich raus und der Lauf wartet noch einen Tag.
@@ -161,9 +162,9 @@ Fremdschlüssel, damit es bestehen bleibt. Sichtbar für `it.admin` in den eigen
 
 ## 10. Oberfläche (nur neuer Rahmen)
 
-- **Menüband Detailseite:** „Löschen“ öffnet die Übersicht; dazu „Zum Löschen vormerken“ bzw. „Vormerkung aufheben“ mit Kennzeichen am Gerät.
+- **Menüband Detailseite:** „Löschen …“ öffnet die Übersicht (dort auch „Zum Löschen vormerken“); „Vormerkung aufheben“ und Kennzeichen am Gerät.
 - **Liste:** Taste „Auswählen“ blendet Kästchen ein; „Alle gefilterten“ nimmt den Filter (Kategorie, nur offline), nicht nur die sichtbaren Zeilen.
-  Unten steht „12 gewählt · Löschen … · Vormerken“. Ohne Recht bleibt die Taste ausgegraut mit Grund.
+  Unten steht „12 ausgewählt · Löschen …“; vorgemerkt wird auf der Übersicht. Ohne Recht bleibt die Taste ausgegraut mit Grund.
 - **Übersicht als eigene Seite** (kein Fenster, damit sie am Handy lesbar ist): Summen oben, darunter je Gerät aufklappbar, was gelöscht wird, was
   bleibt und warum. Dann Grund, bei „alle“ die Anzahl, Kennwort, Knöpfe „Endgültig löschen“ und „Zum Löschen vormerken“ mit Datum.
 - **Fortschritt** auf derselben Seite (Gerät x von y, Anhalten), danach das Ergebnis.
@@ -179,7 +180,7 @@ Fremdschlüssel, damit es bestehen bleibt. Sichtbar für `it.admin` in den eigen
 | **1 Grundlage** | Zeitvermerk und Auswertung, Lücken aus Abschnitt 1, Löschkern `internal/core/itdelete`, noch ohne Knopf | etwa 18 Dateien, 1 Migration (`time_entries`) |
 | **2 Einzeln sofort** | Übersicht, Kennwort, Protokoll, Sperrliste der Netzwerksuche | etwa 16 Dateien, 1 Migration (`it_deletions`, `_items`, `it_net_blocked`) |
 | **3 Mehrere und alle** | Auswahl in der Liste, Auftrag im Hintergrund, Sicherung, Anhalten | etwa 10 Dateien, keine Migration |
-| **4 Vormerken** | Vormerken, Aufheben, Tageslauf nach 30 Tagen, Benachrichtigungen, Widget | etwa 12 Dateien, 1 Migration (Fälligkeit, alter Status, Bestätigung an `deletion_requests`) |
+| **4 Vormerken** | Vormerken, Aufheben, Tageslauf nach 30 Tagen, Benachrichtigungen, Widget | etwa 12 Dateien, 1 Migration (`it_deletion_marks`) |
 
 Nummern ab 568, vor dem Merge gegen `origin/main` prüfen. Etappe 1 allein ändert nichts Sichtbares; ausgeliefert wird frühestens mit Etappe 2.
 

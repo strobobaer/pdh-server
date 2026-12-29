@@ -534,3 +534,4 @@ ti-world-www
 ti-x
 ti-zoom-reset
 ti-zzz
+ti-trash-off

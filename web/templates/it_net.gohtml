@@ -159,4 +159,17 @@
     </table>
   </div>
 </div>
+
+{{if .Blocked}}<div class="card" id="itn-blocked">
+  <div class="card-title"><i class="ti ti-ban"></i> {{t "Gelöschte Geräte"}}</div>
+  <p class="itn-note" style="margin:0 0 10px">{{t "Diese Geräte wurden als IT-Asset gelöscht. Der Abgleich legt sie nicht wieder an und schlägt sie nicht vor, bis du sie wieder zulässt."}}</p>
+  <div class="itn-scroll"><table>
+    <thead><tr><th>{{t "Name"}}</th><th>{{t "Quelle"}}</th><th>MAC</th><th>{{t "Gelöscht"}}</th><th>{{t "Gelöscht von"}}</th><th>{{t "Aktion"}}</th></tr></thead>
+    <tbody>{{range .Blocked}}<tr>
+      <td style="font-weight:500">{{.Name}}</td><td style="font-size:12px">{{.Source}}</td><td class="itn-mono">{{if .MAC}}{{.MAC}}{{else}}–{{end}}</td>
+      <td style="font-size:12px">{{.At}}</td><td style="font-size:12px">{{.By}}</td>
+      <td><form method="POST" action="/it/net/blocked/{{.ID}}/allow" class="itn-row-form"><button type="submit" class="btn btn-small"><i class="ti ti-check"></i> {{t "Wieder zulassen"}}</button></form></td>
+    </tr>{{end}}</tbody>
+  </table></div>
+</div>{{end}}
 {{end}}

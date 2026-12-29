@@ -10,6 +10,21 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.496] – 2026-12-29
+
+### Neu
+- IT-Assets samt ihren Tickets, Störungen, Aufgaben und Wartungen löschen: ein Gerät, mehrere angekreuzte oder alle gefilterten. Eine Übersicht zeigt vorher, was gelöscht wird, was ins Archiv geht und was bleibt.
+- IT-Assets zum Löschen vormerken: Nach 30 Tagen löscht das PDH sie von selbst, mit Bescheid 7 Tage und 1 Tag vorher. Aufheben geht bis zuletzt.
+- Seite „IT: Löschungen“ mit vorgemerkten Geräten und Protokoll, dazu das Widget „IT: Löschungen“ für das Dashboard.
+- Netz-Abgleich: Gelöschte Geräte legt er nicht wieder an, bis jemand sie unter „Gelöschte Geräte“ wieder zulässt.
+
+### Geändert
+- Gebuchte Zeiten bleiben nach dem Löschen eines IT-Assets bei der Person und in der Auswertung, mit dem Vermerk „gelöschtes IT-Asset“ und dessen Namen.
+- Vorgänge mit Lagerbuchung, abgegebenem Formular oder Protokoll werden dabei abgeschlossen und archiviert; Vorgänge anderer Anlagen, Projekte oder Wartungspläne bleiben.
+
+### Sicherheit
+- IT-Assets löscht nur der Bereichsadministrator IT, mit Grund und Kennwort; vor größeren und allen automatischen Löschungen legt das PDH eine Sicherung an und löscht ohne sie nichts.
+
 ## [0.82.492] – 2026-12-29
 
 ### Neu

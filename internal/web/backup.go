@@ -1178,7 +1178,7 @@ type BackupPageData struct {
 }
 
 var backupKindLabels = map[string]string{
-	"manual": "Manuell", "scheduled": "Zeitplan", "update": "Vor Update", "safety": "Sicherheitskopie", "uploaded": "Hochgeladen", "restore": "Wiederherstellung", "imports": "Vor Importe löschen",
+	"manual": "Manuell", "scheduled": "Zeitplan", "update": "Vor Update", "safety": "Sicherheitskopie", "uploaded": "Hochgeladen", "restore": "Wiederherstellung", "imports": "Vor Importe löschen", "it_delete": "Vor IT-Assets löschen",
 }
 
 // commaNum: eine Nachkommastelle mit Komma, wie überall in der Oberfläche.

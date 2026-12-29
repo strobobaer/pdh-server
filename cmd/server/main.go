@@ -412,6 +412,7 @@ func main() {
 		webHandler.StartMailIn(context.Background())
 		webHandler.StartLegalUpdates(context.Background())
 		webHandler.StartObligationReminders(context.Background())
+		webHandler.StartITDeletionMarks(context.Background()) // vorgemerkte IT-Assets: Bescheid und Löschen nach 30 Tagen (it_deletion_marks.go)
 		webHandler.StartToolingAlerts(context.Background()) // fällige Werkzeugwechsel: Meldungen und Aufgaben (tooling_job.go)
 		webHandler.StartGaugeTasks(context.Background()) // Kalibrier-Aufgaben der Messmittel (gauges_job.go)
 		webHandler.StartDirectoryWatch(context.Background()) // Lebenszeichen von domainctl: Warnung, Ticket, Ende (nur gekoppelt)

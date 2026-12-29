@@ -115,6 +115,7 @@ type itFrameIn struct {
 	visible map[string]bool // nil = alle
 	cats    []it.Category
 	asset   *it.Asset // Detailseite; nil = Liste
+	marked  bool      // … zum Löschen vorgemerkt
 	netOpen int       // offene Vorschläge des Netz-Abgleichs (Zahl an der Taste)
 }
 
@@ -124,7 +125,7 @@ func (h *Handler) attachITFrame(r *http.Request, b *BaseData, in itFrameIn) {
 		return
 	}
 	q := r.URL.Query()
-	f := &areaFrame{Key: "it", Acts: h.itPageActs(r, b, in.asset, in.netOpen)}
+	f := &areaFrame{Key: "it", Acts: h.itPageActs(r, b, in.asset, in.marked, in.netOpen)}
 	if areaTreeWanted(r, b) {
 		var assets []itTreeAsset
 		for _, a := range in.all {
@@ -163,7 +164,7 @@ func (h *Handler) attachITFrame(r *http.Request, b *BaseData, in itFrameIn) {
 
 // itPageActs: Menüband der IT-Seiten. Neues Asset braucht it.edit (irgendwo: mit einer Anlage der
 // eigenen Abteilung, ohne Anlage überall – das prüft der Server beim Anlegen).
-func (h *Handler) itPageActs(r *http.Request, b *BaseData, a *it.Asset, netOpen int) pageActs {
+func (h *Handler) itPageActs(r *http.Request, b *BaseData, a *it.Asset, marked bool, netOpen int) pageActs {
 	l := func(s string) string { return tr(b.Lang, s) }
 	_, anywhere := h.workPermFuncs(r, nil)
 	label := h.workPermLabels(r)
@@ -193,20 +194,32 @@ func (h *Handler) itPageActs(r *http.Request, b *BaseData, a *it.Asset, netOpen 
 		if edit.OK {
 			pen.Href = "/it/" + id + "?edit=1"
 		}
-		del := ribbonItem{Key: "it-delete", Label: l("Löschen"), Icon: "ti-trash", Action: "rec-post", Arg: "/it/" + id + "/delete-web",
-			Confirm: fmt.Sprintf(l("IT-Asset „%s“ endgültig löschen? Das geht nur, wenn keine Vorgänge, Zeiten oder Dateien daran hängen."), a.Name)}
-		if a.NetSource != "" {
-			del.Confirm += " " + l("Meldet es der Netz-Abgleich weiter, erscheint es dort wieder.")
-		}
-		if can := areaAct(b.Lang, h.isAreaAdmin(r, "it_asset", a.ID), label(itNetPermAdmin)); !can.OK {
+		// Öffnet die Übersicht: Vorgänge, Zeiten, Grund und Kennwort – dort auch „Zum Löschen vormerken“ (it_deletion_web.go)
+		del := ribbonItem{Key: "it-delete", Label: l("Löschen …"), Icon: "ti-trash", Action: "post-open", Arg: "/it/" + id + "/delete-web",
+			Tip: l("Zeigt zuerst, was mit den Vorgängen geschieht. Dort sofort löschen oder für später vormerken.")}
+		can := areaAct(b.Lang, h.isAreaAdmin(r, "it_asset", a.ID), label(itNetPermAdmin))
+		if !can.OK {
 			del = ribbonItem{Key: del.Key, Label: del.Label, Icon: del.Icon, Why: can.Why}
 		}
-		items = append(items, stockGate(b.Lang, pen, edit), del,
+		items = append(items, stockGate(b.Lang, pen, edit), del)
+		if marked && can.OK {
+			items = append(items, ribbonItem{Key: "it-unmark", Label: l("Vormerkung aufheben"), Icon: "ti-trash-off", Action: "post-open", Arg: "/it/" + id + "/unmark-web"})
+		}
+		items = append(items,
 			ribbonItem{Key: "it-qr", Label: l("QR & Vorgänge"), Icon: "ti-qrcode", Href: "/a/" + id, Tip: l("Infoseite mit offenen Vorgängen – Ziel des QR-Codes")},
 			ribbonItem{Key: "it-label", Label: l("Etikett drucken"), Icon: "ti-printer", Href: "/a/labels?it=" + id, Blank: true})
 	} else {
 		items = append(items, ribbonItem{Key: "it-labels", Label: l("QR-Etiketten"), Icon: "ti-qrcode", Href: "/a/labels?it_all=1", Blank: true,
 			Tip: l("QR-Etiketten aller sichtbaren IT-Assets drucken")})
+		pick := ribbonItem{Key: "it-pick", Label: l("Auswählen"), Icon: "ti-checkbox", Action: "pick", Arg: "it-list", Tip: l("Mehrere IT-Assets auswählen und löschen")}
+		can := areaAct(b.Lang, h.itDelMay(r), label(itNetPermAdmin))
+		if !can.OK {
+			pick = ribbonItem{Key: pick.Key, Label: pick.Label, Icon: pick.Icon, Why: can.Why}
+		}
+		items = append(items, pick)
+		if can.OK {
+			items = append(items, ribbonItem{Key: "it-deletions", Label: l("Löschungen"), Icon: "ti-trash-x", Href: itDelURL, Tip: l("Vorgemerkte IT-Assets und Protokoll der Löschungen")})
+		}
 	}
 	netLabel := l("Netz-Abgleich")
 	if netOpen > 0 {

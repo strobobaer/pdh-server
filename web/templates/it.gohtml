@@ -67,12 +67,22 @@
   {{if eq .NetFilter "offline"}}{{template "icon-button" (dict "Action" "filter" "ShowLabel" true "Label" "Nur offline" "Href" .OfflineURL "Class" "btn-primary")}}{{else}}{{template "icon-button" (dict "Action" "filter" "ShowLabel" true "Label" "Nur offline" "Href" .OfflineURL)}}{{end}}
 </div>{{end}}
 
-<div class="card" style="padding:0">
+{{if .CanDelete}}<style>
+.itp,.itp-bar{display:none}
+.it-pick .itp{display:table-cell;width:44px;padding:0;vertical-align:middle}
+.itp label{display:flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;cursor:pointer}
+.itp input{width:20px;height:20px}
+.it-pick .itp-bar{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;position:sticky;bottom:0;z-index:5;padding:var(--sp-2) var(--sp-3);background:var(--bg2);border-top:1px solid var(--border)}
+.itp-bar b{margin-right:auto}
+.itp-bar .btn{min-height:44px}
+</style>{{end}}
+<div class="card" style="padding:0" id="it-list">
   <table id="asset-table">
-    <thead><tr><th>Asset</th><th>Typ</th><th>IP / Hostname</th><th>Standort</th><th>Status</th></tr></thead>
+    <thead><tr>{{if .CanDelete}}<th class="itp"><label><input type="checkbox" id="itp-all" aria-label="{{t "Alle auswählen"}}"></label></th>{{end}}<th>Asset</th><th>Typ</th><th>IP / Hostname</th><th>Standort</th><th>Status</th></tr></thead>
     <tbody>
     {{range .Assets}}
     <tr data-rx data-rx-title="{{.Name}}" data-rx-view="/it/{{.ID}}" data-rx-edit="/it/{{.ID}}{{if $.NewFrame}}?edit=1{{end}}">
+      {{if $.CanDelete}}<td class="itp"><label><input type="checkbox" name="ids" value="{{.ID}}" form="it-bulk" aria-label="{{t "Auswählen"}}: {{.Name}}"></label></td>{{end}}
       <td>
         <div style="font-weight:500">{{.Name}}</div>
         {{if .InfraName}}<div style="font-size:11px;color:var(--accent)">{{.InfraName}}</div>{{end}}
@@ -95,10 +105,37 @@
       </template>
     </tr>
     {{else}}
-    <tr><td colspan="5" style="text-align:center;color:var(--muted);padding:32px">Keine Assets vorhanden</td></tr>
+    <tr><td colspan="{{if .CanDelete}}6{{else}}5{{end}}" style="text-align:center;color:var(--muted);padding:32px">Keine Assets vorhanden</td></tr>
     {{end}}
     </tbody>
   </table>
+  {{if .CanDelete}}<form method="post" action="/it/loeschungen" id="it-bulk" class="itp-bar">
+    <input type="hidden" name="type" value="{{.Filter}}"><input type="hidden" name="net" value="{{.NetFilter}}">
+    <b role="status"><span id="itp-n">0</span> {{t "ausgewählt"}}</b>
+    <button type="button" class="btn" id="itp-end">{{t "Abbrechen"}}</button>
+    {{if .Assets}}<button type="submit" class="btn" name="all" value="1">{{t "Alle gefilterten (%d) …" (len .Assets)}}</button>{{end}}
+    <button type="submit" class="btn btn-danger" id="itp-go" disabled><i class="ti ti-trash" aria-hidden="true"></i> {{t "Löschen …"}}</button>
+  </form>
+  <script>
+  (function(){
+    const list = document.getElementById('it-list'), all = document.getElementById('itp-all');
+    const boxes = Array.from(list.querySelectorAll('input[name=ids]'));
+    function sync(){
+      const n = boxes.filter(function(b){ return b.checked; }).length;
+      document.getElementById('itp-n').textContent = n;
+      document.getElementById('itp-go').disabled = n === 0;
+      all.checked = n > 0 && n === boxes.length; all.indeterminate = n > 0 && n < boxes.length;
+    }
+    function pick(on){ list.classList.toggle('it-pick', on); if (!on) boxes.forEach(function(b){ b.checked = false; }); sync(); }
+    list.addEventListener('pdh-pick', function(){ pick(!list.classList.contains('it-pick')); });
+    document.getElementById('itp-end').addEventListener('click', function(){ pick(false); });
+    all.addEventListener('change', function(){ boxes.forEach(function(b){ b.checked = all.checked; }); sync(); });
+    list.addEventListener('change', function(e){ if (e.target.name === 'ids') sync(); });
+    // Ein Klick auf das Kästchen klappt die Zeile nicht auf
+    list.querySelectorAll('.itp').forEach(function(c){ c.addEventListener('click', function(e){ e.stopPropagation(); }); });
+    if (boxes.some(function(b){ return b.checked; })) pick(true); // Zurück-Taste: die Auswahl steht noch
+  })();
+  </script>{{end}}
 </div>
 {{if and .NewFrame .CanNewAsset}}<script>document.addEventListener('DOMContentLoaded',function(){if(new URLSearchParams(location.search).get('neu')==='1'&&window.pdhFrame)window.pdhFrame.run('show','new-asset');});</script>{{end}}{{end}}
 

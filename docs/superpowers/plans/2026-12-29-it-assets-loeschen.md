@@ -28,7 +28,7 @@ Code, dann ein Commit.
 
 ## Etappe 4 – Vormerken
 
-9. Migration 570: Fälligkeit, alter Status, Bestätigung, Merker der Benachrichtigungen an `deletion_requests`.
+9. Migration 570: Fälligkeit, alter Status, Bestätigung, Merker der Benachrichtigungen in eigener Tabelle `it_deletion_marks`.
 10. Vormerken und Aufheben; Tageslauf mit Benachrichtigung 7 Tage und 1 Tag vorher, neuer Prüfung und Pflichtsicherung.
 11. Widget „IT: Löschungen“, Handbuch, vier Übersetzungen, Änderungsprotokoll, AGENTS Punkt 28.
 

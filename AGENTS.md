@@ -614,6 +614,13 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     (Einladen, Sperren, Sammlungen) wirklich erlaubt, Anmeldung über das PDH (OpenID Connect, das PDH ist bisher kein Anbieter dafür),
     eigene Adresse mit Zertifikat, Sicherung, Umzug im Verbund, Updates, vergessenes Master-Kennwort, Lizenz (AGPL, nur als eigener Dienst).
 
+28. **IT-Assets samt Vorgängen löschen** (Entwurf und Plan `2026-12-29-it-assets-loeschen`): alle vier Etappen mit 0.82.496 gebaut (Migrationen
+    568–570, `core/itdelete`, `it_deletion*.go`); offen Browserprüfung am Testverbund. Dauerregeln: Gelöscht wird nur über einen Auftrag mit
+    Übersicht, Grund und Kennwort (`itDelConfirm`) und `itdelete.Resolve`/`itDeleteTx`; jeder Vorgang wird unter seinen Sperren neu geprüft, im
+    Zweifel bleibt das Gerät. Neue Tabellen mit Bezug auf IT-Assets in `itDeleteRefs`, neue Verweise auf Vorgänge in `itdelete` einordnen
+    (`TestITDeleteCoversForeignKeys`). Zeiten bleiben mit Vermerk (`gone_*`): Auswertungen nach Anlage, Kostenstelle oder Projekt lesen ihn mit.
+    Der Tageslauf kennt nur `it_deletion_marks`, nie `deletion_requests`; ohne Bescheid vom Vortag, ohne Sicherung oder mit neuen Vorgängen löscht er nicht.
+
 ### Wartet auf den Anwender
 
 1. Alte Editoren und `label_templates`: Claude testet (automatisch und im Browser an lokaler Testinstanz) und legt eine
