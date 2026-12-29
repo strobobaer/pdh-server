@@ -22,8 +22,9 @@ var ( // Variablen für Tests
 )
 
 // sshCloseHook: Haken des Ausführers. Er kehrt spätestens nach der eigenen Frist zurück, auch wenn der Aufruf hängt, und
-// verbraucht nichts vom Kontext der Aktion (Abschotten und Tunnelstart laufen danach mit voller Zeit). Verliert der Server
-// inzwischen die Rolle, endet er sofort: dann geht das Abschotten vor. Ohne Tunnel an diesem Server wartet die Übernahme
+// verbraucht nichts vom Kontext der Aktion (Abschotten und Tunnelstart laufen danach mit voller Zeit). Beim Abgeben
+// ist die Rolle schon passiv, solange die Übergabe läuft. Endet die Übergabe bzw. verliert der Server nach der Übernahme die
+// Rolle, hört er sofort auf: dann geht das Abschotten vor. Ohne Tunnel an diesem Server wartet die Übernahme
 // nicht auf das PDH (dessen eigener Lauf schließt trotzdem).
 func (d *daemon) sshCloseHook(parent context.Context, why string) error {
 	if why == sshnode.CloseTake && d.tunnel.stored() == "" {
@@ -52,10 +53,13 @@ func (d *daemon) sshCloseHook(parent context.Context, why string) error {
 			return err
 		case <-role.C:
 			d.mu.Lock()
-			active := d.p.Role == ha.Active
+			goOn := d.p.Role == ha.Active
+			if why == sshnode.CloseGive {
+				goOn = d.handingOverLocked()
+			}
 			d.mu.Unlock()
-			if !active {
-				return errors.New("abgebrochen, der Server ist nicht mehr aktiv")
+			if !goOn {
+				return errors.New("abgebrochen, die Rolle hat sich inzwischen geändert")
 			}
 		case <-ctx.Done():
 			select { // die Meldung des letzten Versuchs geht vor
@@ -95,6 +99,7 @@ func sshClosePost(ctx context.Context, why string) (retry bool, err error) {
 	}
 	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	err = errors.New("PDH antwortet nicht")
+	old, silent := false, false
 	for _, port := range listenport.Candidates(pdhEnv("PDH_SERVER_PORT"), pdhRepo()) {
 		req, e := http.NewRequestWithContext(ctx, http.MethodPost, "http://127.0.0.1:"+port+sshnode.ClosePath+"?why="+why, nil)
 		if e != nil {
@@ -103,6 +108,7 @@ func sshClosePost(ctx context.Context, why string) (retry bool, err error) {
 		req.Header.Set(sshnode.CloseHeader, sshnode.CloseSign(token, why, time.Now()))
 		resp, e := client.Do(req)
 		if e != nil {
+			silent = true
 			continue
 		}
 		resp.Body.Close()
@@ -110,7 +116,7 @@ func sshClosePost(ctx context.Context, why string) (retry bool, err error) {
 		case http.StatusOK, http.StatusNoContent:
 			return false, nil
 		case http.StatusNotFound:
-			err = errors.New("PDH kennt den Aufruf nicht (ältere Version)")
+			old = true
 			continue
 		case http.StatusServiceUnavailable:
 			return true, errors.New("PDH ist noch nicht bereit (HTTP 503)")
@@ -119,5 +125,8 @@ func sshClosePost(ctx context.Context, why string) (retry bool, err error) {
 		}
 		return false, fmt.Errorf("PDH meldet HTTP %d", resp.StatusCode)
 	}
-	return true, err
+	if old {
+		err = errors.New("PDH kennt den Aufruf nicht (ältere Version)")
+	}
+	return silent || !old, err // hat jeder Port „unbekannt“ gesagt, hilft Warten nicht
 }

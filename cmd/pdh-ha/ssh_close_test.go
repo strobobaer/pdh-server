@@ -108,6 +108,11 @@ func TestSSHClosePost(t *testing.T) {
 	if retry, _ := sshClosePost(context.Background(), sshnode.CloseTake); !retry {
 		t.Fatal("502 = Cloudflare antwortet nicht: innerhalb der Frist wiederholen")
 	}
+	code = 404
+	start := time.Now()
+	if retry, err := sshClosePost(context.Background(), sshnode.CloseTake); err == nil || retry || time.Since(start) > time.Second {
+		t.Fatal("ältere Version des PDH: sofort aufgeben", retry, err)
+	}
 	code = 303
 	if retry, err := sshClosePost(context.Background(), sshnode.CloseGive); err == nil || retry {
 		t.Fatal(retry, err)
@@ -134,6 +139,9 @@ func TestSSHCloseHangingLeavesContext(t *testing.T) {
 				on("runuser", "pg_stat_replication", "pdh_ha_b|streaming|0/100|0/100|sync", nil)
 		}
 		a, _ := testActor(t, r)
+		if kind == ha.ActDemote {
+			d.p.Role, d.carry.HandoverPending = ha.Passive, 4 // so steht es, wenn die Abgabe läuft
+		}
 		a.sshClose = d.sshCloseHook
 		tun := &ctxService{serviceCtl: a.tun}
 		a.tun = tun
@@ -166,19 +174,81 @@ func (s *ctxService) note(ctx context.Context) {
 func (s *ctxService) Start(ctx context.Context) error { s.note(ctx); return s.serviceCtl.Start(ctx) }
 func (s *ctxService) Stop(ctx context.Context) error  { s.note(ctx); return s.serviceCtl.Stop(ctx) }
 
-// Verliert der Server währenddessen die Rolle, wartet das Abschotten nicht auf Cloudflare.
+// Abgabe zurückgenommen bzw. abgeschottet (beim Abgeben) oder Rolle verloren (nach der Übernahme): Das Abschotten wartet
+// nicht auf Cloudflare.
 func TestSSHCloseStopsWithRole(t *testing.T) {
-	d := fakeDaemon(t, nodeConfig{ID: "a", Kind: "node"}, duoCluster(), ha.Persisted{Role: ha.Active, Term: 3}, newFakeNet())
-	d.sshCloseFn = func(ctx context.Context, _ string) (bool, error) { <-ctx.Done(); return false, ctx.Err() }
-	go func() {
-		time.Sleep(200 * time.Millisecond)
-		d.mu.Lock()
-		d.p.Role = ha.Fenced
-		d.mu.Unlock()
-	}()
-	start := time.Now()
-	if err := d.sshCloseHook(context.Background(), sshnode.CloseGive); err == nil || time.Since(start) > 3*time.Second {
-		t.Fatal(err, time.Since(start))
+	for name, c := range map[string]struct {
+		why  string
+		from ha.Role
+		hand uint64
+		to   ha.Role
+	}{
+		"Abgabe, dann abgeschottet":        {sshnode.CloseGive, ha.Passive, 4, ha.Fenced},
+		"Abgabe, Übergabe beendet":         {sshnode.CloseGive, ha.Passive, 4, ha.Passive},
+		"Übernahme, dann abgeschottet":     {sshnode.CloseTake, ha.Active, 0, ha.Fenced},
+		"Übernahme, dann wieder abgegeben": {sshnode.CloseTake, ha.Active, 0, ha.Passive},
+	} {
+		d := fakeDaemon(t, nodeConfig{ID: "a", Kind: "node"}, duoCluster(), ha.Persisted{Role: c.from, Term: 3}, newFakeNet())
+		d.carry.HandoverPending = c.hand
+		d.tunnel.envFile = filepath.Join(t.TempDir(), "tunnel.env")
+		os.WriteFile(d.tunnel.envFile, []byte("TUNNEL_TOKEN=abc\n"), 0o600)
+		d.sshCloseFn = func(ctx context.Context, _ string) (bool, error) { <-ctx.Done(); return false, ctx.Err() }
+		go func() {
+			time.Sleep(600 * time.Millisecond)
+			d.mu.Lock()
+			d.p.Role, d.carry.HandoverPending = c.to, 0
+			d.mu.Unlock()
+		}()
+		start := time.Now()
+		err := d.sshCloseHook(context.Background(), c.why)
+		if took := time.Since(start); err == nil || took > 3*time.Second || took < 550*time.Millisecond {
+			t.Errorf("%s: %v nach %v", name, err, took)
+		}
+	}
+}
+
+// closeActor führt nur das Schließen der Abgabe aus.
+type closeActor struct {
+	d    *daemon
+	done chan error
+}
+
+func (c *closeActor) Do(ctx context.Context, a ha.Action) error {
+	if a.Kind == ha.ActDemote {
+		c.done <- c.d.sshCloseHook(ctx, sshnode.CloseGive)
+	}
+	return nil
+}
+
+// Echter Rollentausch über den Takt: Der Kern setzt die Rolle schon vor der Abgabe auf passiv. Das Schließen darf
+// trotzdem zu Ende laufen.
+func TestSSHCloseInRealSwap(t *testing.T) {
+	ctx := context.Background()
+	fn := newFakeNet()
+	fn.setView("b", seenView(message{Role: "passiv", Term: 2, Ver: "test", Sees: []string{"a"}}))
+	d := fakeDaemon(t, nodeConfig{ID: "a", Kind: "node"}, duoCluster(), ha.Persisted{Role: ha.Active, Term: 2, PartnerVersion: "test"}, fn)
+	a := &closeActor{d: d, done: make(chan error, 1)}
+	d.act = a
+	d.sshCloseFn = func(c context.Context, _ string) (bool, error) {
+		select {
+		case <-c.Done():
+			return false, c.Err()
+		case <-time.After(time.Second):
+			return false, nil
+		}
+	}
+	d.tick(ctx)
+	d.lock()
+	d.cmd = ha.CmdSwap
+	d.unlock()
+	d.tick(ctx)
+	select {
+	case err := <-a.done:
+		if err != nil {
+			t.Fatalf("Schließen vor dem Abgeben abgebrochen: %v", err)
+		}
+	case <-time.After(15 * time.Second):
+		t.Fatal("keine Abgabe")
 	}
 }
 
