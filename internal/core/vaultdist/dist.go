@@ -428,7 +428,7 @@ func (x *unpacker) layer(file string) error {
 		}
 		raw := strings.TrimPrefix(strings.TrimPrefix(hd.Name, "./"), "/")
 		name := path.Clean(raw)
-		if strings.Contains(raw, "\\") || strings.ContainsRune(raw, 0) || name == ".." || strings.HasPrefix(name, "../") {
+		if strings.Contains(raw, "\\") || strings.ContainsRune(raw, 0) {
 			return errors.New("das Archiv enthält einen unzulässigen Pfad")
 		}
 		for _, part := range strings.Split(raw, "/") {

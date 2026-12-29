@@ -7679,7 +7679,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <p>Der <b>Kennwort-Tresor</b> ist ein eigener Dienst auf deinem Server. Personen legen dort ihre Kennwörter verschlüsselt ab und nutzen sie mit App oder Browser-Erweiterung. Er ist ein <b>Zusatz</b> und ab Werk aus: Ohne ihn läuft das PDH genauso.</p>
   <p><b>Das PDH kann die Kennwörter nie lesen.</b> Jede Person hat ein eigenes Master-Kennwort, das nur sie kennt. Der Dienst heißt Vaultwarden, ist freie Software (Lizenz AGPL-3.0) und arbeitet mit den Bitwarden-Apps zusammen; er gehört nicht zu Bitwarden Inc.</p>
   <p><b>Stand dieser Version:</b> Du kannst den Dienst einrichten, prüfen, aktualisieren und sichern. Das Einladen von Personen und gemeinsame Kennwörter je Abteilung kommen später. Dateianhänge sind im Tresor vorerst ausgeschaltet.</p>
-  <div class="hb-howto"><b><i class="ti ti-list-check"></i> Was du vorher brauchst</b>
+  <div class="hb-howto"><b><i class="ti ti-info-circle"></i> Was du vorher brauchst</b>
     <ul>
       <li>Einen <b>einzelnen Server</b>. Im Ausfallschutz-Verbund lässt sich der Tresor noch nicht einschalten, weil er beim Wechsel des aktiven Servers noch nicht mit umzieht. Auch umgekehrt gilt: Solange der Tresor eingerichtet ist, lehnt das PDH das Einrichten des Ausfallschutzes ab.</li>
       <li>Eine <b>eigene Unteradresse</b>, zum Beispiel <code>tresor.example.org</code>, die im Haus auf diesen Server zeigt. Von außen über Cloudflare ist der Tresor noch nicht erreichbar.</li>
@@ -7688,7 +7688,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     </ul></div>
   <div class="hb-howto"><b><i class="ti ti-download"></i> So richtest du den Tresor ein</b>
     <ol class="hb-steps">
-      <li><b>Server-Einstellungen → Kennwort-Tresor</b> öffnen (Einstellbaum › Server › Kennwort-Tresor).</li>
+      <li><b>Server-Einstellungen → Kennwort-Tresor</b> öffnen (Einstellbaum › Server › Kennwort-Tresor). Die Karte gibt es nur in der neuen Oberfläche; umschalten kannst du im Benutzermenü.</li>
       <li>Adresse und Postfach eintragen, <b>Angaben speichern</b>. Das Kennwort liegt verschlüsselt im PDH und erscheint nie wieder. Änderst du Mail-Server oder Benutzer, gibst du es neu ein.</li>
       <li><b>Tresor einrichten</b> drücken. Der Server lädt die neueste Version, prüft Herkunft und Prüfsummen und startet den Dienst. Er ist jetzt nur auf dem Server selbst erreichbar.</li>
       <li><b>Testmail senden</b>. Erst wenn sie gelingt, geht es weiter.</li>
