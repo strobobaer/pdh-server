@@ -266,7 +266,7 @@ func (h *Handler) toolingNodeAllowed(r *http.Request, perm, node string) error {
 	}
 	ok, _, err := h.toolingStorageOK(r, perm, node)
 	if err == nil && !ok {
-		err = errors.New("Für diesen Lagerort fehlt dir das Recht.")
+		err = inField("storage_node_id", errors.New("Für diesen Lagerort fehlt dir das Recht."))
 	}
 	return err
 }
@@ -517,6 +517,9 @@ type toolingTabData struct {
 	Err    string
 }
 
+// Count: Zahl am Reiter – alles, was darin steht.
+func (d toolingTabData) Count() int { return len(d.Rows) + len(d.Orders) }
+
 const (
 	toolingByPartner = `i.manufacturer_id = $2::uuid OR i.supplier_id = $2::uuid`
 	toolingByStorage = `i.storage_node_id IN (WITH RECURSIVE t AS (SELECT $2::uuid AS id UNION SELECT n.id FROM storage_nodes n JOIN t ON n.parent_id = t.id) SELECT id FROM t)`
@@ -764,7 +767,7 @@ func toolingWhen(v, preset string) (time.Time, error) {
 			return t, nil
 		}
 	}
-	return time.Time{}, errors.New("Der Zeitpunkt ist ungültig.")
+	return time.Time{}, inField("at", errors.New("Der Zeitpunkt ist ungültig."))
 }
 
 var toolingThousands = regexp.MustCompile(`^[1-9][0-9]{0,2}(\.[0-9]{3})+$`)

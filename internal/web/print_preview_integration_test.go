@@ -506,6 +506,8 @@ func TestPrintPreviewSilentPrinters(t *testing.T) {
 	wait := printerWait
 	printerWait = 50 * time.Millisecond
 	defer func() { printerWait = wait }()
+	printerAllowLoopback = true
+	defer func() { printerAllowLoopback = false }()
 	const path = "/test/7/blatt"
 	stand := printStand(r, path, admin, "admin")
 	send := func(to string) *httptest.ResponseRecorder {

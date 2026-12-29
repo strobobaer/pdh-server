@@ -38,8 +38,10 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"pdh/internal/core/users"
+	"pdh/internal/modules/attachments"
 	"pdh/internal/modules/document"
 	"pdh/internal/modules/protocol"
+	"pdh/pkg/database"
 )
 
 const (
@@ -422,6 +424,13 @@ func (h *Handler) formDraftCreate(r *http.Request, doc *document.Document, rev *
 	}
 	if err != nil {
 		return failed(err)
+	}
+	if ref.Kind == "record" { // der Vorgang kann inzwischen gelöscht sein; beim Einfügen hat die Buchung darauf gewartet
+		if err := attachments.CheckTarget(ctx, tx, ref.Art, ref.ID); database.IsRefusal(err) {
+			return "", http.StatusConflict, h.errText(r, err)
+		} else if err != nil {
+			return failed(err)
+		}
 	}
 	if app != nil { // die Anlage kann seit der Bezugsprüfung in den Bauzustand gewechselt sein
 		err = h.formAppSiteCheck(ctx, tx, r, ref.Kind, ref.Art, ref.ID, nil)

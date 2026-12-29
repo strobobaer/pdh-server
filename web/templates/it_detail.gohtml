@@ -22,7 +22,11 @@
   </div>
 </div>
 
-{{if .CanMessages}}<div class="rec-tabs">
+{{with .Mark}}<div class="card" role="status" style="margin-bottom:14px;border-color:var(--warn)">
+  <i class="ti ti-trash-x" aria-hidden="true"></i> {{if .NeedsConfirm}}<b>{{t "Zum Löschen vorgemerkt, wird aber nicht gelöscht:"}}</b> {{.Hold}} {{t "Bitte neu vormerken oder die Vormerkung aufheben."}}{{else}}<b>{{t "Wird frühestens am %s gelöscht; Nachweise werden archiviert, gemeinsame Vorgänge bleiben." .Due}}</b>{{with .Hold}} {{t "Zuletzt nicht möglich:"}} {{.}}{{end}}{{end}}
+  <div style="font-size:12px;color:var(--muted);margin-top:4px;overflow-wrap:anywhere">{{t "vorgemerkt von %s" .By}} · {{t "Grund"}}: {{.Reason}}</div>
+</div>
+{{end}}{{if .CanMessages}}<div class="rec-tabs">
   <a class="rec-tab{{if not .Messages}} active{{end}}" href="/it/{{.Asset.ID}}"><i class="ti ti-info-circle"></i> {{t "Übersicht"}}</a>
   <a class="rec-tab{{if .Messages}} active{{end}}" href="/it/{{.Asset.ID}}?tab=meldungen"><i class="ti ti-message-report"></i> {{t "Meldungen"}}</a>
 </div>

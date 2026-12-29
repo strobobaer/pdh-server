@@ -16,6 +16,7 @@ import (
 
 	"pdh/internal/modules/document"
 
+	"pdh/internal/modules/attachments"
 	"pdh/internal/modules/protocol"
 )
 
@@ -157,9 +158,14 @@ func (h *Handler) protoWriteAttachment(ctx context.Context, refType, refID, task
 		return "", "", err
 	}
 	var id string
-	err := h.db.QueryRow(ctx, `INSERT INTO attachments (id, ref_type, ref_id, filename, filepath, mimetype, size_bytes, caption, created_by, doc_kind, protocol_task_id)
-		VALUES (pdh_uuid_v7(), $1, $2::uuid, $3, $4, 'application/pdf', $5, $6, NULLIF($7,'')::uuid, 'protocol', NULLIF($8,'')::uuid) RETURNING id::text`,
-		refType, refID, name, filepath.ToSlash(rel), len(data), caption, userID, linkTask(refType, taskID)).Scan(&id)
+	err := pgx.BeginFunc(ctx, h.db, func(tx pgx.Tx) error {
+		if err := tx.QueryRow(ctx, `INSERT INTO attachments (id, ref_type, ref_id, filename, filepath, mimetype, size_bytes, caption, created_by, doc_kind, protocol_task_id)
+			VALUES (pdh_uuid_v7(), $1, $2::uuid, $3, $4, 'application/pdf', $5, $6, NULLIF($7,'')::uuid, 'protocol', NULLIF($8,'')::uuid) RETURNING id::text`,
+			refType, refID, name, filepath.ToSlash(rel), len(data), caption, userID, linkTask(refType, taskID)).Scan(&id); err != nil {
+			return err
+		}
+		return attachments.CheckTarget(ctx, tx, refType, refID) // der Auftrag kann inzwischen gelöscht sein
+	})
 	if err != nil {
 		_ = os.Remove(abs)
 		return "", "", err

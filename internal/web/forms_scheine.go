@@ -154,7 +154,7 @@ func (h *Handler) formServe(w http.ResponseWriter, r *http.Request, k document.K
 		}
 		h.formChoose(r, k, sc, docID)
 	}
-	st := protocol.Stamp{ReleasedBy: "Programmvorlage", ReleasedAt: time.Now()}
+	st := protocol.Stamp{ReleasedAt: time.Now()} // mitgelieferte Programmvorlage: niemand hat sie freigegeben, die Zeile entfällt
 	if docID != "" {
 		ds, err := h.docStampFor(ctx, docID, revNum)
 		if err != nil || ds == nil {

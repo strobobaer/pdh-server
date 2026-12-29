@@ -379,6 +379,9 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, 400, "ungültige eingabe")
 		return
 	}
+	if response.Refused(w, response.Need("name", in.Name, "Bitte einen Namen angeben")) {
+		return
+	}
 	n, err := h.svc.Create(r.Context(), nil, in.Name, in.Type, in.Description, in.Location, in.Capacity, uid(r))
 	if err != nil {
 		response.Fail(w, 400, err)
@@ -394,6 +397,9 @@ func (h *Handler) CreateChild(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, 400, "ungültige eingabe")
 		return
 	}
+	if response.Refused(w, response.Need("name", in.Name, "Bitte einen Namen angeben")) {
+		return
+	}
 	n, err := h.svc.Create(r.Context(), &parentID, in.Name, in.Type, in.Description, in.Location, in.Capacity, uid(r))
 	if err != nil {
 		response.Fail(w, 400, err)
@@ -406,6 +412,9 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	in, err := bindNodeInput(r)
 	if err != nil {
 		response.Error(w, 400, "ungültige eingabe")
+		return
+	}
+	if response.Refused(w, response.Need("name", in.Name, "Bitte einen Namen angeben")) {
 		return
 	}
 	if err := h.svc.Update(r.Context(), chi.URLParam(r, "id"), in.Name, in.Description, in.Location, in.Capacity); err != nil {

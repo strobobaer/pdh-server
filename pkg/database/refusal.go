@@ -11,12 +11,16 @@ import (
 // Teil (Migration 073). Die Meldung ist für Anwender geschrieben, Error liefert sie ohne den Rest
 // der Datenbankmeldung („ERROR: … (SQLSTATE P0001)“).
 type Refusal struct {
-	Msg string
-	err error
+	Msg   string
+	Field string // Name des beanstandeten Formularfelds, leer = keins
+	err   error
 }
 
 func (e *Refusal) Error() string { return e.Msg }
 func (e *Refusal) Unwrap() error { return e.err }
+
+// FormField: Feld, zu dem die Seite springt (errField in internal/web/form_error.go).
+func (e *Refusal) FormField() string { return e.Field }
 
 // Refused macht aus der Ablehnung eines Auslösers ein *Refusal; jeder andere Fehler bleibt, wie er ist.
 func Refused(err error) error {

@@ -44,14 +44,24 @@
   function labelOf(el) {
     var l = el.labels && el.labels[0];
     if (!l && el.closest) l = el.closest('label');
+    if (!l && el.closest && !(el.getAttribute && el.getAttribute('aria-label'))) { // Schild steht nur daneben
+      var g = el.closest('.form-group');
+      if (g && g.querySelectorAll('input:not([type="hidden"]),select,textarea').length === 1) l = g.querySelector('.form-label');
+    }
     var t = l ? String(l.textContent || '') : '';
     if (l && l.contains && l.contains(el) && el.textContent) t = t.replace(el.textContent, ' '); // Auswahl im Schild: ohne ihre Einträge
     t = t.replace(/\*/g, ' ').replace(/\s+/g, ' ').trim();
     return (t || (el.getAttribute && (el.getAttribute('aria-label') || el.getAttribute('placeholder'))) || el.name || '').slice(0, 60);
   }
+  // Nur Leerzeichen sind keine Angabe: Pflichtfelder gelten dann als leer (der Server lehnt sie ebenso ab)
+  function blank(el) {
+    if (el && el.required && /^(text|search|)$/.test(el.type === 'textarea' ? '' : el.type || '') && el.value && !/\S/.test(el.value)) el.value = '';
+  }
+  document.addEventListener('change', function (e) { blank(e.target); }, true); // vor der Prüfung des Browsers
   // Pflichtfelder prüfen; bei Fehler das Feld aufklappen, hinspringen und beim Namen nennen
   function check(f, name) {
     if (f.noValidate) return true;
+    fields(f).forEach(blank);
     if (typeof f.checkValidity === 'function' && !f.checkValidity()) {
       var bad = fields(f).filter(function (el) { return el.willValidate && el.checkValidity && !el.checkValidity(); })[0];
       if (bad) {
@@ -135,7 +145,9 @@
     var x = d.xhr, head = x && x.getResponseHeader ? plain(x.getResponseHeader('X-PDH-Error')) : '';
     if (!d.successful) return head || T('Nicht gespeichert');
     if (head) return head;
-    var m = /data-act-result="err"[^>]*>([\s\S]*?)<\/div>/.exec((x && x.responseText) || '');
+    var t = (x && x.responseText) || '', m = /data-act-result="err"[^>]*>([\s\S]*?)<\/div>/.exec(t);
+    // Ältere Wege antworten auf eine Ablehnung nur mit einem einzigen roten Satz und Status 200 – das ist kein Erfolg
+    if (!m && (m = /^\s*<(span|div|p)\b[^>]*color:\s*var\(--red\)[^>]*>((?:(?!<\/\1>)[\s\S])*)<\/\1>\s*$/.exec(t))) m = [m[0], m[2]];
     return m ? m[1].replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim() || T('Nicht gespeichert') : '';
   }
   // die Antwort nennt das beanstandete Feld (setFieldHead): hinspringen
@@ -229,19 +241,23 @@
     var data = new FormData(f);
     // abgelehnt: Das nächste Absenden ist ein neues. Eine Ablehnung per Weiterleitung gilt dem Server als ausgeführt – mit
     // derselben Kennung (request_once.gohtml) käme sie einfach noch einmal, und die berichtigte Eingabe ginge verloren.
+    var gone = false;
     var done = function (ok) {
       if (!ok) { if (f.dataset) delete f.dataset.once; f._pdhGone = 0; }
+      if (window.pdhStd && window.pdhStd.settled) window.pdhStd.settled(f, ok, gone);
       return answered.apply(null, arguments);
     };
     if (btn && btn.name) data.append(btn.name, btn.value || '');
     var action = (btn && btn.getAttribute && btn.getAttribute('formaction')) || f.getAttribute('action') || location.href;
     var body = (f.getAttribute('enctype') || '') === 'multipart/form-data' ? data : new URLSearchParams(data);
     fetch(action, { method: (f.getAttribute('method') || 'post').toUpperCase(), credentials: 'same-origin', body: body }).then(function (r) {
+      gone = lost(r.status);
       var why = plain(r.headers.get('X-PDH-Error')), code = null;
       try { code = refusal(new URL(r.url, location.href).search); } catch (e) { /* ohne Adresse */ }
       if (!why && code && /\s/.test(code)) why = code;
       if (why || (r.ok && !code)) {
         var field = r.headers.get('X-PDH-Field');
+        try { field = field || new URL(r.url, location.href).searchParams.get('feld'); } catch (e) { /* ohne Adresse */ }
         done(!why, why, false, why ? '' : r.url);
         if (why && field) showField({ field: field, el: f });
         return;
@@ -255,8 +271,10 @@
         done(false, a ? a.text : line || (r.ok ? T('Nicht gespeichert') : 'HTTP ' + r.status));
         if (a && a.field) showField({ field: a.field, el: f });
       });
-    }).catch(function (e) { done(false, e && e.message || String(e)); });
+    }).catch(function (e) { gone = true; done(false, e && e.message || String(e)); });
   }
+  // lost: Die Antwort kam nicht vom PDH (Verbindung weg oder Vermittler davor) – gespeichert oder nicht, ist offen
+  function lost(status) { return !status || status === 502 || status === 504; }
   // Rückfrage mit „Abbrechen“ beantwortet (pdh-dialog.js): der Vorgang ist beendet
   document.addEventListener('pdh:confirm-cancel', function (e) {
     if (waiting && e.target === waiting.el) waiting.done(false, T('Abgebrochen'), true);
@@ -340,5 +358,5 @@
     setInterval(markCheck, 500); // Speichern und Verwerfen laufen auch ohne eigenes Ereignis
   }
 
-  window.pdhSave = { run: run, send: send, check: check, reveal: reveal, answer: answer, refusal: refusal, showField: showField, fields: fields, mark: mark, markCheck: markCheck, problem: htmxError };
+  window.pdhSave = { run: run, send: send, check: check, reveal: reveal, answer: answer, refusal: refusal, showField: showField, fields: fields, mark: mark, markCheck: markCheck, problem: htmxError, lost: lost };
 })();

@@ -118,6 +118,20 @@
     // Taste Status der Stammdaten (record_status_ribbon.go, pdh-std.js)
     'rec-state': function (arg, el) { if (window.pdhStd && window.pdhStd.state) window.pdhStd.state(arg, el); },
     'rec-post': function (arg, el) { recPost(arg, el && el.dataset ? el.dataset.ribbonConfirm : ''); },
+    // Seite öffnen, die der Server erst anlegt (Übersicht vor dem Löschen, it_deletion_web.go): absenden wie ein Formular, ohne Rückfrage
+    'post-open': function (arg) {
+      if (!ownPath(arg)) return;
+      withGuard(function () {
+        var f = document.createElement('form');
+        f.method = 'post'; f.action = arg; f.hidden = true;
+        document.body.appendChild(f); f.submit();
+      });
+    },
+    // Kästchen einer Liste ein- und ausblenden (it.gohtml)
+    'pick': function (arg) {
+      var el = arg ? document.getElementById(arg) : null;
+      if (el) el.dispatchEvent(new CustomEvent('pdh-pick'));
+    },
     // Status eines Projekts (project_status_web.go): „<id>:<jetzt>:<neu>“
     'prj-status': function (arg) {
       var p = String(arg || '').split(':');

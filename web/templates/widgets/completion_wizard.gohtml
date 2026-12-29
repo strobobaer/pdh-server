@@ -126,6 +126,7 @@ html.pdh-vv .cw-overlay{bottom:auto;top:var(--pdh-vv-top,0px);height:var(--pdh-v
    bzw. cw-tiny (bis 250 px). Dann werden „Abbrechen“, „Zurück“ und die Zweitaktion zu Symbolknöpfen
    (title und aria-label stehen am Knopf), der Hauptknopf bekommt den Rest und wird nie abgeschnitten. */}}
 .cw-foot{flex-wrap:nowrap}
+.frame-ui .cw-foot:not(.cw-narrow){flex-wrap:wrap;justify-content:flex-end}.frame-ui .cw-foot:not(.cw-narrow) .btn{padding-left:var(--sp-3,12px);padding-right:var(--sp-3,12px)}
 .cw-foot .btn{white-space:nowrap}
 .cw-foot.cw-narrow{gap:var(--sp-1,4px);padding-left:var(--sp-2,8px);padding-right:var(--sp-2,8px)}
 .cw-foot.cw-narrow .grow{display:none}
@@ -420,7 +421,12 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
     // Abgebrochen (nicht gespeichert): Board legt die Karte zurück
     if(s && !s.ok && s.onCancel){ try{ s.onCancel(); }catch(e){} }
   };
-  function msg(kind, text){ const m = $('cw-msg'); m.className = 'cw-msg ' + kind; m.textContent = text || ''; }
+  function msg(kind, text){ const m = $('cw-msg'); m.className = 'cw-msg ' + kind; m.textContent = text || ''; still = null; }
+  // Hinweis auf eine fehlende Angabe: verschwindet, sobald sie da ist (still liefert den Grund neu, '' = erledigt)
+  let still = null;
+  function deny(why){ msg('err', why()); still = why; }
+  function recheck(){ if(!still || !S) return; const why = still, text = why(); if(!text) msg('', ''); else if(text !== $('cw-msg').textContent) deny(why); }
+  ['input', 'change', 'click'].forEach(ev => $('cw').addEventListener(ev, () => setTimeout(recheck, 0)));
 
   // Warten: Tag in n Tagen (Ortszeit) und gedrückte Schnellwahl
   function dayIn(n){ const d = new Date(); d.setDate(d.getDate() + n); return isoLocal(d).slice(0, 10); }
@@ -512,7 +518,7 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
     if(S.step === -1 && S.ck){ ckGo(d); return; }
     if(d < 0 && S.waitOpen){ S.waitOpen = false; show(4); return; }
     if(d < 0 && S.step === 0 && S.ck){ S.ck.idx = S.ck.items.length; show(-1); return; }
-    if(d > 0){ const err = check(S.step); if(err){ msg('err', err); return; } }
+    if(d > 0){ const at = S.step; if(check(at)){ deny(() => check(at)); return; } }
     show(Math.max(firstStep(), Math.min(4, S.step + d)));
     if(S.step === 3) $('cw-comment').focus();
   };
@@ -961,12 +967,12 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
       const bad = finish ? S.ck.items.findIndex(c => ckError(c)) : S.ck.items.findIndex(c => ckFilled(c) && ckError(c));
       if(bad >= 0){ S.ck.idx = bad; show(-1); msg('err', ckError(S.ck.items[bad])); return; }
     }
-    for(let s = 0; s < 4; s++){ const err = check(s); if(err && !(s === 0 && !finish)){ show(s); msg('err', err); return; } }
-    if(finish && S.info.root_cause_required && !$('cw-cause').value.trim()){ show(3); msg('err', {{t "Bitte beschreiben, warum der Alarm kam (Feld Ursache)."}}); $('cw-cause').focus(); return; }
+    for(let s = 0; s < 4; s++){ if(check(s) && !(s === 0 && !finish)){ show(s); deny(() => check(s)); return; } }
+    if(finish && S.info.root_cause_required && !$('cw-cause').value.trim()){ show(3); deny(() => $('cw-cause').value.trim() ? '' : {{t "Bitte beschreiben, warum der Alarm kam (Feld Ursache)."}}); $('cw-cause').focus(); return; }
     const result = (document.querySelector('input[name="cw-result"]:checked') || {}).value || '';
-    if(finish && S.info.obligation && !result){ show(4); msg('err', {{t "Bitte das Ergebnis der Prüfung wählen (in Ordnung oder Mängel)."}}); return; }
+    if(finish && S.info.obligation && !result){ show(4); deny(() => document.querySelector('input[name="cw-result"]:checked') ? '' : {{t "Bitte das Ergebnis der Prüfung wählen (in Ordnung oder Mängel)."}}); return; }
     const tools = finish && S.info.tooling ? toolsRead() : null, toolErr = tools ? toolsError(tools) : '';
-    if(toolErr){ show(4); msg('err', toolErr); return; }
+    if(toolErr){ show(4); deny(() => toolsError(toolsRead())); return; }
     // Stillstandszeit nur mit „Fertig“ (sonst steht das Feld nicht da bzw. zählt nicht)
     const dmin = finish ? downMin() : 0, dmax = (S.info.downtime && S.info.downtime.max_min) || 44640;
     if(finish && S.info.downtime && !S.info.downtime.existing && ($('cw-down-min').value !== '' && !(+$('cw-down-min').value >= 0 && +$('cw-down-min').value <= dmax))){

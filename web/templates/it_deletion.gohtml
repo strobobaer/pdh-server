@@ -1,0 +1,114 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* IT-Assets löschen: Übersicht, Fortschritt und Ergebnis (it_deletion_web.go). Vorlage Detail. */}}
+<style>
+.idl{display:flex;flex-direction:column;gap:var(--sp-4);max-width:1000px}
+.idl h1{font-size:var(--fs-xl);margin:0;display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center}
+.idl h2{font-size:var(--fs-lg);margin:0 0 var(--sp-2)}
+.idl p{margin:0 0 var(--sp-2)}
+.idl-note{font-size:var(--fs-sm);color:var(--muted)}
+.idl-err{border:1px solid var(--err);background:var(--err-soft);border-radius:var(--r-s);padding:var(--sp-2) var(--sp-3)}
+.idl-warn{border:1px solid var(--warn);background:var(--warn-soft);border-radius:var(--r-s);padding:var(--sp-2) var(--sp-3);margin:var(--sp-2) 0}
+.idl-sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:var(--sp-3);margin:0}
+.idl-sum div{border:1px solid var(--border);border-radius:var(--r-s);padding:var(--sp-2) var(--sp-3)}
+.idl-sum dt{font-size:var(--fs-sm);color:var(--muted)}
+.idl-sum dd{margin:0;font-size:var(--fs-lg);font-weight:600}
+.idl details{border-top:1px solid var(--border)}
+.idl summary{display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-3);align-items:center;min-height:44px;cursor:pointer;padding:var(--sp-1) 0}
+.idl summary b{overflow-wrap:anywhere;flex:1 1 180px}
+.idl summary::before{content:"›";color:var(--muted);transition:transform .15s}
+.idl details[open]>summary::before{transform:rotate(90deg)}
+.idl-in{padding:0 0 var(--sp-3) var(--sp-4)}
+.idl-in h3{font-size:var(--fs-sm);margin:var(--sp-2) 0 var(--sp-1)}
+.idl-in ul{margin:0;padding-left:var(--sp-4);font-size:var(--fs-sm)}
+.idl-in li{overflow-wrap:anywhere;margin:2px 0}
+.idl-form{display:flex;flex-direction:column;gap:var(--sp-3);max-width:520px}
+.idl-form label{display:flex;flex-direction:column;gap:var(--sp-1);font-size:var(--fs-sm)}
+.idl-form .btn{min-height:44px}
+.idl-act{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
+.idl progress{width:100%;height:14px;accent-color:var(--accent)}
+</style>
+<div class="idl" id="idl"{{if eq .D.State "laeuft"}} hx-get="/it/loeschungen/{{.D.ID}}" hx-trigger="every 2s" hx-select="#idl" hx-swap="outerHTML"{{end}}>
+  <h1><i class="ti ti-trash" aria-hidden="true"></i> {{t "IT-Assets löschen"}} <span class="badge {{.D.StateClass}}">{{.D.StateLabel}}</span></h1>
+  {{with .Err}}<div class="idl-err" role="alert">{{.}}</div>{{end}}
+
+  {{if eq .D.State "laeuft"}}
+  <section class="card">
+    <h2>{{t "Wird gelöscht"}}</h2>
+    <p role="status">{{t "%d von %d IT-Assets gelöscht." .D.Done .D.Total}}{{if and .Backup (not .D.Backup)}} {{t "Zuerst läuft die Sicherung."}}{{end}}</p>
+    <progress max="{{.D.Total}}" value="{{.D.Done}}" aria-label="{{t "Fortschritt"}}"></progress>
+    <p class="idl-note">{{t "Du kannst die Seite verlassen, der Auftrag läuft weiter."}}</p>
+    <form method="post" action="/it/loeschungen/{{.D.ID}}/stop"><button class="btn" type="submit"><i class="ti ti-player-stop" aria-hidden="true"></i> {{t "Anhalten"}}</button></form>
+  </section>
+  {{else}}
+
+  <section class="card">
+    <h2>{{if eq .D.State "vorschau"}}{{t "Was geschieht"}}{{else if eq .D.State "vorgemerkt"}}{{t "Vorgemerkt"}}{{else}}{{t "Ergebnis"}}{{end}}</h2>
+    {{with .D.Message}}<p class="idl-warn">{{.}}</p>{{end}}
+    <dl class="idl-sum">
+      {{if or (eq .D.State "vorschau") (eq .D.State "vorgemerkt")}}<div><dt>{{t "IT-Assets"}}</dt><dd>{{if eq .Sum.Ready .Sum.Assets}}{{.Sum.Assets}}{{else}}{{t "%d von %d" .Sum.Ready .Sum.Assets}}{{end}}</dd></div>
+      <div><dt>{{t "Vorgänge werden gelöscht"}}</dt><dd>{{.Sum.Deleted}}</dd></div>
+      <div><dt>{{t "Vorgänge ins Archiv"}}</dt><dd>{{.Sum.Archived}}</dd></div>
+      <div><dt>{{t "Vorgänge bleiben"}}</dt><dd>{{.Sum.Kept}}</dd></div>
+      {{else}}<div><dt>{{t "IT-Assets gelöscht"}}</dt><dd>{{t "%d von %d" .D.Done .D.Total}}</dd></div>
+      <div><dt>{{t "Vorgänge gelöscht"}}</dt><dd>{{.Sum.Deleted}}</dd></div>
+      <div><dt>{{t "Vorgänge archiviert"}}</dt><dd>{{.Sum.Archived}}</dd></div>
+      <div><dt>{{t "Vorgänge geblieben"}}</dt><dd>{{.Sum.Kept}}</dd></div>{{end}}
+      <div><dt>{{t "Gebuchte Zeit bleibt"}}</dt><dd>{{.Sum.Duration}}</dd></div>
+      <div><dt>{{t "Dateien"}}</dt><dd>{{.Sum.Files}}</dd></div>
+    </dl>
+    <p class="idl-note" style="margin-top:var(--sp-3)">{{t "Gebuchte Zeiten bleiben bei der Person und in der Auswertung, mit dem Vermerk „gelöschtes IT-Asset“. Vorgänge mit Lagerbuchung, abgegebenem Formular, ausgefüllten Prüfpunkten, Protokoll oder einer PDF- oder Office-Datei werden abgeschlossen und archiviert. Vorgänge, die auch zu einer anderen Anlage, einem Projekt, einem Stillstand oder einem Wartungsplan gehören oder mit einem anderen Vorgang verknüpft sind, der bleibt, bleiben ebenfalls."}}</p>
+    {{if and .Open .Sum.Files}}<p class="idl-warn">{{t "Es werden auch Dateien gelöscht: %d. Darunter können Prüfberichte und andere Nachweise sein. Bitte vor dem Löschen nachsehen und sichern, was aufbewahrt werden muss." .Sum.Files}}</p>{{end}}
+    {{if .D.Skipped}}<p class="idl-warn">{{t "Nicht aufgeführt, weil dir das Recht fehlt: %d" .D.Skipped}}</p>{{end}}
+    {{if ne .D.State "vorschau"}}<p class="idl-note">{{if eq .D.Origin "vormerkung"}}{{t "automatisch, vorgemerkt von %s" .D.UserName}}{{else}}{{.D.UserName}}{{end}} · {{.D.At}}{{with .D.Filter}} · {{t "Filter"}}: {{.}}{{end}}{{with .D.Backup}} · {{t "Sicherung"}}: {{.}}{{end}}<br>{{t "Grund"}}: {{.D.Reason}}</p>{{else}}{{with .D.Filter}}<p class="idl-note">{{t "Filter"}}: {{.}}</p>{{end}}{{end}}
+  </section>
+
+  <section class="card">
+    <h2>{{t "IT-Assets"}}</h2>
+    {{range .Assets}}<details{{if eq (len $.Assets) 1}} open{{end}}>
+      <summary><b>{{.Name}}</b>{{with .Serial}}<span class="idl-note">{{.}}</span>{{end}}
+        {{if eq $.D.State "vorschau"}}{{if .Why}}<span class="badge b-amber">{{t "bleibt"}}</span>{{else}}<span class="badge b-red">{{t "wird gelöscht"}}</span>{{end}}{{else}}<span class="badge {{.StateClass}}">{{.StateLabel}}</span>{{end}}</summary>
+      <div class="idl-in">
+        {{with .Why}}<p class="idl-warn">{{.}}</p>{{end}}
+        {{if .Foreign}}<p>{{t "Vorgänge anderer Abteilungen: %d" .Foreign}}</p>{{end}}
+        {{if .Hidden}}<p class="idl-note">{{t "Weitere Vorgänge ohne Recht zum Ansehen: %d" .Hidden}}</p>{{end}}
+        {{range .Groups}}<h3>{{.Label}} ({{len .Items}})</h3>
+        <ul>{{range .Items}}<li>{{.Kind}} {{.Number}} – {{.Title}}{{with .Files}} · {{t "Dateien: %d" .}}{{end}}{{with .Why}} <span class="idl-note">({{.}})</span>{{end}}</li>{{end}}</ul>{{end}}
+        {{if and (not .Groups) (not .Foreign) (not .Hidden)}}<p class="idl-note">{{t "Keine Vorgänge."}}</p>{{end}}
+        {{if .Times}}<p class="idl-note">{{t "Zeitbuchungen, die mit Vermerk bleiben: %d (%s)" .Times .Duration}}</p>{{end}}
+        {{if .Files}}<p class="idl-note">{{if eq $.D.State "vorschau" "vorgemerkt"}}{{t "Dateien, die gelöscht werden: %d" .Files}}{{else}}{{t "Gelöschte Dateien: %d" .Files}}{{end}}</p>{{end}}
+        {{if .FromNet}}<p class="idl-note">{{t "Aus dem Netz-Abgleich: Er legt das Gerät erst wieder an, wenn jemand es dort „Wieder zulassen“ lässt."}}</p>{{end}}
+      </div>
+    </details>{{end}}
+    {{if .Hidden}}<p class="idl-note">{{t "IT-Assets anderer Abteilungen: %d" .Hidden}}</p>{{end}}
+  </section>
+
+  {{if .Open}}
+  {{if .Sum.Ready}}
+  <section class="card">
+    <h2>{{t "Bestätigen"}}</h2>
+    {{if .LoginHint}}<p class="idl-warn">{{.LoginHint}}</p>{{else}}
+    <form method="post" action="/it/loeschungen/{{.D.ID}}/start" class="idl-form" id="idl-form" autocomplete="off">
+      <label>{{t "Grund"}}<textarea name="reason" class="form-input" rows="2" maxlength="300" required>{{.Reason}}</textarea></label>
+      {{if eq .D.Mode "alle"}}<label>{{t "Zur Sicherheit die Anzahl eintippen (%d)" .D.Total}}<input name="count" class="form-input" inputmode="numeric" pattern="[0-9]*" required></label>{{end}}
+      {{if .NeedPassword}}<label>{{t "Dein Kennwort"}}<input type="password" name="password" class="form-input" autocomplete="current-password" required></label>{{end}}
+      <p><b>{{t "Endgültig löschen:"}}</b> {{t "sofort, das lässt sich nicht zurücknehmen."}}{{if .Backup}} {{t "Vorher legt das PDH eine Sicherung an."}}{{end}}<br>
+        <b>{{t "Zum Löschen vormerken:"}}</b> {{t "wird frühestens am %s gelöscht; Nachweise werden archiviert, gemeinsame Vorgänge bleiben. Bis dahin steht das IT-Asset auf „Außer Dienst“ und du kannst die Vormerkung aufheben." .MarkDate}}</p>
+      <div class="idl-act">
+        <button class="btn btn-danger" type="submit"><i class="ti ti-trash" aria-hidden="true"></i> {{t "Endgültig löschen"}}</button>
+        <button class="btn" type="submit" formaction="/it/loeschungen/{{.D.ID}}/mark"><i class="ti ti-calendar-time" aria-hidden="true"></i> {{t "Zum Löschen vormerken (%s)" .MarkDate}}</button>
+        <a class="btn" href="/it">{{t "Abbrechen"}}</a>
+      </div>
+    </form>{{end}}
+  </section>
+  {{else}}<p class="idl-warn">{{t "Keines dieser IT-Assets lässt sich jetzt löschen. Die Gründe stehen oben."}}</p>{{end}}
+  {{else if and .Rest (ne .D.State "vorgemerkt")}}
+  <section class="card">
+    {{if .Expired}}<p>{{t "Die Übersicht ist abgelaufen. Bitte neu prüfen."}}</p>{{else}}<p>{{t "Stehen geblieben: %d. Zum Löschen braucht es eine neue Übersicht." (len .Rest)}}</p>{{end}}
+    <form method="post" action="/it/loeschungen"><input type="hidden" name="from" value="{{.D.ID}}">{{range .Rest}}<input type="hidden" name="ids" value="{{.}}">{{end}}
+      <button class="btn" type="submit"><i class="ti ti-refresh" aria-hidden="true"></i> {{t "Neu prüfen"}}</button></form>
+  </section>
+  {{end}}
+  {{end}}
+</div>
+{{end}}

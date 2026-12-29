@@ -165,7 +165,7 @@
       {{if .Restore}}
       <p class="dw-lead">{{t "Diese mitgelieferten Vorlagen fehlen. Angekreuzte legt das PDH neu an. Vorhandene Vorlagen und Standards bleiben, wie sie sind."}}</p>
       <form class="dw-new" method="post" action="/design/restore-shipped" data-band-action>
-        {{range .Restore}}<label class="dw-check"><input type="checkbox" name="vorlage" value="{{.Key}}"{{if not .Unsure}} checked{{end}}> <span>{{.Kind}}: {{.Name}}{{if .Unsure}} <span class="dw-why">({{t "vielleicht nie angelegt, weil es schon eine eigene Vorlage gab"}})</span>{{end}}</span></label>{{end}}
+        {{range .Restore}}<label class="dw-check"><input type="checkbox" name="vorlage" value="{{.Key}}"{{if not .Unsure}} checked{{end}}> <span>{{.Kind}}: {{.Name}}{{if .Unsure}} <span class="dw-why">({{t "gelöscht oder nie angelegt – das lässt sich nicht mehr feststellen"}})</span>{{end}}</span></label>{{end}}
         <div class="dw-acts"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-restore" aria-hidden="true"></i> {{t "Wiederherstellen"}}</button> <a class="btn btn-small" href="/design">{{t "Abbrechen"}}</a></div>
       </form>
       {{else}}<p class="dw-lead">{{t "Es fehlt keine mitgelieferte Vorlage."}}</p>{{end}}
