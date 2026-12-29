@@ -238,6 +238,7 @@ type ITNetPageData struct {
 	Open      int
 	Hidden    int
 	Rows      []ITNetCandidate
+	Blocked   []ITNetBlocked // gelöschte Geräte, die der Abgleich nicht wieder anlegt
 	Notice    string
 	Err       string
 }
@@ -249,6 +250,7 @@ var itNetNotices = map[string]string{
 	"adopted":  "Vorschlag als Asset übernommen.",
 	"ignored":  "Vorschlag ausgeblendet.",
 	"restored": "Vorschlag zurückgeholt.",
+	"allowed":  "Gerät wieder zugelassen. Der nächste Abgleich legt es wieder an oder schlägt es vor.",
 }
 
 var itNetErrors = map[string]string{
@@ -341,6 +343,11 @@ func (h *Handler) ITNetPage(w http.ResponseWriter, r *http.Request) {
 		rows.Close()
 		if err := rows.Err(); err != nil {
 			itNetLog().Warn().Err(err).Msg("vorschläge lesen")
+		}
+	}
+	if d.CanSetup { // Namen gelöschter Geräte nur für die, die sie wieder zulassen dürfen
+		if d.Blocked, err = h.itNetBlocked(ctx); err != nil {
+			itNetLog().Warn().Err(err).Msg("gesperrte geräte lesen")
 		}
 	}
 	h.render(w, "it_net", d)
@@ -606,6 +613,42 @@ func (h *Handler) ITNetIgnoreWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	itNetBack(w, r, "restored", "")
+}
+
+// ITNetBlocked: ein gelöschtes Gerät auf der Sperrliste (netsync.Block).
+type ITNetBlocked struct{ ID, Name, Source, MAC, At, By string }
+
+func (h *Handler) itNetBlocked(ctx context.Context) ([]ITNetBlocked, error) {
+	rows, err := h.db.Query(ctx, `SELECT id::text, name, source, mac, blocked_at, blocked_name FROM it_net_blocked ORDER BY blocked_at DESC LIMIT 500`)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (b ITNetBlocked, err error) {
+		var at time.Time
+		err = row.Scan(&b.ID, &b.Name, &b.Source, &b.MAC, &at, &b.By)
+		b.Source, b.At = itNetSourceName(b.Source), alarmTime(at)
+		return b, err
+	})
+}
+
+// ITNetAllowWeb: POST /it/net/blocked/{bid}/allow – gelöschtes Gerät wieder zulassen (it.netsync).
+func (h *Handler) ITNetAllowWeb(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "bid")
+	if !h.itNetCan(r, permITNetsync, "") || !itNetUUIDRe.MatchString(id) {
+		itNetForbidden(w)
+		return
+	}
+	store := &netsync.Store{DB: h.db, SystemUserID: pdhSystemUserID}
+	name, err := store.Allow(r.Context(), id)
+	if err != nil && !errors.Is(err, netsync.ErrNotBlocked) {
+		itNetLog().Error().Err(err).Msg("gerät wieder zulassen")
+		itNetBack(w, r, "", "save")
+		return
+	}
+	if err == nil {
+		itNetLog().Info().Str("user", getUser(r).ID).Str("gerät", name).Msg("gelöschtes gerät wieder zugelassen")
+	}
+	itNetBack(w, r, "allowed", "")
 }
 
 // ── Asset: Karte „Netz“, überwachen, Quelle trennen ─────────

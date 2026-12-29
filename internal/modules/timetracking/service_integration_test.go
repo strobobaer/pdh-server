@@ -69,10 +69,14 @@ func (e *svcEnv) user(name string) string {
 	return uid
 }
 
+// uuid: Kennung eines echten Tickets – gebucht wird nur auf Vorgänge, die es gibt (TargetGone).
 func (e *svcEnv) uuid() string {
 	e.t.Helper()
 	var id string
-	e.must(e.pool.QueryRow(e.ctx, `SELECT gen_random_uuid()::text`).Scan(&id))
+	e.must(e.pool.QueryRow(e.ctx, `WITH u AS (INSERT INTO users (username, email, password_hash, first_name, last_name, role, department, phone)
+			SELECT x, x || '@x', 'x', 'T', 'U', 'viewer', '', '' FROM (SELECT 'zz-tk-' || gen_random_uuid()) y(x) RETURNING id)
+		INSERT INTO tickets (title, created_by) SELECT 'zz Zeitprüfung', id FROM u RETURNING id::text`).Scan(&id))
+	e.t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `WITH t AS (DELETE FROM tickets WHERE id = $1::uuid RETURNING created_by) DELETE FROM users WHERE id IN (SELECT created_by FROM t)`, id) })
 	return id
 }
 

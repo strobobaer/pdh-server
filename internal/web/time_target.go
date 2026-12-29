@@ -189,8 +189,7 @@ func (h *Handler) timeTargetConds(ctx context.Context, q timeQuerier, r *http.Re
 		}
 		p := add(ids)
 		return []string{fmt.Sprintf(`((te.infrastructure_id = ANY($%[1]d::uuid[]) OR (te.infrastructure_id IS NULL
-			AND (te.ref_type::text, te.ref_id) IN (%[2]s))) AND COALESCE(te.target_kind, '') <> 'other')`,
-			p, strings.Join(timeRecScopeSets(p), " UNION ALL "))}, nil
+			AND %[2]s)) AND COALESCE(te.target_kind, '') <> 'other')`, p, timeRecInSQL("te", p))}, nil
 	case "it":
 		return []string{fmt.Sprintf("(te.it_asset_id = $%d::uuid AND te.target_kind = 'it_asset')", add(t.ID))}, nil
 	}
@@ -464,7 +463,7 @@ func (h *Handler) loadTimeTargetRows(ctx context.Context, r *http.Request, f tim
 		var row timeListRow
 		if err := rows.Scan(&e.ID, &e.UserID, &e.RefType, &e.RefID, &e.Description,
 			&e.StartedAt, &e.EndedAt, &e.DurationMin, &e.CreatedAt,
-			&e.InfrastructureID, &e.InfraName, &e.UserName, &e.Pending, &e.PendingFrom, &e.TargetKind, &e.ITAssetID,
+			&e.InfrastructureID, &e.InfraName, &e.UserName, &e.Pending, &e.PendingFrom, &e.TargetKind, &e.ITAssetID, &e.Gone,
 			&row.origin, &row.archived, &row.actID, &row.actName, &row.edit); err != nil {
 			return nil, err
 		}

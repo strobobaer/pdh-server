@@ -647,6 +647,11 @@ type Handler struct {
 	syncRunner         *extsync.Runner // Abgleich mit Fremdsystemen; nil am Spiegel und in Tests (sync_wire.go)
 	syncRetro          syncRetroJobs   // Aufträge „Auf alle bisherigen Importe anwenden“ je Profil (sync_retro.go)
 	purgeJobs          purgeJobStore   // Aufträge „Importe verwalten“ (sync_purge.go)
+	itDelMu            sync.Mutex      // IT-Assets löschen (it_deletion.go): höchstens ein Auftrag
+	itDelCurrent       string          // … dieser läuft ("" = keiner)
+	itDelOwner         string          // … und gehört diesem Lauf (it_deletions.owner)
+	// itDelBackupHook ersetzt in Tests die Pflichtsicherung vor dem Löschen von IT-Assets.
+	itDelBackupHook func(ctx context.Context, userID string, uploads bool) (name string, err error)
 	// purgeBackupHook ersetzt in Tests die Pflichtsicherung vor dem Löschen von Importen; purgeAllowedHook
 	// ersetzt die Rechteprüfung je Vorgang (nil = echte Prüfung).
 	purgeBackupHook  func(ctx context.Context, userID string, withUploads bool) (runID, name string, err error)
@@ -1497,7 +1502,15 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/e/{id}/setup/add", h.EasySetupAddWeb)                     // Nachtragen einer beendeten Rüstzeit
 	r.Post("/records/{refType}/{id}/it-asset", h.RecordITAssetWeb)
 	r.Post("/it/{id}/edit-web", h.ITEditWeb)
-	r.Post("/it/{id}/delete-web", h.ITDeleteWeb) // endgültig, nur Bereichsadministrator IT (it_delete.go)
+	r.Post("/it/{id}/delete-web", h.ITDeleteWeb) // öffnet die Übersicht, nur Bereichsadministrator IT (it_deletion_web.go)
+	r.Post("/it/{id}/unmark-web", h.ITUnmarkWeb) // Vormerkung zum Löschen aufheben (it_deletion_marks.go)
+	r.Get("/it/loeschungen", h.ITDeletionsPage)
+	r.Post("/it/loeschungen", h.ITDeletionNewWeb)
+	r.Get("/it/loeschungen/{did}", h.ITDeletionPage)
+	r.Post("/it/loeschungen/{did}/start", h.ITDeletionStartWeb)
+	r.Post("/it/loeschungen/{did}/mark", h.ITDeletionMarkWeb)
+	r.Post("/it/loeschungen/{did}/stop", h.ITDeletionStopWeb)
+	r.Post("/it/net/blocked/{bid}/allow", h.ITNetAllowWeb) // gelöschtes Gerät wieder zulassen (it_net_web.go)
 	r.Post("/it/{id}/status-web", h.ITStatusWeb) // FIX: war PUT, wird von Cloudflare/Nginx blockiert
 	r.Get("/storage", h.StoragePage)
 	r.Get("/storage/{id}", h.StorageDetailPage)
@@ -4841,6 +4854,8 @@ type ITPageData struct {
 	Filters []ITTypeOption
 	// CanNewAsset: it.edit irgendwo – im neuen Rahmen gibt es das Formular „Neues Asset“ nur damit.
 	CanNewAsset bool
+	// CanDelete: it.admin irgendwo, neuer Rahmen – Kästchen zum Löschen mehrerer Assets (it_deletion_web.go).
+	CanDelete bool
 }
 
 type ITAssetView struct {
@@ -4868,6 +4883,7 @@ type ITAssetView struct {
 
 type ITDetailData struct {
 	BaseData
+	Mark *itDelMarkView // zum Löschen vorgemerkt (it_deletion_marks.go)
 	Supplier   *PartnerLink
 	SupplierID string
 	Users      []UserOption
@@ -6596,7 +6612,7 @@ func (h *Handler) TimeEditWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	// Titel eines Vorgangs, den die Person nicht sieht: ohne Sicht bleibt der gespeicherte Text
 	stored := &timetracking.TimeEntry{ID: entryID, UserID: cur.UserID, RefType: timetracking.RefType(cur.RefType),
-		RefID: cur.RefID, TargetKind: &cur.Kind, Pending: cur.Pending}
+		RefID: cur.RefID, TargetKind: &cur.Kind, Pending: cur.Pending, Gone: cur.Gone}
 	if h.maskTimeEntries(r, []*timetracking.TimeEntry{stored})[entryID] {
 		in.Description = ""
 	}
@@ -6716,6 +6732,7 @@ type timeEntryCur struct {
 	Started, Ended, Duration    string
 	ActivityID                  string
 	RefType, RefID              string // Vorgang der Buchung ("" = Ziel ohne Vorgang)
+	GoneInfraID, Gone           string // gelöschter Vorgang: seine Anlage und der Name des IT-Assets (time_entries.gone_*)
 	Pending                     bool
 }
 
@@ -6724,14 +6741,14 @@ type timeEntryCur struct {
 func readTimeEntryCur(ctx context.Context, q rowQuerier, entryID string, lock bool) (timeEntryCur, error) {
 	sql := `SELECT user_id::text, COALESCE(target_kind,''), COALESCE(infrastructure_id::text,''), COALESCE(description,''),
 		started_at::text, COALESCE(ended_at::text,''), COALESCE(duration_min::text,''), COALESCE(activity_id::text,''),
-		COALESCE(ref_type::text,''), COALESCE(ref_id::text,''), pending
+		COALESCE(ref_type::text,''), COALESCE(ref_id::text,''), pending, COALESCE(gone_infrastructure_id::text,''), COALESCE(gone_label,'')
 		FROM time_entries WHERE id = $1::uuid`
 	if lock {
 		sql += ` FOR UPDATE`
 	}
 	var cur timeEntryCur
 	err := q.QueryRow(ctx, sql, entryID).Scan(&cur.UserID, &cur.Kind, &cur.InfraID, &cur.Desc,
-		&cur.Started, &cur.Ended, &cur.Duration, &cur.ActivityID, &cur.RefType, &cur.RefID, &cur.Pending)
+		&cur.Started, &cur.Ended, &cur.Duration, &cur.ActivityID, &cur.RefType, &cur.RefID, &cur.Pending, &cur.GoneInfraID, &cur.Gone)
 	return cur, err
 }
 
@@ -6988,16 +7005,7 @@ func (h *Handler) ITPage(w http.ResponseWriter, r *http.Request) {
 	}
 	data.Types, data.Filters = itTypeOptions(cats, ""), itFilterOptions(cats)
 	infraLabel := h.constructionLabeler(r) // Anlage im Bau: nur „Pfad bis zum obersten Knoten – Im Bau“
-	for _, a := range all {
-		if visible != nil && !visible[a.ID] {
-			continue
-		}
-		if data.Filter != "" && string(a.Type) != data.Filter {
-			continue
-		}
-		if data.NetFilter == "offline" && (a.NetSource == "" || a.NetDetached || a.NetState != "offline") {
-			continue
-		}
+	for _, a := range itFiltered(all, visible, data.Filter, data.NetFilter) {
 		label, class := itNetStateBadge(a.NetState)
 		typeLabel, typeIcon := itCategoryLabelIcon(catByKey, string(a.Type))
 		data.Assets = append(data.Assets, ITAssetView{
@@ -7014,6 +7022,7 @@ func (h *Handler) ITPage(w http.ResponseWriter, r *http.Request) {
 	// Formular „Neues Asset“ im neuen Rahmen nur mit Recht (it.gohtml)
 	_, anywhere := h.workPermFuncs(r, nil)
 	data.CanNewAsset = anywhere("it.edit")
+	data.CanDelete = data.NewFrame && anywhere(itNetPermAdmin)
 	h.attachITFrame(r, &data.BaseData, itFrameIn{all: all, visible: visible, cats: cats, netOpen: data.NetCandidates}) // nur neuer Rahmen (it_tree.go)
 	h.render(w, "it", data)
 }
@@ -7149,6 +7158,7 @@ func (h *Handler) ITDetail(w http.ResponseWriter, r *http.Request) {
 		Types:    itTypeOptions(cats, string(a.Type)),
 		Notice:   itNetDetailNotices[r.URL.Query().Get("n")], Err: itNetDetailErrors[r.URL.Query().Get("e")],
 	}
+	data.Mark = h.itDelMarkOf(ctx, data.Lang, id)
 	// Anlage im Bau: Anzeige und Auswahl nur „… – Im Bau“, die gespeicherte Kennung bleibt Wert der
 	// Auswahl (Festlegung 15: Speichern ohne Anlagenwechsel geht über constructionKeep)
 	if data.NewFrame {
@@ -7169,7 +7179,7 @@ func (h *Handler) ITDetail(w http.ResponseWriter, r *http.Request) {
 	}
 	data.Editing = data.NewFrame && r.URL.Query().Get("edit") == "1" && h.itNetCan(r, "it.edit", a.ID)
 	if data.NewFrame { // Baum und Menüband (it_tree.go): dieselbe Sicht wie die Liste
-		in := itFrameIn{cats: cats, asset: a, netOpen: h.itNetOpenCandidates(ctx)} // Zahl an „Netz-Abgleich“ wie auf der Liste
+		in := itFrameIn{cats: cats, asset: a, marked: data.Mark != nil, netOpen: h.itNetOpenCandidates(ctx)} // Zahl an „Netz-Abgleich“ wie auf der Liste
 		if areaTreeWanted(r, &data.BaseData) {
 			in.visible = h.itVisibleIDs(r)
 			in.all, _ = h.it.List(ctx, "", "")

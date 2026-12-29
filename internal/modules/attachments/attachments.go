@@ -88,6 +88,12 @@ func CheckTarget(ctx context.Context, q interface {
 	switch refType {
 	case "task":
 		query, noun = `SELECT EXISTS (SELECT 1 FROM tasks WHERE id = $1::uuid)`, "Die Aufgabe"
+	case "ticket":
+		query, noun = `SELECT EXISTS (SELECT 1 FROM tickets WHERE id = $1::uuid)`, "Das Ticket"
+	case "fault":
+		query, noun = `SELECT EXISTS (SELECT 1 FROM faults WHERE id = $1::uuid)`, "Die Störung"
+	case "maintenance_task":
+		query, noun = `SELECT EXISTS (SELECT 1 FROM maintenance_tasks WHERE id = $1::uuid)`, "Den Wartungsauftrag"
 	case "project":
 		query, noun = `SELECT EXISTS (SELECT 1 FROM projects WHERE id = $1::uuid)`, "Das Projekt"
 	case "it_asset", "it":
@@ -106,7 +112,7 @@ func CheckTarget(ctx context.Context, q interface {
 }
 
 // checkedTarget: Arten, die CheckTarget prüft.
-var checkedTarget = map[string]bool{"task": true, "project": true, "it_asset": true, "it": true}
+var checkedTarget = map[string]bool{"ticket": true, "fault": true, "maintenance_task": true, "task": true, "project": true, "it_asset": true, "it": true}
 
 // Save legt die Zeile des Anhangs an; an löschbaren Zielen (checkedTarget) zusammen mit CheckTarget in einer Transaktion
 // (in der des Aufrufers als Sicherungspunkt).
