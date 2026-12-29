@@ -60,7 +60,7 @@ func (d toolingDue) Labels() (out []string) {
 	if d.Level == tooling.LevelSoon {
 		out = append(out, "bald fällig")
 	}
-	if d.Missing && d.Level != tooling.LevelDue && d.Level != tooling.LevelSoon {
+	if d.Missing {
 		out = append(out, "Stand fehlt")
 	}
 	return out

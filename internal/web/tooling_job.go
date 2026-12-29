@@ -102,7 +102,8 @@ func toolingAlertKinds(s tooling.UseState, now time.Time) (kinds []string) {
 		kinds = append(kinds, tooling.LevelDue)
 	case level == tooling.LevelSoon:
 		kinds = append(kinds, tooling.LevelSoon)
-	case s.Missing(now):
+	}
+	if s.Missing(now) { // unabhängig von der Stufe: Auch neben „fällig“ ist der Stand zu alt
 		kinds = append(kinds, toolingAlertMiss)
 	}
 	if s.LikelyDue(today) {
@@ -117,9 +118,15 @@ type toolingReceiver struct {
 	Sees, Item bool
 }
 
-// toolingAlert meldet einen Einsatz. Die Rechte der Zuständigen werden vorher geprüft; unter der Sperre am Einsatz wird der
-// Stand neu gelesen. Haben sich die Zuständigen inzwischen geändert, wartet alles auf den nächsten Lauf.
+// toolingAlert meldet einen Einsatz. Die Rechte der Zuständigen werden vorher geprüft (toolingReceivers fragt über h.db); unter
+// der Sperre werden Stand, Zuständige und die Abteilungen von Anlage und Werkzeug neu gelesen. Hat sich etwas geändert, wartet
+// alles auf den nächsten Lauf. Ein Recht, das genau in diesem Augenblick entzogen wird, wirkt erst bei der nächsten Meldung.
 func (h *Handler) toolingAlert(ctx context.Context, s tooling.UseState, now time.Time) error {
+	basis := toolingBasis{places: []string{s.PlaceID}, items: []string{s.ItemID}, infras: []string{s.InfraID}}
+	before, err := basis.read(ctx, h.db)
+	if err != nil {
+		return err
+	}
 	people, err := h.toolingReceivers(ctx, s)
 	if err != nil {
 		return err
@@ -127,6 +134,9 @@ func (h *Handler) toolingAlert(ctx context.Context, s tooling.UseState, now time
 	type mail struct{ conv, msg, uid, body string }
 	var sent []mail
 	err = h.toolingTx(ctx, nil, func(tx pgx.Tx) error {
+		if err := basis.lock(ctx, tx); err != nil {
+			return err
+		}
 		var infra, place, number, name string
 		// Sperre am Einsatz: Ein gleichzeitiger Wechsel beendet ihn entweder vorher oder sieht die Aufgabe
 		err := tx.QueryRow(ctx, `SELECT f.name, p.name, i.number, i.name FROM tooling_uses u JOIN tooling_places p ON p.id = u.place_id
@@ -144,6 +154,12 @@ func (h *Handler) toolingAlert(ctx context.Context, s tooling.UseState, now time
 		}
 		if f := fresh[0]; f.Resp != s.Resp || f.Group != s.Group || f.InfraID != s.InfraID || f.ItemID != s.ItemID {
 			return nil
+		}
+		if now, err := basis.read(ctx, tx); err != nil || now != before {
+			return err
+		}
+		if ids, err := toolingPeople(ctx, tx, s); err != nil || !slices.EqualFunc(ids, people, func(id string, p toolingReceiver) bool { return id == p.ID }) {
+			return err
 		}
 		s := fresh[0]
 		where := infra + " – " + place
@@ -220,8 +236,9 @@ func toolingAlertText(kind string, s tooling.UseState, now time.Time, where, wha
 
 // toolingWithoutTask: people ohne die Personen, bei denen die offene Aufgabe des Einsatzes steht.
 func toolingWithoutTask(ctx context.Context, tx pgx.Tx, use string, people []toolingReceiver) ([]toolingReceiver, error) {
-	rows, err := tx.Query(ctx, `SELECT t.responsible_to::text FROM tooling_uses u JOIN tasks t ON t.id = u.change_task_id WHERE u.id = $1::uuid AND t.responsible_to IS NOT NULL
-		UNION SELECT m.user_id::text FROM tooling_uses u JOIN tasks t ON t.id = u.change_task_id JOIN user_group_members m ON m.group_id = t.assigned_group_id WHERE u.id = $1::uuid`, use)
+	rows, err := tx.Query(ctx, `SELECT t.responsible_to::text FROM tooling_uses u JOIN tasks t ON t.id = u.change_task_id WHERE u.id = $1::uuid AND t.status NOT IN ('resolved', 'closed') AND t.responsible_to IS NOT NULL
+		UNION SELECT m.user_id::text FROM tooling_uses u JOIN tasks t ON t.id = u.change_task_id JOIN user_group_members m ON m.group_id = t.assigned_group_id
+			WHERE u.id = $1::uuid AND t.status NOT IN ('resolved', 'closed')`, use)
 	if err != nil {
 		return nil, err
 	}
@@ -231,7 +248,7 @@ func toolingWithoutTask(ctx context.Context, tx pgx.Tx, use string, people []too
 
 // toolingReceivers: zuständige Personen mit ihrer Sicht.
 func (h *Handler) toolingReceivers(ctx context.Context, s tooling.UseState) ([]toolingReceiver, error) {
-	ids, err := h.toolingPeople(ctx, s)
+	ids, err := toolingPeople(ctx, h.db, s)
 	if err != nil {
 		return nil, err
 	}
@@ -268,8 +285,8 @@ func toolingMakeTask(ctx context.Context, tx pgx.Tx, s tooling.UseState, title, 
 }
 
 // toolingPeople: zuständige Person und aktive Mitglieder der zuständigen Gruppe.
-func (h *Handler) toolingPeople(ctx context.Context, s tooling.UseState) ([]string, error) {
-	rows, err := h.db.Query(ctx, `SELECT id::text FROM users WHERE active AND NOT is_bot AND (id::text = $1 OR id IN (
+func toolingPeople(ctx context.Context, q tooling.Querier, s tooling.UseState) ([]string, error) {
+	rows, err := q.Query(ctx, `SELECT id::text FROM users WHERE active AND NOT is_bot AND (id::text = $1 OR id IN (
 		SELECT m.user_id FROM user_group_members m JOIN user_groups g ON g.id = m.group_id WHERE g.active AND g.id::text = $2)) ORDER BY id`, s.Resp, s.Group)
 	if err != nil {
 		return nil, err
