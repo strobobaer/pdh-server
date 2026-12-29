@@ -103,6 +103,17 @@ func TestStorageRefuseText(t *testing.T) {
 		}
 	}
 	refused("Unterort falscher Art", "/storage/"+mine+"/children-web", url.Values{"name": {"LR-Neu"}, "type": {"lagerort"}}, http.StatusBadRequest, "Lagerort kann nicht unter")
+	before := e.count(`SELECT COUNT(*) FROM storage_nodes`)
+	for _, name := range []string{"", "   "} {
+		refused("Lagerort ohne Namen", "/storage", url.Values{"name": {name}, "department_id": {e.dA}}, http.StatusBadRequest, "Bitte einen Namen angeben")
+		refused("Unterort ohne Namen", "/storage/"+mine+"/children-web", url.Values{"name": {name}, "type": {"fach"}}, http.StatusBadRequest, "Bitte einen Namen angeben")
+	}
+	if f := send("/storage", url.Values{"name": {""}, "department_id": {e.dA}}).Header().Get("X-PDH-Field"); f != "name" {
+		t.Errorf("Feld der Ablehnung: %q", f)
+	}
+	if n := e.count(`SELECT COUNT(*) FROM storage_nodes`); n != before {
+		t.Errorf("%d Lagerorte ohne Namen angelegt", n-before)
+	}
 	refused("Lagerort ohne Abteilung", "/storage", url.Values{"name": {"LR-Neu"}}, http.StatusForbidden, "bitte eine Abteilung wählen")
 
 	// laufende Inventur an einem fremden Unterort

@@ -103,6 +103,7 @@ var limitedDenied = map[string]bool{
 	"system.service_update": true, "system.service_update_run": true, "system.snmp": true, "system.snmp_admin": true,
 	"system.ssh": true, "system.sso": true, "system.tree_order": true, "system.ui_defaults": true, "system.unifi": true,
 	"users.extra_role_admin": true, "users.extra_role_keyuser": true, "users.private_data": true, "users.system": true,
+	"vault.admin": true, "vault.manage": true, "vault.use": true, "vault.view": true,
 	"vpn.manage": true, "vpn.use": true,
 }
 

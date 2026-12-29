@@ -6,7 +6,6 @@ package web
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"slices"
 	"strings"
@@ -124,7 +123,7 @@ type labelOutput struct {
 
 // labelHandStep: DYMO – der Browser meldet, wie weit er ist, auch wenn sich die Daten inzwischen geändert haben. true =
 // beantwortet. Das Recht am Drucker ist schon geprüft (labelMayUse).
-func (h *Handler) labelHandStep(w http.ResponseWriter, r *http.Request, used func(n int)) bool {
+func (h *Handler) labelHandStep(w http.ResponseWriter, r *http.Request, cards bool, used func(n int)) bool {
 	if r.PostFormValue(handStep) == "" {
 		return false
 	}
@@ -132,7 +131,7 @@ func (h *Handler) labelHandStep(w http.ResponseWriter, r *http.Request, used fun
 	if p, err := h.loadPrinter(r.Context(), to); err == nil {
 		name = p.Name
 	}
-	h.printHandStep(w, r, to, name, func(n int) { used(n); h.printTouch(context.WithoutCancel(r.Context()), to) })
+	h.printHandStep(w, r, to, name, cards, func(n int) { used(n); h.printTouch(context.WithoutCancel(r.Context()), to) })
 	return true
 }
 
@@ -142,7 +141,7 @@ func (h *Handler) labelHandGone(w http.ResponseWriter, r *http.Request, kind str
 	if r.PostFormValue(handStep) == "" {
 		return false
 	}
-	return !h.labelMayUse(w, r, pages) || h.labelHandStep(w, r, func(n int) {
+	return !h.labelMayUse(w, r, pages) || h.labelHandStep(w, r, pages, func(n int) {
 		ctx := context.WithoutCancel(r.Context())
 		list, err := h.listLabelTemplates(ctx, kind)
 		if err != nil {
@@ -152,13 +151,26 @@ func (h *Handler) labelHandGone(w http.ResponseWriter, r *http.Request, kind str
 	})
 }
 
+// labelSentText: Erfolgsmeldung – Karten bei Kanban, sonst Etiketten.
+func labelSentText(lang string, cards bool, n int, name string) string {
+	if cards {
+		return tr(lang, "%d Karte(n) an „%s“ gesendet", n, name)
+	}
+	return tr(lang, "%d Etikett(en) an „%s“ gesendet", n, name)
+}
+
+// printRefuse: eine Angabe der Druckansicht ist ungültig; gesendet wurde nichts.
+func printRefuse(w http.ResponseWriter, lang string, err error) {
+	writeJSON(w, http.StatusBadRequest, map[string]any{"success": false, "state": printStateFree, "error": trErr(lang, err), "field": errField(err)})
+}
+
 // printLabelOutput führt den bestätigten Druck aus: genau einmal je Kennung, egal wie oft das POST kommt.
 func (h *Handler) printLabelOutput(w http.ResponseWriter, r *http.Request, o labelOutput) {
 	lang, to := h.requestLang(r), r.FormValue("printer")
 	if !h.labelMayUse(w, r, o.Pages) {
 		return
 	}
-	if h.labelHandStep(w, r, func(int) { o.Used("dymo") }) {
+	if h.labelHandStep(w, r, o.Pages, func(int) { o.Used("dymo") }) {
 		return
 	}
 	if to == printTargetFile {
@@ -200,7 +212,7 @@ func (h *Handler) printLabelOutput(w http.ResponseWriter, r *http.Request, o lab
 				componentLog("etiketten").Error().Err(err).Msg("pdf für den druck")
 				return printOut{}, printReject{http.StatusInternalServerError, "Der Ausdruck konnte nicht erzeugt werden.", ""}
 			}
-			err = sendToNetworkPrinter(ctx, p.Config, "PDH "+strings.TrimSuffix(o.File, ".pdf"), pdf, 1)
+			_, err = sendToNetworkPrinter(ctx, p.Config, "PDH "+strings.TrimSuffix(o.File, ".pdf"), pdf, 1)
 		case "dymo": // das XML geht an den Browser, der es an DYMO Connect auf dem PC weitergibt; gedruckt ist damit noch nichts
 			if handParam(r, handWindow) == "" {
 				return printOut{}, printReject{http.StatusBadRequest, msgPrintNoJob, ""}
@@ -210,17 +222,22 @@ func (h *Handler) printLabelOutput(w http.ResponseWriter, r *http.Request, o lab
 				"service_port": parsePort(p.Config["service_port"], "41951"), "labels": labels}}, nil
 		}
 		if err != nil {
-			return printOut{}, errors.New(tr(lang, "Druck auf „%s“ fehlgeschlagen: %s.", p.Name, strings.TrimSuffix(err.Error(), ".")))
+			return printOut{}, printerFailed(lang, p.Name, err)
 		}
 		h.printTouch(ctx, p.ID)
 		o.Used(output)
-		return printOut{msg: tr(lang, "%d Etikett(en) an „%s“ gesendet", o.Count, p.Name)}, nil
+		return printOut{msg: labelSentText(lang, o.Pages, o.Count, p.Name)}, nil
 	})
 }
 
 // printLabelItems druckt fertige Etiketten (Ersatzteile und Anlagen/IT-Assets) mit den Angaben der Druckansicht.
 func (h *Handler) printLabelItems(w http.ResponseWriter, r *http.Request, items []labelItem) {
-	copies := clampInt(r.FormValue("copies"), 1, 1, 50)
+	_ = r.ParseForm()
+	copies, start, err := labelCounts(r.Form)
+	if err != nil {
+		printRefuse(w, h.requestLang(r), err)
+		return
+	}
 	showCat := r.FormValue("cat_line") != "0"
 	// Vorlage und Größe wie in der Druckansicht (label_print.go), für alle Druckwege
 	job := h.labelJobFor(r.Context(), items, r.Form)
@@ -257,7 +274,7 @@ func (h *Handler) printLabelItems(w http.ResponseWriter, r *http.Request, items 
 			if s, ok := printerLabelSize(h.labelSaveTarget(r, h.printersFor(r, false)), size.upright()); ok {
 				size, layouts = s, layouts.fitTo(size, s)
 			}
-			return labelsPDF(items, size, copies, clampInt(r.FormValue("start"), 0, 0, 40), showCat, layouts)
+			return labelsPDF(items, size, copies, start, showCat, layouts)
 		},
 		Used: func(output string) {
 			h.recordLabelJobUses(context.WithoutCancel(r.Context()), job, items, copies, output, getUser(r).ID)

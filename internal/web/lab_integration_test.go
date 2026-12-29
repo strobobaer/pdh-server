@@ -547,8 +547,40 @@ func TestLabFourEyesAndProtocol(t *testing.T) {
 	}
 	copied, _ := filepath.Glob(filepath.Join(dir, "Pruefung", "2026", "*.pdf"))
 	if len(copied) != 1 {
-		t.Errorf("Kopie auf dem Laufwerk: %v", copied)
+		t.Fatalf("Kopie auf dem Laufwerk: %v", copied)
 	}
+	if !strings.Contains(filepath.Base(copied[0]), "Pr") || !strings.HasPrefix(e.id(`SELECT filename FROM attachments WHERE ref_type = 'lab_order' AND ref_id = $1::uuid`, o), "Prüfprotokoll ") {
+		t.Error("Dateiname ohne „Prüfprotokoll“")
+	}
+	// Zurück-Taste: neue Kennung, gleicher Stand → Hinweis statt zweiter Datei, die Vorschau bietet das Ablegen nicht mehr an
+	if w := e.post(e.h.LabProtocolWeb, o, "protocol", r2, url.Values{"job": {newPrintJob()}, "stand": {run.deposit.Stand}}); locQuery(w, "msg") != msgLabProtocolSame || stored() != 1 {
+		t.Errorf("zweite Ablage: %s, %d abgelegt", w.Header().Get("Location"), stored())
+	}
+	run = &printRun{}
+	e.serve("/lab/{id}/protocol", func(w http.ResponseWriter, r *http.Request) { e.h.LabProtocolPreview(w, withPrintRun(r, run)) }, e.req("GET", "/lab/"+o+"/protocol", r2, nil))
+	if run.deposit != nil || run.note != msgLabProtocolKept {
+		t.Errorf("Vorschau nach dem Ablegen: %+v %q", run.deposit, run.note)
+	}
+	// Protokoll von früher ohne Stand im Pfad: erst nach dem Häkchen noch einmal ablegen
+	_, err = e.pool.Exec(e.ctx, `UPDATE attachments SET filepath = regexp_replace(filepath, '-[0-9a-f]{32}-', '-') WHERE ref_type = 'lab_order' AND ref_id = $1::uuid`, o)
+	e.must(err)
+	run = &printRun{}
+	e.serve("/lab/{id}/protocol", func(w http.ResponseWriter, r *http.Request) { e.h.LabProtocolPreview(w, withPrintRun(r, run)) }, e.req("GET", "/lab/"+o+"/protocol", r2, nil))
+	if run.deposit == nil || run.deposit.Confirm == "" || run.note != msgLabProtocolOld {
+		t.Fatalf("Vorschau bei altem Protokoll: %+v %q", run.deposit, run.note)
+	}
+	old := url.Values{"job": {newPrintJob()}, "stand": {run.deposit.Stand}}
+	if w := e.post(e.h.LabProtocolWeb, o, "protocol", r2, old); locQuery(w, "fehler") != msgLabProtocolOld || stored() != 1 {
+		t.Errorf("ohne Häkchen: %s, %d abgelegt", w.Header().Get("Location"), stored())
+	}
+	old.Set(depositAgain, "1")
+	if w := e.post(e.h.LabProtocolWeb, o, "protocol", r2, old); locQuery(w, "fehler") != "" || stored() != 2 {
+		t.Errorf("mit Häkchen: %s, %d abgelegt", w.Header().Get("Location"), stored())
+	}
+	_, err = e.pool.Exec(e.ctx, `DELETE FROM attachments WHERE ref_type = 'lab_order' AND ref_id = $1::uuid AND filepath ~ '-[0-9a-f]{32}-'`, o)
+	e.must(err)
+	_, err = e.pool.Exec(e.ctx, `UPDATE attachments SET filepath = $2 WHERE ref_type = 'lab_order' AND ref_id = $1::uuid`, o, fp)
+	e.must(err)
 	// Datei nur mit Sicht
 	aid := e.id(`SELECT id::text FROM attachments WHERE ref_type = 'lab_order' AND ref_id = $1::uuid`, o)
 	rr := e.serve("/lab/{id}/files/{aid}", e.h.LabFileWeb, e.req("GET", "/lab/"+o+"/files/"+aid, r2, nil))

@@ -1678,8 +1678,56 @@
     return api;
   }
 
+  // Kopfzeilen einer Vorschau: Sie ändert nichts, jeder Klick darf seine Antwort bekommen – mit eigener Kennung hält die
+  // Doppel-Absende-Sperre (request_once.gohtml) den zweiten raschen Klick nicht für ein erneutes Speichern.
+  function lookHeaders() {
+    var h = { 'Content-Type': 'application/json' };
+    if (typeof G.pdhOnce === 'function') h['X-PDH-Once'] = G.pdhOnce();
+    return h;
+  }
+
+  /* ---------- Zahlenfelder der Eigenschaften ---------- */
+
+  // Satz zu einer Zahl, die nicht gilt; '' = in Ordnung. Leer ist nur bei Pflichtfeldern (required) ein Fehler.
+  function numberFault(i) {
+    var v = i.validity || {};
+    if (!v.badInput && !v.valueMissing && !v.rangeUnderflow && !v.rangeOverflow) return '';
+    // gerundet nach innen: Die genannte Grenze gilt selbst noch
+    function bound(s, round) { return s === '' ? '' : String(round(Number(s) * 100) / 100).replace('.', ','); }
+    var o = { min: bound(i.min, function (n) { return Math.ceil(n - 1e-6); }), max: bound(i.max, function (n) { return Math.floor(n + 1e-6); }) };
+    if (i.min !== '' && i.max !== '') return T('Bitte eine Zahl von {min} bis {max} eingeben.', o);
+    if (i.min !== '') return T('Bitte eine Zahl ab {min} eingeben.', o);
+    return T('Bitte eine Zahl eingeben.');
+  }
+  // Für alle Designer an einer Stelle, vor den Feldern selbst: Eine ungültige Zahl bleibt mit Hinweis stehen, das Objekt
+  // behält seinen Wert – nicht still begrenzt oder auf die Vorgabe zurückgesetzt.
+  function watchNumbers(doc) {
+    function is(i) { return i && i.tagName === 'INPUT' && i.type === 'number'; }
+    function clear(i) {
+      var id = i.getAttribute('aria-describedby'), n = id && doc.getElementById(id);
+      if (!n || !n.classList.contains('pdh-d-bad')) return;
+      n.remove(); i.removeAttribute('aria-describedby'); i.removeAttribute('aria-invalid');
+    }
+    doc.addEventListener('input', function (e) { if (is(e.target)) clear(e.target); }, true);
+    doc.addEventListener('change', function (e) {
+      var i = e.target;
+      if (!is(i)) return;
+      clear(i);
+      var why = numberFault(i);
+      if (!why) return;
+      e.stopImmediatePropagation();
+      var n = doc.createElement('small');
+      n.className = 'pdh-d-bad'; n.id = 'pdh-d-bad-' + (++badSeq); n.setAttribute('role', 'alert'); n.textContent = why;
+      (i.closest('label') || i).insertAdjacentElement('afterend', n);
+      i.setAttribute('aria-invalid', 'true'); i.setAttribute('aria-describedby', n.id);
+    }, true);
+  }
+  var badSeq = 0;
+  if (typeof document !== 'undefined' && document.addEventListener) watchNumbers(document);
+
   G.PDHDesigner = {
     version: 1,
+    lookHeaders: lookHeaders,
     create: create,
     createModel: createModel,
     register: register,
@@ -1698,7 +1746,7 @@
       snapCoord: snapCoord, snapGrid: snapGrid, snapMove: snapMove,
       alignDeltas: alignDeltas, distributeDeltas: distributeDeltas, resizeRect: resizeRect, reorder: reorder,
       createHistory: createHistory, createModel: createModel, normalizeDoc: normalizeDoc, normalizeObject: normalizeObject,
-      safeAssetURL: safeAssetURL
+      safeAssetURL: safeAssetURL, numberFault: numberFault, watchNumbers: watchNumbers
     });
   }
 })();

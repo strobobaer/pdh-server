@@ -51,6 +51,33 @@
     if (state) m.setAttribute('data-state', state); else m.removeAttribute('data-state');
   }
 
+  // Anzahl und freie Felder: Was nicht passt, wird am Feld gemeldet, nie still geändert. false = nicht weitermachen
+  function amounts(bar, quiet) {
+    var bad = null;
+    bar.querySelectorAll('input[type=number]').forEach(function (el) {
+      var ok = el.disabled || (el.value.trim() !== '' && el.checkValidity()), hint = el.parentNode.querySelector('.pp-bad');
+      if (ok) { el.removeAttribute('aria-invalid'); if (hint) hint.remove(); return; }
+      bad = bad || el;
+      if (hint) return;
+      hint = D.createElement('small');
+      hint.className = 'pp-bad'; hint.setAttribute('role', 'alert');
+      hint.textContent = T('Bitte eine ganze Zahl eingeben:') + ' ' + el.min + '–' + el.max;
+      el.setAttribute('aria-invalid', 'true');
+      el.parentNode.appendChild(hint);
+      el.addEventListener('input', function () { amounts(bar); });
+    });
+    if (!quiet && bad && bad !== D.activeElement) bad.focus();
+    return !bad;
+  }
+
+  // Name der Datei, wie der Server sie ausgibt (Original und Kopie heißen verschieden)
+  function fileName(res) {
+    var h = res.headers.get('Content-Disposition') || '', x = /filename\*=utf-8\'\'([^;]+)/i.exec(h);
+    if (x) try { return decodeURIComponent(x[1].trim()); } catch (e) { /* unlesbar kodiert */ }
+    x = /filename="((?:[^"\\]|\\.)*)"|filename=([^;]+)/i.exec(h);
+    return x ? (x[1] !== undefined ? x[1].replace(/\\(.)/g, '$1') : x[2].trim()) : '';
+  }
+
   function saveBlob(blob, name) {
     var a = D.createElement('a'), url = URL.createObjectURL(blob);
     a.href = url; a.download = name;
@@ -89,9 +116,17 @@
     var fixed = controls.filter(function (el) { return el.disabled && !(pdf && el.matches(acts)); }); // nichts zu drucken
     var jobs = {}, open = null, busy = false, hold = false, seen = !pdf, stop = false, warned = false;
 
+    // Mit einer ungültigen Zahl bleiben die Knöpfe gesperrt; auf der Etikettenseite, bis die Vorschau neu geladen ist
+    function badAmount() {
+      return Array.prototype.some.call(bar.querySelectorAll('input[type=number]'), function (el) {
+        return el.hasAttribute('data-pp-bad') || (!el.disabled && (el.value.trim() === '' || !el.checkValidity()));
+      });
+    }
     function refresh() {
+      if (o.sync) o.sync(busy);
+      var bad = badAmount();
       controls.forEach(function (el) {
-        el.disabled = fixed.indexOf(el) >= 0 || busy || (!seen && el.matches(acts)) || (hold && el === main);
+        el.disabled = fixed.indexOf(el) >= 0 || busy || (el.matches('[data-pp-print],[data-pp-save]') && bad) || (!seen && el.matches(acts)) || (hold && el === main);
       });
       if (o.sync) o.sync(busy);
     }
@@ -105,7 +140,7 @@
     // answer: was der Server gesagt hat. Ohne Zustand des PDH bleibt offen, ob der Auftrag lief („warten“).
     function answer(res) {
       if (res.redirected || res.status === 401) return { state: 'anmelden' }; // das PDH leitet nur ohne Anmeldung um
-      if (res.ok && /^application\/pdf/.test(res.headers.get('Content-Type') || '')) return res.blob().then(function (b) { return { state: 'datei', blob: b }; });
+      if (res.ok && /^application\/pdf/.test(res.headers.get('Content-Type') || '')) return res.blob().then(function (b) { return { state: 'datei', blob: b, name: fileName(res) }; });
       return res.text().then(function (t) {
         var j = null;
         try { j = JSON.parse(t); } catch (e) { /* Seite eines Proxys oder die Anmeldung */ }
@@ -132,7 +167,7 @@
     }
 
     function send(to) {
-      if (busy) return;
+      if (busy || !amounts(bar)) return;
       jobs[to] = jobs[to] || newJob();
       run({ job: jobs[to], to: to, url: o.url, body: new URLSearchParams(o.fields(to)).toString(), about: about(to), at: Date.now(), soft: !!(o.soft && o.soft(to)) });
     }
@@ -150,7 +185,7 @@
 
     function settle(p, j) {
       switch (j.state) {
-        case 'datei': forget(p); return o.done(p.to, j.blob);
+        case 'datei': forget(p); return o.done(p.to, j);
         case 'ok': forget(p); return o.done(p.to, j);
         case 'bereit':
           if (j.labels) return hand(p, j);
@@ -291,9 +326,13 @@
       var old = JSON.parse(W.localStorage.getItem(place) || 'null');
       if (old && old.job) wait(old, T('Der Stand des letzten Auftrags wird abgefragt …'), true);
     } catch (e) { /* privater Modus */ }
+    bar.addEventListener('input', function (e) { if (e.target.matches('input[type=number]')) { amounts(bar, true); refresh(); } });
+    bar.addEventListener('change', function (e) { if (e.target.matches('input[type=number]')) { amounts(bar, true); refresh(); } });
     refresh();
+    amounts(bar, true);
     return {
       send: send,
+      refresh: refresh,
       shown: function () { if (!seen) { seen = true; refresh(); } },
       release: function () { if (hold && !busy) { open = null; hold = false; say(bar, ''); refresh(); } }, // anderer Drucker gewählt
       // false = noch nicht schließen: Der Auftrag ist unterwegs
@@ -336,7 +375,7 @@
       },
       done: function (to, j) { if (to === 'pc') then(j); else sent(bar, j); }
     });
-    target.addEventListener('change', function () { order.release(); sync(false); });
+    target.addEventListener('change', function () { order.release(); order.refresh(); });
 
     bar.querySelectorAll('[data-pp-param]').forEach(function (sel) {
       sel.addEventListener('change', function () {
@@ -377,19 +416,19 @@
     var then = null;
     function withFile(f) {
       if (file) { f(file); return; }
-      then = function (blob) { if (!data.single) file = blob; f(blob); };
+      then = function (j) { if (!data.single) file = j; f(j); };
       if (data.mirror) { // Ersatzserver, nur lesen: ohne Vermerk
-        fetchRaw().then(function (r) { return r.blob(); }).then(then).catch(function (e) { if (!staleRaw(e)) say(bar, e.message, 'err'); });
+        fetchRaw().then(function (r) { return r.blob(); }).then(function (b) { then({ blob: b }); }).catch(function (e) { if (!staleRaw(e)) say(bar, e.message, 'err'); });
         return;
       }
       order.send('pc');
     }
 
     bar.querySelector('[data-pp-print]').addEventListener('click', function () {
-      if (target.value === 'pc') withFile(printBlob); else order.send(target.value);
+      if (target.value === 'pc') withFile(function (j) { printBlob(j.blob); }); else order.send(target.value);
     });
     bar.querySelector('[data-pp-save]').addEventListener('click', function () {
-      withFile(function (blob) { saveBlob(blob, data.file); say(bar, T('Gespeichert.'), 'ok'); });
+      withFile(function (j) { saveBlob(j.blob, j.name || data.file); say(bar, T('Gespeichert.'), 'ok'); });
     });
     var dep = bar.querySelector('[data-pp-deposit]');
     if (dep) dep.addEventListener('submit', function (e) {
@@ -397,8 +436,8 @@
       dep.dataset.sent = '1';
       say(bar, T('Wird gesendet …'), 'info');
     });
-    // Zurück aus dem Verlauf: Der Knopf „ablegen“ gilt wieder, die Kennung bleibt – abgelegt wird trotzdem nur einmal
-    W.addEventListener('pageshow', function (e) { if (e.persisted && dep) { delete dep.dataset.sent; say(bar, ''); } });
+    // Zurück aus dem Verlauf: Vielleicht ist inzwischen abgelegt – die Seite neu bewerten
+    W.addEventListener('pageshow', function (e) { if (e.persisted && dep) W.location.reload(); });
 
     drawAll();
     return order.mayLeave;
@@ -499,13 +538,13 @@
         return f;
       },
       done: function (to, j) {
-        if (to === 'datei') { saveBlob(j, bar.dataset.file || 'Etiketten.pdf'); say(bar, T('Gespeichert.'), 'ok'); return; }
+        if (to === 'datei') { saveBlob(j.blob, j.name || bar.dataset.file || 'Etiketten.pdf'); say(bar, T('Gespeichert.'), 'ok'); return; }
         if (to !== 'pc') { sent(bar, j); return; }
         say(bar, T('Der Druckdialog ist offen.'), 'ok');
         W.setTimeout(function () { W.print(); }, 50);
       }
     });
-    function reload() { W.location.replace(bar.getAttribute('action') + '?' + new URLSearchParams(new FormData(bar))); }
+    function reload() { if (!amounts(bar)) return; W.location.replace(bar.getAttribute('action') + '?' + new URLSearchParams(new FormData(bar))); }
     bar.addEventListener('submit', function (e) { e.preventDefault(); reload(); });
     bar.addEventListener('change', function (e) {
       if (!e.target.closest('[data-pp-auto]')) return;
@@ -539,6 +578,144 @@
     ':is(body,.app,.frame-app,.frame-body,.main-wrap,.frame-main,.main){display:block!important;height:auto!important;min-height:0!important;' +
     'max-height:none!important;overflow:visible!important;margin:0!important;border:0!important;box-shadow:none!important;background:none!important}' +
     ':is(.sidebar,.topbar,.context,.ctx-tabs,.rail,.ft-top,.ribbon,.ft-user,.global-footer,.pdh-resizer,.lb-noprint,.frame-dialog,.fbar,.tfa-hint,dialog){display:none!important}';
+
+  // offPaper kennzeichnet vor jedem Druck, was reine Bedienung ist (data-pp-off, ausgeblendet in pdh-print.css): Filter,
+  // Formulare, in denen noch nichts steht, zugeklappte Formulare und Karten, in denen danach nichts übrig bleibt. Ein
+  // Formular mit Angaben, einer Tabelle oder einer Liste ist Inhalt und bleibt. Was der Server ins Feld geschrieben hat, ist
+  // immer eine Angabe; einen bloßen Vorgabewert (heutiges Datum in einem leeren Formular) kennzeichnet die Vorlage am Feld
+  // mit data-pp-default. Im Zweifel wird gedruckt.
+  var OFF = '.btn,.btn-icon,.rec-tabs,[role=tablist],.list-tabs,.cat-toggle,.rec-pin,.tree-grip,.md-do,.wa-feed-add,.lb-filter,.dv-filter,.dv-chip,.dv-switch,.wa-row-acts,.ab-action,.wv-m,.dw-qa,.team-all,.lb-noprint,' +
+    '[data-pp-off],[hidden],template,script,style,select,input,textarea,button';
+  function offPaper() {
+    var main = D.querySelector('.frame-main,.main');
+    if (!main) return;
+    function off(el) { el.setAttribute('data-pp-off', ''); }
+    function shown(el) { return el.getClientRects().length > 0; }
+    function untouched(el) { // in diesem Feld hat noch niemand etwas angegeben
+      var preset = el.hasAttribute('data-pp-default');
+      if (el.tagName === 'SELECT') {
+        return Array.prototype.every.call(el.selectedOptions, function (x) { return !x.value || (preset ? x.defaultSelected || !x.index : !x.index && !x.defaultSelected); });
+      }
+      if (el.type === 'checkbox' || el.type === 'radio') return !el.checked || (preset && el.defaultChecked);
+      return el.value.trim() === '' || (preset && el.value === el.defaultValue);
+    }
+    function asks(el) { return el.matches('textarea,input:not([type=checkbox]):not([type=radio])') || /(wählen|auswählen)\s*(…|\.\.\.)?\s*$/.test(((el.options || [])[0] || {}).text || ''); }
+    // was außer Bedienung in el steht; skip = zusätzlich übergehen
+    function rest(el, skip) {
+      var w = D.createTreeWalker(el, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, function (n) {
+        return n.nodeType === 1 && (n.matches(OFF) || (skip && n.matches(skip)) || !shown(n) && !n.matches('option')) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
+      }), out = '';
+      while (w.nextNode()) out += w.currentNode.nodeType === 3 ? w.currentNode.data.trim() : /^(IMG|SVG|CANVAS)$/i.test(w.currentNode.tagName) ? '*' : '';
+      return out;
+    }
+    var touched = [];
+    main.querySelectorAll('form').forEach(function (f) {
+      if (!shown(f) || f.closest('td,li') || f.querySelector('table,ul,ol,dl,canvas,[data-pp-keep]') || f.hasAttribute('data-band-save')) return;
+      var list = Array.prototype.filter.call(f.elements, function (el) { return /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) && el.type !== 'hidden' && shown(el); });
+      if (!list.length || list.length > 12) return;
+      var filter = f.getAttribute('method') && f.method === 'get' && !f.matches('[hx-post],[hx-put],[hx-patch]');
+      if (filter || (list.some(asks) && list.every(untouched))) { off(f); touched.push(f); }
+    });
+    // Auswahl ohne Formular: „Aufgabe wählen …“
+    main.querySelectorAll('select').forEach(function (s) { if (shown(s) && !s.closest('form,td') && !s.value && asks(s)) { off(s); touched.push(s); } });
+    // Zugeklappt und nur zum Eingeben
+    main.querySelectorAll('details:not([open])').forEach(function (d) {
+      if (!d.closest('td,li') && d.querySelector('form,textarea,input:not([type=hidden])') && !d.querySelector('table,dl')) { off(d); touched.push(d); }
+    });
+    // Ein Knopf mit Text, der allein in einer Tabellenzelle steht, ist deren Inhalt; nur in einer Spalte ohne Überschrift oder
+    // „Aktion“ ist er Bedienung
+    main.querySelectorAll('td .btn,th .btn,td .btn-icon,th .btn-icon').forEach(function (el) {
+      var cell = el.closest('td,th'), table = cell.closest('table'), head = table.tHead && table.tHead.rows[0], th = head && head.cells.length > cell.cellIndex && head.cells[cell.cellIndex];
+      if (!el.textContent.trim() || cell.textContent.trim() !== el.textContent.trim()) return;
+      var col = th ? th.textContent.trim() : '';
+      if (th && cell !== th && (/^(aktion(en)?)?$/i.test(col) || col === T('Aktion'))) return;
+      el.setAttribute('data-pp-text', '');
+    });
+    main.querySelectorAll(OFF).forEach(function (el) { if (!el.closest('tr') && !el.matches('[hidden],template,script,style')) touched.push(el); });
+    // Karten und Angaben, in denen nur Bedienung stand, samt Überschrift und Hinweis
+    touched.forEach(function (el) {
+      var box = el.parentElement && el.parentElement.closest('.card,.dw,section,fieldset,dd,.form-group');
+      if (!box || box.hasAttribute('data-pp-off') || !main.contains(box) || !shown(box) || box.querySelector('input:not([type=hidden]),select,textarea') && !el.matches('form,details,select')) return;
+      if (rest(box, 'h1,h2,h3,h4,.card-title,.dw-head,.rec-sub,label')) return;
+      if (Array.prototype.some.call(box.querySelectorAll('input:not([type=hidden]),select,textarea'), function (x) { return shown(x) && !x.closest('[data-pp-off]'); })) return;
+      if (!el.matches('form,details,select') && rest(box)) return; // Überschrift mit Text, der Knopf war nur Beiwerk
+      off(box);
+      if (box.tagName === 'DD' && box.previousElementSibling && box.previousElementSibling.tagName === 'DT') off(box.previousElementSibling);
+    });
+  }
+  // Auswahl über einen Baum (verstecktes Feld, der Knopf nennt sie), wie sie beim Laden der Seite galt
+  function pickText(el) {
+    var box = el.closest('label,.lb-f'), pick = box && box.querySelector('.infra-compact-btn');
+    return pick ? pick.textContent : '';
+  }
+  var picks = new Map();
+  function rememberPicks() {
+    D.querySelectorAll('form[method=get] input[type=hidden]').forEach(function (el) { var text = pickText(el); if (text) picks.set(el, { value: el.value, text: text }); });
+  }
+  // Der Filter selbst steht nicht auf dem Papier, wohl aber, wonach gefiltert ist: Sonst sähe ein Ausschnitt wie die ganze Liste aus
+  function filterLine() {
+    var main = D.querySelector('.frame-main,.main'), head = main && main.querySelector('.print-brand'), parts = [];
+    if (!head) return;
+    function addLink(a) {
+      var t = a.cloneNode(true);
+      t.querySelectorAll('b,i,small,span').forEach(function (x) { x.remove(); });
+      if (!t.textContent.trim()) t = a;
+      if (t.textContent.trim() !== T('Alle')) add(t.textContent);
+    }
+    function add(text) { text = text.replace(/\s+/g, ' ').trim(); if (text && parts.indexOf(text) < 0) parts.push(text); }
+    var url = new URLSearchParams(W.location.search), named = {};
+    function seen(el) { // auch in einem zugeklappten Bereich, nicht aber in einem anderen Reiter
+      var d = el.closest('details:not([open])');
+      return el.getClientRects().length > 0 || !!(d && d.getClientRects().length);
+    }
+    // Gefiltert ist nach dem, was der Server ins Feld geschrieben hat, nicht nach dem, was gerade erst eingetippt wurde. Felder,
+    // die sofort wirken (hx-get, Filter im Browser), gelten mit ihrem jetzigen Wert.
+    function applied(f, el) {
+      var live = f.matches('[hx-get]') || el.matches('[hx-get],[oninput],[onkeyup],[data-wt-filter=local]');
+      if (el.type === 'hidden') return picks.has(el) ? picks.get(el) : { value: el.value, text: pickText(el) };
+      if (/^(checkbox|radio)$/.test(el.type)) return { on: live ? el.checked : el.defaultChecked, value: el.value };
+      if (el.tagName !== 'SELECT') return { value: live ? el.value : el.defaultValue };
+      var o = live ? el.selectedOptions[0] : Array.prototype.find.call(el.options, function (x) { return x.defaultSelected; }) || el.options[0];
+      return { value: o ? o.value : '', text: o ? o.text : '' };
+    }
+    main.querySelectorAll('form').forEach(function (f) {
+      if (f.method !== 'get' || !f.getAttribute('method') || f.matches('[hx-post],[hx-put],[hx-patch]') || !seen(f)) return;
+      Array.prototype.forEach.call(f.elements, function (el) {
+        if (!el.name || !/^(INPUT|SELECT)$/.test(el.tagName)) return;
+        var is = applied(f, el), val = is.value;
+        if (!val.trim()) return;
+        var box = el.closest('label,.lb-f'), cap = box && box.querySelector('span'), name = ((cap && cap.textContent) || el.getAttribute('aria-label') || '').trim();
+        if (el.type === 'hidden') { if (is.text) { named[el.name] = true; add(is.text); } return; }
+        named[el.name] = true;
+        if (/^(checkbox|radio)$/.test(el.type)) { if (is.on) add((el.labels && el.labels[0] ? el.labels[0].textContent : name)); return; }
+        if (el.tagName === 'SELECT') val = is.text;
+        else if (el.type === 'date') val = new Date(val + 'T00:00').toLocaleDateString(W.PDH_LOCALE || undefined);
+        add((name ? name + ': ' : '') + val);
+      });
+    });
+    // Suchfelder ohne Formular filtern im Browser, sobald man tippt
+    main.querySelectorAll('input[type=search][oninput],input[type=search][onkeyup]').forEach(function (el) {
+      if (!el.closest('form') && el.value.trim() && seen(el)) add((el.getAttribute('aria-label') || el.placeholder || T('Suche')).replace(/\s*…$/, '') + ': ' + el.value);
+    });
+    // Filter über Links: der gewählte Link nennt, wonach (Rolle, Art, Zustand …)
+    main.querySelectorAll('a.active[href*="?"],a.on[href*="?"],a.btn-primary[href*="?"],a[aria-current][href*="?"]').forEach(function (a) {
+      if (a.closest('.rec-tabs,[role=tablist],.list-tabs') || a.pathname !== W.location.pathname || !seen(a)) return;
+      var hit = false;
+      new URLSearchParams(a.search).forEach(function (v, k) { if (v && !/^(tab|view|v|ansicht|page|seite|sort|dir|edit|neu|new|id|sel)$/.test(k) && !named[k] && url.get(k) === v) hit = true; });
+      if (hit) addLink(a);
+    });
+    main.querySelectorAll('.list-tabs a.active').forEach(function (a) { // Reiter mit Anzahl: „Offen 3“
+      addLink(a);
+    });
+    main.querySelectorAll('.plan-sel b').forEach(function (b) { add(b.textContent); }); // Auswahl im Baum
+    if (!parts.length) return;
+    var p = D.createElement('p');
+    p.className = 'pp-filter';
+    p.textContent = T('Filter') + ': ' + parts.join(' · ');
+    head.after(p);
+  }
+  W.addEventListener('beforeprint', function () { filterLine(); offPaper(); });
+  W.addEventListener('afterprint', function () { D.querySelectorAll('.pp-filter').forEach(function (el) { el.remove(); }); D.querySelectorAll('[data-pp-off]').forEach(function (el) { el.removeAttribute('data-pp-off'); }); D.querySelectorAll('[data-pp-text]').forEach(function (el) { el.removeAttribute('data-pp-text'); }); });
 
   // Druckregeln für das Bild einschalten: „print“ gilt, „screen“ nicht. Bedingungen zur Breite gelten wie an einem PC –
   // sonst druckte ein Blatt A4 hoch die Handyansicht (Liste ausgeblendet, nur der Baum).
@@ -682,8 +859,10 @@
     var doc = frame.contentDocument, started = false;
     doc.open(); doc.write(html); doc.close();
     var start = function () { if (!started && dlg.isConnected) { started = true; ready(); } };
+    // „complete“ gilt bei kleinen Seiten schon, bevor die Gestaltungsdateien da sind – ohne sie griffen die Druckregeln nicht
+    function unstyled() { return Array.prototype.some.call(doc.querySelectorAll('link[rel=stylesheet]'), function (l) { return !l.sheet; }); }
     var tries = 0, wait = function () { // höchstens 4 s, falls ein Bild hängt
-      if (frame.contentDocument.readyState === 'complete' || ++tries > 40) start(); else if (dlg.isConnected) W.setTimeout(wait, 100);
+      if ((doc.readyState === 'complete' && !unstyled()) || ++tries > 40) start(); else if (dlg.isConnected) W.setTimeout(wait, 100);
     };
     wait();
   }
@@ -692,7 +871,7 @@
 
   function init() {
     var bar = D.querySelector('.pp-bar[data-pp]');
-    if (!bar) return;
+    if (!bar) { rememberPicks(); return; }
     var mayLeave = ({ pdf: pdfBar, label: labelBar, sheet: sheetBar })[bar.dataset.pp](bar);
     var cancel = function () { if (!mayLeave || mayLeave()) leave(bar.dataset.back); };
     bar.querySelector('[data-pp-cancel]').addEventListener('click', cancel);

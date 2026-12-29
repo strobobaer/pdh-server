@@ -349,13 +349,33 @@ func (h *Handler) Routes(jwtSecret string, editGuard func(http.Handler) http.Han
 
 func decode(r *http.Request, v interface{}) error { return json.NewDecoder(r.Body).Decode(v) }
 
+// checkType: Typ einer Anlage aus der Eingabe – unbekannte sind eine Ablehnung, kein Fehler der Datenbank.
+func checkType(t InfraType) error {
+	if err := response.Need("type", string(t), "Bitte einen Typ angeben"); err != nil {
+		return err
+	}
+	if !validInfraType(t) {
+		return &response.FieldError{Field: "type", Text: "Diesen Typ gibt es nicht"}
+	}
+	return nil
+}
+
+// filterType: ?type= der Listen (leer = alle).
+func filterType(r *http.Request) (InfraType, error) {
+	t := InfraType(r.URL.Query().Get("type"))
+	if t == "" {
+		return t, nil
+	}
+	return t, checkType(t)
+}
+
 func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	var in CreateInput
 	if err := decode(r, &in); err != nil {
 		response.Error(w, 400, "ungültige eingabe")
 		return
 	}
-	if response.Refused(w, response.Need("name", in.Name, "Bitte einen Namen angeben")) {
+	if response.Refused(w, response.Need("name", in.Name, "Bitte einen Namen angeben"), checkType(in.Type)) {
 		return
 	}
 	parent := ""
@@ -379,7 +399,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		response.Error(w, 500, err.Error())
+		response.Fail(w, 500, err)
 		return
 	}
 	response.JSON(w, 201, item)
@@ -414,9 +434,13 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	if v := r.URL.Query().Get("parent_id"); v != "" {
 		p = &v
 	}
-	items, err := h.svc.List(r.Context(), p, InfraType(r.URL.Query().Get("type")))
+	typ, err := filterType(r)
+	if response.Refused(w, err) {
+		return
+	}
+	items, err := h.svc.List(r.Context(), p, typ)
 	if err != nil {
-		response.Error(w, 500, err.Error())
+		response.Fail(w, 500, err)
 		return
 	}
 	response.JSON(w, 200, h.listFor(r, items))
@@ -424,7 +448,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) GetTree(w http.ResponseWriter, r *http.Request) {
 	tree, err := h.svc.GetTree(r.Context())
 	if err != nil {
-		response.Error(w, 500, err.Error())
+		response.Fail(w, 500, err)
 		return
 	}
 	if h.TreeFor != nil {
@@ -434,9 +458,13 @@ func (h *Handler) GetTree(w http.ResponseWriter, r *http.Request) {
 }
 func (h *Handler) GetChildren(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
-	items, err := h.svc.List(r.Context(), &id, InfraType(r.URL.Query().Get("type")))
+	typ, err := filterType(r)
+	if response.Refused(w, err) {
+		return
+	}
+	items, err := h.svc.List(r.Context(), &id, typ)
 	if err != nil {
-		response.Error(w, 500, err.Error())
+		response.Fail(w, 500, err)
 		return
 	}
 	response.JSON(w, 200, h.listFor(r, items))
@@ -451,14 +479,14 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.svc.Update(r.Context(), chi.URLParam(r, "id"), &in); err != nil {
-		response.Error(w, 500, err.Error())
+		response.Fail(w, 500, err)
 		return
 	}
 	response.JSON(w, 200, map[string]string{"status": "aktualisiert"})
 }
 func (h *Handler) Deactivate(w http.ResponseWriter, r *http.Request) {
 	if err := h.svc.Deactivate(r.Context(), chi.URLParam(r, "id")); err != nil {
-		response.Error(w, 500, err.Error())
+		response.Fail(w, 500, err)
 		return
 	}
 	response.JSON(w, 200, map[string]string{"status": "deaktiviert"})
@@ -471,7 +499,7 @@ func (h *Handler) Search(w http.ResponseWriter, r *http.Request) {
 	}
 	items, err := h.svc.Search(r.Context(), q)
 	if err != nil {
-		response.Error(w, 500, err.Error())
+		response.Fail(w, 500, err)
 		return
 	}
 	response.JSON(w, 200, h.listFor(r, items))
@@ -479,7 +507,7 @@ func (h *Handler) Search(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) Stats(w http.ResponseWriter, r *http.Request) {
 	stats, err := h.svc.GetStats(r.Context())
 	if err != nil {
-		response.Error(w, 500, err.Error())
+		response.Fail(w, 500, err)
 		return
 	}
 	if h.StatsFor != nil {

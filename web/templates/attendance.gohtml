@@ -59,7 +59,7 @@ details.at-more summary{cursor:pointer;color:var(--muted);font-size:12px}
           {{if $row.CanEdit}}<div class="at-ev"><form method="post" action="/attendance/event">
             <input type="hidden" name="user" value="{{.PersonID}}">
             <select name="kind" class="form-input">{{range $.Kinds}}<option value="{{.Key}}">{{.Label}}</option>{{end}}</select>
-            <input class="form-input" type="datetime-local" name="at" value="{{.DayKey}}T08:00" required>
+            <input class="form-input" type="datetime-local" name="at" value="{{.DayKey}}T08:00" data-pp-default required>
             <input class="form-input" name="reason" placeholder="Begründung" maxlength="200" required>
             <input type="hidden" name="back_von" value="{{$.From}}"><input type="hidden" name="back_bis" value="{{$.To}}"><input type="hidden" name="back_person" value="{{$.Person}}">{{template "plan-back" $}}
             <button class="btn btn-small" type="submit">Nachtragen</button>

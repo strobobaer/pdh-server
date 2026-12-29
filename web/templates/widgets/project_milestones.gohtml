@@ -111,7 +111,7 @@
           <button type="button" class="btn btn-icon" title="{{t "Weiter nach oben"}}" aria-label="{{t "Weiter nach oben"}}"{{if $m.First}} disabled{{end}} hx-post="/projects/{{$p.ProjectID}}/milestones/{{$m.ID}}/move" hx-vals='{"dir":"up"}' hx-target="#ms-pane" hx-swap="outerHTML"><i class="ti ti-arrow-up" aria-hidden="true"></i></button>
           <button type="button" class="btn btn-icon" title="{{t "Weiter nach unten"}}" aria-label="{{t "Weiter nach unten"}}"{{if $m.Last}} disabled{{end}} hx-post="/projects/{{$p.ProjectID}}/milestones/{{$m.ID}}/move" hx-vals='{"dir":"down"}' hx-target="#ms-pane" hx-swap="outerHTML"><i class="ti ti-arrow-down" aria-hidden="true"></i></button>
           {{if $p.CanAdmin}}<button type="button" class="btn btn-small ms-del" hx-post="/projects/{{$p.ProjectID}}/milestones/{{$m.ID}}/delete" hx-target="#ms-pane" hx-swap="outerHTML"
-              hx-confirm="{{t "Meilenstein endgültig löschen?"}}"><i class="ti ti-trash" aria-hidden="true"></i> {{t "Löschen"}}</button>{{end}}
+              hx-confirm="{{askNamed (t "Meilenstein endgültig löschen?") $m.Name}}"><i class="ti ti-trash" aria-hidden="true"></i> {{t "Löschen"}}</button>{{end}}
         </div>
       </form>
       {{end}}

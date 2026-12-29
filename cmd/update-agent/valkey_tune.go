@@ -264,6 +264,10 @@ func (a *updateAgent) valkeyTuneHandler(w http.ResponseWriter, r *http.Request) 
 		j.mu.Unlock()
 	}()
 
+	if msg := a.inetBlocks(); msg != "" {
+		writeMountJSON(w, http.StatusLocked, map[string]any{"ok": false, "error": msg})
+		return
+	}
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(valkeyTuneResponse))
 	// Erst einen halben Stand zurücknehmen und dann nichts weiter tun: Verlauf und „Zurücksetzen“ bauen nie darauf auf,
 	// und die Anfrage bleibt innerhalb ihrer Frist.

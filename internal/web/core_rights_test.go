@@ -361,7 +361,7 @@ func TestNoCoreSettingsHashLinks(t *testing.T) {
 // ohne Recht – wie ServerConfigData.ActiveTab – der Reiter „Server“.
 func TestSettingsLeafForTabRights(t *testing.T) {
 	base := settingsCan{ServerConfig: true}
-	for _, tab := range []string{"unifi", "omada", "snmp"} {
+	for _, tab := range []string{"unifi", "omada", "snmp", "vault"} {
 		q := url.Values{"tab": {tab}}
 		if leaf, ok := settingsLeafForCan("/admin/server-config", q, base); !ok || leaf != "srv:server" {
 			t.Errorf("%s ohne Recht: %q %v", tab, leaf, ok)
@@ -374,13 +374,15 @@ func TestSettingsLeafForTabRights(t *testing.T) {
 			c.Omada = true
 		case "snmp":
 			c.SNMP = true
+		case "vault":
+			c.Vault = true
 		}
 		if leaf, _ := settingsLeafForCan("/admin/server-config", q, c); leaf != "srv:"+tab {
 			t.Errorf("%s mit Recht: %q", tab, leaf)
 		}
 		// Blatt und Seite entscheiden gleich
 		d := ServerConfigData{Tab: tab, Groups: []envGroupView{{Key: "server"}},
-			Unifi: unifiTab{Can: c.Unifi}, Omada: omadaTab{Can: c.Omada}, SNMP: snmpTab{Can: c.SNMP}}
+			Unifi: unifiTab{Can: c.Unifi}, Omada: omadaTab{Can: c.Omada}, SNMP: snmpTab{Can: c.SNMP}, Vault: vaultPanel{Can: c.Vault}}
 		if leaf, _ := settingsLeafForCan("/admin/server-config", q, c); leaf != "srv:"+d.ActiveTab() {
 			t.Errorf("%s: Blatt %q, Seite %q", tab, leaf, d.ActiveTab())
 		}

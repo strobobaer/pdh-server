@@ -13,6 +13,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"pdh/internal/core/timecheck"
+	"pdh/pkg/response"
 )
 
 // Core → Kostenstellen (/core/costcenters): Dashboard (Stunden je Kostenstelle
@@ -90,6 +91,9 @@ func costCenterBack(w http.ResponseWriter, r *http.Request, tab, msg string, err
 	}
 	if err != nil {
 		q.Set("err", friendlyDBError(err))
+		if f := errField(err); f != "" {
+			q.Set("feld", f)
+		}
 	} else if msg != "" {
 		q.Set("msg", msg)
 	}
@@ -354,27 +358,29 @@ func (h *Handler) CostCenterSaveWeb(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	number, name := strings.TrimSpace(r.FormValue("number")), strings.TrimSpace(r.FormValue("name"))
 	desc := strings.TrimSpace(r.FormValue("description"))
-	if number == "" || name == "" {
-		costCenterBack(w, r, "centers", "", errors.New("Nummer und Name angeben"))
-		return
+	for _, need := range []error{response.Need("number", number, "Bitte eine Nummer angeben"), response.Need("name", name, "Bitte einen Namen angeben")} {
+		if need != nil {
+			costCenterBack(w, r, "centers", "", need)
+			return
+		}
 	}
 	parent, resp := nullIfEmpty(r.FormValue("parent_id")), nullIfEmpty(r.FormValue("responsible_id"))
 	if parent != nil {
 		// nur eine Ebene: Unterstellen hängen an einer Hauptkostenstelle
 		var parentOfParent *string
 		if err := h.db.QueryRow(ctx, `SELECT parent_id::text FROM cost_centers WHERE id = $1::uuid`, *parent).Scan(&parentOfParent); err != nil {
-			costCenterBack(w, r, "centers", "", errors.New("Hauptkostenstelle nicht gefunden"))
+			costCenterBack(w, r, "centers", "", inField("parent_id", errors.New("Hauptkostenstelle nicht gefunden")))
 			return
 		}
 		if parentOfParent != nil || *parent == id {
-			costCenterBack(w, r, "centers", "", errors.New("Eine Unterstelle gehört immer zu einer Hauptkostenstelle"))
+			costCenterBack(w, r, "centers", "", inField("parent_id", errors.New("Eine Unterstelle gehört immer zu einer Hauptkostenstelle")))
 			return
 		}
 		if id != "" {
 			var hasKids bool
 			_ = h.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM cost_centers WHERE parent_id = $1::uuid AND active)`, id).Scan(&hasKids)
 			if hasKids {
-				costCenterBack(w, r, "centers", "", errors.New("Diese Kostenstelle hat selbst Unterstellen und kann keine Unterstelle werden"))
+				costCenterBack(w, r, "centers", "", inField("parent_id", errors.New("Diese Kostenstelle hat selbst Unterstellen und kann keine Unterstelle werden")))
 				return
 			}
 		}
@@ -415,7 +421,7 @@ func (h *Handler) CostCenterSaveWeb(w http.ResponseWriter, r *http.Request) {
 			"Stundensatz "+formatCents(*rate)+" gültig ab "+rateFrom.Format("02.01.2006"), getUser(r).ID)
 	}
 	if err != nil && strings.Contains(err.Error(), "unique") {
-		err = fmt.Errorf("Die Nummer %s ist schon vergeben", number)
+		err = inField("number", fmt.Errorf("Die Nummer %s ist schon vergeben", number))
 	}
 	costCenterBack(w, r, "centers", msg, err)
 }
@@ -450,7 +456,7 @@ func (h *Handler) CostActivitySaveWeb(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	name := strings.TrimSpace(r.FormValue("name"))
 	if name == "" {
-		costCenterBack(w, r, "activities", "", errors.New("Name der Tätigkeit angeben"))
+		costCenterBack(w, r, "activities", "", inField("name", errors.New("Name der Tätigkeit angeben")))
 		return
 	}
 	number, desc, cc := strings.TrimSpace(r.FormValue("number")), strings.TrimSpace(r.FormValue("description")), nullIfEmpty(r.FormValue("cost_center_id"))

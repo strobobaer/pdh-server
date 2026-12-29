@@ -33,7 +33,7 @@
         <td>{{or .Size "–"}}</td>{{if $.CanSeeCosts}}<td>{{or .Cost "–"}}</td>{{end}}<td class="lb-wrap">{{or .Note "–"}}</td>{{end}}</tr>{{end}}{{end}}</tbody></table></div>
     {{if $o.Others}}<p class="rec-sub">{{$o.Others}} {{t "weitere Werkzeuge gehören zu einer anderen Abteilung."}}</p>{{end}}
     {{if .CanBook}}<div class="card tl-form"><div class="card-title tl-wide"><span>{{if $o.External}}{{t "Rückkehr buchen"}}{{else}}{{t "Ergebnis buchen"}}{{end}}</span></div>
-      <label class="tl-f"><span>{{t "Zeitpunkt"}}</span><input class="form-input" type="datetime-local" name="at" value="{{or (.F.Get "at") .Now}}"></label>
+      <label class="tl-f"><span>{{t "Zeitpunkt"}}</span><input class="form-input" type="datetime-local" name="at" value="{{or (.F.Get "at") .Now}}"{{if not (.F.Get "at")}} data-pp-default{{end}}></label>
       <div class="tl-f"><span>{{t "Lagerort"}}</span>{{template "tooling-storage" (dict "Options" .Storages "Value" (.F.Get "storage_node_id") "Empty" "– jeweils Stammplatz –")}}</div>
       <label class="tl-f"><span>{{t "Kosten gesamt (€)"}}</span><input class="form-input" name="gesamt" value="{{.F.Get "gesamt"}}" inputmode="decimal" maxlength="12"><small class="rec-sub">{{t "wird gleichmäßig auf die gebuchten Werkzeuge verteilt"}}</small></label>
       <label class="tl-f tl-wide"><span>{{t "Bemerkung für alle"}}</span><input class="form-input" name="note" value="{{.F.Get "note"}}" maxlength="2000"></label>

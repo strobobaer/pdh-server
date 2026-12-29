@@ -566,6 +566,8 @@ type Handler struct {
 	cfdHost       func() string                                        // nur Tests: Rechnername dieses Servers
 	cfdSetSetting func(ctx context.Context, key, value string) error   // nur Tests: statt setUpdateSetting
 	// Wächter für die Zusatzdienste (service_update_watch.go)
+	vaultWarn atomic.Value // string: Warnung des Kennwort-Tresors für die Statusleiste, "" = keine (vault_watch.go)
+	vaultDown atomic.Int32 // wie oft hintereinander der Dienst nicht lief
 	svuWarn atomic.Value // string: Hinweis „Update verfügbar für Zusatzdienste“ für die Statusleiste, "" = keiner
 	svuOKAt atomic.Int64 // Zeitpunkt (UnixNano) der letzten gültigen Antwort des Agenten
 	// SSH-Zugang über Cloudflare (ssh_cloudflare.go): Warnung der Statusleiste und Nähte für Tests (nil = echt)
@@ -592,6 +594,8 @@ type Handler struct {
 	sshNotifyHook func(ctx context.Context, ids []string, body string)                          // nur Tests: statt systemNotify
 	// Karte „Dieser Server“ (network_server.go)
 	netAgentHook func(ctx context.Context, method, path string, body, out any) error // nur Tests; nil = agentJSON
+	inetLastHook func() string                                                       // nur Tests; nil = app_settings
+	inetTellHook func(text string)                                                   // nur Tests; nil = notifyAdmins
 	netHAHook    func(ctx context.Context) (haStatus, error)                         // nur Tests; nil = haStatusFetch (ohne Socket errNetNoHA)
 	netProbeHook func(ctx context.Context, server string) error                      // nur Tests; nil = hostnet.ProbeDNS
 	// nur Tests: frische Anmeldung bzw. Kennwort-Bestätigung bei „Adresse bearbeiten“ (nil = freshLogin / ssoReauth)
@@ -1681,7 +1685,19 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/admin/server-config/esppdh/rollback", h.EsppdhRollbackWeb) // Zurück zur vorigen Version
 	// Reiter „Ausfallschutz“: Sicherung aufs Netzlaufwerk über den Update-Agenten (dr.go)
 	// Zwischenspeicher Valkey (cache_valkey.go): Karte, einschalten/ausschalten, installieren, prüfen, leeren, entfernen
+	// Internetzugang (internet_access.go): Stammzertifikat der Firewall, Verbindung prüfen, Freigabeliste
+	r.Get("/admin/server-config/internet", h.InternetPanelWeb)
+	r.Get("/admin/server-config/internet/freigabe", h.InternetSheetPage)
+	r.Post("/admin/server-config/internet/check", h.InternetCheckWeb)
+	r.Post("/admin/server-config/internet/apply", h.InternetApplyWeb)
+	r.Post("/admin/server-config/internet/remove", h.InternetRemoveWeb)
+	r.Post("/admin/server-config/internet/confirm", h.InternetConfirmWeb)
+	r.Post("/admin/server-config/internet/revert", h.InternetRevertWeb)
+	r.Post("/admin/server-config/internet/probe", h.InternetProbeWeb)
 	r.Get("/admin/server-config/cache", h.CachePanelWeb)
+	// Kennwort-Tresor (vault.go): Karte, Angaben, Einrichten, Testmail, Zertifikat, Ein/Aus, Update, Sicherung, Entfernen
+	r.Get("/admin/server-config/vault", h.VaultPanelWeb)
+	r.Post("/admin/server-config/vault/{aktion}", h.VaultActionWeb)
 	r.Post("/admin/server-config/cache/mode", h.CacheModeWeb)
 	r.Post("/admin/server-config/cache/install", h.CacheInstallWeb)
 	r.Post("/admin/server-config/cache/test", h.CacheTestWeb)
@@ -4849,6 +4865,9 @@ func (h *Handler) StorageCreateRoot(w http.ResponseWriter, r *http.Request) {
 	}
 	node, err := h.storage.CreateWithDept(r.Context(), nil, name, "lagerort", r.FormValue("description"), r.FormValue("location"), "", u.ID, dept)
 	if err != nil {
+		if f := errField(err); f != "" {
+			w.Header().Set("X-PDH-Field", f)
+		}
 		storageFormError(w, r, http.StatusBadRequest, h.storageErrText(r, err)) // FIX: sonst haelt htmx den Fehler fuer einen Erfolg
 		return
 	}
@@ -4872,6 +4891,9 @@ func (h *Handler) StorageAddChild(w http.ResponseWriter, r *http.Request) {
 	}
 	_, err := h.storage.Create(r.Context(), &parentID, r.FormValue("name"), r.FormValue("type"), r.FormValue("description"), "", r.FormValue("capacity"), u.ID)
 	if err != nil {
+		if f := errField(err); f != "" {
+			w.Header().Set("X-PDH-Field", f)
+		}
 		storageFormError(w, r, http.StatusBadRequest, h.storageErrText(r, err)) // FIX: sonst haelt htmx den Fehler fuer einen Erfolg
 		return
 	}
@@ -4888,6 +4910,8 @@ type ITPageData struct {
 	Filter string
 	// NetFilter "offline": nur Assets mit Quelle, die offline sind (?net=offline).
 	NetFilter string
+	// Gone: Ein Verweis zeigte auf ein IT-Asset, das es nicht mehr gibt; CanLog: darf das Protokoll der Löschungen öffnen.
+	Gone, CanLog bool
 	// NetCandidates: offene (nicht ausgeblendete) Vorschläge des Netz-Abgleichs.
 	NetCandidates int
 	// Types: aktive Kategorien für „Neues Asset“; Filters: aktive Kategorien mit Assets (Filterknöpfe).
@@ -7026,6 +7050,7 @@ func (h *Handler) ITPage(w http.ResponseWriter, r *http.Request) {
 		BaseData: h.baseData(r, "it", "IT-Infrastruktur", "Übersicht"),
 		Filter:   r.URL.Query().Get("type"), Stats: map[string]int{},
 		NetFilter: r.URL.Query().Get("net"),
+		Gone:      r.URL.Query().Get("fehlt") == "1", CanLog: h.itDelMay(r),
 	}
 	cats, catByKey := h.itCategories(r.Context())
 	statusLabels := map[string]string{"active": "Aktiv", "inactive": "Inaktiv", "maintenance": "Wartung", "retired": "Außer Dienst"}
@@ -7191,9 +7216,18 @@ func (h *Handler) ITDetail(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	id := chi.URLParam(r, "id")
 
-	a, err := h.it.GetByID(ctx, id)
+	var a *it.Asset
+	err := error(pgx.ErrNoRows) // eine Kennung, die keine ist, gibt es nicht
+	if isUUIDString(id) {
+		a, err = h.it.GetByID(ctx, id)
+	}
+	if errors.Is(err, pgx.ErrNoRows) { // alter Verweis: die Liste sagt, warum das Gerät nicht aufgeht
+		http.Redirect(w, r, "/it?fehlt=1", http.StatusFound)
+		return
+	}
 	if err != nil {
-		http.Redirect(w, r, "/it", http.StatusFound)
+		componentLog("it").Error().Err(err).Str("id", id).Msg("it-asset laden")
+		http.Error(w, h.errText(r, err), http.StatusInternalServerError)
 		return
 	}
 	if !h.canViewITRec(r, id) {

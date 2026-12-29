@@ -709,7 +709,7 @@ func loadListITDeletions(h *Handler, ctx context.Context, uid string, _ WidgetIn
 	}
 	var out []listItem
 	for _, m := range marks[:min(len(marks), widgetRows-1)] {
-		v := listItem{Icon: "ti-trash-x", Title: m.Name, Sub: tr(lang, "vorgemerkt von %s", m.By), URL: "/it/" + m.ID, Badge: m.Due, BadgeClass: "b-gray"}
+		v := listItem{Icon: "ti-trash-x", Title: m.Name, Sub: tr(lang, "vorgemerkt von %s", m.By), URL: "/it/" + m.ID, Badge: tr(lang, "frühestens am %s", m.Due), BadgeClass: "b-gray"}
 		if m.NeedsConfirm {
 			v.Badge, v.BadgeClass = tr(lang, "neu bestätigen"), "b-amber"
 		} else if m.Hold != "" {
@@ -722,7 +722,11 @@ func loadListITDeletions(h *Handler, ctx context.Context, uid string, _ WidgetIn
 		return nil, err
 	}
 	for _, d := range last {
-		out = append(out, listItem{Icon: "ti-history", Title: tr(lang, "Letzter Auftrag: %d von %d gelöscht", d.Done, d.Total), Sub: d.Created.In(workLocation).Format("02.01.2006 15:04"),
+		title := tr(lang, "Letzter Auftrag: %d von %d gelöscht", d.Done, d.Total)
+		if d.State == "vorgemerkt" { // ein Vormerken löscht nichts: keine „0 von 1“
+			title = tr(lang, "Letzter Auftrag: Vormerkung, IT-Assets: %d", d.Total)
+		}
+		out = append(out, listItem{Icon: "ti-history", Title: title, Sub: d.Created.In(workLocation).Format("02.01.2006 15:04"),
 			URL: itDelURL + "/" + d.ID, Badge: d.StateLabel, BadgeClass: d.StateClass})
 	}
 	return out, nil

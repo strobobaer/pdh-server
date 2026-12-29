@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"pdh/internal/core/assignees"
 	"pdh/internal/core/duedate"
+	"pdh/pkg/response"
 )
 
 type Repository struct{ db repoDB }
@@ -66,6 +67,30 @@ func (r *Repository) MarkPlanActive(ctx context.Context, id string) error {
 var ErrInput = errors.New("ungültige eingabe")
 
 func inputErr(msg string) error { return fmt.Errorf("%w: %s", ErrInput, msg) }
+
+// fieldErr: Eingabefehler, der sein Feld nennt (Sprung dorthin, Kopfzeile X-PDH-Field der Schnittstelle).
+func fieldErr(field, msg string) error {
+	return fmt.Errorf("%w: %w", ErrInput, &response.FieldError{Field: field, Text: msg})
+}
+
+// checkTypePriority: Wartungsart und Priorität prüfen; leer = vorbeugend, mittel.
+func checkTypePriority(t *PlanType, p *Priority) error {
+	switch *t {
+	case PlanPreventive, PlanInspection, PlanCalibration, PlanCleaning:
+	case "":
+		*t = PlanPreventive
+	default:
+		return fieldErr("type", "Unbekannte Wartungsart")
+	}
+	switch *p {
+	case PrioLow, PrioMedium, PrioHigh, PrioCritical:
+	case "":
+		*p = PrioMedium
+	default:
+		return fieldErr("priority", "Unbekannte Priorität")
+	}
+	return nil
+}
 
 const planSelect = `
 	SELECT mp.id::text, mp.name, COALESCE(mp.description,''), mp.type, mp.infrastructure_id::text,
@@ -183,19 +208,8 @@ func normalizePlan(in *PlanInput) error {
 	if in.EstimatedMin < 0 || in.EstimatedMin > 24*60*7 {
 		return inputErr("Geplante Dauer ungültig")
 	}
-	switch in.Type {
-	case PlanPreventive, PlanInspection, PlanCalibration, PlanCleaning:
-	case "":
-		in.Type = PlanPreventive
-	default:
-		return inputErr("Unbekannte Wartungsart")
-	}
-	switch in.Priority {
-	case PrioLow, PrioMedium, PrioHigh, PrioCritical:
-	case "":
-		in.Priority = PrioMedium
-	default:
-		return inputErr("Unbekannte Priorität")
+	if err := checkTypePriority(&in.Type, &in.Priority); err != nil {
+		return err
 	}
 	if in.NextDueAt == "" {
 		in.NextDueAt = in.FirstDueAt

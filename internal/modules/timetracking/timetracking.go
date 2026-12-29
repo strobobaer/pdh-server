@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -34,6 +35,15 @@ const (
 	RefProduction  RefType = "production"
 	RefTask        RefType = "task"
 )
+
+// ValidRef: ist das eine bekannte Vorgangsart?
+func ValidRef(t RefType) bool {
+	switch t {
+	case RefTicket, RefFault, RefProject, RefMaintenance, RefProduction, RefTask:
+		return true
+	}
+	return false
+}
 
 type TimeEntry struct {
 	ID          string     `json:"id"`
@@ -845,6 +855,18 @@ func (h *Handler) Routes(jwtSecret string) chi.Router {
 	return r
 }
 
+// checkRef: Buchung auf einen Vorgang – Art und Kennung müssen stimmen, sonst Ablehnung mit Feld statt
+// eines Fehlers der Datenbank.
+func checkRef(in *CreateEntryInput) error {
+	if !ValidRef(in.RefType) {
+		return &response.FieldError{Field: "ref_type", Text: "Diese Zeitart gibt es nicht (erlaubt: ticket, fault, project, maintenance, production, task)"}
+	}
+	if _, err := uuid.Parse(in.RefID); err != nil {
+		return &response.FieldError{Field: "ref_id", Text: "Bitte den Vorgang angeben"}
+	}
+	return nil
+}
+
 func (h *Handler) Start(w http.ResponseWriter, r *http.Request) {
 	var in CreateEntryInput
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
@@ -873,6 +895,9 @@ func (h *Handler) Start(w http.ResponseWriter, r *http.Request) {
 		}
 	} else if in.ITAssetID != nil {
 		response.Error(w, 400, "it_asset_id gehört zu target_kind it_asset")
+		return
+	} else if err := checkRef(&in); err != nil {
+		response.Fail(w, http.StatusBadRequest, err)
 		return
 	} else if h.RefAllowed != nil {
 		if code, msg := h.RefAllowed(r, &in); code != 0 {

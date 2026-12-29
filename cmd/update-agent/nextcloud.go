@@ -445,8 +445,16 @@ func (a *updateAgent) ncUpdateHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	if a.mode == "systemd" {
 		ncMu.Lock()
+		before := ncStatus
 		ncStatus = jobStatus{Running: true, StartedAt: time.Now().UTC()}
 		ncMu.Unlock()
+		if msg := a.inetBlocks(); msg != "" {
+			ncMu.Lock()
+			ncStatus = before
+			ncMu.Unlock()
+			writeMountJSON(w, http.StatusLocked, map[string]any{"ok": false, "error": msg})
+			return
+		}
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Hour)
 			defer cancel()

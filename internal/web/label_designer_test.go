@@ -136,7 +136,7 @@ func TestLabelDesignerAndLabelsPageRender(t *testing.T) {
 	if err := c.ExecuteTemplate(&buf, "labels-page", data); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(buf.String(), "Lagerort wählen") || !strings.Contains(buf.String(), "<details class=\"lsel pp-pop\" open>") {
+	if !strings.Contains(buf.String(), "Lagerort wählen") || !strings.Contains(buf.String(), "<details class=\"lsel pp-pop\" ontoggle=\"lselFit()\" open>") {
 		t.Error("ohne Auswahl soll die Lagerort-Auswahl offen sein")
 	}
 }

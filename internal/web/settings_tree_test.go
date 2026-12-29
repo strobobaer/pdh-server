@@ -54,7 +54,7 @@ func TestSettingsTreeCoversAdminArea(t *testing.T) {
 	for _, g := range envGroups {
 		want["srv:"+g.Key] = true
 	}
-	for _, k := range []string{"branding", "passwords", "vpn", "unifi", "omada", "snmp", "esppdh", "dr", "cache"} {
+	for _, k := range []string{"branding", "passwords", "vpn", "unifi", "omada", "snmp", "internet", "esppdh", "dr", "cache", "vault"} {
 		want["srv:"+k] = true
 	}
 	if len(coreSectionKeys) != 15 {
@@ -191,7 +191,7 @@ func TestCoreSectionRights(t *testing.T) {
 	}
 	rest := []string{"faelligkeiten", "verantwortliche", "abschluss", "easy", "abmelden", "push", "updates", "betriebssystem", "nextcloud", "leitstand"}
 	all := settingsCan{ManageRoles: true, CoreRoles: true, ManageUsers: true, ServerConfig: true, PKI: true, FieldSets: true,
-		Defaults: true, SetupEdit: true, DowntimeEdit: true, TimeAdmin: true, Unifi: true, Omada: true, SNMP: true,
+		Defaults: true, SetupEdit: true, DowntimeEdit: true, TimeAdmin: true, Unifi: true, Omada: true, SNMP: true, Vault: true, Internet: true,
 		Nav: func(string) bool { return true }}
 	cases := []struct {
 		name string
@@ -282,18 +282,18 @@ func TestSettingsTreeRights(t *testing.T) {
 		if !strings.HasPrefix(k, "srv:") {
 			t.Errorf("nur ServerConfig zeigt %s", k)
 		}
-		if k == "srv:unifi" || k == "srv:omada" || k == "srv:snmp" {
+		if k == "srv:unifi" || k == "srv:omada" || k == "srv:snmp" || k == "srv:internet" {
 			t.Errorf("ohne Bedingung des Reiters sichtbar: %s", k)
 		}
 	}
-	if len(scLeaves) != 18 { // 21 Reiter der Tabelle ohne UniFi, Omada, SNMP
+	if len(scLeaves) != 18 { // 22 Reiter der Tabelle ohne UniFi, Omada, SNMP, Internetzugang
 		t.Errorf("nur ServerConfig: %d Reiter, erwartet 18: %v", len(scLeaves), scLeaves)
 	}
 	for _, x := range []struct {
 		c   settingsCan
 		key string
 	}{{settingsCan{ServerConfig: true, Unifi: true}, "srv:unifi"}, {settingsCan{ServerConfig: true, Omada: true}, "srv:omada"},
-		{settingsCan{ServerConfig: true, SNMP: true}, "srv:snmp"}} {
+		{settingsCan{ServerConfig: true, SNMP: true}, "srv:snmp"}, {settingsCan{ServerConfig: true, Internet: true}, "srv:internet"}} {
 		if !settingsLeafVisible(x.key, x.c) {
 			t.Errorf("%s mit Bedingung nicht sichtbar", x.key)
 		}
@@ -321,7 +321,7 @@ func TestSettingsTreeRights(t *testing.T) {
 		t.Errorf("nur Nav(backup): %v", nt)
 	}
 	noNav := settingsCan{ManageRoles: true, CoreRoles: true, ManageUsers: true, ServerConfig: true, PKI: true, FieldSets: true,
-		Defaults: true, SetupEdit: true, DowntimeEdit: true, TimeAdmin: true, Unifi: true, Omada: true, SNMP: true}
+		Defaults: true, SetupEdit: true, DowntimeEdit: true, TimeAdmin: true, Unifi: true, Omada: true, SNMP: true, Vault: true, Internet: true}
 	for _, ls := range visibleSettingsLeaves(t, buildSettingsTree(noNav, settingsSel{}, "de")) {
 		for _, k := range ls {
 			if strings.HasPrefix(k, "nav:") && k != "nav:tailnet" { // Tailnet: auch für „Benutzer verwalten“ (mayViewTailnet)
@@ -384,9 +384,9 @@ func TestSettingsTreeGroupsLiteral(t *testing.T) {
 	}{
 		{"g:allgemein", "Allgemein", []string{"core:vorgaben", "core:faelligkeiten", "core:verantwortliche", "core:abschluss", "core:easy", "srv:branding"}},
 		{"g:sicherheit", "Anmeldung & Sicherheit", []string{"core:abmelden", "srv:passwords", "srv:security", "page:pki", "nav:two_factor", "nav:sso", "nav:mcp", "nav:mcp-proposals"}},
-		{"g:server", "Server", []string{"srv:server", "nav:security", "srv:database", "srv:logging", "srv:dr", "srv:cache"}},
+		{"g:server", "Server", []string{"srv:server", "nav:security", "srv:database", "srv:logging", "srv:dr", "srv:cache", "srv:vault"}},
 		{"g:mail", "Mail & Benachrichtigungen", []string{"srv:mail", "core:push", "nav:messenger"}},
-		{"g:netzwerk", "Netzwerk & Fernzugang", []string{"nav:network", "nav:tailnet", "srv:vpn", "srv:cloudflare", "srv:unifi", "srv:omada", "srv:snmp"}},
+		{"g:netzwerk", "Netzwerk & Fernzugang", []string{"nav:network", "nav:tailnet", "srv:vpn", "srv:internet", "srv:cloudflare", "srv:unifi", "srv:omada", "srv:snmp"}},
 		{"g:anbindungen", "Anbindungen", []string{"srv:microsoft", "page:microsoft", "srv:nextcloud", "srv:copilot", "srv:translate", "page:grafana", "page:drives", "srv:esppdh", "nav:services-admin"}},
 		{"g:updates", "Updates & Sicherung", []string{"core:updates", "core:betriebssystem", "core:nextcloud", "srv:system", "nav:backup", "nav:cleanup", "nav:attachments-cleanup", "nav:support"}},
 		{"g:auslastung", "Serverauslastung", []string{"nav:serverload", "page:load-dienste", "page:load-datenbank", "page:load-zwischenspeicher", "page:load-nextcloud", "page:load-warnungen"}},
@@ -408,7 +408,7 @@ func TestSettingsTreeGroupsLiteral(t *testing.T) {
 	}
 	// Der aufgebaute Baum mit allen Rechten zeigt dieselbe Ordnung.
 	all := settingsCan{ManageRoles: true, CoreRoles: true, ManageUsers: true, ServerConfig: true, PKI: true, FieldSets: true,
-		Defaults: true, SetupEdit: true, DowntimeEdit: true, TimeAdmin: true, Unifi: true, Omada: true, SNMP: true, TreeOrder: true,
+		Defaults: true, SetupEdit: true, DowntimeEdit: true, TimeAdmin: true, Unifi: true, Omada: true, SNMP: true, Vault: true, Internet: true, TreeOrder: true,
 		Nav: func(string) bool { return true }}
 	v := buildSettingsTree(all, settingsSel{}, "de")
 	tree := visibleSettingsLeaves(t, v)
@@ -445,7 +445,7 @@ func TestSettingsTreeSingleRightsPKIFieldSets(t *testing.T) {
 	}
 	// umgekehrt: alle Rechte außer PKI bzw. FieldSets → das Blatt fehlt
 	all := settingsCan{ManageRoles: true, CoreRoles: true, ManageUsers: true, ServerConfig: true, PKI: true, FieldSets: true,
-		Defaults: true, SetupEdit: true, DowntimeEdit: true, TimeAdmin: true, Unifi: true, Omada: true, SNMP: true,
+		Defaults: true, SetupEdit: true, DowntimeEdit: true, TimeAdmin: true, Unifi: true, Omada: true, SNMP: true, Vault: true, Internet: true,
 		Nav: func(string) bool { return true }}
 	noPKI, noFS := all, all
 	noPKI.PKI, noFS.FieldSets = false, false

@@ -10,7 +10,7 @@
     {{else}}
       {{if .NewFrame}}<h2 class="wt-dtitle">{{.G.Number}} · {{.HeadName}}</h2>{{else}}<h1 style="font-size:var(--fs-xl);margin:0">{{.G.Number}} · {{.HeadName}}</h1>{{end}}
       <span class="badge {{.G.StateClass}}">{{t .G.StateLabel}}</span>
-      {{if .CanDelete}}<form method="post" action="/gauges/{{.G.ID}}/delete" style="margin-left:auto" data-pdh-confirm="{{t "Messmittel endgültig löschen?"}}"><button class="btn" type="submit" title="{{t "Endgültig löschen"}}" aria-label="{{t "Endgültig löschen"}}"><i class="ti ti-trash" aria-hidden="true"></i></button></form>{{end}}
+      {{if .CanDelete}}<form method="post" action="/gauges/{{.G.ID}}/delete" style="margin-left:auto" data-pdh-confirm="{{askNamed (t "Messmittel endgültig löschen?") (printf "%s · %s" .G.Number .HeadName)}}"><button class="btn" type="submit" title="{{t "Endgültig löschen"}}" aria-label="{{t "Endgültig löschen"}}"><i class="ti ti-trash" aria-hidden="true"></i></button></form>{{end}}
     {{end}}
   </div>{{end}}
   {{with .Msg}}<div data-answer="ok" class="alert alert-success" role="status">{{.}}</div>{{end}}
@@ -134,7 +134,7 @@
 {{if .Brief.MayCalibrate}}
 <form method="post" action="/gauges/{{.G.ID}}/calibrate" enctype="multipart/form-data" class="card" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:var(--sp-3);align-items:start;margin-bottom:var(--sp-3)">
   <div class="card-title" style="grid-column:1/-1"><span><i class="ti ti-ruler-measure" aria-hidden="true"></i> {{t "Kalibrierung erfassen"}}</span></div>
-  <label class="lb-f"><span>{{t "Datum der Kalibrierung"}} *</span><input class="form-input" type="date" name="done_on" value="{{.Today}}" max="{{.Today}}" required></label>
+  <label class="lb-f"><span>{{t "Datum der Kalibrierung"}} *</span><input class="form-input" type="date" name="done_on" value="{{.Today}}" data-pp-default max="{{.Today}}" required></label>
   <label class="lb-f"><span>{{t "Ergebnis"}} *</span>
     <select class="form-input" name="result" required>{{range .ResultKeys}}<option value="{{.Value}}">{{t .Label}}</option>{{end}}</select></label>
   <label class="lb-f"><span>{{t "Durchgeführt von"}}</span><input class="form-input" name="performed_by" maxlength="200"></label>

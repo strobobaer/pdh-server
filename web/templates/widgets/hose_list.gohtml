@@ -8,7 +8,7 @@
       <input type="hidden" name="token" value="{{$v.Token}}">
       <div class="cols">
         <div class="form-group"><label class="form-label">{{t "Kennung"}} *</label><input name="name" class="form-input" required maxlength="200" value="{{$v.Name}}"></div>
-        <div class="form-group"><label class="form-label">{{t "Einbaudatum"}}</label><input type="date" name="installed" class="form-input" value="{{$v.Today}}"></div>
+        <div class="form-group"><label class="form-label">{{t "Einbaudatum"}}</label><input type="date" name="installed" class="form-input" value="{{$v.Today}}" data-pp-default></div>
         <div class="form-group"><label class="form-label">{{t "Herstelldatum"}}</label><input type="date" name="made" class="form-input"></div>
         <div class="form-group"><label class="form-label">{{t "Hersteller-/Chargennummer"}}</label><input name="charge" class="form-input" maxlength="200"></div>
       </div>

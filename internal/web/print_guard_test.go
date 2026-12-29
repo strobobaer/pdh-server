@@ -162,6 +162,18 @@ func TestPrintRoutesKnown(t *testing.T) {
 	}
 }
 
+// Ausdruck einer Seite: Gespeicherte Angaben bleiben, leere Formulare fallen weg, die Filterzeile nennt nur angewandte Filter.
+func TestPrintPaperScript(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node nicht gefunden")
+	}
+	js := filepath.Join("..", "..", "web", "static", "ui", "pdh-print.js")
+	if out, err := exec.Command(node, filepath.Join("testdata", "print_paper.js"), js).CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+}
+
 // Aufträge der Vorschau im Browser: verlorene Antwort, Erneut drucken, Abbrechen beim Senden, Teilstand bei DYMO.
 func TestPrintOrdersScript(t *testing.T) {
 	node, err := exec.LookPath("node")

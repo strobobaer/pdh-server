@@ -29,14 +29,15 @@ func (h *Handler) shippedLabels(ctx context.Context) []document.Shipped {
 
 // labelShippedRev: Stand der Gestaltung. Bei einer neuen Gestaltung hochzählen und die Prüfsummen der bisherigen in labelShippedOld
 // ergänzen – unveränderte Vorlagen ziehen dann beim Update nach (document.EnsureShipped).
-const labelShippedRev = 2
+const labelShippedRev = 3
 
-// labelShippedOld: Prüfsummen (document.Fingerprint) früherer Auslieferungen je Art, hoch (0.82.467–487 und 488–496) und quer.
+// labelShippedOld: Prüfsummen (document.Fingerprint) früherer Auslieferungen je Art, hoch (0.82.467–487 und 488–496, Teile auch 499–506) und quer.
 var labelShippedOld = map[string][]string{
 	"part": {
 		"84c18907ed9f351655025554198c2b4cc31893a4727eec821399b09cbdbb9950",
 		"5808b7d141009a0da239cae353374bc9084316d9b86ad7b230ba6ac4849e52ae",
 		"d7e0aac599d9da961d38657305f416cfbf82c57db9fda79bc126865f8e57be85",
+		"855655b3e55b94f0edbf0c92a954e9d73585408f520de7e049b321b73ae89526",
 	},
 	"asset": {
 		"c81c456f8f140ce6011feea03f49188814f8f30a526894499437708e63e30e4f",

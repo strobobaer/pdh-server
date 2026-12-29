@@ -10,6 +10,83 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.508] – 2026-12-29
+
+### Geändert
+
+- Ausdruck von Listen und Seiten: Knöpfe, Reiter, Filter und leere Eingabeformulare stehen nicht mehr auf dem Papier; wonach gefiltert ist (auch über Links), steht als Zeile oben. Gespeicherte Angaben werden immer gedruckt.
+- Druckvorschau: Eine ungültige Anzahl (0, leer, zu groß, 2,5) wird am Feld gemeldet und nicht mehr still geändert; Drucken und Speichern bleiben so lange gesperrt.
+- Druckmeldungen nennen die Ursache auf Deutsch, und „Bitte am Drucker nachsehen“ steht nur noch da, wenn etwas gesendet worden sein kann. Übernimmt ein Netzwerkdrucker die Angaben eines Auftrags nicht, steht dabei, dass die Anzahl zu prüfen ist.
+- Kanban: Die Meldung nach dem Senden zählt Karten statt Etiketten.
+
+### Behoben
+
+- Drucker lassen sich wieder anlegen (Netzwerk, Zebra und Dymo).
+- Druckvorschau kleiner Seiten: Manchmal zeigte sie die Bildschirmansicht statt des Druckbilds.
+- Kanban-Vorschau am Handy: Der linke Rand der Karten ist wieder zu sehen; die Auswahl „Lagerort wählen“ bleibt am Tablet im Bild.
+- Gespeicherte PDF heißen, wie der Server sie ausgibt: Das Original des Inventurprotokolls heißt nicht mehr „Kopie“, das Laborprotokoll heißt „Prüfprotokoll“.
+- Laborprotokoll: Nach der Zurück-Taste entsteht keine zweite gleiche Datei mehr am Auftrag. Liegt dort schon ein älteres Protokoll, fragt das PDH vor dem Ablegen nach.
+- Schichtplan: Der Ausdruck im Hochformat zeigt wieder alle sieben Tage.
+- Lagerort ohne Namen wird abgelehnt.
+- KVP: Die Wirksamkeitsprüfung lässt sich wieder speichern.
+- Projekte: Meilensteine lassen sich wieder nach oben und unten verschieben.
+- Druckerliste: Die Marken „Standard“ und „aus“ sind besser lesbar.
+
+### Sicherheit
+
+- Drucker: Die Adressen des Servers selbst, auch die im Firmennetz, werden jetzt bei allen Netzwerkdruckern und bei Zebra abgelehnt.
+
+## [0.82.507] – 2026-12-29
+
+### Neu
+- Internetzugang (Server-Einstellungen, neue Oberfläche): „Jetzt prüfen“ zeigt je Ziel, ob die Firewall es durchlässt, sperrt oder die Verschlüsselung aufbricht, und nennt den nächsten Schritt.
+- Internetzugang: Freigabeliste zum Drucken für den Betreuer der Firewall, mit Zielen, Ports, der Bitte, diese Ziele nicht aufzubrechen, und den offenen Fragen.
+- Internetzugang: Das Stammzertifikat der Firewall lässt sich für den ganzen Server eintragen. Ohne Bestätigung innerhalb von 5 Minuten stellt der Server den alten Stand selbst wieder her; im Verbund geht das Eintragen noch nicht.
+- Notausgang am Server: `sudo pdh-internet zurueck` nimmt die letzte Änderung zurück, `sudo pdh-internet aus` entfernt alles, was das PDH dort eingetragen hat – auch ohne laufendes PDH.
+- Widget „Internetzugang“ mit Ablauf der Zertifikate, letzter Prüfung und wartender Änderung.
+
+### Sicherheit
+- Stammzertifikate trägt nur ein Administrator mit dem Recht „Server-Einstellungen“ ohne Abteilungsgrenze ein, nach Vergleich des Fingerabdrucks und mit eigenem Kennwort. Vor dem Ablauf kommt 60, 30 und 7 Tage vorher eine Nachricht.
+- Trägt jemand ein Stammzertifikat ein oder entfernt es, bekommen alle Administratoren eine Nachricht mit Name und Fingerabdruck.
+- Solange eine Änderung am Internetzugang auf Bestätigung wartet, starten Updates, Sicherungen und Einrichtungen nicht – und umgekehrt.
+
+## [0.82.506] – 2026-12-29
+
+### Geändert
+
+- Zeitbuchungen: „Zu bestätigen“ und „Text nachtragen“ stehen jetzt ganz oben vor dem Filter, damit du sie auch am Handy sofort siehst.
+- Rückfragen vor dem endgültigen Löschen nennen überall den Namen, und der Knopf heißt „Löschen“.
+- IT-Löschungen: Aufgehobene Vormerkungen heißen „aufgehoben“, Aufträge ohne Löschung sind nicht mehr grün „fertig“, und das Datum lautet „frühestens am …“. Was später mit dem Gerät geschah, sieht nur, wer es heute verwalten darf.
+- Update-Prüfung: Liegt auf GitHub nur ein neuerer Zwischenstand derselben Version, steht dort „Keine neue Version“ statt „Update verfügbar“.
+- Werkzeugliste und Einsatzstellen erscheinen am Handy als Karten mit Beschriftung.
+- Schmale Etiketten für Ersatzteile zeigen den Lagerplatz in der Hauptzeile bei Bedarf zweizeilig statt gekürzt, soweit Platz ist (etwa 29 × 62 mm); unveränderte mitgelieferte Vorlagen ziehen beim Update nach.
+
+### Behoben
+
+- Rote, grüne und gelbe Knöpfe sind im Stil Fluent wieder gut lesbar, ebenso die Marken auf der Seite „Ausfallschutz“.
+- Projekt-Zeitstrahl: Ein Doppelklick auf einen Balken öffnet das Fenster zum Bearbeiten, ein Klick weiterhin die Aufgabe; die Auswahlfelder darin sind in deiner Sprache.
+- Wird beim Speichern nur ein Teil angenommen, steht die Meldung sichtbar auf der Seite, und die Statusleiste nennt den Abschnitt.
+- Der Link auf ein gelöschtes IT-Asset führt nicht mehr wortlos zur Liste, sondern sagt, dass es das Gerät nicht mehr gibt.
+- Schnittstelle: Unbekannte Anlagentypen, Wartungsarten und Zeitarten werden mit klarem Satz abgelehnt, und fehlende Pflichtangaben nennen das Feld.
+- Kostenstellen und Tätigkeiten: Wird eine Eingabe abgelehnt, bleibt das Formular offen und springt zum Feld.
+- Designer: Zwei rasche Klicks auf „Vorschau“ melden keinen Fehler mehr, und eine ungültige Zahl bekommt einen Hinweis, statt still geändert zu werden.
+- Nach „Text nachtragen“ stimmt die Zeile in der Liste sofort, ohne die Seite neu zu laden.
+- Etiketten halten „sch“, „ch“ und „ck“ beim Trennen zusammen, auch in Großbuchstaben.
+
+## [0.82.505] – 2026-12-29
+
+### Neu
+- Kennwort-Tresor (Server-Einstellungen → Kennwort-Tresor, ab Werk aus): Das PDH richtet auf dem eigenen Server einen Tresor-Dienst (Vaultwarden) für Apps und Browser-Erweiterungen ein, aktualisiert und sichert ihn und schaltet ihn ab, ohne Daten zu löschen.
+- Kennwort-Tresor: Startet eine neue Version nicht, setzt der Server Programm und Daten von selbst auf den Stand davor zurück; Sicherungen lassen sich auf der Karte zurückspielen.
+- Kennwort-Tresor: Eine neue Version, eine fehlgeschlagene Sicherung oder ein stehender Dienst werden den Bereichsadministratoren gemeldet.
+- Kennwort-Tresor: Ein laufender Auftrag übersteht den Neustart des Update-Agenten; PDH-Update und Tresor-Auftrag warten aufeinander.
+- Kennwort-Tresor: Die Sicherungen liegen nur auf demselben Server, gehören nicht zur Datensicherung des PDH und sind als Datei nicht verschlüsselt – Karte und Handbuch weisen darauf hin.
+- Im Ausfallschutz-Verbund lässt sich der Kennwort-Tresor noch nicht einschalten; ein Server mit Tresor lässt sich keinem Verbund hinzufügen.
+
+### Sicherheit
+- Kennwort-Tresor: Jede Version wird vor dem Einspielen auf Herkunft und Prüfsummen geprüft; die Verwaltungsseite des Dienstes ist von außen gesperrt, und das PDH prüft das täglich – ist sie doch erreichbar, schließt es den Zugang oder stoppt den Dienst und meldet das nachgemessene Ergebnis.
+- Neue Rechte in der Gruppe „Dienste“: Kennwort-Tresor nutzen (ab Werk niemand), ansehen, verwalten und Bereichsadministrator (ab Werk nur Administrator); ohne zweiten Faktor sind alle vier gesperrt.
+
 ## [0.82.504] – 2026-12-29
 
 ### Neu

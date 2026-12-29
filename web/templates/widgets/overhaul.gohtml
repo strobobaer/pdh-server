@@ -1,7 +1,7 @@
 {{/* Generalüberholung (overhaul.go): Verbindung Wartung–Projekt, oben auf beiden Detailseiten (nur neuer Rahmen).
      Ohne Sicht auf die Gegenseite nur „verbunden“ – ohne Titel, Stand und Kennung. */}}
 {{define "overhaul-card"}}{{with .}}
-<div class="card" id="overhaul-card">
+<div class="card{{if not .Linked}} lb-noprint{{end}}" id="overhaul-card">
   <div class="card-title"><span><i class="ti ti-tools" aria-hidden="true"></i> {{t "Generalüberholung"}}</span></div>
   {{if .Linked}}
     {{if .Visible}}
@@ -16,7 +16,7 @@
     <p style="margin:0;color:var(--muted)"><i class="ti ti-link" aria-hidden="true"></i> {{if .PeerIsProject}}{{t "Mit einem Projekt verbunden."}}{{else}}{{t "Mit einer Wartung verbunden."}}{{end}}</p>
     {{end}}
     {{if .MayEdit}}
-    <form hx-post="{{.Action}}" hx-target="#overhaul-result" hx-swap="innerHTML" data-band-save style="display:flex;gap:var(--sp-3);flex-wrap:wrap;align-items:center">
+    <form hx-post="{{.Action}}" hx-target="#overhaul-result" hx-swap="innerHTML" data-band-save class="lb-noprint" style="display:flex;gap:var(--sp-3);flex-wrap:wrap;align-items:center">
       <input type="hidden" name="was" value="{{.PeerID}}">
       <label style="display:flex;gap:var(--sp-2);align-items:center"><input type="checkbox" name="on" value="1" checked> {{t "Generalüberholung"}}</label>
       <button type="submit" class="btn btn-small">{{t "Speichern"}}</button>

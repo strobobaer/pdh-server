@@ -93,9 +93,9 @@ func TestAskNamed(t *testing.T) {
 
 // Handy: Tabellen des Werkzeugarchivs stehen als Karten, jede Zelle trägt ihr Schild – auch ohne pdh-tooling.js (Partner, Lagerort, Anlage).
 func TestToolingTablesAreCards(t *testing.T) {
-	for _, f := range []string{"widgets/tooling_parts.gohtml", "tooling_detail.gohtml"} {
+	for _, f := range []string{"widgets/tooling_parts.gohtml", "tooling_detail.gohtml", "tooling.gohtml", "tooling_places.gohtml"} {
 		src := readTemplate(t, f)
-		if strings.Contains(src, `<table class="lb-table">`) {
+		if strings.Contains(src, `class="lb-table">`) || strings.Contains(src, `class="lb-table tl-list">`) {
 			t.Errorf("%s: Tabelle ohne Karten am Handy (tl-row)", f)
 		}
 	}

@@ -993,7 +993,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Unter der Auswahl steht, ob es geklappt hat. Die Änderung steht mit dem Anlagenpfad in der Historie.</li>
     </ol>
     <b>Enter</b> im Suchfeld der Auswahl wählt nur den Treffer – es speichert nicht und legt kein Projekt an.</div>
-  <p>Zusätzlich zeigt das Projekt seine Aufgaben im <b>Zeitstrahl</b>. Ein Doppelklick auf eine Aufgabe im Zeitstrahl öffnet sie zur Bearbeitung. Der Rand der Balken zeigt, ob eine Aufgabe läuft, fällig, überfällig, nicht zugewiesen oder beendet ist (<a href="#timeline-style">Zeitstrahl-Darstellung</a>).</p>
+  <p>Zusätzlich zeigt das Projekt seine Aufgaben im <b>Zeitstrahl</b>. Ein Klick auf einen Balken öffnet die Aufgabe, ein Doppelklick ein kleines Fenster, in dem du Titel, Termine und Priorität gleich änderst; alles andere an der Aufgabe bleibt, wie es ist. Der Rand der Balken zeigt, ob eine Aufgabe läuft, fällig, überfällig, nicht zugewiesen oder beendet ist (<a href="#timeline-style">Zeitstrahl-Darstellung</a>).</p>
   <p>Die <b>Maßnahmen</b> einer Aufgabe lassen sich über der Liste sortieren (<a href="#sort">mehr</a>).</p>
   <div class="hb-howto" id="generalueberholung"><b><i class="ti ti-tools"></i> So verbindest du eine Generalüberholung (neue Oberfläche)</b>
     <p>Eine Generalüberholung ist eine große Wartung: Die Arbeit läuft in der Wartung, die Planung im Projekt. Beide zeigen sich oben in der Karte <b>Generalüberholung</b> gegenseitig.</p>
@@ -1700,6 +1700,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Variable einfügen</b> öffnet die Liste aller Variablen der Art, nach Gruppen geordnet, mit Beispielwert; oben suchst du nach Beschriftung, Schlüssel oder Beispiel. Steht der Cursor in einem Text, setzt ein Klick die Variable <code>{schlüssel}</code> dorthin; sonst entsteht ein neues Textfeld. Beim Etikett macht der Klick das Feld sichtbar. Die Liste bleibt offen, du kannst mehrere nacheinander einfügen. Steht dort „keine Variablen“, kennt die Art keine.</li>
       <li><b>Schrift:</b> Wähle ein Textobjekt, dann stellst du Größe, fett, kursiv, Ausrichtung und Textfarbe in der Leiste ein; die <b>Schriftart</b> bei Folie, Formular, Protokoll und Schein. Das Etikett kennt Größe, fett und Ausrichtung, Formular, Protokoll und Schein zusätzlich kursiv – es gibt nur, was die Ausgabe auch zeichnen kann.</li>
       <li><b>Vorschau</b> zeigt das Ergebnis wie die Ausgabe: PDF bei Formular, Protokoll und Schein (ein offener Entwurf wird dafür gespeichert), die Druckervorschau beim Etikett, die Daten der Folie bei der Folie, die Mailvorschau bei der Mail.</li>
+      <li>Gilt eine <b>Zahl</b> nicht (zum Beispiel eine zu große Schrift oder ein leeres Maß), steht darunter, was erlaubt ist. Das Objekt behält so lange seinen bisherigen Wert.</li>
       <li><b>Mit KI vorschlagen:</b> Beschreibe in einem Satz, was du brauchst (zum Beispiel „Kopf mit Anlage und Datum“) und drücke <b>Vorschlag holen</b>. Du siehst die Liste der vorgeschlagenen Objekte und übernimmst sie mit <b>Übernehmen</b> oder verwirfst sie. Die KI bekommt nur deine Beschreibung und die Namen der Variablen – keine Datensätze, Personen- oder Firmendaten – und darf nur Variablen und Objektarten der Vorlage verwenden; alles andere verwirft das PDH. Sie nutzt den Copilot aus den Server-Einstellungen; ist keiner eingerichtet, ist der Knopf ausgegraut und alles andere funktioniert wie sonst. Mail und Schichtplan haben keinen KI-Vorschlag.</li>
     </ol></div>
   <p id="design-schriften"><b>Schriften:</b> <b>Inter</b> und <b>Roboto</b> bringt das PDH mit (für Ausdrucke zusammen rund 0,2 MB). Sie brauchen kein Internet, enthalten deutsche, türkische, rumänische und mazedonische Buchstaben und sehen auf der Zeichenfläche, am Infobildschirm und im Ausdruck gleich aus. Beide sind frei nutzbar (SIL Open Font License 1.1); der Lizenztext liegt dem Programm bei. Systemschriften wie Arial oder Verdana gibt es nur bei Folien, dort hängt das Aussehen vom Gerät ab. Bei Formular, Protokoll und Schein bedeutet <b>Standard</b> die bisherige Schrift. Kennt eine Schrift ein Zeichen nicht, etwa „✓“, „✗“ oder „→“, nimmt der Ausdruck dafür Inter. Ankreuzkästchen stehen als „[✓]“, „[ ]“ und „[✗]“ da.</p>
@@ -2025,7 +2026,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>7 Tage und 1 Tag vorher bekommen du und die Bereichsadministratoren IT eine Nachricht. Gelöscht wird erst, wenn die letzte Nachricht mindestens 24 Stunden alt ist.</li>
     </ol>
     <p>Gelöscht wird nur, was du beim Vormerken gesehen hast. <b>Neu bestätigen</b> musst du, wenn danach ein Vorgang dazukommt oder sich ändert (Text, Status, Kommentar, Datei oder Zeit), wenn am Gerät selbst Dateien, Zeiten oder Kommentare dazukommen, wenn das Gerät die Anlage oder Abteilung wechselt, wenn dein Konto gesperrt ist oder dir inzwischen das Recht fehlt. Das PDH löscht dann nicht und meldet sich: neu vormerken (wieder 30 Tage) oder aufheben. Neue Zuständige und Fristen ändern nichts. Läuft gerade Arbeit oder scheitert die Sicherung, versucht es das PDH am nächsten Tag wieder.</p>
-    <p>Alle vorgemerkten Geräte und das <b>Protokoll</b> der Löschungen stehen unter <b>IT-Assets → Löschungen</b>, auf dem Dashboard im Widget <b>IT: Löschungen</b>. Diese Vormerkung gilt nur für IT-Assets; die übrigen Stammdaten löscht weiter erst der <a href="#cleanup">Bereinigungslauf</a> von Hand.</p></div>
+    <p>Alle vorgemerkten Geräte und das <b>Protokoll</b> der Löschungen stehen unter <b>IT-Assets → Löschungen</b>, auf dem Dashboard im Widget <b>IT: Löschungen</b>. Hebst du eine Vormerkung auf, steht sie dort als <b>aufgehoben</b>. Öffnest du den Link auf ein Gerät, das es nicht mehr gibt, sagt das PDH dir das und führt, wenn du es darfst, zum Protokoll. Diese Vormerkung gilt nur für IT-Assets; die übrigen Stammdaten löscht weiter erst der <a href="#cleanup">Bereinigungslauf</a> von Hand.</p></div>
   <div class="hb-howto"><b><i class="ti ti-lock"></i> Wer sieht welche IT-Assets?</b>Die Rechte <b>IT-Infrastruktur ansehen</b> und <b>IT-Assets bearbeiten</b> gelten überall oder nur für eine Abteilung. Mit einem Recht nur für eine Abteilung zeigen die Liste <b>IT-Assets</b>, die Kennzahlen, die Etiketten und die Schnittstelle nur die Assets, deren Anlage zu dieser Abteilung (oder einer Unterabteilung) gehört, dazu die Assets ohne Anlage. Die Seite eines fremden Assets, seine QR-Seite, der Scan in der App, die Etiketten und die Chat-Karten (dort steht nur „IT-Asset“) sind gesperrt. Assets, an denen du beteiligt bist (angelegt, verantwortlich oder zugewiesen), siehst du immer. Neue Assets legst du nur in Anlagen deiner Abteilung an; auch beim Verschieben und beim Zuweisen von Hersteller oder Lieferant muss das Recht für genau dieses Asset bzw. die Ziel-Anlage gelten. Ohne Anlage oder mit leerer Anlage geht das nur mit dem Recht für alle Abteilungen.</div>
   <div class="hb-howto"><b><i class="ti ti-lock"></i> Wer darf den Anlagenbaum ändern?</b>Anlegen, Bearbeiten und Deaktivieren von Gebäuden, Linien, Anlagen und Geräten braucht die Berechtigung <b>Infrastruktur anlegen, bearbeiten &amp; deaktivieren</b> (Kategorie „Infrastruktur“). Standardmäßig haben sie Administratoren und Manager; weiteren Rollen gibst du sie unter <b>Rollen &amp; Berechtigungen</b>. Ohne sie fehlen die Knöpfe „Hinzufügen“ und „Bearbeiten“ – ansehen, kommentieren und Vorgänge zuordnen geht weiterhin.</div>
   <h3 id="hmi"><i class="ti ti-device-desktop-analytics"></i> HMI-Fernzugriff</h3>
@@ -3691,18 +3692,18 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     PDH druckt und speichert nichts, bevor du es gesehen hast – bei Listen, Berichten, Protokollen, Scheinen, Etiketten und Kanban-Karten.
     <ol class="hb-steps">
       <li><b>Drucken</b> oder <b>PDF</b> wählen. Es öffnet sich die Vorschau mit dem fertigen Druckbild.</li>
-      <li>Oben einstellen, was es gerade gibt: <b>Drucker</b>, <b>Anzahl</b>, <b>Vorlage</b> und <b>Format</b> (hoch oder quer). Das Bild passt sich an. Vorgewählt ist der eingerichtete <b>Standarddrucker</b> für diesen Ausdruck; gibt es keinen, <b>Dieses Gerät</b>.</li>
+      <li>Oben einstellen, was es gerade gibt: <b>Drucker</b>, <b>Anzahl</b>, <b>Vorlage</b> und <b>Format</b> (hoch oder quer). Das Bild passt sich an. Passt die Anzahl nicht, steht der Hinweis am Feld. Vorgewählt ist der eingerichtete <b>Standarddrucker</b> für diesen Ausdruck; gibt es keinen, <b>Dieses Gerät</b>.</li>
       <li><b>Drucken</b>, <b>Als PDF speichern</b> oder <b>Abbrechen</b> (auch mit der Taste <b>Esc</b>). Die Knöpfe gehen, sobald das Bild zu sehen ist. Beim Abbrechen bleibt nichts zurück: Es wird nichts gedruckt, abgelegt oder vermerkt.</li>
     </ol>
     <ul>
       <li><b>Dieses Gerät</b> öffnet den Druckdialog von PC, Tablet oder Handy; die Anzahl wählst du dort. Tablets und Handys öffnen zum Drucken die PDF-Datei.</li>
       <li>Drucker aus der Druckerliste bekommen den Auftrag sofort. PDH sendet ihn <b>nur einmal</b>, auch bei einem Doppelklick oder schlechter Verbindung. Soll es noch ein Ausdruck sein, wähle <b>Noch einmal drucken</b>. Jeder Drucker bekommt einen Auftrag nach dem anderen; heißt es „ist gerade beschäftigt oder antwortet nicht“, wurde nichts gesendet: Drucker prüfen und noch einmal versuchen. Das kann auch heißen, dass dort noch ein langer Auftrag läuft, zum Beispiel mit vielen Exemplaren.</li>
-      <li>Kommt keine Antwort, fragt die Vorschau selbst nach, was aus dem Auftrag geworden ist – sie sendet dabei nichts. Meldet PDH „Bitte am Drucker nachsehen“, erst nachsehen und nur dann <b>Erneut drucken</b> wählen. Ist der Auftrag nicht angekommen, schickt <b>Auftrag senden</b> denselben noch einmal an den genannten Drucker; er wird höchstens einmal gedruckt. Mit <b>Verwerfen</b> gilt er als erledigt und druckt auch verspätet nicht mehr.</li>
+      <li>Kommt keine Antwort, fragt die Vorschau selbst nach, was aus dem Auftrag geworden ist – sie sendet dabei nichts. Meldet PDH „Bitte am Drucker nachsehen“, erst nachsehen und nur dann <b>Erneut drucken</b> wählen. Steht dort „Es wurde nichts gedruckt“, hat der Drucker nichts bekommen: Ursache beheben und noch einmal drucken. Ist der Auftrag nicht angekommen, schickt <b>Auftrag senden</b> denselben noch einmal an den genannten Drucker; er wird höchstens einmal gedruckt. Mit <b>Verwerfen</b> gilt er als erledigt und druckt auch verspätet nicht mehr.</li>
       <li>Ein gesendeter Auftrag lässt sich nicht zurückholen. <b>Abbrechen</b> schließt dann nur die Vorschau; beim nächsten Öffnen steht dort, was daraus geworden ist.</li>
       <li>Auf Dymo zählt die Vorschau mit („3 von 10 Etiketten gedruckt“). Bricht der Druck ab, druckst du mit <b>Rest drucken</b> weiter oder mit <b>Von vorn drucken</b> alles neu. Ist bei einem Etikett unklar, ob es gedruckt wurde, fragt die Vorschau: am Drucker nachsehen und <b>Gedruckt</b> oder <b>Nicht gedruckt</b> wählen. Ein Auftrag druckt immer nur aus einem Fenster; ein zweites zeigt nur den Stand.</li>
       <li>Gedruckt wird genau das gezeigte Bild. Steht dort „Die Vorschau ist nicht mehr aktuell“, haben sich die Daten geändert oder die Vorschau war lange offen: <b>Vorschau neu laden</b> und noch einmal ansehen. Unterlagen über 32 MB sind für die Vorschau zu groß: Eine einzelne kannst du mit <b>PDF öffnen</b> ansehen und daraus drucken oder mit <b>Als PDF speichern</b> ablegen, mehrere Protokolle speicherst du mit <b>Einzeln speichern (ZIP)</b>. Heißt es „Gerade werden mehrere große Unterlagen übertragen“, warte kurz und wähle <b>Neu versuchen</b>.</li>
-      <li>Listen und Seiten zeigen das Druckbild in einem Fenster. Drucker und „Als PDF speichern“ wählst du danach im Druckdialog.</li>
-      <li>Manche Unterlagen kannst du aus der Vorschau <b>ablegen</b>, z. B. das Laborprotokoll am Auftrag. Druckst oder speicherst du sie vorher, trägt jede Seite den Aufdruck <b>Entwurf</b>.</li>
+      <li>Listen und Seiten zeigen das Druckbild in einem Fenster. Knöpfe, Reiter und Filter stehen nicht auf dem Papier; wonach gefiltert ist, steht oben als Zeile <b>Filter</b> (nur Filter, die schon angewandt sind). Gespeicherte Angaben in Formularen werden mitgedruckt, leere Eingabeformulare nicht. Drucker und „Als PDF speichern“ wählst du danach im Druckdialog.</li>
+      <li>Manche Unterlagen kannst du aus der Vorschau <b>ablegen</b>, z. B. das Laborprotokoll am Auftrag. Druckst oder speicherst du sie vorher, trägt jede Seite den Aufdruck <b>Entwurf</b>. Liegt dasselbe Protokoll schon am Auftrag, sagt PDH das und legt es nicht doppelt ab.</li>
       <li>Protokolle darf jeder ansehen, der sie öffnen darf. Zum Drucken und Speichern (auch als Word oder Excel) braucht es das Recht <b>Formulare drucken</b>, außer du bist für das Protokoll verantwortlich.</li>
       <li>Word, Excel und CSV laden wie bisher direkt. Was PDH von selbst verschickt oder druckt (Zeitplan, E-Mail, Zustellung nach der Freigabe), läuft ohne Vorschau weiter.</li>
     </ul></div>
@@ -3714,7 +3715,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <div class="hb-howto"><b><i class="ti ti-plus"></i> So richtest du einen Drucker ein</b>
     <ol class="hb-steps">
       <li><b>Navigation → Drucker</b>, beim passenden Typ auf <b>… hinzufügen</b>.</li>
-      <li>Name und Standort eintragen. Zebra und Netzwerkdrucker: IP-Adresse (am besten fest vergeben). Zebra zusätzlich Etikettengröße, Auflösung (Typenschild, z. B. 203 dpi) und Material. Dymo: den Druckernamen genau wie in DYMO Connect und den Etikettentyp.</li>
+      <li>Name und Standort eintragen. Zebra und Netzwerkdrucker: IP-Adresse (am besten fest vergeben; die Adressen des PDH-Servers selbst, auch die im Firmennetz, nimmt das PDH nicht an). Zebra zusätzlich Etikettengröße, Auflösung (Typenschild, z. B. 203 dpi) und Material. Dymo: den Druckernamen genau wie in DYMO Connect und den Etikettentyp.</li>
       <li><b>Speichern</b>, dann <b>Prüfen</b>. Die Prüfung zeigt, ob der Drucker erreichbar ist, seinen Zustand (z. B. Papier oder Farbband leer, Kopf offen) und beim Netzwerkdrucker den Tonerstand.</li>
       <li><b>Testdruck</b> – passt das Etikett, ist der Drucker fertig.</li>
     </ol></div>
@@ -4939,6 +4940,57 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   {{template "hb-shots" (dict "Ref" (index $s "tailnet") "Can" $can)}}
 </section>
 
+<section class="hb-ch" id="internetzugang" data-title="Internetzugang (Firewall &amp; Stammzertifikat)" data-pages="server-config">
+  <h2><i class="ti ti-world-check"></i> Internetzugang (Firewall &amp; Stammzertifikat)</h2>
+  <p>Updates, E-Mail über Microsoft 365, Copilot, Push und andere Dienste brauchen das Internet. Steht eine Firewall davor, siehst du unter <b>Verwaltung → Einstellbaum → Netzwerk &amp; Fernzugang → Internetzugang</b>, was durchkommt und was nicht. Die Seite gibt es nur in der neuen Oberfläche und nur für <b>Administratoren</b> mit dem Recht „Server-Einstellungen“ ohne Abteilungsgrenze. Ab Werk ist nichts eingetragen; ohne Firewall brauchst du hier nichts zu tun.</p>
+  <h3>Was die Firewall tun kann</h3>
+  <ul>
+    <li><b>Durchlassen:</b> Alles in Ordnung, nichts eintragen.</li>
+    <li><b>Sperren:</b> Der Betreuer der Firewall muss das Ziel freigeben. Dafür gibt es die Freigabeliste.</li>
+    <li><b>Aufbrechen:</b> Die Firewall öffnet verschlüsselte Verbindungen und zeigt dabei ein eigenes Zertifikat. Der Server traut dem nicht, deshalb scheitern Updates und Dienste. Am besten nimmt der Betreuer die Ziele der Freigabeliste davon aus. Nur wenn das nicht geht, trägst du das <b>Stammzertifikat</b> der Firewall ein.</li>
+  </ul>
+  <p>Das Stammzertifikat <b>weist das PDH nicht aus</b> und gibt es an der Firewall nicht frei. Es sorgt nur dafür, dass der Server der Firewall glaubt. Woran die Firewall den Server erkennt (Adresse, Anmeldung oder eigenes Zertifikat), sagt dir der Betreuer; die Fragen dazu stehen auf der Freigabeliste.</p>
+  <div class="hb-howto"><b><i class="ti ti-stethoscope"></i> So prüfst du die Verbindung</b>
+    <ol class="hb-steps">
+      <li><b>Internetzugang</b> öffnen und <b>Jetzt prüfen</b> drücken. Das dauert höchstens eine Minute und ändert nichts.</li>
+      <li>Je Ziel steht das Ergebnis und bei einem Fehler der nächste Schritt. Geprüft wird, was eingeschaltet ist.</li>
+      <li>„Die Firewall bricht die Verbindung auf“ heißt: Es geht, aber die Firewall liest mit. Bitte den Betreuer, das Ziel auszunehmen.</li>
+    </ol></div>
+  <div class="hb-howto"><b><i class="ti ti-printer"></i> So druckst du die Freigabeliste</b>
+    <ol class="hb-steps">
+      <li><b>Freigabeliste drucken</b> wählen. Das Blatt nennt Server, Ziele, Ports und die Bitte, diese Ziele nicht aufzubrechen.</li>
+      <li>Es zeigt nur eingeschaltete Funktionen. Mit <b>Alle möglichen Ziele zeigen</b> kommt der Rest dazu.</li>
+      <li><b>Drucken</b> und dem Betreuer der Firewall geben. Die Fragen am Ende bitte beantworten lassen.</li>
+    </ol></div>
+  <div class="hb-howto"><b><i class="ti ti-certificate"></i> So trägst du das Stammzertifikat ein</b>
+    <ol class="hb-steps">
+      <li>Den Betreuer um das <b>Stammzertifikat</b> als Datei bitten (<code>.crt</code>, <code>.cer</code> oder <code>.pem</code>, <b>ohne</b> privaten Schlüssel) und um den <b>SHA-256-Fingerabdruck</b> auf einem anderen Weg, zum Beispiel am Telefon.</li>
+      <li>Datei wählen und <b>Datei prüfen</b>. Das PDH zeigt Inhaber, Ablauf und Fingerabdruck und probiert die Ziele damit aus. Geändert ist noch nichts.</li>
+      <li>Den Fingerabdruck Zeichen für Zeichen vergleichen und das Häkchen setzen. Stimmt er nicht, abbrechen.</li>
+      <li>Laufen Zusatzdienste in Docker, entscheidest du mit <b>Docker gleich mit neu starten</b>: Nur dann lädt Docker neue Versionen über die Firewall. Grafana, n8n und pgAdmin sind dabei kurz weg. Nimmt der Server die Änderung zurück, startet Docker noch einmal neu.</li>
+      <li>Kennwort eingeben, <b>Anwenden</b>. Das PDH startet neu, das dauert etwa eine halbe Minute.</li>
+      <li>Danach hast du <b>5 Minuten</b> für <b>Änderung behalten</b>. Ohne Bestätigung stellt der Server den alten Stand von selbst wieder her, auch nach einem Stromausfall. Ist danach weniger erreichbar als vorher oder startet ein Dienst nicht, nimmt er die Änderung sofort zurück.</li>
+      <li>Alle Administratoren bekommen eine Nachricht mit Name und Fingerabdruck, sobald jemand ein Zertifikat einträgt oder entfernt.</li>
+    </ol></div>
+  <p>Steht unter dem Zertifikat „<b>kein Stammzertifikat, sondern ein Zwischenzertifikat</b>“, bitte den Betreuer um das oberste Zertifikat. Mit dem Zwischenzertifikat kann die Prüfung gut aussehen, während einzelne Programme trotzdem scheitern.</p>
+  <p><b>Andere Aufträge:</b> Läuft gerade ein Update, eine Sicherung oder eine Einrichtung, lässt sich nichts anwenden. Umgekehrt starten solche Aufträge nicht, solange eine Änderung auf Bestätigung wartet. Eine Rücknahme wartet mit dem Neustart, bis ein laufender Auftrag fertig ist; abgebrochen wird er nie.</p>
+  <p><b>„Die Rücknahme ist noch nicht fertig“</b> heißt: Der Server versucht es alle paar Sekunden selbst weiter. Mit <b>Zurücknehmen</b> stößt du es gleich noch einmal an. Updates und Sicherungen warten so lange, höchstens 24 Stunden. <b>„Nextcloud vertraut dem Zertifikat noch“</b> heißt: Nextcloud hat nicht geantwortet; der Server holt es etwa einen Tag lang nach.</p>
+  <p>Das Zertifikat gilt für den <b>ganzen Server</b>: PDH, Betriebssystem-Updates, Nextcloud und ESPHome, Docker nach seinem Neustart. Damit kann die Firewall alles mitlesen, auch Kennwörter und Zugangsschlüssel. Trage deshalb nur ein Zertifikat ein, dessen Fingerabdruck du verglichen hast.</p>
+  <h3>Ablauf und Wechsel</h3>
+  <p>60, 30 und 7 Tage vor dem Ablauf und am Ablauftag bekommen die Administratoren eine Nachricht. Das neue Zertifikat trägst du <b>zusätzlich</b> ein, beide gelten nebeneinander. Das alte entfernst du später über <b>Entfernen …</b>. Läuft Docker, setze dabei <b>Docker gleich mit neu starten</b>: Ohne Neustart vertraut Docker dem alten Zertifikat weiter. Das Widget <b>Internetzugang</b> auf der Startseite zeigt Ablauf, letzte Prüfung und eine wartende Änderung.</p>
+  <div class="hb-howto"><b><i class="ti ti-lifebuoy"></i> Notausgang: Das PDH ist nicht erreichbar</b>
+    <ol class="hb-steps">
+      <li>Am Server anmelden (Bildschirm oder SSH). Internet und PDH werden dafür nicht gebraucht.</li>
+      <li><code>sudo pdh-internet status</code> zeigt den Stand.</li>
+      <li><code>sudo pdh-internet zurueck</code> nimmt die letzte Änderung zurück.</li>
+      <li><code>sudo pdh-internet aus</code> entfernt alle Stammzertifikate, die das PDH eingetragen hat. Von Hand eingetragene bleiben. </li>
+      <li>Docker startet bei beiden Befehlen nur mit <code>--docker</code> am Ende neu. Ohne diesen Zusatz übernimmt Docker die Änderung erst mit seinem nächsten Neustart. Nur eine noch nicht bestätigte Änderung mit gesetztem Docker-Häkchen nimmt <code>zurueck</code> samt Docker-Neustart zurück.</li>
+    </ol>
+    <p>Den Befehl gibt es, sobald das erste Mal ein Zertifikat angewendet wurde.</p></div>
+  <p><b>Grenzen:</b> Im <b>Verbund</b> mit zwei Servern und im Docker-Testsystem lassen sich noch keine Zertifikate eintragen; prüfen und die Freigabeliste drucken geht dort. Eine Proxy-Adresse mit Anmeldung lässt sich hier noch nicht einstellen. Kopien des Zertifikats auf Handys, PCs und Terminals richtet das PDH nicht ein.</p>
+  {{template "hb-shots" (dict "Ref" (index $s "internetzugang") "Can" $can)}}
+</section>
+
 <section class="hb-ch" id="pipinet" data-title="Pipinet – Geräteidentitäten" data-pages="device-identities">
   <h2><i class="ti ti-fingerprint"></i> Pipinet – Geräteidentitäten</h2>
   <p>„Pipinet“ ist der Name für die <b>Identität der Geräte</b>, die mit dem PDH sprechen. Es ist kein zusätzliches Netz: Jedes Gerät (zuerst der Bildschirmschoner-PC, später Terminals, App und Datenlieferanten) bekommt beim Koppeln einen <b>unveränderlichen Namen</b> wie <code>schoner-halle-3.pipinet</code> und einen <b>eigenen Schlüssel</b>, der das Gerät nie verlässt. Jede Anfrage des Geräts ist damit signiert. Das PDH erkennt das Gerät <b>auf jedem Weg</b> – im Firmennetz, über das Tailnet oder über Cloudflare – und kann es jederzeit sofort sperren. Eine Anmeldung von Personen ändert sich dadurch nicht.</p>
@@ -5720,6 +5772,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <div class="hb-howto"><b><i class="ti ti-download"></i> So installierst du ein Update</b>
     <ol class="hb-steps">
       <li><b>Core-Einstellungen</b> öffnen. In der neuen Oberfläche wählst du im Einstellbaum links <b>Updates &amp; Sicherung › PDH-Updates</b> (klassisch: Kasten auf der Seite). Im Kasten <b>GitHub-Updates</b> siehst du die <b>installierte Version</b> und die <b>Version auf GitHub</b> (auf dem eingestellten Update-Zweig, Standard <code>main</code>). PDH prüft regelmäßig selbst (einstellbar); sofort geht es mit <b>Commit-Vergleich</b>. Nach einem Update oder einem anderen Update-Zweig gilt der alte Commit-Vergleich nicht mehr: Mit automatischer Prüfung erneuert PDH ihn von selbst, sonst einmal <b>Commit-Vergleich</b> klicken. Bis dahin bleibt <b>Update installieren</b> gesperrt.</li>
+      <li>Steht dort <b>Keine neue Version</b>, liegt auf GitHub nur ein neuerer Zwischenstand derselben Version. Du musst nichts tun.</li>
       <li>Ist ein Update da, listet <b>Neu in … Version(en)</b> alle Änderungen seit deiner Version – lies sie vor dem Installieren.</li>
       <li><b>Update installieren</b> klicken und bestätigen. Zuerst läuft ein <b>Countdown</b> (Band „Automatische Wartung in …“), dann sperrt der <b>Wartungsbildschirm</b> kurz alle Eingaben, der Dienst startet neu und prüft sich. Klappt etwas nicht, kommt der alte Stand automatisch zurück. Danach ist die Seite wieder da (nach einer Minute neu laden, falls nicht). Solange die neue Version noch gebaut wird und im Countdown arbeitet das PDH mit der bisherigen weiter – auch wenn es in dieser Zeit neu startet. Eingesetzt wird die neue erst nach der Rückfallkopie der Datenbank. Läuft schon ein Update, wird ein zweites abgelehnt, auch auf der Konsole.</li>
     </ol>
@@ -6045,6 +6098,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <div class="hb-howto"><b><i class="ti ti-certificate"></i> Rechte für Zertifikate</b>
     <ul>
       <li><b>„Zertifikate verwalten (Let's Encrypt)“</b> (<code>system.certs</code>): Karte über <b>Zertifikate laden</b> öffnen, Namen eintragen, Zertifikate holen und erneuern, Full (strict) ein- und ausschalten (dafür zusätzlich „Cloudflare verwalten (DNS, Proxy, Tunnel)“) (<a href="#hb-zertifikate">mehr</a>).</li>
+      <li><b>„Kennwort-Tresor“</b> (Gruppe „Dienste“, vier Rechte): <code>vault.view</code> zeigt die Karte, <code>vault.admin</code> richtet ein, aktualisiert, sichert und schaltet ab – beide zusammen mit den Server-Einstellungen. <code>vault.use</code> (eigener Zugang, ab Werk niemand) und <code>vault.manage</code> wirken erst mit der Seite „Kennwörter“, die später kommt (<a href="#hb-kennwort-tresor">mehr</a>).</li>
       <li><b>„Zertifikate: entfernen und widerrufen (Bereichsadministrator)“</b> (<code>system.certs_admin</code>): von den Zertifikat-Rechten allein genug, um die Karte zu sehen und zu bedienen, und als Einziges berechtigt, Namen zu entfernen – auch ohne Cloudflare-API-Token.</li>
       <li><b>„Namen im Haus eintragen (UniFi)“</b> (<code>system.unifi</code>): die UniFi-Anbindung im Reiter <b>UniFi</b> der Server-Einstellungen einrichten und Namen im Haus eintragen, auch die IPv6-Einträge (Typ AAAA) und beide Knöpfe „Überschreiben“.</li>
     </ul>
@@ -7061,7 +7115,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Beim Prüfplan <b>Prüfauftrag</b> wählen, Anlage, Stückzahl, Charge und Fälligkeit eintragen.</li>
       <li>Reiter <b>Werte</b>: je Stück und Merkmal den Wert eintragen (Komma oder Punkt). Berechnete Merkmale rechnen sich selbst; geteilt durch 0 zeigt einen Hinweis statt eines Werts. Oder Reiter <b>Import</b>: CSV- oder Excel-Datei hochladen, Spalten zuordnen und übernehmen – die Zuordnung merkt der Plan sich nur, wenn du <b>Prüfpläne pflegen</b> darfst und das Häkchen <b>Spaltenzuordnung am Prüfplan merken</b> gesetzt ist. Zu kurze Zeilen, doppelte oder fehlende Stücknummern oder doppelte Spaltenüberschriften zeigt PDH schon in der Vorschau an; leere Zeilen zählen nicht. Die gelesene Datei hält PDH nach dem Hochladen 30 Minuten bereit – danach bitte noch einmal hochladen. Eine Datei lässt sich nur einmal übernehmen; ein zweiter Versuch meldet „bereits übernommen“. Das Messmittel gilt je Stück: korrigierst du nur einen Wert, bleibt das bisherige Messmittel dieses Stücks stehen, auch wenn es inzwischen gesperrt ist; wählst du ein anderes Messmittel für die Spalte, gilt das nur für die Stücke, deren Wert unverändert ist und die dieses Messmittel schon hatten – ein Stück mit anderem Messmittel behält seines. Das Protokoll nennt bei verschiedenen Messmitteln je Stück das benutzte. Beim Speichern von Hand werden nur die Zellen geschrieben, die du geändert hast – hat inzwischen jemand anderes denselben Wert geändert, bleibt dessen Wert stehen und PDH sagt es dir.</li>
       <li>Reiter <b>Übersicht</b>: <b>Bewerten</b> (ohne Vier-Augen) oder <b>Zur Freigabe vorschlagen</b>. Bei Vier-Augen gibt <b>eine andere Person</b> frei oder weist mit Grund zurück; weder die Person, die vorgeschlagen hat, noch die, die den Auftrag angelegt hat, darf freigeben. Hat sich der Vorschlag inzwischen geändert, bittet PDH, die Seite neu zu laden.</li>
-      <li>Reiter <b>Protokoll</b>: <b>Protokoll erzeugen</b> öffnet die <a href="#druckvorschau">Druckvorschau</a>. Erst <b>Am Auftrag ablegen</b> legt das PDF am Auftrag ab (und auf dem Netzlaufwerk des Plans). Vorher gedruckt oder gespeichert, trägt jede Seite den Aufdruck <b>Entwurf</b>. <b>Wieder öffnen</b> erlaubt Änderungen; frühere Protokolle bleiben.</li>
+      <li>Reiter <b>Protokoll</b>: <b>Protokoll erzeugen</b> öffnet die <a href="#druckvorschau">Druckvorschau</a>. Erst <b>Am Auftrag ablegen</b> legt das PDF am Auftrag ab (und auf dem Netzlaufwerk des Plans). Vorher gedruckt oder gespeichert, trägt jede Seite den Aufdruck <b>Entwurf</b>. Liegt schon ein Protokoll aus einer älteren PDH-Version am Auftrag, sieh es zuerst an; noch einmal abgelegt wird nur mit dem Häkchen <b>Trotzdem noch einmal ablegen</b>. <b>Wieder öffnen</b> erlaubt Änderungen; frühere Protokolle bleiben.</li>
     </ol>
     {{template "hb-fig-lab"}}
     <b>Strg+K</b> findet Prüfaufträge nach Nummer, Bezeichnung oder Charge.</div>
@@ -7790,6 +7844,59 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <p class="hb-note">Geprüft ist die Einrichtung auf Debian 13 (Valkey 8.1.1, erfolgreich installiert). Unter Ubuntu 26.04 gibt es das Paket in den Paketquellen (Valkey 9.0.6), die Einrichtung dort ist noch nicht abgenommen. Auf anderen Systemen zuerst <code>apt-cache policy valkey-server</code> prüfen.</p>
   <p>Fehlermeldungen auf der Karte sind feste Texte; Kennwörter erscheinen nie in der Oberfläche oder im Protokoll. Das Kennwort des lokalen Dienstes kann das PDH-Dienstkonto lesen (es liegt verschlüsselt in der Datenbank); der Socket ist zusätzlich durch die Gruppe geschützt.</p>
   {{template "hb-shots" (dict "Ref" (index $s "zwischenspeicher") "Can" $can)}}
+</section>
+
+<section class="hb-ch" id="kennwort-tresor" data-title="Kennwort-Tresor" data-pages="server-config">
+  <h2><i class="ti ti-lock-password"></i> Kennwort-Tresor</h2>
+  <p>Der <b>Kennwort-Tresor</b> ist ein eigener Dienst auf deinem Server. Personen legen dort ihre Kennwörter verschlüsselt ab und nutzen sie mit App oder Browser-Erweiterung. Er ist ein <b>Zusatz</b> und ab Werk aus: Ohne ihn läuft das PDH genauso.</p>
+  <p><b>Das PDH kann die Kennwörter nie lesen.</b> Jede Person hat ein eigenes Master-Kennwort, das nur sie kennt. Der Dienst heißt Vaultwarden, ist freie Software (Lizenz AGPL-3.0) und arbeitet mit den Bitwarden-Apps zusammen; er gehört nicht zu Bitwarden Inc.</p>
+  <p><b>Stand dieser Version:</b> Du kannst den Dienst einrichten, prüfen, aktualisieren und sichern. Das Einladen von Personen und gemeinsame Kennwörter je Abteilung kommen später. Dateianhänge sind im Tresor vorerst ausgeschaltet.</p>
+  <div class="hb-howto"><b><i class="ti ti-info-circle"></i> Was du vorher brauchst</b>
+    <ul>
+      <li>Einen <b>einzelnen Server</b>. Im Ausfallschutz-Verbund lässt sich der Tresor noch nicht einschalten, weil er beim Wechsel des aktiven Servers noch nicht mit umzieht. Auch umgekehrt gilt: Solange der Tresor eingerichtet ist, lehnt das PDH das Einrichten des Ausfallschutzes ab.</li>
+      <li>Eine <b>eigene Unteradresse</b>, zum Beispiel <code>tresor.example.org</code>, die im Haus auf diesen Server zeigt. Von außen über Cloudflare ist der Tresor noch nicht erreichbar.</li>
+      <li>Ein <b>eigenes Postfach</b> nur für den Tresor (Mail-Server, Benutzer, Kennwort). Darüber gehen Einladungen und Codes hinaus.</li>
+      <li>Einen <b>direkten Weg ins Internet</b>. Kommt der Server nur über einen Proxy hinaus, lässt sich der Tresor noch nicht einrichten.</li>
+      <li>Das Recht <b>„Kennwort-Tresor: Bereichsadministrator“</b> (<code>vault.admin</code>) und die Server-Einstellungen. Für „Zertifikat holen“ zusätzlich „Zertifikate verwalten“, für Updates „Zusatzdienste aktualisieren“.</li>
+    </ul></div>
+  <div class="hb-howto"><b><i class="ti ti-download"></i> So richtest du den Tresor ein</b>
+    <ol class="hb-steps">
+      <li><b>Server-Einstellungen → Kennwort-Tresor</b> öffnen (Einstellbaum › Server › Kennwort-Tresor). Die Karte gibt es nur in der neuen Oberfläche; umschalten kannst du im Benutzermenü.</li>
+      <li>Adresse und Postfach eintragen, im Menüband <b>Speichern</b>. Das Kennwort liegt verschlüsselt im PDH und erscheint nie wieder. Änderst du Mail-Server oder Benutzer, gibst du es neu ein.</li>
+      <li><b>Tresor einrichten</b> drücken. Der Server lädt die neueste Version, prüft Herkunft und Prüfsummen und startet den Dienst. Er ist jetzt nur auf dem Server selbst erreichbar.</li>
+      <li><b>Testmail senden</b>. Erst wenn sie gelingt, geht es weiter.</li>
+      <li><b>Zertifikat holen</b> und warten, bis „Gültig bis …“ dasteht.</li>
+      <li><b>Einschalten</b>. Das PDH prüft vorher, dass die Verwaltungsseite des Dienstes von außen gesperrt ist. Danach steht die Adresse auf der Karte.</li>
+    </ol></div>
+  <div class="hb-howto"><b><i class="ti ti-refresh"></i> So spielst du eine neue Version ein</b>
+    <ol class="hb-steps">
+      <li>Das PDH sucht alle sechs Stunden nach neuen Versionen und meldet sie den Bereichsadministratoren. Ab dem dritten Tag erinnert es täglich.</li>
+      <li>Auf der Karte <b>Aktualisieren</b> drücken und bestätigen. Der Tresor ist etwa eine Minute nicht erreichbar.</li>
+      <li>Startet die neue Version nicht, setzt der Server Programm und Daten von selbst zurück. Die Karte nennt den Grund.</li>
+    </ol></div>
+  <div class="hb-howto"><b><i class="ti ti-database-import"></i> So spielst du eine Sicherung zurück</b>
+    <ol class="hb-steps">
+      <li>Gesichert wird jede Nacht, vor jedem Update und mit <b>Jetzt sichern</b>. Die Karte zeigt die vorhandenen Sicherungen.</li>
+      <li>Sicherung auswählen, <b>Zurückspielen</b> drücken und bestätigen. <b>Achtung:</b> Alles, was danach im Tresor geändert wurde, geht für alle verloren. Der jetzige Stand wird vorher gesichert.</li>
+      <li>Danach melden sich alle Personen neu an. War der Tresor abgeschaltet, bleibt er es.</li>
+    </ol>
+    <p><b>Achtung, nur auf demselben Server:</b> Die Sicherungen des Tresors liegen allein auf diesem Server unter <code>/var/lib/pdh-tresor-sicherung</code>. Sie gehören <b>nicht</b> zur Datensicherung des PDH. Fällt der Server oder sein Datenträger ganz aus, sind sie mit weg. Kopiere den Ordner deshalb regelmäßig an einen sicheren Ort.</p>
+    <p><b>Nicht verschlüsselt:</b> Die Sicherungsdateien selbst sind nicht verschlüsselt; auf dem Server kann sie nur root lesen. Die Kennwörter darin bleiben verschlüsselt, Namen und E-Mail-Adressen sind lesbar. Behandle jede Kopie vertraulich.</p></div>
+  <div class="hb-howto"><b><i class="ti ti-power"></i> So schaltest du ihn ab oder entfernst ihn</b>
+    <ol class="hb-steps">
+      <li><b>Abschalten</b>: Der Dienst stoppt, der Tresor ist nicht mehr erreichbar, alle Daten bleiben. Das geht auch, wenn mit nginx etwas nicht stimmt; die Karte nennt dann den Fehler. Dann siehst du außer der Karte nichts mehr davon, und das PDH erinnert auch nicht an neue Versionen. Mit <b>Einschalten</b> läuft er wieder.</li>
+      <li><b>Dienst entfernen</b>: Der Server sichert zuerst und entfernt dann den Dienst. Datenbank, Dateien und Sicherungen bleiben liegen. Mit <b>Tresor wieder einrichten</b> ist alles wieder da. Soll der Server danach mit <code>--voll</code> einem Ausfallschutz-Verbund beitreten: vorher die Sicherungen auf einen anderen Rechner kopieren, denn der Beitritt ersetzt alle Datenbanken, auch die des Tresors.</li>
+    </ol></div>
+  <div class="hb-howto"><b><i class="ti ti-shield-x"></i> Die Verwaltungsseite war von außen erreichbar</b>
+    <p>Das PDH prüft täglich und nach jeder eigenen Änderung an nginx, dass die Verwaltungsseite des Dienstes gesperrt ist. Ist sie es nicht, handelt es sofort und misst nach. Die Karte zeigt das Ergebnis:</p>
+    <ul>
+      <li><b>„Zugang geschlossen“</b>: Die Adresse führt nicht mehr zum Tresor.</li>
+      <li><b>„Dienst gestoppt“</b>: Der Zugang ließ sich nicht sicher schließen, deshalb steht der ganze Dienst.</li>
+      <li><b>„Zugang offen“</b>: Beides ging nicht. Bitte sofort am Server nachsehen.</li>
+    </ul>
+    <p>Prüfe, ob jemand die nginx-Einstellungen des Servers geändert hat, und drücke dann <b>Einschalten</b>.</p></div>
+  <p>Meldungen des Dienstes findest du unter <b>Server-Protokoll ansehen</b>, Quelle „Kennwort-Tresor“. Die Quelle erscheint nur, wenn der Tresor eingerichtet und nicht abgeschaltet ist; Schlüssel und Kennwörter sind dort ausgeblendet.</p>
+  {{template "hb-shots" (dict "Ref" (index $s "kennwort-tresor") "Can" $can)}}
 </section>
 
 <section class="hb-ch" id="spiegelbetrieb" data-title="Ausfallschutz mit zwei Servern" data-pages="server-config">

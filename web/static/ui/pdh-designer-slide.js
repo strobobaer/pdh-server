@@ -200,7 +200,11 @@
     return (hi + 0.05) / (lo + 0.05);
   }
 
-  var pure = { toKernDoc: toKernDoc, toDef: toDef, contrast: contrast, textStylePatch: textStylePatch, kernObject: kernObject, serverElement: serverElement, PT: PT, PAGE: PAGE };
+  // Grenzen eines Zahlenfelds: min und max stehen in der angezeigten Einheit (Schriftgrößen in pt), nur der Wert wird
+  // mit scale umgerechnet.
+  function numberBounds(p) { return { min: p.min == null ? '' : String(p.min), max: p.max == null ? '' : String(p.max) }; }
+
+  var pure = { numberBounds: numberBounds, toKernDoc: toKernDoc, toDef: toDef, contrast: contrast, textStylePatch: textStylePatch, kernObject: kernObject, serverElement: serverElement, PT: PT, PAGE: PAGE };
   G.PDHSlideDesigner = pure;
   if (typeof module === 'object' && module && module.exports) module.exports = pure;
 
@@ -692,9 +696,9 @@
       wrap.dataset.key = p.key;
       return wrap;
     } else if (p.kind === 'number') {
-      inp = el('input', 'form-input'); inp.type = 'number'; inp.step = 'any';
-      if (p.min != null) inp.min = p.min / (p.scale || 1);
-      if (p.max != null) inp.max = p.max / (p.scale || 1);
+      inp = el('input', 'form-input'); inp.type = 'number'; inp.step = 'any'; inp.required = /^[xywh]$/.test(p.key);
+      var lim = numberBounds(p);
+      inp.min = lim.min; inp.max = lim.max;
       inp.value = cur == null || cur === '' ? '' : String(r2(cur / (p.scale || 1)));
       inp.addEventListener('change', function () {
         if (inp.value === '') { apply(o.id, p.key, null); return; }
@@ -937,7 +941,7 @@
   function loadPreview() {
     if (!dataCount()) { say(T('In dieser Folie gibt es keine Objekte mit Daten aus dem PDH.')); return; }
     say(T('Daten werden geladen …'));
-    fetch(B.urls.preview, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rev: rev, def: currentDef() }) })
+    fetch(B.urls.preview, { method: 'POST', credentials: 'same-origin', headers: K.lookHeaders(), body: JSON.stringify({ rev: rev, def: currentDef() }) })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
       .then(function (res) {
         if (!res.ok) { say((res.j && res.j.error) || T('Die Daten lassen sich nicht laden.'), true); return; }
