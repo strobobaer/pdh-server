@@ -18,8 +18,11 @@ import (
 const permAttendanceOwn = "attendance.correct_own"
 
 // correctMonthStart: erster Tag des laufenden Monats, 00:00 Ortszeit.
-func correctMonthStart() time.Time {
-	n := time.Now().In(workLocation)
+func correctMonthStart() time.Time { return monthStart(time.Now()) }
+
+// monthStart: erster Tag des Monats von t, 00:00 Ortszeit.
+func monthStart(t time.Time) time.Time {
+	n := t.In(workLocation)
 	return time.Date(n.Year(), n.Month(), 1, 0, 0, 0, 0, workLocation)
 }
 

@@ -29,6 +29,46 @@ im Kapitel „Versionen & Updates“ an.
 - Nach einem Rollentausch löscht das PDH bei Cloudflare nur, was eindeutig von ihm stammt; Unklares meldet die Karte rot.
 - Steht ein entfernter SSH-Schlüssel am anderen Server vielleicht noch, warnt die Karte und nennt den Befehl zum Entfernen von Hand.
 
+## [0.82.487] – 2026-12-28
+
+### Neu
+- Export „Fuhrpark-CSV“: Die tägliche Datei für das Energiemanagement kann jetzt auch Druckgeräte, Hydraulikaggregate, Schlauchleitungen, Gebäude, Gebäudeteile und Gebäudetechnik enthalten. Du kreuzt an, was hinein soll; vorhandene Exporte liefern unverändert nur Fahrzeuge und Anhänger.
+- Verwaltung › „Anhänge aufräumen“ (nur Administratoren): zeigt Anhänge von Vorgängen, die es nicht mehr gibt, mit Größe und Summe, und löscht die ausgewählten nach Rückfrage. Steht noch irgendwo ein Verweis auf die Datei, bleibt sie. Von selbst löscht das PDH nichts.
+- Neues Widget „Anhänge gelöschter Vorgänge“ mit Zahl und Größe.
+
+### Geändert
+- Folien: „Folie duplizieren“ geht nicht mehr, wenn die Folie Daten zeigt, die du nicht sehen darfst oder die es nicht mehr gibt. Das PDH sagt das, ohne den Namen zu nennen.
+
+### Sicherheit
+- Meldest du dich mit einem Ersatzcode an, wird jetzt auch die PDH-App auf allen deinen Geräten abgemeldet. Du bekommst darüber eine Nachricht und koppelst dein neues Telefon wieder. Wird im selben Moment ein Gerät freigegeben, lehnt das PDH die Freigabe ab.
+- Neues Recht „Anhänge gelöschter Vorgänge aufräumen“, ab Werk nur bei Administratoren. Mit der Grenze der Stammabteilung ist die Seite gesperrt.
+
+## [0.82.486] – 2026-12-28
+
+### Neu
+- KI-Zugang, Bereich „Wartung“: Die KI legt Wartungsaufträge an, ändert sie, füllt die Checkliste aus und schließt sie ab. Wartungen aus einer Prüfpflicht bereitet sie nur vor.
+- KI-Zugang, Bereich „Zeiten“: Die KI liest deine eigenen Zeiten und schlägt Buchungen vor, auf Wunsch mit „war dabei“. Gebucht wird erst, wenn du es im PDH bestätigst; Kolleginnen und Kollegen bestätigen ihre Zeit selbst.
+- KI-Zugang, Bereich „Material“: Die KI sucht Teile und reserviert sie. Entnahme, Zugang, Rückgabe und Umbuchung schlägt sie vor, du bestätigst im PDH.
+- Neue Seite zum Bestätigen einer Zeit oder Materialbuchung der KI, mit „frei jetzt → danach“ und Hinweis auf doppelte Buchungen. Ein Vorschlag gilt 24 Stunden.
+- Die Kachel „KI-Zugang“ zeigt, wie viele Buchungen auf deine Bestätigung warten.
+- In der Zeitliste gibt es die Herkunft „KI-Zugang“.
+
+### Geändert
+- Schließt die KI einen Vorgang ab, gilt der Abschluss sofort; die Arbeitszeit dazu wartet jetzt auf deine Bestätigung im PDH.
+- Läuft auf dem Vorgang noch deine Zeit, wartet noch eine Entnahme oder ist noch Material reserviert, schließt die KI ihn nicht ab.
+
+### Behoben
+- Reserviertes Material wurde beim Abschluss über die KI ohne Nachfrage verbraucht. Jetzt schließt die KI einen Vorgang mit reserviertem Material nicht ab, sondern nennt die Teile und den Link; verbraucht wird es nur, wenn du selbst im PDH abschließt.
+- An erledigten oder archivierten Vorgängen lässt sich auch in einer Sammelbuchung kein Material mehr reservieren.
+
+### Sicherheit
+- Die drei Bereiche sind nach dem Update ausgeschaltet. Einschalten kann sie nur die Verwaltung des KI-Zugangs; am Schalter steht, wer den Bereich nutzen kann. Beim Ausschalten verfallen wartende Vorschläge endgültig.
+- Beim Bestätigen einer KI-Buchung prüft das PDH Zugang, Bereich, Rechte und Vorgang im Augenblick des Buchens neu. Kam dieselbe Materialbuchung inzwischen dazu, fragt es noch einmal nach.
+- Eigene Zeiten und Lagerbestände liest die KI nur über einen Zugang „Anlegen und ändern“.
+- Am Schalter „Zeiten“ steht ein Hinweis zu Datenschutz und Betriebsrat.
+- Neue Rechte „KI-Zugang (MCP)“ für Wartung, Material und Zeiten. Wer bisher Vorgänge über die KI bearbeiten durfte, hat sie schon.
+- Zeiten anderer Personen kann die KI nie lesen. Buchungsvorschläge sieht und bestätigt nur die eigene Person, angemeldet im Browser. Uhrzeiten, Namen, Teile und Mengen stehen nicht im KI-Protokoll.
+
 ## [0.82.484] – 2026-12-28
 
 ### Neu

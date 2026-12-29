@@ -101,10 +101,10 @@ func (h *Handler) bookingRefLabel(ctx context.Context, kind, id string) (string,
 		var title string
 		var open bool
 		if err := h.db.QueryRow(ctx, `SELECT r.title, (`+k.Open+` AND r.archived_at IS NULL) FROM `+k.Table+` r WHERE r.id = $1::uuid`, id).Scan(&title, &open); err != nil {
-			return "", errors.New(k.Label + " nicht gefunden")
+			return "", trErrorf("%s nicht gefunden", trWord(k.Label))
 		}
 		if !open {
-			return "", fmt.Errorf("%s „%s“ ist bereits abgeschlossen", k.Label, title)
+			return "", trErrorf("%s „%s“ ist bereits abgeschlossen", trWord(k.Label), title)
 		}
 		return k.Label + ": " + title, nil
 	}
