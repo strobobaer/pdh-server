@@ -61,6 +61,11 @@ console.log([show(''), show('halle'), show('linie'), show('presse'), show('', ['
 	}
 }
 
+// Fingerfläche: Treffer mit Rand für kleine Flächen, Nachfrage bei Überlappung, Zoomen und Schieben, Menge des Terminals.
+func TestSitePlanTouchScript(t *testing.T) {
+	wizNode(t, filepath.Join("testdata", "siteplan_touch_dom.js"), filepath.Join("..", "..", "web", "static", "ui", "pdh-siteplan.js"))
+}
+
 // Der Knopf „Lageplan“ kommt nur mit Geländeplan und nur im neuen Rahmen.
 func TestSitePlanPickerWiring(t *testing.T) {
 	app := uiFile(t, "pdh-app.js")

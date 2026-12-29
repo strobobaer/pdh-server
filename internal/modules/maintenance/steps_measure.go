@@ -469,7 +469,9 @@ func OnReading(fn func(ctx context.Context, readingID, actorID string)) {
 	readingHooks = append(readingHooks, fn)
 }
 
-func runReadingHooks(ctx context.Context, readingID, actorID string) {
+// ReadingSaved: Folgen eines gespeicherten Anlagenwerts – erst nach dem Commit aufrufen (SaveStepTx meldet die
+// Kennung in TaskStep.ReadingID; saveStepWith ruft selbst auf).
+func ReadingSaved(ctx context.Context, readingID, actorID string) {
 	if readingID == "" {
 		return
 	}

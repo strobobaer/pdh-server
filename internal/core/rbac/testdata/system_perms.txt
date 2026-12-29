@@ -1,4 +1,5 @@
 system.admin_home_switch
+system.attachments_cleanup
 system.backup
 system.certs
 system.certs_admin

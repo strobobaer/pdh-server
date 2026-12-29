@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"strconv"
 	"strings"
 	"time"
@@ -191,6 +192,19 @@ func (s *Service) ConsumeReservations(ctx context.Context, kind, refID string) e
 	return nil
 }
 
+// keepReservedKey: siehe KeepReserved.
+type keepReservedKey struct{}
+
+// ErrReservedLeft: Abschluss über den KI-Zugang, obwohl am Vorgang noch Material reserviert ist.
+var ErrReservedLeft = &RecordError{http.StatusConflict, "Am Vorgang ist noch Material reserviert. Die KI verbraucht es nie – bitte im PDH abschließen oder die Reservierung dort auflösen."}
+
+// KeepReserved: Ein Abschluss mit diesem Kontext verbraucht kein vorgemerktes Material, sondern scheitert mit
+// ErrReservedLeft. Geprüft wird unter der Sperre des Vorgangs (ConsumeReservationsInTx) – so entgeht auch eine
+// Reservierung nicht, die erst nach der Vorprüfung entstand. Setzt der KI-Zugang (mcpFinish).
+func KeepReserved(ctx context.Context) context.Context {
+	return context.WithValue(ctx, keepReservedKey{}, true)
+}
+
 // ConsumeReservationsInTx: wie ConsumeReservations, in der Transaktion des Aufrufers – Verbrauch, BookInTx für
 // die alten Vormerkungen und das Schließen des Vorgangs gelten so zusammen oder gar nicht. Der Aufrufer hat den
 // Vorgang schon gesperrt (LockRecord) und meldet die Bewegungen nach dem Commit mit PublishBooked.
@@ -211,6 +225,9 @@ func (s *Service) ConsumeReservationsInTx(ctx context.Context, tx pgx.Tx, kind, 
 	parts, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	if err != nil || len(parts) == 0 {
 		return nil, err
+	}
+	if keep, _ := ctx.Value(keepReservedKey{}).(bool); keep {
+		return nil, ErrReservedLeft
 	}
 	if err := lockStocktakeShared(ctx, tx); err != nil {
 		return nil, err

@@ -21,6 +21,7 @@ import (
 //     (terminal_devices.go), nicht am Kennwort,
 //   - App-Geräte und KI-Zugangsschlüssel: eigene Schlüssel mit eigener Verwaltung (App-Geräte, KI-Zugang);
 //     sie bleiben bei einer Kennwortänderung gültig und enden mit „Gerät sperren“ bzw. „Schlüssel zurückziehen“.
+//     Eine Anmeldung mit Ersatzcode meldet zusätzlich alle App-Geräte der Person ab (totpCheckAt).
 //     Wird das Konto gesperrt, sperrt auch jede Prüfung (Konto nicht aktiv).
 
 // endSessionsSQL beendet alle Anmeldungen eines Kontos ($1), auch die dieser Sekunde: Die Grenze steht auf dem Beginn der

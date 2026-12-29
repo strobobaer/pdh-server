@@ -625,6 +625,7 @@ var gateRules = []gateRule{
 	gr(wPost, permCloudflare, gateEverywhere, false, `^/admin/server-config/cloudflared/(?:check|install|rollback|restart|ask-cancel)$`),
 	gr(wPost, permSSO, gateEverywhere, false, `^/admin/sso(?:/.*)?$`),
 	gr(wPost, permSecurity, gateEverywhere, false, `^/admin/security(/smtp-tls|/unassigned-open)?$`),
+	gr(wPost, permAttachCleanup, gateEverywhere, false, `^/admin/anhaenge/?$`),                                                     // zusätzlich nur Administratoren ohne Stammabteilungsgrenze (attachments_cleanup.go)
 	gr(wPost, permLoadManage, gateEverywhere, false, `^/admin/auslastung/warnungen$`),                                              // Serverauslastung: Warngrenzen
 	gr(wPost, permLoadManage, gateEverywhere, false, `^/admin/auslastung/zwischenspeicher$`),                                       // Valkey einstellen
 	gr(wPost, permAdminHomeSwitch, gateEverywhere, false, `^/admin/security/admin-home$`),                                          // Schalter der Abteilungsgrenze (admin_home_switch.go); zusätzlich Kennwort und system.security im Handler
@@ -961,6 +962,7 @@ var gateRules = []gateRule{
 	// ab und prüfen die Abteilung des Profils und der Anlagen; Verwerfen prüft der Handler ──
 	gr(wPost, "fieldsets.manage", "", false, `^/ki-vorschlag`+gID+`$`),
 	gr(wPost, permSyncEdit, "", false, `^/ki-vorschlag`+gID+`/uebernehmen$`),
+	gr(wPost, permMCPUse, "", false, `^/ki-vorschlag`+gID+`/buchen$`), // Fachrechte und Recht des Bereichs prüft der Handler
 	// „+“ an Auswahlfeldern: Auswahlwerte gelten für alle, das Recht hat keine Abteilungsebene (fieldsets_options.go)
 	gr(wPost, permFieldsetsOptions, "", false, `^/fieldsets/fields`+gID+`/options$`),
 	gr(wPost, "edit", "*", true, `^/records/actions/([a-z_]+)`+gID+`$`),

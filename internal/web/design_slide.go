@@ -415,6 +415,19 @@ func (h *Handler) DesignSlideDuplicate(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, tr(lang, "Die Folie lässt sich nicht lesen."), http.StatusInternalServerError)
 		return
 	}
+	// Die Kopie zeigt dieselben Daten: Was die Person nicht sehen darf, darf sie nicht vervielfältigen (wie beim Einlesen).
+	for _, o := range def.AllDataObjects() {
+		msg, err := h.slideDataProblem(r, o, nil)
+		if err != nil {
+			componentLog("terminal").Error().Err(err).Msg("folie kopieren: datenbezüge")
+			http.Error(w, h.errText(r, err), http.StatusInternalServerError)
+			return
+		}
+		if msg != "" {
+			http.Error(w, tr(lang, "Diese Folie lässt sich nicht duplizieren: Sie zeigt Daten, die du nicht sehen darfst oder die es nicht mehr gibt."), http.StatusUnprocessableEntity)
+			return
+		}
+	}
 	title := src.Title + " " + tr(lang, "(Kopie)")
 	if rs := []rune(title); len(rs) > slideMaxTitle {
 		title = string(rs[:slideMaxTitle])

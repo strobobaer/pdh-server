@@ -172,6 +172,8 @@ func (h *Handler) terminalRoutes(r chi.Router) {
 	r.Get("/terminal/sensors.json", h.TerminalSensorsJSON) // ESPPDH-Sensoren nach Kartenanmeldung (terminal_sensors.go)
 	r.Get("/terminal/terminal.js", h.TerminalScript)
 	r.Get("/terminal/terminal-wizard.js", h.TerminalWizardScript)
+	r.Get("/terminal/lageplan/bild/{id}", h.TerminalSitePlanImage) // Lageplan (terminal_siteplan.go)
+	r.Get("/terminal/lageplan/daten", h.TerminalSitePlanData)
 	h.terminalWizardRoutes(r)                   // Assistent (terminal_wizard.go): je Funktion Seite und Leseroute
 	r.Post("/terminal/pdh", h.TerminalPDHStart) // PDH öffnen (terminal_pdh.go)
 	r.Get("/terminal/hmi", h.terminalFnRoute("hmi", h.TerminalHMIPage))

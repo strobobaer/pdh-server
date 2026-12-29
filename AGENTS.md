@@ -376,12 +376,12 @@ wenn ein Thema bearbeitet wird. Neue Pakete erhalten hier nur einen kurzen Eintr
 
 ### Stand der Umgebungen
 
-- **`main`:** 0.82.482 (Mehrere Zuständige in Planer, Leitstand, Teams und App; davor Schriften und Import im Design-Arbeitsplatz; davor Mehrere Zuständige bei Wartung, Rüstzeit, Projekt und IT-Gerät; davor App für Android zum Herunterladen, `app_package.go`, und Personenwahl bei der App-Freigabe; offen Browserprüfung am Testverbund und Probe mit einem Telefon; davor Energie-Vorschläge im Copilot; davor QR-Codes scannen auf iPhone und iPad; davor Formular-Freigabe im Designer; davor Meilensteine über Schnittstelle und KI-Zugang; davor Passkeys; davor Abschluss-Fehler Wartung und KI-Zugang; davor Kopplung mit domainctl; davor Serverauslastung Stufe 3; davor Betriebsmittel Teil 3; davor Zwei-Faktor-Anmeldung; davor Betriebsmittel Teil 2; davor Designer-Umzug Paket 4; davor Schutz vor belegtem Port; davor Designer-Umzug Paket 3; davor Sperre aus domainctl aufheben, Verknüpfung lösen; davor domainctl-Schnittstelle; davor Designer-Umzug Paket 2; davor Startseite Betriebsmittel; davor Designer-Umzug Paket 1; davor Lageplan-Auswahl; davor Betriebsmittel Teil 1, Hinweis während eines Updates; davor Vorlagen und Firmenkopf direkt im neuen Designer bearbeiten; davor Designer Seitenbedingung/Gruppierung, BM-Bestellung mit Min/Max und Übersicht; davor Fälligkeiten Paket 2, KI „Einrichten“ b und c; davor Rückfrage-Umbau, Verbund-Update-Fix, Protokollierung 3, Projektmodus C; davor KI-Zugang „Einrichten“ Teil a, Ansichtsrechte-Folge, Designer D2-Rest, Löschsperre Wartungsaufträge; davor Fälligkeiten an Arbeitstagen Teil 1; davor Serverauslastung Stufe 2; davor Ansichtsrechte mit Abteilungsebene; davor Übersicht aller Anlagen, Statistik Trockenkammern; davor nOK mit Ticket erledigt, Serverauslastung Stufe 1, Formular-Schnittstelle der App; davor deutsche Namen im KI-Zugang, Syslog, Fehlerpaket Aufgaben/Kostenstellen; davor Projektressourcen, Projektbudget, Löschen über den KI-Zugang; davor Export Word/Excel, KI-Zugang; davor Firmenkopf, Wochenbericht und Vorgangsplanung; davor Generalüberholung Teil 1; davor Logs Zusatzdienste, Projektmodus-Schalter sichtbar, Prüfliste alte Editoren; davor Widget Protokollfehler, Grafana „geplant“, Tailnet-Knopf, Lösungsverlauf, Übersichten, Geplanter Stillstand, Update-Prüfung, Logs „Dienste am Server“, Projektmodus B2, Rückgabedatum).
-- **`pipi`** (10.10.0.3, noch Testbetrieb, produktiv etwa ab 10.01.2027): 0.82.461 (27.12.2026). Adresse ist **`https://pipi.online`**
+- **`main`:** 0.82.487 (Kleinpaket: Anhänge aufräumen, tägliche Datei für weitere Betriebsmittel, Ersatzcode meldet App ab; davor KI-Zugang für Wartung, Material und Zeiten; davor Lageplan-Auswahl am Terminal; davor EU-Maschinenverordnung in den Rechtsquellen; davor Mehrere Zuständige in Planer, Leitstand, Teams und App; davor Schriften und Import im Design-Arbeitsplatz; davor Mehrere Zuständige bei Wartung, Rüstzeit, Projekt und IT-Gerät; davor App für Android zum Herunterladen, `app_package.go`, und Personenwahl bei der App-Freigabe; offen Browserprüfung am Testverbund und Probe mit einem Telefon; davor Energie-Vorschläge im Copilot; davor QR-Codes scannen auf iPhone und iPad; davor Formular-Freigabe im Designer; davor Meilensteine über Schnittstelle und KI-Zugang; davor Passkeys; davor Abschluss-Fehler Wartung und KI-Zugang; davor Kopplung mit domainctl; davor Serverauslastung Stufe 3; davor Betriebsmittel Teil 3; davor Zwei-Faktor-Anmeldung; davor Betriebsmittel Teil 2; davor Designer-Umzug Paket 4; davor Schutz vor belegtem Port; davor Designer-Umzug Paket 3; davor Sperre aus domainctl aufheben, Verknüpfung lösen; davor domainctl-Schnittstelle; davor Designer-Umzug Paket 2; davor Startseite Betriebsmittel; davor Designer-Umzug Paket 1; davor Lageplan-Auswahl; davor Betriebsmittel Teil 1, Hinweis während eines Updates; davor Vorlagen und Firmenkopf direkt im neuen Designer bearbeiten; davor Designer Seitenbedingung/Gruppierung, BM-Bestellung mit Min/Max und Übersicht; davor Fälligkeiten Paket 2, KI „Einrichten“ b und c; davor Rückfrage-Umbau, Verbund-Update-Fix, Protokollierung 3, Projektmodus C; davor KI-Zugang „Einrichten“ Teil a, Ansichtsrechte-Folge, Designer D2-Rest, Löschsperre Wartungsaufträge; davor Fälligkeiten an Arbeitstagen Teil 1; davor Serverauslastung Stufe 2; davor Ansichtsrechte mit Abteilungsebene; davor Übersicht aller Anlagen, Statistik Trockenkammern; davor nOK mit Ticket erledigt, Serverauslastung Stufe 1, Formular-Schnittstelle der App; davor deutsche Namen im KI-Zugang, Syslog, Fehlerpaket Aufgaben/Kostenstellen; davor Projektressourcen, Projektbudget, Löschen über den KI-Zugang; davor Export Word/Excel, KI-Zugang; davor Firmenkopf, Wochenbericht und Vorgangsplanung; davor Generalüberholung Teil 1; davor Logs Zusatzdienste, Projektmodus-Schalter sichtbar, Prüfliste alte Editoren; davor Widget Protokollfehler, Grafana „geplant“, Tailnet-Knopf, Lösungsverlauf, Übersichten, Geplanter Stillstand, Update-Prüfung, Logs „Dienste am Server“, Projektmodus B2, Rückgabedatum).
+- **`pipi`** (10.10.0.3, noch Testbetrieb, produktiv etwa ab 10.01.2027): 0.82.484 (28.12.2026). Adresse ist **`https://pipi.online`**
   (Tunnelziel `http://localhost:8090`). Der PDH-Port muss **8090** bleiben: mit 443 aus den Server-Einstellungen startete das PDH am 27.12.
   nicht (nginx belegt den Port); seither steht `PDH_SERVER_PORT=8090` in `/etc/pdh/pdh.env` (hat Vorrang vor der Oberfläche).
-- **Testverbund** (`pdh`, `pdh-server`, Zeuge): 0.82.482 (28.12.2026), Automatik an; Nextcloud 35.0.4, Kernel 7.0.0-56.
-- **10.10.0.202:** durch `pipi` abgelöst, als Rückweg gestoppt; ändert nur der Anwender.
+- **Testverbund** (`pdh`, `pdh-server`, Zeuge): 0.82.487 (28.12.2026), Automatik an; Nextcloud 35.0.4, Kernel 7.0.0-56.
+- **10.10.0.202:** am 28.12.2026 vom Anwender neu aufgesetzt (eigenes PDH, 0.82.484, Einrichtung abgeschlossen); ändert nur der Anwender.
 - Browserabnahme der Pakete ab 0.82.302 vom Anwender bestätigt (25.12.2026).
 
 ### Offen am Betrieb (24.12.2026)
@@ -412,7 +412,12 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 4. **KI-Zugang** (0.82.427): Anmeldung und Vorgänge gebaut; „Einrichten“ Teil a mit 0.82.444 (`mcp_setup*.go`, feste Bereichsliste; neue
     Bereiche nur dort). Teil b und c mit 0.82.452
     (`mcp_setup_areas_b.go`, `_c.go`; „nur Vorschlag“ über `ProposeOnly`/`NeedsProposal`). Rechte, Benutzer und Stammdaten
-    (Abteilungen, Anlagen, Lagerorte, Teile) gehören nach dem Entwurf **nicht** zu „Einrichten“. Offen: Browserprüfung, Wartung/Material/Zeiten (eigener Entwurf), Passkeys, Abnahme mit claude.ai. Löschen von Aufgaben mit Bestätigung und Kennwort im PDH: mit 0.82.429 gebaut, offen Browserprüfung.
+    (Abteilungen, Anlagen, Lagerorte, Teile) gehören nach dem Entwurf **nicht** zu „Einrichten“. Offen: Browserprüfung, Abnahme mit claude.ai.
+    **Wartung, Material und Zeiten** (Entwurf und Plan `2026-12-28-ki-zugang-wartung-material-zeiten`) mit 0.82.486 gebaut (Migrationen 553, 554;
+    `mcp_areas.go`, `mcp_maint.go`, `mcp_booking.go`, `mcp_time.go`, `mcp_stock.go`), alle drei Schalter ab Werk aus; offen Browserprüfung und
+    Probe mit claude.ai. Dauerregeln: Die KI bucht Zeit und Material nie selbst, nur über `mcpBookingAdd`; gebucht wird auf der Seite in derselben
+    Transaktion wie `mcpBookingClaim`. Einzelheiten (Namen, Uhrzeiten, Teile, Mengen) nur in `mcpDetailError.detail`, nie in Antworten oder
+    Meldungen, die ins KI-Protokoll gehen. Löschen von Aufgaben mit Bestätigung und Kennwort im PDH: mit 0.82.429 gebaut, offen Browserprüfung.
 5. **Projektmodus:** seit 0.82.421 mit sichtbarem Schalter. Teil C gebaut (0.82.451, Migration 503: Übergabe mit Prüfliste,
    ruhende Wartungspläne, Gruppe „Projekt“, Zuweisungs-Warnung, Art „Abnahme“, Widget); offen Browserprüfung. Die
    Zuweisungs-Prüfung gilt nur für Eingaben (nicht Gruppen, Pläne, Abgleich, Verschieben im Kalender).
@@ -425,6 +430,7 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
    Energiemanagement) mit 0.82.470 gebaut (Migration 540, `energie/daily.go`, `daily_keys.go`, `export_fuhrpark.go`); offen
    Browserprüfung und Probe mit echtem Ziel. Dauerregeln: Kennungen nur über `assignDailyKeys`/`SaveDailyKeys`; neue
    Wege an Export-Verbindungen prüfen die geladene Einrichtung mit `fleetCfgAllowed`, Änderungen laufen über `fleetLocked`/`fleetSave`.
+   Weitere Arten (Druckgeräte, Gebäude …) mit 0.82.487 wählbar: `equipment_types`, leer = Fahrzeuge und Anhänger; Auswahl nur über `fleetTypes`.
 7. **Protokollierung:** Stufe 2 (Wochenbericht, Vorgangsplanung, 0.82.425) und Stufe 3 (Projekt-/Meilensteinprotokoll,
    0.82.450) gebaut, offen Browserabnahme. Stufe 4 (Designer) ist durch den Dokumenten-Designer erledigt – dort gibt es
    Vorlagen für Wartungs- und Zeitprotokoll; Wochenbericht, Planung und Projektprotokoll nutzen die mitgelieferte Vorlage.
@@ -455,8 +461,11 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     Andere Rechner (SNMP) später. Legt das PDH künftig etwas im Zwischenspeicher ab, den Hinweis
     „legt bisher nichts ab“ entfernen (`TestLoadCacheHasNoConsumerYet`).
 13. **Anhänge gelöschter Aufgaben und Projekte:** mit 0.82.449 werden sie mitgelöscht (Zeilen im selben Schritt, Dateien nach dem
-    Commit). Offen: Altbestände aus früheren Löschungen bleiben liegen (kein Aufräumweg; unter `/uploads` als „verwaist“ nur für
-    Administratoren sichtbar). Aufräumen nur mit Zustimmung des Anwenders.
+    Commit). Altbestände: Seite „Anhänge aufräumen“ mit 0.82.487 gebaut (Migrationen 559/560, `attachments_cleanup.go`; nur Administratoren
+    ohne Grenze der Stammabteilung, nur von Hand); offen Browserprüfung am Testverbund. Dauerregel: Als verwaist zählen nur die
+    Vorgangsarten in `attachCleanupKinds`. Verweise in Texten, JSON und
+    Kennungsspalten findet `attachments.Linked` von selbst aus dem Schema; neue Binärspalten und Spaltentypen meldet
+    `TestAttachCleanupColumnTypesKnown`.
 14. **Übersichtsseite Anlagen und Statistik Trockenkammern** (0.82.440, Migration 494, `plant_overview.go`,
     `chamber_stats.go`): gebaut, offen Browserprüfung (neuer Rahmen, Fiori/Fluent, hell/dunkel, Handy). Dauerregel:
     Ampelzahlen nur über `watchStatsSQL`; Ausfälle je Bauteil = `infra_nok_tickets` ohne verworfene Meldungen.
@@ -517,7 +526,11 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 
 20. **Lageplan-Auswahl** (Entwurf `2026-12-27-lageplan-design.md`, bestätigt 27.12.): Stufe 1 mit 0.82.459 gebaut
     (Migration 532, `siteplan_*.go`, `pdh-siteplan*.js`); offen Browserprüfung (Zeichnen, Touch, kompakte Auswahl, Widget).
-    Stufe 2 Terminal/Kiosk. Sicht: Auswahlbaum plus Stammabteilung eines Administrators (strenger als der Baum).
+    Sicht: Auswahlbaum plus Stammabteilung eines Administrators (strenger als der Baum).
+    Stufe 2 (Terminal und Kiosk, `plans/2026-12-28-lageplan-stufe2.md`) mit 0.82.484 gebaut (Migration 557, `terminal_siteplan.go`,
+    `pdhSitePlanTouch`, `pdh-siteplan-touch.css`); offen Probe am echten Terminal (Raspberry Pi, Handschuhe). Dauerregeln: Terminals bekommen
+    Pläne und Bilder nur über `terminalSitePlansFor` (Baum des Terminals, Gerätesitzung); ein Plan oberhalb der Terminal-Anlage
+    nur mit ausdrücklicher Wahl für genau diese Terminal-Anlage (`site_plan_above_for`). Gezeichnet wird nur in `pdh-siteplan.js` (`shapes`), Treffer nur über `pdhSitePlanHit`.
 
 21. **Schnittstelle zu domainctl** (Entwurf `2026-12-27-domainctl-schnittstelle-design.md`, vom Anwender übergeben und samt zwei
     Ergänzungen bestätigt 27.12.2026): Zustand „Kopie“, Verknüpfung und Schlüssel, `/api/directory/v1`; später Ausfallwarnung
@@ -554,9 +567,9 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 
 24. **Antworten des Anwenders vom 28.12.2026:** KI-Zugang Wartung/Material/Zeiten bestätigt (Zweig `ki-zugang-rest`, im Bau): Material **und** Zeiten nur als
     Vorschlag mit Bestätigung im PDH, Kollegen „war dabei“ nur unbestätigt, Prüfpflichten schließt nur der Mensch ab, Schalter ab Werk aus. Rüstzeit: Beteiligte
-    ändern Zuständige nicht ohne Recht. Start einer Wartung am Terminal macht hauptzuständig (so lassen). Offene kleine Pakete: Ersatzcode meldet auch die
-    PDH-App ab; „Folie duplizieren“ lehnt nicht sichtbare Verweise ab; tägliche Datei auch für andere Betriebsmittel als den Fuhrpark; Aufräum-Seite für
-    Anhänge gelöschter Vorgänge (nur Administratoren, nur von Hand); Lageplan Stufe 2 (Terminal/Kiosk) gleich bauen. Danach je ein Kurzentwurf für
+    ändern Zuständige nicht ohne Recht. Start einer Wartung am Terminal macht hauptzuständig (so lassen). Mit 0.82.487 gebaut (offen
+    Browserprüfung am Testverbund): Ersatzcode meldet auch die PDH-App ab (App-Geräte nur über `endAppDevices` gesammelt beenden); „Folie
+    duplizieren“ lehnt nicht sichtbare Verweise ab; tägliche Datei auch für andere Betriebsmittel; Aufräum-Seite für Anhänge. Offen: Lageplan Stufe 2 (Terminal/Kiosk) gleich bauen. Danach je ein Kurzentwurf für
     Rechtskataster, ESPPDH-Vorlagen für Messaufgaben und SSH im Verbund (alle drei gewünscht). Entwürfe
     geschrieben und Fragen beantwortet 28.12. (Zweig `kurzentwuerfe-1228`): Kataster mit Vorschlägen samt Quelle, eine Person bestätigt, Pflichten ohne
     Anlage als eigene Etappe, **Maschinenverordnung vorgezogen** (gilt ab 20.01.2027; mit 0.82.483 gebaut, keine Migration, offen Browserprüfung am Testverbund und EUR-Lex-Nachtrag, sobald die Änderung aus 2025/0134/COD im Amtsblatt steht); ESPPDH beginnt mit Energie/Zähler/Stückzahl; SSH-Schlüssel an beiden

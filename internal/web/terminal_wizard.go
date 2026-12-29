@@ -40,6 +40,8 @@ type terminalWizardDef struct {
 	ExtRead map[string]func(h *Handler, r *http.Request, p terminalPage, uid string) (any, error)
 	// View: reine Anzeige (Schichtplan) – der Fuß hat nur „Zum Start“.
 	View bool
+	// Pick: die Funktion lässt trotz Ext eine Anlage wählen (Zeiterfassung, Formular) – sonst nur mit Plant.
+	Pick bool
 }
 
 // terminalWizardDefs: die Funktionen des Assistenten; die Aufgaben je Funktion hängen ihren Eintrag an.
@@ -167,6 +169,8 @@ type terminalWizData struct {
 	// Ext: Daten der Funktionen ohne Anlagenschritt (terminalWizardDef.Ext); View: reine Anzeige
 	Ext  any  `json:"ext,omitempty"`
 	View bool `json:"view,omitempty"`
+	// Site: Lageplan zur Wahl der Anlage (terminal_siteplan.go); fehlt ohne Plan
+	Site *terminalSitePlans `json:"site,omitempty"`
 }
 
 // terminalWizPage ist das Feld Wiz der Terminalseite im Modus „assistent“.
@@ -222,6 +226,13 @@ func (h *Handler) TerminalWizardPage(d terminalWizardDef) http.HandlerFunc {
 			h.terminalVorgFill(r, p, uid, d, &data)
 		}
 		data.View = d.View
+		if a.Can && (d.Plant != nil || d.Pick) {
+			site, err := h.terminalSitePlansFor(r, uid, tree)
+			if err != nil { // die Liste bleibt
+				componentLog("terminal").Error().Err(err).Str("fn", d.Fn).Msg("lageplan lesen")
+			}
+			data.Site = site
+		}
 		if a.Can && d.Ext != nil {
 			payload, redirect, err := d.Ext(h, r, p, uid)
 			if redirect != "" {
