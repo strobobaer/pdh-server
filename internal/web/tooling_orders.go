@@ -233,9 +233,9 @@ func (h *Handler) toolingOrders(r *http.Request, sight stockScope, places toolin
 			}
 			continue
 		}
-		x.At, x.Size, x.Cost = toolingAt(at), toolingNum(size), toolingNum(cost)
+		x.At, x.Size = toolingAt(at), toolingNum(size)
 		if cost != nil {
-			x.cost = *cost
+			x.cost, x.Cost = *cost, toolingMoney(*cost)
 		}
 		x.StoragePath = stockNodePath(places.lang, x.StorageID, places.storagePath, places.storageHidden)
 		last.Items = append(last.Items, x)
@@ -402,7 +402,7 @@ type toolingTask struct {
 // toolingOrderTask legt die Aufgabe an. Titel und Text nennen weder Werkzeug noch Anlage: Eine Aufgabe sehen auch andere.
 func toolingOrderTask(ctx context.Context, tx pgx.Tx, t toolingTask) (id string, change assignees.Change, err error) {
 	title := []rune("Schärfauftrag " + t.Number + ": " + t.Kinds)
-	text := "Die Werkzeuge stehen im Schärfauftrag: " + toolingOrdersURL + "/" + t.OrderID + "\nBeim Abschließen fragt das PDH je Werkzeug nach dem Ergebnis."
+	text := "Die Werkzeuge stehen im Schärfauftrag " + t.Number + " (Werkzeuge → Schärfen).\nBeim Abschließen fragt das PDH je Werkzeug nach dem Ergebnis."
 	if err = tx.QueryRow(ctx, `INSERT INTO tasks (title, description, priority, status, assigned_group_id, due_date, infrastructure_id, created_by)
 		VALUES ($1, $2, 'medium', 'open', NULLIF($3, '')::uuid, NULLIF($4, '')::date, NULLIF($5, '')::uuid, $6::uuid) RETURNING id::text`,
 		string(title[:min(len(title), 200)]), text, t.Group, t.Due, t.Infra, t.By).Scan(&id); err != nil {
@@ -609,6 +609,22 @@ func (h *Handler) toolingOrderFor(r *http.Request, id string) (*toolingOrderRow,
 		return nil, places, err
 	}
 	return &list[0], places, nil
+}
+
+// toolingTaskOrder: der Schärfauftrag zu einer Aufgabe, falls die Person ihn sehen darf – für den Verweis auf der Aufgabenseite.
+func (h *Handler) toolingTaskOrder(r *http.Request, task string) *toolingOrderRow {
+	if h.db == nil || !h.hasPerm(r, permToolingView) {
+		return nil
+	}
+	var id string
+	if err := h.db.QueryRow(r.Context(), `SELECT id::text FROM tooling_orders WHERE task_id = $1::uuid`, task).Scan(&id); err != nil {
+		return nil // die meisten Aufgaben haben keinen; der Verweis ist nur eine Abkürzung
+	}
+	o, _, err := h.toolingOrderFor(r, id)
+	if err != nil {
+		return nil
+	}
+	return o
 }
 
 // ToolingOrderPage: GET /werkzeuge/auftraege/{id}.

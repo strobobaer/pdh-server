@@ -1659,7 +1659,8 @@ html.frame-ui input[type=file].form-input::file-selector-button{margin-right:var
 .tl-pick label:has(input:checked),.tl-pick a:hover{border-color:var(--accent)}
 .tl-pick small{display:block;color:var(--muted);overflow-wrap:anywhere}
 .tl-row td{vertical-align:top}
-.tl-row input,.tl-row select{min-width:7em}
+.tl-row input:not([type=checkbox]),.tl-row select{min-width:7em}
+.tl-row :is(td,th):has(>[data-tl-one],>[data-tl-all]){width:1%}
 
 .lg-pick{display:flex;gap:var(--sp-2);align-items:center}
 .lg-pick select{flex:1 1 auto;min-width:0}

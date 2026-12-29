@@ -198,6 +198,13 @@ func TestToolingOrderSight(t *testing.T) {
 		t.Error("kein PDF")
 	}
 	intern := e.orderOK(all, "auftrag", "s3", nil, e.tool("Viertes ", e.dA, ""))
+	// Verweis auf der Aufgabenseite: nur wer den Auftrag sehen darf
+	task := e.str(`SELECT task_id::text FROM tooling_orders WHERE id = $1::uuid`, intern)
+	for uid, want := range map[string]bool{all: true, view: true, onlyB: false, none: false} {
+		if got := e.h.toolingTaskOrder(e.req("GET", "/tasks/"+task, uid, nil), task); (got != nil && got.ID == intern) != want {
+			t.Errorf("Verweis auf der Aufgabe (%s): %v, erwartet %v", uid, got, want)
+		}
+	}
 	wantCode(t, "Lieferschein intern", e.do("GET", toolingOrdersURL+"/"+intern+"/lieferschein", all, nil), 404)
 
 	// Angaben der ganzen Sendung ändern darf nur, wer an allen Werkzeugen schärfen darf; Ergebnis des fremden ebenso

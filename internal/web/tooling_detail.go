@@ -156,12 +156,12 @@ func (h *Handler) toolingEvents(ctx context.Context, places toolingPlaces, id st
 			&place, &infra, &undone, &e.UndoneBy, &e.UndoNote); err != nil {
 			return nil, err
 		}
-		e.Label, e.At, e.Size, e.Cost, e.Undone = toolingActionLabels[e.Action], toolingAt(&at), toolingNum(size), toolingNum(cost), toolingAt(undone)
+		e.Label, e.At, e.Size, e.Undone = toolingActionLabels[e.Action], toolingAt(&at), toolingNum(size), toolingAt(undone)
 		if rec.Sub(at) > time.Hour {
 			e.Recorded = toolingAt(&rec)
 		}
 		if e.InfraID = infra; cost != nil {
-			e.cost = *cost
+			e.cost, e.Cost = *cost, toolingMoney(*cost)
 		}
 		if infra != "" {
 			e.Place = places.infraName(infra)
