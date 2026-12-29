@@ -2,6 +2,7 @@ package web
 
 import (
 	"os/exec"
+	"strings"
 	"testing"
 )
 
@@ -38,4 +39,34 @@ function make(neu, values) {
     show: () => ['title', 'basis', 'inspector', 'interval_months'].map(k => fields[k].value).join('|'),
     sel, options,
   };
+}
+const out = [];
+let f = make(true, {interval_months: '12', kind: 'inspection'});
+f.pick('a'); out.push(f.show());
+f.pick('b'); out.push(f.show());
+f.pick('a'); f.type('title', 'Eigener'); f.type('interval_months', '9'); f.pick('b'); out.push(f.show());
+f = make(true, {interval_months: '12', kind: 'inspection'});
+f.pick('a'); f.pick(''); out.push(f.show());
+f = make(false, {interval_months: '24', title: 'Alt', kind: 'inspection'});
+f.pick('a'); out.push(f.show());
+f.pick('b'); out.push(f.show());
+f = make(true, {interval_months: '12', kind: 'inspection'});
+f.pick('a'); out.push('c ' + f.options[3].disabled);
+f.kind('replacement'); out.push(f.show() + ' ' + (f.sel.value || 'keine') + ' a ' + f.options[1].disabled + ' c ' + f.options[3].disabled);
+console.log(out.join('\n'));`
+	got, err := exec.Command(node, "-e", js).CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v\n%s", err, got)
+	}
+	want := `A|§ A|Prüfer A|6
+B|§ B||
+Eigener|§ B||9
+|||12
+Alt|§ A|Prüfer A|24
+Alt|§ B||24
+c true
+|||12 keine a true c false`
+	if strings.TrimSpace(string(got)) != want {
+		t.Errorf("Auswahl:\n%s\nerwartet:\n%s", got, want)
+	}
 }
