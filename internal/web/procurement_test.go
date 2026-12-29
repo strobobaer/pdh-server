@@ -121,16 +121,15 @@ func TestKanbanPrintRenders(t *testing.T) {
 		t.Fatal(err)
 	}
 	var buf bytes.Buffer
-	cards := []struct {
-		No  int
-		QR  any
-		URL string
-	}{{1, qr, "https://pdh.example/k/a1"}}
-	if err := c.ExecuteTemplate(&buf, "kanban-print-page", map[string]any{"Loop": testKanbanLoop(), "Cards": cards, "Design": kanbanPrintOptions{Mode: "a4"}}); err != nil {
+	it := labelItem{Kind: "kanban", QR: qr, URL: "https://pdh.example/k/a1", Values: map[string]string{"no": "1/3", "name": "Schraube M8×50", "contract": "RV-7"}}
+	size := kanbanLabelSize()
+	l := defaultKindLayout("kanban", size)
+	it.Parts = l.parts(it, "")
+	if err := c.ExecuteTemplate(&buf, "kanban-print-page", map[string]any{"Loop": testKanbanLoop(), "Cards": []int{1}, "Design": kanbanPrintOptions{Mode: "a4", Size: size, Cols: 2, Std: true, Sheets: [][]labelItem{{it}}}}); err != nil {
 		t.Fatal(err)
 	}
 	out := buf.String()
-	if !strings.Contains(out, "<svg") || !strings.Contains(out, "Schraube M8×50") || !strings.Contains(out, "RV-7") {
+	if !strings.Contains(out, `<div class="kc">`) || !strings.Contains(out, "<svg") || !strings.Contains(out, "Schraube M8×50") || !strings.Contains(out, "RV-7") {
 		t.Error("Kanban-Karte unvollständig")
 	}
 }
