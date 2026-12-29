@@ -191,6 +191,7 @@ func newFitSeg(t string, mode int, bold, mono bool) *fitSeg {
 			continue
 		}
 		j := s.numberEnd(i, mode)
+		s.in[i] = s.signed(i, mode)
 		for k := i + 1; k < j; k++ {
 			s.in[k] = true
 		}
@@ -200,6 +201,19 @@ func newFitSeg(t string, mode int, bold, mono bool) *fitSeg {
 }
 
 func (s *fitSeg) digit(i int) bool { return i >= 0 && i < len(s.c) && unicode.IsDigit(s.c[i]) }
+
+// sign: „-“ oder „+“ direkt vor einer Ziffer. Am Anfang einer Druckzeile sähe es immer wie ein Vorzeichen aus.
+func (s *fitSeg) sign(i int) bool {
+	return i < len(s.c) && strings.ContainsRune("+-−–±", s.c[i]) && s.digit(i+1)
+}
+
+// signed: Vor der Zahl bei i steht ein Vorzeichen, das dazugehört („-12,5“, nicht „15-20“ oder „A-12“; Nummern haben keins).
+func (s *fitSeg) signed(i, mode int) bool {
+	if mode == labelFitNumber || i == 0 || !s.sign(i-1) {
+		return false
+	}
+	return i == 1 || strings.ContainsRune(" \u00A0\u202F(:=<>", s.c[i-2])
+}
 
 // numberEnd: Ende der Zahl, die bei i beginnt – mit Komma, Punkt und Bruchstrich, in Mengen auch mit Leerzeichen vor drei Ziffern.
 // In Nummern und Codes zählt jede Ziffernfolge für sich.
@@ -238,6 +252,8 @@ func (s *fitSeg) breakBefore(i, mode int) bool {
 		return false
 	case p == ' ':
 		return true
+	case mode != labelFitNumber && s.sign(i):
+		return false
 	case (mode == labelFitWords || mode == labelFitQty) && (p == '-' || p == '/'):
 		return i >= 3 && s.c[i-2] != ' ' && !(s.digit(i-2) && s.digit(i))
 	case mode == labelFitNumber:
@@ -288,7 +304,7 @@ func (s *fitSeg) wrap(out []fitLine, i int, units float64, hyphen, mode, level, 
 		case level == labelWrapSplit:
 			to = j
 		case mode == labelFitNumber, mode == labelFitPath, s.code[j]: // Codes ohne Trennstrich: er sähe aus wie ein Teil davon
-			for to = j; to > i && s.in[to]; {
+			for to = j; to > i && (s.in[to] || mode != labelFitNumber && s.sign(to)); {
 				to--
 			}
 		default:
@@ -428,11 +444,11 @@ func (e labelElement) fit(t string) labelFit {
 		first := l[0]
 		s, start := first.s, "…"
 		for ; first.a < first.b; first.a++ {
-			if s.in[first.a] || s.c[first.a] == ' ' {
+			if s.in[first.a] || s.c[first.a] == ' ' || s.sign(first.a) && !s.in[first.a+1] {
 				continue
 			}
 			w := dots
-			if start = "…"; s.digit(first.a) {
+			if start = "…"; s.digit(first.a) || s.in[first.a+1] {
 				w, start = w+space, "… "
 			}
 			if float64(s.w[first.b]-s.w[first.a]+w) <= room {
@@ -457,6 +473,9 @@ func (e labelElement) fit(t string) labelFit {
 				continue
 			}
 			q := s.numberEnd(p, mode)
+			if s.in[p] { // samt Vorzeichen
+				p--
+			}
 			whole := func(l fitLine) bool { // die Zahl steht ganz da
 				for _, x := range segs[k+1:] {
 					if l.s == x {
@@ -494,13 +513,16 @@ func labelClip(t, key string, n int) string {
 	if len(s.c) <= n {
 		return t
 	}
-	for n--; n > 0 && s.in[n]; {
-		n--
+	for k := n - 1; k > 0; k-- {
+		switch {
+		case s.in[k]:
+		case !s.digit(k - 1):
+			return s.str(0, k) + "…"
+		case k+2 <= n: // nach einer Zahl mit Abstand, der mitzählt
+			return s.str(0, k) + " …"
+		}
 	}
-	if s.digit(n - 1) {
-		return s.str(0, n) + " …"
-	}
-	return s.str(0, n) + "…"
+	return "…"
 }
 
 const labelVowels = "aeiouyäöüáéíóúàèâêîôûăAEIOUYÄÖÜаеиоуАЕИОУıİ"

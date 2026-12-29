@@ -46,17 +46,17 @@ func TestLabelFitShared(t *testing.T) {
 	}
 }
 
-var labelNumberRe = regexp.MustCompile(`[0-9]+(?:[.,/][0-9]+)*`)
+var labelNumberRe = regexp.MustCompile(`(?:^|[ (:=<>])[+−±–-][0-9]+(?:[.,/][0-9]+)*|[0-9]+(?:[.,/][0-9]+)*`)
 
 // numbersWhole: Jede Zahl, die auf dem Etikett steht, steht auch so im Text – nichts gekürzt, nichts auf zwei Zeilen verteilt.
 func numbersWhole(f labelFit, t string) bool {
 	have := map[string]bool{}
 	for _, n := range labelNumberRe.FindAllString(t, -1) {
-		have[n] = true
+		have[strings.TrimLeft(n, " (:=<>")] = true
 	}
 	for _, ln := range f.Lines {
 		for _, n := range labelNumberRe.FindAllString(ln, -1) {
-			if !have[n] {
+			if !have[strings.TrimLeft(n, " (:=<>")] {
 				return false
 			}
 		}
@@ -67,7 +67,7 @@ func numbersWhole(f labelFit, t string) bool {
 // Zufallstexte: Go und Zeichenfläche liefern dasselbe Ergebnis; Zahlen bleiben ganz, die Schrift nie unter 1 pt.
 func TestLabelFitFuzzJS(t *testing.T) {
 	r := rand.New(rand.NewSource(7))
-	alpha := []rune("abcdefghiklmnorstuwz ABCDEHMSW 0123456789-/._,  –„“…шщжДорşğıİăț×😀漢é\u0301\u200D🏽🇩🇪")
+	alpha := []rune("abcdefghiklmnorstuwz ABCDEHMSW 0123456789-/._,+−(:  –„“…шщжДорşğıİăț×😀漢é\u0301\u200D🏽🇩🇪")
 	keys := []string{"name", "pn", "num", "path", "infra", labelKeyXText, "min", "qty", "loc", "ip", "empty", "notes"}
 	type fuzz struct {
 		labelFitCase
@@ -96,6 +96,9 @@ func TestLabelFitFuzzJS(t *testing.T) {
 		f := e.fit(x.Text)
 		x.Want.Size, x.Want.Lines, x.Want.Cut = f.Size, f.Lines, f.Cut
 		x.Clipped = labelClip(x.Text, x.Key, x.Clip)
+		if n := len(labelGlyphs(x.Clipped)); n > x.Clip {
+			t.Fatalf("%q auf %d gekürzt: %q", x.Text, x.Clip, x.Clipped)
+		}
 		if f.Size < labelFloorPt || len(f.Lines) == 0 {
 			t.Fatalf("%+v: %+v", x, f)
 		}
@@ -126,6 +129,19 @@ for (const c of JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8')))
 if (bad) { console.log(bad + ' Abweichungen'); process.exit(1); }`, js, file).CombinedOutput()
 	if err != nil {
 		t.Errorf("%v\n%s", err, out)
+	}
+}
+
+func TestLabelClip(t *testing.T) {
+	for _, c := range []struct {
+		key, in string
+		n       int
+		want    string
+	}{{"min", "12 kg", 3, "…"}, {"min", "12 kg", 4, "12 …"}, {"min", "12 kg", 5, "12 kg"}, {"min", "-12,5 kg", 5, "…"}, {"min", "-12,5 kg", 7, "-12,5 …"},
+		{"name", "Rillenkugellager", 7, "Rillen…"}, {"name", "Lager 6205", 8, "Lager …"}, {"name", "Lager", 1, "…"}} {
+		if got := labelClip(c.in, c.key, c.n); got != c.want {
+			t.Errorf("%q auf %d: %q statt %q", c.in, c.n, got, c.want)
+		}
 	}
 }
 

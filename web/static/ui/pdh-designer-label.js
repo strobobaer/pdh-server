@@ -182,12 +182,18 @@
     for (i = 0; i < n; i++) {
       if (!this.digit(i)) continue;
       j = this.numberEnd(i, mode);
+      this.inn[i] = this.signed(i, mode);
       for (k = i + 1; k < j; k++) this.inn[k] = true;
       i = j - 1;
     }
   }
   FitSeg.prototype = {
     digit: function (i) { return i >= 0 && i < this.c.length && isDigit(this.c[i]); },
+    sign: function (i) { return i < this.c.length && '+-−–±'.indexOf(this.c[i]) >= 0 && this.digit(i + 1); },
+    signed: function (i, mode) {
+      if (mode === 'number' || i === 0 || !this.sign(i - 1)) return false;
+      return i === 1 || ' \u00A0\u202F(:=<>'.indexOf(this.c[i - 2]) >= 0;
+    },
     numberEnd: function (i, mode) {
       for (var run = i; ; i++) {
         while (this.digit(i)) i++;
@@ -203,6 +209,7 @@
       var p = this.c[i - 1];
       if (this.inn[i] || this.c[i] === ' ') return false;
       if (p === ' ') return true;
+      if (mode !== 'number' && this.sign(i)) return false;
       if ((mode === 'words' || mode === 'qty') && (p === '-' || p === '/')) return i >= 3 && this.c[i - 2] !== ' ' && !(this.digit(i - 2) && this.digit(i));
       if (mode === 'number') return p === '-' || p === '/' || p === '.' || p === '_';
       return p === '-' || p === '/';
@@ -223,7 +230,7 @@
         if (cut <= i) {
           if (level === SOFT) return i;
           if (level === SPLIT) to = j;
-          else if (mode === 'number' || mode === 'path' || this.code[j]) { for (to = j; to > i && this.inn[to];) to--; }
+          else if (mode === 'number' || mode === 'path' || this.code[j]) { for (to = j; to > i && (this.inn[to] || (mode !== 'number' && this.sign(to)));) to--; }
           else {
             e = this.end[j] - 3;
             if (hy > e && e > i) hy = e;
@@ -321,9 +328,9 @@
       });
       l = l.slice(Math.max(0, l.length - n)); first = l[0];
       for (; first.a < first.b; first.a++) {
-        if (first.s.inn[first.a] || first.s.c[first.a] === ' ') continue;
+        if (first.s.inn[first.a] || first.s.c[first.a] === ' ' || (first.s.sign(first.a) && !first.s.inn[first.a + 1])) continue;
         w = dots; start = '…';
-        if (first.s.digit(first.a)) { w += space; start = '… '; }
+        if (first.s.digit(first.a) || first.s.inn[first.a + 1]) { w += space; start = '… '; }
         if (first.s.w[first.b] - first.s.w[first.a] + w <= room) break;
       }
       if (first.a === first.b) { start = '…'; if (l.length === 1) return none(); }
@@ -337,6 +344,7 @@
         while (p < q.c.length && !q.digit(p)) p++;
         if (p === q.c.length) continue;
         e = q.numberEnd(p, mode);
+        if (q.inn[p]) p--;
         var whole = function (last) { return !!last && (segs.indexOf(last.s) > k || (last.s === q && last.b >= e)); };
         c = cutEnd(segs, 0);
         if (whole(c.last)) return c.f;
@@ -356,8 +364,12 @@
   function clipText(t, key, n) {
     var s = new FitSeg(t, fitMode(key), false, false);
     if (s.c.length <= n) return t;
-    for (n--; n > 0 && s.inn[n];) n--;
-    return s.str(0, n) + (s.digit(n - 1) ? ' …' : '…');
+    for (var k = n - 1; k > 0; k--) {
+      if (s.inn[k]) continue;
+      if (!s.digit(k - 1)) return s.str(0, k) + '…';
+      if (k + 2 <= n) return s.str(0, k) + ' …';
+    }
+    return '…';
   }
 
   // Größe wechseln: Elemente maßstäblich umrechnen (wie scaleLayout auf dem Server).

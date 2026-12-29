@@ -48,7 +48,7 @@ func renewShipped(ctx context.Context, s Store, x Shipped) error {
 	rows, err := tx.Query(ctx, `SELECT d.id::text, d.updated_at FROM documents d JOIN document_revisions r ON r.id = d.current_revision_id
 		WHERE d.kind = $1 AND d.scope = 'company' AND d.archived_at IS NULL AND r.fingerprint = ANY($2::text[])
 		  AND r.released_by IS NULL AND r.change_note = $3
-		  AND (d.name = $5::text OR starts_with(d.name, $5::text || ' (mitgeliefert ')) -- Zusatz aus createShipped
+		  AND starts_with(d.name, $5::text) AND substr(d.name, length($5::text) + 1) ~ '^( \(mitgeliefert [0-9]+\))?$' -- Zusatz aus createShipped
 		  AND COALESCE((r.definition->'format'->>'w')::numeric > (r.definition->'format'->>'h')::numeric, false) = $4
 		  AND NOT EXISTS (SELECT 1 FROM document_revisions o WHERE o.document_id = d.id AND o.state IN ('draft', 'review'))
 		ORDER BY d.id FOR UPDATE OF d`, string(x.Kind), x.Old, ShippedNote, x.Landscape, x.Name)
