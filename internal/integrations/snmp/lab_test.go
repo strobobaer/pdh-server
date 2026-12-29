@@ -71,12 +71,50 @@ func TestLabVerfahren(t *testing.T) {
 		{"pdhlab", "sha256", "aes128"},
 		{"pdhlab512", "sha512", "aes256"},
 		{"pdhlabsha1", "sha1", "aes128"},
+		{"pdhlabalt", "md5", "des"},
 	} {
 		c := cfg
 		c.User, c.AuthProto, c.PrivProto = tc.user, tc.auth, tc.priv
 		if err := New(c).Ping(context.Background()); err != nil {
 			t.Errorf("%s (%s/%s): %v (Ursache: %v)", tc.user, tc.auth, tc.priv, err, errors.Unwrap(err))
 		}
+	}
+}
+
+// Alle fünf Arten gegen den echten Dienst: Ping und Detail; falsche Angaben je Art.
+func TestLabArten(t *testing.T) {
+	base := labConfig(t)
+	for _, tc := range []struct {
+		mode string
+		edit func(*Config)
+		bad  func(*Config)
+		kind Kind // Art des Fehlers bei falschen Angaben
+	}{
+		{ModeV1, func(c *Config) { c.Community = "pdhlab-lesen" }, func(c *Config) { c.Community = "falsch" }, KindTimeout},
+		{ModeV2c, func(c *Config) { c.Community = "pdhlab-lesen" }, func(c *Config) { c.Community = "falsch" }, KindTimeout},
+		{ModeV3NoAuth, func(c *Config) { c.User = "pdhlaboffen" }, func(c *Config) { c.User = "gibtesnicht" }, KindAuth},
+		{ModeV3NoAuth, func(c *Config) { c.User = "pdhlaboffen" }, func(c *Config) { c.User = "pdhlab" }, KindAuth}, // verlangt mehr
+		{ModeV3Auth, func(c *Config) { c.User = "pdhlabauth" }, func(c *Config) { c.AuthPass = "ganz-falsch-1" }, KindAuth},
+		{ModeV3Auth, func(c *Config) { c.User = "pdhlabauth" }, func(c *Config) { c.User = "pdhlab" }, KindAuth}, // verlangt Verschlüsselung
+	} {
+		t.Run(tc.mode, func(t *testing.T) {
+			c := base
+			c.Mode = tc.mode
+			tc.edit(&c)
+			if err := New(c).Ping(context.Background()); err != nil {
+				t.Fatalf("Ping: %v (Ursache: %v)", err, errors.Unwrap(err))
+			}
+			d, err := New(c).Detail(context.Background())
+			if err != nil || d.Name != "pdh-lab-snmp" || d.Model == "" || len(d.Ports) == 0 {
+				t.Errorf("Detail: %+v %v", d, err)
+			}
+			tc.bad(&c)
+			err = New(c).Ping(context.Background())
+			t.Logf("%v · Art %v · Ursache: %v", err, Classify(err), errors.Unwrap(err))
+			if Classify(err) != tc.kind {
+				t.Errorf("Art = %v, erwartet %v", Classify(err), tc.kind)
+			}
+		})
 	}
 }
 

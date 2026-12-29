@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"pdh/internal/integrations/snmp"
 )
 
 // i18nKeys sammelt alle uebersetzbaren Texte: {{t "…"}} in den Vorlagen und
@@ -138,6 +140,26 @@ func i18nKeys(t *testing.T) map[string][]string {
 	for _, g := range []string{"machines", "fleet", "pressure", "building"} {
 		add(infraTypeGroupLabel(g), "infraTypeGroups")
 	}
+	for _, m := range snmp.Modes() { // Art der Abfrage in den SNMP-Zugangsprofilen (widgets/snmp.gohtml), mit t im Template
+		add(m.Name, "snmpModes")
+		add(m.Short, "snmpModes")
+		add(m.Warn, "snmpModes")
+	}
+	for _, m := range snmpSaid { // Meldungen der SNMP-Zugangsprofile (snmp_web.go), übersetzt mit trErr
+		add(m, "snmpSaid")
+	}
+	for _, e := range []error{errSNMPNeedCommunity, errSNMPNeedAuth, errSNMPNeedPriv, errSNMPStale, errSNMPOpenProfile, errSNMPOpenAddr,
+		errSNMPNeedOpenOK, errSNMPOpenListNew, errSNMPNotFound, errSNMPNameTaken, errSNMPProfileInUse, errSNMPProfileLimit, errSNMPNoProfile, errSNMPTargetTaken,
+		errSNMPTargetLimit, errSNMPSecretUnread, errSNMPNameMissing, errSNMPNameTooLong, errSNMPPort} {
+		add(e.Error(), "snmpErrors")
+	}
+	for _, m := range []string{snmp.MsgPartial, snmp.MsgTooBig, snmp.MsgEmpty, snmp.MsgMute, snmpNeverCommunityText} {
+		add(m, "snmpErrors")
+	}
+	for _, com := range []string{"", "\n", " x"} { // Ablehnungen der Community und der Art aus snmp.Config.Validate
+		add(snmp.Config{Host: snmpValidateHostStub, Port: 161, Mode: snmp.ModeV2c, Community: com}.Validate().Error(), "snmpErrors")
+	}
+	add(snmp.Config{Host: snmpValidateHostStub, Port: 161, Mode: "x"}.Validate().Error(), "snmpErrors")
 	for _, m := range identityNotes { // Geräteidentitäten (device_identity_page.go): Meldungen, mit t im Template
 		add(m, "identityNotes")
 	}

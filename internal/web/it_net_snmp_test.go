@@ -170,7 +170,7 @@ func (e *snmpEnv) mkProfile(name string) string {
 // dev legt ein Gerät in die Liste und ins nachgebaute Netz (online, mit Einzelheiten).
 func (e *snmpEnv) dev(host string, d snmp.Detail) (string, *fakeSNMPDev) {
 	e.t.Helper()
-	id, err := e.h.snmpTargetCreate(context.Background(), host, 0, e.profile, pdhSystemUserID)
+	id, err := e.h.snmpTargetCreate(context.Background(), host, 0, e.profile, pdhSystemUserID, true)
 	if err != nil {
 		e.t.Fatalf("Gerät %s: %v", host, err)
 	}
@@ -436,7 +436,7 @@ func TestSNMPStormGuard(t *testing.T) {
 		t.Fatalf("Sturm-Schutz: Fehler erwartet, %v", err)
 	}
 	all("unknown", "unknown", "unknown")
-	if got := e.h.appSetting(ctx, keyITNetSNMPLastErr, ""); got != "Kein Gerät antwortet – Netz des PDH-Servers oder Freischaltung prüfen" {
+	if got := e.h.appSetting(ctx, keyITNetSNMPLastErr, ""); got != snmpStormText {
 		t.Errorf("last_error der Quelle: %q", got)
 	}
 	if !e.h.itNet.of(itNetSourceSNMP).failing {
@@ -830,7 +830,7 @@ func TestSNMPUnreadableSecret(t *testing.T) {
 	if _, st := e.asset(a); st != "unknown" || fa.pings != 1 {
 		t.Errorf("Zustand %q, %d Pings", st, fa.pings)
 	}
-	if got := e.target(a).LastError; !strings.Contains(got, "Kennwörter nicht lesbar") || strings.Contains(got, snmpTestAuth) {
+	if got := e.target(a).LastError; !strings.Contains(got, "Zugangsdaten nicht lesbar") || strings.Contains(got, snmpTestAuth) {
 		t.Errorf("last_error: %q", got)
 	}
 }
@@ -998,7 +998,7 @@ func TestSNMPOfflineOnlyAfterAnswer(t *testing.T) {
 	}
 	// Geänderte Adresse: Das Gerät muss diesem Server unter der neuen Adresse erst antworten.
 	e.setting(keyITNetInterval, "60")
-	if err := e.h.snmpTargetUpdate(ctx, ids[0], "10.77.11.99", 161, e.profile); err != nil {
+	if err := e.h.snmpTargetUpdate(ctx, ids[0], "10.77.11.99", 161, e.profile, true); err != nil {
 		t.Fatal(err)
 	}
 	step()
@@ -1457,5 +1457,60 @@ func TestMigration167(t *testing.T) {
 	exec(sql)
 	if user(uNo) != "true überall" || role(rDept) != "überall" || role(rAll) != "überall" {
 		t.Errorf("zweiter Lauf: %q %q %q", user(uNo), role(rDept), role(rAll))
+	}
+}
+
+// v1/v2c: Bei falscher Community schweigt ein Gerät. Wird sie im Profil falsch geändert, darf
+// daraus kein Ausfall werden – das Gerät steht auf „unbekannt“, bis es wieder antwortet. Mit
+// unveränderter Community bleibt Schweigen ein Ausfall.
+func TestITNetSNMPCommunityChange(t *testing.T) {
+	e := newSNMPEnv(t)
+	ctx := context.Background()
+	com := SNMPProfileInput{Name: "Alt", Mode: snmp.ModeV2c, Community: "richtig-1"}
+	id, err := e.h.snmpProfileCreate(ctx, com)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.profile = id
+	tid, fd := e.dev("10.77.9.1", snmpSwitch("sw-alt", "02:77:09:00:00:01"))
+	state := func() string { return e.target(tid).NetState }
+	e.mustRun()
+	if state() != "online" {
+		t.Fatalf("Zustand %q", state())
+	}
+	e.set(fd, func(f *fakeSNMPDev) { f.pingErr = snmpErrTimeout })
+	e.now = e.now.Add(time.Minute)
+	e.mustRun()
+	if state() != "offline" {
+		t.Errorf("Ausfall mit unveränderter Community: %q", state())
+	}
+	e.set(fd, func(f *fakeSNMPDev) { f.pingErr = nil })
+	e.now = e.now.Add(time.Minute)
+	e.mustRun()
+
+	com.Community = "vertippt-1"
+	if err := snmpUpdateNow(e.h, ctx, id, com); err != nil {
+		t.Fatal(err)
+	}
+	e.set(fd, func(f *fakeSNMPDev) { f.pingErr = snmpErrTimeout })
+	e.now = e.now.Add(time.Minute)
+	e.mustRun()
+	if got := e.target(tid); got.NetState != "unknown" || got.LastError != snmpNeverCommunityText {
+		t.Errorf("nach vertippter Community: %q %q", got.NetState, got.LastError)
+	}
+	for _, a := range e.h.itNet.of(itNetSourceSNMP).kept.(*snmpSource).answered {
+		if strings.Contains(a, com.Community) {
+			t.Error("Community im Klartext gemerkt")
+		}
+	}
+	com.Community = "richtig-1"
+	if err := snmpUpdateNow(e.h, ctx, id, com); err != nil {
+		t.Fatal(err)
+	}
+	e.set(fd, func(f *fakeSNMPDev) { f.pingErr = nil })
+	e.now = e.now.Add(time.Minute)
+	e.mustRun()
+	if state() != "online" {
+		t.Errorf("nach der Korrektur: %q", state())
 	}
 }

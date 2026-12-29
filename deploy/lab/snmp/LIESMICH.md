@@ -1,4 +1,4 @@
-# Labor: SNMP-v3-Gegenstelle
+# Labor: SNMP-Gegenstelle (v1, v2c, v3)
 
 Nur zum Testen. Ein echter `snmpd` (net-snmp 5.9 auf Alpine) als Gegenstelle für
 das Paket `internal/integrations/snmp`. Benutzer und Kennwörter gelten nur hier
@@ -9,14 +9,16 @@ Erreichbar nur vom eigenen Rechner: `127.0.0.1:1161` (UDP).
 
 ## Benutzer
 
-Alle nur lesend und nur mit Anmeldung **und** Verschlüsselung (authPriv).
-Es gibt kein SNMP v1/v2c.
+Alle nur lesend. Für v1 und v2c gilt die Community `pdhlab-lesen`.
 
 | Benutzer     | Anmeldung | Verschlüsselung | Anmelde-Kennwort  | Verschlüsselungs-Kennwort |
 |--------------|-----------|-----------------|-------------------|---------------------------|
 | `pdhlab`     | SHA-256   | AES-128         | `Labor-Auth-2026` | `Labor-Priv-2026`         |
 | `pdhlab512`  | SHA-512   | AES-256         | `Labor-Auth-2026` | `Labor-Priv-2026`         |
 | `pdhlabsha1` | SHA-1     | AES-128         | `Labor-Auth-2026` | `Labor-Priv-2026`         |
+| `pdhlabalt`  | MD5       | DES             | `Labor-Auth-2026` | `Labor-Priv-2026`         |
+| `pdhlabauth` | SHA-256   | keine           | `Labor-Auth-2026` | –                         |
+| `pdhlaboffen`| keine     | keine           | –                 | –                         |
 
 Der Dienst meldet sich als `pdh-lab-snmp` (sysName). Er hat keine ENTITY-MIB
 und keine Bridge-Adresse – er verhält sich also wie ein Drucker oder eine USV,
@@ -40,7 +42,8 @@ Die Prüfung läuft nur, wenn die Variable gesetzt ist (sonst wird sie überspru
 
     PDH_TEST_SNMP=127.0.0.1:1161 go test ./internal/integrations/snmp/ -run Lab -v -count=1
 
-Geprüft wird: Abfrage mit allen drei Benutzern, Name und Anschlüsse lesen,
+Geprüft wird: alle fünf Arten und alle Benutzer, Name und Anschlüsse lesen,
+falsche Community → „keine Antwort“ mit Hinweis auf die Community,
 falsches Kennwort / falscher Benutzer / falsches Verfahren → „Zugang abgelehnt“
 (nie „keine Antwort“), falscher Port → „keine Antwort“. Der Lauf dauert etwa
 20 Sekunden, weil der Dienst bei falschem Verschlüsselungs-Kennwort schweigt
