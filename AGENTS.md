@@ -640,7 +640,8 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     (`printTarget`); jede Ablehnung nennt über `printFail` den Zustand, denn ohne Zustand fragt die Seite nach (`/druck/stand`) statt neu zu senden.
     Gedruckt wird die gezeigte Datei (`printSeenPages`), Etiketten und Ablagen vergleichen den Stand (`dataStand`); fehlt sie, heißt es „Vorschau neu laden“, nie
     eine andere Datei. Der Handler läuft vor jeder Ausgabe (Rechte). DYMO (`print_hand.go`): ein Auftrag gehört einem Fenster, vor jedem Etikett holt es die
-    Zusage („weiter“), ein begonnenes Etikett klärt nur die Person. Ablagen aus der Vorschau über `printDepositClaim`, Ergebnis in derselben Transaktion
+    Zusage („weiter“), ein begonnenes Etikett klärt nur die Person, und ihre Antwort gilt nur für die gesehene Nummer des Standes (`hand_stand`).
+    „Verwerfen“ meldet die Kennung als verbraucht an (`PrintDropWeb`). Ablagen aus der Vorschau über `printDepositClaim`, Ergebnis in derselben Transaktion
     (`printDepositIn`); nach einem Commit-Fehler erst `printDeposited` fragen, dann aufräumen.
 
 32. **IP-Wechsel mit einem Skript** (Anwender 29.12.2026): `scripts/pdh-ip-wechsel.sh` mit 0.82.496 gebaut (Adresse mit Rückfallfrist,

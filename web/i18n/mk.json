@@ -9476,5 +9476,6 @@
  "Gedruckt": "Отпечатена",
  "Nicht gedruckt": "Не е отпечатена",
  "Diese Unterlage ist zu groß für die Druckvorschau (höchstens %d MB). Bitte weniger auf einmal auswählen.": "Овој документ е преголем за прегледот пред печатење (најмногу %d MB). Избери помалку одеднаш.",
- "%d von %d Etiketten sind schon gedruckt.": "%d од %d етикети се веќе отпечатени."
+ "%d von %d Etiketten sind schon gedruckt.": "%d од %d етикети се веќе отпечатени.",
+ "Dieser Auftrag wurde verworfen. Es wurde nichts gedruckt.": "Овој налог е отфрлен. Ништо не е отпечатено."
 }

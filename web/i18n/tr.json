@@ -9476,5 +9476,6 @@
  "Gedruckt": "Yazdırıldı",
  "Nicht gedruckt": "Yazdırılmadı",
  "Diese Unterlage ist zu groß für die Druckvorschau (höchstens %d MB). Bitte weniger auf einmal auswählen.": "Bu belge baskı önizlemesi için çok büyük (en fazla %d MB). Lütfen bir seferde daha az seçin.",
- "%d von %d Etiketten sind schon gedruckt.": "%d / %d etiket zaten yazdırıldı."
+ "%d von %d Etiketten sind schon gedruckt.": "%d / %d etiket zaten yazdırıldı.",
+ "Dieser Auftrag wurde verworfen. Es wurde nichts gedruckt.": "Bu iş iptal edildi. Hiçbir şey yazdırılmadı."
 }

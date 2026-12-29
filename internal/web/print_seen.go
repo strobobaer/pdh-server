@@ -112,18 +112,18 @@ func standStale(r *http.Request, now string) bool {
 	return now == "" || r.PostFormValue(printStandParam) != now
 }
 
-// printRenderSlots: So viele Ausdrucke werden gleichzeitig erzeugt; jeder steht dabei ganz im Speicher.
+// printRenderSlots: So viele Ausdrucke werden gleichzeitig erzeugt und verschickt; jeder steht bis dahin ganz im Speicher.
 var printRenderSlots = make(chan struct{}, 4)
 
 const msgPrintBusy = "Gerade werden viele Ausdrucke zusammengestellt. Bitte gleich noch einmal versuchen."
 
-// printSlot wartet auf einen Platz; free darf mehrmals kommen. nil = keiner frei geworden.
+// printSlot wartet auf einen Platz; free gibt ihn nach dem Versand zurück. nil = keiner frei geworden.
 func printSlot(ctx context.Context) (free func()) {
 	wait, cancel := context.WithTimeout(ctx, protoBulkWait)
 	defer cancel()
 	select {
 	case printRenderSlots <- struct{}{}:
-		return sync.OnceFunc(func() { <-printRenderSlots })
+		return func() { <-printRenderSlots }
 	case <-wait.Done():
 		return nil
 	}

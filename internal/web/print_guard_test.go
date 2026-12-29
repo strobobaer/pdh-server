@@ -169,7 +169,8 @@ func TestPrintOrdersScript(t *testing.T) {
 		t.Skip("node nicht gefunden")
 	}
 	js := filepath.Join("..", "..", "web", "static", "ui", "pdh-print.js")
-	if out, err := exec.Command(node, filepath.Join("testdata", "print_orders.js"), js).CombinedOutput(); err != nil {
+	dymo := filepath.Join("..", "..", "web", "templates", "widgets", "dymo_connect.gohtml")
+	if out, err := exec.Command(node, filepath.Join("testdata", "print_orders.js"), js, dymo).CombinedOutput(); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
 }

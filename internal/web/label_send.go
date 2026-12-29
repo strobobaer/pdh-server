@@ -122,18 +122,43 @@ type labelOutput struct {
 	Stale bool // die gezeigte Ansicht gilt nicht mehr
 }
 
+// labelHandStep: DYMO – der Browser meldet, wie weit er ist, auch wenn sich die Daten inzwischen geändert haben. true =
+// beantwortet. Das Recht am Drucker ist schon geprüft (labelMayUse).
+func (h *Handler) labelHandStep(w http.ResponseWriter, r *http.Request, used func(n int)) bool {
+	if r.PostFormValue(handStep) == "" {
+		return false
+	}
+	to, name := r.FormValue("printer"), "DYMO"
+	if p, err := h.loadPrinter(r.Context(), to); err == nil {
+		name = p.Name
+	}
+	h.printHandStep(w, r, to, name, func(n int) { used(n); h.printTouch(context.WithoutCancel(r.Context()), to) })
+	return true
+}
+
+// labelHandGone: die Rückmeldung zu Etiketten, deren Daten es nicht mehr gibt (leere Auswahl, gelöschter Regelkreis).
+// Gedruckt sind sie trotzdem; vermerkt wird die Vorlage der Art kind.
+func (h *Handler) labelHandGone(w http.ResponseWriter, r *http.Request, kind string, pages bool) bool {
+	if r.PostFormValue(handStep) == "" {
+		return false
+	}
+	return !h.labelMayUse(w, r, pages) || h.labelHandStep(w, r, func(n int) {
+		ctx := context.WithoutCancel(r.Context())
+		list, err := h.listLabelTemplates(ctx, kind)
+		if err != nil {
+			componentLog("etiketten").Error().Err(err).Str("art", kind).Msg("vorlagen für den vermerk")
+		}
+		h.recordLabelUse(ctx, buildLabelJob([]string{kind}, map[string][]labelTemplate{kind: list}, r.Form).Used[kind], "dymo", n, getUser(r).ID)
+	})
+}
+
 // printLabelOutput führt den bestätigten Druck aus: genau einmal je Kennung, egal wie oft das POST kommt.
 func (h *Handler) printLabelOutput(w http.ResponseWriter, r *http.Request, o labelOutput) {
 	lang, to := h.requestLang(r), r.FormValue("printer")
 	if !h.labelMayUse(w, r, o.Pages) {
 		return
 	}
-	if r.PostFormValue(handStep) != "" { // DYMO: der Browser meldet, wie weit er ist – auch wenn sich die Daten inzwischen geändert haben
-		name := "DYMO"
-		if p, err := h.loadPrinter(r.Context(), to); err == nil {
-			name = p.Name
-		}
-		h.printHandStep(w, r, to, name, func() { o.Used("dymo"); h.printTouch(r.Context(), to) })
+	if h.labelHandStep(w, r, func(int) { o.Used("dymo") }) {
 		return
 	}
 	if to == printTargetFile {

@@ -6,6 +6,7 @@ package web
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"mime"
@@ -64,6 +65,7 @@ type printBuffer struct {
 	hd     http.Header
 	status int
 	body   bytes.Buffer
+	big    bool // PDF über der Grenze: schon beim Schreiben abgebrochen (printSeenFile)
 	send   func(b *printBuffer) error
 	sent   bool
 	err    error
@@ -81,11 +83,15 @@ func (b *printBuffer) WriteHeader(code int) {
 }
 func (b *printBuffer) Write(p []byte) (int, error) {
 	b.WriteHeader(http.StatusOK)
+	if b.big || b.body.Len()+len(p) > printSeenFile && isPDFAnswer(b.hd) {
+		b.big, b.body = true, bytes.Buffer{}
+		return 0, errors.New("unterlage zu groß für die druckvorschau")
+	}
 	return b.body.Write(p)
 }
 
 func (b *printBuffer) FlushError() error {
-	if b.send == nil || b.sent || b.status != http.StatusOK || !isPDFAnswer(b.hd) {
+	if b.send == nil || b.sent || b.big || b.status != http.StatusOK || !isPDFAnswer(b.hd) {
 		return b.err
 	}
 	b.sent = true
@@ -239,7 +245,10 @@ func (h *Handler) printPreview(inner http.HandlerFunc) http.HandlerFunc {
 		defer free()
 		b := newPrintBuffer(nil)
 		inner(b, req)
-		free()
+		if b.big {
+			h.printTooBig(w, r, run, shell)
+			return
+		}
 		if b.status != http.StatusOK || !isPDFAnswer(b.hd) {
 			if run.office && b.status == http.StatusOK {
 				run.finish()
@@ -263,7 +272,7 @@ func (h *Handler) printPreview(inner http.HandlerFunc) http.HandlerFunc {
 		}
 		stand := printSeenPages.put(uid, key, b.hd, b.body.Bytes())
 		if stand == "" {
-			http.Error(w, tr(h.requestLang(r), msgPrintTooBig, printSeenFile>>20), http.StatusRequestEntityTooLarge)
+			h.printTooBig(w, r, run, shell)
 			return
 		}
 		file := printFileName(b.hd)
@@ -282,6 +291,23 @@ func (h *Handler) printPreview(inner http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
+// printTooBig: Die Unterlage passt nicht in die Vorschau; gibt es sie auch einzeln (ZIP), steht der Weg dorthin dabei.
+func (h *Handler) printTooBig(w http.ResponseWriter, r *http.Request, run *printRun, shell bool) {
+	msg := tr(h.requestLang(r), msgPrintTooBig, printSeenFile>>20)
+	if !shell {
+		http.Error(w, msg, http.StatusRequestEntityTooLarge)
+		return
+	}
+	d := printPageData{printView: h.printViewFor(r), Note: msg, Extra: run.extra}
+	if run.viewOnly {
+		d.Extra = nil
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(http.StatusRequestEntityTooLarge)
+	h.renderPlain(w, "print_preview", "print-refused-page", d)
+}
+
 func writePDF(w http.ResponseWriter, hd http.Header, body []byte) {
 	for k, v := range hd {
 		w.Header()[k] = v
@@ -291,7 +317,10 @@ func writePDF(w http.ResponseWriter, hd http.Header, body []byte) {
 }
 
 // failure: Meldung eines Handlers, der keine PDF geliefert hat.
-func (b *printBuffer) failure() (int, string) {
+func (b *printBuffer) failure(lang string) (int, string) {
+	if b.big {
+		return http.StatusRequestEntityTooLarge, tr(lang, msgPrintTooBig, printSeenFile>>20)
+	}
 	msg := strings.TrimSpace(b.body.String())
 	if msg == "" || len(msg) > 300 || strings.Contains(msg, "<") {
 		msg = "Der Ausdruck konnte nicht erzeugt werden."
@@ -360,7 +389,6 @@ func (h *Handler) printConfirm(inner http.HandlerFunc) http.HandlerFunc {
 			}
 			defer free()
 			b := newPrintBuffer(func(b *printBuffer) error {
-				free() // erzeugt ist die Datei, das Senden darf dauern
 				if run.single {
 					copies = 1
 				}
@@ -372,7 +400,7 @@ func (h *Handler) printConfirm(inner http.HandlerFunc) http.HandlerFunc {
 			case err != nil:
 				return printOut{}, errors.New(tr(lang, "Druck auf „%s“ fehlgeschlagen: %s.", p.Name, strings.TrimSuffix(err.Error(), ".")))
 			case b.status != http.StatusOK || !b.sent:
-				code, msg := b.failure()
+				code, msg := b.failure(lang)
 				return printOut{}, printReject{code, msg, ""}
 			}
 			run.finish()
@@ -398,7 +426,7 @@ func (h *Handler) printDeliver(w http.ResponseWriter, r *http.Request, run *prin
 		return
 	}
 	if e.state == printStateBad {
-		printFail(w, http.StatusConflict, printStateBad, tr(lang, msgPrintForeign))
+		printFail(w, http.StatusConflict, printStateBad, tr(lang, cmp.Or(e.msg, msgPrintForeign)))
 		return
 	}
 	first, settled := e.state == printStateNew, printStateNew
@@ -415,7 +443,6 @@ func (h *Handler) printDeliver(w http.ResponseWriter, r *http.Request, run *prin
 	}
 	defer free()
 	b := newPrintBuffer(func(b *printBuffer) error {
-		free()
 		writePDF(w, b.hd, body(b))
 		if err := http.NewResponseController(w).Flush(); err != nil && !errors.Is(err, http.ErrNotSupported) {
 			return err
@@ -425,7 +452,7 @@ func (h *Handler) printDeliver(w http.ResponseWriter, r *http.Request, run *prin
 	inner(b, req(r.Context()))
 	err = b.FlushError()
 	if !b.sent {
-		code, msg := b.failure()
+		code, msg := b.failure(lang)
 		printFail(w, code, printStateFree, tr(lang, msg))
 		return
 	}

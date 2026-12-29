@@ -85,7 +85,6 @@ func TestLabelTemplatePrint(t *testing.T) {
 	if n := e.labelCount(`SELECT count(*) FROM document_uses WHERE document_id = $1::uuid`, id); n != 0 {
 		t.Errorf("bereitgestellt, aber schon %d Vermerke", n)
 	}
-	order.Set(handHolder, order.Get(handWindow))
 	order.Set(handStep, handNext)
 	for _, n := range []string{"0", "1"} {
 		order.Set("gedruckt", n)

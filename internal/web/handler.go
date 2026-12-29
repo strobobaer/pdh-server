@@ -1172,7 +1172,8 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/labels/designer/{id}/default", h.LabelTemplateDefaultWeb)
 	r.Post("/labels/designer/{id}/clear-size", h.LabelTemplateClearSizeWeb)
 	r.Post("/labels/designer/{id}/delete", h.LabelTemplateDeleteWeb)
-	r.Get("/druck/stand", h.PrintStateWeb) // Stand des eigenen Druckauftrags (print_job.go)
+	r.Get("/druck/stand", h.PrintStateWeb)     // Stand des eigenen Druckauftrags (print_job.go)
+	r.Post("/druck/verwerfen", h.PrintDropWeb) // eigenen, nicht angekommenen Druckauftrag verwerfen
 	// Druckerintegration (printers.go)
 	r.Get("/admin/printers", h.PrintersPage)
 	r.Post("/admin/printers", h.PrinterSaveWeb)

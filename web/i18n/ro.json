@@ -9476,5 +9476,6 @@
  "Gedruckt": "Tipărită",
  "Nicht gedruckt": "Netipărită",
  "Diese Unterlage ist zu groß für die Druckvorschau (höchstens %d MB). Bitte weniger auf einmal auswählen.": "Acest document este prea mare pentru previzualizarea tipăririi (cel mult %d MB). Selectează mai puțin odată.",
- "%d von %d Etiketten sind schon gedruckt.": "%d din %d etichete sunt deja tipărite."
+ "%d von %d Etiketten sind schon gedruckt.": "%d din %d etichete sunt deja tipărite.",
+ "Dieser Auftrag wurde verworfen. Es wurde nichts gedruckt.": "Această comandă a fost anulată. Nu s-a tipărit nimic."
 }

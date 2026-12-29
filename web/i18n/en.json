@@ -9476,5 +9476,6 @@
  "Gedruckt": "Printed",
  "Nicht gedruckt": "Not printed",
  "Diese Unterlage ist zu groß für die Druckvorschau (höchstens %d MB). Bitte weniger auf einmal auswählen.": "This document is too large for the print preview (at most %d MB). Please select less at once.",
- "%d von %d Etiketten sind schon gedruckt.": "%d of %d labels have already been printed."
+ "%d von %d Etiketten sind schon gedruckt.": "%d of %d labels have already been printed.",
+ "Dieser Auftrag wurde verworfen. Es wurde nichts gedruckt.": "This job was discarded. Nothing was printed."
 }

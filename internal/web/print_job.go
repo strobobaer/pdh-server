@@ -99,6 +99,7 @@ const (
 	printStateReady = "bereit" // an den Browser übergeben, der es an DYMO Connect weitergibt; Text: printHand
 	printStateOK    = "ok"
 	printStateErr   = "fehler"
+	printStateDrop  = "verworfen" // von der Person verworfen, bevor er ankam: Ein verspäteter Auftrag druckt nicht mehr
 	// nur in Antworten
 	printStateBad   = "fremd"    // Kennung gehört zu etwas anderem
 	printStateLost  = "unklar"   // „lauf“, aber der Server arbeitet nicht mehr daran (Neustart mitten im Auftrag)
@@ -118,6 +119,7 @@ const (
 	msgPrintRunning = "Dieser Druckauftrag wurde schon abgeschickt. Bitte am Drucker nachsehen, bevor du noch einmal druckst."
 	msgPrintForeign = "Dieser Druckauftrag gehört zu einem anderen Ausdruck. Bitte die Vorschau neu öffnen."
 	msgPrintLost    = "Es ist unklar, ob dieser Auftrag gedruckt wurde. Bitte am Drucker nachsehen."
+	msgPrintDropped = "Dieser Auftrag wurde verworfen. Es wurde nichts gedruckt."
 	msgPrintNoDB    = "Der Druckauftrag konnte gerade nicht angemeldet werden. Es wurde nichts gedruckt."
 
 	msgDepositDone    = "Das Protokoll ist schon abgelegt."
@@ -142,7 +144,7 @@ func printTarget(r *http.Request, to string) string {
 	add := func(kind string, from url.Values) {
 		for k, list := range from {
 			switch k {
-			case "job", "ziel", "gedruckt", handWindow, handHolder, handStep, handOpen, "_once", printRawParam, printStandParam, printBackParam:
+			case "job", "ziel", "gedruckt", handWindow, handSeen, handStep, handOpen, "_once", printRawParam, printStandParam, printBackParam:
 				continue
 			}
 			for _, x := range list {
@@ -187,6 +189,9 @@ func (h *Handler) printLook(ctx context.Context, job string) (*printEntry, error
 	if state == printStateRun && secs > printLostAge.Seconds() {
 		state = printStateLost
 	}
+	if _, ok := parsePrintHand(msg); state == printStateReady && !ok {
+		state = printStateLost
+	}
 	return &printEntry{owner: owner, state: state, target: target, msg: msg, path: path, at: at, held: secs < printHandAge.Seconds()}, nil
 }
 
@@ -222,6 +227,8 @@ func (h *Handler) printClaim(ctx context.Context, job, userID, target string) (*
 		return nil, t, err
 	case e == nil: // gerade wieder freigegeben: der erste Versuch ist gescheitert, bevor etwas gesendet wurde
 		e = &printEntry{state: printStateRun}
+	case strings.EqualFold(e.owner, userID) && e.state == printStateDrop:
+		e = &printEntry{state: printStateBad, msg: msgPrintDropped}
 	case !strings.EqualFold(e.owner, userID) || e.target != target:
 		e = &printEntry{state: printStateBad}
 	}
@@ -251,7 +258,10 @@ func (h *Handler) PrintStateWeb(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{"state": e.state, "message": e.msg}
 	switch e.state {
 	case printStateReady:
-		out = parsePrintHand(e.msg).answer(e.held && !strings.EqualFold(parsePrintHand(e.msg).who, r.FormValue(handWindow)))
+		p, _ := parsePrintHand(e.msg)
+		out = p.answer(e.held && !strings.EqualFold(p.who, r.FormValue(handWindow)))
+	case printStateDrop:
+		out["message"] = tr(lang, msgPrintDropped)
 	case printStateRun:
 		out["message"] = tr(lang, msgPrintRunning)
 	case printStateLost:
@@ -260,6 +270,20 @@ func (h *Handler) PrintStateWeb(w http.ResponseWriter, r *http.Request) {
 		out["message"] = tr(lang, msgPrintForeign)
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// PrintDropWeb: POST /druck/verwerfen – meldet eine Kennung, die nicht angekommen ist, als verbraucht an und nennt den Stand.
+// Ist der Auftrag doch schon da, bleibt er, wie er ist; ein verspäteter wird abgelehnt (printClaim).
+func (h *Handler) PrintDropWeb(w http.ResponseWriter, r *http.Request) {
+	if job := printJobOf(r); job != "" && h.db != nil {
+		if _, err := h.db.Exec(r.Context(), `INSERT INTO request_once (token, user_id, path) VALUES ($1::uuid, NULLIF($2, '')::uuid, $3) ON CONFLICT (token) DO NOTHING`,
+			job, getUser(r).ID, printTicket{}.done(printStateDrop, "")); err != nil {
+			componentLog("druck").Error().Err(err).Msg("druckauftrag verwerfen")
+			printFail(w, http.StatusServiceUnavailable, printStateWait, tr(h.requestLang(r), "Der Stand konnte gerade nicht gelesen werden."))
+			return
+		}
+	}
+	h.PrintStateWeb(w, r)
 }
 
 // printFail: Ablehnung oder Fehler samt Zustand – daran erkennt die Seite, ob etwas gesendet sein kann.
@@ -399,7 +423,7 @@ func (h *Handler) printOnce(w http.ResponseWriter, r *http.Request, target strin
 		printFail(w, http.StatusConflict, printStateLost, tr(lang, msgPrintLost))
 		return
 	default:
-		printFail(w, http.StatusConflict, printStateBad, tr(lang, msgPrintForeign))
+		printFail(w, http.StatusConflict, printStateBad, tr(lang, cmp.Or(e.msg, msgPrintForeign)))
 		return
 	}
 	settled := false
@@ -447,7 +471,7 @@ func (h *Handler) printFile(w http.ResponseWriter, r *http.Request, name string,
 		return
 	}
 	if e.state == printStateBad {
-		printFail(w, http.StatusConflict, printStateBad, tr(lang, msgPrintForeign))
+		printFail(w, http.StatusConflict, printStateBad, tr(lang, cmp.Or(e.msg, msgPrintForeign)))
 		return
 	}
 	data, err := make()

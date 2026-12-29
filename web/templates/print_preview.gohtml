@@ -27,3 +27,22 @@
 <main class="pp-sheets" aria-label="{{t "Druckvorschau"}}"></main>
 </body>
 </html>{{end}}
+
+{{/* Unterlage zu groß für die Vorschau: Meldung, wenn möglich mit dem Weg über einzelne Dateien */}}
+{{define "print-refused-page"}}<!DOCTYPE html>
+<html lang="{{lang}}">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{t "Druckvorschau"}}</title>
+{{template "print-head" .}}
+</head>
+<body class="pp-page">
+<header class="pp-bar">
+  <h1 class="pp-title">{{t "Druckvorschau"}}</h1>
+  <div class="pp-acts">{{with .Extra}}<a class="pp-btn pp-main" href="{{.URL}}" download>{{t .Label}}</a>{{end}}
+    <a class="pp-btn" href="{{.Back}}">{{t "Abbrechen"}}</a></div>
+  <p class="pp-msg" data-state="err" role="alert">{{.Note}}</p>
+</header>
+</body>
+</html>{{end}}

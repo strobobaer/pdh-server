@@ -518,7 +518,9 @@ func (h *Handler) AssetLabelsPrintWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(items) == 0 {
-		writeGlobalBoardError(w, http.StatusBadRequest, "Keine Etiketten für diese Auswahl")
+		if !h.labelHandGone(w, r, "asset", false) {
+			writeGlobalBoardError(w, http.StatusBadRequest, "Keine Etiketten für diese Auswahl")
+		}
 		return
 	}
 	h.printLabelItems(w, r, items)

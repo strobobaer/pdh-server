@@ -215,12 +215,15 @@ func (h *Handler) KanbanPrintDirectWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
+	_ = r.ParseForm()
+	if h.labelHandGone(w, r, "kanban", true) { // Rückmeldung von DYMO: braucht weder Regelkreis noch Karten
+		return
+	}
 	k := h.kanbanLoop(ctx, id)
 	if k == nil {
 		writeGlobalBoardError(w, http.StatusNotFound, "Regelkreis nicht gefunden")
 		return
 	}
-	_ = r.ParseForm()
 	if !h.labelMayUse(w, r, true) {
 		return
 	}

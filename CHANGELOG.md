@@ -17,7 +17,7 @@ im Kapitel „Versionen & Updates“ an.
 - Auch PDF-Dateien öffnen zuerst in der Vorschau. Dort wählst du „Als PDF speichern“, „Drucken“ oder „Abbrechen“; abgelegt oder vermerkt wird erst danach.
 - In der Vorschau sind Drucker, Anzahl, Vorlage und Format wählbar, soweit es sie für den Ausdruck gibt; das Bild passt sich an. Vorgewählt ist der eingerichtete Standarddrucker, sonst „Dieses Gerät“.
 - PDF-Unterlagen und Kanban-Karten lassen sich direkt an einen eingerichteten Netzwerkdrucker senden (eigenes Recht), Etiketten und Kanban-Karten auch als PDF speichern.
-- Kommt beim Drucken keine Antwort, fragt die Vorschau nach, was aus dem Auftrag geworden ist; neu gesendet wird nur mit „Erneut drucken“.
+- Kommt beim Drucken keine Antwort, fragt die Vorschau nach, was aus dem Auftrag geworden ist; neu gesendet wird nur mit „Erneut drucken“. Ein Auftrag, der nicht angekommen ist, lässt sich verwerfen.
 - Dymo: Die Vorschau zählt mit und druckt nach einer Unterbrechung auf Wunsch nur den Rest. Ist unklar, ob ein Etikett noch gedruckt wurde, fragt sie danach, statt es doppelt zu drucken.
 - Mehrere Protokolle druckst du zusammen aus einer Vorschau; als ZIP gibt es sie weiterhin.
 
