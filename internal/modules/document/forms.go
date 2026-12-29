@@ -14,20 +14,25 @@ const (
 	KindFormIssue      Kind = "form.issue"
 	KindFormWork       Kind = "form.work"
 	KindFormInspection Kind = "form.inspection"
+	KindFormDelivery   Kind = "form.delivery" // Lieferschein (Werkzeugarchiv)
 )
 
 // formKindOrder: feste Reihenfolge der Scheinarten (Nummern folgen den Protokollen).
 var formKindOrder = []Kind{KindFormIssue, KindFormWork, KindFormInspection}
 
+// formShippedOrder: spätere Scheinarten. Ihre Vorlagen legt nur EnsureShipped an (hoch und quer, keine davon Standard);
+// ohne Standard druckt die Vorlage des Programms.
+var formShippedOrder = []Kind{KindFormDelivery}
+
 // FormImportNote: Änderungsvermerk der mitgelieferten Revision 1.
 const FormImportNote = "Aus dem Programm übernommen"
 
 // FormKinds: die Scheinarten in fester Reihenfolge.
-func FormKinds() []Kind { return append([]Kind(nil), formKindOrder...) }
+func FormKinds() []Kind { return append(append([]Kind(nil), formKindOrder...), formShippedOrder...) }
 
 // IsForm: ist es eine Scheinart (ohne Protokoll)?
 func IsForm(k Kind) bool {
-	for _, f := range formKindOrder {
+	for _, f := range FormKinds() {
 		if f == k {
 			return true
 		}
@@ -44,6 +49,8 @@ func FormTemplateKey(k Kind) string {
 		return protocol.FormWork
 	case KindFormInspection:
 		return protocol.FormInspection
+	case KindFormDelivery:
+		return protocol.FormDelivery
 	}
 	return ""
 }
@@ -58,6 +65,8 @@ func init() {
 		ReleaseRequired: true, Catalog: workCatalog(), Builtin: one(KindFormWork), Sample: sampleWork}
 	kinds[KindFormInspection] = KindInfo{Label: "Prüfprotokoll", Formats: []Format{A4Portrait, FormatA4Landscape}, Outputs: []string{"pdf"},
 		ReleaseRequired: true, ArchiveRequired: true, Catalog: inspectionCatalog(), Builtin: one(KindFormInspection), Sample: sampleInspection}
+	kinds[KindFormDelivery] = KindInfo{Label: "Lieferschein", Formats: []Format{A4Portrait, FormatA4Landscape}, Outputs: []string{"pdf"},
+		ReleaseRequired: true, ArchiveRequired: true, Catalog: deliveryCatalog(), Builtin: one(KindFormDelivery), Sample: sampleDelivery}
 }
 
 func issueCatalog() Catalog {
@@ -81,6 +90,21 @@ func inspectionCatalog() Catalog {
 		"basis": "Grundlage", "inspector": "Prüfer / Prüfstelle", "done_on": "Durchgeführt am", "result": "Ergebnis",
 		"next_due": "Nächste Prüfung", "interval": "Intervall", "recorded_by": "Erfasst von", "note": "Bemerkung",
 	}, map[string][]string{})
+}
+
+func deliveryCatalog() Catalog {
+	return catalogOf(map[string]string{
+		"form_title": "Titel des Scheins", "subject": "Überschrift", "number": "Nummer der Sendung", "partner": "Empfänger (Firma)",
+		"partner_address": "Anschrift des Empfängers", "customer_no": "Kundennummer beim Empfänger", "at": "Versanddatum", "expected": "Rückkehr erwartet am",
+		"tracking": "Sendungsnummer", "count": "Anzahl der Werkzeuge", "issuer": "Versendet von", "note": "Bemerkung",
+	}, map[string][]string{"items": {"nr", "name", "kind", "number", "dims", "qty"}})
+}
+
+func sampleDelivery(rows int) protocol.Data {
+	return sampleData(map[string]string{"form_title": "Lieferschein", "subject": "Lieferschein SA-00012", "number": "SA-00012", "partner": "Schärfdienst Muster GmbH",
+		"partner_address": "Musterweg 1, 12345 Musterstadt", "customer_no": "K-4711", "at": "01.02.2027", "expected": "12.02.2027", "tracking": "00340000000000000000",
+		"count": "3", "issuer": "Max Muster", "note": "Bitte nur schärfen, nicht kürzen."},
+		"items", rows, map[string]string{"nr": "1", "name": "Sägeblatt 450", "kind": "Sägeblatt", "number": "WZ-00042 · A17", "dims": "450 x 4,4 x 30 Z72", "qty": "1"})
 }
 
 func sampleData(fields map[string]string, table string, rows int, cells map[string]string) protocol.Data {
