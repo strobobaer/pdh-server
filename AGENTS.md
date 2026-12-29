@@ -599,6 +599,14 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     als Dauer, Etiketten 62 × 29 quer und Kanban 90 × 128 schneiden Text ab (Frage an den Anwender), Freigeben von
     Vorlagen und Ausfüllformulare am PC nicht geprüft.
 
+28. **IT-Assets samt Vorgängen löschen** (Anwender 29.12.2026, **eingereiht**, Kurzentwurf nötig): heute verhindert `it_delete.go` das
+    Löschen, sobald etwas am Gerät hängt. Gewünscht: einzeln, mehrere angekreuzte oder alle gefilterten IT-Assets löschen, zugehörige
+    Vorgänge mit. Entschieden: „Sofort löschen“ **und** „Zum Löschen vormerken“ (vorhandener Bereinigungslauf, `record_state.go`),
+    vorher Übersicht, was mitgelöscht wird; bei „alle“ die Anzahl eintippen. Gebuchte **Zeiten bleiben** bei der Person und in der
+    Auswertung, mit Vermerk „gelöschtes IT-Asset“ samt Namen. Im Entwurf zu klären: `tasks.DeleteIn` und das Löschen von
+    Wartungsaufträgen lehnen gebuchte Zeit bisher ab; Materialbewegungen sind unveränderlich; laufende Arbeit am Terminal;
+    Vorgänge, die auch an einer Anlage hängen; Verknüpfungen mit Fremdsystemen. Nur Bereichsadministrator IT (`it.admin`).
+
 ### Wartet auf den Anwender
 
 1. Alte Editoren und `label_templates`: Claude testet (automatisch und im Browser an lokaler Testinstanz) und legt eine
