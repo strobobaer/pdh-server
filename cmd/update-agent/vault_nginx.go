@@ -1,0 +1,528 @@
+package main
+
+// Kennwort-Tresor: Zugang über nginx (Heimnetz und Tailnet) und die Prüfung, dass /admin und /api/public dort gesperrt
+// sind. Beides spricht das PDH nur direkt über 127.0.0.1 an. Der Eingang für den Cloudflare-Tunnel kommt mit Etappe 3;
+// bis dahin weist die Seite Anfragen aus einem Tunnel ab.
+
+import (
+	"bufio"
+	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/pem"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+const vaultSiteHeader = "# Vom PDH-Update-Agent geschrieben (Kennwort-Tresor). Änderungen gehen beim nächsten Einschalten verloren.\n"
+
+func vaultSiteName(name string) string { return "tresor-" + name + ".conf" }
+
+// vaultSiteConf: Port 443 mit TLS, Port 80 leitet um. Gesperrt wird auf dem Pfad, den nginx schon entziffert und
+// bereinigt hat ($uri): //admin, /%61dmin und /x/../admin sind dort alle /admin.
+func vaultSiteConf(name string, port int, v6 bool) string {
+	listen := func(p string) string {
+		s := "    listen " + p + ";\n"
+		if v6 {
+			s += "    listen [::]:" + p + ";\n"
+		}
+		return s
+	}
+	const locks = `    merge_slashes on;
+
+    # Verwaltung und Import nur direkt auf dem Server. Diese Sperre prüft der Agent täglich.
+    location ~* ^/+admin { return 404; }
+    location ~* ^/+api/+public { return 404; }
+`
+	up := "http://127.0.0.1:" + strconv.Itoa(port)
+	proxy := func(ind string) string {
+		var b strings.Builder
+		for _, l := range []string{
+			"proxy_pass " + up + ";",
+			"proxy_http_version 1.1;",
+			"proxy_set_header Host $host;",
+			"proxy_set_header X-Real-IP $remote_addr;", // überschreibt, was der Aufrufer mitschickt
+			"proxy_set_header X-Forwarded-For $remote_addr;",
+			"proxy_set_header X-Forwarded-Proto https;",
+			"proxy_set_header Upgrade $http_upgrade;",
+			"proxy_set_header Connection $pdh_tresor_verbindung;",
+			"proxy_read_timeout 3600s;",
+		} {
+			b.WriteString(ind + l + "\n")
+		}
+		return b.String()
+	}
+	return vaultSiteHeader +
+		`# Protokoll ohne Angaben hinter dem Fragezeichen: Dort kann ein Zugriffszeichen stehen.
+log_format pdh_tresor '$remote_addr - - [$time_local] "$request_method $uri $server_protocol" $status $body_bytes_sent "-" "$http_user_agent"';
+map $http_upgrade $pdh_tresor_verbindung { default upgrade; "" ""; }
+
+server {
+` + listen("80") + "    server_name " + name + `;
+    access_log /var/log/nginx/access.log pdh_tresor;
+` + locks + `    location / { return 301 https://$host$request_uri; }
+}
+
+server {
+` + listen("443 ssl") + "    server_name " + name + `;
+
+    ssl_certificate ` + certChainPath(name) + `;
+    ssl_certificate_key ` + certKeyPath(name) + `;
+    ssl_protocols TLSv1.2 TLSv1.3;
+
+    access_log /var/log/nginx/access.log pdh_tresor;
+    client_max_body_size 64m;
+` + locks + `
+    # Zugang über Cloudflare gibt es noch nicht
+    if ($http_cf_connecting_ip) { return 404; }
+
+    # Live-Abgleich: Das Zugriffszeichen steht in der Adresse und darf auch nicht ins Fehlerprotokoll
+    location /notifications/ {
+        error_log /dev/null crit;
+` + proxy("        ") + `    }
+    location / {
+` + proxy("        ") + `    }
+}
+`
+}
+
+// vaultCertOK: gültiges Zertifikat für den Namen, abgelegt von „Zertifikate“.
+func (a *updateAgent) vaultCertOK(name string) error {
+	hint := " Bitte unter „Zertifikate“ ein Zertifikat für " + name + " holen."
+	b, err := os.ReadFile(a.certPath(certChainPath(name)))
+	if err != nil {
+		return errors.New("Für " + name + " liegt noch kein Zertifikat auf diesem Server." + hint)
+	}
+	blk, _ := pem.Decode(b)
+	if blk == nil {
+		return errors.New("Das Zertifikat für " + name + " ist nicht lesbar." + hint)
+	}
+	c, err := x509.ParseCertificate(blk.Bytes)
+	if err != nil {
+		return errors.New("Das Zertifikat für " + name + " ist nicht lesbar." + hint)
+	}
+	if err := c.VerifyHostname(name); err != nil {
+		return errors.New("Das Zertifikat gilt nicht für " + name + "." + hint)
+	}
+	if now := time.Now(); now.Before(c.NotBefore) || now.After(c.NotAfter) {
+		return errors.New("Das Zertifikat für " + name + " ist abgelaufen." + hint)
+	}
+	if _, err := os.Stat(a.certPath(certKeyPath(name))); err != nil {
+		return errors.New("Zum Zertifikat für " + name + " fehlt der Schlüssel." + hint)
+	}
+	return nil
+}
+
+// vaultOpen legt die Seite an und prüft die Sperre. Besteht sie die Prüfung nicht, verschwindet die Seite wieder.
+func (a *updateAgent) vaultOpen(ctx context.Context, name string, out io.Writer) error {
+	if !a.certNginxPresent() {
+		return errors.New("Auf diesem Server gibt es kein nginx. Ohne HTTPS funktioniert der Tresor nicht.")
+	}
+	if err := a.vaultCertOK(name); err != nil {
+		return err
+	}
+	port := a.vaultPort()
+	if port == 0 {
+		return errors.New("Der Anschluss des Dienstes ist nicht lesbar")
+	}
+	if err := a.vaultWriteSite(ctx, name, port); err != nil {
+		return err
+	}
+	fmt.Fprintln(out, "### nginx-Seite für "+name+" angelegt")
+	if err := a.vaultChange(func(st *vaultState) { st.Live, st.GateOpen, st.GateErr = true, false, "" }); err != nil {
+		_ = a.vaultClose(ctx, out)
+		return err
+	}
+	if err := a.vaultGateCheck(ctx, out); err != nil {
+		// Beim Einschalten zählt jede nicht bestandene Prüfung, nicht nur eine offene Sperre
+		if cerr := a.vaultClose(ctx, out); cerr != nil {
+			return fmt.Errorf("%w – und die Seite ließ sich nicht entfernen: %w", err, cerr)
+		}
+		return fmt.Errorf("%w. Der Zugang ist wieder geschlossen", err)
+	}
+	return nil
+}
+
+func (a *updateAgent) vaultWriteSite(ctx context.Context, name string, port int) error {
+	a.certs.mu.Lock()
+	defer a.certs.mu.Unlock()
+	sitesDir, _ := a.certLayout()
+	file := vaultSiteName(name)
+	others, err := a.certSitesNamed(sitesDir, name, file)
+	if err != nil {
+		return err
+	}
+	if len(others) > 0 {
+		return errors.New("Die Adresse " + name + " wird schon von der nginx-Seite " + others[0].entry + " bedient")
+	}
+	path := a.certPath(sitesDir + "/" + file)
+	target, _, own, err := a.certOwnSite(path)
+	if err != nil || !own {
+		return errors.New("Die nginx-Seite " + file + " stammt nicht vom PDH und bleibt unberührt")
+	}
+	bk, err := certTake(target)
+	if err != nil {
+		return errors.New("Die nginx-Seite " + file + " ist nicht lesbar")
+	}
+	rollback := func() []string { return certRestoreAll([]certBackup{bk}) }
+
+	// Schadet die neue Seite einem anderen Namen (falsches Zertifikat), kommt sie wieder weg – wie bei den Zertifikaten.
+	names := a.certOtherNames(file)
+	before := certProbeSettled(ctx, names, certHasIPv6())
+	ownFP := map[string]bool{}
+	if chain, err := os.ReadFile(a.certPath(certChainPath(name))); err == nil {
+		ownFP[certChainFP(chain)] = true
+	}
+	v6 := a.certWantV6(sitesDir, file)
+	for {
+		if err := a.certWriteAtomic(target, []byte(vaultSiteConf(name, port, v6)), 0o644, ""); err != nil {
+			return errors.New("Die nginx-Seite lässt sich nicht schreiben" + certRollbackNote(rollback()))
+		}
+		err := a.certApplyNginx(ctx, rollback)
+		if err == nil {
+			key, bad := certDisturbed(before, certProbeSettled(ctx, names, certHasIPv6()), ownFP)
+			if !bad {
+				return nil
+			}
+			failed := rollback()
+			_, _ = a.certRun(ctx, "systemctl", "reload", "nginx")
+			addr, other := certProbeKey(key)
+			err = errors.New("Die neue nginx-Seite würde " + other + " stören (über " + addr + " käme ein anderes Zertifikat), " + certRollbackText(failed))
+		}
+		if !v6 {
+			return err
+		}
+		v6 = false // einmal ohne IPv6 versuchen
+	}
+}
+
+// vaultClose nimmt jede Tresor-Seite weg, die der Agent geschrieben hat – auch eine unter einem früheren Namen.
+func (a *updateAgent) vaultClose(ctx context.Context, out io.Writer) error {
+	if a.certNginxPresent() {
+		if err := a.vaultRemoveSites(ctx); err != nil {
+			return err
+		}
+	}
+	if !a.vaultExists(vaultMetaDir) {
+		return nil
+	}
+	fmt.Fprintln(out, "### Zugang geschlossen")
+	return a.vaultChange(func(st *vaultState) { st.Live = false })
+}
+
+func (a *updateAgent) vaultRemoveSites(ctx context.Context) error {
+	a.certs.mu.Lock()
+	defer a.certs.mu.Unlock()
+	sitesDir, _ := a.certLayout()
+	es, err := os.ReadDir(a.certPath(sitesDir))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return errors.New("nginx-Seiten sind nicht lesbar")
+	}
+	var taken []certBackup
+	for _, e := range es {
+		if !strings.HasPrefix(e.Name(), "tresor-") || !strings.HasSuffix(e.Name(), ".conf") {
+			continue
+		}
+		p := a.certPath(sitesDir + "/" + e.Name())
+		b, err := os.ReadFile(p)
+		if err != nil || !strings.HasPrefix(string(b), vaultSiteHeader) {
+			continue
+		}
+		bk, err := certTake(p)
+		if err != nil {
+			return errors.New("Die nginx-Seite " + e.Name() + " ist nicht lesbar")
+		}
+		if err := os.Remove(p); err != nil {
+			certRestoreAll(taken)
+			return errors.New("Die nginx-Seite " + e.Name() + " lässt sich nicht entfernen")
+		}
+		taken = append(taken, bk)
+	}
+	if len(taken) == 0 {
+		return nil
+	}
+	return a.certApplyNginx(ctx, func() []string { return certRestoreAll(taken) })
+}
+
+// ── Sperrprüfung ──────────────────────────────────────────────────────────
+
+// vaultGate: Open = eine gesperrte Adresse war erreichbar (oder der Dienst lauscht nach außen); Err = anderer Grund,
+// warum die Prüfung nicht bestanden ist (nginx oder Dienst antwortet nicht).
+type vaultGate struct {
+	Open bool
+	Err  string
+}
+
+// vaultLockedPaths: Schreibweisen, die alle gesperrt sein müssen.
+var vaultLockedPaths = []string{
+	"/admin", "/admin/", "/admin?x=1", "/admin/users", "/admin/users/overview", "/admin/diagnostics", "/admin/test/smtp",
+	"//admin", "///admin/", "/./admin", "/x/../admin", "/x/%2e%2e/admin", "/%61dmin", "/%61%64%6d%69%6e/users", "/ADMIN", "/Admin/",
+	"/admin;x", "/admin%2f", "/admin%2fusers", "/%2fadmin", "/%2561dmin", "/api/../admin", "\\admin", "/\\admin",
+	"/api/public", "/api/public/organization/import", "//api//public/organization/import", "/api/%70ublic/organization/import",
+	"/%61pi/public/organization/import", "/api/./public/organization/import", "/api/x/../public/organization/import",
+	"/api%2fpublic%2forganization%2fimport", "/API/PUBLIC/organization/import",
+}
+
+func vaultRawRequest(ctx context.Context, addr, name, method, path string, tlsOn bool) (int, error) {
+	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+	var c net.Conn
+	var err error
+	if tlsOn {
+		// Hier zählt nur, was nginx antwortet; das Zertifikat prüft vaultCertOK
+		d := tls.Dialer{NetDialer: &net.Dialer{}, Config: &tls.Config{ServerName: name, InsecureSkipVerify: true}} //nolint:gosec // Gegenstelle ist 127.0.0.1
+		c, err = d.DialContext(ctx, "tcp", addr)
+	} else {
+		c, err = (&net.Dialer{}).DialContext(ctx, "tcp", addr)
+	}
+	if err != nil {
+		return 0, err
+	}
+	defer c.Close()
+	if t, ok := ctx.Deadline(); ok {
+		_ = c.SetDeadline(t)
+	}
+	body := ""
+	req := method + " " + path + " HTTP/1.1\r\nHost: " + name + "\r\nConnection: close\r\nUser-Agent: pdh-sperrpruefung\r\n"
+	if method == http.MethodPost {
+		body = "{}"
+		req += "Content-Type: application/json\r\nContent-Length: 2\r\n"
+	}
+	if _, err := io.WriteString(c, req+"\r\n"+body); err != nil {
+		return 0, err
+	}
+	resp, err := http.ReadResponse(bufio.NewReader(c), nil)
+	if err != nil {
+		return 0, err
+	}
+	resp.Body.Close()
+	return resp.StatusCode, nil
+}
+
+// vaultProbeEntrances prüft alle Eingänge: 443 und 80, IPv4 und – wenn nginx dort lauscht – IPv6. Gesperrt heißt 404
+// oder 400 (nginx weist die Schreibweise ganz ab).
+func vaultProbeEntrances(ctx context.Context, tlsAddrs, plainAddrs []string, name string) vaultGate {
+	code, err := vaultRawRequest(ctx, tlsAddrs[0], name, http.MethodGet, "/alive", true)
+	if err != nil {
+		return vaultGate{Err: "nginx antwortet unter " + name + " nicht"}
+	}
+	var mu sync.Mutex
+	var g vaultGate
+	note := func(open bool, msg string) {
+		mu.Lock()
+		defer mu.Unlock()
+		if open && !g.Open || g.Err == "" {
+			g.Open, g.Err = g.Open || open, msg
+		}
+	}
+	if code != http.StatusOK {
+		note(false, "Der Tresor antwortet unter "+name+" nicht (HTTP "+strconv.Itoa(code)+")")
+	}
+	sem := make(chan struct{}, 8)
+	var wg sync.WaitGroup
+	check := func(addr string, tlsOn bool) {
+		for _, p := range vaultLockedPaths {
+			for _, m := range []string{http.MethodGet, http.MethodPost} {
+				wg.Add(1)
+				sem <- struct{}{}
+				go func() {
+					defer func() { <-sem; wg.Done() }()
+					code, err := vaultRawRequest(ctx, addr, name, m, p, tlsOn)
+					switch {
+					case err != nil:
+						note(false, "Die Sperre ließ sich nicht vollständig prüfen (keine Antwort)")
+					case code != http.StatusNotFound && code != http.StatusBadRequest:
+						note(true, "Eine gesperrte Adresse war erreichbar ("+m+" "+p+", HTTP "+strconv.Itoa(code)+")")
+					}
+				}()
+			}
+		}
+	}
+	for i, ad := range tlsAddrs {
+		if i > 0 {
+			if c, err := net.DialTimeout("tcp", ad, 2*time.Second); err != nil {
+				continue // nginx lauscht nicht auf IPv6
+			} else {
+				_ = c.Close()
+			}
+		}
+		check(ad, true)
+	}
+	for _, ad := range plainAddrs {
+		if c, err := net.DialTimeout("tcp", ad, 2*time.Second); err != nil {
+			continue
+		} else {
+			_ = c.Close()
+		}
+		check(ad, false)
+	}
+	wg.Wait()
+	return g
+}
+
+// vaultListenOutside: Lauscht der Port auf etwas anderem als 127.0.0.1 oder ::1? (/proc/net/tcp und tcp6)
+func vaultListenOutside(tables []string, port int) bool {
+	want := fmt.Sprintf(":%04X", port)
+	for _, t := range tables {
+		for _, l := range strings.Split(t, "\n") {
+			f := strings.Fields(l)
+			if len(f) < 4 || f[3] != "0A" || !strings.HasSuffix(f[1], want) {
+				continue
+			}
+			switch strings.TrimSuffix(f[1], want) {
+			case "0100007F", "00000000000000000000000001000000", "0000000000000000FFFF00000100007F":
+			default:
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (a *updateAgent) vaultProbe(ctx context.Context, name string, port int) vaultGate {
+	if a.vault.probe != nil {
+		return a.vault.probe(ctx, name, port)
+	}
+	var tables []string
+	for _, p := range []string{"/proc/net/tcp", "/proc/net/tcp6"} {
+		b, _ := os.ReadFile(p)
+		tables = append(tables, string(b))
+	}
+	if vaultListenOutside(tables, port) {
+		return vaultGate{Open: true, Err: "Der Dienst ist ohne nginx von außen erreichbar"}
+	}
+	return vaultProbeEntrances(ctx, []string{"127.0.0.1:443", "[::1]:443"}, []string{"127.0.0.1:80", "[::1]:80"}, name)
+}
+
+// vaultGateCheck prüft die Sperre. Ist sie offen, geht der Zugang sofort zu; das PDH meldet es (GateOpen).
+func (a *updateAgent) vaultGateCheck(ctx context.Context, out io.Writer) error {
+	st := a.vaultLoad()
+	var g vaultGate
+	for i := range 3 { // nginx tauscht nach dem Neuladen kurz seine Arbeitsprozesse
+		if i > 0 {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(certSettle):
+			}
+		}
+		if g = a.vaultProbe(ctx, st.Name, a.vaultPort()); g.Err == "" {
+			break
+		}
+	}
+	if err := a.vaultChange(func(s *vaultState) {
+		s.GateAt, s.GateErr = time.Now(), g.Err
+		s.GateOpen = s.GateOpen || g.Open
+	}); err != nil {
+		return err
+	}
+	if g.Err == "" {
+		fmt.Fprintf(out, "### Sperre geprüft: /admin und /api/public sind in allen %d Schreibweisen gesperrt\n", len(vaultLockedPaths))
+		return nil
+	}
+	if g.Open {
+		if err := a.vaultClose(ctx, out); err != nil {
+			return fmt.Errorf("%s. ACHTUNG: Der Zugang ließ sich nicht schließen: %w", g.Err, err)
+		}
+	}
+	return errors.New(g.Err)
+}
+
+// ── Verwaltungsschnittstelle, nur über 127.0.0.1 ──────────────────────────
+
+// vaultCookie hält die Anmeldung kurz fest: Die Bremse lässt nur drei Anmeldungen in fünf Minuten zu.
+type vaultCookie struct {
+	mu    sync.Mutex
+	value string
+	token string
+	until time.Time
+}
+
+func (c *vaultCookie) drop() {
+	c.mu.Lock()
+	c.value, c.token = "", ""
+	c.mu.Unlock()
+}
+
+var vaultAPIClient = &http.Client{Timeout: 45 * time.Second,
+	Transport:     &http.Transport{Proxy: nil, DisableKeepAlives: true},
+	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+
+func (a *updateAgent) vaultAPI() (string, error) {
+	port := a.vaultPort()
+	if port == 0 {
+		return "", errors.New("Der Anschluss des Dienstes ist nicht lesbar")
+	}
+	if a.vault.api != nil {
+		return a.vault.api(port), nil
+	}
+	return "http://127.0.0.1:" + strconv.Itoa(port), nil
+}
+
+func (a *updateAgent) vaultLogin(ctx context.Context, base, token string) (string, error) {
+	c := &a.vault.cookie
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.value != "" && c.token == token && time.Now().Before(c.until) {
+		return c.value, nil
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/admin", strings.NewReader(url.Values{"token": {token}}.Encode()))
+	if err != nil {
+		return "", errors.New("Der Tresor ist nicht ansprechbar")
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	resp, err := vaultAPIClient.Do(req)
+	if err != nil {
+		return "", errors.New("Der Tresor antwortet nicht")
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusTooManyRequests {
+		return "", errors.New("Die Verwaltung des Tresors ist kurz gebremst. Bitte in fünf Minuten erneut versuchen.")
+	}
+	for _, k := range resp.Cookies() {
+		if k.Name == "VW_ADMIN" && k.Value != "" {
+			c.value, c.token, c.until = k.Value, token, time.Now().Add(10*time.Minute)
+			return c.value, nil
+		}
+	}
+	return "", errors.New("Der Tresor nimmt den Admin-Schlüssel nicht an. Bitte die Einstellungen erneut speichern.")
+}
+
+func (a *updateAgent) vaultAdmin(ctx context.Context, token, method, path, body string) (int, []byte, error) {
+	base, err := a.vaultAPI()
+	if err != nil {
+		return 0, nil, err
+	}
+	ck, err := a.vaultLogin(ctx, base, token)
+	if err != nil {
+		return 0, nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, method, base+path, strings.NewReader(body))
+	if err != nil {
+		return 0, nil, errors.New("Der Tresor ist nicht ansprechbar")
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Cookie", "VW_ADMIN="+ck)
+	resp, err := vaultAPIClient.Do(req)
+	if err != nil {
+		return 0, nil, errors.New("Der Tresor antwortet nicht")
+	}
+	defer resp.Body.Close()
+	b, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
+	if err != nil {
+		return 0, nil, errors.New("Der Tresor antwortet nicht vollständig")
+	}
+	return resp.StatusCode, b, nil
+}

@@ -63,6 +63,7 @@ var logSources = map[string]logSource{
 	"tailscale":    {units: []string{"tailscaled"}},
 	"wireguard":    {units: []string{"pdh-wireguard", "wg-quick@*"}},
 	"valkey":       {units: []string{"valkey-pdh", "valkey-server"}},
+	"tresor":       {units: []string{"pdh-tresor"}},
 	"ha":           {units: []string{"pdh-ha"}},
 	"nextcloud":    {},
 	"grafana": {containers: []string{"pdh-grafana"}, images: []string{"grafana/grafana", "grafana/grafana-oss"},
