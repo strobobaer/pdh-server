@@ -109,8 +109,9 @@ func TestSSHNodesOldPeer(t *testing.T) {
 }
 
 func TestSSHKeyOnlyAtPeer(t *testing.T) {
-	h, f, _, o := sshPair(t, peerB(t, sshnode.Key{FP: testFP, Type: "ssh-ed25519", Managed: true}))
-	_ = h.sshSetAll(context.Background(), sshKPFP, testFP, sshKPPub, testPub, sshKPHow, "generate")
+	pub, fp, _ := sshnode.PublicFP(testHostA)
+	h, f, _, o := sshPair(t, peerB(t, sshnode.Key{FP: fp, Type: "ssh-ed25519", Managed: true}))
+	_ = h.sshSetAll(context.Background(), sshKPFP, fp, sshKPPub, pub+" pdh-ssh-key admin", sshKPHow, "generate")
 	out := card(h)
 	wantIn(t, out, "Am anderen Server (b) eingetragen, hier noch nicht.", `data-ssh-id="key-both"`, `data-ssh-id="key-remove-peer"`, "nur am Server b")
 	if strings.Contains(out, "key/generate") {
@@ -120,11 +121,20 @@ func TestSSHKeyOnlyAtPeer(t *testing.T) {
 	out = sshPost(h, h.SSHKeyAdoptWeb, "/admin/server-config/ssh/key/adopt", sshKeyForm(url.Values{"both": {"1"}, "public": {"ssh-ed25519 FREMD"}}))
 	wantIn(t, out, "Auch am anderen Server eingetragen.")
 	b := f.bodies[len(f.bodies)-1]
-	if b["public"] != "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOFFENTLICH" || b["label"] != "admin" || b["direct"] != true {
+	if b["public"] != pub || b["label"] != "admin" || b["direct"] != true {
 		t.Errorf("an den Agenten: %v", b) // Partner ohne Einschränkung → gleiche Fassung hier
 	}
 	if h.sshGet(context.Background(), sshKPHow) != "generate" {
 		t.Error("Herkunft überschrieben")
+	}
+	// Gemerkte Zeile und gemerkter Fingerabdruck passen nicht zusammen: nichts eintragen
+	other, _, _ := sshnode.PublicFP(testHostB)
+	_ = h.sshSet(context.Background(), sshKPPub, other+" pdh-ssh-key admin")
+	calls, reqs := len(f.bodies), len(o.reqs)
+	out = sshPost(h, h.SSHKeyAdoptWeb, "/admin/server-config/ssh/key/adopt", sshKeyForm(url.Values{"both": {"1"}}))
+	wantIn(t, out, "passt nicht zum gemerkten Fingerabdruck")
+	if len(f.bodies) != calls || len(o.reqs) != reqs {
+		t.Error("trotz Abweichung eingetragen")
 	}
 }
 
@@ -150,7 +160,7 @@ func TestSSHKeyRemovePeerDown(t *testing.T) {
 	o.view = sshnode.OrderView{PeerErr: "Der andere Server ist nicht erreichbar"}
 	o.list = []sshnode.OrderView{{FP: testFP, Want: sshnode.Absent, SelfDone: true, PeerErr: "Der andere Server ist nicht erreichbar"}}
 	out := sshPost(h, h.SSHKeyRemoveWeb, "/admin/server-config/ssh/key/remove", form)
-	wantIn(t, out, "Schlüssel hier entfernt.", "dort gilt er vielleicht noch", `data-ssh-order`, "ssh-keygen -lf", `data-ssh-kind="warn"`)
+	wantIn(t, out, "Schlüssel hier entfernt.", "dort gilt er vielleicht noch", `data-ssh-order`, "Auf dem Server b als Konto „michael“ ausführen:", "ssh-keygen -lf", `data-ssh-kind="warn"`)
 	if len(f.keys) != 0 || h.sshGet(context.Background(), sshKPFP) != "" || len(o.reqs) != 1 || o.reqs[0].Want != sshnode.Absent {
 		t.Fatalf("%v %+v", f.keys, o.reqs)
 	}
@@ -164,7 +174,7 @@ func TestSSHKeyRemovePeerDown(t *testing.T) {
 	f.keys = []sshAgentKey{{Type: "ssh-ed25519", Fingerprint: testFP, Managed: true, Public: testPub}}
 	o.err, o.list = errors.New("pdh-ha antwortet mit 404"), nil
 	out = sshPost(h, h.SSHKeyRemoveWeb, "/admin/server-config/ssh/key/remove", form)
-	wantIn(t, out, "holt das Entfernen nicht nach", "ssh-keygen -lf")
+	wantIn(t, out, "holt das Entfernen nicht nach", "Auf dem Server b als Konto „michael“ ausführen:", "ssh-keygen -lf")
 }
 
 func TestSSHKeyClusterUnsureTouchesOnlyHere(t *testing.T) {

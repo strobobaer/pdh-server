@@ -180,8 +180,20 @@ func (h *Handler) sshServerRows(ctx context.Context, lang string, st haStatus, r
 	return out
 }
 
+// sshCmd: Befehl von Hand samt Server und Konto, für die er gilt.
+type sshCmd struct{ Where, Text string }
+
+// sshRemoveCmdAt: der Befehl für den Schlüssel fp auf dem Server n (nil = der andere, unbekannt).
+func sshRemoveCmdAt(lang, fp string, n *haNode) sshCmd {
+	c := sshCmd{Where: tr(lang, "Mit dem Konto ausführen, unter dem das PDH dort läuft:"), Text: sshRemoveCmd(fp)}
+	if n != nil && n.SSH != nil && n.SSH.Account != "" {
+		c.Where = tr(lang, "Auf dem Server %s als Konto „%s“ ausführen:", n.ID, n.SSH.Account)
+	}
+	return c
+}
+
 // sshOrderLines: was am anderen Server noch aussteht. Ein entfernter Schlüssel, der dort noch steht, ist eine Warnung.
-func sshOrderLines(lang string, orders []sshnode.OrderView, peer *haNode) (lines []sshLine, cmds []string) {
+func sshOrderLines(lang string, orders []sshnode.OrderView, self haNode, peer *haNode) (lines []sshLine, cmds []sshCmd) {
 	name := tr(lang, "am anderen Server")
 	if peer != nil {
 		name = tr(lang, "am Server %s", peer.ID)
@@ -194,10 +206,10 @@ func sshOrderLines(lang string, orders []sshnode.OrderView, peer *haNode) (lines
 		switch {
 		case o.Want == sshnode.Absent && !o.SelfDone:
 			lines = append(lines, sshLine{"err", "ti-alert-octagon", tr(lang, "Der entfernte Schlüssel %s steht an diesem Server vielleicht noch (%s).", o.FP, firstNonEmpty(o.SelfErr, tr(lang, "noch nicht bestätigt")))})
-			cmds = append(cmds, sshRemoveCmd(o.FP))
+			cmds = append(cmds, sshRemoveCmdAt(lang, o.FP, &self))
 		case o.Want == sshnode.Absent:
 			lines = append(lines, sshLine{"err", "ti-alert-octagon", tr(lang, "Achtung: Der entfernte Schlüssel %s gilt %s vielleicht noch (%s). Das PDH holt das Entfernen nach, sobald der Server erreichbar ist. Eilt es, entferne ihn dort von Hand:", o.FP, name, why)})
-			cmds = append(cmds, sshRemoveCmd(o.FP))
+			cmds = append(cmds, sshRemoveCmdAt(lang, o.FP, peer))
 		case o.Expired:
 			lines = append(lines, sshLine{"warn", "ti-key-off", tr(lang, "Der Schlüssel %s wurde %s vor dem Rollentausch nicht mehr eingetragen. Bitte noch einmal eintragen.", o.FP, name)})
 		default:
@@ -294,7 +306,7 @@ func (h *Handler) sshKeyRemoveBoth(ctx context.Context, w http.ResponseWriter, r
 	h.sshKeyRender(w, r, notice+" "+note, kind, "", false, func(kv *sshKeyView) {
 		if oerr != nil { // kein Auftrag gemerkt: nur diese Antwort nennt den Weg von Hand
 			kv.Orders = append(kv.Orders, sshLine{"err", "ti-alert-octagon", tr(lang, "Der Schlüssel %s gilt am anderen Server vielleicht noch, und das PDH holt das Entfernen nicht nach. Entferne ihn dort von Hand:", fp)})
-			kv.Cmds = append(kv.Cmds, sshRemoveCmd(fp))
+			kv.Cmds = append(kv.Cmds, sshRemoveCmdAt(lang, fp, sshPeer(st.St)))
 		}
 	})
 }
@@ -382,7 +394,7 @@ func loadServerAccessWidget(h *Handler, ctx context.Context, uid string, _ Widge
 			}
 		}
 		if admin {
-			lines, _ := sshOrderLines(lang, h.sshOrders(ctx), sshPeer(st.St))
+			lines, _ := sshOrderLines(lang, h.sshOrders(ctx), st.St.Self, sshPeer(st.St))
 			d.Lines = append(d.Lines, lines...)
 		}
 	}

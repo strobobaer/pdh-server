@@ -165,7 +165,7 @@ type sshKeyView struct {
 	PeerManaged                  []sshKeyRow // PDH-Schlüssel, die nur dort stehen
 	CanBoth                      bool        // gemerkter Schlüssel fehlt an einem Server: „An beiden Servern eintragen“
 	Orders                       []sshLine   // was am anderen Server noch aussteht
-	Cmds                         []string    // Befehle zum Entfernen von Hand
+	Cmds                         []sshCmd    // Befehle zum Entfernen von Hand
 	Warns                        []sshLine
 	Private, PrivateName         string // nur in der Antwort auf „Erzeugen“
 	PrivateCmd                   string
@@ -271,7 +271,7 @@ func (h *Handler) sshKeyViewFor(ctx context.Context, v *sshView, st *sshdState) 
 		}
 		pub, _ := sshPubSplit(h.sshGet(ctx, sshKPPub))
 		kv.CanBoth = kv.CanWrite && rec != "" && pub != "" && v.ha.Sure() && (!recPresent || (peerSSH != nil && !atPeer))
-		kv.Orders, kv.Cmds = sshOrderLines(lang, h.sshOrders(ctx), peer)
+		kv.Orders, kv.Cmds = sshOrderLines(lang, h.sshOrders(ctx), v.ha.St.Self, peer)
 	}
 	if v.CanAct {
 		if kv.PDHKey {
@@ -466,6 +466,10 @@ func (h *Handler) SSHKeyAdoptWeb(w http.ResponseWriter, r *http.Request) {
 		direct = h.sshKeyDirect(ctx, h.sshGet(ctx, sshKPFP))
 		if public == "" {
 			h.sshRender(w, r, tr(lang, "Es ist kein Schlüssel gemerkt."), "error", false)
+			return
+		}
+		if _, fp, ok := sshnode.PublicFP(public); !ok || fp != h.sshGet(ctx, sshKPFP) {
+			h.sshRender(w, r, tr(lang, "Der gemerkte Schlüssel passt nicht zum gemerkten Fingerabdruck. Es wurde nichts eingetragen – bitte den Schlüssel neu übernehmen."), "error", false)
 			return
 		}
 	}

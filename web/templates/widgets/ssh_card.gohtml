@@ -87,7 +87,7 @@
     {{if .Cluster}}<p class="ssh-note ssh-l-info" data-ssh-cluster><i class="ti ti-server" aria-hidden="true"></i> <span>{{t "Verbund: Eintragen und Entfernen gelten für beide Server. Ein Schlüssel, der von Hand in authorized_keys steht, bleibt unberührt."}}</span></p>{{end}}
     {{if .MirrorWarn}}<p class="ssh-note ssh-l-warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i> <span>{{t "Am Spiegel lässt sich nichts ändern. Ein Schlüssel, der hier steht, gilt weiter – Rollen tauschen oder am Server direkt in ~/.ssh/authorized_keys löschen."}}</span></p>{{end}}
     {{range .Orders}}<p class="ssh-note ssh-l-{{.Kind}}" data-ssh-order><i class="ti {{.Icon}}" aria-hidden="true"></i> <span>{{.Text}}</span></p>{{end}}
-    {{range .Cmds}}<div class="ssh-cmd"><pre data-ssh-cmd>{{.}}</pre><button class="btn btn-small" type="button" data-ssh-copy data-ssh-id="copy-remove"><i class="ti ti-copy" aria-hidden="true"></i> {{t "Kopieren"}}</button></div>{{end}}
+    {{range .Cmds}}<p class="ssh-note"><span>{{.Where}}</span></p><div class="ssh-cmd"><pre data-ssh-cmd>{{.Text}}</pre><button class="btn btn-small" type="button" data-ssh-copy data-ssh-id="copy-remove"><i class="ti ti-copy" aria-hidden="true"></i> {{t "Kopieren"}}</button></div>{{end}}
     {{range .Warns}}<p class="ssh-note ssh-l-{{.Kind}}"><i class="ti {{.Icon}}" aria-hidden="true"></i> <span>{{.Text}}</span></p>{{end}}
     {{if .Private}}
     <div class="ssh-priv" hx-history="false" data-ssh-priv-box data-ssh-priv-name="{{.PrivateName}}">
