@@ -380,7 +380,7 @@ wenn ein Thema bearbeitet wird. Neue Pakete erhalten hier nur einen kurzen Eintr
 - **`pipi`** (seit 29.12.2026 im neuen Netz: 10.90.90.21, Gateway und DNS 10.90.90.1; noch Testbetrieb, produktiv etwa ab 10.01.2027): 0.82.492. Adresse ist **`https://pipi.online`**
   (Tunnelziel `http://localhost:8090`). Der PDH-Port muss **8090** bleiben: mit 443 aus den Server-Einstellungen startete das PDH am 27.12.
   nicht (nginx belegt den Port); seither steht `PDH_SERVER_PORT=8090` in `/etc/pdh/pdh.env` (hat Vorrang vor der Oberfläche).
-- **Testverbund** (`pdh`, `pdh-server`, Zeuge): 0.82.504 (29.12.2026), Automatik an; Nextcloud 35.0.4, Kernel 7.0.0-56.
+- **Testverbund** (`pdh`, `pdh-server`, Zeuge): 0.82.508 (30.12.2026), Automatik an; Nextcloud 35.0.4, Kernel 7.0.0-56.
 - **10.10.0.202:** am 28.12.2026 vom Anwender neu aufgesetzt (eigenes PDH, 0.82.484, Einrichtung abgeschlossen); ändert nur der Anwender.
 - Browserabnahme der Pakete ab 0.82.302 vom Anwender bestätigt (25.12.2026).
 
@@ -661,6 +661,8 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     `lb-noprint` oder steht in `OFF`/`pdh-print.css` (`offPaper` in `pdh-print.js`); Verbindungen zu Druckern nur über `printer_conn.go` (`printerDial`,
     `printerFault` mit `sent`); Zahlen der Druckansicht über `printCount`, nie `clampInt`; gleicher Parameter in Spalte und Vergleich bekommt einen Typ
     (`$1::text`; Wächter `TestSQLParameterTypes`, sieht nur fest geschriebene Abfragen).
+    Gespeicherte Werte zählen im Ausdruck immer als Angabe; ein bloßer Vorgabewert in einem Neu-Formular (heutiges Datum, „1“) bekommt am Feld `data-pp-default`. Nach dem Senden
+    gilt nur eine eindeutige Ablehnung als „nichts gedruckt“ (`httpRefused`, IPP `0x04xx`), sonst „unklar“.
 
 32. **IP-Wechsel mit einem Skript** (Anwender 29.12.2026): `scripts/pdh-ip-wechsel.sh` mit 0.82.496 gebaut (Adresse mit Rückfallfrist,
     Firewall samt aller VLANs aus „Netzwerk“ (`net_segments`), nginx, Nextcloud; Test `TestIPWechselScript`), nur für Einzelserver; offen Probe an

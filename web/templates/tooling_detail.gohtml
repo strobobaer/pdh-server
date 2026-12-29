@@ -123,7 +123,7 @@
   <div class="card-title tl-wide"><span>{{if eq $a "geschaerft"}}{{t "Geschärft zurück"}}{{else if eq $a "lager"}}{{t "Ohne Schärfen ins Lager"}}{{else if eq $a "stumpf"}}{{t "Zum Schärfen legen"}}{{else if eq $a "ausmustern"}}{{t "Ausmustern"}}{{else if eq $a "ablehnen"}}{{t "Vorschlag ablehnen"}}{{else if eq $a "vorschlag"}}{{t "Ausmustern vorschlagen"}}{{else}}{{t "Letzten Schritt zurücknehmen"}}{{end}}</span></div>
   {{if eq $a "zurueck"}}<input type="hidden" name="event" value="{{.Last.ID}}">
     <p class="tl-wide" style="margin:0"><b>{{t .Last.Label}}</b> · {{.Last.At}} · {{.Last.By}}<br><span class="rec-sub">{{t "Der Schritt bleibt durchgestrichen im Verlauf stehen."}}</span></p>
-  {{else if ne $a "ablehnen"}}<label class="tl-f"><span>{{t "Zeitpunkt"}}</span><input class="form-input" type="datetime-local" name="at" value="{{.Now}}" max="{{.Now}}"></label>{{end}}
+  {{else if ne $a "ablehnen"}}<label class="tl-f"><span>{{t "Zeitpunkt"}}</span><input class="form-input" type="datetime-local" name="at" value="{{.Now}}" data-pp-default max="{{.Now}}"></label>{{end}}
   {{if or (eq $a "ausmustern") (eq $a "vorschlag")}}<div class="tl-f"><span>{{t "Grund"}} *</span>{{template "tooling-select" (dict "ID" "tooling-retire" "Name" "reason_id" "Label" "Grund" "Options" .RetireReasons "Value" "" "Required" true "CanAdd" .CanAddReason "URL" "/werkzeuge/gruende?use=retire")}}</div>{{end}}
   {{if or (eq $a "geschaerft") (eq $a "lager") (eq $a "stumpf")}}<div class="tl-f"><span>{{t "Lagerort"}}</span>{{template "tooling-storage" (dict "Options" .Storages "Value" .T.StorageID "Empty" "– unverändert –")}}</div>{{end}}
   {{if eq $a "geschaerft"}}{{template "tooling-sharp-where" .}}

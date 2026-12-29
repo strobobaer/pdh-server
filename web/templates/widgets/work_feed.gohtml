@@ -54,7 +54,7 @@
     <form class="wa-feed-add wa-feed-inline" method="post" action="{{.PostURL}}" hx-post="{{.PostURL}}" hx-target="closest .wa-feed" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]">
       <h5 class="wa-feed-title">{{t "Neue Meldung"}}</h5>
       <label class="wa-new-lbl" for="wa-msgs-art-{{.ID}}">{{t "Art der Meldung"}}</label>
-      <select id="wa-msgs-art-{{.ID}}" name="art" class="wa-feed-art">
+      <select id="wa-msgs-art-{{.ID}}" name="art" class="wa-feed-art" data-pp-default>
         {{range .Kinds}}<option value="{{.Key}}"{{if eq .Key $d.DraftKind}} selected{{else if and (eq $d.DraftKind "") (eq .Key "comment")}} selected{{end}}>{{t .Label}}</option>{{end}}
       </select>
       <label class="wa-new-lbl" for="wa-msgs-text-{{.ID}}">{{t "Text"}}</label>
@@ -86,7 +86,7 @@
     <form class="wa-feed-add" method="post" action="{{.PostURL}}">
       <h3 class="wa-new-title">{{t "Neue Meldung"}}</h3>
       <label class="wa-new-lbl" for="wa-feed-art-{{.ID}}">{{t "Art der Meldung"}}</label>
-      <select id="wa-feed-art-{{.ID}}" name="art" class="wa-feed-art">
+      <select id="wa-feed-art-{{.ID}}" name="art" class="wa-feed-art" data-pp-default>
         {{range .Kinds}}<option value="{{.Key}}"{{if eq .Key $d.DraftKind}} selected{{else if and (eq $d.DraftKind "") (eq .Key "comment")}} selected{{end}}>{{t .Label}}</option>{{end}}
       </select>
       <label class="wa-new-lbl" for="wa-feed-text-{{.ID}}">{{t "Text"}}</label>

@@ -52,7 +52,7 @@
   }
 
   // Anzahl und freie Felder: Was nicht passt, wird am Feld gemeldet, nie still geändert. false = nicht weitermachen
-  function amounts(bar) {
+  function amounts(bar, quiet) {
     var bad = null;
     bar.querySelectorAll('input[type=number]').forEach(function (el) {
       var ok = el.disabled || (el.value.trim() !== '' && el.checkValidity()), hint = el.parentNode.querySelector('.pp-bad');
@@ -66,7 +66,7 @@
       el.parentNode.appendChild(hint);
       el.addEventListener('input', function () { amounts(bar); });
     });
-    if (bad && bad !== D.activeElement) bad.focus();
+    if (!quiet && bad && bad !== D.activeElement) bad.focus();
     return !bad;
   }
 
@@ -116,9 +116,17 @@
     var fixed = controls.filter(function (el) { return el.disabled && !(pdf && el.matches(acts)); }); // nichts zu drucken
     var jobs = {}, open = null, busy = false, hold = false, seen = !pdf, stop = false, warned = false;
 
+    // Mit einer ungültigen Zahl bleiben die Knöpfe gesperrt; auf der Etikettenseite, bis die Vorschau neu geladen ist
+    function badAmount() {
+      return Array.prototype.some.call(bar.querySelectorAll('input[type=number]'), function (el) {
+        return el.hasAttribute('data-pp-bad') || (!el.disabled && (el.value.trim() === '' || !el.checkValidity()));
+      });
+    }
     function refresh() {
+      if (o.sync) o.sync(busy);
+      var bad = badAmount();
       controls.forEach(function (el) {
-        el.disabled = fixed.indexOf(el) >= 0 || busy || (!seen && el.matches(acts)) || (hold && el === main);
+        el.disabled = fixed.indexOf(el) >= 0 || busy || (el.matches('[data-pp-print],[data-pp-save]') && bad) || (!seen && el.matches(acts)) || (hold && el === main);
       });
       if (o.sync) o.sync(busy);
     }
@@ -318,9 +326,13 @@
       var old = JSON.parse(W.localStorage.getItem(place) || 'null');
       if (old && old.job) wait(old, T('Der Stand des letzten Auftrags wird abgefragt …'), true);
     } catch (e) { /* privater Modus */ }
+    bar.addEventListener('input', function (e) { if (e.target.matches('input[type=number]')) { amounts(bar, true); refresh(); } });
+    bar.addEventListener('change', function (e) { if (e.target.matches('input[type=number]')) { amounts(bar, true); refresh(); } });
     refresh();
+    amounts(bar, true);
     return {
       send: send,
+      refresh: refresh,
       shown: function () { if (!seen) { seen = true; refresh(); } },
       release: function () { if (hold && !busy) { open = null; hold = false; say(bar, ''); refresh(); } }, // anderer Drucker gewählt
       // false = noch nicht schließen: Der Auftrag ist unterwegs
@@ -363,7 +375,7 @@
       },
       done: function (to, j) { if (to === 'pc') then(j); else sent(bar, j); }
     });
-    target.addEventListener('change', function () { order.release(); sync(false); });
+    target.addEventListener('change', function () { order.release(); order.refresh(); });
 
     bar.querySelectorAll('[data-pp-param]').forEach(function (sel) {
       sel.addEventListener('change', function () {
@@ -569,7 +581,9 @@
 
   // offPaper kennzeichnet vor jedem Druck, was reine Bedienung ist (data-pp-off, ausgeblendet in pdh-print.css): Filter,
   // Formulare, in denen noch nichts steht, zugeklappte Formulare und Karten, in denen danach nichts übrig bleibt. Ein
-  // Formular mit Angaben, einer Tabelle oder einer Liste ist Inhalt und bleibt.
+  // Formular mit Angaben, einer Tabelle oder einer Liste ist Inhalt und bleibt. Was der Server ins Feld geschrieben hat, ist
+  // immer eine Angabe; einen bloßen Vorgabewert (heutiges Datum in einem leeren Formular) kennzeichnet die Vorlage am Feld
+  // mit data-pp-default. Im Zweifel wird gedruckt.
   var OFF = '.btn,.btn-icon,.rec-tabs,[role=tablist],.list-tabs,.cat-toggle,.rec-pin,.tree-grip,.md-do,.wa-feed-add,.lb-filter,.dv-filter,.dv-chip,.dv-switch,.wa-row-acts,.ab-action,.wv-m,.dw-qa,.team-all,.lb-noprint,' +
     '[data-pp-off],[hidden],template,script,style,select,input,textarea,button';
   function offPaper() {
@@ -578,9 +592,12 @@
     function off(el) { el.setAttribute('data-pp-off', ''); }
     function shown(el) { return el.getClientRects().length > 0; }
     function untouched(el) { // in diesem Feld hat noch niemand etwas angegeben
-      if (el.tagName === 'SELECT') return el.selectedIndex < 1 || !el.value;
-      if (el.type === 'checkbox' || el.type === 'radio') return el.checked === el.defaultChecked;
-      return el.value.trim() === '' || (el.value === el.defaultValue && /^(date|time|datetime-local|number|color|range)$/.test(el.type));
+      var preset = el.hasAttribute('data-pp-default');
+      if (el.tagName === 'SELECT') {
+        return Array.prototype.every.call(el.selectedOptions, function (x) { return !x.value || (preset ? x.defaultSelected || !x.index : !x.index && !x.defaultSelected); });
+      }
+      if (el.type === 'checkbox' || el.type === 'radio') return !el.checked || (preset && el.defaultChecked);
+      return el.value.trim() === '' || (preset && el.value === el.defaultValue);
     }
     function asks(el) { return el.matches('textarea,input:not([type=checkbox]):not([type=radio])') || /(wählen|auswählen)\s*(…|\.\.\.)?\s*$/.test(((el.options || [])[0] || {}).text || ''); }
     // was außer Bedienung in el steht; skip = zusätzlich übergehen
@@ -605,6 +622,15 @@
     main.querySelectorAll('details:not([open])').forEach(function (d) {
       if (!d.closest('td,li') && d.querySelector('form,textarea,input:not([type=hidden])') && !d.querySelector('table,dl')) { off(d); touched.push(d); }
     });
+    // Ein Knopf mit Text, der allein in einer Tabellenzelle steht, ist deren Inhalt; nur in einer Spalte ohne Überschrift oder
+    // „Aktion“ ist er Bedienung
+    main.querySelectorAll('td .btn,th .btn,td .btn-icon,th .btn-icon').forEach(function (el) {
+      var cell = el.closest('td,th'), table = cell.closest('table'), head = table.tHead && table.tHead.rows[0], th = head && head.cells.length > cell.cellIndex && head.cells[cell.cellIndex];
+      if (!el.textContent.trim() || cell.textContent.trim() !== el.textContent.trim()) return;
+      var col = th ? th.textContent.trim() : '';
+      if (th && cell !== th && (/^(aktion(en)?)?$/i.test(col) || col === T('Aktion'))) return;
+      el.setAttribute('data-pp-text', '');
+    });
     main.querySelectorAll(OFF).forEach(function (el) { if (!el.closest('tr') && !el.matches('[hidden],template,script,style')) touched.push(el); });
     // Karten und Angaben, in denen nur Bedienung stand, samt Überschrift und Hinweis
     touched.forEach(function (el) {
@@ -617,31 +643,69 @@
       if (box.tagName === 'DD' && box.previousElementSibling && box.previousElementSibling.tagName === 'DT') off(box.previousElementSibling);
     });
   }
+  // Auswahl über einen Baum (verstecktes Feld, der Knopf nennt sie), wie sie beim Laden der Seite galt
+  function pickText(el) {
+    var box = el.closest('label,.lb-f'), pick = box && box.querySelector('.infra-compact-btn');
+    return pick ? pick.textContent : '';
+  }
+  var picks = new Map();
+  function rememberPicks() {
+    D.querySelectorAll('form[method=get] input[type=hidden]').forEach(function (el) { var text = pickText(el); if (text) picks.set(el, { value: el.value, text: text }); });
+  }
   // Der Filter selbst steht nicht auf dem Papier, wohl aber, wonach gefiltert ist: Sonst sähe ein Ausschnitt wie die ganze Liste aus
   function filterLine() {
     var main = D.querySelector('.frame-main,.main'), head = main && main.querySelector('.print-brand'), parts = [];
     if (!head) return;
+    function addLink(a) {
+      var t = a.cloneNode(true);
+      t.querySelectorAll('b,i,small,span').forEach(function (x) { x.remove(); });
+      if (!t.textContent.trim()) t = a;
+      if (t.textContent.trim() !== T('Alle')) add(t.textContent);
+    }
     function add(text) { text = text.replace(/\s+/g, ' ').trim(); if (text && parts.indexOf(text) < 0) parts.push(text); }
+    var url = new URLSearchParams(W.location.search), named = {};
+    function seen(el) { // auch in einem zugeklappten Bereich, nicht aber in einem anderen Reiter
+      var d = el.closest('details:not([open])');
+      return el.getClientRects().length > 0 || !!(d && d.getClientRects().length);
+    }
+    // Gefiltert ist nach dem, was der Server ins Feld geschrieben hat, nicht nach dem, was gerade erst eingetippt wurde. Felder,
+    // die sofort wirken (hx-get, Filter im Browser), gelten mit ihrem jetzigen Wert.
+    function applied(f, el) {
+      var live = f.matches('[hx-get]') || el.matches('[hx-get],[oninput],[onkeyup],[data-wt-filter=local]');
+      if (el.type === 'hidden') return picks.has(el) ? picks.get(el) : { value: el.value, text: pickText(el) };
+      if (/^(checkbox|radio)$/.test(el.type)) return { on: live ? el.checked : el.defaultChecked, value: el.value };
+      if (el.tagName !== 'SELECT') return { value: live ? el.value : el.defaultValue };
+      var o = live ? el.selectedOptions[0] : Array.prototype.find.call(el.options, function (x) { return x.defaultSelected; }) || el.options[0];
+      return { value: o ? o.value : '', text: o ? o.text : '' };
+    }
     main.querySelectorAll('form').forEach(function (f) {
-      if (f.method !== 'get' || !f.getAttribute('method') || f.matches('[hx-post],[hx-put],[hx-patch]') || !f.getClientRects().length) return;
+      if (f.method !== 'get' || !f.getAttribute('method') || f.matches('[hx-post],[hx-put],[hx-patch]') || !seen(f)) return;
       Array.prototype.forEach.call(f.elements, function (el) {
-        if (!el.name || !/^(INPUT|SELECT)$/.test(el.tagName) || !el.value.trim()) return;
-        var box = el.closest('label,.lb-f'), cap = box && box.querySelector('span'), name = ((cap && cap.textContent) || el.getAttribute('aria-label') || '').trim(), val = el.value;
-        if (el.type === 'hidden') { // Auswahl über einen Baum: der Knopf nennt sie
-          var pick = box && box.querySelector('.infra-compact-btn');
-          if (pick) add(pick.textContent);
-          return;
-        }
-        if (/^(checkbox|radio)$/.test(el.type)) { if (el.checked) add((el.labels && el.labels[0] ? el.labels[0].textContent : name)); return; }
-        if (el.tagName === 'SELECT') val = el.selectedOptions[0].text;
+        if (!el.name || !/^(INPUT|SELECT)$/.test(el.tagName)) return;
+        var is = applied(f, el), val = is.value;
+        if (!val.trim()) return;
+        var box = el.closest('label,.lb-f'), cap = box && box.querySelector('span'), name = ((cap && cap.textContent) || el.getAttribute('aria-label') || '').trim();
+        if (el.type === 'hidden') { if (is.text) { named[el.name] = true; add(is.text); } return; }
+        named[el.name] = true;
+        if (/^(checkbox|radio)$/.test(el.type)) { if (is.on) add((el.labels && el.labels[0] ? el.labels[0].textContent : name)); return; }
+        if (el.tagName === 'SELECT') val = is.text;
         else if (el.type === 'date') val = new Date(val + 'T00:00').toLocaleDateString(W.PDH_LOCALE || undefined);
         add((name ? name + ': ' : '') + val);
       });
     });
+    // Suchfelder ohne Formular filtern im Browser, sobald man tippt
+    main.querySelectorAll('input[type=search][oninput],input[type=search][onkeyup]').forEach(function (el) {
+      if (!el.closest('form') && el.value.trim() && seen(el)) add((el.getAttribute('aria-label') || el.placeholder || T('Suche')).replace(/\s*…$/, '') + ': ' + el.value);
+    });
+    // Filter über Links: der gewählte Link nennt, wonach (Rolle, Art, Zustand …)
+    main.querySelectorAll('a.active[href*="?"],a.on[href*="?"],a.btn-primary[href*="?"],a[aria-current][href*="?"]').forEach(function (a) {
+      if (a.closest('.rec-tabs,[role=tablist],.list-tabs') || a.pathname !== W.location.pathname || !seen(a)) return;
+      var hit = false;
+      new URLSearchParams(a.search).forEach(function (v, k) { if (v && !/^(tab|view|v|ansicht|page|seite|sort|dir|edit|neu|new|id|sel)$/.test(k) && !named[k] && url.get(k) === v) hit = true; });
+      if (hit) addLink(a);
+    });
     main.querySelectorAll('.list-tabs a.active').forEach(function (a) { // Reiter mit Anzahl: „Offen 3“
-      var t = a.cloneNode(true);
-      t.querySelectorAll('b,i').forEach(function (x) { x.remove(); });
-      if (t.textContent.trim() !== T('Alle')) add(t.textContent);
+      addLink(a);
     });
     main.querySelectorAll('.plan-sel b').forEach(function (b) { add(b.textContent); }); // Auswahl im Baum
     if (!parts.length) return;
@@ -651,7 +715,7 @@
     head.after(p);
   }
   W.addEventListener('beforeprint', function () { filterLine(); offPaper(); });
-  W.addEventListener('afterprint', function () { D.querySelectorAll('.pp-filter').forEach(function (el) { el.remove(); }); D.querySelectorAll('[data-pp-off]').forEach(function (el) { el.removeAttribute('data-pp-off'); }); });
+  W.addEventListener('afterprint', function () { D.querySelectorAll('.pp-filter').forEach(function (el) { el.remove(); }); D.querySelectorAll('[data-pp-off]').forEach(function (el) { el.removeAttribute('data-pp-off'); }); D.querySelectorAll('[data-pp-text]').forEach(function (el) { el.removeAttribute('data-pp-text'); }); });
 
   // Druckregeln für das Bild einschalten: „print“ gilt, „screen“ nicht. Bedingungen zur Breite gelten wie an einem PC –
   // sonst druckte ein Blatt A4 hoch die Handyansicht (Liste ausgeblendet, nur der Baum).
@@ -807,7 +871,7 @@
 
   function init() {
     var bar = D.querySelector('.pp-bar[data-pp]');
-    if (!bar) return;
+    if (!bar) { rememberPicks(); return; }
     var mayLeave = ({ pdf: pdfBar, label: labelBar, sheet: sheetBar })[bar.dataset.pp](bar);
     var cancel = function () { if (!mayLeave || mayLeave()) leave(bar.dataset.back); };
     bar.querySelector('[data-pp-cancel]').addEventListener('click', cancel);

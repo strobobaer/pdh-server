@@ -60,7 +60,7 @@ function open(store, answers, states, dymo, part, env) {
   };
   new Function('window', 'document', 'navigator', 'fetch', 'FormData', 'Date', src)(W, D, { userAgent: '' }, fetch, function () { return [['printer', target.value], ['part', part || 'p1'], ['copies', '1'], ['zurueck_zu', env.back || '/']]; }, { now });
   const button = (t) => msg.kids.find((k) => k.textContent === t);
-  return { W, main, cancel, msg, posts, button };
+  return { W, bar, main, cancel, msg, posts, button };
 }
 // server spielt print_hand.go: ein Auftrag je Kennung, ein Fenster, der Zähler nur aufwärts
 function server(labels, clock) {
@@ -116,7 +116,12 @@ const json = (status, o) => ({ status, body: JSON.stringify(o) });
     await wait(40);
     eq(p.posts.length, 0, 'Anzahl „' + v + '“: nicht gesendet');
     eq((hints[0] || {}).textContent, 'Bitte eine ganze Zahl eingeben: 1–50', 'Anzahl „' + v + '“: Hinweis');
-    n.value = '3'; n.on.input();
+    eq(p.main.disabled, true, 'Anzahl „' + v + '“: Drucken gesperrt');
+    n.value = '3'; n.on.input(); p.bar.on.input({ target: { matches: () => true } });
+    eq(p.main.disabled, false, 'Anzahl berichtigt: Drucken frei');
+    n.attrs['data-pp-bad'] = ''; p.bar.on.input({ target: { matches: () => true } }); // vom Server abgelehnt: erst neu laden
+    eq(p.main.disabled, true, 'Anzahl vom Server abgelehnt: gesperrt');
+    delete n.attrs['data-pp-bad']; p.bar.on.input({ target: { matches: () => true } });
     eq(hints.length, 0, 'Anzahl berichtigt: Hinweis weg');
     p.main.click();
     await wait(40);

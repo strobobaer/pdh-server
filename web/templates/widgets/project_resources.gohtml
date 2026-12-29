@@ -72,8 +72,8 @@
             <optgroup label="{{t "Fremdfirmen"}}">{{range .Firms}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</optgroup>
           </select></label>
         <label class="form-group"><span class="form-label">{{t "Geplante Stunden"}}</span><input class="form-input" name="hours" inputmode="decimal" required></label>
-        <label class="form-group"><span class="form-label">{{t "Von"}}</span><input type="date" class="form-input" name="from" value="{{.Today}}" required></label>
-        <label class="form-group"><span class="form-label">{{t "Bis"}}</span><input type="date" class="form-input" name="to" value="{{.Today}}" required></label>
+        <label class="form-group"><span class="form-label">{{t "Von"}}</span><input type="date" class="form-input" name="from" value="{{.Today}}" data-pp-default required></label>
+        <label class="form-group"><span class="form-label">{{t "Bis"}}</span><input type="date" class="form-input" name="to" value="{{.Today}}" data-pp-default required></label>
       </div>
       <label class="form-group"><span class="form-label">{{t "Notiz"}}</span><input class="form-input" name="note" maxlength="500"></label>
       <div id="resources-msg"></div>

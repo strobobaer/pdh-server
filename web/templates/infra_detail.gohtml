@@ -634,7 +634,7 @@
         {{if and $rt.Edit (not $old)}}
         <form class="ob-sub ob-done rec-form" method="post" action="{{$base}}/done" enctype="multipart/form-data" hidden>
           <div class="cols">
-            <div class="form-group"><label class="form-label">Durchgeführt am *</label><input type="date" name="done_on" class="form-input" value="{{.Today}}" max="{{.Today}}" required></div>
+            <div class="form-group"><label class="form-label">Durchgeführt am *</label><input type="date" name="done_on" class="form-input" value="{{.Today}}" data-pp-default max="{{.Today}}" required></div>
             <div class="form-group"><label class="form-label">Ergebnis</label><select name="result" class="form-input"><option value="ok">ohne Mängel</option><option value="defects">mit Mängeln</option></select></div>
           </div>
           <div class="form-group"><label class="form-label">Bemerkung / Prüfbericht-Nr.</label><input name="note" class="form-input" maxlength="1000"></div>

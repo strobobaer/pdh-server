@@ -10015,5 +10015,8 @@
  "Der Drucker ist beschäftigt": "Imprimanta este ocupată",
  "Der Drucker hat den Auftrag abgelehnt (IPP-Status %s)": "Imprimanta a respins lucrarea (stare IPP %s)",
  "Dymo-Testdruck läuft über den Browser am PC (DYMO Connect)": "Tipărirea de test Dymo se face prin browserul de pe PC (DYMO Connect)",
- "Die Seite konnte nicht angezeigt werden.": "Pagina nu a putut fi afișată."
+ "Die Seite konnte nicht angezeigt werden.": "Pagina nu a putut fi afișată.",
+ "Der Drucker hat Angaben des Auftrags nicht übernommen. Bitte am Drucker prüfen, ob die Anzahl stimmt.": "Imprimanta nu a preluat unele setări ale comenzii. Verificați la imprimantă dacă numărul de exemplare este corect.",
+ "Am Auftrag liegt schon ein früher abgelegtes Protokoll. Ob es denselben Inhalt hat, kann das PDH nicht feststellen – bitte zuerst dort nachsehen (Reiter „Protokoll“).": "La comandă există deja un raport arhivat anterior. PDH nu poate stabili dacă are același conținut – verificați mai întâi acolo (fila „Protocol”).",
+ "Trotzdem noch einmal ablegen": "Arhivează totuși încă o dată"
 }

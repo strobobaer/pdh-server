@@ -85,7 +85,7 @@
     <fieldset><legend>{{t "Befristete Ausnahme beantragen"}}</legend>
     {{range .TokenOpts}}<label><input type="checkbox" name="teil" value="{{.Key}}"> {{.Label}}</label> {{end}}
     <label>{{t "Begründung"}}<input type="text" name="grund" class="form-input" required maxlength="500"></label>
-    <label>{{t "Tage"}}<input type="number" name="tage" class="form-input" min="1" max="365" value="30"></label>
+    <label>{{t "Tage"}}<input type="number" name="tage" class="form-input" min="1" max="365" value="30" data-pp-default></label>
     <button class="btn btn-small" type="submit">{{t "Ausnahme beantragen"}}</button></fieldset>
   </form>
   {{end}}

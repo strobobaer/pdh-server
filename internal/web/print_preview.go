@@ -507,13 +507,15 @@ func (h *Handler) printConfirm(inner http.HandlerFunc) http.HandlerFunc {
 				return printOut{}, printReject{http.StatusServiceUnavailable, msgPrintBusy, ""}
 			}
 			defer free()
-			b := newPrintBuffer(func(b *printBuffer) error {
+			checkCopies := false
+			b := newPrintBuffer(func(b *printBuffer) (err error) {
 				if run.single {
 					copies = 1
 				}
 				pdf := body(b)
 				free() // ein Drucker, der nicht antwortet, hält nur sich selbst auf
-				return sendToNetworkPrinter(ctx, p.Config, "PDH "+printFileName(b.hd), pdf, copies)
+				checkCopies, err = sendToNetworkPrinter(ctx, p.Config, "PDH "+printFileName(b.hd), pdf, copies)
+				return err
 			})
 			inner(b, asPreview(ctx))
 			err = b.FlushError()
@@ -526,7 +528,11 @@ func (h *Handler) printConfirm(inner http.HandlerFunc) http.HandlerFunc {
 			}
 			run.finish()
 			h.printTouch(ctx, p.ID)
-			return printOut{msg: tr(lang, "%d× an „%s“ gesendet", copies, p.Name)}, nil
+			msg := tr(lang, "%d× an „%s“ gesendet", copies, p.Name)
+			if checkCopies {
+				msg += ". " + tr(lang, msgPrinterCopies)
+			}
+			return printOut{msg: msg}, nil
 		})
 	}
 }

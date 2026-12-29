@@ -75,8 +75,8 @@
   {{end}}
   {{if .FixedSize}}<label class="pp-f"><span>{{t "Format"}}</span><select disabled><option>{{t "wie im Drucker"}} ({{.FixedSize}})</option></select></label><input type="hidden" name="size" value="{{.SizeSel}}">
   {{else}}<label class="pp-f"><span>{{t "Format"}}</span><select name="size" data-pp-auto>{{if .Choices}}<option value="" {{if not .SizeSel}}selected{{end}}>{{t "wie Vorlage"}}{{if not .SizeSel}} ({{.Size.Label}}){{end}}</option>{{end}}{{range .Sizes}}<option value="{{.Key}}" {{if eq .Key $.SizeSel}}selected{{end}}>{{.Label}}</option>{{end}}</select></label>{{end}}
-  <label class="pp-f"><span>{{t "Anzahl"}}</span><input type="number" name="copies" min="1" max="50" value="{{.Copies}}" data-pp-auto></label>
-  {{if .Size.Sheet}}<label class="pp-f" title="{{t "Bereits verbrauchte Felder auf einem angebrochenen Bogen überspringen"}}"><span>{{t "Freie Felder am Anfang"}}</span><input type="number" name="start" min="0" max="40" value="{{.Start}}" data-pp-auto></label>{{end}}
+  <label class="pp-f"><span>{{t "Anzahl"}}</span><input type="number" name="copies" min="1" max="50" value="{{or .BadCopies .Copies}}"{{if .BadCopies}} data-pp-bad{{end}} data-pp-auto></label>
+  {{if or .Size.Sheet .BadStart}}<label class="pp-f" title="{{t "Bereits verbrauchte Felder auf einem angebrochenen Bogen überspringen"}}"><span>{{t "Freie Felder am Anfang"}}</span><input type="number" name="start" min="0" max="40" value="{{or .BadStart .Start}}"{{if .BadStart}} data-pp-bad{{end}} data-pp-auto></label>{{end}}
   {{if not .AllDesigned}}<label class="pp-f"><span>{{if .Assets}}{{t "Pfad"}}{{else}}{{t "Kategorie"}}{{end}}</span><select name="cat_line" data-pp-auto><option value="1">{{t "anzeigen"}}</option><option value="0" {{if not .ShowCat}}selected{{end}}>{{t "ausblenden"}}</option></select></label>{{end}}
   <div class="pp-acts"><button type="button" class="pp-btn pp-main" data-pp-print{{if not .Labels}} disabled{{end}}>{{t "Drucken"}}</button>
     {{if not .Mirror}}<button type="button" class="pp-btn" data-pp-save{{if not .Labels}} disabled{{end}}>{{t "Als PDF speichern"}}</button>{{end}}
