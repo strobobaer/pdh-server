@@ -221,7 +221,8 @@ func TestRestoreAsTestCopy(t *testing.T) {
 		}
 		out := map[string]int{}
 		for _, name := range names {
-			if backupSkipTables[name] || name == "app_settings" || name == sealEventsTable { // Siegelverlauf wächst je Wiederherstellung
+			if backupSkipTables[name] || name == "app_settings" || name == sealEventsTable || // Siegelverlauf wächst je Wiederherstellung
+				name == "production_calendar_dirty" { // Vormerkung „neu aufbauen“ kommt je Wiederherstellung dazu
 				continue
 			}
 			var n int
