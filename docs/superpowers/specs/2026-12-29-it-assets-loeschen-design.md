@@ -102,7 +102,7 @@ Prüfberichte, die nur als Datei an einem Ticket hängen, erkennt das PDH nicht.
 - **Netzwerksuche:** UniFi, Omada und SNMP legen ein gelöschtes Netzgerät beim nächsten Lauf (Vorgabe 60 Sekunden) **neu an**
   (`netsync.upsertDevice`). Übernommene Clients kommen nur als Vorschlag zurück.
   Lösung: Sperrliste `it_net_blocked` (Quelle, Kennung, MAC, Name, wer, wann), im selben Schritt wie das Löschen geschrieben. Sie verhindert
-  nur das Neuanlegen und Vorschlagen. Wer das Gerät von Hand anlegt, wird wie bisher verknüpft, und die Sperre fällt weg. Die Seite
+  nur das Neuanlegen und Vorschlagen und fällt nur mit „Wieder zulassen“ weg, auch wenn jemand das Gerät von Hand neu anlegt. Die Seite
   „Netz-Abgleich“ zeigt die Liste mit „Wieder zulassen“. Ein SNMP-Ziel wird zusätzlich abgeschaltet, sonst fragt das PDH es weiter ab.
 
 ## 7. Ablauf, Sperren, Abbruch
@@ -194,6 +194,24 @@ Nummern ab 568, vor dem Merge gegen `origin/main` prüfen. Etappe 1 allein ände
 - Netz-Lauf nach dem Löschen legt nichts an, „Wieder zulassen“ schon; Abgleich liest nichts neu ein und sendet nichts.
 - Wächter: neue Spalten auf `it_assets` oder Vorgänge müssen eingeordnet sein (`TestITDeleteCoversForeignKeys`, `TestReferenceListComplete`;
   letzterer kennt bisher keine Bezüge auf Aufgaben und Wartungen und wird erweitert).
+
+### Nachbesserung nach zwei Prüfungen (29.12.2026, Migration 571)
+
+Grundsatz: Gelöscht wird nur, was die bestätigte Übersicht konkret gezeigt hat; im Zweifel bleibt der Datensatz stehen.
+
+- **Stand:** Fingerabdruck je Vorgang (Text, Status, Kommentare, Kennungen von Dateien und Zeiten, Prüfpunkte, Formulare) und je Gerät (Dateien,
+  direkte Zeiten, Formulare, Kommentare). Er gehört zur Übersicht und zur Vormerkung und wird unter den Sperren verglichen. Fristen, Zuständige und
+  Archiv zählen nicht.
+- **Sperrreihenfolge (ersetzt Abschnitt 7):** Wartungsplan → Vorgang → Personen (aufsteigend) → Gerät → Buchungs- und Kindtabellen (alle auf einmal, ohne
+  Warten) → Vormerkung → Auftrag. Danach wird neu eingeordnet. „Aufheben“ und Statuswechsel sperren ebenfalls erst das Gerät.
+- **Behalten** auch bei Verknüpfung mit einem Vorgang, der bleibt (beide Richtungen), geplantem Stillstand (auch noch nicht begonnen), Freigabe eines
+  Bauteils und dem Ausfall-Ticket von domainctl. **Archivieren** auch bei ausgefüllten Prüfpunkten, Messwerten und Protokollentwurf am erledigten Auftrag.
+- **Verbund:** Ein laufender Auftrag gehört einem Server (`owner`) und meldet sich alle 20 Sekunden; nach 2 Minuten ohne Meldung gilt er als
+  abgebrochen. Besitz und „Anhalten“ werden in jeder Transaktion geprüft, auch in der letzten am Gerät; Rechte vor jeder Transaktion.
+- **Vormerkung:** Jede Änderung am Stand verlangt eine neue Bestätigung. Bescheide laufen getrennt vom Löschen und gelten nur für die Fassung der
+  Vormerkung, die sie gelesen haben. Dauerhafte Gründe versprechen keinen Versuch am nächsten Tag.
+- **Sicht auf gebliebene Zeiten:** Text nach dem Recht am gelöschten Vorgang (Anlage und Gruppe stehen in der Buchung), Gerätename nach `it.view` an
+  der Anlage des Geräts.
 
 ## 12. Antworten des Anwenders (29.12.2026)
 
