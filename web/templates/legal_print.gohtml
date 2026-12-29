@@ -19,9 +19,9 @@ p{margin:2px 0} .src{break-inside:avoid-page} .flag{font-weight:bold} small{disp
 <p>{{t "Ausgabe / Stand"}}: {{or .StandText "–"}}{{with .RetrievedText}} · {{t "Abgerufen am"}} {{.}}{{end}}{{with .ValidFromText}} · {{t "Gültig von"}} {{.}}{{end}}{{with .ValidToText}} · {{t "Gültig bis"}} {{.}}{{end}}</p>
 {{with .URL}}<p><a href="{{.}}">{{.}}</a></p>{{end}}
 {{with .Summary}}<p>{{.}}</p>{{end}}
-{{if .Duties}}<table><thead><tr><th>{{t "Pflicht"}}</th><th>{{t "Paragraf"}}</th><th>{{t "Turnus"}}</th><th>{{t "Nachweis"}}</th><th>{{t "Anlagen"}}</th></tr></thead><tbody>
-{{range .Duties}}<tr><td>{{.Title}} ({{t .BindingLabel}}){{if .Changed}}<br><span class="flag">{{t "Vorschrift geändert – bitte prüfen"}}</span>{{end}}</td><td>{{.Paragraph}}</td><td>{{.TermText $lang}}</td><td>{{.Proof}}</td>
-<td>{{range .Linked}}{{.InfraName}}{{with .NextDue}} ({{t "fällig"}} {{.}}){{end}}<br>{{end}}{{if .Others}}{{t "Weitere in anderen Abteilungen."}}{{end}}</td></tr>{{end}}
+{{if .Duties}}<table><thead><tr><th>{{t "Pflicht"}}</th><th>{{t "Paragraf"}}</th><th>{{t "Turnus"}}</th><th>{{t "Zuständig"}}</th><th>{{t "Nachweis"}}</th><th>{{t "Anlagen"}}</th></tr></thead><tbody>
+{{range .Duties}}<tr><td>{{.Title}} ({{t .BindingLabel}}){{with .Description}}<small>{{.}}</small>{{end}}{{if .Changed}}<br><span class="flag">{{t "Vorschrift geändert – bitte prüfen"}}</span>{{end}}</td><td>{{.Paragraph}}</td><td>{{.TermText $lang}}</td><td>{{or .Responsible "–"}}</td><td>{{.Proof}}</td>
+<td>{{range .Linked}}{{.InfraName}}{{with .NextDue}} ({{t "fällig"}} {{.}}){{end}}{{with .ResponsibleName}} – {{.}}{{end}}<br>{{end}}{{if .Others}}{{t "Weitere in anderen Abteilungen."}}{{end}}</td></tr>{{end}}
 </tbody></table>{{else}}<p>{{t "Noch keine Pflicht eingetragen."}}</p>{{end}}
 </div>{{end}}
 {{else}}<p>{{t "Keine Vorschrift in dieser Auswahl."}}</p>{{end}}

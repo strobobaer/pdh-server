@@ -545,7 +545,7 @@ func (h *Handler) legalCSV(w http.ResponseWriter, r *http.Request, lang string) 
 		return
 	}
 	head := []string{l("Gruppe"), l("Titel"), l("Fundstelle"), l("Link"), l("Ausgabe / Stand"), l("Abgerufen am"), l("Gültig von"), l("Gültig bis"),
-		l("Gilt für uns"), l("Begründung"), l("Kurzfassung"), l("Pflicht"), l("Paragraf"), l("Link zur Pflicht"), l("Verbindlichkeit"), l("Turnus"), l("Zuständig"),
+		l("Gilt für uns"), l("Begründung"), l("Kurzfassung"), l("Pflicht"), l("Beschreibung"), l("Paragraf"), l("Link zur Pflicht"), l("Verbindlichkeit"), l("Turnus"), l("Zuständig"),
 		l("Nachweis"), l("Vorschrift geändert"), l("Prüfpflichten (sichtbar)"), l("Nächste Frist")}
 	var rows [][]string
 	for _, g := range groups {
@@ -560,7 +560,7 @@ func (h *Handler) legalCSV(w http.ResponseWriter, r *http.Request, lang string) 
 				if d.Changed {
 					changed = l("ja")
 				}
-				rows = append(rows, append(append([]string{}, base...), d.Title, d.Paragraph, d.Link, l(d.BindingLabel()), d.TermText(lang), d.Responsible,
+				rows = append(rows, append(append([]string{}, base...), d.Title, d.Description, d.Paragraph, d.Link, l(d.BindingLabel()), d.TermText(lang), d.Responsible,
 					d.Proof, changed, strconv.Itoa(len(d.Linked)), d.NextDue()))
 			}
 		}

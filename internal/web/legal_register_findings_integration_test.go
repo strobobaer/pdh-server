@@ -71,3 +71,21 @@ func TestLegalRegisterWidgetDueFirst(t *testing.T) {
 		}
 	}
 }
+
+func TestLegalRegisterPrintAndCSVComplete(t *testing.T) {
+	e := newLegalRegEnv(t)
+	duty := e.duty("inspection")
+	who := e.user("lrzu", "technician", false)
+	e.exec(`UPDATE users SET first_name = 'Lena', last_name = 'Zuständig' WHERE id = $1::uuid`, who)
+	e.exec(`UPDATE legal_duties SET description = 'LR-Beschreibung', responsible_id = $2::uuid WHERE id = $1::uuid`, duty, who)
+	ob := e.obligation(e.pA, "LR Druck", "inspection", duty)
+	e.exec(`UPDATE infra_obligations SET responsible_to = $2::uuid WHERE id = $1::uuid`, ob, who)
+	for _, path := range []string{"/rechtsquellen/druck", "/rechtsquellen?export=csv"} {
+		_, _, body := e.call("GET", e.editor, path, nil)
+		for _, want := range []string{"LR-Beschreibung", "Lena Zuständig"} {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s: %q fehlt", path, want)
+			}
+		}
+	}
+}
