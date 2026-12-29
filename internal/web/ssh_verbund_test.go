@@ -220,7 +220,7 @@ func TestSSHSwapCloudflareUnreachable(t *testing.T) {
 	if h.sshWatchWait() != sshWatchEvery || h.sshWarnGet() != "" {
 		t.Fatalf("%v %q", h.sshWatchWait(), h.sshWarnGet())
 	}
-	h.sshGiveUntil = time.Time{}
+	h.sshGiveUntil.Store(0)
 	sshOn(t, h, nil) // jetzt wieder möglich
 }
 
@@ -370,7 +370,7 @@ func TestSSHSwapWithoutCloudflare(t *testing.T) {
 	h, _, n, _ := sshTestHandler(t)
 	at := &haAt{node: "a", term: 5, role: "aktiv"}
 	sshDuoOn(h, at)
-	h.sshCFHook = func(context.Context) (*cfAccess, error) { return nil, errors.New("kein Token") }
+	h.sshCFHook = func(context.Context) (*cfAccess, error) { return nil, cfNotSetUp("kein Token") }
 	h.sshWatchOnce(context.Background())
 	if h.sshWarnGet() != "" || n.all() != "" || h.sshWatchWait() != sshWatchEvery || h.sshGet(context.Background(), sshKeySwept) != "a:5" {
 		t.Fatalf("%q %q", h.sshWarnGet(), n.all())
@@ -399,5 +399,179 @@ func TestSSHSwapButtonRetries(t *testing.T) {
 	sshWantGone(t, f, "Knopf")
 	if sv := h.sshLoad(context.Background()); sv.Closing != "" || sv.Active() {
 		t.Fatalf("%+v", sv)
+	}
+}
+
+// Beide Aufrufe von pdh-ha scheitern, der Tunnel läuft trotzdem: Die Karte sagt es, der minütliche Lauf schließt.
+func TestSSHSwapBothClosesFail(t *testing.T) {
+	h, f, _, now, at := sshDuo(t)
+	sshOn(t, h, nil)
+	f.fail["PUT tunnel"], f.fail["DELETE dns"] = true, true
+	if w := sshHook(h, sshnode.CloseGive, nil); w.Code != 502 {
+		t.Fatal(w.Code)
+	}
+	*at = haAt{node: "b", term: 6, role: "aktiv"}
+	if w := sshHook(h, sshnode.CloseTake, nil); w.Code != 502 {
+		t.Fatal(w.Code)
+	}
+	select {
+	case <-h.sshKickChan():
+	default:
+		t.Fatal("Lauf nicht angestoßen")
+	}
+	for range 3 {
+		if h.sshWatchWait() != time.Minute {
+			t.Fatalf("Wiederholung nach %v", h.sshWatchWait())
+		}
+		if out := sshCard(h); !strings.Contains(out, "wird noch geschlossen") || strings.Contains(out, "OFFEN") {
+			t.Fatalf("Karte:\n%s", out)
+		}
+		*now = now.Add(time.Minute)
+		h.sshWatchOnce(context.Background())
+	}
+	delete(f.fail, "PUT tunnel")
+	delete(f.fail, "DELETE dns")
+	h.sshWatchOnce(context.Background())
+	sshWantGone(t, f, "minütlicher Lauf")
+	if h.sshWatchWait() != sshWatchEvery || strings.Contains(sshCard(h), "wird noch geschlossen") {
+		t.Fatal("nach dem Schließen noch gemeldet")
+	}
+}
+
+// Ein Fehler beim Zugang zu Cloudflare (nicht: „nicht eingerichtet“) heißt nicht „nachgesehen“.
+func TestSSHSweepAccessError(t *testing.T) {
+	h, f, _, _, at := sshDuo(t)
+	sshOn(t, h, nil)
+	h.memSettings.mu.Lock()
+	h.memSettings.m = map[string]string{} // die Datenbank kannte den Zugang nicht mehr
+	h.memSettings.mu.Unlock()
+	real := h.sshCFHook
+	h.sshCFHook = func(context.Context) (*cfAccess, error) { return nil, errors.New("Einstellungen nicht lesbar") }
+	*at = haAt{node: "b", term: 6, role: "aktiv"}
+	h.sshWatchOnce(context.Background())
+	if h.sshGet(context.Background(), sshKeySwept) == "b:6" || h.sshWatchWait() != time.Minute {
+		t.Fatal("Amtszeit gilt trotz Fehler als nachgesehen")
+	}
+	if out := sshCard(h); !strings.Contains(out, "noch nicht nachgesehen") {
+		t.Fatalf("Karte:\n%s", out)
+	}
+	h.sshCFHook = real
+	h.sshWatchOnce(context.Background())
+	sshWantGone(t, f, "sobald lesbar")
+	if h.sshGet(context.Background(), sshKeySwept) != "b:6" {
+		t.Fatal("nicht nachgesehen")
+	}
+}
+
+// Nur eindeutig vom PDH Angelegtes wird entfernt; Unklares bleibt ganz stehen und wird rot gemeldet.
+func TestSSHSweepOnlyOwn(t *testing.T) {
+	const host = "ssh.firma.de"
+	mark := cloudflare.Record{ID: "r1", Type: "CNAME", Name: host, Content: "tun1.cfargotunnel.com", Comment: sshDNSComment}
+	bare := mark
+	bare.Comment = ""
+	away := cloudflare.Record{ID: "r2", Type: "A", Name: host, Content: "192.0.2.1"}
+	own := cloudflare.AccessApp{ID: "x1", Name: sshAppName(host), Domain: host, Type: "self_hosted"}
+	rule := cloudflare.Ingress{Hostname: host, Service: "ssh://127.0.0.1:22"}
+	other := cloudflare.AccessApp{ID: "x9", Name: sshAppName("ssh.andere.de"), Domain: "ssh.andere.de", Type: "self_hosted"}
+	far := cloudflare.Ingress{Hostname: host, Service: "ssh://10.0.0.5:22"}
+	for name, c := range map[string]struct {
+		recs []cloudflare.Record
+		apps []cloudflare.AccessApp
+		in   []cloudflare.Ingress
+		gone bool
+		rest bool
+	}{
+		"alles vom PDH":                {[]cloudflare.Record{mark}, []cloudflare.AccessApp{own}, []cloudflare.Ingress{rule}, true, false},
+		"nur noch der DNS-Name":        {[]cloudflare.Record{mark}, nil, nil, true, false},
+		"Anwendung anderer Domain":     {nil, []cloudflare.AccessApp{other}, nil, false, false},
+		"nur die Anwendung":            {nil, []cloudflare.AccessApp{own}, nil, false, true},
+		"Anwendung und Ziel ohne DNS":  {nil, []cloudflare.AccessApp{own}, []cloudflare.Ingress{rule}, false, true},
+		"DNS ohne Vermerk":             {[]cloudflare.Record{bare}, []cloudflare.AccessApp{own}, []cloudflare.Ingress{rule}, false, true},
+		"mit und ohne Vermerk":         {[]cloudflare.Record{mark, bare}, []cloudflare.AccessApp{own}, []cloudflare.Ingress{rule}, false, true},
+		"zusätzlich fremder Eintrag":   {[]cloudflare.Record{mark, away}, []cloudflare.AccessApp{own}, []cloudflare.Ingress{rule}, false, true},
+		"Ziel auf einem anderen Gerät": {[]cloudflare.Record{mark}, []cloudflare.AccessApp{own}, []cloudflare.Ingress{far}, false, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, f, n, _, at := sshDuo(t)
+			f.mu.Lock()
+			f.records, f.apps, f.ingress = c.recs, c.apps, c.in
+			f.mu.Unlock()
+			before := len(c.recs) + len(c.apps) + len(c.in)
+			*at = haAt{node: "b", term: 6, role: "aktiv"}
+			h.sshWatchOnce(context.Background())
+			a, r, i := f.state()
+			if c.gone && a+r+i != 0 || !c.gone && a+r+i != before {
+				t.Fatalf("übrig: Access %d, DNS %d, Tunnel %d (%v)", a, r, i, f.calls)
+			}
+			out := sshCard(h)
+			if got := strings.Contains(out, "nicht eindeutig dem PDH zuordnen") && strings.Contains(out, "ssh-l-err"); got != c.rest {
+				t.Fatalf("rote Meldung %v:\n%s", got, out)
+			}
+			if !c.rest {
+				return
+			}
+			if !strings.Contains(h.sshWarnGet(), host) || !strings.Contains(n.all(), host) {
+				t.Fatalf("Statusleiste %q, Nachricht %q", h.sshWarnGet(), n.all())
+			}
+			// von Hand aufgeräumt: der nächste Lauf nimmt die Meldung weg
+			f.mu.Lock()
+			f.records, f.apps, f.ingress = nil, nil, nil
+			f.mu.Unlock()
+			h.sshWatchOnce(context.Background())
+			if strings.Contains(sshCard(h), "nicht eindeutig dem PDH zuordnen") || h.sshWarnGet() != "" {
+				t.Fatal("Meldung bleibt stehen")
+			}
+		})
+	}
+}
+
+// Bleibt nach dem Entfernen von Ziel und Name nur die Anwendung übrig, räumt der nächste Lauf auch sie weg.
+func TestSSHSweepResumesAfterFailure(t *testing.T) {
+	h, f, _, _, at := sshDuo(t)
+	sshOn(t, h, nil)
+	h.memSettings.mu.Lock()
+	h.memSettings.m = map[string]string{}
+	h.memSettings.mu.Unlock()
+	f.fail["DELETE app"] = true
+	*at = haAt{node: "b", term: 6, role: "aktiv"}
+	h.sshWatchOnce(context.Background())
+	if a, r, i := f.state(); a != 1 || r+i != 0 {
+		t.Fatal(a, r, i)
+	}
+	delete(f.fail, "DELETE app")
+	h.sshWatchOnce(context.Background())
+	sshWantGone(t, f, "zweiter Lauf")
+	if sv := h.sshLoad(context.Background()); sv.Active() || sv.Closing != "" || h.sshWarnGet() != "" {
+		t.Fatalf("%+v", sv)
+	}
+}
+
+// Die Abgabe beginnt, während eine Freischaltung läuft: Sie bricht ab und räumt selbst auf, auch wenn der Aufruf von
+// pdh-ha die Sperre nicht rechtzeitig bekommt.
+func TestSSHGiveDuringEnable(t *testing.T) {
+	for _, step := range []string{"POST app", "PUT tunnel", "POST dns", "GET apps"} {
+		h, f, _, _, _ := sshDuo(t)
+		fired := false
+		code := 0
+		f.hook = func(k string) {
+			if k != step || fired {
+				return
+			}
+			fired = true
+			ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+			defer cancel()
+			code = sshHook(h, sshnode.CloseGive, func(r *http.Request) { *r = *r.WithContext(ctx) }).Code
+		}
+		_, err := h.sshEnable(context.Background(), "a1", "x", sshEnableIn{Host: "ssh.firma.de", Emails: "admin@firma.de", Duration: "1h", Verify: func() error { return nil }})
+		f.mu.Lock()
+		f.hook = nil
+		f.mu.Unlock()
+		if err == nil || !fired || code != 503 {
+			t.Fatalf("%s: %v, Aufruf %d", step, err, code)
+		}
+		sshWantGone(t, f, step)
+		if sv := h.sshLoad(context.Background()); sv.Active() {
+			t.Fatalf("%s: %+v", step, sv)
+		}
 	}
 }

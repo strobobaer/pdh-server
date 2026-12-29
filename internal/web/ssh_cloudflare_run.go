@@ -118,6 +118,7 @@ func (h *Handler) sshEnable(ctx context.Context, byID, byName string, in sshEnab
 		return "", err
 	}
 	own := strings.TrimSpace(in.OwnApp)
+	giving := errors.New(tr(lang, "Der Server gibt gerade die Rolle ab, deshalb wird nichts freigeschaltet."))
 	emails, err := sshParseEmails(lang, in.Emails)
 	if err != nil {
 		return "", err
@@ -175,6 +176,9 @@ func (h *Handler) sshEnable(ctx context.Context, byID, byName string, in sshEnab
 		componentLog("ssh").Warn().Err(terr).Msg("team-name nicht lesbar, ssh-ziel ohne zusätzliche prüfung")
 	}
 
+	if h.sshGiving() {
+		return "", giving
+	}
 	// Ab hier wird geschrieben: vom Aufruf lösen (ein geschlossener Browser darf nichts halb stehen lassen).
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*sshStepTimeout)
 	defer cancel()
@@ -232,10 +236,18 @@ func (h *Handler) sshEnable(ctx context.Context, byID, byName string, in sshEnab
 	} else {
 		aud = pre.App.AUD
 	}
+	// Beginnt inzwischen ein Rollentausch, räumt die Freischaltung selbst auf (pdh-ha wartet nicht auf sie).
+	swap := tr(lang, "Rolle im Verbund")
+	if h.sshGiving() {
+		return undo(swap, giving)
+	}
 	// Schritt 2: Ziel im Tunnel.
 	rule := cloudflare.Ingress{Hostname: host, Service: "ssh://127.0.0.1:" + strconv.Itoa(st.Port()), OriginRequest: cloudflare.AccessOrigin(team, aud)}
 	if err := h.sshAddIngress(ctx, a, rule); err != nil {
 		return undo(tr(lang, "Ziel im Tunnel"), err)
+	}
+	if h.sshGiving() {
+		return undo(swap, giving)
 	}
 	// Schritt 3: DNS-Name.
 	want := cloudflare.Record{Type: "CNAME", Name: host, Content: target, Proxied: true, TTL: 1, Comment: sshDNSComment}
@@ -258,7 +270,7 @@ func (h *Handler) sshEnable(ctx context.Context, byID, byName string, in sshEnab
 	}
 
 	if st := h.sshHAState(ctx); st.Cluster != st0.Cluster || (st.Cluster && (!st.Sure() || st.Key() != st0.Key())) {
-		return undo(tr(lang, "Rolle im Verbund"), errors.New(tr(lang, "der Server ist nicht mehr sicher der aktive")))
+		return undo(swap, errors.New(tr(lang, "der Server ist nicht mehr sicher der aktive")))
 	}
 
 	until := sshUnlimited
@@ -271,6 +283,9 @@ func (h *Handler) sshEnable(ctx context.Context, byID, byName string, in sshEnab
 	}
 	if err := h.sshSetAll(ctx, append(approved, sshKeyUntil, until, sshKeyPending, "")...); err != nil {
 		return undo(tr(lang, "Frist speichern"), err)
+	}
+	if h.sshGiving() { // zuletzt: Wer danach abgibt, findet „offen“ gespeichert und schließt selbst
+		return undo(swap, giving)
 	}
 	h.sshUnread = 0
 	h.sshRefreshWarn(ctx)
@@ -641,6 +656,9 @@ func sshWarnText(lang string, sv sshSaved, foreign []string, now time.Time) stri
 		}
 		out = append(out, tr(lang, "SSH über Cloudflare offen bis %s – Server-Einstellungen › Cloudflare-Tunnel", day+t.Format("15:04")))
 	}
+	if sv.Rest != "" {
+		out = append(out, tr(lang, "SSH über Cloudflare: Unklares für %s – bitte im Cloudflare-Konto prüfen", sv.Rest))
+	}
 	if len(foreign) > 0 {
 		out = append(out, tr(lang, "SSH-Ziel im Tunnel ohne Cloudflare Access: %s", strings.Join(foreign, ", ")))
 	}
@@ -762,7 +780,11 @@ func (h *Handler) sshWatchOnce(ctx context.Context) {
 	if h.sshSwapDue(ctx, st, sv) {
 		err := h.sshCloseForSwap(ctx, st.Key())
 		if err != nil {
-			componentLog("ssh").Warn().Err(err).Msg("ssh-zugang nach rollentausch nicht geschlossen")
+			if h.sshReportDue("lauf", err.Error()) {
+				componentLog("ssh").Warn().Err(err).Msg("ssh-zugang nach rollentausch nicht geschlossen")
+			}
+		} else {
+			delete(h.sshRep, "lauf")
 		}
 		h.sshSoon.Store(err != nil)
 		h.sshScanForeign(ctx)
@@ -786,6 +808,7 @@ func (h *Handler) sshWatchOnce(ctx context.Context) {
 			componentLog("ssh").Warn().Err(err).Msg("ssh-zugang nicht beendet")
 		}
 	}
+	h.sshRestRecheck(ctx, sv)
 	h.sshScanForeign(ctx)
 }
 

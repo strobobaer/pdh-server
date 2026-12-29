@@ -140,6 +140,7 @@ type sshSaved struct {
 
 	Node, Term string // Verbund: Server und Amtszeit der Freischaltung
 	Closing    string // Verbund: Schließen wegen Rollentausch steht seit … noch aus
+	Rest       string // Namen mit Resten bei Cloudflare, die das PDH nicht eindeutig als eigene erkennt
 }
 
 // Open: der Zugang ist (oder war und konnte nicht ganz beendet werden) geöffnet.
@@ -243,7 +244,7 @@ func sshLoadWith(get func(key string) string) sshSaved {
 		MadeOwnApp: get(sshKeyMadeOwnApp), MadeEmails: get(sshKeyMadeEmails),
 		AppID:   get(sshKeyAppID),
 		AppMade: get(sshKeyAppMade) == "1", IngressAdded: get(sshKeyIngress) == "1", DNSAdded: get(sshKeyDNS) == "1",
-		Node: get(sshKeyNode), Term: get(sshKeyTerm), Closing: get(sshKeyClosing),
+		Node: get(sshKeyNode), Term: get(sshKeyTerm), Closing: get(sshKeyClosing), Rest: get(sshKeyRest),
 	}
 }
 

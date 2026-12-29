@@ -186,6 +186,9 @@ func (h *Handler) sshViewFor(ctx context.Context, r *http.Request, check bool) *
 			v.UntilText, v.RemainText = t.Local().Format("02.01.2006 15:04"), sshRemain(lang, t, now)
 		}
 	}
+	if sv.Rest != "" {
+		v.Lines = append(v.Lines, sshLine{"err", "ti-alert-octagon", tr(lang, "Bei Cloudflare steht für %s noch etwas vom SSH-Zugang (Ziel, DNS-Name oder Access-Anwendung), das sich nicht eindeutig dem PDH zuordnen lässt. Das PDH hat dort nichts gelöscht. Prüfe es im Cloudflare-Konto und entferne es dort von Hand.", sv.Rest)})
+	}
 	if cluster {
 		v.Cluster, v.State = true, "verbund"
 		// Offen für genau diesen Server und diese Amtszeit gibt es erst mit Etappe 4 (sshClusterOpen).
@@ -195,6 +198,9 @@ func (h *Handler) sshViewFor(ctx context.Context, r *http.Request, check bool) *
 		v.History = h.sshHistoryView(ctx)
 		if at := sshShowTime(h.sshGet(ctx, sshKeyClosedAt), "02.01.2006 15:04"); at != "" && !v.Active && !v.Closing {
 			v.Lines = append(v.Lines, sshLine{"info", "ti-lock", tr(lang, "SSH-Zugang geschlossen wegen Rollentausch am %s.", at)})
+		}
+		if !v.Mirror && !v.Closing && v.ha.Sure() && h.sshGet(ctx, sshKeySwept) != v.ha.Key() {
+			v.Lines = append(v.Lines, sshLine{"warn", "ti-clock", tr(lang, "Seit dem Rollentausch hat das PDH bei Cloudflare noch nicht nachgesehen, ob ein früherer SSH-Zugang offen ist. Es versucht es jede Minute.")})
 		}
 		if unread == "" {
 			v.Servers = h.sshServerRows(ctx, lang, v.ha.St, h.sshGet(ctx, sshKPFP), v.Host, v.CanAct)

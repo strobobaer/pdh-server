@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"pdh/internal/integrations/cloudflare"
+	"pdh/pkg/config"
 )
 
 // Server-Einstellungen → Cloudflare: DNS-Einträge, Proxy je Eintrag, Verschlüsselung
@@ -88,10 +89,37 @@ type cfAccess struct {
 	account, tunnel string
 }
 
+// cfNotSetUp: Eine Angabe für Cloudflare fehlt (im Unterschied zu einem Fehler beim Lesen oder bei Cloudflare).
+type cfNotSetUp string
+
+func (e cfNotSetUp) Error() string { return string(e) }
+
+// cfSettingsErr: Lassen sich die Angaben für Cloudflare überhaupt lesen? Ein Lesefehler sieht in nextStartValue sonst aus
+// wie „nicht eingetragen“.
+func (h *Handler) cfSettingsErr(ctx context.Context) error {
+	if h.db != nil {
+		vals, err := config.LoadDBSettings(ctx, h.db)
+		if err != nil {
+			return errors.New("Die Einstellungen für Cloudflare sind nicht lesbar")
+		}
+		for _, key := range []string{cfAPITokenKey, cfTokenKey, cfZoneKey, cfHostKey} {
+			if s, ok := vals[key]; ok && s.DecryptErr != nil && !config.FromProcessEnv(key) {
+				return errors.New("Die Einstellungen für Cloudflare lassen sich nicht entschlüsseln")
+			}
+		}
+	}
+	if tt, _ := h.nextStartValue(ctx, cfTokenKey); tt != "" {
+		if _, _, err := cloudflare.TunnelIDs(tt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (h *Handler) cfAccess(ctx context.Context) (*cfAccess, error) {
 	token, _ := h.nextStartValue(ctx, cfAPITokenKey)
 	if strings.TrimSpace(token) == "" {
-		return nil, errors.New("Zuerst oben den API-Token eintragen und speichern")
+		return nil, cfNotSetUp("Zuerst oben den API-Token eintragen und speichern")
 	}
 	zone, _ := h.nextStartValue(ctx, cfZoneKey)
 	zone = strings.ToLower(strings.TrimSpace(zone))
@@ -100,7 +128,7 @@ func (h *Handler) cfAccess(ctx context.Context) (*cfAccess, error) {
 		zone = cfZoneGuess(host)
 	}
 	if zone == "" {
-		return nil, errors.New("Zuerst oben die Domain eintragen und speichern")
+		return nil, cfNotSetUp("Zuerst oben die Domain eintragen und speichern")
 	}
 	c := cloudflare.New(token)
 	c.Base = cfAPIBase

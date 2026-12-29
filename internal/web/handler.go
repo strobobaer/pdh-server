@@ -574,7 +574,7 @@ type Handler struct {
 	sshOrderHook   func(ctx context.Context, req sshOrderReq) (sshnode.OrderView, error) // nur Tests: Auftrag an pdh-ha (ssh_nodes.go)
 	sshOrdersHook  func(ctx context.Context) []sshnode.OrderView                         // nur Tests: Aufträge von pdh-ha
 	sshSoon        atomic.Bool                                                           // Verbund: der nächste Lauf kommt nach einer Minute (ssh_verbund.go)
-	sshGiveUntil   time.Time   // bis dahin nicht freischalten: pdh-ha gibt gerade ab (nur unter sshMu)
+	sshGiveUntil   atomic.Int64 // bis dahin (Unix-Nanosekunden) nicht freischalten: pdh-ha gibt gerade ab (ohne sshMu gesetzt)
 	sshClusterOpen bool        // nur Tests: Freischalten im Verbund erlaubt (Etappe 4, sonst gesperrt)
 	sshRep        map[string]sshReport                                                          // zuletzt gemeldete Fehler (nur unter sshMu)
 	sshGetHook    func(key string) error                                                        // nur Tests: Lesen scheitern lassen
