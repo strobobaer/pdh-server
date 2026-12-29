@@ -119,7 +119,7 @@
   </section>
   <section class="card lg-card" aria-labelledby="lg-duties-h">
     <div class="card-title"><span id="lg-duties-h"><i class="ti ti-clipboard-check" aria-hidden="true"></i> {{t "Pflichten"}}</span>
-      {{if .CanEdit}}<a class="btn btn-small" href="/rechtsquellen?pflicht=neu&amp;id={{$s.ID}}"><i class="ti ti-plus" aria-hidden="true"></i> {{t "Neue Pflicht"}}</a> <a class="btn btn-small" href="/rechtsquellen/betrieb/neu?vorschrift={{$s.ID}}"><i class="ti ti-plus" aria-hidden="true"></i> {{t "Neue betriebliche Pflicht"}}</a>{{end}}</div>
+      {{if .CanEdit}}<span class="lg-btns"><a class="btn btn-small" href="/rechtsquellen?pflicht=neu&amp;id={{$s.ID}}"><i class="ti ti-plus" aria-hidden="true"></i> {{t "Neue Pflicht"}}</a> <a class="btn btn-small" href="/rechtsquellen/betrieb/neu?vorschrift={{$s.ID}}"><i class="ti ti-plus" aria-hidden="true"></i> {{t "Neue betriebliche Pflicht"}}</a></span>{{end}}</div>
     {{range $g.Duties}}{{template "legal-duty" (dict "D" . "P" $d)}}{{else}}{{if not $s.MoreDuties}}<p class="lg-muted">{{t "Noch keine Pflicht eingetragen."}}</p>{{end}}{{end}}
     {{if $s.MoreDuties}}<p class="lg-muted">{{t "Weitere betriebliche Pflichten gibt es in anderen Abteilungen."}}</p>{{end}}
   </section>

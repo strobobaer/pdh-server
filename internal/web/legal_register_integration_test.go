@@ -134,6 +134,7 @@ func TestLegalRegisterMigrationFirstRun(t *testing.T) {
 
 // legalRegEnv: zwei Abteilungen mit je einer Anlage, Pflegende überall und nur in A, eigene Vorschrift und Vorschläge.
 type legalRegEnv struct {
+	head string // X-PDH-Error der letzten Antwort
 	*legalEnv
 	editor, local, reader, boss, nobody string
 	pA, pA2, pB, src                    string
@@ -191,6 +192,7 @@ func (e *legalRegEnv) call(method, uid, path string, f url.Values) (int, string,
 	e.companyRoutes(rt)
 	w := httptest.NewRecorder()
 	rt.ServeHTTP(w, e.req(method, path, uid, f))
+	e.head = w.Header().Get("X-PDH-Error")
 	return w.Code, w.Header().Get("Location"), html.UnescapeString(w.Body.String())
 }
 

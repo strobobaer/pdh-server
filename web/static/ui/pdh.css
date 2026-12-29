@@ -925,6 +925,7 @@ body:not(:has([data-tree-move])) .tree-move-btn{display:none}
 .lg-table .lg-acts form{display:inline}
 /* Rechtsquellen: Prüfstand, Vorschläge, Verlauf (legal_updates.go) */
 .lg-muted{color:var(--muted);font-size:var(--fs-xs)}
+.lg-btns{display:inline-flex;flex-wrap:wrap;gap:var(--sp-2)}
 .lg-table td.lg-acts{white-space:normal;min-width:120px}
 .lg-table td.lg-mark{min-width:90px}
 .lg-table .lg-acts .btn{margin:0 0 var(--sp-1)}

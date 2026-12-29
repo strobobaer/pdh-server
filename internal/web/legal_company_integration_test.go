@@ -310,6 +310,9 @@ func TestLegalCompanySaveEndDelete(t *testing.T) {
 	if code != 409 || !strings.Contains(body, "Überschrieben") || e.n(`SELECT count(*) FROM legal_duties WHERE id = $1::uuid AND title LIKE 'Unterweisung neu%'`, id) != 1 {
 		t.Errorf("veralteter Stand: HTTP %d", code)
 	}
+	if e.head == "" {
+		t.Error("veralteter Stand: ohne X-PDH-Error zeigt die Statusleiste keinen Grund")
+	}
 	// beenden braucht einen Grund und den gezeigten Stand
 	for _, bad := range []url.Values{{"rev": {e.rev(id)}}, {"rev": {"1"}, "grund": {"x"}}} {
 		if code, _, _ := e.call("POST", e.editor, "/rechtsquellen/betrieb/"+id+"/beenden", bad); code != 409 {

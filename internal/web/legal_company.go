@@ -305,6 +305,9 @@ func (h *Handler) renderCompany(w http.ResponseWriter, r *http.Request, d LegalC
 	d.BaseData = h.baseData(r, "legal", "Betriebliche Pflichten", "Wissen")
 	d.Today, d.Kinds, d.Bindings, d.Results = listToday().Format(dayISO), legalCompanyKinds, legalBindings, companyResults
 	d.CanCreate, d.All = h.hasPermEverywhere(r, permLegalEdit), h.canLegalView(r)
+	if d.Error != "" {
+		setErrHead(w, d.Error) // das Formular sendet per fetch: der Grund steht in der Statusleiste
+	}
 	fail := func(err error, what string) {
 		componentLog("rechtsquellen").Error().Err(err).Msg(what)
 		if d.Error == "" {
