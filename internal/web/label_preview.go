@@ -95,11 +95,15 @@ func labelCutHint(lang string, p *fpdf.Fpdf, e labelElement, it labelItem, dpi i
 func labelTextCut(p *fpdf.Fpdf, e labelElement, t string, dpi int) bool {
 	lines := e.lineCount(t)
 	if dpi > 0 {
-		fh, chars := e.Size*float64(dpi)/72, float64(len([]rune(t)))
+		fh, w := e.Size*float64(dpi)/72, float64(mmToDots(e.W, dpi))
 		if e.Lines == 1 && lines == 1 { // wie zplLayoutLabel: höchstens auf die halbe Höhe verkleinert
 			fh /= 2
 		}
-		return chars*0.5*fh > float64(lines*mmToDots(e.W, dpi))
+		n := 0
+		for _, seg := range strings.Split(t, "\n") { // jede feste Zeile für sich: eine lange braucht mehrere Druckzeilen, eine kurze trotzdem eine ganze
+			n += max(1, int(math.Ceil(float64(len([]rune(seg)))*0.5*fh/w)))
+		}
+		return n > max(lines, 1)
 	}
 	family, style := "Helvetica", ""
 	if e.Mono {
