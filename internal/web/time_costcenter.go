@@ -7,7 +7,8 @@ import "strings"
 //  1. Kostenstelle der Buchung,
 //  2. Kostenstelle ihrer Tätigkeit,
 //  3. gebuchte Anlage, sonst die nächste übergeordnete Anlage mit Kostenstelle,
-//  4. Kostenstelle des Vorgangs (timeCostCenterRecords),
+//  4. Kostenstelle des Vorgangs (timeCostCenterRecords); ist er samt IT-Asset gelöscht, die beim Löschen
+//     festgehaltene (gone_cost_center_id),
 //  5. Anlage des Vorgangs (timeRecInfraSQL), samt übergeordneter Anlagen.
 // Ohne Treffer: ohne Kostenstelle (NULL).
 
@@ -43,5 +44,5 @@ func buildTimeCostCenterSQL() string {
 		return "(" + infraCostCenterMapSQL + " ->> (" + expr + ")::text)::uuid"
 	}
 	return "COALESCE(te.cost_center_id, (SELECT ca.cost_center_id FROM cost_activities ca WHERE ca.id = te.activity_id), " +
-		ofInfra("te.infrastructure_id") + ", " + rec.String() + ", " + ofInfra(timeRecInfraSQL("te")) + ")"
+		ofInfra("te.infrastructure_id") + ", " + rec.String() + ", te.gone_cost_center_id, " + ofInfra(timeRecInfraSQL("te")) + ")"
 }

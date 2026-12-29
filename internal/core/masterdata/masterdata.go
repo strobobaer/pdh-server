@@ -190,6 +190,7 @@ var refLabels = map[string]string{
 	"infrastructure.cost_center_id":        "Anlagen",
 	"tickets.cost_center_id":               "Tickets",
 	"time_entries.cost_center_id":          "Zeitbuchungen",
+	"time_entries.gone_cost_center_id":     "Zeitbuchungen gelöschter IT-Assets",
 	"faults.cost_center_id":                "Störungen",
 	"maintenance_plans.cost_center_id":     "Wartungspläne",
 	"maintenance_tasks.cost_center_id":     "Wartungsaufträge",

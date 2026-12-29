@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"pdh/internal/core/timecheck"
+	"pdh/internal/modules/attachments"
 )
 
 // Zeiten und Terminal-Arbeit hängen ohne Fremdschlüssel an der Aufgabe: Nach dem Löschen zeigten sie ins Leere.
@@ -59,3 +60,20 @@ func LockForDelete(ctx context.Context, tx pgx.Tx, id string) error {
 
 // DeleteBusy: eine Sperre war nicht zu bekommen (es wird gerade gebucht) – nichts gelöscht.
 func DeleteBusy(err error) bool { return timecheck.DeleteBusy(err) }
+
+// RemoveKeepTimes löscht die Aufgabe samt Anhängen, obwohl Zeit darauf gebucht ist – nur für „IT-Assets samt Vorgängen
+// löschen“ (core/itdelete): Dort sind die Zeiten vorher vermerkt (timecheck.MarkGone), Personen und Buchungstabellen gesperrt
+// und Lagerbuchungen ausgeschlossen. Offene Arbeit hält die Aufgabe weiter fest. Alle anderen Wege nehmen DeleteIn.
+func RemoveKeepTimes(ctx context.Context, tx pgx.Tx, id string) (attachments.Removed, error) {
+	var unmarked, work int
+	if err := tx.QueryRow(ctx, `SELECT (`+SQLTimes+` AND gone_label IS NULL), (`+SQLOpenWork+`)`, id).Scan(&unmarked, &work); err != nil {
+		return nil, err
+	}
+	if err := Blocker(unmarked, work); err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM tasks WHERE id = $1::uuid`, id); err != nil {
+		return nil, err
+	}
+	return attachments.DeleteRecordRows(ctx, tx, "task", id)
+}

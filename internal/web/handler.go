@@ -6582,7 +6582,7 @@ func (h *Handler) TimeEditWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	// Titel eines Vorgangs, den die Person nicht sieht: ohne Sicht bleibt der gespeicherte Text
 	stored := &timetracking.TimeEntry{ID: entryID, UserID: cur.UserID, RefType: timetracking.RefType(cur.RefType),
-		RefID: cur.RefID, TargetKind: &cur.Kind, Pending: cur.Pending}
+		RefID: cur.RefID, TargetKind: &cur.Kind, Pending: cur.Pending, Gone: cur.Gone}
 	if h.maskTimeEntries(r, []*timetracking.TimeEntry{stored})[entryID] {
 		in.Description = ""
 	}
@@ -6702,6 +6702,7 @@ type timeEntryCur struct {
 	Started, Ended, Duration    string
 	ActivityID                  string
 	RefType, RefID              string // Vorgang der Buchung ("" = Ziel ohne Vorgang)
+	GoneInfraID, Gone           string // gelöschter Vorgang: seine Anlage und der Name des IT-Assets (time_entries.gone_*)
 	Pending                     bool
 }
 
@@ -6710,14 +6711,14 @@ type timeEntryCur struct {
 func readTimeEntryCur(ctx context.Context, q rowQuerier, entryID string, lock bool) (timeEntryCur, error) {
 	sql := `SELECT user_id::text, COALESCE(target_kind,''), COALESCE(infrastructure_id::text,''), COALESCE(description,''),
 		started_at::text, COALESCE(ended_at::text,''), COALESCE(duration_min::text,''), COALESCE(activity_id::text,''),
-		COALESCE(ref_type::text,''), COALESCE(ref_id::text,''), pending
+		COALESCE(ref_type::text,''), COALESCE(ref_id::text,''), pending, COALESCE(gone_infrastructure_id::text,''), COALESCE(gone_label,'')
 		FROM time_entries WHERE id = $1::uuid`
 	if lock {
 		sql += ` FOR UPDATE`
 	}
 	var cur timeEntryCur
 	err := q.QueryRow(ctx, sql, entryID).Scan(&cur.UserID, &cur.Kind, &cur.InfraID, &cur.Desc,
-		&cur.Started, &cur.Ended, &cur.Duration, &cur.ActivityID, &cur.RefType, &cur.RefID, &cur.Pending)
+		&cur.Started, &cur.Ended, &cur.Duration, &cur.ActivityID, &cur.RefType, &cur.RefID, &cur.Pending, &cur.GoneInfraID, &cur.Gone)
 	return cur, err
 }
 
