@@ -628,7 +628,7 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 30. **Update am Einzelserver, Folgepaket:** `install_update.sh` tauscht `bin/pdh` schon vor dem Countdown; startet das PDH in dieser Zeit neu,
     l채uft bereits die neue Version und migriert vor der R체ckfallkopie. Tausch erst nach dem Countdown (Fund aus der Pr체fung zu 0.82.495).
 
-31. **Druckvorschau 체berall** (Entwurf und Plan `2026-12-29-druckvorschau`) mit 0.82.500 gebaut, keine Migration (`print_job.go`, `print_preview.go`,
+31. **Druckvorschau 체berall** (Entwurf und Plan `2026-12-29-druckvorschau`) mit 0.82.501 gebaut, keine Migration (`print_job.go`, `print_preview.go`,
     `label_send.go`, `pdh-print.js`, pdf.js mitgeliefert); offen Browserpr체fung am Testverbund und Probe an echten Druckern samt Handy.
     Dauerregeln: neue PDF- und Druckwege nur 체ber `h.printRoute` (Weg auch in `printConfirmRe`), Seiten im Rahmen 체ber `pdhPrint.page()`, reine
     Druckseiten mit `print-sheet-bar`; `print()` steht nur in `pdh-print.js`. An Drucker senden nur 체ber `printOnce` (Kennung je Auftrag);

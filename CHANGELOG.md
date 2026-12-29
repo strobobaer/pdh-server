@@ -10,7 +10,7 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.500] – 2026-12-29
+## [0.82.501] – 2026-12-29
 
 ### Neu
 - Druckvorschau überall: Listen, Berichte, Protokolle, Scheine, Etiketten und Kanban-Karten erscheinen erst auf dem Bildschirm. Gedruckt wird mit „Drucken“, verworfen mit „Abbrechen“ oder der Taste Esc.
