@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# pdh-internet – Stammzertifikate für den Internetzugang dieses Servers (PDH, Einzelserver).
+# pdh-internet – Stammzertifikate und Proxy für den Internetzugang dieses Servers (PDH, Einzelserver).
 # Vom Update-Agenten nach /usr/local/sbin/pdh-internet gelegt und aufgerufen (cmd/update-agent/internet.go).
 #
 # Von Hand am Server, auch ohne Internet und ohne laufendes PDH:
@@ -12,6 +12,8 @@
 # Einheit auf der Platte und übersteht einen Neustart. Wer anwendet, hält die Sperre; ist sie frei und der Zustand
 # trotzdem „applying“, wurde der Lauf abgebrochen – der Wecker nimmt ihn dann sofort zurück.
 # Angefasst wird nur Eigenes: Dateien mit der Zeile $MARK. Fremde Dateien bleiben immer liegen.
+# Zertifikate und Proxy sind ein gemeinsamer Stand: $ETC/certs und $ETC/proxy. Die Dateien in $ETC/proxy erzeugt der Agent
+# (internal/inet/proxy.go), hier werden sie nur verteilt. „login“ enthält das Kennwort: nie ausgeben, nie als Argument.
 # Gelöscht wird nur mit festem Pfad oder ${NAME:?} – eine leere Variable bricht ab, statt etwas anderes zu treffen.
 set -uo pipefail
 export LC_ALL=C.UTF-8 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
@@ -25,6 +27,9 @@ BUNDLE=/etc/ssl/certs/ca-certificates.crt
 SELF=/usr/local/sbin/pdh-internet
 UNITS=/etc/systemd/system
 WATCH=pdh-internet-wecker
+RELAY=pdh-internet
+APT=/etc/apt/apt.conf.d/96pdh-internet
+PROXYCONF=46-pdh-internet-proxy.conf
 MARK="# PDH-Internetzugang: vom PDH angelegt, nicht von Hand aendern" # nur ASCII: Die Zeile landet auch im Zertifikatsbestand des Systems
 
 die() { echo "$*" >&2; exit 1; }
@@ -106,6 +111,10 @@ nc_trusts() { # Soll ein Zertifikat weg? Dann heißt ein Fehler: Nextcloud vertr
 }
 nc_fail() {
   NC_OPEN=1
+  if [[ ${S[action]:-} == proxy_* && ${S[end]:-} != off ]]; then
+    if ((UNDO)); then NC_WARN=" Nextcloud benutzt noch die bisherige Einstellung für den Proxy."; else NC_WARN=" Nextcloud antwortet nicht: Dort ist die Änderung nicht eingetragen."; fi
+    return 0
+  fi
   if nc_trusts; then NC_WARN=" Nextcloud vertraut dem Zertifikat noch."; else NC_WARN=" Nextcloud antwortet nicht: Dort ist die Änderung nicht eingetragen."; fi
 }
 sync_nextcloud() { # Nextcloud hat ein eigenes Zertifikatsbündel. Was hier offen bleibt, holt der Wecker nach (nc_later).
@@ -122,7 +131,7 @@ sync_nextcloud() { # Nextcloud hat ein eigenes Zertifikatsbündel. Was hier offe
     NC_WARN=" Nextcloud: Der Ordner über dem Verzeichnis gehört nicht root, dort ändert das PDH nichts."
     return 0
   fi
-  occ() { (cd "$d" && timeout 60 runuser -u "$u" -- php occ --no-interaction "$@") 9>&-; }
+  occ() { (cd "$d" && timeout 60 runuser -u "$u" -- php occ --no-interaction "$@") 9>&- </dev/null; }
   # occ endet auch dann mit 0, wenn es nur eine Fehlermeldung ausgibt: Es zählt nur eine Liste (Rahmen der Tabelle).
   nc_list() { have=$(occ security:certificates 2>/dev/null) && grep -q '^+-' <<<"$have"; }
   nc_list || { nc_fail; return 0; }
@@ -135,7 +144,7 @@ sync_nextcloud() { # Nextcloud hat ein eigenes Zertifikatsbündel. Was hier offe
     grep -qF "$n" <<<"$have" || { changed=1; occ security:certificates:import "$SYS/$n" >/dev/null 2>&1; }
   done
   # Was wirklich gilt, sagt nur die Liste danach
-  ((changed)) || return 0
+  if ((!changed)); then nc_proxy; return 0; fi
   nc_list || { nc_fail; return 0; }
   for n in $(grep -oE 'pdh-internet-[0-9a-f]{64}\.crt' <<<"$have"); do
     [[ -f $ETC/certs/$n ]] || nc_fail
@@ -144,6 +153,39 @@ sync_nextcloud() { # Nextcloud hat ein eigenes Zertifikatsbündel. Was hier offe
     [[ -f $f ]] || continue
     grep -qF "$(basename "$f")" <<<"$have" || { NC_OPEN=1; [[ $NC_WARN == *angenommen* ]] || NC_WARN+=" Nextcloud: Das Zertifikat wurde nicht angenommen."; }
   done
+  nc_proxy
+}
+nc_get() { occ config:system:get "$1" 2>/dev/null || true; } # nicht gesetzt = leer; dass occ antwortet, zeigte die Liste davor
+nc_proxy() { # Proxy und Ausnahmen in Nextcloud. Eigenes erkennt das PDH am gemerkten Wert ($VAR/nc-proxy, je Zeile einer).
+  local want="" have ex old="" e list=""
+  [[ ! -f $ETC/proxy/nc ]] || want=$(head -n1 "$ETC/proxy/nc")
+  [[ -n $want || -f $VAR/nc-proxy ]] || return 0
+  have=$(nc_get proxy)
+  if [[ -n $have ]] && ! grep -qxF -- "$have" "$VAR/nc-proxy" 2>/dev/null; then
+    rm -f /var/lib/pdh-internet/nc-proxy
+    [[ -z $want ]] || NC_WARN+=" Nextcloud hat schon einen eigenen Proxy eingetragen, dort ändert das PDH nichts."
+    return 0
+  fi
+  ex=$(nc_get proxyexclude)
+  if [[ -z $have && -n $ex && -n $want && ! -f $VAR/nc-proxy ]]; then
+    NC_WARN+=" Nextcloud hat schon eigene Ausnahmen für einen Proxy eingetragen, dort ändert das PDH nichts."
+    return 0
+  fi
+  if [[ -z $want ]]; then
+    [[ -z $have ]] || occ config:system:delete proxy >/dev/null 2>&1
+    [[ -z $ex ]] || occ config:system:delete proxyexclude >/dev/null 2>&1
+    if ! nc_list || [[ -n $(nc_get proxy) ]]; then nc_fail; else rm -f /var/lib/pdh-internet/nc-proxy; fi
+    return 0
+  fi
+  if [[ $have != "$want" || $ex != "$(tail -n +2 "$ETC/proxy/nc")" ]]; then
+    # erst merken, dann schreiben: Bricht der Lauf hier ab, gilt der Wert trotzdem als eigener
+    [[ -z $have ]] || old=$have
+    printf '%s\n' "$want" $old >"$VAR/nc-proxy.neu" && mv -f "$VAR/nc-proxy.neu" "$VAR/nc-proxy" || { nc_fail; return 0; }
+    while read -r e; do list+="${list:+,}\"$e\""; done < <(tail -n +2 "$ETC/proxy/nc") # nur Namen und Adressen, vom Agenten geprüft
+    (cd "$d" && printf '{"system":{"proxy":"%s","proxyexclude":[%s]}}' "$want" "$list" | timeout 60 runuser -u "$u" -- php occ --no-interaction config:import) >/dev/null 2>&1 9>&-
+    if [[ $(nc_get proxy) != "$want" ]]; then nc_fail; return 0; fi
+  fi
+  printf '%s\n' "$want" >"$VAR/nc-proxy.neu" && mv -f "$VAR/nc-proxy.neu" "$VAR/nc-proxy"
 }
 nc_later() { # vom Wecker: einen Tag lang nachholen, anfangs jede Minute, dann alle 15 Minuten. Ohne Neustart.
   local now tries; now=$(date +%s)
@@ -210,7 +252,51 @@ sync_system() {
       rmdir "${d:?}" 2>/dev/null
     fi
   done
+  sync_proxy || return 1
   sync_nextcloud
+}
+
+put() { # put <Quelle> <Ziel>: eigene Datei anlegen oder ersetzen; ohne Quelle entfernen
+  local from=$1 to=$2 d; d=$(dirname "$2")
+  if [[ -e $to || -L $to ]] && ! ours "$to"; then
+    [[ ! -f $from ]] || { echo "$to gehört nicht dem PDH" >&2; return 1; }
+    return 0
+  fi
+  if [[ -f $from ]]; then
+    (umask 022; mkdir -p "$d" && cat "$from" >"$to.pdh-neu") && chmod 644 "$to.pdh-neu" && mv -f "$to.pdh-neu" "$to" || return 1
+  else
+    rm -f "${to:?}" "${to:?}.pdh-neu" || return 1
+    [[ $d != "$UNITS"/*.service.d ]] || rmdir "${d:?}" 2>/dev/null
+  fi
+  return 0
+}
+
+sync_proxy() { # verteilen, was in $ETC/proxy steht. Der Vermittler endet erst nach dem Neustart der Dienste (relay_off).
+  local u src=""
+  put "$ETC/proxy/apt" "$APT" || return 1
+  if [[ -f $ETC/proxy/env ]]; then
+    src=$JOB/zusatz
+    mkdir -p "$JOB" && chmod 700 "$JOB" && printf '%s\n[Service]\nEnvironmentFile=-%s\n' "$MARK" "$ETC/proxy/env" >"$src" || return 1
+  fi
+  for u in pdh pdh-update-agent docker; do
+    if [[ -n $src ]] && ! systemctl cat "$u.service" >/dev/null 2>&1; then continue; fi
+    put "$src" "$UNITS/$u.service.d/$PROXYCONF" || return 1
+  done
+  rm -f /run/pdh-internet/zusatz
+  [[ ! -f $ETC/proxy/unit ]] || put "$ETC/proxy/unit" "$UNITS/$RELAY.service" || return 1
+  systemctl daemon-reload || return 1
+  [[ -f $ETC/proxy/unit ]] || return 0
+  # Type=notify: „restart“ kehrt erst zurück, wenn er lauscht
+  systemctl enable --quiet "$RELAY.service" && systemctl reset-failed "$RELAY.service" 2>/dev/null
+  timeout 60 systemctl restart "$RELAY.service" 9>&- && systemctl is-active --quiet "$RELAY.service" || {
+    echo "Die Verbindung zum Proxy startet nicht" >&2
+    return 1
+  }
+}
+relay_off() { # nur wenn ihn der jetzige Stand nicht mehr braucht
+  [[ ! -f $ETC/proxy/unit ]] && ours "$UNITS/$RELAY.service" || return 0
+  systemctl disable --quiet --now "$RELAY.service" 2>/dev/null
+  rm -f /etc/systemd/system/pdh-internet.service
   systemctl daemon-reload
 }
 
@@ -244,18 +330,37 @@ restart_services() {
   local u bad=0
   for u in pdh-update-agent.service pdh.service; do restart_unit "$u" || bad=1; done
   ((bad == 0)) || WARN+=" Ein Dienst ist nicht neu gestartet." # nur ein Hinweis: systemd versucht es selbst weiter
+  relay_off
 }
 restart_docker() { restart_unit docker.service; }
-docker_later() { ! systemctl is-active --quiet docker.service || WARN+=" Docker übernimmt das erst mit seinem nächsten Neustart."; }
+docker_later() {
+  systemctl is-active --quiet docker.service || return 0
+  WARN+=" Docker übernimmt das erst mit seinem nächsten Neustart."
+  [[ ${S[action]:-} != proxy_* ]] || WARN+=" Bis dahin lädt es womöglich keine neuen Abbilder."
+}
 
-set_certs() { # Ordner $1 (darf leer sein) als neuer Stand
-  rm -rf /etc/pdh/internet/certs.neu
-  mkdir -p "$ETC/certs.neu" && chmod 700 "$ETC" "$ETC/certs.neu" || return 1
+PROXYFILES="conf env apt nc login unit"
+copy_state() { # copy_state <von> <nach>: Zertifikate (*.crt) und Ordner „proxy“
   local f
-  for f in "$1"/*.crt; do [[ -f $f ]] && { cp "$f" "$ETC/certs.neu/" || return 1; }; done
-  rm -rf /etc/pdh/internet/certs
-  mv "$ETC/certs.neu" "$ETC/certs" && sync || return 1
-  compgen -G "$ETC/certs/*.crt" >/dev/null || rm -rf /etc/pdh/internet # leer: keine Spur in /etc
+  for f in "$1"/*.crt; do [[ -f $f ]] && { cp "$f" "$2/" || return 1; }; done
+  [[ -d $1/proxy ]] || return 0
+  mkdir -p "$2/proxy" && chmod 700 "$2/proxy" || return 1
+  for f in $PROXYFILES; do [[ -f $1/proxy/$f ]] && { cp "$1/proxy/$f" "$2/proxy/" || return 1; }; done
+  return 0
+}
+set_state() { # Ordner $1 (darf leer sein oder fehlen) als neuer Stand
+  rm -rf /etc/pdh/internet/neu
+  mkdir -p "$ETC/neu" && chmod 700 "$ETC" "$ETC/neu" && copy_state "$1" "$ETC/neu" || return 1
+  mkdir -p "$ETC/neu/certs" || return 1
+  local f
+  for f in "$ETC"/neu/*.crt; do [[ -f $f ]] && { mv "$f" "$ETC/neu/certs/" || return 1; }; done
+  sync
+  rm -rf /etc/pdh/internet/certs /etc/pdh/internet/proxy
+  if compgen -G "$ETC/neu/certs/*.crt" >/dev/null; then mv "$ETC/neu/certs" "$ETC/certs" || return 1; fi
+  if [[ -d $ETC/neu/proxy ]]; then mv "$ETC/neu/proxy" "$ETC/proxy" || return 1; fi
+  rm -rf /etc/pdh/internet/neu
+  sync
+  rmdir /etc/pdh/internet 2>/dev/null # leer: keine Spur in /etc. Fremdes darin bleibt liegen
   return 0
 }
 
@@ -285,7 +390,7 @@ restore() { # restore <Grund>
   # Bis alles zurück ist, gilt „restore_failed“: Bricht auch die Rücknahme ab, macht der Wecker weiter.
   [[ ${S[phase]:-} == restore_failed && -n ${S[undo_at]:-} ]] || S[undo_at]=$(date +%s)
   save phase restore_failed msg "$1 Die Rücknahme läuft." || true
-  if ! set_certs "$from" || ! sync_system; then
+  if ! set_state "$from" || ! sync_system; then
     fail_restore "$1" "Der vorige Stand ließ sich noch nicht herstellen."
     return 1
   fi
@@ -315,8 +420,12 @@ pending() { [[ ${S[phase]:-} == applying || ${S[phase]:-} == wait || ${S[phase]:
 
 check_new() { # Dateien im Auftrag noch einmal mit openssl prüfen
   local f n fp
+  if [[ -d $JOB/neu/proxy ]]; then
+    for f in "$JOB"/neu/proxy/*; do [[ -f $f && ! -L $f && " $PROXYFILES " == *" $(basename "$f") "* ]] || return 1; done
+    for n in conf env apt nc; do [[ -s $JOB/neu/proxy/$n ]] || return 1; done
+  fi
   for f in "$JOB"/neu/*; do
-    [[ -e $f ]] || continue
+    [[ -e $f && $f != "$JOB/neu/proxy" ]] || continue
     n=$(basename "$f")
     [[ $n =~ ^pdh-internet-([0-9a-f]{64})\.crt$ && ! -L $f ]] || return 1
     fp=$(openssl x509 -in "$f" -noout -fingerprint -sha256 2>/dev/null | sed 's/.*=//; s/://g' | tr 'A-F' 'a-f')
@@ -331,17 +440,18 @@ check_new() { # Dateien im Auftrag noch einmal mit openssl prüfen
 declare -A J=()
 cmd_anwenden() {
   local k v agent bad
+  trap 'rm -rf /run/pdh-internet/neu /run/pdh-internet/auftrag' EXIT # auch nach einer Ablehnung bleibt kein Kennwort liegen
   while IFS='=' read -r k v; do [[ $k =~ ^[a-z_]+$ ]] && J[$k]=$v; done <"$JOB/auftrag" || die "Kein Auftrag"
   lock 60 || reject "Es läuft schon eine Änderung am Internetzugang. Es wurde nichts geändert."
   load
   pending && reject "Eine Änderung wartet noch auf Bestätigung. Es wurde nichts geändert."
-  [[ -e /etc/pdh/ha/node.json ]] && reject "Dieser Server gehört zu einem Verbund. Stammzertifikate lassen sich dort noch nicht eintragen. Es wurde nichts geändert."
+  [[ -e /etc/pdh/ha/node.json ]] && reject "Dieser Server gehört zu einem Verbund. Stammzertifikate und Proxy lassen sich dort noch nicht eintragen. Es wurde nichts geändert."
   [[ ${J[id]:-} =~ ^[0-9a-f]{16,64}$ && ${J[frist]:-} =~ ^[0-9]{1,4}$ ]] || reject "Der Auftrag ist unvollständig. Es wurde nichts geändert."
   agent=${J[agent]:-}
   [[ -x $agent ]] || reject "Der Update-Agent wurde nicht gefunden. Es wurde nichts geändert."
   command -v update-ca-certificates >/dev/null && command -v openssl >/dev/null ||
     reject "Auf dem Server fehlt das Paket „ca-certificates“. Es wurde nichts geändert."
-  check_new || reject "Ein Zertifikat ist unbrauchbar. Es wurde nichts geändert."
+  check_new || reject "Ein Zertifikat oder eine Angabe zum Proxy ist unbrauchbar. Es wurde nichts geändert."
 
   mkdir -p "$VAR" && chmod 700 "$VAR"
   "$agent" internet-probe vorher >"$VAR/vorher.json" 2>/dev/null || reject "Die Prüfung vor dem Anwenden ist gescheitert. Es wurde nichts geändert."
@@ -350,6 +460,7 @@ cmd_anwenden() {
   rm -rf /var/lib/pdh-internet/alt.neu
   mkdir -p "$VAR/alt.neu" || reject "Kein Platz für die Sicherung. Es wurde nichts geändert."
   for k in "$ETC"/certs/*.crt; do [[ -f $k ]] && { cp "$k" "$VAR/alt.neu/" || reject "Die Sicherung ist gescheitert. Es wurde nichts geändert."; }; done
+  copy_state "$ETC" "$VAR/alt.neu" || reject "Die Sicherung ist gescheitert. Es wurde nichts geändert."
   rm -f /var/lib/pdh-internet/nextcloud
   [[ -z ${J[nextcloud]:-} || ! -f ${J[nextcloud]}/occ ]] || printf '%s\n' "${J[nextcloud]}" >"$VAR/nextcloud"
   if [[ $(readlink -f "$0") != "$SELF" ]]; then
@@ -362,8 +473,8 @@ cmd_anwenden() {
   fi
   rm -rf /var/lib/pdh-internet/alt.vor /run/pdh-internet/zurueck-fertig
   [[ ! -d $VAR/alt ]] || mv "$VAR/alt" "$VAR/alt.vor" || reject "Die Sicherung ist gescheitert. Es wurde nichts geändert."
-  k=0 # Hinweis zu Docker nur beim Entfernen: Beim Eintragen steht er schon am Häkchen
-  [[ ${J[action]:-} == remove && ${J[docker]:-0} != 1 ]] && k=1
+  k=0 # Hinweis zu Docker nicht beim Eintragen eines Zertifikats: Dort steht er schon am Häkchen
+  [[ ${J[action]:-} != add && ${J[docker]:-0} != 1 ]] && k=1
   if ! mv "$VAR/alt.neu" "$VAR/alt" || ! sync || ! save id "${J[id]}" phase applying by "${J[by]:-}" action "${J[action]:-}" docker "${J[docker]:-0}" \
     docker_done 0 docker_hint "$k" end "" undo_at "" started "$(date +%s)" deadline "" msg "" warn "" nc_open 0 nc_warn "" confirmed_by "" changed "$(date +%s)"; then
     load # der alte Zustand gilt weiter, samt seiner Sicherung
@@ -376,7 +487,7 @@ cmd_anwenden() {
   fi
   rm -rf /var/lib/pdh-internet/alt.vor /var/lib/pdh-internet/hinweis
 
-  if ! set_certs "$JOB/neu" || ! sync_system; then restore "Das Eintragen ist gescheitert."; exit 1; fi
+  if ! set_state "$JOB/neu" || ! sync_system; then restore "Das Eintragen ist gescheitert."; exit 1; fi
   restart_services
   if [[ ${J[docker]:-0} == 1 ]]; then
     save docker_done 1 || { restore "Der Zustand ließ sich nicht speichern."; exit 1; }
@@ -393,7 +504,6 @@ cmd_anwenden() {
   v=$(date +%s)
   save phase wait started "$v" deadline "$((v + J[frist]))" warn "$WARN" msg "" nc_open "$NC_OPEN" nc_warn "$NC_WARN" nc_tries 0 nc_next 0 ||
     { restore "Der Zustand ließ sich nicht speichern."; exit 1; }
-  rm -rf /run/pdh-internet/neu /run/pdh-internet/auftrag
   echo "Angewendet. Bitte innerhalb von $((J[frist] / 60)) Minuten bestätigen."
 }
 
@@ -462,7 +572,7 @@ cmd_aus() {
   S[docker_done]=0 S[docker_hint]=1 S[end]=off S[id]=${S[id]:-$(openssl rand -hex 16)}
   [[ ${1:-} == --docker ]] && S[docker_done]=1
   watch_on || true
-  restore "Alle Stammzertifikate des PDH wurden entfernt."
+  restore "Alle Stammzertifikate und der Proxy des PDH wurden entfernt."
 }
 
 cmd_status() {
@@ -478,6 +588,12 @@ cmd_status() {
     openssl x509 -in "$f" -noout -subject -enddate -fingerprint -sha256
   done
   echo "Stammzertifikate vom PDH: $n"
+  if [[ -f $ETC/proxy/conf ]]; then
+    f="ohne Anmeldung"
+    [[ -f $ETC/proxy/login ]] && f="mit Anmeldung"
+    echo "Proxy vom PDH: $(sed -n 's/^url=//p' "$ETC/proxy/conf") ($f)"
+    [[ ! -f $ETC/proxy/unit ]] || echo "Verbindung zum Proxy ($RELAY.service): $(systemctl is-active "$RELAY.service")"
+  else echo "Proxy vom PDH: keiner"; fi
 }
 
 [[ $EUID == 0 ]] || die "Bitte mit sudo aufrufen."

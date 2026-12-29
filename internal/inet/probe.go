@@ -26,6 +26,7 @@ const (
 	StateDNS       State = "dns"        // Name nicht aufgelöst
 	StateProxyDown State = "proxy_down" // Proxy nicht erreichbar
 	StateProxyAuth State = "proxy_auth" // 407
+	StateProxyKind State = "proxy_kind" // 407, aber „Basic“ ist nicht dabei (NTLM, Kerberos …)
 	StateProxyDeny State = "proxy_deny" // 403 oder andere Ablehnung des Proxys
 	StateDown      State = "down"       // Ziel nicht erreichbar (Zeit, abgewiesen)
 	StateCertDate  State = "cert_date"  // Zertifikat gilt (noch) nicht
@@ -100,6 +101,8 @@ func ProbeAll(ctx context.Context, o Options, list []Target) []Result {
 
 var (
 	errProxyAuth = errors.New("proxy: 407")
+	errProxyKind = errors.New("proxy: 407 ohne Basic")
+	errProxyDown = errors.New("proxy: hinter dem Vermittler nicht erreichbar")
 	errProxyDeny = errors.New("proxy: abgelehnt")
 )
 
@@ -143,8 +146,12 @@ func Probe(ctx context.Context, o Options, t Target) (res Result) {
 			switch {
 			case r.StatusCode == http.StatusOK:
 				return nil
+			case r.StatusCode == http.StatusProxyAuthRequired && otherLogin(r.Header):
+				return errProxyKind
 			case r.StatusCode == http.StatusProxyAuthRequired:
 				return errProxyAuth
+			case r.Header.Get(relayHeader) == "down":
+				return errProxyDown
 			}
 			return errProxyDeny
 		},
@@ -158,6 +165,10 @@ func Probe(ctx context.Context, o Options, t Target) (res Result) {
 		resp.Body.Close()
 		res.Issuer = seen.issuer
 		switch {
+		case via != nil && resp.Header.Get(relayHeader) == "down":
+			res.State = StateProxyDown
+		case resp.StatusCode == http.StatusProxyAuthRequired && otherLogin(resp.Header):
+			res.State = StateProxyKind
 		case resp.StatusCode == http.StatusProxyAuthRequired:
 			res.State = StateProxyAuth
 		case via != nil && req.URL.Scheme == "http" && resp.StatusCode == http.StatusForbidden:
@@ -186,6 +197,12 @@ func deniedStatus(code int) bool {
 		code == http.StatusNetworkAuthenticationRequired
 }
 
+// otherLogin: Der Proxy nennt Anmeldearten, aber nicht „Basic“ – mit Benutzer und Kennwort geht es dort nicht.
+func otherLogin(h http.Header) bool {
+	kinds := h.Values("Proxy-Authenticate")
+	return len(kinds) > 0 && !strings.Contains(strings.ToLower(strings.Join(kinds, ",")), "basic")
+}
+
 func classify(err error, via *url.URL) State {
 	var unknown x509.UnknownAuthorityError
 	var invalid x509.CertificateInvalidError
@@ -193,6 +210,10 @@ func classify(err error, via *url.URL) State {
 	var dns *net.DNSError
 	var op *net.OpError
 	switch {
+	case errors.Is(err, errProxyKind):
+		return StateProxyKind
+	case errors.Is(err, errProxyDown):
+		return StateProxyDown
 	case errors.Is(err, errProxyAuth):
 		return StateProxyAuth
 	case errors.Is(err, errProxyDeny):

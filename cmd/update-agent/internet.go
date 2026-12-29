@@ -1,6 +1,7 @@
 package main
 
-// Internetzugang dieses Servers (Seite „Internetzugang“): Stammzertifikate einer Firewall eintragen und prüfen, wie die
+// Internetzugang dieses Servers (Seite „Internetzugang“): Stammzertifikate einer Firewall und Proxy (internet_proxy.go)
+// eintragen und prüfen, wie die
 // Ziele des PDH erreichbar sind. Muster net.go: Geändert wird nur im Skript pdh-internet (internet_script.sh, im Programm
 // eingebettet, nie aus dem Quellordner), als eigene Einheit außerhalb der Sandbox – es startet auch den Agenten neu. Den
 // Stand hält das Skript in /var/lib/pdh-internet/state; der Agent liest ihn nur.
@@ -42,8 +43,8 @@ const (
 	inetUndoUnit  = "pdh-internet-zurueck"
 	inetFrist     = 300 // Sekunden bis zur Rücknahme ohne Bestätigung
 
-	inetDockerMsg  = "Im Docker-Testsystem lassen sich keine Zertifikate eintragen"
-	inetClusterMsg = "Dieser Server gehört zu einem Verbund. Stammzertifikate lassen sich dort noch nicht eintragen – „Verbindung prüfen“ und die Freigabeliste gehen."
+	inetDockerMsg  = "Im Docker-Testsystem lassen sich weder Zertifikate noch ein Proxy eintragen"
+	inetClusterMsg = "Dieser Server gehört zu einem Verbund. Stammzertifikate und Proxy lassen sich dort noch nicht eintragen – „Verbindung prüfen“ und die Freigabeliste gehen."
 	inetPendingMsg = "Eine Änderung am Internetzugang wartet noch auf Bestätigung"
 	inetUndoneMsg  = "Eine Rücknahme am Internetzugang ist noch nicht fertig"
 	inetRunningMsg = "Eine Änderung am Internetzugang läuft gerade – bitte kurz warten"
@@ -88,25 +89,34 @@ type inetStatusResp struct {
 	State   *inetState   `json:"state,omitempty"`
 	Certs   []inet.Cert  `json:"certs"`
 	Apt     []inetTarget `json:"apt"`
+
+	Proxy *inetProxyView   `json:"proxy,omitempty"`
+	Found []inetFoundProxy `json:"found"` // Proxy-Angaben von Hand
+	Fixed []string         `json:"fixed"` // geht nie über den Proxy
+	Draft *inetDraftView   `json:"draft,omitempty"`
 }
 
 type inetApplyReq struct {
-	Action       string   `json:"action"` // add oder remove
+	Action       string   `json:"action"` // add, remove, proxy_set oder proxy_off
 	PEM          string   `json:"pem"`
 	Fingerprints []string `json:"fingerprints"` // was die Person verglichen hat bzw. entfernen will
 	Docker       bool     `json:"docker"`
 	Nextcloud    string   `json:"nextcloud"`
 	By           string   `json:"by"`
+	Draft        string   `json:"draft"` // proxy_set: Kennung der geprüften Angaben
 }
 
 type inetProbeReq struct {
 	Keys []string `json:"keys"` // leer = alle
 	PEM  string   `json:"pem"`  // probeweise zusätzlich vertrauen
+
+	Proxy *inetProbeProxy `json:"proxy,omitempty"` // nur intern (Probe neuer Angaben)
 }
 
 func (a *updateAgent) inetRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /v1/internet/status", a.authorized(http.HandlerFunc(a.inetStatusHandler)))
 	mux.Handle("POST /v1/internet/probe", a.authorized(http.HandlerFunc(a.inetProbeHandler)))
+	mux.Handle("POST /v1/internet/proxy/check", a.authorized(http.HandlerFunc(a.inetProxyCheckHandler)))
 	mux.Handle("POST /v1/internet/apply", a.authorized(http.HandlerFunc(a.inetApplyHandler)))
 	mux.Handle("POST /v1/internet/confirm", a.authorized(http.HandlerFunc(a.inetConfirmHandler)))
 	mux.Handle("POST /v1/internet/revert", a.authorized(http.HandlerFunc(a.inetRevertHandler)))
@@ -294,7 +304,7 @@ func (a *updateAgent) inetStatusHandler(w http.ResponseWriter, r *http.Request) 
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
 	res := inetStatusResp{OK: true, Docker: a.mode != "systemd", Cluster: a.inetCluster(), Running: a.inetRunning(ctx),
-		State: a.inetReadState(), Certs: a.inetCerts(), Apt: []inetTarget{}}
+		State: a.inetReadState(), Certs: a.inetCerts(), Apt: []inetTarget{}, Proxy: a.inetProxyStatus(ctx), Found: a.inetFound(), Fixed: inetFixedDirect(), Draft: a.inetDraft.view(a.now())}
 	if !res.Docker {
 		res.HasDock = a.osUnitIsActive(ctx, "docker")
 	}
@@ -310,6 +320,7 @@ func (a *updateAgent) inetProbeHandler(w http.ResponseWriter, r *http.Request) {
 		inetFail(w, http.StatusBadRequest, "ungültige Anfrage")
 		return
 	}
+	req.Proxy = nil // nie aus dieser Anfrage: Neue Angaben prüft nur inetProxyCheckHandler
 	if req.PEM != "" {
 		if _, err := inet.ParseCerts([]byte(req.PEM), a.now()); err != nil {
 			inetFail(w, http.StatusBadRequest, err.Error())
@@ -417,20 +428,33 @@ func (a *updateAgent) inetApplyHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	id := make([]byte, 16)
 	_, _ = rand.Read(id)
+	proxy, err := a.inetProxyFiles(req, hex.EncodeToString(id))
+	if err != nil {
+		inetFail(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	job := map[string]string{"id": hex.EncodeToString(id), "action": req.Action, "by": inetBy(req.By), "frist": strconv.Itoa(inetFrist),
 		"docker": map[bool]string{true: "1", false: "0"}[req.Docker], "nextcloud": req.Nextcloud, "agent": inetExecutable(),
 		"health_pdh": a.inetPDHHealth(ctx), "health_agent": inetAgentHealth()}
-	script, err := a.inetStage(set, job)
+	script, err := a.inetStage(set, proxy, job)
 	if err == nil {
 		err = a.inetStart(inetApplyUnit, script, "anwenden")
 	}
 	if err != nil {
+		_ = os.RemoveAll(a.inetPath("/run/pdh-internet/neu")) // enthält womöglich ein Kennwort
 		log.Printf("internetzugang: Start gescheitert: %v", err)
 		inetFail(w, http.StatusInternalServerError, "Das Anwenden ließ sich nicht starten. Es wurde nichts geändert.")
 		return
 	}
 	keep = true
 	a.waitUnit(inetApplyUnit, a.osOutFile(inetApplyUnit), release)
+	if strings.HasPrefix(req.Action, "proxy_") {
+		a.inetDraft.drop(req.Draft)
+		p, _ := inet.ReadProxyConf([]byte(proxy["conf"]))
+		log.Printf("internetzugang: %s, Proxy %s, mit Anmeldung %v, Docker-Neustart %v, durch %s, Kennung %s", req.Action, firstOf(p.URL, "keiner"), p.User != "", req.Docker, job["by"], job["id"])
+		writeMountJSON(w, http.StatusAccepted, map[string]any{"ok": true, "id": job["id"]})
+		return
+	}
 	log.Printf("internetzugang: %s, SHA-256 %s, %d Stammzertifikate danach, Docker-Neustart %v, durch %s, Kennung %s",
 		req.Action, strings.Join(req.Fingerprints, " "), len(set), req.Docker, job["by"], job["id"])
 	writeMountJSON(w, http.StatusAccepted, map[string]any{"ok": true, "id": job["id"]})
@@ -443,6 +467,8 @@ func inetNewSet(cur []inet.Cert, req inetApplyReq, now time.Time) ([]inet.Cert, 
 		return slices.ContainsFunc(l, func(c inet.Cert) bool { return c.Fingerprint == fp })
 	}
 	switch req.Action {
+	case "proxy_set", "proxy_off": // die Zertifikate bleiben
+		return slices.Clone(cur), nil
 	case "add":
 		add, err := inet.ParseCerts([]byte(req.PEM), now)
 		if err != nil {
@@ -530,7 +556,7 @@ func firstOf(s ...string) string {
 }
 
 // inetStage legt Auftrag, Zertifikate und Skript in /run/pdh-internet ab (nur root) und gibt den Pfad des Skripts zurück.
-func (a *updateAgent) inetStage(set []inet.Cert, job map[string]string) (string, error) {
+func (a *updateAgent) inetStage(set []inet.Cert, proxy map[string]string, job map[string]string) (string, error) {
 	dir := a.inetPath("/run/pdh-internet")
 	if err := os.RemoveAll(filepath.Join(dir, "neu")); err != nil {
 		return "", err
@@ -543,6 +569,16 @@ func (a *updateAgent) inetStage(set []inet.Cert, job map[string]string) (string,
 	}
 	for _, c := range set {
 		if err := os.WriteFile(filepath.Join(dir, "neu", "pdh-internet-"+c.Fingerprint+".crt"), []byte(c.PEM), 0o600); err != nil {
+			return "", err
+		}
+	}
+	if len(proxy) > 0 {
+		if err := os.Mkdir(filepath.Join(dir, "neu", "proxy"), 0o700); err != nil {
+			return "", err
+		}
+	}
+	for n, text := range proxy {
+		if err := os.WriteFile(filepath.Join(dir, "neu", "proxy", n), []byte(text), 0o600); err != nil {
 			return "", err
 		}
 	}
@@ -670,7 +706,14 @@ func inetCommand(args []string) (handled bool, code int) {
 		}
 		secs, _ := strconv.Atoi(args[2])
 		return true, inetHealth(args[1], time.Duration(secs)*time.Second)
+	case "internet-vermittler":
+		if err := inetRelay(); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return true, 1
+		}
+		return true, 0
 	case "internet-probe":
+		inetProxyFile(inetProxyDir + "/env")
 		inetProxyFile("/etc/pdh/proxy.env")
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		defer cancel()
@@ -698,7 +741,7 @@ func inetHealth(url string, wait time.Duration) int {
 	}
 }
 
-// inetProxyFile übernimmt die Proxy-Angaben von pdh-install.sh, wenn der Aufrufer keine mitgibt (Skript als eigene Einheit).
+// inetProxyFile übernimmt die Proxy-Angaben des PDH bzw. von pdh-install.sh, wenn der Aufrufer keine mitgibt (Skript als eigene Einheit).
 func inetProxyFile(path string) {
 	for _, k := range inetProxyKeys {
 		if os.Getenv(k) != "" {
@@ -749,6 +792,11 @@ func inetProbeCommand(ctx context.Context, args []string, in io.Reader, out io.W
 		return err
 	}
 	o := inet.Options{Roots: roots, Local: local, Proxy: http.ProxyFromEnvironment}
+	if p := req.Proxy; p != nil {
+		if o.Proxy, err = (inet.Proxy{URL: p.URL, User: p.User, Direct: p.Direct}).ProbeFunc(p.Pass, p.Fixed); err != nil {
+			return errors.New("Proxy-Adresse unbrauchbar")
+		}
+	}
 	switch mode {
 	case "web":
 		list, err := inetSelect(all, req.Keys)
