@@ -80,6 +80,9 @@ func TestLabelsPagePathOnCompact(t *testing.T) {
 		if _, err := c.ParseFiles(filepath.Join("..", "..", "web", "templates", "labels.gohtml")); err != nil {
 			t.Fatal(err)
 		}
+		items := []labelItem{it}
+		applyBuiltin(items, s, true, "")
+		it = items[0]
 		var buf bytes.Buffer
 		if err := c.ExecuteTemplate(&buf, "labels-page", LabelsPageData{Size: s, Sizes: labelSizes, Labels: []labelItem{it}, Copies: 1, ShowCat: true, Pages: [][]*labelItem{{&it}}}); err != nil {
 			t.Fatal(err)
@@ -88,22 +91,31 @@ func TestLabelsPagePathOnCompact(t *testing.T) {
 	}
 	asset := labelItem{Asset: true, LocationLeaf: "Presse 3", Location: "Halle 2 › Presse 3", Name: "Anlage"}
 	for _, size := range []string{"62x29", "54x25", "57x32"} {
-		if out := render(size, pathItem(testPathShort)); !strings.Contains(out, `class="path"`) || !strings.Contains(out, ">"+testPathShort+"</div>") {
+		if out := render(size, pathItem(testPathShort)); !pathShown(out, testPathShort) {
 			t.Errorf("%s: Pfad fehlt", size)
 		}
-		if out := render(size, asset); strings.Contains(out, `class="path"`) {
+		if out := render(size, asset); strings.Contains(out, "Halle 2") {
 			t.Errorf("%s: Anlagen-Etikett hat plötzlich eine Pfadzeile", size)
-		}
-	}
-	for path, wrap := range map[string]bool{testPathShort: false, testPathLong: true} {
-		it := pathItem(path)
-		if got := strings.Contains(string(it.PathStyle(54, 25)), "white-space:normal"); got != wrap {
-			t.Errorf("Umbruch bei %d Zeichen = %v", len(path), got)
 		}
 	}
 }
 
-// Standard-PDF: der ganze Pfad, lange Pfade in zwei Zeilen statt abgeschnitten.
+// pathShown: der Pfad steht ganz da – oder, wenn er auch in der kleinsten Schrift nicht passt, sein Ende hinter „…“.
+func pathShown(text, path string) bool {
+	squash := func(s string) string { return strings.NewReplacer(" ", "", `\&`, "", "\n", "").Replace(s) }
+	text, path = squash(text), squash(path)
+	if strings.Contains(text, path) {
+		return true
+	}
+	for i := 1; i < len(path)-35; i++ { // wenigstens die letzten 35 Zeichen
+		if strings.Contains(text, "..."+path[i:]) || strings.Contains(text, "…"+path[i:]) {
+			return true
+		}
+	}
+	return false
+}
+
+// Standard-PDF: der ganze Pfad in mehreren Zeilen; ein zu langer verliert nur den Anfang.
 func TestLabelPDFPath(t *testing.T) {
 	for _, size := range []string{"54x25", "57x32", "62x29", "89x36"} {
 		s := labelSizeByKey(size)
@@ -124,7 +136,7 @@ func TestLabelPDFPath(t *testing.T) {
 				text.WriteString(m[1])
 			}
 			want := pdfText(p, path)
-			if got := strings.ReplaceAll(text.String(), " ", ""); !strings.Contains(got, strings.ReplaceAll(want, " ", "")) {
+			if !pathShown(text.String(), want) {
 				t.Errorf("%s: Pfad nicht ganz im PDF: %q", size, text.String())
 			}
 		}
@@ -140,8 +152,7 @@ func TestZPLPartLabelPath(t *testing.T) {
 			for _, m := range regexp.MustCompile(`\^FD([^\^]*)\^FS`).FindAllStringSubmatch(zpl, -1) {
 				text.WriteString(m[1])
 			}
-			squash := func(s string) string { return strings.ReplaceAll(s, " ", "") }
-			if !strings.Contains(squash(text.String()), squash(path)) {
+			if !pathShown(text.String(), path) {
 				t.Errorf("%v: Pfad nicht ganz im ZPL:\n%s", mm, zpl)
 			}
 		}
@@ -157,7 +168,7 @@ func TestDymoPartLabelPath(t *testing.T) {
 	}
 	for _, typ := range dymoLabelTypes {
 		x := dymoPartLabel(pathItem(testPathShort), typ, "", true)
-		if !strings.Contains(x, "<String>"+testPathShort+"</String>") {
+		if !pathShown(x, testPathShort) {
 			t.Errorf("%s: Pfad fehlt", typ.Key)
 		}
 		var boxes []box

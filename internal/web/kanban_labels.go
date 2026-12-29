@@ -25,7 +25,8 @@ type kanbanPrintOptions struct {
 	Templates []labelTemplate
 	Tpl, Mode string // Tpl: "" automatisch, "std", ID; Mode: "a4" oder "single"
 	Size      labelSize
-	Sheets    [][]labelItem // gestaltete Karten je Seite (leer = mitgelieferter Bogen)
+	Sheets    [][]labelItem // Karten je Seite
+	Std       bool          // mitgelieferte Gestaltung: die Karte bekommt einen Rahmen
 	Cols      int
 	DesignURL string // Link zum Designer (nur mit forms.create)
 }
@@ -60,7 +61,7 @@ func fitLayout(l labelLayout, from labelSize, w, h float64) labelLayout {
 	out := labelLayout{Elements: append([]labelElement(nil), l.Elements...)}
 	for i := range out.Elements {
 		e := &out.Elements[i]
-		e.X, e.Y, e.W, e.H, e.Size, e.Th = e.X*k, e.Y*k, e.W*k, e.H*k, e.Size*k, e.Th*k
+		e.X, e.Y, e.W, e.H, e.Size, e.Min, e.Th = e.X*k, e.Y*k, e.W*k, e.H*k, e.Size*k, e.Min*k, e.Th*k
 	}
 	return out
 }
@@ -125,11 +126,8 @@ func (h *Handler) kanbanPrintOptionsFor(ctx context.Context, r *http.Request, k 
 	size, layout := kanbanDesign(list, o.Tpl)
 	o.Size = size
 	if layout == nil {
-		if o.Mode != "single" {
-			return o // mitgelieferter A4-Bogen
-		}
 		l := defaultKindLayout("kanban", size)
-		layout = &l
+		layout, o.Std = &l, o.Mode != "single"
 	}
 	if o.Mode == "a4" {
 		fs, fl := kanbanSheetFit(size, *layout)
@@ -189,15 +187,18 @@ func (h *Handler) KanbanPrintDirectWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	size, layout := kanbanDesign(list, r.FormValue("tpl"))
-	if layout == nil {
-		l := defaultKindLayout("kanban", size)
-		layout = &l
+	// Ohne eigene Vorlage gleich für das Etikett des Druckers aufteilen, statt die große Karte zu verkleinern
+	layoutFor := func(target labelSize) labelLayout {
+		if layout == nil {
+			return defaultKindLayout("kanban", target)
+		}
+		return fitLayout(*layout, size, target.W, target.H)
 	}
 	copies := clampInt(r.FormValue("copies"), 1, 1, 50)
 	if p.Kind == "dymo" {
 		t := dymoLabelTypeByKey(p.Config["label_type"])
 		target := labelSize{W: t.LongMM, H: t.ShortMM}
-		l := fitLayout(*layout, size, target.W, target.H)
+		l := layoutFor(target)
 		var labels []string
 		for _, it := range items {
 			x := dymoLayoutLabel(&l, it, target, t, p.Config["paper_name"])
@@ -213,7 +214,7 @@ func (h *Handler) KanbanPrintDirectWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	z := zebraSettingsFrom(p.Config)
 	target := labelSize{W: z.WidthMM, H: z.HeightMM}
-	l := fitLayout(*layout, size, target.W, target.H)
+	l := layoutFor(target)
 	var zpl strings.Builder
 	for _, it := range items {
 		zpl.WriteString(zplLayoutLabel(&l, it, target, z, copies))
