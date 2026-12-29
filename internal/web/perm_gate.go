@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
+
 	"pdh/internal/core/users"
 	"pdh/internal/modules/document"
 )
@@ -250,6 +252,16 @@ func (h *Handler) hasPermRec(r *http.Request, perm, refType, id string) bool {
 // Typen und unbekannte Datensätze: ""). Die Kennung der Anlage kommt immer aus der Datenbank
 // (Schreibweise wie im Stand der Anlagen im Bau).
 func (h *Handler) recordScopeErr(ctx context.Context, refType, id string) (depts []string, infraID string, err error) {
+	if h.db == nil {
+		return recordScopeIn(ctx, nil, refType, id)
+	}
+	return recordScopeIn(ctx, h.db, refType, id)
+}
+
+// recordScopeIn: recordScopeErr über eine bestimmte Verbindung – in einer Transaktion ohne zweite aus dem Pool.
+func recordScopeIn(ctx context.Context, q interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}, refType, id string) (depts []string, infraID string, err error) {
 	refType = refAlias(refType)
 	dq := recordDeptQuery(refType)
 	iq := ""
@@ -270,7 +282,7 @@ func (h *Handler) recordScopeErr(ctx context.Context, refType, id string) (depts
 	if id == "" || (dq == "" && iq == "") {
 		return nil, "", nil
 	}
-	if h.db == nil {
+	if q == nil {
 		return nil, "", errRecordDeptNoDB
 	}
 	if iq == "" {
@@ -281,7 +293,7 @@ func (h *Handler) recordScopeErr(ctx context.Context, refType, id string) (depts
 		dsel = `ARRAY(SELECT x.d FROM (` + dq + `) x(d) WHERE x.d IS NOT NULL AND x.d <> '')`
 	}
 	var all []string
-	if err := h.db.QueryRow(ctx, `SELECT COALESCE((`+iq+`), ''), `+dsel, id).Scan(&infraID, &all); err != nil {
+	if err := q.QueryRow(ctx, `SELECT COALESCE((`+iq+`), ''), `+dsel, id).Scan(&infraID, &all); err != nil {
 		return nil, "", err
 	}
 	if len(all) > 0 {

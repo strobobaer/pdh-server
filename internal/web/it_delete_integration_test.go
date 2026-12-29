@@ -3,15 +3,22 @@
 package web
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"pdh/internal/core/infrastructure"
+	"pdh/internal/core/timecheck"
+	"pdh/internal/modules/attachments"
 	"pdh/internal/modules/it"
+	"pdh/pkg/database"
 )
 
 // IT-Asset endgültig löschen: nur mit it.admin für die Abteilung, nur ohne Verweise; erfasst wird im
@@ -72,7 +79,38 @@ func TestITDeleteAndCreateNewFrame(t *testing.T) {
 	}
 	e.exec(`DELETE FROM tasks WHERE id = $1::uuid`, task)
 
-	if code, text = del("boss", id); code != http.StatusSeeOther {
+	// Anlage gewechselt, seit das Recht geprüft wurde: nichts löschen
+	tx, err := e.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := itDeleteTx(t.Context(), tx, id, boss.ID, itDeleteScope{infra: e.infraB}); !errors.Is(err, errITDeleteMoved) {
+		t.Errorf("Löschen mit veraltetem Stand: %v", err)
+	}
+	_ = tx.Rollback(t.Context())
+
+	// Das Löschen kommt mit einer einzigen Verbindung aus (keine zweite, während die Sperren stehen)
+	cfg, err := pgxpool.ParseConfig(os.Getenv("PDH_TEST_DSN"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.MaxConns = 1
+	single, err := pgxpool.NewWithConfig(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer single.Close()
+	full := e.h.db
+	e.h.db = single
+	done := make(chan struct{})
+	go func() { code, text = del("boss", id); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(20 * time.Second):
+		t.Fatal("Löschen wartet auf eine zweite Verbindung")
+	}
+	e.h.db = full
+	if code != http.StatusSeeOther {
 		t.Fatalf("Löschen: %d %s", code, text)
 	}
 	if n := itCount(t, e.pool, `SELECT count(*) FROM it_assets WHERE id = $1::uuid`, id); n != 0 {
@@ -80,6 +118,19 @@ func TestITDeleteAndCreateNewFrame(t *testing.T) {
 	}
 	if n := itCount(t, e.pool, `SELECT count(*) FROM record_history WHERE ref_type = 'it_asset' AND ref_id = $1::uuid AND action = 'deleted'`, id); n != 1 {
 		t.Error("kein Eintrag im Verlauf")
+	}
+	// Wer vorher geprüft hat und erst jetzt schreibt, hinterlässt nichts
+	var gone *database.Refusal
+	if err := timecheck.TargetGone(t.Context(), e.pool, "it_asset", id); !errors.As(err, &gone) {
+		t.Errorf("Terminal-Arbeit auf gelöschtes Gerät: %v", err)
+	}
+	for _, ref := range []string{"it_asset", "it"} {
+		if err := attachments.NewRepository(e.pool).Save(context.Background(), &attachments.Attachment{RefType: ref, RefID: id, Filename: "x.txt", Filepath: "it/x.txt", Mimetype: "text/plain", CreatedBy: boss.ID}); !errors.As(err, &gone) {
+			t.Errorf("Anhang (%s) an gelöschtem Gerät: %v", ref, err)
+		}
+	}
+	if n := itCount(t, e.pool, `SELECT count(*) FROM attachments WHERE ref_id = $1::uuid`, id); n != 0 {
+		t.Errorf("%d verwaiste Anhänge", n)
 	}
 	if code, _ = del("boss", id); code != http.StatusNotFound && code != http.StatusForbidden {
 		t.Errorf("zweites Löschen: %d", code)

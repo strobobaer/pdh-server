@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
@@ -54,11 +55,25 @@ func (e *itDeleteBlocked) Error() string {
 		". Setze es stattdessen auf „Außer Dienst“ – dann bleibt alles nachvollziehbar."
 }
 
-var errITDeleteForbidden = errors.New("keine Berechtigung")
+var errITDeleteMoved = errors.New("IT-Asset inzwischen geändert")
 
-// itDeleteTx prüft und löscht in einer Transaktion. may wird unter der Sperre noch einmal gefragt: Die
-// Anlage und damit die Abteilung kann sich seit dem Öffnen der Seite geändert haben.
-func itDeleteTx(ctx context.Context, tx pgx.Tx, id, userID string, may func() bool) error {
+// itDeleteScope: wovon das Recht am Gerät abhängt (Anlage und Abteilungen).
+type itDeleteScope struct {
+	depts []string
+	infra string
+}
+
+func (s itDeleteScope) same(o itDeleteScope) bool {
+	a, b := slices.Clone(s.depts), slices.Clone(o.depts)
+	slices.Sort(a)
+	slices.Sort(b)
+	return s.infra == o.infra && slices.Equal(a, b)
+}
+
+// itDeleteTx prüft und löscht in einer Transaktion. checked ist der Stand, mit dem das Recht geprüft wurde: Unter
+// der Sperre muss er noch gelten (die Anlage kann gewechselt haben). Das Recht selbst wird hier nicht noch einmal
+// gefragt – das bräuchte eine zweite Verbindung aus dem Pool, während die Sperren stehen.
+func itDeleteTx(ctx context.Context, tx pgx.Tx, id, userID string, checked itDeleteScope) error {
 	// Verweise ohne Fremdschlüssel sichert nur die Tabellensperre; bei den übrigen genügt die Zeilensperre.
 	var lock []string
 	for _, ref := range itDeleteRefs {
@@ -73,8 +88,12 @@ func itDeleteTx(ctx context.Context, tx pgx.Tx, id, userID string, may func() bo
 	if err := tx.QueryRow(ctx, `SELECT name FROM it_assets WHERE id = $1::uuid FOR UPDATE`, id).Scan(&name); err != nil {
 		return err
 	}
-	if !may() {
-		return errITDeleteForbidden
+	depts, infra, err := recordScopeIn(ctx, tx, "it_asset", id)
+	if err != nil {
+		return err
+	}
+	if !checked.same(itDeleteScope{depts, infra}) {
+		return errITDeleteMoved
 	}
 	var found []string
 	for _, ref := range itDeleteRefs {
@@ -104,18 +123,29 @@ func itDeleteTx(ctx context.Context, tx pgx.Tx, id, userID string, may func() bo
 // kommt als Satz zurück, den das Menüband in der Statusleiste zeigt.
 func (h *Handler) ITDeleteWeb(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
-	if !bareUUIDRe.MatchString(id) || !h.isAreaAdmin(r, "it_asset", id) {
+	ctx := r.Context()
+	var checked itDeleteScope
+	may := bareUUIDRe.MatchString(id)
+	if may { // erst den Stand lesen, dann das Recht prüfen
+		var err error
+		if checked.depts, checked.infra, err = h.recordScopeErr(ctx, "it_asset", id); err != nil {
+			itNetLog().Error().Err(err).Msg("it-asset löschen")
+			refuseText(w, r, http.StatusInternalServerError, plainErr(err))
+			return
+		}
+		may = h.isAreaAdmin(r, "it_asset", id)
+	}
+	if !may {
 		refuseText(w, r, http.StatusForbidden, "Keine Berechtigung: Endgültig löschen darf nur der Bereichsadministrator IT.")
 		return
 	}
-	ctx := r.Context()
 	err := func() error {
 		tx, err := h.db.Begin(ctx)
 		if err != nil {
 			return err
 		}
 		defer func() { _ = tx.Rollback(ctx) }()
-		if err := itDeleteTx(ctx, tx, id, getUser(r).ID, func() bool { return h.isAreaAdmin(r, "it_asset", id) }); err != nil {
+		if err := itDeleteTx(ctx, tx, id, getUser(r).ID, checked); err != nil {
 			return err
 		}
 		return tx.Commit(ctx)
@@ -126,8 +156,8 @@ func (h *Handler) ITDeleteWeb(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/it", http.StatusSeeOther)
 	case errors.As(err, &blocked):
 		refuseText(w, r, http.StatusConflict, blocked.Error())
-	case errors.Is(err, errITDeleteForbidden):
-		refuseText(w, r, http.StatusForbidden, "Keine Berechtigung: Endgültig löschen darf nur der Bereichsadministrator IT.")
+	case errors.Is(err, errITDeleteMoved):
+		refuseText(w, r, http.StatusConflict, "Das IT-Asset wurde gerade geändert. Bitte die Seite neu laden und noch einmal versuchen.")
 	case errors.Is(err, pgx.ErrNoRows):
 		refuseText(w, r, http.StatusNotFound, "Das IT-Asset gibt es nicht mehr.")
 	case timecheck.DeleteBusy(err):
