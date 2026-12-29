@@ -216,24 +216,24 @@ func (h *Handler) esppdhHour(ctx context.Context, d esppdhDevice, topic string, 
 		return nil, time.Time{}, "Die Messstelle liegt an einer anderen Anlage als das Gerät – ihre Menge zählt hier nicht."
 	}
 	var n int
-	var first, last *float64
+	var sum *float64
 	var to *time.Time
 	if err == nil {
-		// genau 60 Minuten bis zum letzten Wert; Zuwachs = letzter minus Anfangswert, nie hochgerechnet
+		// genau 60 Minuten bis zum letzten Wert; Zuwachs = letzter minus Anfangswert, nie hochgerechnet und nicht
+		// gerundet (numeric: ohne Rechenreste der Gleitkommazahlen); gerundet wird erst die Anzeige
 		err = h.db.QueryRow(ctx, `WITH e AS (SELECT max(ts) AS ts FROM energy_values WHERE meter_id = $1::uuid AND ts > $2 AND ts <= $3)
-			SELECT e.ts, count(v.ts), max(v.value) FILTER (WHERE v.ts = e.ts - interval '60 minutes'), max(v.value) FILTER (WHERE v.ts = e.ts)
+			SELECT e.ts, count(v.ts), (max(v.value::numeric) FILTER (WHERE v.ts = e.ts) - max(v.value::numeric) FILTER (WHERE v.ts = e.ts - interval '60 minutes'))::float8
 			FROM e LEFT JOIN energy_values v ON v.meter_id = $1::uuid AND v.ts BETWEEN e.ts - interval '60 minutes' AND e.ts GROUP BY e.ts`,
-			id, now.Add(-esppdhHourLag), now).Scan(&to, &n, &first, &last)
+			id, now.Add(-esppdhHourLag), now).Scan(&to, &n, &sum)
 	}
 	if err != nil {
 		componentLog("esppdh").Error().Err(err).Msg("menge der letzten stunde lesen")
 		return nil, time.Time{}, "Die Menge der letzten Stunde ließ sich nicht lesen."
 	}
-	if to == nil || first == nil || last == nil || n < esppdhHourMinutes {
+	if to == nil || sum == nil || n < esppdhHourMinutes {
 		return nil, time.Time{}, "Für die letzte Stunde fehlen Werte – geprüft wird wieder nach einer vollen Stunde."
 	}
-	v := math.Round((*last-*first)*1000) / 1000
-	return &v, *to, ""
+	return sum, *to, ""
 }
 
 // ── Grenzen speichern ────────────────────────────────────────

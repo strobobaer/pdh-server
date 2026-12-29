@@ -610,6 +610,34 @@ func TestESPPDHHourOnlyOwnAsset(t *testing.T) {
 	}
 }
 
+// Verglichen wird ungerundet; Rechenreste der Gleitkommazahlen zählen nicht als Überschreitung.
+func TestESPPDHHourComparesUnrounded(t *testing.T) {
+	e := tplEnv(t)
+	ctx := context.Background()
+	now := time.Now().Truncate(time.Minute)
+	f := e.hourTick(t, "genau", 120, 2.000005, now)
+	light := func(max float64) esppdhLight {
+		t.Helper()
+		d, err := e.h.esppdhLoad(ctx, f.id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		d.Tpl.Max = &max
+		e.h.topicSrc = f.source("1000", now)
+		return e.h.esppdhLights(ctx, []esppdhDevice{d}, now)[f.id]
+	}
+	if l := light(120); l.Key != "out" || !strings.HasPrefix(l.Hint, "120 ") {
+		t.Errorf("120,0003 über 120: %+v", l)
+	}
+	if _, err := e.pool.Exec(ctx, `UPDATE energy_values v SET value = CASE WHEN v.ts = $2 THEN 1000.3 ELSE 1000.2 END FROM energy_meters m
+		WHERE m.id = v.meter_id AND m.infrastructure_id = $1::uuid`, e.infra, now); err != nil {
+		t.Fatal(err)
+	}
+	if l := light(0.1); l.Key != "ok" { // 1000.3 - 1000.2 = 0.09999999999991 bzw. über 0,1
+		t.Errorf("genau an der Grenze: %+v", l)
+	}
+}
+
 // Kleine Grenzen und Schwellen bleiben beim Anzeigen und erneuten Speichern, wie sie eingegeben wurden.
 func TestESPPDHLimitsKeepPrecision(t *testing.T) {
 	for _, v := range []float64{0.0004, 1.234567, -0.5, 1500, 999999999, 0.1} {
