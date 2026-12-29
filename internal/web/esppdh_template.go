@@ -112,7 +112,7 @@ func esppdhMapping(ctx context.Context, q esppdhQuerier, d esppdhDevice, topic s
 	err = q.QueryRow(ctx, `SELECT id::text, infrastructure_id::text, esppdh_device_id IS NOT NULL FROM import_mappings
 		WHERE connection_id = $1::uuid AND source_ref = $2
 		  AND (infrastructure_id = $3::uuid OR esppdh_device_id = NULLIF($4, '')::uuid)
-		ORDER BY (esppdh_device_id = NULLIF($4, '')::uuid) DESC NULLS LAST, created_at, id LIMIT 1`, d.ConnID, topic, d.InfraID, d.ID).Scan(&id, &infra, &own)
+		ORDER BY COALESCE(esppdh_device_id = NULLIF($4, '')::uuid, FALSE) DESC, esppdh_device_id IS NULL DESC, created_at, id LIMIT 1`, d.ConnID, topic, d.InfraID, d.ID).Scan(&id, &infra, &own)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", "", false, nil
 	}
