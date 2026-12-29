@@ -178,6 +178,8 @@ var pageExtraUses = []pageUse{
 	{"asset-labels", "Etiketten Anlagen", "infrastructure", "/a/labels", "infrastructure", tplDruck},
 	{"kanban-print", "Kanban-Karte", "procurement", "/procurement/kanban/{id}/print", "procurement", tplDruck},
 	{"kvp-print", "KVP-Vorschlag drucken", "kvp", "/kvp/{id}/print", "kvp", tplDruck},
+	{"legal-print", "Rechtskataster drucken", "legal", "/rechtsquellen/druck", "legal", tplDruck},
+	{"legal-apply", "Pflicht auf Anlagen anwenden", "legal", "/rechtsquellen/pflicht/{id}/anwenden", "legal", tplAktion},
 	{"setup-report", "Rüstzeiten-Auswertung", "setup-report", "/setup/report", "setup", tplCockpit},
 	{"area-overview", "Übersicht eines Bereichs", "uebersicht", "/uebersicht/{area}", "", tplCockpit},
 	{"purchase-report", "Bestellvorschlag", "directory", "/directory/purchase-report", "directory", tplListe},

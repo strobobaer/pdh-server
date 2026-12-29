@@ -1,0 +1,263 @@
+//go:build integration
+
+// Rechtskataster: Sperren, gleiche Art, keine Doppelverknüpfung, „gilt nicht“ und ersetzte Vorschriften.
+package web
+
+import (
+	"net/http"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"pdh/internal/core/infrastructure"
+)
+
+// waitBlocked wartet, bis eine Verbindung dieser Datenbank auf eine Sperre wartet.
+func (e *legalRegEnv) waitBlocked() {
+	e.t.Helper()
+	for range 200 {
+		if e.n(`SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`) > 0 {
+			return
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	e.t.Fatal("niemand wartet auf eine Sperre")
+}
+
+func (e *legalRegEnv) begin() pgx.Tx {
+	e.t.Helper()
+	tx, err := e.pool.Begin(e.ctx)
+	e.must(err)
+	e.t.Cleanup(func() { _ = tx.Rollback(e.ctx) })
+	return tx
+}
+
+func (e *legalRegEnv) obligation(plant, title, kind, duty string) string {
+	e.t.Helper()
+	return e.str(`INSERT INTO infra_obligations (infrastructure_id, kind, title, interval_months, next_due, legal_duty_id)
+		VALUES ($1::uuid, $2, $3, 12, '2027-03-01', NULLIF($4, '')::uuid) RETURNING id::text`, plant, kind, title, duty)
+}
+
+// form: Prüfpflicht an der Anlage A speichern; liefert die Rückmeldung.
+func (e *legalRegEnv) form(oid string, kv ...string) string {
+	g := url.Values{"kind": {"inspection"}, "interval_months": {"12"}, "remind_days": {"30"}}
+	for i := 0; i+1 < len(kv); i += 2 {
+		g.Set(kv[i], kv[i+1])
+	}
+	pattern, path := "/infrastructure/{id}/obligations", "/infrastructure/"+e.pA+"/obligations"
+	if oid != "" {
+		pattern, path = pattern+"/{oid}", path+"/"+oid
+	}
+	loc, _ := url.QueryUnescape(e.serve(pattern, e.h.InfraObligationSaveWeb, e.req("POST", path, e.editor, g)).Header().Get("Location"))
+	return loc
+}
+
+func (e *legalRegEnv) apply(duty string, kv ...string) (int, string, string) {
+	f := url.Values{"schritt": {"anlegen"}, "interval_months": {"12"}, "remind_days": {"30"}, "last_done": {"2026-06-15"}}
+	for i := 0; i+1 < len(kv); i += 2 {
+		f.Add("anlage", kv[i])
+		f.Set("wahl_"+kv[i], kv[i+1])
+	}
+	return e.call("POST", e.editor, "/rechtsquellen/pflicht/"+duty+"/anwenden", f)
+}
+
+// Die Rechte galten der vorher gelesenen Art: Ändert sie jemand, bevor die Sperre greift, wird nichts geschrieben.
+func TestLegalRegisterApplyKindChanged(t *testing.T) {
+	e := newLegalRegEnv(t)
+	duty := e.duty("inspection")
+	tx := e.begin()
+	if _, err := tx.Exec(e.ctx, `UPDATE legal_duties SET kind = 'risk_assessment' WHERE id = $1::uuid`, duty); err != nil {
+		t.Fatal(err)
+	}
+	type answer struct {
+		code int
+		body string
+	}
+	done := make(chan answer, 1)
+	go func() {
+		code, _, body := e.apply(duty, e.pA, "neu")
+		done <- answer{code, body}
+	}()
+	e.waitBlocked()
+	e.must(tx.Commit(e.ctx))
+	a := <-done
+	if a.code != http.StatusConflict || !strings.Contains(a.body, "inzwischen geändert") {
+		t.Errorf("HTTP %d", a.code)
+	}
+	if n := e.n(`SELECT count(*) FROM infra_obligations WHERE infrastructure_id = $1::uuid`, e.pA); n != 0 {
+		t.Errorf("%d Prüfpflichten mit neuer Art angelegt", n)
+	}
+}
+
+// Eine Reihenfolge überall: Vorschrift, Pflicht, Prüfpflicht. Das Formular der Anlage darf die Prüfpflicht nicht
+// halten, während es auf die Pflicht wartet.
+func TestLegalRegisterLockOrder(t *testing.T) {
+	e := newLegalRegEnv(t)
+	duty := e.duty("inspection")
+	ob := e.obligation(e.pA, "LR Sperre", "inspection", "")
+	tx := e.begin()
+	if _, err := tx.Exec(e.ctx, `SELECT 1 FROM legal_duties WHERE id = $1::uuid FOR UPDATE`, duty); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan string, 1)
+	go func() { done <- e.form(ob, "title", "LR Sperre", "legal_duty_id", duty) }()
+	e.waitBlocked()
+	if _, err := tx.Exec(e.ctx, `SET LOCAL lock_timeout = '2s'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(e.ctx, `UPDATE infra_obligations SET updated_at = now() WHERE id = $1::uuid`, ob); err != nil {
+		t.Errorf("das Formular hält die Prüfpflicht, während es auf die Pflicht wartet: %v", err)
+	}
+	_ = tx.Rollback(e.ctx)
+	<-done
+	if got := e.str(`SELECT COALESCE(legal_duty_id::text, '') FROM infra_obligations WHERE id = $1::uuid`, ob); got != duty {
+		t.Errorf("nicht verknüpft: %q", got)
+	}
+}
+
+func TestLegalRegisterPlantLinkRules(t *testing.T) {
+	e := newLegalRegEnv(t)
+	duty, other := e.duty("inspection"), e.duty("replacement")
+	link := func(oid string) string {
+		return e.str(`SELECT COALESCE(legal_duty_id::text, '') FROM infra_obligations WHERE id = $1::uuid`, oid)
+	}
+	a, b := e.obligation(e.pA, "Kessel 1", "inspection", ""), e.obligation(e.pA, "Kessel 2", "inspection", "")
+	// mehrere Betriebsmittel an einer Anlage: verschiedene Bezeichnungen dürfen dieselbe Pflicht erfüllen
+	e.form(a, "title", "Kessel 1", "legal_duty_id", duty)
+	e.form(b, "title", "Kessel 2", "legal_duty_id", duty)
+	if link(a) != duty || link(b) != duty {
+		t.Fatalf("zwei Betriebsmittel: %q %q", link(a), link(b))
+	}
+	// dieselbe Pflicht mit derselben Bezeichnung zweimal ist doppelt – beim Anlegen, Verknüpfen und Umbenennen
+	if loc := e.form("", "title", " kessel 1 ", "legal_duty_id", duty); !strings.Contains(loc, "schon") {
+		t.Errorf("doppelt angelegt: %s", loc)
+	}
+	e.form(b, "title", "Kessel 1", "legal_duty_id", duty)
+	if got := e.str(`SELECT title FROM infra_obligations WHERE id = $1::uuid`, b); got != "Kessel 2" {
+		t.Errorf("doppelt umbenannt: %s", got)
+	}
+	if n := e.n(`SELECT count(*) FROM infra_obligations WHERE infrastructure_id = $1::uuid`, e.pA); n != 2 {
+		t.Errorf("%d Prüfpflichten statt 2", n)
+	}
+	// andere Art
+	c := e.obligation(e.pA, "Kessel 3", "inspection", "")
+	if loc := e.form(c, "title", "Kessel 3", "legal_duty_id", other); link(c) != "" || !strings.Contains(loc, "Art") {
+		t.Errorf("Wechselfrist an Prüfung verknüpft: %q %s", link(c), loc)
+	}
+	// wechselt die Art ohne Feld (ausgeblendet), passt die alte Verknüpfung nicht mehr
+	loc := e.form(b, "kind", "risk_assessment", "title", "Kessel 2")
+	if link(b) != "" {
+		t.Errorf("Gefährdungsbeurteilung behält die Prüfpflicht des Katasters: %s", loc)
+	}
+	// ändert jemand später die Art der Pflicht, bleibt die Anlage bearbeitbar
+	e.exec(`UPDATE legal_duties SET kind = 'risk_assessment' WHERE id = $1::uuid`, duty)
+	e.form(a, "title", "Kessel 1", "notes", "neu", "legal_duty_id", duty)
+	if e.n(`SELECT count(*) FROM infra_obligations WHERE id = $1::uuid AND notes = 'neu' AND legal_duty_id = $2::uuid`, a, duty) != 1 {
+		t.Error("unveränderte Verknüpfung sperrt das Bearbeiten")
+	}
+}
+
+func TestLegalRegisterNotForUs(t *testing.T) {
+	e := newLegalRegEnv(t)
+	duty := e.duty("inspection")
+	old := e.obligation(e.pA, "LR alt", "inspection", duty)
+	free := e.obligation(e.pA2, "LR frei", "inspection", "")
+	path := "/rechtsquellen/pflicht/" + duty + "/anwenden"
+	next := e.str(`INSERT INTO legal_sources (key, title, mark, kind) VALUES ('lrn-' || $1::text, 'LR-Nachfolger', 'G', 'gesetz') RETURNING id::text`, e.sfx)
+	t.Cleanup(func() { _, _ = e.pool.Exec(e.ctx, `DELETE FROM legal_sources WHERE id = $1::uuid`, next) })
+	for name, sql := range map[string]string{
+		"gilt nicht": `UPDATE legal_sources SET applies = 'no', applies_reason = 'x', replaced_by = NULL WHERE id = $1::uuid`,
+		"ersetzt":    `UPDATE legal_sources SET applies = 'yes', replaced_by = '` + next + `' WHERE id = $1::uuid`,
+	} {
+		e.exec(sql, e.src)
+		if code, _, _ := e.call("GET", e.editor, path, nil); code != http.StatusConflict {
+			t.Errorf("%s, Auswahl: HTTP %d", name, code)
+		}
+		for _, choice := range []string{"neu", "o:" + free} {
+			if code, _, _ := e.apply(duty, e.pA2, choice); code != http.StatusConflict {
+				t.Errorf("%s, anwenden %.2s: HTTP %d", name, choice, code)
+			}
+		}
+		e.form("", "title", "LR neu", "legal_duty_id", duty)
+		if n := e.n(`SELECT count(*) FROM infra_obligations WHERE legal_duty_id = $1::uuid`, duty); n != 1 {
+			t.Errorf("%s: %d Verknüpfungen statt 1", name, n)
+		}
+		_, _, body := e.call("GET", e.editor, "/rechtsquellen?id="+e.src, nil)
+		if strings.Contains(body, path) {
+			t.Errorf("%s: die Seite bietet das Anwenden an", name)
+		}
+		for _, o := range e.h.legalDutyOptions(e.ctx) {
+			if o.ID == duty {
+				t.Errorf("%s: Auswahl an der Anlage bietet die Pflicht an", name)
+			}
+		}
+		// Vorhandenes bleibt bearbeitbar und verknüpft
+		e.form(old, "title", "LR alt", "notes", name, "next_due", "2027-03-01", "legal_duty_id", duty)
+		if got := e.str(`SELECT notes || next_due::text || COALESCE(legal_duty_id::text, '') FROM infra_obligations WHERE id = $1::uuid`, old); got != name+"2027-03-01"+duty {
+			t.Errorf("%s, vorhandene Prüfpflicht: %s", name, got)
+		}
+	}
+}
+
+func TestLegalRegisterApplyInactivePlant(t *testing.T) {
+	e := newLegalRegEnv(t)
+	duty := e.duty("inspection")
+	ob := e.obligation(e.pA, "LR still", "inspection", "")
+	e.exec(`UPDATE infrastructure SET active = FALSE WHERE id = $1::uuid`, e.pA)
+	e.apply(duty, e.pA, "o:"+ob)
+	if got := e.str(`SELECT COALESCE(legal_duty_id::text, '') FROM infra_obligations WHERE id = $1::uuid`, ob); got != "" {
+		t.Error("an stillgelegter Anlage zugeordnet")
+	}
+}
+
+// Schlauchwechsel: Der Nachfolger übernimmt die Verknüpfung. Auch hier kommt die Pflicht vor der Anlage.
+func TestLegalRegisterHoseLockOrder(t *testing.T) {
+	e := newLegalRegEnv(t)
+	e.h.infra = infrastructure.NewService(infrastructure.NewRepository(e.pool))
+	duty := e.duty("replacement")
+	e.exec(`UPDATE infrastructure SET type = 'hose' WHERE id = $1::uuid`, e.pA)
+	e.obligation(e.pA, "LR Schlauch", "replacement", duty)
+	admin := e.newFrameUser("lrsw", "infrastructure.edit", "infrastructure.view", "infrastructure.obligations")
+	e.warm()
+	tx := e.begin()
+	if _, err := tx.Exec(e.ctx, `SELECT 1 FROM legal_duties WHERE id = $1::uuid FOR UPDATE`, duty); err != nil {
+		t.Fatal(err)
+	}
+	type answer struct {
+		id  string
+		err error
+	}
+	done := make(chan answer, 1)
+	go func() {
+		id, err := e.h.createHoseSuccessor(e.req("POST", "/", admin, nil), e.pA, uuid.NewString(), hoseInput{Name: "LR-Neu " + e.sfx})
+		done <- answer{id, err}
+	}()
+	select {
+	case a := <-done:
+		t.Fatalf("Nachfolger ohne Warten fertig: %v", a.err)
+	case <-time.After(time.Second):
+	}
+	e.waitBlocked()
+	if _, err := tx.Exec(e.ctx, `SET LOCAL lock_timeout = '2s'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(e.ctx, `SELECT 1 FROM infrastructure WHERE id = $1::uuid FOR KEY SHARE`, e.pA); err != nil {
+		t.Errorf("der Schlauchwechsel hält die Anlage, während er auf die Pflicht wartet: %v", err)
+	}
+	_ = tx.Rollback(e.ctx)
+	a := <-done
+	if a.err != nil {
+		t.Fatal(a.err)
+	}
+	t.Cleanup(func() {
+		_, _ = e.pool.Exec(e.ctx, `DELETE FROM infra_obligations WHERE infrastructure_id = $1::uuid`, a.id)
+		_, _ = e.pool.Exec(e.ctx, `DELETE FROM infrastructure WHERE id = $1::uuid`, a.id)
+	})
+	if n := e.n(`SELECT count(*) FROM infra_obligations WHERE infrastructure_id = $1::uuid AND legal_duty_id = $2::uuid`, a.id, duty); n != 1 {
+		t.Errorf("Nachfolger ohne Verknüpfung: %d", n)
+	}
+}

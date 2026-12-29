@@ -88,6 +88,7 @@ func TestDueDateKindWriters(t *testing.T) {
 		"internal/web/infra_obligation_rights.go":       {1, "neue Fassung übernimmt die Frist, Nachlauf über due_dirty"},
 		"internal/web/infra_obligations.go":             {2, "askDay davor, Remember in derselben Transaktion"},
 		"internal/web/kvp.go":                           {3, "Planen und Maßnahme: kvpAskDay; Rückmeldung: Apply nach dem Anlegen"},
+		"internal/web/legal_apply.go":                   {1, "askDay davor, Remember in derselben Transaktion; gerechnete Frist: Nachlauf über due_dirty"},
 		"internal/web/milestones.go":                    {5, "msAskDay/askISO davor; Umsortieren ändert kein Datum"},
 		"internal/web/ms.go":                            {2, "gerechnet: Apply nach Freigabe und Stammdaten"},
 		"internal/web/obligation_orders.go":             {1, "nur Merker des Auftragslaufs"},

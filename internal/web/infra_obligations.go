@@ -55,6 +55,9 @@ type obligationView struct {
 	CreateTask, MonthEnd                    bool   // Schalter „Wartungsauftrag erzeugen“, „zum Monatsende“
 	OpenTaskID                              string // offener Wartungsauftrag der Pflicht
 	WorkDay                                 string // Prüftermin an einem Arbeitstag vor der Frist (TT.MM.JJJJ)
+	DutyID, DutyTitle, DutySource           string // Pflicht aus dem Rechtskataster und deren Vorschrift (legal_duties.go)
+	DutyChanged                             bool   // Vorschrift geändert – bitte prüfen
+	DutySourceState                         string // no = gilt laut Kataster nicht für uns, replaced = ersetzt
 }
 
 // obligationHasOrders: Arten mit Frist, aus denen ein Wartungsauftrag entstehen kann.
@@ -150,8 +153,12 @@ const obligationSelect = `SELECT o.id::text, o.infrastructure_id::text, COALESCE
 	COALESCE(NULLIF(TRIM(ru.first_name || ' ' || ru.last_name), ''), ''), o.released_at, o.create_task, o.month_end,
 	COALESCE((SELECT t.id::text FROM maintenance_tasks t WHERE t.obligation_id = o.id AND t.status IN ('open', 'in_progress', 'pending') LIMIT 1), ''),
 	COALESCE((SELECT to_char(s.set_day, 'DD.MM.YYYY') FROM due_shifts s WHERE s.ref_type = 'obligation' AND s.ref_id = o.id
-		AND s.planned_day = o.next_due AND s.set_day <> s.planned_day), '')
+		AND s.planned_day = o.next_due AND s.set_day <> s.planned_day), ''),
+	COALESCE(ld.id::text, ''), COALESCE(ld.title, ''), COALESCE(s.id::text, ''), COALESCE(` + legalDutyChangedSQL + `, FALSE),
+	CASE WHEN s.applies = 'no' THEN 'no' WHEN s.replaced_by IS NOT NULL THEN 'replaced' ELSE '' END
 	FROM infra_obligations o
+	LEFT JOIN legal_duties ld ON ld.id = o.legal_duty_id
+	LEFT JOIN legal_sources s ON s.id = ld.source_id
 	JOIN infrastructure i ON i.id = o.infrastructure_id
 	LEFT JOIN users u ON u.id = o.responsible_to
 	LEFT JOIN business_partners bp ON bp.id = o.partner_id
@@ -173,7 +180,8 @@ func (h *Handler) scanObligations(ctx context.Context, where string, args ...any
 		if rows.Scan(&o.ID, &o.InfraID, &o.InfraName, &o.Kind, &o.Title, &o.Basis, &o.Inspector, &o.Notes,
 			&o.IntervalMonths, &o.RemindDays, &last, &next, &o.ResponsibleID, &o.ResponsibleName,
 			&o.Status, &o.Version, &o.PartnerID, &o.PartnerName, &details, &o.ReleasedBy, &released,
-			&o.CreateTask, &o.MonthEnd, &o.OpenTaskID, &o.WorkDay) != nil {
+			&o.CreateTask, &o.MonthEnd, &o.OpenTaskID, &o.WorkDay,
+			&o.DutyID, &o.DutyTitle, &o.DutySource, &o.DutyChanged, &o.DutySourceState) != nil {
 			continue
 		}
 		o.KindLabel = obligationKinds[o.Kind]
@@ -448,11 +456,18 @@ func (h *Handler) InfraObligationSaveWeb(w http.ResponseWriter, r *http.Request)
 			status = "draft"
 		}
 		err = pgx.BeginFunc(ctx, h.db, func(tx pgx.Tx) error {
+			link, err := h.lockDutyLink(r, tx, in.kind)
+			if err != nil {
+				return err
+			}
 			if err := tx.QueryRow(ctx, `INSERT INTO infra_obligations (infrastructure_id, kind, title, basis, inspector, interval_months, last_done, next_due, remind_days, responsible_to, notes, created_by,
 				version, partner_id, details, status, create_task, month_end)
 			VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10::uuid, $11, $12::uuid, $13, $14::uuid, $15::jsonb, $16, $17, $18) RETURNING id::text`,
 				infraID, in.kind, in.title, in.basis, in.inspector, in.interval, in.lastDone, in.nextDue, in.remind, nullID(in.responsible), in.notes, nullID(getUser(r).ID),
 				in.version, nullID(in.partnerID), string(detailsJSON), status, in.createTask, in.monthEnd).Scan(&oid); err != nil {
+				return err
+			}
+			if err := link.write(ctx, tx, oid, in.kind, in.title, obligationBefore{}); err != nil {
 				return err
 			}
 			return rememberDay(ctx, tx, duedate.Obligation, oid, check, getUser(r).ID)
@@ -474,9 +489,14 @@ func (h *Handler) InfraObligationSaveWeb(w http.ResponseWriter, r *http.Request)
 			return
 		}
 		defer tx.Rollback(ctx)
-		var lockedID string
-		if terr = tx.QueryRow(ctx, `SELECT id::text FROM infra_obligations WHERE id = $1::uuid AND infrastructure_id = $2::uuid AND kind = $3 FOR UPDATE`,
-			oid, infraID, oldKind).Scan(&lockedID); terr != nil {
+		link, terr := h.lockDutyLink(r, tx, in.kind) // vor der Prüfpflicht, siehe lockLegalDuty
+		if terr != nil {
+			back(obligationPlainErr(terr))
+			return
+		}
+		old := obligationBefore{Kind: oldKind}
+		if terr = tx.QueryRow(ctx, `SELECT title, COALESCE(legal_duty_id::text, '') FROM infra_obligations WHERE id = $1::uuid AND infrastructure_id = $2::uuid AND kind = $3 FOR UPDATE`,
+			oid, infraID, oldKind).Scan(&old.Title, &old.Duty); terr != nil {
 			if errors.Is(terr, pgx.ErrNoRows) {
 				tx.Rollback(ctx)
 				back(h.obligationLockedErr(ctx, oid))
@@ -515,6 +535,9 @@ func (h *Handler) InfraObligationSaveWeb(w http.ResponseWriter, r *http.Request)
 			tx.Rollback(ctx)
 			back(h.obligationLockedErr(ctx, oid))
 			return
+		}
+		if err == nil {
+			err = link.write(ctx, tx, oid, in.kind, in.title, old)
 		}
 		if err == nil {
 			err = rememberDay(ctx, tx, duedate.Obligation, oid, check, getUser(r).ID)

@@ -252,12 +252,12 @@ func pageActionsByPage(b *BaseData) pageActs {
 		back := ribbonItem{Key: "mailin-back", Label: l("Prüfliste"), Icon: "ti-mail-opened", Href: "/mailin", Primary: true}
 		add := ribbonItem{Key: "mailin-new", Label: l("Neues Postfach"), Icon: "ti-plus", Href: "/mailin/settings?neu=1"}
 		return pageActs{Band: []ribbonGroup{{Label: l("E-Mail-Eingang"), Items: []ribbonItem{back, add}}}, Start: []ribbonItem{back}}
-	case "legal": // Rechtsquellen (legal.go)
+	case "legal": // Rechtskataster im klassischen Rahmen (legal.go); neuer Rahmen: attachLegalFrame
 		if !b.LegalEditAll {
 			return pageActs{}
 		}
-		add := ribbonItem{Key: "legal-new", Label: l("Neue Rechtsquelle"), Icon: "ti-plus", Href: "/rechtsquellen?neu=1", Primary: true}
-		return pageActs{Band: []ribbonGroup{{Label: l("Rechtsquellen"), Items: []ribbonItem{add}}}, Start: []ribbonItem{add}}
+		add := ribbonItem{Key: "legal-new", Label: l("Neue Vorschrift"), Icon: "ti-plus", Href: "/rechtsquellen?neu=1", Primary: true}
+		return pageActs{Band: []ribbonGroup{{Label: l("Rechtskataster"), Items: []ribbonItem{add}}}, Start: []ribbonItem{add}}
 	case "inventory-stock-at": // Inventar zum Stichtag (stock_audit.go)
 		return pageActs{Band: []ribbonGroup{listBandGroup(b, listURL("/inventory/stock-at", b.reqQuery, map[string]string{"export": "csv"}))}}
 	case "inventory-ledger-audit": // Lagerbuch prüfen (stock_audit.go)
