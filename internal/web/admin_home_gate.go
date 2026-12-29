@@ -348,7 +348,7 @@ func adminHomeGateTargets(r *http.Request) []adminHomeTarget {
 	if m := adminHomeRecordRe.FindStringSubmatch(r.URL.Path); m != nil {
 		out = append(out, adminHomeTarget{refType: adminHomeRefType[strings.ToLower(m[1])], id: m[2]})
 	}
-	if r.Method != http.MethodGet {
+	if r.Method != http.MethodGet && !isPrintConfirm(r.Method, r.URL.Path) {
 		return out
 	}
 	q := r.URL.Query()

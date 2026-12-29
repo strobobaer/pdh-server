@@ -1212,6 +1212,9 @@ func gateEverywhereOK(perm string, admin bool, has, everywhere func(string) bool
 
 // matchGate: Regel, nötiges Recht, Datensatz-Typ und -ID für eine Schreib-Route.
 func matchGate(method, path string) (gateRule, string, string, string, bool) {
+	if isPrintConfirm(method, path) {
+		return gateRule{}, "", "", "", false
+	}
 	for _, g := range gateRules {
 		if !strings.Contains(" "+g.methods+" ", " "+method+" ") {
 			continue

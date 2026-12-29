@@ -19,7 +19,7 @@ Ein Baustein, drei Formen – gleiche Leiste, gleiche Tasten (Esc = Abbrechen), 
 
 - **Die Vorschau ändert nichts.** Sie läuft mit `printRun` im Zustand „Vorschau“: kein Verwendungsvermerk, keine Ablage, und das einmalige
   Original eines Inventurprotokolls bleibt unverbraucht (die Vorschau trägt „Kopie“). Vermerke laufen über `printDone`.
-- **Genau einmal senden.** Die Vorschauseite bekommt vom Server eine Kennung (UUID). `POST` meldet sie in `request_once` an (Weg `druck:…`),
+- **Genau einmal senden.** Die Vorschauseite erzeugt je Auftrag eine Kennung (UUID). `POST` meldet sie in `request_once` an (Weg `druck:…`),
   gebunden an die Person. Dieselbe Kennung sendet nie ein zweites Mal: Der Server nennt das Ergebnis des ersten Auftrags. Blieb der Auftrag
   hängen, sagt er „am Drucker nachsehen“. Noch einmal drucken geht nur bewusst („Noch einmal drucken“, neue Kennung). Ohne Kennung: 400.
 - **Rechte unverändert.** Vorschau und Bestätigung laufen durch denselben Handler wie bisher. Einen Drucker des PDH wählt nur, wer

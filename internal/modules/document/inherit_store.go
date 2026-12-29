@@ -826,67 +826,144 @@ func (s Store) EffectiveFor(ctx context.Context, q Q, kind Kind, sc Scope) (*Doc
 		}
 	}
 	for _, id := range cands {
-		d, err := s.Get(ctx, q, id)
+		d, rev, ok, err := s.usable(ctx, q, kind, co, id)
 		if err != nil {
 			return nil, nil, err
 		}
-		ok, err := s.acceptable(ctx, q, co, d)
-		if err != nil {
-			return nil, nil, err
+		if ok {
+			return d, rev, nil
 		}
-		if !ok {
-			continue
-		}
-		rev, err := s.Revision(ctx, q, d.ID, d.CurrentRev)
-		if err != nil {
-			return nil, nil, err
-		}
-		if d.BaseID == "" && (d.Scope == ScopeDepartment || d.Scope == ScopePersonal) {
-			// Ein altes eigenständiges Dokument ohne Pflichtkopf wird nicht stillgelegt, sondern bekommt ihn.
-			if bd, ok, err := s.mandatoryBase(ctx, q, kind); err != nil {
-				return nil, nil, err
-			} else if ok {
-				def := rev.Def
-				enforceMandatory(bd, &def)
-				rev.Def = def
-			}
-		}
-		resolved := false
-		if d.BaseID != "" {
-			// Eine Ableitung gilt nur, solange sie zur aktuellen Basis und zu den jetzigen Ausnahmen passt
-			// (eine Ausnahme kann abgelaufen, „Abteilung darf abweichen“ abgewählt worden sein).
-			b, err := s.baseFor(ctx, q, d.ID)
-			if err != nil {
-				return nil, nil, err
-			}
-			if b != nil {
-				open, err := s.openFor(ctx, q, d.ID, b.Override)
-				if err != nil {
-					return nil, nil, err
-				}
-				if probs := Compatible(Kind(d.Kind), b.Def, rev.Overlay, open); len(probs) > 0 {
-					if s.DB != nil {
-						note := probs[0].Error()
-						if r := []rune(note); len(r) > 300 {
-							note = string(r[:300])
-						}
-						_, _ = s.DB.Exec(ctx, `UPDATE documents SET base_review = true, base_review_note = $2 WHERE id = $1::uuid AND NOT base_review`, d.ID, note)
-					}
-					continue
-				}
-				rev.BaseRev = b.Rev
-				rev.Def = Resolve(b.Def, rev.Overlay, open) // mit der einmal gelesenen Basis, kein zweites Lesen
-				resolved = true
-			}
-		}
-		if !resolved {
-			def, err := s.EffectiveDef(ctx, q, d, rev)
-			if err != nil {
-				return nil, nil, err
-			}
-			rev.Def = def
-		}
-		return d, rev, nil
 	}
 	return co, corev, nil
+}
+
+// usable: Dokument id samt wirksamer Definition, sofern es neben der Firmenvorlage co gelten darf (false = darf nicht).
+func (s Store) usable(ctx context.Context, q Q, kind Kind, co *Document, id string) (*Document, *Revision, bool, error) {
+	d, err := s.Get(ctx, q, id)
+	if err != nil {
+		return nil, nil, false, err
+	}
+	ok, err := s.acceptable(ctx, q, co, d)
+	if err != nil {
+		return nil, nil, false, err
+	}
+	if !ok {
+		return nil, nil, false, nil
+	}
+	rev, err := s.Revision(ctx, q, d.ID, d.CurrentRev)
+	if err != nil {
+		return nil, nil, false, err
+	}
+	if d.BaseID == "" && (d.Scope == ScopeDepartment || d.Scope == ScopePersonal) {
+		// Ein altes eigenständiges Dokument ohne Pflichtkopf wird nicht stillgelegt, sondern bekommt ihn.
+		if bd, ok, err := s.mandatoryBase(ctx, q, kind); err != nil {
+			return nil, nil, false, err
+		} else if ok {
+			def := rev.Def
+			enforceMandatory(bd, &def)
+			rev.Def = def
+		}
+	}
+	resolved := false
+	if d.BaseID != "" {
+		// Eine Ableitung gilt nur, solange sie zur aktuellen Basis und zu den jetzigen Ausnahmen passt
+		// (eine Ausnahme kann abgelaufen, „Abteilung darf abweichen“ abgewählt worden sein).
+		b, err := s.baseFor(ctx, q, d.ID)
+		if err != nil {
+			return nil, nil, false, err
+		}
+		if b != nil {
+			open, err := s.openFor(ctx, q, d.ID, b.Override)
+			if err != nil {
+				return nil, nil, false, err
+			}
+			if probs := Compatible(Kind(d.Kind), b.Def, rev.Overlay, open); len(probs) > 0 {
+				if s.DB != nil {
+					note := probs[0].Error()
+					if r := []rune(note); len(r) > 300 {
+						note = string(r[:300])
+					}
+					_, _ = s.DB.Exec(ctx, `UPDATE documents SET base_review = true, base_review_note = $2 WHERE id = $1::uuid AND NOT base_review`, d.ID, note)
+				}
+				return nil, nil, false, nil
+			}
+			rev.BaseRev = b.Rev
+			rev.Def = Resolve(b.Def, rev.Overlay, open) // mit der einmal gelesenen Basis, kein zweites Lesen
+			resolved = true
+		}
+	}
+	if !resolved {
+		def, err := s.EffectiveDef(ctx, q, d, rev)
+		if err != nil {
+			return nil, nil, false, err
+		}
+		rev.Def = def
+	}
+	return d, rev, true, nil
+}
+
+// Choices: die freigegebenen Dokumente der Art, die diese Person hier verwenden darf (Auswahl „Vorlage“ der
+// Druckvorschau): Firmendokumente, die ihrer Abteilungen und die eigenen – nie an einer verbindlichen
+// Firmenvorlage vorbei. Ohne Firmenvorlage leer.
+func (s Store) Choices(ctx context.Context, q Q, kind Kind, sc Scope) ([]*Document, error) {
+	co, _, err := s.Effective(ctx, q, kind)
+	if errors.Is(err, ErrNoRelease) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	chain, err := deptChain(ctx, q, sc.DeptIDs)
+	if err != nil {
+		return nil, err
+	}
+	list, err := s.List(ctx, q, Filter{Kind: string(kind), State: "released"})
+	if err != nil {
+		return nil, err
+	}
+	var out []*Document
+	for _, d := range list {
+		switch d.Scope {
+		case ScopePersonal:
+			if sc.UserID == "" || d.OwnerID != sc.UserID {
+				continue
+			}
+		case ScopeDepartment:
+			if !slices.Contains(chain, d.DepartmentID) {
+				continue
+			}
+		}
+		if d.ID != co.ID {
+			if ok, err := s.acceptable(ctx, q, co, d); err != nil {
+				return nil, err
+			} else if !ok {
+				continue
+			}
+		}
+		out = append(out, d)
+	}
+	return out, nil
+}
+
+// Chosen: ein Dokument aus Choices mit wirksamer Definition; ErrNotFound, wenn es nicht dabei ist oder nicht gelten darf.
+func (s Store) Chosen(ctx context.Context, q Q, kind Kind, sc Scope, id string) (*Document, *Revision, error) {
+	list, err := s.Choices(ctx, q, kind, sc)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !slices.ContainsFunc(list, func(d *Document) bool { return d.ID == id }) {
+		return nil, nil, ErrNotFound
+	}
+	co, corev, err := s.Effective(ctx, q, kind)
+	if err != nil {
+		return nil, nil, err
+	}
+	if co.ID == id {
+		return co, corev, nil
+	}
+	d, rev, ok, err := s.usable(ctx, q, kind, co, id)
+	if err == nil && !ok {
+		err = ErrNotFound
+	}
+	return d, rev, err
 }

@@ -1,0 +1,31 @@
+{{/* Bausteine der Druckvorschau (print_preview.go, pdh-print.js):
+     print-head: Gestaltung und Skript für Seiten ohne Rahmen; Aufruf mit einer printView (.Print).
+     print-sheet-bar: Leiste einer reinen Druckseite (A3-Report, Kataster, Gesamtprotokoll, Support). */}}
+{{define "print-head"}}<link rel="stylesheet" href="{{uiURL "tokens.css"}}">
+<style>{{.Brand.ThemeCSS}}</style>
+{{with .Look.FontHref}}<link rel="stylesheet" href="{{.}}">{{end}}
+<style>{{.Look.CSS}}</style>
+<link rel="stylesheet" href="{{uiURL "pdh-print.css"}}">
+<script>(function(d){d.dataset.palette={{.Look.PaletteID}};d.dataset.style={{.Look.StyleID}};
+var m='system';try{m=localStorage.getItem('pdh_theme')||'system'}catch(e){}
+d.dataset.theme=m==='system'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):m;})(document.documentElement);</script>
+<script type="application/json" id="pp-boot">{{template "print-texts"}}</script>
+<script src="{{uiURL "pdh-print.js"}}" defer></script>{{end}}
+
+{{define "print-texts"}}{{dict
+  "Wird vorbereitet …" (t "Wird vorbereitet …") "Wird gesendet …" (t "Wird gesendet …") "Noch einmal drucken" (t "Noch einmal drucken")
+  "Der Druckdialog ist offen." (t "Der Druckdialog ist offen.") "Gespeichert." (t "Gespeichert.")
+  "Der Server antwortet nicht. Ein zweiter Versuch druckt nicht doppelt." (t "Der Server antwortet nicht. Ein zweiter Versuch druckt nicht doppelt.")
+  "Dieses Gerät druckt aus der geöffneten Datei:" (t "Dieses Gerät druckt aus der geöffneten Datei:") "PDF öffnen" (t "PDF öffnen")
+  "Die Vorschau lässt sich hier nicht zeichnen." (t "Die Vorschau lässt sich hier nicht zeichnen.")
+  "Seite" (t "Seite") "Seiten" (t "Seiten") "von" (t "von") "Etiketten gesendet" (t "Etiketten gesendet")
+  "Schon gesendet:" (t "Schon gesendet:")}}{{end}}
+
+{{define "print-sheet-bar"}}<div class="pp-bar" data-pp="sheet" data-back="{{.Back}}" translate="no">
+  <h1 class="pp-title">{{t "Druckvorschau"}}</h1>
+  {{if .Orient}}<label class="pp-f"><span>{{t "Format"}}</span><select data-pp-orient><option value="A4 portrait">{{t "A4 hoch"}}</option><option value="A4 landscape">{{t "A4 quer"}}</option></select></label>{{end}}
+  <div class="pp-acts"><button type="button" class="pp-btn pp-main" data-pp-print>{{t "Drucken"}}</button>
+    <button type="button" class="pp-btn" data-pp-cancel>{{t "Abbrechen"}}</button></div>
+  <p class="pp-note">{{t "Drucker, Anzahl und „Als PDF speichern“ wählst du danach im Druckdialog des Geräts."}}</p>
+  <p class="pp-msg" role="status" aria-live="polite"></p>
+</div>{{end}}

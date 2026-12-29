@@ -129,7 +129,7 @@ func (h *Handler) archiveRefOf(ctx context.Context, what, id string) (kind, refI
 // Abteilungstext, archiviert oder nicht. Ein Fehler bei der Sichtprüfung sperrt (503).
 func (h *Handler) ArchivedWriteGuard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !isWriteMethod(r.Method) || h.db == nil {
+		if !isWriteMethod(r.Method) || h.db == nil || isPrintConfirm(r.Method, r.URL.Path) { // Archiviertes bleibt druckbar
 			next.ServeHTTP(w, r)
 			return
 		}
