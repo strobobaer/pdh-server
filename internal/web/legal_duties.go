@@ -42,7 +42,7 @@ type legalDuty struct {
 	TermMax, MonthEnd                       bool // TermMax: Höchstfrist, „spätestens alle …“
 	Inspector, Proof                        string
 	ResponsibleID, Responsible              string
-	ResponsibleGone                         bool // Person nicht mehr aktiv
+	ResponsibleGone                         bool   // Person nicht mehr aktiv
 	State, ConfirmedText                    string // Stand der Vorschrift jetzt; „bestätigt am … von …“
 	Changed, OpenProposal                   bool
 	Linked                                  []obligationView // Prüfpflichten, die die Person sehen darf

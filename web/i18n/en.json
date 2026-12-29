@@ -8598,5 +8598,15 @@
  "Vorschlag offen": "Suggestion open",
  "Pflicht prüfen": "Check duty",
  "Vorschriften noch nicht bewertet": "Regulations not yet assessed",
- "Schritt": "Step"
+ "Schritt": "Step",
+ "gilt laut Rechtskataster nicht für uns – bitte prüfen": "according to the legal register does not apply to us – please check",
+ "Vorschrift ersetzt – bitte prüfen": "Regulation replaced – please check",
+ "Die Liste ist nicht vollständig: Sie nennt häufige Fälle. Was die Vorschrift sonst noch von euch verlangt, tragt ihr als eigene Pflicht ein.": "The list is not complete: it names common cases. Enter anything else the regulation requires of you as your own duty.",
+ "Höchstfrist (spätestens alle … Monate, früher ist erlaubt)": "Maximum interval (at least every … months, earlier is allowed)",
+ "Die nächste Fälligkeit liegt vor „Zuletzt erledigt“. Bitte prüfen.": "The next due date is before “Last done”. Please check.",
+ "Die verantwortliche Person ist nicht mehr aktiv oder gibt es nicht mehr. Bitte eine andere wählen.": "The responsible person is no longer active or no longer exists. Please choose another one.",
+ "spätestens alle %d Monate": "at least every %d months",
+ "Die Pflicht wurde inzwischen geändert. Bitte die Seite neu öffnen und noch einmal prüfen.": "The duty has been changed in the meantime. Please reopen the page and check again.",
+ "Die gewählte Pflicht aus dem Rechtskataster hat eine andere Art. Bitte eine passende Pflicht oder „keine“ wählen.": "The chosen duty from the legal register is of a different kind. Please choose a matching duty or “none”.",
+ "An dieser Anlage gibt es zu dieser Pflicht schon eine Prüfpflicht mit derselben Bezeichnung. Bitte die vorhandene nutzen oder anders benennen.": "This asset already has an inspection duty with the same name for this duty. Please use the existing one or choose another name."
 }

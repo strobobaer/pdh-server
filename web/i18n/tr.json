@@ -8598,5 +8598,15 @@
  "Vorschlag offen": "Öneri açık",
  "Pflicht prüfen": "Yükümlülüğü kontrol et",
  "Vorschriften noch nicht bewertet": "Henüz değerlendirilmeyen mevzuat",
- "Schritt": "Adım"
+ "Schritt": "Adım",
+ "gilt laut Rechtskataster nicht für uns – bitte prüfen": "hukuk kaydına göre bizim için geçerli değil – lütfen kontrol edin",
+ "Vorschrift ersetzt – bitte prüfen": "Mevzuat değiştirildi (yenisi geçerli) – lütfen kontrol edin",
+ "Die Liste ist nicht vollständig: Sie nennt häufige Fälle. Was die Vorschrift sonst noch von euch verlangt, tragt ihr als eigene Pflicht ein.": "Liste eksiksiz değildir: sık görülen durumları içerir. Mevzuatın sizden istediği diğer konuları kendi yükümlülüğünüz olarak ekleyin.",
+ "Höchstfrist (spätestens alle … Monate, früher ist erlaubt)": "Azami süre (en geç … ayda bir, daha erken yapılabilir)",
+ "Die nächste Fälligkeit liegt vor „Zuletzt erledigt“. Bitte prüfen.": "Sonraki vade, “Son yapılma” tarihinden önce. Lütfen kontrol edin.",
+ "Die verantwortliche Person ist nicht mehr aktiv oder gibt es nicht mehr. Bitte eine andere wählen.": "Sorumlu kişi artık aktif değil veya mevcut değil. Lütfen başka birini seçin.",
+ "spätestens alle %d Monate": "en geç %d ayda bir",
+ "Die Pflicht wurde inzwischen geändert. Bitte die Seite neu öffnen und noch einmal prüfen.": "Yükümlülük bu arada değiştirildi. Lütfen sayfayı yeniden açıp tekrar kontrol edin.",
+ "Die gewählte Pflicht aus dem Rechtskataster hat eine andere Art. Bitte eine passende Pflicht oder „keine“ wählen.": "Hukuk kaydından seçilen yükümlülük farklı türde. Lütfen uygun bir yükümlülük ya da “yok” seçin.",
+ "An dieser Anlage gibt es zu dieser Pflicht schon eine Prüfpflicht mit derselben Bezeichnung. Bitte die vorhandene nutzen oder anders benennen.": "Bu tesiste bu yükümlülük için aynı adla bir kontrol yükümlülüğü zaten var. Lütfen mevcut olanı kullanın veya başka bir ad verin."
 }

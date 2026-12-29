@@ -8598,5 +8598,15 @@
  "Vorschlag offen": "Отворен предлог",
  "Pflicht prüfen": "Провери обврска",
  "Vorschriften noch nicht bewertet": "Сè уште неоценети прописи",
- "Schritt": "Чекор"
+ "Schritt": "Чекор",
+ "gilt laut Rechtskataster nicht für uns – bitte prüfen": "според правниот регистар не важи за нас – ве молиме проверете",
+ "Vorschrift ersetzt – bitte prüfen": "Прописот е заменет – ве молиме проверете",
+ "Die Liste ist nicht vollständig: Sie nennt häufige Fälle. Was die Vorschrift sonst noch von euch verlangt, tragt ihr als eigene Pflicht ein.": "Списокот не е целосен: наведува чести случаи. Сѐ друго што прописот го бара од вас внесете го како сопствена обврска.",
+ "Höchstfrist (spätestens alle … Monate, früher ist erlaubt)": "Најдолг рок (најдоцна на секои … месеци, порано е дозволено)",
+ "Die nächste Fälligkeit liegt vor „Zuletzt erledigt“. Bitte prüfen.": "Следниот рок е пред „Последно завршено“. Ве молиме проверете.",
+ "Die verantwortliche Person ist nicht mehr aktiv oder gibt es nicht mehr. Bitte eine andere wählen.": "Одговорното лице повеќе не е активно или не постои. Ве молиме изберете друго.",
+ "spätestens alle %d Monate": "најдоцна на секои %d месеци",
+ "Die Pflicht wurde inzwischen geändert. Bitte die Seite neu öffnen und noch einmal prüfen.": "Обврската во меѓувреме е променета. Отворете ја страницата повторно и проверете уште еднаш.",
+ "Die gewählte Pflicht aus dem Rechtskataster hat eine andere Art. Bitte eine passende Pflicht oder „keine“ wählen.": "Избраната обврска од правниот регистар е од друг вид. Изберете соодветна обврска или „нема“.",
+ "An dieser Anlage gibt es zu dieser Pflicht schon eine Prüfpflicht mit derselben Bezeichnung. Bitte die vorhandene nutzen oder anders benennen.": "На оваа постројка за оваа обврска веќе има обврска за проверка со ист назив. Користете ја постојната или изберете друг назив."
 }

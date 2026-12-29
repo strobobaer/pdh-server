@@ -16,6 +16,8 @@ im Kapitel „Versionen & Updates“ an.
 - Aus „Rechtsquellen“ wird das „Rechtskataster“: Im neuen Rahmen stehen links alle Vorschriften nach Gruppen, und je Vorschrift hältst du fest, ob sie für euch gilt, mit Begründung, Name und Tag.
 - Rechtskataster: Zu jeder Vorschrift gehören Pflichten mit Paragraf, Turnus, Zuständigen und Nachweis; ein Assistent führt beim Anlegen durch fünf kurze Schritte.
 - Rechtskataster: Das PDH schlägt Pflichten mit Gesetz, Paragraf, Link und Stand vor; jede wird einzeln übernommen oder verworfen, vorher entsteht keine Frist.
+- Rechtskataster: Höchstfristen stehen als „spätestens alle … Monate“, und Angaben, die nicht am amtlichen Original gelesen wurden, sind gekennzeichnet.
+- Rechtskataster: Pflichten einer Vorschrift, die nicht gilt oder ersetzt wurde, lassen sich nicht mehr anwenden; vorhandene Prüfpflichten bleiben und zeigen einen Hinweis.
 - Rechtskataster: „Auf Anlagen anwenden“ legt nach einer Vorschau Prüfpflichten an mehreren Anlagen auf einmal an oder ordnet vorhandene zu, ohne sie zu ändern.
 - Prüfpflichten an der Anlage zeigen ihre Vorschrift und melden „Vorschrift geändert – bitte prüfen“, wenn sich die Quelle geändert hat; Fristen ändert das PDH nie selbst.
 - Das Rechtskataster lässt sich drucken und als CSV herunterladen, und ein neues Widget zeigt auf dem Dashboard, was zu prüfen ist.

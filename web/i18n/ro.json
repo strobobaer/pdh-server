@@ -8598,5 +8598,15 @@
  "Vorschlag offen": "Propunere deschisă",
  "Pflicht prüfen": "Verifică obligația",
  "Vorschriften noch nicht bewertet": "Reglementări încă neevaluate",
- "Schritt": "Pasul"
+ "Schritt": "Pasul",
+ "gilt laut Rechtskataster nicht für uns – bitte prüfen": "conform registrului legal nu ni se aplică – vă rugăm verificați",
+ "Vorschrift ersetzt – bitte prüfen": "Prevedere înlocuită – vă rugăm verificați",
+ "Die Liste ist nicht vollständig: Sie nennt häufige Fälle. Was die Vorschrift sonst noch von euch verlangt, tragt ihr als eigene Pflicht ein.": "Lista nu este completă: conține cazuri frecvente. Ce mai cere prevederea de la voi introduceți ca obligație proprie.",
+ "Höchstfrist (spätestens alle … Monate, früher ist erlaubt)": "Termen maxim (cel târziu la fiecare … luni, mai devreme este permis)",
+ "Die nächste Fälligkeit liegt vor „Zuletzt erledigt“. Bitte prüfen.": "Următoarea scadență este înainte de „Efectuat ultima dată”. Vă rugăm verificați.",
+ "Die verantwortliche Person ist nicht mehr aktiv oder gibt es nicht mehr. Bitte eine andere wählen.": "Persoana responsabilă nu mai este activă sau nu mai există. Vă rugăm alegeți alta.",
+ "spätestens alle %d Monate": "cel târziu la fiecare %d luni",
+ "Die Pflicht wurde inzwischen geändert. Bitte die Seite neu öffnen und noch einmal prüfen.": "Obligația a fost modificată între timp. Redeschideți pagina și verificați din nou.",
+ "Die gewählte Pflicht aus dem Rechtskataster hat eine andere Art. Bitte eine passende Pflicht oder „keine“ wählen.": "Obligația aleasă din registrul legal este de alt tip. Alegeți o obligație potrivită sau „niciuna”.",
+ "An dieser Anlage gibt es zu dieser Pflicht schon eine Prüfpflicht mit derselben Bezeichnung. Bitte die vorhandene nutzen oder anders benennen.": "La această instalație există deja pentru această obligație o obligație de verificare cu aceeași denumire. Folosiți-o pe cea existentă sau alegeți alt nume."
 }
