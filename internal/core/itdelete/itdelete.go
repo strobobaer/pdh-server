@@ -48,6 +48,7 @@ const (
 	WhyForm     = "formular"
 	WhyProtocol = "protokoll"
 	WhySteps    = "pruefpunkte"
+	WhyFiles    = "dateien"
 )
 
 var reasonText = map[string]string{
@@ -62,6 +63,7 @@ var reasonText = map[string]string{
 	WhyForm:     "hat ein abgegebenes Formular",
 	WhyProtocol: "steht in einem Protokoll",
 	WhySteps:    "hat ausgefüllte Prüfpunkte oder Messwerte",
+	WhyFiles:    "enthält Dateien (PDF oder Office)",
 }
 
 // ReasonText: Grund für die Anzeige ("" = keiner).
@@ -197,8 +199,13 @@ func (k kind) proof() [][2]string {
 		out = append(out, [2]string{WhySteps, "(" + exists("maintenance_task_steps", "z.task_id = r.id AND (z.done OR z.checked_at IS NOT NULL)") + " OR " +
 			exists("task_checklist_logs", "z.task_id = r.id") + " OR " + exists("asset_readings", "z.task_id = r.id") + ")"})
 	}
-	return append(out, [2]string{WhyProtocol, proto})
+	return append(out, [2]string{WhyProtocol, proto}, [2]string{WhyFiles, exists("attachments", k.fileCond()+" AND "+officeFile)})
 }
+
+// officeFile: PDF- und Office-Dateien, nach Endung oder Inhaltstyp (Entscheidung 29.12.2026: Es könnte ein Prüfbericht sein). Bilder zählen nicht.
+const officeFile = `(z.filename ~* '[.](pdf|docx?|docm|xlsx?|xlsm|xlsb|pptx?|pptm|odt|ods|odp)[[:space:]]*$'
+	OR z.filepath ~* '[.](pdf|docx?|docm|xlsx?|xlsm|xlsb|pptx?|pptm|odt|ods|odp)$'
+	OR z.mimetype ~* '(/(x-)?pdf|msword|vnd[.]ms-(word|excel|powerpoint)|vnd[.]openxmlformats-officedocument|vnd[.]oasis[.]opendocument[.](text|spreadsheet|presentation))')`
 
 // links: je verknüpfter Art die Tabelle und die Bedingung „z und r sind verknüpft“ – in beide Richtungen.
 func (k kind) links() [][2]string {
@@ -243,9 +250,10 @@ func (k kind) children() []child {
 	return out
 }
 
-// locks: die Tabellen, deren Zeilen das Ergebnis bestimmen. Wer dort gerade schreibt, wird abgewartet und danach neu gelesen.
+// locks: die Tabellen, deren Zeilen das Ergebnis bestimmen. Wer dort gerade schreibt, wird abgewartet und danach neu gelesen. Stillstände
+// nennen ihren Vorgang ohne Fremdschlüssel (planned_id): Ohne die Sperre hielte ihn beim Löschen nichts auf.
 func (k kind) locks() []string {
-	var out []string
+	out := []string{"downtimes"}
 	for _, c := range k.children() {
 		out = append(out, c.table)
 	}
@@ -460,7 +468,7 @@ func stay(err error) error {
 	return err
 }
 
-var errPeople = errors.New("inzwischen hat eine weitere Person gebucht")
+var errPeople = errors.New("inzwischen hat eine weitere Person gebucht oder etwas verknüpft")
 
 func resolveOnce(ctx context.Context, db DB, a Asset, want Record, plan []Record, actorID string, verify Verify) (bool, attachments.Removed, error) {
 	k, ok := kindOf(want.Kind)
@@ -517,6 +525,11 @@ func resolveOnce(ctx context.Context, db DB, a Asset, want Record, plan []Record
 	case !now[0].agrees(want):
 		return false, nil, &Stay{Msg: msgChanged}
 	}
+	if want.Outcome == Delete && len(now[0].partners) > 0 {
+		if err := agreed(ctx, tx, a, want.ID, plan); err != nil {
+			return false, nil, err
+		}
+	}
 	now[0].Outcome, now[0].Why = want.Outcome, want.Why
 	if beforeWrite != nil {
 		beforeWrite(want)
@@ -551,6 +564,55 @@ func (r Record) agrees(want Record) bool {
 		return false
 	}
 	return r.Outcome == want.Outcome
+}
+
+// agreed: Der Vorgang id soll verschwinden und ist mit anderen am selben Gerät verknüpft. Dann muss die ganze Kette (auch Verknüpfte der
+// Verknüpften) noch so sein wie in der Übersicht: Bliebe einer davon stehen, verlöre er seine Verknüpfung. Ihre Zeilen bleiben bis zum
+// Ende gesperrt – ohne zu warten, sonst verklemmten sich zwei Änderungen; besetzt heißt neuer Versuch.
+func agreed(ctx context.Context, tx pgx.Tx, a Asset, id string, plan []Record) error {
+	chain := func() (map[string]Record, error) {
+		list, err := Records(ctx, tx, a)
+		if err != nil {
+			return nil, err
+		}
+		all, out := map[string]Record{}, map[string]Record{}
+		for _, r := range list {
+			all[r.ID] = r
+		}
+		for next := []string{id}; len(next) > 0; next = next[1:] {
+			if r, ok := all[next[0]]; ok && out[r.ID].ID == "" {
+				out[r.ID] = r
+				next = append(next, r.partners...)
+			}
+		}
+		return out, nil
+	}
+	before, err := chain()
+	if err != nil {
+		return err
+	}
+	for _, r := range before {
+		k, _ := kindOf(r.Kind)
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM `+k.table+` WHERE id = $1::uuid FOR UPDATE NOWAIT`, r.ID); err != nil {
+			return err
+		}
+	}
+	now, err := chain()
+	if err != nil {
+		return err
+	}
+	for _, r := range now {
+		i := slices.IndexFunc(plan, func(p Record) bool { return p.ID == r.ID })
+		switch {
+		case before[r.ID].ID == "":
+			return errPeople // gerade dazugekommen, noch nicht gesperrt: von vorn
+		case r.Outcome == Blocked:
+			return &Stay{Msg: ReasonText(WhyRunning), Later: true}
+		case i < 0 || !r.agrees(plan[i]):
+			return &Stay{Msg: msgChanged}
+		}
+	}
+	return nil
 }
 
 // known: Am Gerät hängt nur, was plan kennt, und nichts davon hat die Anlage gewechselt (sonst fehlte womöglich das Recht daran).
@@ -652,7 +714,7 @@ func (k kind) detach(ctx context.Context, tx pgx.Tx, a Asset, r Record, actorID 
 	}
 	msg := "IT-Asset „" + a.Name + "“ gelöscht"
 	if r.Outcome == Archive {
-		msg += " – Vorgang abgeschlossen und archiviert, weil er " + ReasonText(r.Why)
+		msg += " – Vorgang abgeschlossen und archiviert, denn er " + ReasonText(r.Why)
 	} else {
 		msg += " – der Vorgang bleibt"
 	}

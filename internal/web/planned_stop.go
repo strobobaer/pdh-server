@@ -29,6 +29,7 @@ import (
 
 	"pdh/internal/core/duedate"
 	"pdh/internal/modules/stillstand"
+	"pdh/pkg/database"
 )
 
 type plannedStopKind struct{ Table, Ref, View, Edit, Detail, Label string }
@@ -360,6 +361,9 @@ func (h *Handler) plannedStopAnswer(ctx context.Context, lang string, rec planne
 		err = st.StartPlanned(ctx, rec.Infra, rec.Kind, rec.ID, actorID, origin)
 		if errors.Is(err, stillstand.ErrAlreadyRunning) {
 			return tr(lang, "An dieser Anlage läuft schon ein Stillstand."), nil
+		}
+		if database.IsRefusal(err) { // inzwischen gelöscht
+			return tr(lang, "Zu diesem Vorgang ist kein Stillstand mehr geplant."), nil
 		}
 		done, history = tr(lang, "Stillstand gemeldet."), "Geplanter Stillstand begonnen"
 	} else {
