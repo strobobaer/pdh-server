@@ -9269,7 +9269,7 @@
  "Ein Vorgang würde jetzt anders behandelt als bestätigt.": "A case would now be handled differently than confirmed.",
  "Seit der Vormerkung wurde ein Vorgang geändert (Text, Status, Kommentar, Datei oder Zeit).": "A case has changed since the mark (text, status, comment, file or time).",
  "Seit der Vormerkung haben sich Dateien, Zeiten oder Kommentare am Gerät geändert.": "Files, times or comments on the device have changed since the mark.",
- "enthält Dateien (PDF oder Office)": "contains files (PDF or Office)",
+ "enthält Dateien: PDF oder Office": "contains files: PDF or Office",
  "Seit der Vormerkung hat das Gerät die Anlage oder Abteilung gewechselt.": "The device has moved to another asset or department since it was marked.",
  "Der Auftrag hat zu lange gedauert und wurde beendet. Was erledigt war, bleibt erledigt.": "The job took too long and was ended. What was done stays done.",
  "Unerwarteter Fehler – Einzelheiten stehen im Server-Protokoll.": "Unexpected error – see the server log for details.",

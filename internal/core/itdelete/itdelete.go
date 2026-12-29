@@ -63,7 +63,7 @@ var reasonText = map[string]string{
 	WhyForm:     "hat ein abgegebenes Formular",
 	WhyProtocol: "steht in einem Protokoll",
 	WhySteps:    "hat ausgefüllte Prüfpunkte oder Messwerte",
-	WhyFiles:    "enthält Dateien (PDF oder Office)",
+	WhyFiles:    "enthält Dateien: PDF oder Office",
 }
 
 // ReasonText: Grund für die Anzeige ("" = keiner).
