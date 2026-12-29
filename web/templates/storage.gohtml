@@ -27,8 +27,8 @@
 {{if .CanEdit}}<div style="display:flex;justify-content:flex-end;margin:-8px 0 12px">
   <button type="button" class="btn" onclick="openStorageBulk('')"><i class="ti ti-stack-push"></i> Sammelanlegen</button>
 </div>{{end}}{{end}}
-{{if .Message}}<div style="font-size:12px;padding:8px 12px;border-radius:8px;margin-bottom:12px;background:rgba(16,185,129,.12);color:var(--green)"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
-{{if .Err}}<div style="font-size:12px;padding:8px 12px;border-radius:8px;margin-bottom:12px;background:rgba(239,68,68,.12);color:var(--red)"><i class="ti ti-alert-circle"></i> {{.Err}}</div>{{end}}
+{{if .Message}}<div data-answer="ok" style="font-size:12px;padding:8px 12px;border-radius:8px;margin-bottom:12px;background:rgba(16,185,129,.12);color:var(--green)"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
+{{if .Err}}<div data-answer="err" style="font-size:12px;padding:8px 12px;border-radius:8px;margin-bottom:12px;background:rgba(239,68,68,.12);color:var(--red)"><i class="ti ti-alert-circle"></i> {{.Err}}</div>{{end}}
 
 {{if .CanEdit}}
 <div id="storage-bulk" style="display:{{if .BulkOpen}}block{{else}}none{{end}}" class="card">

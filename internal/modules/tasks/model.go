@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"pdh/internal/core/duedate"
+	"pdh/internal/core/tooling"
 	"pdh/pkg/database"
 )
 
@@ -292,11 +293,24 @@ func nullDate(s string) interface{} {
 // stattdessen verworfen und archiviert; die Reservierungen gehen zurück (Auslöser). Ergebnis dann
 // *database.ArchivedInstead – kein Fehler, sondern die Meldung für die Person.
 func (r *Repository) Delete(ctx context.Context, id string) error {
+	return r.delete(ctx, id, nil)
+}
+
+// delete: guard läuft unter der Sperre der Aufgabe, vor dem Löschen (Service.DeleteGuard); nil = keine Prüfung.
+func (r *Repository) delete(ctx context.Context, id string, guard func(context.Context, pgx.Tx) error) error {
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(ctx)
+	if guard != nil {
+		if err := LockForDelete(ctx, tx, id); err != nil {
+			return database.Refused(err)
+		}
+		if err := guard(ctx, tx); err != nil {
+			return database.Refused(err)
+		}
+	}
 	archived, removed, err := r.DeleteIn(ctx, tx, id)
 	if err != nil {
 		return err
@@ -323,6 +337,10 @@ func (r *Repository) DeleteIn(ctx context.Context, tx pgx.Tx, id string) (archiv
 	}
 	var booked bool
 	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM stock_movements WHERE task_id = $1::uuid)`, id).Scan(&booked); err != nil {
+		return false, nil, database.Refused(err)
+	}
+	// Schärfauftrag des Werkzeugarchivs: Werkzeuge ohne Ergebnis warten wieder – auch wenn die Aufgabe nur archiviert wird
+	if err := tooling.ReleaseTask(ctx, tx, id, booked); err != nil {
 		return false, nil, database.Refused(err)
 	}
 	if !booked {

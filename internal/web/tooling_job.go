@@ -50,6 +50,9 @@ func (h *Handler) StartToolingAlerts(ctx context.Context) {
 				if err := h.runToolingAlerts(runCtx, time.Now()); err != nil {
 					componentLog("werkzeuge").Error().Err(err).Msg("fällige wechsel prüfen")
 				}
+				if err := h.runToolingOrders(runCtx, time.Now()); err != nil {
+					componentLog("werkzeuge").Error().Err(err).Msg("schärfaufträge prüfen")
+				}
 				cancel()
 				timer.Reset(toolingAlertEvery)
 			}

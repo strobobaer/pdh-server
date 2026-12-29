@@ -112,7 +112,7 @@
   {{range .PendingEntries}}
   <div class="te-confirm-row" id="pend-{{.ID}}">
     <div class="act-dot {{.RefTypeDot}}"></div>
-    <div style="flex:1;min-width:0"><div style="font-weight:500">{{.Title}}</div><div style="font-size:11px;color:var(--muted)">{{.RefTypeLabel}} · {{.StartedStr}} – {{.EndedStr}} · <b>{{.DurationStr}}</b>{{if .PendingFrom}} · eingetragen von {{.PendingFrom}}{{end}}</div></div>
+    <div style="flex:1;min-width:0"><div style="font-weight:500">{{.Title}}</div><div style="font-size:11px;color:var(--muted)">{{.RefTypeLabel}} · {{.StartedStr}} – {{.EndedStr}} · <b>{{t .DurationStr}}</b>{{if .PendingFrom}} · eingetragen von {{.PendingFrom}}{{end}}</div></div>
     <button type="button" class="btn te-ok" onclick="confirmTimeEntry('{{.ID}}')" title="Stimmt – bestätigen"><i class="ti ti-check"></i> Bestätigen</button>
     <button type="button" class="btn btn-icon" style="width:36px;height:36px" title="Bearbeiten" onclick="openEditEntry('{{.ID}}','{{.Description}}','{{.StartedISO}}','{{.EndedISO}}')"><i class="ti ti-edit"></i></button>
     <button type="button" class="btn btn-icon" style="width:36px;height:36px;color:var(--muted)" title="Nicht dabei gewesen – löschen" data-pdh-confirm="Eintrag löschen? Du warst nicht dabei." onclick="fetch('/time/{{.ID}}/delete-web',{method:'DELETE'}).then(res=>{if(!res.ok){pdhTimeDeleteFailed(res);return;}document.getElementById('pend-{{.ID}}')?.remove();document.getElementById('entry-{{.ID}}')?.remove();})"><i class="ti ti-trash"></i></button>
@@ -121,9 +121,24 @@
 </div>
 {{end}}
 
+{{if .TextOpen}}
+<div class="card te-confirm-card lb-noprint" id="te-text-card">
+  <div class="card-title"><span><i class="ti ti-pencil-exclamation" style="color:var(--amber)"></i> {{t "Text nachtragen"}} (<span id="te-text-n">{{len .TextOpen}}</span>)</span><span style="font-size:11px;color:var(--muted);font-weight:400">{{t "Am Team-Gerät gebucht. Die Zeit zählt schon, es fehlt nur dein Text."}}</span></div>
+  {{range .TextOpen}}
+  <form class="te-confirm-row" id="text-{{.ID}}" style="flex-wrap:wrap" onsubmit="return saveTimeText(event,'{{.ID}}')">
+    <div class="act-dot {{.RefTypeDot}}"></div>
+    <div style="flex:1 1 220px;min-width:0"><div style="font-weight:500">{{.Title}}</div><div style="font-size:11px;color:var(--muted)">{{.RefTypeLabel}} · {{.StartedStr}} – {{.EndedStr}} · <b>{{.DurationStr}}</b></div></div>
+    <input class="form-input" name="text" maxlength="500" required style="flex:2 1 260px;min-width:0" placeholder="{{t "Was hast du gemacht?"}}" aria-label="{{t "Was hast du gemacht?"}} {{.Title}}">
+    <button type="submit" class="btn"><i class="ti ti-device-floppy"></i> {{t "Speichern"}}</button>
+    <div class="rec-msg err" role="alert" style="flex-basis:100%" hidden></div>
+  </form>
+  {{end}}
+</div>
+{{end}}
+
 {{template "list-tabs" .Tabs}}
 {{template "list-tools" .Tools}}
-{{with .Error}}<div class="alert alert-error" role="alert">{{.}}</div>{{end}}
+{{with .Error}}<div data-answer="err" class="alert alert-error" role="alert">{{.}}</div>{{end}}
 {{if .GroupSumsPartial}}<p class="lb-note" style="font-size:var(--fs-sm);color:var(--muted);margin:0 0 var(--sp-2)">* {{t "Summen der Gruppen nur über die gezeigten Zeilen; „Zusammen“ und die Summen je Person zählen alle."}}</p>{{end}}
 {{if .PersonSums}}<div class="lb-sums" aria-label="{{t "Summe je Person"}}">
   <div class="lb-sumcard"><span>{{t "Zusammen"}}</span><b>{{.TotalStr}}</b></div>
@@ -293,7 +308,7 @@
 <div class="act-item">
   <div class="act-dot {{.RefTypeDot}}"></div>
   <div class="act-text">{{.Title}}</div>
-  <span style="font-size:var(--fs-xs);color:var(--muted)">{{if .Running}}läuft{{else}}{{.DurationStr}}{{end}}</span>
+  <span style="font-size:var(--fs-xs);color:var(--muted)">{{if .Running}}läuft{{else}}{{t .DurationStr}}{{end}}</span>
 </div>
 {{end}}{{end}}{{else}}<div style="font-size:var(--fs-xs);color:var(--muted)">{{t "Keine Einträge"}}</div>{{end}}
 {{end}}
@@ -317,6 +332,20 @@ tr.te-pending td:first-child{box-shadow:inset 3px 0 0 var(--amber)}
 // Das Sitzungs-Cookie ist HttpOnly; der Browser sendet es bei Anfragen an denselben Ursprung selbst mit.
 
 // Unbestaetigte Zeit bestaetigen (gruener Haken)
+// Fehlenden Text einer Zeit vom Team-Gerät nachtragen
+function saveTimeText(ev, id){
+  ev.preventDefault();
+  const f = ev.target, b = f.querySelector('button'), msg = f.querySelector('[role=alert]');
+  b.disabled = true; msg.hidden = true;
+  fetch('/time/' + id + '/text', {method: 'POST', body: new FormData(f), credentials: 'same-origin'}).then(async res => {
+    if(!res.ok) throw new Error((await res.text()).trim() || 'Fehler');
+    f.remove();
+    const row = document.querySelector('#entry-' + id + ' .te-text-open'); if(row) row.remove();
+    const left = document.querySelectorAll('#te-text-card form').length;
+    if(left) document.getElementById('te-text-n').textContent = left; else document.getElementById('te-text-card').remove();
+  }).catch(e => { b.disabled = false; msg.textContent = e.message; msg.hidden = false; });
+  return false;
+}
 async function confirmTimeEntry(id){
   try{
     const res = await fetch('/time/' + id + '/confirm', {method: 'POST', credentials: 'same-origin'});
@@ -971,14 +1000,14 @@ document.getElementById('edit-modal').addEventListener('click', function(e){
 {{end}}
 
 {{define "te-row"}}{{$e := .E}}<tr id="entry-{{$e.ID}}"{{if or (not $e.Running) (and $e.Pending $e.Mine)}} data-rx data-rx-title="{{$e.Title}}"{{end}}{{if $e.Pending}} class="te-pending" title="Unbestätigt{{if $e.PendingFrom}} – eingetragen von {{$e.PendingFrom}}{{end}}"{{end}}>
-  <td class="lb-wrap"><div style="font-weight:500">{{if $e.KindIcon}}<i class="ti {{$e.KindIcon}} wt-ic tone-muted" aria-hidden="true"></i> {{end}}{{$e.Title}}</div>{{if $e.ActivityName}}<div style="font-size:11px;color:var(--muted)"><i class="ti ti-tool"></i> {{$e.ActivityName}}</div>{{end}}{{if $e.Pending}}<div style="font-size:11px;color:var(--amber)"><i class="ti ti-clock-exclamation"></i> unbestätigt{{if $e.PendingFrom}} · von {{$e.PendingFrom}}{{end}}</div>{{end}}</td>
+  <td class="lb-wrap"><div style="font-weight:500">{{if $e.KindIcon}}<i class="ti {{$e.KindIcon}} wt-ic tone-muted" aria-hidden="true"></i> {{end}}{{$e.Title}}</div>{{if $e.ActivityName}}<div style="font-size:11px;color:var(--muted)"><i class="ti ti-tool"></i> {{$e.ActivityName}}</div>{{end}}{{if $e.Pending}}<div style="font-size:11px;color:var(--amber)"><i class="ti ti-clock-exclamation"></i> unbestätigt{{if $e.PendingFrom}} · von {{$e.PendingFrom}}{{end}}</div>{{end}}{{if $e.TextOpen}}<div class="te-text-open" style="font-size:11px;color:var(--amber)"><i class="ti ti-pencil-exclamation"></i> {{t "Text fehlt noch"}}</div>{{end}}</td>
   {{if .Admin}}<td data-col="person">{{$e.UserName}}</td>{{end}}
   <td data-col="typ"><div style="display:flex;align-items:center;gap:6px"><div class="act-dot {{$e.RefTypeDot}}"></div><span style="color:var(--muted)">{{$e.RefTypeLabel}}</span></div></td>
   <td class="lb-wrap" data-col="anlage" style="color:var(--muted)">{{or $e.InfraPath "–"}}</td>
   <td data-col="herkunft" style="color:var(--muted)">{{t $e.Origin}}</td>
   <td style="font-family:monospace">{{$e.StartedStr}}</td>
   <td style="font-family:monospace">{{if $e.Running}}<span style="color:var(--green)">läuft…</span>{{else}}{{$e.EndedStr}}{{end}}</td>
-  <td class="lb-num"><span style="font-weight:500">{{if $e.Running}}<span style="color:var(--green)">aktiv</span>{{else}}{{$e.DurationStr}}{{end}}</span>{{with $e.SplitFree}}<div style="font-size:11px;color:var(--muted)">{{t "produktionsfrei"}} {{.}}</div>{{end}}{{with $e.SplitWeighted}}<div style="font-size:11px;color:var(--muted)">{{t "gewertet"}} {{.}}</div>{{end}}</td>
+  <td class="lb-num"><span style="font-weight:500">{{if $e.Running}}<span style="color:var(--green)">aktiv</span>{{else}}{{t $e.DurationStr}}{{end}}</span>{{with $e.SplitFree}}<div style="font-size:11px;color:var(--muted)">{{t "produktionsfrei"}} {{.}}</div>{{end}}{{with $e.SplitWeighted}}<div style="font-size:11px;color:var(--muted)">{{t "gewertet"}} {{.}}</div>{{end}}</td>
   <template class="rx-more">
     {{if and $e.Pending $e.Mine}}<button type="button" class="btn btn-small te-ok" onclick="confirmTimeEntry('{{$e.ID}}')"><i class="ti ti-check"></i> Bestätigen</button>{{end}}
     {{if and (not $e.Running) $e.CanEdit}}

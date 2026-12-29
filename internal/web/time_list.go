@@ -972,6 +972,7 @@ func (h *Handler) TimeTracking(w http.ResponseWriter, r *http.Request) {
 			d.PendingEntries = append(d.PendingEntries, v)
 		}
 	}
+	h.timeTextOpen(r, &d)
 	if d.Running == nil {
 		if run, err := h.time.GetRunning(ctx, u.ID); err == nil && run != nil {
 			v := timeEntryView(run)

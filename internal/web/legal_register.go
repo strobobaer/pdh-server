@@ -106,23 +106,23 @@ func checkLegalRegister(s legalSource) error {
 	}
 	switch {
 	case legalGroupLabel(s.Grp) == "":
-		return uiError("Bitte eine Gruppe wählen.")
+		return inField("grp", uiError("Bitte eine Gruppe wählen."))
 	case s.Citation == "":
-		return uiError("Bitte die Fundstelle angeben (Gesetz und Paragraf).")
+		return inField("citation", uiError("Bitte die Fundstelle angeben (Gesetz und Paragraf)."))
 	case s.URL == "" && s.Grp != legalOwnGroup:
-		return uiError("Bitte den Link zur Quelle angeben.")
+		return inField("url", uiError("Bitte den Link zur Quelle angeben."))
 	case s.Edition == "":
-		return uiError("Bitte Ausgabe oder Stand der Quelle angeben.")
+		return inField("edition", uiError("Bitte Ausgabe oder Stand der Quelle angeben."))
 	case len([]rune(s.Summary)) > 4000:
-		return uiError("Die Kurzfassung ist zu lang (höchstens 4000 Zeichen).")
+		return inField("summary", uiError("Die Kurzfassung ist zu lang (höchstens 4000 Zeichen)."))
 	}
-	for _, d := range []string{s.ValidFrom, s.ValidTo} {
-		if _, err := time.Parse("2006-01-02", d); d != "" && err != nil {
-			return uiError("Bitte bei „Gültig von“ und „Gültig bis“ ein Datum angeben.")
+	for _, d := range [][2]string{{"valid_from", s.ValidFrom}, {"valid_to", s.ValidTo}} {
+		if _, err := time.Parse("2006-01-02", d[1]); d[1] != "" && err != nil {
+			return inField(d[0], uiError("Bitte bei „Gültig von“ und „Gültig bis“ ein Datum angeben."))
 		}
 	}
 	if s.ValidFrom != "" && s.ValidTo != "" && s.ValidTo < s.ValidFrom {
-		return uiError("„Gültig bis“ liegt vor „Gültig von“.")
+		return inField("valid_to", uiError("„Gültig bis“ liegt vor „Gültig von“."))
 	}
 	return nil
 }
@@ -324,6 +324,7 @@ func (h *Handler) attachLegalFrame(r *http.Request, d *LegalData) {
 	edit := areaAct(b.Lang, d.CanEdit, "Rechtskataster: anlegen und bearbeiten")
 	neu := areaGate(b.Lang, ribbonItem{Key: "legal-new", Label: l("Neue Vorschrift"), Icon: "ti-plus", Href: legalURL + "?neu=1", Primary: true}, edit)
 	duty := ribbonItem{Key: "legal-duty", Label: l("Neue Pflicht"), Icon: "ti-file-plus", Href: legalURL + "?pflicht=neu"}
+	company := ribbonItem{Key: "legal-company", Label: l("Betriebliche Pflichten"), Icon: "ti-building", Href: companyURL, Tip: l("Pflichten ohne Anlage: Unterweisung, Meldung, Gefährdungsbeurteilung")}
 	checked := ribbonItem{Key: "legal-checked", Label: l("Geprüft"), Icon: "ti-check", Tip: l("Von Hand geprüft und unverändert")}
 	apply := ribbonItem{Key: "legal-apply", Label: l("Anwenden"), Icon: "ti-building-factory", Tip: l("Pflicht auf Anlagen anwenden")}
 	if g.Sel == nil {
@@ -331,17 +332,23 @@ func (h *Handler) attachLegalFrame(r *http.Request, d *LegalData) {
 		apply.Why = checked.Why
 	} else {
 		duty.Href += "&id=" + g.Sel.ID
+		var plant []legalDuty // betriebliche Pflichten haben keine Anlage
+		for _, x := range g.Duties {
+			if !x.Company {
+				plant = append(plant, x)
+			}
+		}
 		usable := g.Sel.Applies != "no" && g.Sel.ReplacedBy == ""
 		checked.Post, checked.Confirm = legalURL+"/"+g.Sel.ID+"/geprueft?von="+g.Sel.ID, l("Heute geprüft und unverändert?")
-		switch n := len(g.Duties); {
+		switch n := len(plant); {
 		case !usable:
 			apply.Why = l("Diese Vorschrift gilt nicht für euch oder wurde ersetzt.")
 		case n == 0:
 			apply.Why = l("Diese Vorschrift hat noch keine Pflicht.")
 		case n == 1:
-			apply.Href = legalApplyURL(g.Duties[0].ID)
+			apply.Href = legalApplyURL(plant[0].ID)
 		default:
-			for _, x := range g.Duties {
+			for _, x := range plant {
 				apply.Menu = append(apply.Menu, ribbonItem{Key: "legal-apply-" + x.ID, Label: x.Title, Icon: "ti-clipboard-check", Href: legalApplyURL(x.ID)})
 			}
 		}
@@ -364,7 +371,7 @@ func (h *Handler) attachLegalFrame(r *http.Request, d *LegalData) {
 		}
 	}
 	f := &areaFrame{Key: "legal", Acts: pageActs{Band: []ribbonGroup{
-		{Label: l("Kataster"), Items: []ribbonItem{neu, areaGate(b.Lang, duty, edit), apply, checked}},
+		{Label: l("Kataster"), Items: []ribbonItem{neu, areaGate(b.Lang, duty, edit), apply, company, checked}},
 		{Label: l("Ausgabe"), Items: []ribbonItem{
 			{Key: "legal-print", Label: l("Drucken"), Icon: "ti-printer", Href: listURL(legalURL+"/druck", keep, nil), Blank: true},
 			{Key: "legal-csv", Label: l("CSV"), Icon: "ti-file-export", Href: listURL(legalURL, keep, map[string]string{"export": "csv"}), Tip: l("Das Kataster als CSV herunterladen")},
@@ -402,17 +409,21 @@ func (h *Handler) LegalAppliesWeb(w http.ResponseWriter, r *http.Request) {
 	err := func() error {
 		switch {
 		case legalLabel(legalApplies, applies) == "":
-			return uiError("Bitte wählen, ob die Vorschrift für euch gilt.")
+			return inField("gilt", uiError("Bitte wählen, ob die Vorschrift für euch gilt."))
 		case applies == "no" && reason == "":
-			return uiError("Bitte begründen, warum die Vorschrift nicht für euch gilt.")
+			return inField("grund", uiError("Bitte begründen, warum die Vorschrift nicht für euch gilt."))
 		case len([]rune(reason)) > 1000:
-			return uiError("Die Begründung ist zu lang (höchstens 1000 Zeichen).")
+			return inField("grund", uiError("Die Begründung ist zu lang (höchstens 1000 Zeichen)."))
 		}
 		return pgx.BeginFunc(r.Context(), h.db, func(tx pgx.Tx) error {
 			var title, old, oldReason string
 			if err := tx.QueryRow(r.Context(), `SELECT title, applies, applies_reason FROM legal_sources WHERE id = $1::uuid FOR UPDATE`, id).
 				Scan(&title, &old, &oldReason); err != nil {
 				return legalGone(err)
+			}
+			// Der Grund begründet „gilt nicht für uns“: Wer die Bewertung ändert und ihn nicht anfasst, meint ihn nicht mehr
+			if old == "no" && applies != "no" && reason == oldReason {
+				reason = ""
 			}
 			if old == applies && oldReason == reason {
 				return nil
@@ -430,7 +441,7 @@ func (h *Handler) LegalAppliesWeb(w http.ResponseWriter, r *http.Request) {
 		})
 	}()
 	if err != nil {
-		h.renderLegalPage(w, r, legalView{sel: id, status: http.StatusConflict, err: tr(lang, plainErr(err))})
+		h.renderLegalPage(w, r, legalView{sel: id, status: http.StatusConflict, err: tr(lang, plainErr(err)), field: errField(err)})
 		return
 	}
 	http.Redirect(w, r, legalURL+"?id="+id+"&ok=saved", http.StatusSeeOther)
@@ -487,7 +498,7 @@ type legalPrintData struct {
 
 // legalPrintGroups: das gefilterte Kataster nach Gruppen. Prüfpflichten nur, soweit die Person sie sehen darf.
 func (h *Handler) legalPrintGroups(r *http.Request, lang string) ([]legalPrintGroup, int, error) {
-	all, err := h.legalSources(r.Context(), lang, h.legalAutoOn(r.Context()))
+	all, err := h.legalSources(r, lang, h.legalAutoOn(r.Context()))
 	if err != nil {
 		return nil, 0, err
 	}
@@ -546,7 +557,7 @@ func (h *Handler) legalCSV(w http.ResponseWriter, r *http.Request, lang string) 
 	}
 	head := []string{l("Gruppe"), l("Titel"), l("Fundstelle"), l("Link"), l("Ausgabe / Stand"), l("Abgerufen am"), l("Gültig von"), l("Gültig bis"),
 		l("Gilt für uns"), l("Begründung"), l("Kurzfassung"), l("Pflicht"), l("Beschreibung"), l("Paragraf"), l("Link zur Pflicht"), l("Verbindlichkeit"), l("Turnus"), l("Zuständig"),
-		l("Nachweis"), l("Vorschrift geändert"), l("Prüfpflichten (sichtbar)"), l("Nächste Frist")}
+		l("Nachweis"), l("Vorschrift geändert"), l("Prüfpflichten (sichtbar)"), l("Nächste Frist"), l("Abteilung"), l("Stand der Frist")}
 	var rows [][]string
 	for _, g := range groups {
 		for _, s := range g.Sources {
@@ -560,8 +571,15 @@ func (h *Handler) legalCSV(w http.ResponseWriter, r *http.Request, lang string) 
 				if d.Changed {
 					changed = l("ja")
 				}
+				plants, dept, state := strconv.Itoa(len(d.Linked)), "", ""
+				if d.Company {
+					plants, dept, state = "", d.Dept, d.DueLabel(lang)
+					if dept == "" {
+						dept = l("Ganzer Betrieb")
+					}
+				}
 				rows = append(rows, append(append([]string{}, base...), d.Title, d.Description, d.Paragraph, d.Link, l(d.BindingLabel()), d.TermText(lang), d.Responsible,
-					d.Proof, changed, strconv.Itoa(len(d.Linked)), d.NextDue()))
+					d.Proof, changed, plants, d.NextDue(), dept, state))
 			}
 		}
 	}

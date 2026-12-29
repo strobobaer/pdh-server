@@ -41,8 +41,8 @@
   {{end}}
 </div>
 
-{{if .Msg}}<div class="sc-msg" style="background:rgba(16,185,129,.12);color:var(--green)"><i class="ti ti-check"></i> {{.Msg}}</div>{{end}}
-{{if .Err}}<div class="sc-msg" style="background:rgba(239,68,68,.12);color:var(--red)"><i class="ti ti-alert-circle"></i> {{.Err}}</div>{{end}}
+{{if .Msg}}<div data-answer="ok" class="sc-msg" style="background:rgba(16,185,129,.12);color:var(--green)"><i class="ti ti-check"></i> {{.Msg}}</div>{{end}}
+{{if .Err}}<div data-answer="err" class="sc-msg" style="background:rgba(239,68,68,.12);color:var(--red)"><i class="ti ti-alert-circle"></i> {{.Err}}</div>{{end}}
 {{if .RestartPending}}<div class="sc-msg" style="background:rgba(245,158,11,.12);color:var(--amber)"><i class="ti ti-refresh-alert"></i> Geändert, wirkt erst nach einem <b>Neustart</b>: {{range $i, $l := .RestartPending}}{{if $i}}, {{end}}{{$l}}{{end}}</div>{{end}}
 {{with .PortFallback}}<div class="sc-env warn" id="port-fallback"><i class="ti ti-plug-connected-x" style="font-size:18px"></i>
   <div style="flex:1;min-width:240px"><b>{{t "Der eingestellte Port %d ließ sich beim Start nicht öffnen." .Failed}}</b> {{t "Das PDH läuft stattdessen auf Port %d. Unten bei „Port“ einen freien Port eintragen und speichern." .Active}}</div>

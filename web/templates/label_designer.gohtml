@@ -128,7 +128,7 @@
     let h = '<div class="ld-grid2">' + num('x', 'X (mm)', r1(e.x), .1, 0, SIZE.w) + num('y', 'Y (mm)', r1(e.y), .1, 0, SIZE.h) +
       num('w', 'Breite (mm)', r1(e.w), .1, 1, SIZE.w) + num('h', 'Höhe (mm)', r1(e.h), .1, 1, SIZE.h);
     if(e.key !== 'qr' && e.key !== 'logo'){
-      h += num('size', 'Schrift (pt)', e.size, .5, 4, 40) + num('lines', 'Zeilen (max.)', e.lines || 1, 1, 1, 4) +
+      h += num('size', 'Schrift (pt)', e.size, .5, 4, 40) + num('lines', 'Zeilen (max.)', e.lines || 1, 1, 1, 8) +
         num('max', 'Zeichen (max., 0 = egal)', e.max || 0, 1, 0, 200) +
         '<label>Ausrichtung<select class="form-input" data-p="align">' + ['left', 'center', 'right'].map(a => '<option value="' + a + '"' + ((e.align || 'left') === a ? ' selected' : '') + '>' + ({left: 'links', center: 'mittig', right: 'rechts'})[a] + '</option>').join('') + '</select></label>' +
         '<label class="full">Präfix (davor)<input class="form-input" data-p="prefix" value="' + esc(e.prefix || '') + '" maxlength="30" placeholder="z. B. Nr. oder Min "></label>' +

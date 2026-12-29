@@ -21,7 +21,12 @@ import (
 	"pdh/pkg/response"
 )
 
-type Service struct{ repo *Repository }
+type Service struct {
+	repo *Repository
+	// DeleteGuard: weitere Bedingung vor dem Löschen durch die Person in ctx (internal/web/tooling_orders_delete.go). Der Rückgabewert
+	// läuft unter der Sperre der Aufgabe und stellt sicher, dass sich seitdem nichts geändert hat; nil = nichts mehr zu prüfen.
+	DeleteGuard func(ctx context.Context, id string) (func(context.Context, pgx.Tx) error, error)
+}
 
 func NewService(repo *Repository) *Service {
 	globalTaskRepo = repo
@@ -111,11 +116,19 @@ func (s *Service) Update(ctx context.Context, id string, in *UpdateTaskInput) er
 	return s.repo.Update(ctx, id, in)
 }
 
+// Delete löscht eine Aufgabe für die Person in ctx (alle Löschwege der Oberfläche und der Schnittstelle).
 func (s *Service) Delete(ctx context.Context, id string) error {
-	return s.repo.Delete(ctx, id)
+	var again func(context.Context, pgx.Tx) error
+	if s.DeleteGuard != nil {
+		var err error
+		if again, err = s.DeleteGuard(ctx, id); err != nil {
+			return err
+		}
+	}
+	return s.repo.delete(ctx, id, again)
 }
 
-// DeleteIn: Delete in der Transaktion des Aufrufers.
+// DeleteIn: Delete in der Transaktion des Aufrufers. DeleteGuard prüft er selbst (mcpDeleteMay).
 func (s *Service) DeleteIn(ctx context.Context, tx pgx.Tx, id string) (bool, attachments.Removed, error) {
 	return s.repo.DeleteIn(ctx, tx, id)
 }

@@ -1,7 +1,7 @@
 {{define "energy-settings"}}
 {{/* Reiter „Einstellungen“ der Energiedaten (energy_settings.go). Nur Variablen des Farbschemas. */}}
 {{with .SetNotice}}<div class="card" role="status" style="margin-bottom:14px;border-color:var(--green)"><i class="ti ti-circle-check" style="color:var(--green)" aria-hidden="true"></i> {{.}}</div>{{end}}
-{{with .SetErr}}<div class="card" role="alert" style="margin-bottom:14px;border-color:var(--red);color:var(--red)"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{.}}</div>{{end}}
+{{with .SetErr}}<div data-answer="err" class="card" role="alert" style="margin-bottom:14px;border-color:var(--red);color:var(--red)"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{.}}</div>{{end}}
 <form class="card em-set" method="post" action="/energy/settings-web">
   <h2>Für alle Messstellen</h2>
   <div class="em-set-grid">

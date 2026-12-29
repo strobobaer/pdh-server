@@ -33,7 +33,7 @@
     {{if .CanList}}<a class="btn" href="/ki-vorschlaege"><i class="ti ti-arrow-left"></i> {{t "Alle KI-Vorschläge"}}</a>{{end}}
   </div>
 
-  {{if .Error}}<div class="kib-msg" role="alert"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
+  {{if .Error}}<div data-answer="err" class="kib-msg" role="alert"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
   {{if .Pending}}{{if .Expired}}<p class="kib-note">{{t "Nach 24 Stunden, ohne gültigen KI-Zugang oder bei ausgeschaltetem Bereich lässt sich ein Vorschlag nicht mehr buchen. Gebucht wurde nichts."}}</p>
   {{else}}<p class="kib-note">{{t "Deine KI hat diese Buchung vorbereitet. Gebucht ist noch nichts – erst mit „Buchen“. Stimmt etwas nicht, verwirf den Vorschlag und sag es der KI neu."}}</p>{{end}}{{end}}
   {{if .Problem}}<div class="kib-msg" role="alert"><i class="ti ti-ban"></i> {{t "Das lässt sich gerade nicht buchen:"}} {{.Problem}}</div>{{end}}

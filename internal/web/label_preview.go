@@ -29,12 +29,17 @@ const (
 )
 
 // labelElementName: Anzeigename in Hinweisen.
-func labelElementName(lang string, e labelElement) string {
+func labelElementName(lang, kind string, e labelElement) string {
 	if e.Name != "" {
 		return e.Name
 	}
 	if isLabelExtraKey(e.Key) {
 		return tr(lang, map[string]string{labelKeyXText: "Freitext", labelKeyLine: "Linie", labelKeyBox: "Kasten", labelKeyBarcode: "Barcode"}[e.Key]) + " " + e.ID
+	}
+	for _, f := range labelFieldsFor(kind) { // jede Art hat eigene Felder: „num“ heißt an der Anlage Serien-Nr.
+		if f.Key == e.Key {
+			return tr(lang, f.Label)
+		}
 	}
 	return labelFieldLabel(e.Key)
 }
@@ -63,10 +68,10 @@ func labelCommonHints(lang string, l labelLayout, s labelSize, it labelItem) []s
 		}
 		x, y, w, h := labelBBox(e)
 		if x < -0.01 || y < -0.01 || x+w > s.W+0.01 || y+h > s.H+0.01 {
-			out = append(out, labelHint(lang, "{n} ragt über den Rand des Etiketts hinaus.", "{n}", labelElementName(lang, e)))
+			out = append(out, labelHint(lang, "{n} ragt über den Rand des Etiketts hinaus.", "{n}", labelElementName(lang, it.Kind, e)))
 		}
 		if e.Key == labelKeyBarcode && !code128Valid(e.barcodeValue(it)) {
-			out = append(out, labelHint(lang, "{n}: Der Inhalt ist leer oder kein gültiger Code 128 (nur Zeichen ohne Umlaute, höchstens 40).", "{n}", labelElementName(lang, e)))
+			out = append(out, labelHint(lang, "{n}: Der Inhalt ist leer oder kein gültiger Code 128 (nur Zeichen ohne Umlaute, höchstens 40).", "{n}", labelElementName(lang, it.Kind, e)))
 		}
 	}
 	return out
@@ -89,10 +94,13 @@ func labelCutHint(lang string, p *fpdf.Fpdf, e labelElement, it labelItem, dpi i
 		short = string(r[:labelPreviewTextName]) + "…"
 	}
 	return labelHint(lang, "{n}: „{t}“ passt nicht in das Feld und wird abgeschnitten. Feld breiter oder Schrift kleiner machen.",
-		"{n}", labelElementName(lang, e), "{t}", strings.ReplaceAll(short, "\n", " "))
+		"{n}", labelElementName(lang, it.Kind, e), "{t}", strings.ReplaceAll(short, "\n", " "))
 }
 
 func labelTextCut(p *fpdf.Fpdf, e labelElement, t string, dpi int) bool {
+	if e.fitted() {
+		return e.fit(t).Cut
+	}
 	lines := e.lineCount(t)
 	if dpi > 0 {
 		fh, w := e.Size*float64(dpi)/72, float64(mmToDots(e.W, dpi))
@@ -159,7 +167,7 @@ func labelPreviewProfiles(lang string, l labelLayout, s labelSize, it labelItem)
 			if !e.Visible {
 				continue
 			}
-			name := labelElementName(lang, e)
+			name := labelElementName(lang, it.Kind, e)
 			switch {
 			case e.Key == "qr":
 				if it.URL != "" {
@@ -177,13 +185,18 @@ func labelPreviewProfiles(lang string, l labelLayout, s labelSize, it labelItem)
 				}
 			case e.Key == "logo", e.Key == labelKeyLine, e.Key == labelKeyBox:
 			default:
-				if e.text(it) == "" {
+				t := e.text(it)
+				if t == "" {
 					continue
+				}
+				size := e.Size
+				if e.fitted() {
+					size = e.fit(t).Size
 				}
 				if h := labelCutHint(lang, metrics, e, it, dpi); h != "" {
 					p.Hints = append(p.Hints, h)
 				}
-				if fh := int(math.Round(e.Size * float64(dpi) / 72)); fh < zplMinFontDots {
+				if fh := int(math.Round(size * float64(dpi) / 72)); fh < zplMinFontDots {
 					p.Hints = append(p.Hints, labelHint(lang, "{n}: Schrift nur {d} Punkte hoch – bei diesem Drucker kaum lesbar (ab {m} Punkten, größer als {pt} pt).",
 						"{n}", name, "{d}", fmt.Sprint(fh), "{m}", fmt.Sprint(zplMinFontDots), "{pt}", fmt.Sprintf("%.1f", float64(zplMinFontDots)*72/float64(dpi))))
 				}
@@ -201,6 +214,11 @@ func labelPreviewProfiles(lang string, l labelLayout, s labelSize, it labelItem)
 	dp := labelPreviewProfile{ID: "dymo", Label: "DYMO " + best.Label, Dots: best.Label, Hints: append([]string(nil), common...)}
 	if bestD > 4 {
 		dp.Hints = append(dp.Hints, labelHint(lang, "Die Größe passt zu keinem der bekannten DYMO-Papiere; es wird maßstäblich auf {p} umgerechnet.", "{p}", best.Label))
+	}
+	for _, e := range l.Elements {
+		if h := labelCutHint(lang, metrics, e, it, 0); e.Visible && e.fitted() && h != "" {
+			dp.Hints = append(dp.Hints, h)
+		}
 	}
 	for _, e := range l.Elements {
 		if e.Visible && e.Rot != 0 {

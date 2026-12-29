@@ -740,10 +740,14 @@ func (h *Handler) legalProposals(ctx context.Context, lang string) ([]legalPropo
 
 // legalHistory: die letzten Einträge, mit source nur die dieser Vorschrift.
 func (h *Handler) legalHistory(ctx context.Context, source string) ([]legalHistoryRow, error) {
+	return h.legalHistoryOf(ctx, legalRefType, source)
+}
+
+func (h *Handler) legalHistoryOf(ctx context.Context, refType, source string) ([]legalHistoryRow, error) {
 	rows, err := h.db.Query(ctx, `SELECT r.created_at, COALESCE(TRIM(u.first_name || ' ' || u.last_name), ''),
 			COALESCE(r.message, ''), COALESCE(r.old_value, ''), COALESCE(r.new_value, '')
 		FROM record_history r LEFT JOIN users u ON u.id = r.created_by
-		WHERE r.ref_type = $1 AND ($2 = '' OR r.ref_id::text = $2) ORDER BY r.created_at DESC LIMIT 50`, legalRefType, source)
+		WHERE r.ref_type = $1 AND ($2 = '' OR r.ref_id::text = $2) ORDER BY r.created_at DESC LIMIT 50`, refType, source)
 	if err != nil {
 		return nil, err
 	}
@@ -981,7 +985,7 @@ func (h *Handler) LegalCheckedWeb(w http.ResponseWriter, r *http.Request) {
 		err = uiError("Diesen Eintrag gibt es nicht mehr.")
 	}
 	if err != nil {
-		h.renderLegal(w, r, nil, "", http.StatusConflict, tr(lang, plainErr(err)))
+		h.renderLegal(w, r, nil, "", http.StatusConflict, err)
 		return
 	}
 	h.addHistory(r.Context(), legalRefType, id, "checked", "Stand", "", edition, "Von Hand geprüft: "+title, getUser(r).ID)
@@ -1000,7 +1004,7 @@ func (h *Handler) LegalAutoWeb(w http.ResponseWriter, r *http.Request) {
 		value = "1"
 	}
 	if err := h.setAppSetting(r.Context(), keyLegalAuto, value); err != nil {
-		h.renderLegal(w, r, nil, "", http.StatusConflict, tr(lang, plainErr(err)))
+		h.renderLegal(w, r, nil, "", http.StatusConflict, err)
 		return
 	}
 	componentLog("rechtsquellen").Info().Str("wert", value).Str("user", getUser(r).ID).Msg("automatische prüfung umgestellt")

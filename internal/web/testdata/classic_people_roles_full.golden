@@ -4,7 +4,7 @@
   <h1 style="font-size:19px;font-weight:600">Rollen &amp; Berechtigungen</h1>
   <p style="font-size:12px;color:var(--muted);margin-top:3px">3 Rollen · 2 Rechte in 1 Gruppen · Ausnahmen für einzelne Personen unter Benutzer → Einzelrechte</p>
 </div>
-<div class="rec-msg ok" role="status">Gespeichert.</div>
+<div data-answer="ok" class="rec-msg ok" role="status">Gespeichert.</div>
 
 
 <style>

@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"mime/multipart"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -68,6 +70,20 @@ func (h *Handler) AppChatAPI(w http.ResponseWriter, r *http.Request) {
 		appUnavailable(w, err, "chat", "", "app: chat laden")
 		return
 	}
+	if crew := crewOf(r.Context()); crew != nil { // Team-Gerät: nur, was alle Gewählten sehen
+		may, err := h.crewConvs(r.Context(), crew)
+		if err != nil {
+			appUnavailable(w, err, "chat", "", "app: unterhaltungen des teams")
+			return
+		}
+		in.Teams = nil
+		in.Conversations = slices.DeleteFunc(in.Conversations, func(raw json.RawMessage) bool {
+			var c struct {
+				ID string `json:"id"`
+			}
+			return json.Unmarshal(raw, &c) != nil || !may[c.ID]
+		})
+	}
 	users := make([]map[string]any, len(in.Users)) // ohne E-Mail-Adressen, die braucht das Telefon nicht
 	for i, u := range in.Users {
 		users[i] = map[string]any{"id": u.ID, "name": u.Name, "initials": u.Initials, "department": u.Department, "online": u.Online, "bot": u.Bot}
@@ -83,9 +99,30 @@ func (h *Handler) AppChatAPI(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) AppChatUnreadAPI(w http.ResponseWriter, r *http.Request) {
-	if h.appLibraryGate(w, r, h.appCanChat) {
-		appRelay(w, r, h.ChatUnread)
+	if !h.appLibraryGate(w, r, h.appCanChat) {
+		return
 	}
+	crew := crewOf(r.Context())
+	if crew == nil {
+		appRelay(w, r, h.ChatUnread)
+		return
+	}
+	may, err := h.crewConvs(r.Context(), crew)
+	var list []*chatConversation
+	if err == nil {
+		list, err = h.chatConversations(r.Context(), crew.ActorID)
+	}
+	if err != nil {
+		appUnavailable(w, err, "chat", "", "app: ungelesene des teams")
+		return
+	}
+	n := 0
+	for _, c := range list {
+		if may[c.ID] && !c.Muted {
+			n += c.Unread
+		}
+	}
+	terminalJSON(w, http.StatusOK, map[string]int{"unread": n, "mentions": 0})
 }
 
 func (h *Handler) AppChatMessagesAPI(w http.ResponseWriter, r *http.Request) {
@@ -98,7 +135,25 @@ func (h *Handler) appChatConv(w http.ResponseWriter, r *http.Request) (string, b
 	if !h.appLibraryGate(w, r, h.appCanChat) {
 		return "", false
 	}
-	return appLibraryID(w, r)
+	id, ok := appLibraryID(w, r)
+	return id, ok && h.crewConvOK(w, r, id)
+}
+
+// crewConvOK: am Team-Gerät nur Unterhaltungen, in denen alle Gewählten sind (Fremdes wie Unbekanntes).
+func (h *Handler) crewConvOK(w http.ResponseWriter, r *http.Request, conv string) bool {
+	crew := crewOf(r.Context())
+	if crew == nil {
+		return true
+	}
+	may, err := h.crewConvs(r.Context(), crew)
+	if err != nil {
+		appUnavailable(w, err, "chat", conv, "app: unterhaltungen des teams")
+		return false
+	}
+	if !may[conv] {
+		appLibraryNotFound(w)
+	}
+	return may[conv]
 }
 
 // AppChatSendAPI: POST …/messages {"body","parent"}.
@@ -189,6 +244,10 @@ func (h *Handler) AppChatDirectAPI(w http.ResponseWriter, r *http.Request) {
 	if !h.appLibraryGate(w, r, h.appCanChat) {
 		return
 	}
+	if crewOf(r.Context()) != nil {
+		appJSONErr(w, http.StatusForbidden, "app_no_permission", "Persönliche Nachrichten gibt es am Team-Gerät nicht.")
+		return
+	}
 	var in struct{ User string }
 	if json.NewDecoder(http.MaxBytesReader(w, r.Body, appBodyMax)).Decode(&in) != nil || !bareUUIDRe.MatchString(in.User) || in.User == getUser(r).ID {
 		appJSONErr(w, http.StatusUnprocessableEntity, "app_invalid_input", "Bitte eine Person wählen.")
@@ -205,8 +264,19 @@ func (h *Handler) AppChatFileAPI(w http.ResponseWriter, r *http.Request) {
 	if !h.appLibraryGate(w, r, h.appCanChat) {
 		return
 	}
-	if _, ok := appLibraryID(w, r); !ok {
+	id, ok := appLibraryID(w, r)
+	if !ok {
 		return
+	}
+	if crewOf(r.Context()) != nil {
+		var conv string
+		if err := h.db.QueryRow(r.Context(), `SELECT conversation_id::text FROM chat_files WHERE id = $1::uuid`, id).Scan(&conv); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			appUnavailable(w, err, "chat", id, "app: datei im chat")
+			return
+		}
+		if !h.crewConvOK(w, r, conv) {
+			return
+		}
 	}
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(appFileWriteTime))
 	h.ChatFileDownload(w, r)

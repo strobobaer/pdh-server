@@ -31,7 +31,11 @@ func TestLegalDutyCatalogBelongsToSources(t *testing.T) {
 		if d.Title == "" || d.Paragraph == "" || !strings.HasPrefix(d.Link, "https://") || s.Edition == "" || d.Description == "" {
 			t.Errorf("%s: Angabe fehlt", d.Key)
 		}
-		if legalLabel(legalBindings, d.Binding) == "" || legalLabel(legalDutyKinds, d.Kind) == "" || d.Months < legalOpenTerm || d.Months > 240 {
+		kinds := legalDutyKinds
+		if d.Company { // betriebliche Pflichten haben eigene Arten
+			kinds = legalCompanyKinds
+		}
+		if legalLabel(legalBindings, d.Binding) == "" || legalLabel(kinds, d.Kind) == "" || d.Months < legalOpenTerm || d.Months > 240 {
 			t.Errorf("%s: %q %q %d", d.Key, d.Binding, d.Kind, d.Months)
 		}
 		if len([]rune(d.Title)) > 200 || len([]rune(d.Paragraph)) > 200 || len([]rune(d.Inspector)) > 200 || len([]rune(d.Proof)) > 300 || len([]rune(d.Description)) > 2000 {

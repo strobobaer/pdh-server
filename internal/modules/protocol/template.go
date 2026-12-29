@@ -176,6 +176,8 @@ type Element struct {
 	Live      *Live    `json:"live,omitempty"`       // nur bei Type „live“ (Folien)
 	// Nur Etiketten (Dokumentarten label.*): Zeilenzahl, Zeichengrenze, Vorsatz, ausgeblendet.
 	Lines  int    `json:"lines,omitempty"`
+	// MinSize: kleinste Schrift in pt – der Text bricht um und wird bis dahin kleiner, statt abgeschnitten zu werden (0 = aus)
+	MinSize float64 `json:"min_size,omitempty"`
 	Max    int    `json:"max,omitempty"`
 	Prefix string `json:"prefix,omitempty"`
 	Hidden bool   `json:"hidden,omitempty"`

@@ -13,7 +13,10 @@
   var TYPES = ['lfield', 'ltext', 'lline', 'lbox', 'lbarcode', 'lqr', 'llogo'];
   var ID_RE = /^[a-z0-9_-]{1,32}$/;
   var MAX_EXTRAS = 40;
+  var MAX_LINES = 8;                  // labelMaxLines auf dem Server
 
+  function mmOfPt(v) { return Math.round(v * PT * 1e5) / 1e5; }        // Schrift im Kern in mm, genau genug für 1/100 pt
+  function ptOfMm(v) { return Math.round((v || 0) / PT * 100) / 100; }
   function r2(v) { return Math.round(v * 100) / 100; }
   function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
   function copy(v) { return JSON.parse(JSON.stringify(v)); }
@@ -72,10 +75,11 @@
         x: e.x, y: e.y, w: e.w, h: e.h, rot: e.rot || 0, locked: false, hidden: !e.visible, style: {}
       };
       if (type === 'lfield' || type === 'ltext') {
-        if (e.size > 0) o.style.size = r2(e.size * PT);
+        if (e.size > 0) o.style.size = mmOfPt(e.size);
         if (e.bold) o.style.bold = true;
         if (e.align === 'center' || e.align === 'right') o.style.align = e.align;
         o.mono = !!e.mono; o.ul = !!e.line; o.lines = e.lines || 1; o.max = e.max || 0; o.prefix = e.prefix || ''; o.text = e.text || '';
+        if (e.minsize > 0) o.min = e.minsize;
         if (type === 'lfield') o.fkey = e.key;
       } else if (type === 'lline' || type === 'lbox') {
         o.style.border = e.th > 0 ? e.th : 0.3;
@@ -90,7 +94,7 @@
     return (body || []).map(function (o) {
       var st = o.style || {};
       var e = {
-        key: '', x: r2(o.x), y: r2(o.y), w: r2(o.w), h: r2(o.h), size: st.size > 0 ? Math.round(st.size / PT * 10) / 10 : 0,
+        key: '', x: r2(o.x), y: r2(o.y), w: r2(o.w), h: r2(o.h), size: st.size > 0 ? ptOfMm(st.size) : 0,
         bold: !!st.bold, mono: !!o.mono, align: st.align || 'left', max: o.max || 0, lines: o.lines || 1, line: !!o.ul,
         prefix: o.prefix || '', text: o.text || '', visible: !o.hidden
       };
@@ -101,6 +105,7 @@
         return e;
       }
       if (rot) e.rot = rot;
+      if (o.min > 0 && (o.type === 'lfield' || o.type === 'ltext')) e.minsize = Math.min(o.min, e.size || 8);
       if (o.type === 'lfield') { e.key = o.fkey || ''; return e; }
       e.key = BACK[o.type] || '';
       e.id = o.id; if (o.name) e.name = o.name;
@@ -109,6 +114,263 @@
       if (o.type === 'ltext') e.size = e.size || 8;
       return e;
     }).filter(function (e) { return e.key; });
+  }
+
+  var FIT_WIDTHS = [
+    [278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556,
+     1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556,
+     333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584, 278,
+     333, 556, 556, 556, 556, 260, 556, 333, 737, 370, 556, 584, 333, 737, 333, 400, 584, 333, 333, 333, 556, 537, 278, 333, 333, 365, 556, 834, 834, 834, 611, 667,
+     667, 667, 667, 667, 667, 1000, 722, 667, 667, 667, 667, 278, 278, 278, 278, 722, 722, 778, 778, 778, 778, 778, 584, 778, 722, 722, 722, 722, 667, 667, 611, 556,
+     556, 556, 556, 556, 556, 889, 500, 556, 556, 556, 556, 278, 278, 278, 278, 556, 556, 556, 556, 556, 556, 556, 584, 611, 556, 556, 556, 556, 500, 556, 500],
+    [278, 333, 474, 556, 556, 889, 722, 238, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 333, 333, 584, 584, 584, 611,
+     975, 722, 722, 722, 722, 667, 611, 778, 722, 278, 556, 722, 611, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 333, 278, 333, 584, 556,
+     333, 556, 611, 556, 611, 556, 333, 611, 611, 278, 278, 556, 278, 889, 611, 611, 611, 611, 389, 556, 333, 611, 556, 778, 556, 556, 500, 389, 280, 389, 584, 278,
+     333, 556, 556, 556, 556, 280, 556, 333, 737, 370, 556, 584, 333, 737, 333, 400, 584, 333, 333, 333, 611, 556, 278, 333, 333, 365, 556, 834, 834, 834, 611, 722,
+     722, 722, 722, 722, 722, 1000, 722, 667, 667, 667, 667, 278, 278, 278, 278, 722, 722, 778, 778, 778, 778, 778, 584, 778, 722, 722, 722, 722, 667, 667, 611, 556,
+     556, 556, 556, 556, 556, 889, 556, 556, 556, 556, 556, 278, 278, 278, 278, 611, 611, 611, 611, 611, 611, 611, 584, 611, 611, 611, 611, 611, 556, 611, 556]
+  ];
+
+  // ---------- Text einpassen (wie label_fit.go; beide Tests lesen testdata/label_fit.json) ----------
+
+  var FIT_BASE = {};
+  'şsŞSșsȘSțtȚTţtŢTăaĂAğgĞGıiİIłlŁLčcČCćcšsŠSžzŽZőoűu'.replace(/(.)(.)/gu, function (_, a, b) { FIT_BASE[a] = b; return ''; });
+  function fitCharW(c, bold, mono) {
+    if (mono) return 600;
+    var t = FIT_WIDTHS[bold ? 1 : 0], n = (FIT_BASE[c] || c).codePointAt(0);
+    if (n >= 32 && n <= 126) return t[n - 32];
+    if (n >= 160 && n <= 255) return t[n - 160 + 95];
+    if ('–„“”€'.indexOf(c) >= 0) return 556;
+    if ('‚‘’›'.indexOf(c) >= 0) return 334;
+    if (fitJoins(c)) return 278;
+    if ('…—жшщюфмыњљџЖШЩЮФМЫЊЉЏ'.indexOf(c) >= 0) return 1000;
+    return 750;
+  }
+  // Zeichen, die zum sichtbaren Zeichen davor gehören (Akzent, Verbinder, Hautton, Flaggenkennung).
+  function fitJoins(c) {
+    var n = c.codePointAt(0);
+    return /\p{M}/u.test(c) || n === 0x200D || (n >= 0x1F3FB && n <= 0x1F3FF) || (n >= 0xE0020 && n <= 0xE007F);
+  }
+  // Sichtbare Zeichen, je als Liste ihrer Codepunkte; hinter einem Verbinder gehört nur ein Bildzeichen dazu.
+  function fitGlyphs(t) {
+    var r = Array.from(t), out = [], i = 0, j;
+    function flag(k) { var n = k < r.length ? r[k].codePointAt(0) : 0; return n >= 0x1F1E6 && n <= 0x1F1FF; }
+    while (i < r.length) {
+      j = i + 1;
+      if (flag(i) && flag(j)) j++;
+      while (j < r.length && (fitJoins(r[j]) || (r[j - 1] === '\u200D' && r[j].codePointAt(0) >= 0x2600))) j++;
+      out.push(r.slice(i, j)); i = j;
+    }
+    return out;
+  }
+  var FIT_NUMBERS = ['pn', 'num', 'no', 'ean', 'mpn', 'ip'], FIT_QTY = ['min', 'qty', 'lead'];
+  function fitMode(key) { return FIT_NUMBERS.indexOf(key) >= 0 ? 'number' : FIT_QTY.indexOf(key) >= 0 ? 'qty' : key === 'path' || key === 'infra' ? 'path' : 'words'; }
+  function isDigit(c) { return /\p{Nd}/u.test(c || ''); }
+  // Eine feste Zeile, einmal zerlegt und vermessen (wie fitSeg): g sichtbare Zeichen, c Grundzeichen, w Breite bis vor Zeichen i,
+  // inn = Inneres einer Zahl, end = Wortende, code = Wort mit Ziffern.
+  function FitSeg(t, mode, bold, mono) {
+    var g = fitGlyphs(t), n = g.length, i, j, k, digits;
+    this.g = g; this.c = []; this.w = [0]; this.inn = []; this.end = []; this.code = [];
+    for (i = 0; i < n; i++) {
+      this.c.push(g[i][0]); this.inn.push(false);
+      this.w.push(this.w[i] + g[i].reduce(function (s, c) { return s + fitCharW(c, bold, mono); }, 0));
+    }
+    this.inn.push(false);
+    for (i = 0; i < n; i = Math.max(j, i + 1)) {
+      for (j = i, digits = false; j < n && this.c[j] !== ' '; j++) digits = digits || this.digit(j);
+      for (k = i; k < j; k++) { this.end[k] = j; this.code[k] = digits; }
+    }
+    for (i = 0; i < n; i++) {
+      if (!this.digit(i)) continue;
+      j = this.numberEnd(i, mode);
+      this.inn[i] = this.signed(i, mode);
+      for (k = i + 1; k < j; k++) this.inn[k] = true;
+      i = j - 1;
+    }
+  }
+  FitSeg.prototype = {
+    digit: function (i) { return i >= 0 && i < this.c.length && isDigit(this.c[i]); },
+    sign: function (i) { return i < this.c.length && '+-−–±'.indexOf(this.c[i]) >= 0 && this.digit(i + 1); },
+    signed: function (i, mode) {
+      if (mode === 'number' || i === 0 || !this.sign(i - 1)) return false;
+      return i === 1 || ' \u00A0\u202F(:=<>'.indexOf(this.c[i - 2]) >= 0;
+    },
+    numberEnd: function (i, mode) {
+      for (var run = i; ; i++) {
+        while (this.digit(i)) i++;
+        if (mode === 'number' || !this.digit(i + 1)) return i;
+        var c = this.c[i];
+        if (!(c === '.' || c === ',' || (c === '/' && mode !== 'path') || (mode === 'qty' && (c === ' ' || c === '\u00A0' || c === '\u202F') &&
+          i - run <= 3 && this.digit(i + 2) && this.digit(i + 3) && !this.digit(i + 4)))) return i;
+        run = i + 1;
+      }
+    },
+    str: function (a, b) { return this.g.slice(a, b).map(function (x) { return x.join(''); }).join(''); },
+    breakBefore: function (i, mode) {
+      var p = this.c[i - 1];
+      if (this.inn[i] || this.c[i] === ' ') return false;
+      if (p === ' ') return true;
+      if (mode !== 'number' && this.sign(i)) return false;
+      if ((mode === 'words' || mode === 'qty') && (p === '-' || p === '/')) return i >= 3 && this.c[i - 2] !== ' ' && !(this.digit(i - 2) && this.digit(i));
+      if (mode === 'number') return p === '-' || p === '/' || p === '.' || p === '_';
+      return p === '-' || p === '/';
+    },
+    // Hängt Druckzeilen ab Zeichen i an out an, höchstens bis limit; Antwort -1 = alles untergebracht, sonst das erste fehlende Zeichen.
+    wrap: function (out, i, units, hyphen, mode, level, limit) {
+      var n = this.c.length, j, cut, hy, to, dash, e;
+      units += EPS;
+      while (out.length < limit) {
+        j = i; cut = 0; hy = i;
+        while (j < n && (this.c[j] === ' ' || this.w[j + 1] - this.w[i] <= units)) {
+          j++;
+          if (this.w[j] - this.w[i] + hyphen <= units) hy = j;
+          if (j < n && this.breakBefore(j, mode)) cut = j;
+        }
+        if (j === n) { out.push({ s: this, a: i, b: n, hyphen: false }); return -1; }
+        to = cut; dash = false;
+        if (cut <= i) {
+          if (level === SOFT) return i;
+          if (level === SPLIT) to = j;
+          else if (mode === 'number' || mode === 'path' || this.code[j]) { for (to = j; to > i && (this.inn[to] || (mode !== 'number' && this.sign(to)));) to--; }
+          else {
+            e = this.end[j] - 3;
+            if (hy > e && e > i) hy = e;
+            to = hy;
+            if (hy > i) { to = syllable(this.c, i, hy); dash = true; }
+          }
+        }
+        if (to <= i) return i;
+        out.push({ s: this, a: i, b: to, hyphen: dash });
+        for (i = to; i < n && this.c[i] === ' ';) i++;
+      }
+      return i;
+    }
+  };
+  var SOFT = 0, HARD = 1, SPLIT = 2, EPS = 1e-6;
+  function lineText(l) { return rtrim(l.s.str(l.a, l.b)) + (l.hyphen ? '-' : ''); }
+  function rtrim(s) { return s.replace(/ +$/, ''); }
+  var VOWELS = 'aeiouyäöüáéíóúàèâêîôûăAEIOUYÄÖÜаеиоуАЕИОУıİ';
+  function isLetter(c) { return /\p{L}/u.test(c || ''); }
+  // Trennstelle langer Wörter bis zu fünf Zeichen nach vorn: neue Zeile mit Mitlaut vor Selbstlaut (wie labelSyllable).
+  function syllable(r, from, at) {
+    for (var i = at; i > at - 6 && i - from >= 3 && i + 1 < r.length; i--) {
+      var c = r[i], n = r[i + 1], p = r[i - 1];
+      if (VOWELS.indexOf(c) >= 0 || !isLetter(c) || !isLetter(p)) continue;
+      if (VOWELS.indexOf(n) >= 0) {
+        if ((c === 'h' && 'cCpPtT'.indexOf(p) >= 0) || (c === 'k' && p === 'c')) continue;
+        if (i - from >= 6 && 'mnlrw'.indexOf(c) >= 0 && r.slice(i - 3, i).join('') === 'sch') return i - 3;
+        return i;
+      }
+      if (((c === 'c' && n === 'h') || (c === 's' && n === 'c')) && i + 2 < r.length && p !== 's') return i;
+    }
+    return at;
+  }
+  // o: { key, w, h (mm), size, min (pt), lines, line (Linie darunter), bold, mono } → { size, lines, cut }; rechnet wie labelElement.fit
+  function fitText(o, t) {
+    var LH = 1.05, STEP = 0.25, mode = fitMode(o.key), parts = String(t).split('\n');
+    var segs = parts.map(function (p) { return new FitSeg(p, mode, o.bold, o.mono); });
+    var maxLines = parts.length > 1 ? Math.max(o.lines || 1, Math.min(parts.length, 4)) : (o.lines || 1);
+    var h = o.h + 0.05, low = Math.max(1, Math.min(o.min, o.size)), floor = Math.min(low, 3);
+    var hyphen = fitCharW('-', o.bold, o.mono), dots = fitCharW('…', o.bold, o.mono), space = fitCharW(' ', o.bold, o.mono);
+    if (o.line) h -= 0.5;
+    function rows(s) { return Math.min(maxLines, Math.trunc(Math.max(0, h / (s * PT * LH) + EPS))); }
+    function units(s) { return (o.w - 0.1) / (s * PT) * 1000; }
+    function wrap(list, from, s, level, n) {
+      var out = [], ok = true, k;
+      for (k = 0; k < list.length && ok; k++) { ok = list[k].wrap(out, from, units(s), hyphen, mode, level, n) < 0; from = 0; }
+      return { l: out, ok: ok };
+    }
+    function done(s, l, cut) { return { size: s, lines: l.map(lineText), cut: cut }; }
+    var levels = mode === 'number' ? [SOFT, HARD, SPLIT] : [SOFT, HARD], hard = levels[levels.length - 1], i, k, size, x;
+    for (k = 0; k < levels.length; k++) {
+      for (i = 0; ; i++) {
+        size = Math.max(low, o.size - i * STEP);
+        x = wrap(segs, 0, size, levels[k], rows(size));
+        if (x.ok) return done(size, x.l, false);
+        if (size <= low) break;
+      }
+    }
+    if (mode === 'number') {
+      for (size = low; size > floor;) {
+        size = Math.max(floor, size - STEP);
+        x = wrap(segs, 0, size, hard, rows(size));
+        if (x.ok) return done(size, x.l, false);
+      }
+      low = floor;
+    }
+    var flat = false;
+    if (rows(low) < 1) { low = Math.max(floor, h / (PT * LH)); flat = rows(low) < 1; }
+    var n = Math.max(1, rows(low));
+    x = wrap(segs, 0, low, hard, n);
+    if (x.ok) return done(low, x.l, flat);
+    var room = units(low) + EPS;
+    function none() { return { size: Math.max(floor, Math.min(low, (o.w - 0.1) * 1000 / (dots * PT))), lines: ['…'], cut: true }; }
+    function cutEnd(list, from) {
+      var l = wrap(list, from, low, HARD, n).l, last = l[l.length - 1], s, end = '…', w, f;
+      if (!last) return { f: none(), last: null };
+      for (s = last.s; last.b > last.a; last.b--) {
+        if (s.inn[last.b] || ' -–'.indexOf(s.c[last.b - 1]) >= 0) continue;
+        w = dots; end = '…';
+        if (s.digit(last.b - 1)) { w += space; end = ' …'; }
+        if (s.w[last.b] - s.w[last.a] + w <= room) break;
+      }
+      if (last.b === last.a) { end = '…'; if (l.length === 1) return { f: none(), last: last }; }
+      f = done(low, l.slice(0, -1), true);
+      f.lines.push(s.str(last.a, last.b) + end);
+      return { f: f, last: last };
+    }
+    if (mode === 'path') {
+      var l = [], first, start = '…', w, f;
+      segs.forEach(function (s) {
+        for (var i = 0; i >= 0;) {
+          i = s.wrap(l, i, units(low), hyphen, mode, HARD, Infinity);
+          if (i >= 0) { l.length = 0; for (i++; s.inn[i];) i++; }
+        }
+      });
+      l = l.slice(Math.max(0, l.length - n)); first = l[0];
+      for (; first.a < first.b; first.a++) {
+        if (first.s.inn[first.a] || first.s.c[first.a] === ' ' || (first.s.sign(first.a) && !first.s.inn[first.a + 1])) continue;
+        w = dots; start = '…';
+        if (first.s.digit(first.a) || first.s.inn[first.a + 1]) { w += space; start = '… '; }
+        if (first.s.w[first.b] - first.s.w[first.a] + w <= room) break;
+      }
+      if (first.a === first.b) { start = '…'; if (l.length === 1) return none(); }
+      f = done(low, l, true);
+      f.lines[0] = start + f.lines[0];
+      return f;
+    }
+    if (mode === 'qty') {
+      for (k = 0; k < segs.length; k++) {
+        var q = segs[k], p = 0, e, c;
+        while (p < q.c.length && !q.digit(p)) p++;
+        if (p === q.c.length) continue;
+        e = q.numberEnd(p, mode);
+        if (q.inn[p]) p--;
+        var whole = function (last) { return !!last && (segs.indexOf(last.s) > k || (last.s === q && last.b >= e)); };
+        c = cutEnd(segs, 0);
+        if (whole(c.last)) return c.f;
+        x = wrap(segs.slice(k), p, low, HARD, n);
+        if (x.ok) return done(low, x.l, true);
+        c = cutEnd(segs.slice(k), p);
+        if (whole(c.last)) return c.f;
+        for (size = low; ; size = Math.max(floor, size - STEP)) {
+          if (q.w[e] - q.w[p] <= units(size) + EPS) return done(size, [{ s: q, a: p, b: e, hyphen: false }], true);
+          if (size <= floor) return none();
+        }
+      }
+    }
+    return cutEnd(segs, 0).f;
+  }
+  // Auf höchstens n Zeichen samt „…“ kürzen, nie in einer Zahl (wie labelClip).
+  function clipText(t, key, n) {
+    var s = new FitSeg(t, fitMode(key), false, false);
+    if (s.c.length <= n) return t;
+    for (var k = n - 1; k > 0; k--) {
+      if (s.inn[k]) continue;
+      if (!s.digit(k - 1)) return s.str(0, k) + '…';
+      if (k + 2 <= n) return s.str(0, k) + ' …';
+    }
+    return '…';
   }
 
   // Größe wechseln: Elemente maßstäblich umrechnen (wie scaleLayout auf dem Server).
@@ -122,12 +384,13 @@
         n.w = r2(e.w * sy); n.h = r2(e.h * sx); n.x = r2(cx - n.w / 2); n.y = r2(cy - n.h / 2);
       }
       if (e.size > 0) n.size = clamp(Math.round(e.size * k * 10) / 10, 4, 40);
+      if (e.minsize > 0) n.size = Math.max(n.size, n.minsize = Math.min(e.minsize, e.size)); // wie scaleLayout
       if (e.th > 0) n.th = Math.round(e.th * k * 10) / 10;
       return n;
     });
   }
 
-  var pure = { code128: code128, PATTERNS: PATTERNS, toKern: toKern, toElements: toElements, scaleElements: scaleElements, PT: PT, TYPES: TYPES };
+  var pure = { code128: code128, PATTERNS: PATTERNS, toKern: toKern, toElements: toElements, scaleElements: scaleElements, fitText: fitText, clipText: clipText, PT: PT, TYPES: TYPES };
   G.PDHLabelDesigner = pure;
   if (typeof module === 'object' && module && module.exports) module.exports = pure;
 
@@ -164,7 +427,8 @@
   function sampleOf(o) {
     var v = o.fkey === 'text' ? (o.text || '') : (own(B.sample || {}, o.fkey) ? B.sample[o.fkey] : (o.name || o.fkey));
     v = String(v == null ? '' : v);
-    if (o.max > 0 && v.length > o.max) v = v.slice(0, o.max - 1) + '…';
+    if (o.max > 0 && o.min > 0) v = clipText(v, o.type === 'ltext' ? 'xtext' : o.fkey, o.max);
+    else if (o.max > 0 && Array.from(v).length > o.max) v = Array.from(v).slice(0, o.max - 1).join('') + '…';
     return (o.prefix || '') + v;
   }
   // Zeilen, die der Text belegen darf: die eingestellten, mindestens aber die festen Umbrüche (wie der Server: lineCount, höchstens 4).
@@ -172,12 +436,24 @@
     var n = String(txt == null ? '' : txt).split('\n').length;
     return n > 1 ? Math.max(o.lines || 1, Math.min(n, 4)) : (o.lines || 1);
   }
+  // Feld mit „kleinster Schrift“: genau die Zeilen und die Größe, mit denen auch gedruckt wird.
+  function paintFit(e, o, ctx, txt) {
+    var st = o.style || {}, f = fitText({ key: o.type === 'ltext' ? 'xtext' : o.fkey, w: o.w, h: o.h, size: ptOfMm(st.size),
+      min: o.min, lines: o.lines, line: o.ul, bold: !!st.bold, mono: o.mono }, txt);
+    var d = el('div', null, txt ? f.lines.join('\n') : '');
+    e.style.overflow = 'visible';
+    d.style.cssText = 'white-space:pre;line-height:1.05;font-size:' + ctx.len(f.size * PT);
+    if (o.mono) d.style.fontFamily = "'Courier New',monospace";
+    if (o.ul) { d.style.paddingBottom = ctx.len(0.2); d.style.borderBottom = ctx.len(0.3) + ' solid #000'; }
+    e.appendChild(d);
+  }
   function paintText(e, o, ctx, txt) {
     e.style.overflow = 'hidden';
     e.style.lineHeight = '1.12';
     e.style.color = '#000';
     e.style.background = '#fff';
     ctx.applyTextStyle(e, o.style, ctx);
+    if (o.min > 0) { paintFit(e, o, ctx, txt); return; }
     if (o.mono) e.style.fontFamily = "'Courier New',monospace";
     if (o.ul) e.style.borderBottom = ctx.len(0.3) + ' solid #000';
     var lines = effLines(o, txt);
@@ -213,20 +489,21 @@
     } else o.text = s(r.text, 120);
     o.prefix = s(r.prefix, 30);
     o.mono = r.mono === true; o.ul = r.ul === true; o.hri = r.hri === true;
-    o.lines = clamp(Math.round(Number(r.lines) || 1), 1, 4); o.max = clamp(Math.round(Number(r.max) || 0), 0, 200);
+    o.lines = clamp(Math.round(Number(r.lines) || 1), 1, MAX_LINES); o.max = clamp(Math.round(Number(r.max) || 0), 0, 200);
+    o.min = Number(r.min) > 0 ? clamp(Number(r.min), 3, 40) : 0;
     o.fkey = typeof r.fkey === 'string' && /^[a-z0-9_]{1,32}$/.test(r.fkey) ? r.fkey : '';
     o.src = typeof r.src === 'string' && /^[a-z0-9_]{1,32}$/.test(r.src) ? r.src : '';
   }
-  var OWN = ['text', 'prefix', 'mono', 'ul', 'lines', 'max', 'fkey', 'src', 'hri'];
+  var OWN = ['text', 'prefix', 'mono', 'ul', 'lines', 'min', 'max', 'fkey', 'src', 'hri'];
 
   K.register('lfield', {
     label: 'Feld', ownKeys: OWN, sanitize: sanitizeL,
-    defaults: function () { return { x: 2, y: 2, w: 20, h: 4, style: { size: r2(8 * PT) } }; },
+    defaults: function () { return { x: 2, y: 2, w: 20, h: 4, style: { size: mmOfPt(8) } }; },
     draw: function (e, o, ctx) { paintText(e, o, ctx, sampleOf(o)); }
   });
   K.register('ltext', {
     label: 'Freitext', ownKeys: OWN, sanitize: sanitizeL,
-    defaults: function () { return { x: 2, y: 2, w: 24, h: 4, text: T('Text'), style: { size: r2(8 * PT) } }; },
+    defaults: function () { return { x: 2, y: 2, w: 24, h: 4, text: T('Text'), style: { size: mmOfPt(8) } }; },
     draw: function (e, o, ctx) { paintText(e, o, ctx, (o.prefix || '') + (o.text || '')); }
   });
   K.register('lline', {
@@ -443,11 +720,12 @@
       panel.appendChild(fieldRow(T('Drehung'), sel([['0', '0°'], ['90', '90°'], ['180', '180°'], ['270', '270°']], String(o.rot || 0), function (v) { patch(o, { rot: Number(v) }); })));
     }
     if (text) {
-      panel.appendChild(fieldRow(T('Schriftgröße (pt)'), inp('number', Math.round((o.style.size || 0) / PT * 10) / 10, function (v) { var n = clamp(Number(v) || 8, 4, 40); stylePatch(o, 'size', r2(n * PT)); }, { min: 4, max: 40, step: 0.5 })));
+      panel.appendChild(fieldRow(T('Schriftgröße (pt)'), inp('number', ptOfMm(o.style.size), function (v) { var n = clamp(Number(v) || 8, 4, 40); stylePatch(o, 'size', mmOfPt(n)); }, { min: 4, max: 40, step: 0.5 })));
       panel.appendChild(fieldRow(T('Fett'), inp('checkbox', o.style.bold, function (v) { stylePatch(o, 'bold', v ? true : null); })));
       panel.appendChild(fieldRow(T('Festbreite'), inp('checkbox', o.mono, function (v) { patch(o, { mono: v }); })));
       panel.appendChild(fieldRow(T('Ausrichtung'), sel([['left', T('Links')], ['center', T('Zentriert')], ['right', T('Rechts')]], o.style.align || 'left', function (v) { stylePatch(o, 'align', v === 'left' ? null : v); })));
-      panel.appendChild(fieldRow(T('Zeilen (1–4)'), inp('number', o.lines, function (v) { patch(o, { lines: clamp(Math.round(Number(v) || 1), 1, 4) }); }, { min: 1, max: 4 })));
+      panel.appendChild(fieldRow(T('Zeilen (1–8)'), inp('number', o.lines, function (v) { patch(o, { lines: clamp(Math.round(Number(v) || 1), 1, MAX_LINES) }); }, { min: 1, max: MAX_LINES })));
+      panel.appendChild(fieldRow(T('Verkleinern bis (pt, 0 = aus)'), inp('number', o.min || 0, function (v) { var n = Number(v) || 0; patch(o, { min: n > 0 ? clamp(n, 3, 40) : 0 }); }, { min: 0, max: 40, step: 0.5, title: T('Passt der Text nicht, bricht er um, wird bis zu dieser Größe kleiner und erst dann mit „…“ gekürzt, nie mitten in einer Zahl.') })));
       panel.appendChild(fieldRow(T('Höchstens Zeichen (0 = egal)'), inp('number', o.max, function (v) { patch(o, { max: clamp(Math.round(Number(v) || 0), 0, 200) }); }, { min: 0, max: 200 })));
       panel.appendChild(fieldRow(T('Vorsatz'), inp('text', o.prefix, function (v) { patch(o, { prefix: v.slice(0, 30) }); })));
       panel.appendChild(fieldRow(T('Linie darunter'), inp('checkbox', o.ul, function (v) { patch(o, { ul: v }); })));
@@ -608,7 +886,7 @@
         return PX('{n} Objekte aus dem KI-Vorschlag angelegt.').replace('{n}', n);
       } } : null,
       fonts: {
-        size: { min: 4, max: 40, step: 0.5, get: function (o) { return Math.round((o.style.size || 0) / PT * 10) / 10 || ''; }, set: function (n) { var o = textObj(); if (o) stylePatch(o, 'size', r2(clamp(n, 4, 40) * PT)); } },
+        size: { min: 4, max: 40, step: 0.5, get: function (o) { return ptOfMm(o.style.size) || ''; }, set: function (n) { var o = textObj(); if (o) stylePatch(o, 'size', mmOfPt(clamp(n, 4, 40))); } },
         bold: { get: function (o) { return !!o.style.bold; }, set: function (v) { var o = textObj(); if (o) stylePatch(o, 'bold', v ? true : null); } },
         align: { get: function (o) { return o.style.align || 'left'; }, set: function (v) { var o = textObj(); if (o) stylePatch(o, 'align', v === 'left' ? null : v); } }
       },

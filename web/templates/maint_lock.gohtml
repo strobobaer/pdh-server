@@ -81,8 +81,8 @@ html[data-style="fiori"] .err{color:var(--red)}
   <p class="text" id="mt-text">{{.Text}}</p>
   <p class="muted" id="mt-rem"{{if not .Remaining}} hidden{{end}}>{{.Remaining}}</p>
   <p class="muted" id="mt-state" role="status" hidden></p>
-  {{if .Msg}}<div class="msg" role="status">{{.Msg}}</div>{{end}}
-  {{if .Err}}<div class="err" role="alert">{{.Err}}</div>{{end}}
+  {{if .Msg}}<div data-answer="ok" class="msg" role="status">{{.Msg}}</div>{{end}}
+  {{if .Err}}<div data-answer="err" class="err" role="alert">{{.Err}}</div>{{end}}
   {{if .Admin}}
   {{if .CanAbort}}
   <form method="post" action="/wartung/abbrechen" data-confirm="{{t "Wartung abbrechen und bisherige Version wiederherstellen?"}}" onsubmit="return window.confirm(this.dataset.confirm)">

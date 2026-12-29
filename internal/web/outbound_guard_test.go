@@ -267,6 +267,7 @@ var outboundCallSites = map[string]string{
 	"internal/web/sso_provider.go":                   "ssoClient (eigener Schutz, nutzt ipAlwaysBlocked)",
 	"internal/web/stock_rights.go":                   "nur ein Platzhalter-Request ohne Netz",
 	"internal/web/tooling_job.go":                    "nur ein Platzhalter-Request ohne Netz (Sicht der Zuständigen)",
+	"internal/web/tooling_orders_delete.go":          "nur ein Platzhalter-Request ohne Netz (Rechte der löschenden Person)",
 	"internal/web/version.go":                        "fester Host (GitHub)",
 	"internal/web/web_preview.go":                    "Import: importClient()",
 	"internal/web/webpush.go":                        "Web-Push: pushHTTP (newOutboundClient)",

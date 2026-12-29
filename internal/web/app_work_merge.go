@@ -262,6 +262,7 @@ func (h *Handler) appWorkMerge(w http.ResponseWriter, r *http.Request, op, kind,
 		appUnavailable(w, err, kind, id, "app: hinweis bilden")
 		return true
 	}
+	text = crewText(ctx, text)
 	asAction := text != "" && !p.Closed && p.Action // noch offen und nimmt Maßnahmen an: als Maßnahme
 	if text != "" && op == appOpFinish {
 		hint += appHintAppended
@@ -299,6 +300,7 @@ func (h *Handler) appWorkMerge(w http.ResponseWriter, r *http.Request, op, kind,
 			h.appNotifyStartDropped(r, k, id, title)
 		}
 	}
+	h.crewNote(ctx, historyRef(kind), id, "nachgetragen")
 	if p, err = h.appWorkCan(r, kind, id); err != nil {
 		appUnavailable(w, err, kind, id, "vorgang prüfen")
 		return true
@@ -317,6 +319,9 @@ func (h *Handler) appClosedMayAppend(r *http.Request, op, kind, id string) bool 
 	u := getUser(r)
 	if u == nil || u.ID == "" || u.Role.Base() == "viewer" {
 		return false
+	}
+	if crewOf(r.Context()) != nil {
+		return crewAll(r, func(r *http.Request) bool { return h.appClosedMayAppend(r, op, kind, id) })
 	}
 	k := completionKinds[kind]
 	ref := myWorkKind[kind].scopeRef

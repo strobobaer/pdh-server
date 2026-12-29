@@ -18,8 +18,8 @@
   <a class="btn btn-small" href="/forms/instances/{{$inst.ID}}/pdf?datei=excel" download><i class="ti ti-file-type-xls"></i> Excel</a>
 </p>
 {{end}}
-{{if .Note}}<div class="alert alert-success" role="status">{{.Note}}</div>{{end}}
-{{if .Msg}}<div class="alert alert-error" role="alert">{{.Msg}}</div>{{end}}
+{{if .Note}}<div data-answer="ok" class="alert alert-success" role="status">{{.Note}}</div>{{end}}
+{{if .Msg}}<div data-answer="err" class="alert alert-error" role="alert">{{.Msg}}</div>{{end}}
 {{if .Problems}}<div class="alert alert-error" role="alert"><ul class="ff-probs">{{range .Problems}}<li>{{.Text}}</li>{{end}}</ul></div>{{end}}
 
 <div class="card ff-meta">

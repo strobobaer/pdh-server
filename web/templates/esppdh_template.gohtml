@@ -11,7 +11,7 @@
 <ol class="espt-steps" aria-label="Schritte">
   {{range .Steps}}{{$n := .No}}<li{{if eq $n $.Step}} class="is-on" aria-current="step"{{else if lt $n $.Step}} class="is-done"{{end}}><span class="espt-no">{{if lt $n $.Step}}<i class="ti ti-check" aria-hidden="true"></i>{{else}}{{$n}}{{end}}</span> <span class="espt-sname">{{.Name}}</span></li>{{end}}
 </ol>
-{{if .Errs}}<div class="card esp-msg esp-bad" role="alert"><b><i class="ti ti-alert-circle" aria-hidden="true"></i> Bitte prüfen:</b><ul>{{range .Errs}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
+{{if .Errs}}<div data-answer="err" class="card esp-msg esp-bad" role="alert"><b><i class="ti ti-alert-circle" aria-hidden="true"></i> Bitte prüfen:</b><ul>{{range .Errs}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
 
 <form method="POST" action="/import/esppdh/vorlage" autocomplete="off" data-band-action class="espt-form">
 {{range .Hidden}}<input type="hidden" name="{{.Key}}" value="{{.Value}}">

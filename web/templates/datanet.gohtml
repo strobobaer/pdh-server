@@ -45,8 +45,8 @@
   <p style="font-size:12px;color:var(--muted);margin-top:3px">Fremddatenbanken im Werk sicher erreichen, ohne dass dort ein Port offen sein muss: Ein kleiner Daten-Client im Werk verbindet die Datenbank über das Datennetz mit dem PDH.</p>
 </div>
 
-{{if .Notice}}<div class="card" role="status" style="margin-bottom:14px;border-color:var(--green)"><i class="ti ti-circle-check" style="color:var(--green)"></i> {{.Notice}}</div>{{end}}
-{{if .Err}}<div class="card" role="alert" style="margin-bottom:14px;border-color:var(--red);color:var(--red)"><i class="ti ti-alert-circle"></i> {{.Err}}</div>{{end}}
+{{if .Notice}}<div data-answer="ok" class="card" role="status" style="margin-bottom:14px;border-color:var(--green)"><i class="ti ti-circle-check" style="color:var(--green)"></i> {{.Notice}}</div>{{end}}
+{{if .Err}}<div data-answer="err" class="card" role="alert" style="margin-bottom:14px;border-color:var(--red);color:var(--red)"><i class="ti ti-alert-circle"></i> {{.Err}}</div>{{end}}
 
 {{with .Created}}
 <div class="card dn-secret" role="status" style="margin-bottom:14px">
