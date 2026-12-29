@@ -217,6 +217,7 @@ type LabelsPageData struct {
 	// direkt drucken (printers.go): eingerichtete, aktive Drucker
 	Printers  []labelPrintOption
 	Printer   string // gewählter Drucker ("" = dieses Gerät)
+	Stand     string // Prüfsumme der gezeigten Daten
 	FixedSize string // Größe des Etiketts im gewählten Drucker, "" = frei wählbar
 	LogoOnly  bool   // das Logo steht nur beim Drucken über dieses Gerät auf dem Etikett
 	// Formular- und Druckadresse (Ersatzteile: /inventory/labels, Anlagen: /a/labels)
@@ -289,9 +290,7 @@ func (h *Handler) renderLabelsPage(w http.ResponseWriter, r *http.Request, data 
 	if data.Action == "" {
 		data.Action, data.PrintURL = "/inventory/labels", "/inventory/labels/print"
 	}
-	if h.hasPerm(r, "printers.use") {
-		data.Printers = h.usablePrinters(ctx)
-	}
+	data.Printers = h.printersFor(r, false)
 	for i := range items {
 		if svg, err := qrSVG(items[i].URL); err == nil {
 			items[i].QR = svg
@@ -303,9 +302,9 @@ func (h *Handler) renderLabelsPage(w http.ResponseWriter, r *http.Request, data 
 	if job.Layouts["part"].shows("infra") {
 		h.fillLabelInfra(r, items)
 	}
-	data.printView = h.printViewFor(r)
+	data.printView, data.Stand = h.printViewFor(r), labelStand(items, job.Layouts, job.Size)
 	layouts := job.Layouts
-	if p := h.labelTarget(r); p != nil {
+	if p := h.labelTarget(r, data.Printers, job.Size.Sheet); p != nil {
 		data.Printer, data.Logo = p.ID, "" // Logo nur beim Drucken über den Browser
 		if s, ok := printerLabelSize(p, job.Size.upright()); ok {
 			layouts, data.Size, data.FixedSize = layouts.fitTo(job.Size, s), s, s.Label

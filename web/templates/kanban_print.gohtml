@@ -26,10 +26,11 @@
 </head>
 <body class="pp-page">
 {{/* Diese Seite ist die Druckvorschau (wie labels.gohtml): Jede Wahl lädt sie neu, gedruckt wird erst mit „Drucken“ */}}
-<form class="pp-bar" data-pp="label" method="get" action="/procurement/kanban/{{.Loop.PartID}}/print" data-post="/procurement/kanban/{{.Loop.PartID}}/print" data-file="Kanban-Karten {{.Loop.PartNumber}}.pdf" data-back="{{.Back}}"{{if .Mirror}} data-mirror="1"{{end}}>
+<form class="pp-bar" data-pp="label" method="get" action="/procurement/kanban/{{.Loop.PartID}}/print" data-post="/procurement/kanban/{{.Loop.PartID}}/print" data-file="Kanban-Karten {{.Loop.PartNumber}}.pdf" data-stand="{{.Stand}}" data-back="{{.Back}}"{{if .Mirror}} data-mirror="1"{{end}}>
   <h1 class="pp-title">{{t "Kanban-Karten"}} · {{.Loop.PartName}}<small>{{t "Druckvorschau"}} · {{len .Design.Items}} {{t "Karte(n)"}}{{if gt .Copies 1}} × {{.Copies}}{{end}}</small></h1>
   {{if .Card}}<input type="hidden" name="card" value="{{.Card}}">{{end}}
-  <label class="pp-f"><span>{{t "Drucker"}}</span><select name="printer" data-pp-auto><option value="">{{t "Dieses Gerät"}}</option>{{range .Printers}}<option value="{{.ID}}" data-kind="{{.Kind}}"{{if eq .ID $.Printer}} selected{{end}}>{{.Name}}{{with .Location}} · {{.}}{{end}}</option>{{end}}</select></label>
+  <input type="hidden" name="zurueck_zu" value="{{.Back}}">
+  <label class="pp-f"><span>{{t "Drucker"}}</span><select name="printer" data-pp-auto autocomplete="off"><option value="pc">{{t "Dieses Gerät"}}</option>{{range .Printers}}<option value="{{.ID}}" data-kind="{{.Kind}}"{{if eq .ID $.Printer}} selected{{end}}>{{.Name}}{{with .Location}} · {{.}}{{end}}</option>{{end}}</select></label>
   {{if .Design.Templates}}<label class="pp-f"><span>{{t "Vorlage"}}</span><select name="tpl" data-pp-auto><option value="">{{t "automatisch"}}</option><option value="std" {{if eq .Design.Tpl "std"}}selected{{end}}>{{t "mitgeliefert"}}</option>{{range .Design.Templates}}<option value="{{.ID}}" {{if eq .ID $.Design.Tpl}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>{{end}}
   {{if .Design.FixedSize}}<label class="pp-f"><span>{{t "Ausgabe"}}</span><select disabled><option>{{t "eine Karte je Etikett"}} ({{.Design.FixedSize}})</option></select></label>
   {{else}}<label class="pp-f"><span>{{t "Ausgabe"}}</span><select name="mode" data-pp-auto><option value="a4">{{t "A4-Bogen"}}</option><option value="single" {{if eq .Design.Mode "single"}}selected{{end}}>{{t "eine Karte je Etikett"}}</option></select></label>{{end}}

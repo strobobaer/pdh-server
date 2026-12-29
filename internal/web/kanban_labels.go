@@ -168,6 +168,11 @@ func (h *Handler) kanbanPrintOptionsFor(ctx context.Context, r *http.Request, k 
 	return o
 }
 
+// stand: Daten und Gestaltung der gezeigten Karten.
+func (o kanbanPrintOptions) stand() string {
+	return labelStand(o.Items, labelLayouts{"kanban": o.Layout}, o.Size)
+}
+
 // kanbanPDF: dieselben Seiten wie die Druckansicht (ohne Logo) als PDF.
 func (o kanbanPrintOptions) kanbanPDF(copies int) ([]byte, error) {
 	if len(o.Items) == 0 {
@@ -216,23 +221,21 @@ func (h *Handler) KanbanPrintDirectWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = r.ParseForm()
-	if !h.labelMayUse(w, r) {
+	if !h.labelMayUse(w, r, true) {
 		return
 	}
-	var target *printerView
-	if to := r.FormValue("printer"); isUUIDString(to) {
-		if p, err := h.loadPrinter(ctx, to); err == nil {
-			target = &p
-		}
-	}
-	o := h.kanbanPrintOptionsFor(ctx, r, k, r.Form, target)
+	o := h.kanbanPrintOptionsFor(ctx, r, k, r.Form, h.labelSaveTarget(r, h.printersFor(r, true)))
 	if len(o.Items) == 0 {
 		writeGlobalBoardError(w, http.StatusBadRequest, "Keine Karten für diese Auswahl")
 		return
 	}
+	if standStale(r, o.stand()) {
+		printFail(w, http.StatusConflict, printStateStale, tr(h.requestLang(r), msgPrintStale))
+		return
+	}
 	copies := clampInt(r.FormValue("copies"), 1, 1, 50)
 	n := len(o.Items) * copies
-	h.printLabelOutput(w, r, labelOutput{Count: n, File: safeFileName("Kanban-Karten "+k.PartNumber) + ".pdf",
+	h.printLabelOutput(w, r, labelOutput{Count: n, Pages: true, File: safeFileName("Kanban-Karten "+k.PartNumber) + ".pdf",
 		ZPL: func(z zebraSettings) string {
 			var b strings.Builder
 			for _, it := range o.Items {

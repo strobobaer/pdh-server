@@ -878,7 +878,7 @@ func (s Store) usable(ctx context.Context, q Q, kind Kind, co *Document, id stri
 				return nil, nil, false, err
 			}
 			if probs := Compatible(Kind(d.Kind), b.Def, rev.Overlay, open); len(probs) > 0 {
-				if s.DB != nil {
+				if s.DB != nil && !s.ReadOnly {
 					note := probs[0].Error()
 					if r := []rune(note); len(r) > 300 {
 						note = string(r[:300])

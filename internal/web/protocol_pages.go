@@ -432,6 +432,14 @@ func (h *Handler) ProtocolPDF(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, h.protoMessage(r, err), http.StatusNotFound)
 		return
 	}
+	mayPrint, run := h.protoMayPrint(r, p), printRunOf(r)
+	if run != nil && !mayPrint {
+		if run.confirmed || run.office { // Drucken, Speichern und Word/Excel brauchen das Recht, Ansehen nicht
+			http.Error(w, h.protoMessage(r, errProtoNoPrint), http.StatusForbidden)
+			return
+		}
+		run.viewOnly, run.note = true, "Zum Drucken und Speichern fehlt dir das Recht „Formulare drucken“."
+	}
 	if kind, ok := h.officeKind(w, r); !ok {
 		return
 	} else if kind != "" {
@@ -571,6 +579,13 @@ func (h *Handler) ProtocolBulk(w http.ResponseWriter, r *http.Request) {
 
 const errProtoNoPrint = protoRefusal("Dir fehlt das Recht „Formulare drucken“.")
 
+const protoBulkWait = 20 * time.Second
+
+var (
+	protoBulkSlots = make(chan struct{}, 2) // so viele Zusammenstellungen gleichzeitig
+	protoBulkBytes = 80 << 20               // so viel je Zusammenstellung
+)
+
 // ProtocolBulkPrint: GET /protocols/druck?id=… – die ausgewählten Protokolle in einer Vorschau (printRoute);
 // einzeln=1 liefert sie als einzelne Dateien in einer ZIP-Datei.
 func (h *Handler) ProtocolBulkPrint(w http.ResponseWriter, r *http.Request) {
@@ -585,8 +600,19 @@ func (h *Handler) ProtocolBulkPrint(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, tr(lang, "Bitte 1 bis 50 Protokolle auswählen."), http.StatusBadRequest)
 		return
 	}
+	// Zusammenstellen hält alle Dateien zugleich im Speicher: wenige gleichzeitig, mit Obergrenze je Auftrag
+	wait, cancel := context.WithTimeout(r.Context(), protoBulkWait)
+	defer cancel()
+	select {
+	case protoBulkSlots <- struct{}{}:
+		defer func() { <-protoBulkSlots }()
+	case <-wait.Done():
+		http.Error(w, tr(lang, "Gerade werden viele Ausdrucke zusammengestellt. Bitte gleich noch einmal versuchen."), http.StatusTooManyRequests)
+		return
+	}
 	var names []string
 	var files [][]byte
+	size := 0
 	for _, id := range ids {
 		p, err := h.protoLoad(r, id)
 		if err == nil && !h.protoMayPrint(r, p) {
@@ -599,6 +625,10 @@ func (h *Handler) ProtocolBulkPrint(w http.ResponseWriter, r *http.Request) {
 		}
 		if err != nil {
 			http.Error(w, h.protoMessage(r, err), http.StatusNotFound)
+			return
+		}
+		if size += len(data); size > protoBulkBytes {
+			http.Error(w, tr(lang, "Die Auswahl ist zu groß für einen Ausdruck. Bitte weniger Protokolle auswählen."), http.StatusRequestEntityTooLarge)
 			return
 		}
 		names, files = append(names, name), append(files, data)
@@ -645,7 +675,7 @@ func zipBundle(names []string, files [][]byte) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// mergePDFs hängt die Dateien hintereinander (ohne Einstellungsordner auf dem Server, wie stampPDFCopy).
+// mergePDFs hängt die Dateien hintereinander (ohne Einstellungsordner auf dem Server, wie stampPDF).
 func mergePDFs(ctx context.Context, files [][]byte) (out []byte, err error) {
 	defer func() {
 		if p := recover(); p != nil { // beschädigte Dateien

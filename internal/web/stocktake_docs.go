@@ -658,11 +658,11 @@ func (h *Handler) StocktakeProtocolPDF(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case meta.Legacy && printRunOf(r) != nil: // noch nicht abgelegt: zeigen, was „Protokoll ablegen“ ablegt
 			run := printRunOf(r)
-			run.note = "Dieses Protokoll ist noch nicht abgelegt. Es wird immer als Kopie ausgegeben."
+			run.note = "Dieses Protokoll ist noch nicht abgelegt. Bis dahin trägt jede Seite den Aufdruck „Entwurf“, danach „Kopie“."
 			run.deposit = &printDeposit{Action: "/inventory/stocktake/" + id + "/protocol", Label: "Protokoll ablegen"}
 			now := time.Now().UTC()
 			d.Late = &now
-			h.serveStocktakeUnstored(w, r, id, d)
+			h.serveStocktakeUnstored(w, r, id, d, printDraftMark)
 			return
 		case meta.Legacy:
 			h.stocktakeDocError(w, r, http.StatusNotFound, "Für eine Inventur von vor der Festschreibung wird das Protokoll nur auf Knopfdruck erstellt.")
@@ -673,7 +673,7 @@ func (h *Handler) StocktakeProtocolPDF(w http.ResponseWriter, r *http.Request) {
 		case printPreviewing(r): // abgelegt wird es erst mit dem ersten Ausdruck
 			run := printRunOf(r)
 			run.note, run.single = stocktakeFirstPrint, true
-			h.serveStocktakeUnstored(w, r, id, d)
+			h.serveStocktakeUnstored(w, r, id, d, stCopyMark)
 			return
 		}
 		if _, err = h.ensureStocktakeProtocol(ctx, id, stocktakeDocProtocol); err == nil {
@@ -689,17 +689,17 @@ func (h *Handler) StocktakeProtocolPDF(w http.ResponseWriter, r *http.Request) {
 
 const stocktakeFirstPrint = "Der erste Ausdruck ist das Original, jeder weitere eine Kopie. Diese Vorschau trägt deshalb den Vermerk „Kopie“."
 
-// serveStocktakeUnstored: das Protokoll, wie es abgelegt würde – als Kopie, ohne es zu speichern.
-func (h *Handler) serveStocktakeUnstored(w http.ResponseWriter, r *http.Request, id string, d *stDocument) {
+// serveStocktakeUnstored: das Protokoll, wie es abgelegt würde, mit Aufdruck mark – ohne es zu speichern.
+func (h *Handler) serveStocktakeUnstored(w http.ResponseWriter, r *http.Request, id string, d *stDocument, mark string) {
 	data, err := renderStocktakeProtocol(d)
 	if err == nil {
-		data, err = stampStocktakeCopy(r.Context(), data, "application/pdf", time.Now())
+		data, err = stampPDF(r.Context(), data, mark)
 	}
 	if err != nil {
 		h.stocktakeDocFail(w, r, id, err)
 		return
 	}
-	_ = stServe(w, "Inventurprotokoll "+d.Number+" ("+stCopyMark+").pdf", "application/pdf", data)
+	_ = stServe(w, "Inventurprotokoll "+d.Number+" ("+mark+").pdf", "application/pdf", data)
 }
 
 // stocktakeFileID: der Anhang dieser Art ("" = keiner).
@@ -836,13 +836,34 @@ func (h *Handler) StocktakeProtocolCreate(w http.ResponseWriter, r *http.Request
 		h.stocktakeDocError(w, r, http.StatusConflict, "Eine offene Inventur hat noch kein Protokoll.")
 		return
 	}
-	if err == nil {
-		_, err = h.ensureStocktakeProtocol(req.Context(), id, stocktakeDocProtocol)
-	}
 	if err != nil {
 		h.stocktakeDocFail(w, r, id, err)
 		return
 	}
+	// je Kennung einmal; das Anlegen selbst ist ohnehin nur einmal möglich
+	ctx, cancel := context.WithTimeout(req.Context(), depositLimit)
+	defer cancel()
+	job, target, state, err := h.printDepositClaim(ctx, req)
+	if err != nil {
+		h.stocktakeDocFail(w, r, id, err)
+		return
+	}
+	if state != printStateNew {
+		msg, ok := depositAnswer(state)
+		key := "err"
+		if ok {
+			key = "msg"
+		}
+		stocktakeDocBack(w, r, id, key, tr(h.requestLang(r), msg))
+		return
+	}
+	stored := printStateNew
+	defer func() { h.printSettle(job, target, stored, "") }()
+	if _, err = h.ensureStocktakeProtocol(ctx, id, stocktakeDocProtocol); err != nil {
+		h.stocktakeDocFail(w, r, id, err)
+		return
+	}
+	stored = printStateOK
 	componentLog("inventurprotokoll").Info().Str("inventur", id).Str("von", getUser(req).ID).Msg("protokoll nachträglich erstellt")
 	stocktakeDocBack(w, r, id, "msg", tr(h.requestLang(r), "Protokoll erstellt."))
 }

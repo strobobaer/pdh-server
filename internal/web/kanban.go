@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"math"
 	"net/http"
-	"slices"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -586,7 +586,8 @@ func (h *Handler) KanbanPrintPage(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	p := h.labelTarget(r)
+	printers := h.printersFor(r, true)
+	p := h.labelTarget(r, printers, r.URL.Query().Get("mode") != "single")
 	d := kanbanPrintData{printView: h.printViewFor(r), Loop: k, Card: r.URL.Query().Get("card"), Logo: h.labelLogo(),
 		Copies: clampInt(r.URL.Query().Get("copies"), 1, 1, 50), Design: h.kanbanPrintOptionsFor(r.Context(), r, k, r.URL.Query(), p)}
 	if p != nil {
@@ -596,21 +597,20 @@ func (h *Handler) KanbanPrintPage(w http.ResponseWriter, r *http.Request) {
 	for _, it := range d.Design.Items {
 		d.LogoOnly = d.LogoOnly || slices.ContainsFunc(it.Parts, func(p labelPart) bool { return p.Kind == "logo" })
 	}
-	if h.hasPerm(r, "printers.use") {
-		d.Printers = h.usablePrinters(r.Context())
-	}
+	d.Printers, d.Stand = printers, d.Design.stand()
 	h.renderPlain(w, "kanban_print", "kanban-print-page", d)
 }
 
 type kanbanPrintData struct {
 	printView
-	Loop          *kanbanLoopView
-	Card, Logo    string
-	Copies        int
-	Design        kanbanPrintOptions
-	Printers      []labelPrintOption
-	Printer       string
-	LogoOnly      bool
+	Loop       *kanbanLoopView
+	Card, Logo string
+	Copies     int
+	Design     kanbanPrintOptions
+	Printers   []labelPrintOption
+	Printer    string
+	Stand      string // Prüfsumme der gezeigten Daten
+	LogoOnly   bool
 }
 
 // renderPlain: Seite ohne PDH-Rahmen (Druckansichten), define = Name des

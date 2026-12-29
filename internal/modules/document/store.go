@@ -97,7 +97,10 @@ type Document struct {
 }
 
 // Store: Zugriff auf die Tabellen der Dokumente.
-type Store struct{ DB *pgxpool.Pool }
+type Store struct {
+	DB       *pgxpool.Pool
+	ReadOnly bool // nur nachsehen (Druckvorschau): keine Prüfvermerke an Vorlagen setzen
+}
 
 // Q: Pool oder Transaktion.
 type Q interface {

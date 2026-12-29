@@ -167,7 +167,7 @@ func TestDymoPartLabelPath(t *testing.T) {
 		x, y, w, h int
 	}
 	for _, typ := range dymoLabelTypes {
-		x := dymoPartLabel(pathItem(testPathShort), typ, "", true)
+		x := dymoPartLabel(pathItem(testPathShort), typ, "", true, false)
 		if !pathShown(x, testPathShort) {
 			t.Errorf("%s: Pfad fehlt", typ.Key)
 		}

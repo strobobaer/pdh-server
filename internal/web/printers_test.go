@@ -201,7 +201,7 @@ func TestLabelsPDFAndDymoXML(t *testing.T) {
 		t.Error("leere Auswahl ergab ein PDF")
 	}
 	for _, typ := range dymoLabelTypes {
-		x := dymoPartLabel(testLabel, typ, "", true)
+		x := dymoPartLabel(testLabel, typ, "", true, false)
 		if err := xml.Unmarshal([]byte(x), new(struct{ XMLName xml.Name })); err != nil {
 			t.Errorf("%s: kein gültiges XML: %v", typ.Key, err)
 		}

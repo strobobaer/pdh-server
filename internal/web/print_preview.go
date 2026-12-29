@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
@@ -20,7 +21,8 @@ import (
 
 const (
 	printConfirmSuffix = "/drucken"
-	printRawParam      = "roh" // ?roh=1: die PDF der Vorschau selbst (für das Bild und eingebettete Ansichten)
+	printRawParam      = "roh"        // ?roh=1: die PDF der Vorschau selbst (für das Bild und eingebettete Ansichten)
+	printBackParam     = "zurueck_zu" // Rücksprung, der einen Wechsel von Vorlage oder Format übersteht
 	printTargetPC      = "pc"
 	printTargetFile    = "datei"
 )
@@ -140,8 +142,14 @@ func (h *Handler) orientedPrintView(r *http.Request) printView {
 	return v
 }
 
-// printBack: die Seite, von der die Person kommt (nur eigene Adressen), sonst die Startseite.
+// printBack: die Seite, von der die Person kommt (nur eigene Adressen), sonst die Startseite. Nach einem Wechsel von
+// Vorlage oder Format steht sie in der Adresse.
 func printBack(r *http.Request) string {
+	if to := r.URL.Query().Get(printBackParam); to != "" && !strings.ContainsAny(to, "\\\r\n\t") {
+		if u, err := url.Parse(to); err == nil && u.Scheme == "" && u.Host == "" && u.User == nil && strings.HasPrefix(to, "/") && !strings.HasPrefix(to, "//") {
+			return to
+		}
+	}
 	if ref, err := url.Parse(r.Referer()); err == nil && ref.Host == r.Host && strings.HasPrefix(ref.Path, "/") && !strings.HasPrefix(ref.Path, "//") && ref.Path != r.URL.Path {
 		return ref.RequestURI()
 	}
@@ -152,8 +160,11 @@ type printPageData struct {
 	printView
 	Title, File string
 	Raw, Action string
+	Stand       string // Kennung der gezeigten Datei (print_seen.go)
 	Note        string
 	Printers    []labelPrintOption
+	Printer     string // vorgewählt: der Standarddrucker, "" = dieses Gerät
+	ViewOnly    bool   // ohne Recht zum Drucken: nur ansehen
 	Single      bool
 	Choices     []printChoice
 	Deposit     *printDeposit
@@ -163,7 +174,9 @@ type printPageData struct {
 // printQuery: Adresse der Vorschau ohne die eigenen Angaben, ergänzt um add.
 func printQuery(r *http.Request, path string, add ...string) string {
 	q := r.URL.Query()
-	q.Del(printRawParam)
+	for _, k := range []string{printRawParam, printStandParam, printBackParam, officeParam} {
+		q.Del(k)
+	}
 	for i := 0; i+1 < len(add); i += 2 {
 		q.Set(add[i], add[i+1])
 	}
@@ -173,53 +186,113 @@ func printQuery(r *http.Request, path string, add ...string) string {
 	return path
 }
 
-// networkPrinters: die Netzwerkdrucker, die diese Person benutzen darf (Zebra und DYMO können keine Seiten drucken).
-func (h *Handler) networkPrinters(r *http.Request) []labelPrintOption {
-	if h.db == nil || h.Mirror().On || !h.hasPerm(r, "printers.use") {
+const (
+	permPrintersUse   = "printers.use"
+	permPrintersPages = "printers.pages" // PDF-Unterlagen und Kanban-Karten an Netzwerkdrucker (Migration 580)
+)
+
+// printerRight: das Recht, das ein Ausdruck auf einem Drucker dieser Art braucht. pages: Unterlagen und Kanban-Karten.
+func printerRight(kind string, pages bool) string {
+	if pages && kind == "network" {
+		return permPrintersPages
+	}
+	return permPrintersUse
+}
+
+// printersFor: die eingerichteten Drucker, die diese Person dafür benutzen darf; am Ersatzserver keine.
+func (h *Handler) printersFor(r *http.Request, pages bool) []labelPrintOption {
+	if h.db == nil || h.Mirror().On || !h.hasPerm(r, permPrintersUse) && !(pages && h.hasPerm(r, permPrintersPages)) {
 		return nil
 	}
-	var out []labelPrintOption
-	for _, p := range h.usablePrinters(r.Context()) {
-		if p.Kind == "network" {
-			out = append(out, p)
+	return slices.DeleteFunc(h.usablePrinters(r.Context()), func(p labelPrintOption) bool { return !h.hasPerm(r, printerRight(p.Kind, pages)) })
+}
+
+// networkPrinters: Netzwerkdrucker für PDF-Unterlagen (Zebra und DYMO können keine Seiten drucken).
+func (h *Handler) networkPrinters(r *http.Request) []labelPrintOption {
+	return slices.DeleteFunc(h.printersFor(r, true), func(p labelPrintOption) bool { return p.Kind != "network" })
+}
+
+// defaultPrinter: der eingerichtete Standarddrucker der ersten Art, die einen hat; "" = dieses Gerät.
+func defaultPrinter(list []labelPrintOption, kinds ...string) string {
+	for _, k := range kinds {
+		for _, p := range list {
+			if p.Kind == k && p.IsDefault {
+				return p.ID
+			}
 		}
 	}
-	return out
+	return ""
 }
 
 // printPreview: die Vorschauseite, wenn ein Browser die Adresse öffnet; sonst die PDF der Vorschau. Word und Excel
-// (?datei=…) sind Dateien zum Weiterbearbeiten und gehen unverändert durch.
+// (?datei=…) sind Dateien zum Weiterbearbeiten und gehen durch – aber nur, wenn der Weg wirklich eine solche Datei liefert.
 func (h *Handler) printPreview(inner http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Query().Get(officeParam) != "" {
-			inner(w, r)
-			return
+		q, uid, key := r.URL.Query(), getUser(r).ID, printQuery(r, r.URL.Path)
+		if q.Get(printRawParam) == "1" {
+			if s := printSeenPages.get(q.Get(printStandParam), uid, key); s != nil { // schon für die Hülle erzeugt
+				writePDF(w, s.hd, s.body)
+				return
+			}
 		}
-		run := &printRun{}
-		req := withPrintRun(r, run)
-		if !printShell(r) {
+		run := &printRun{office: q.Get(officeParam) != ""}
+		req, shell := withPrintRun(r, run), printShell(r)
+		if !run.office && !shell {
 			inner(w, req)
 			return
 		}
 		b := newPrintBuffer(nil)
 		inner(b, req)
 		if b.status != http.StatusOK || !isPDFAnswer(b.hd) {
+			if run.office && b.status == http.StatusOK {
+				run.finish()
+			}
+			b.copyTo(w)
+			return
+		}
+		if !shell {
 			b.copyTo(w)
 			return
 		}
 		file := printFileName(b.hd)
 		d := printPageData{printView: h.printViewFor(r), File: file, Title: strings.TrimSuffix(file, filepath.Ext(file)),
-			Raw: printQuery(r, r.URL.Path, printRawParam, "1"), Action: printQuery(r, r.URL.Path+printConfirmSuffix),
-			Note: run.note, Printers: h.networkPrinters(r), Single: run.single, Choices: run.choices, Deposit: run.deposit, Extra: run.extra}
-		if d.Mirror {
+			Stand: printSeenPages.put(uid, key, b.hd, b.body.Bytes()), Action: printQuery(r, r.URL.Path+printConfirmSuffix),
+			Note: run.note, Printers: h.networkPrinters(r), Single: run.single, Choices: run.choices, Deposit: run.deposit, Extra: run.extra, ViewOnly: run.viewOnly}
+		d.Raw = printQuery(r, r.URL.Path, printRawParam, "1")
+		if d.Stand != "" {
+			d.Raw = printQuery(r, r.URL.Path, printRawParam, "1", printStandParam, d.Stand)
+		}
+		d.Printer = defaultPrinter(d.Printers, "network")
+		if d.Mirror || d.ViewOnly {
 			d.Deposit = nil
+		}
+		if d.ViewOnly {
+			d.Extra = nil
 		}
 		w.Header().Set("Cache-Control", "no-store")
 		h.renderPlain(w, "print_preview", "print-preview-page", d)
 	}
 }
 
-// printConfirm: POST <Weg>/drucken – job (Kennung), ziel (pc, datei oder ID eines Netzwerkdruckers), anzahl.
+func writePDF(w http.ResponseWriter, hd http.Header, body []byte) {
+	for k, v := range hd {
+		w.Header()[k] = v
+	}
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(body)
+}
+
+// failure: Meldung eines Handlers, der keine PDF geliefert hat.
+func (b *printBuffer) failure() (int, string) {
+	msg := strings.TrimSpace(b.body.String())
+	if msg == "" || len(msg) > 300 || strings.Contains(msg, "<") {
+		msg = "Der Ausdruck konnte nicht erzeugt werden."
+	}
+	return max(b.status, http.StatusBadRequest), msg
+}
+
+// printConfirm: POST <Weg>/drucken – job (Kennung), ziel (pc, datei oder ID eines Netzwerkdruckers), anzahl und stand
+// (die gezeigte Datei; ohne wird neu erzeugt).
 func (h *Handler) printConfirm(inner http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		lang := h.requestLang(r)
@@ -229,60 +302,75 @@ func (h *Handler) printConfirm(inner http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		run := &printRun{confirmed: true}
+		preview := strings.TrimSuffix(r.URL.Path, printConfirmSuffix)
 		// der Handler sieht dieselbe Anfrage wie bei der Vorschau
 		asPreview := func(ctx context.Context) *http.Request {
 			q := withPrintRun(r.WithContext(ctx), run)
 			q.Method, q.Body, q.ContentLength = http.MethodGet, http.NoBody, 0
 			q.Form, q.PostForm = nil, nil
 			u := *r.URL
-			u.Path, u.RawPath = strings.TrimSuffix(u.Path, printConfirmSuffix), ""
+			u.Path, u.RawPath = preview, ""
+			v := u.Query()
+			v.Del(officeParam)
+			u.RawQuery = v.Encode()
 			q.URL = &u
 			return q
 		}
+		var seen *printSeen
+		if id := r.PostFormValue(printStandParam); id != "" {
+			if seen = printSeenPages.get(id, getUser(r).ID, printQuery(r, preview)); seen == nil {
+				printFail(w, http.StatusConflict, printStateStale, tr(lang, msgPrintStale))
+				return
+			}
+		}
+		// die gezeigte Datei; nur beim Original eines Inventurprotokolls ist die Ausgabe bewusst eine andere als das Bild
+		body := func(b *printBuffer) []byte {
+			if seen != nil && !run.single {
+				return seen.body
+			}
+			return b.body.Bytes()
+		}
 		target := r.PostFormValue("ziel")
 		if target == printTargetPC || target == printTargetFile {
-			h.printDeliver(w, r, run, asPreview, inner)
+			h.printDeliver(w, r, run, asPreview, inner, body)
 			return
 		}
-		h.printOnce(w, r, target, func(ctx context.Context) (string, map[string]any, error) {
-			if !h.hasPerm(r, "printers.use") {
-				return "", nil, printReject{http.StatusForbidden, "keine Berechtigung"}
+		h.printOnce(w, r, target, func(ctx context.Context, _ bool) (printOut, error) {
+			if !h.hasPerm(r, permPrintersPages) {
+				return printOut{}, printReject{http.StatusForbidden, "Dir fehlt das Recht, Unterlagen an Netzwerkdrucker zu senden."}
 			}
 			p, err := h.loadPrinter(ctx, target)
 			if err != nil || !p.Enabled || p.Kind != "network" {
-				return "", nil, printReject{http.StatusBadRequest, "Bitte einen aktiven Netzwerkdrucker wählen."}
+				return printOut{}, printReject{http.StatusBadRequest, "Bitte einen aktiven Netzwerkdrucker wählen."}
 			}
 			copies := clampInt(r.PostFormValue("anzahl"), 1, 1, 50)
 			b := newPrintBuffer(func(b *printBuffer) error {
 				if run.single {
 					copies = 1
 				}
-				return sendToNetworkPrinter(ctx, p.Config, "PDH "+printFileName(b.hd), b.body.Bytes(), copies)
+				return sendToNetworkPrinter(ctx, p.Config, "PDH "+printFileName(b.hd), body(b), copies)
 			})
 			inner(b, asPreview(ctx))
 			err = b.FlushError()
 			switch {
 			case err != nil:
-				return "", nil, errors.New(tr(lang, "Druck auf „%s“ fehlgeschlagen: %s.", p.Name, strings.TrimSuffix(err.Error(), ".")))
+				return printOut{}, errors.New(tr(lang, "Druck auf „%s“ fehlgeschlagen: %s.", p.Name, strings.TrimSuffix(err.Error(), ".")))
 			case b.status != http.StatusOK || !b.sent:
-				msg := strings.TrimSpace(b.body.String())
-				if msg == "" || len(msg) > 300 {
-					msg = "Der Ausdruck konnte nicht erzeugt werden."
-				}
-				return "", nil, printReject{max(b.status, http.StatusBadRequest), msg}
+				code, msg := b.failure()
+				return printOut{}, printReject{code, msg}
 			}
 			run.finish()
 			h.printTouch(ctx, p.ID)
-			return tr(lang, "%d× an „%s“ gesendet", copies, p.Name), nil, nil
+			return printOut{msg: tr(lang, "%d× an „%s“ gesendet", copies, p.Name)}, nil
 		})
 	}
 }
 
 // printDeliver liefert die PDF zum Drucken am PC oder zum Speichern. Eine wiederholte Kennung bekommt dieselbe Datei
 // noch einmal, aber ohne neuen Vermerk (wie eine Vorschau).
-func (h *Handler) printDeliver(w http.ResponseWriter, r *http.Request, run *printRun, req func(context.Context) *http.Request, inner http.HandlerFunc) {
+func (h *Handler) printDeliver(w http.ResponseWriter, r *http.Request, run *printRun, req func(context.Context) *http.Request, inner http.HandlerFunc, body func(*printBuffer) []byte) {
 	lang := h.requestLang(r)
-	job, key := printJobOf(r), r.URL.Path+"|"+printTargetPC // Drucken am PC und Speichern nehmen dieselbe Datei
+	job, key := printJobOf(r), printTarget(r, printTargetPC) // Drucken am PC und Speichern nehmen dieselbe Datei
 	if job == "" {
 		writeGlobalBoardError(w, http.StatusBadRequest, tr(lang, msgPrintNoJob))
 		return
@@ -290,27 +378,36 @@ func (h *Handler) printDeliver(w http.ResponseWriter, r *http.Request, run *prin
 	state, _, err := h.printClaim(r.Context(), job, getUser(r).ID, key)
 	if err != nil {
 		componentLog("druck").Error().Err(err).Msg("druckauftrag anmelden")
-		writeGlobalBoardError(w, http.StatusServiceUnavailable, tr(lang, msgPrintNoDB))
+		printFail(w, http.StatusServiceUnavailable, printStateFree, tr(lang, msgPrintNoDB))
 		return
 	}
 	if state == printStateBad {
-		writeGlobalBoardError(w, http.StatusConflict, tr(lang, msgPrintForeign))
+		printFail(w, http.StatusConflict, printStateBad, tr(lang, msgPrintForeign))
 		return
 	}
-	run.confirmed = state == printStateNew
-	rec := &statusRecorder{ResponseWriter: w}
-	inner(rec, req(r.Context()))
-	if state != printStateNew {
+	first, settled := state == printStateNew, printStateNew
+	run.confirmed = first
+	defer func() {
+		if first { // nichts geliefert oder nie angekommen: kein Vermerk, dieselbe Kennung darf noch einmal
+			h.printSettle(job, key, settled, "")
+		}
+	}()
+	b := newPrintBuffer(func(b *printBuffer) error {
+		writePDF(w, b.hd, body(b))
+		if err := http.NewResponseController(w).Flush(); err != nil && !errors.Is(err, http.ErrNotSupported) {
+			return err
+		}
+		return r.Context().Err()
+	})
+	inner(b, req(r.Context()))
+	err = b.FlushError()
+	if !b.sent {
+		code, msg := b.failure()
+		printFail(w, code, printStateFree, tr(lang, msg))
 		return
 	}
-	if rec.status != http.StatusOK || !isPDFAnswer(w.Header()) {
-		h.printSettle(job, key, printStateNew, "")
-		return
+	if first && err == nil {
+		run.finish()
+		settled = printStateOK
 	}
-	if errors.Is(r.Context().Err(), context.Canceled) { // nie angekommen: kein Vermerk, dieselbe Kennung darf noch einmal
-		h.printSettle(job, key, printStateNew, "")
-		return
-	}
-	run.finish()
-	h.printSettle(job, key, printStateOK, "")
 }

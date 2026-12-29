@@ -66,8 +66,17 @@ func (h *Handler) formTemplate(ctx context.Context, k document.Kind, sc document
 	if h.appSetting(ctx, formSetting(k), "0") == "1" {
 		return base, "", 0
 	}
-	d, rev, err := h.docStore().EffectiveFor(ctx, h.db, k, sc)
+	d, rev, err := h.docStoreFor(ctx).EffectiveFor(ctx, h.db, k, sc)
 	return h.formTemplateOf(k, base, d, rev, err)
+}
+
+// docStoreFor: In einer Druckvorschau wird eine unpassende Ableitung nur übergangen; den Prüfvermerk an der Vorlage
+// setzt erst eine Ausgabe.
+func (h *Handler) docStoreFor(ctx context.Context) document.Store {
+	s := h.docStore()
+	run, _ := ctx.Value(printRunKey{}).(*printRun)
+	s.ReadOnly = run != nil && !run.confirmed && !run.office
+	return s
 }
 
 // formTemplateOf macht aus einem gewählten Dokument die Vorlage; ist es nicht lesbar, gilt die mitgelieferte.
@@ -110,7 +119,7 @@ func (h *Handler) formChoose(r *http.Request, k document.Kind, sc document.Scope
 	if !printPreviewing(r) {
 		return
 	}
-	list, err := h.docStore().Choices(r.Context(), h.db, k, sc)
+	list, err := h.docStoreFor(r.Context()).Choices(r.Context(), h.db, k, sc)
 	if err != nil {
 		componentLog("formulare").Warn().Err(err).Str("art", string(k)).Msg("vorlagen zur auswahl nicht lesbar")
 		return
@@ -136,7 +145,7 @@ func (h *Handler) formServe(w http.ResponseWriter, r *http.Request, k document.K
 	if docID != "" { // im Rückfall gilt die mitgelieferte Vorlage, dann gibt es nichts zu wählen
 		if want := r.URL.Query().Get(formChoiceParam); want != "" && want != docID {
 			info, _ := document.Info(k)
-			d, rev, err := h.docStore().Chosen(ctx, h.db, k, sc, want)
+			d, rev, err := h.docStoreFor(ctx).Chosen(ctx, h.db, k, sc, want)
 			if errors.Is(err, document.ErrNotFound) {
 				http.Error(w, tr(h.requestLang(r), "Diese Vorlage steht hier nicht zur Wahl."), http.StatusBadRequest)
 				return
@@ -517,7 +526,7 @@ func (h *Handler) FormWorkOrderWeb(w http.ResponseWriter, r *http.Request) {
 	subject := tr(lang, k.Label) + ": " + peek.Title
 	d := protocol.Data{Fields: map[string]string{
 		"subject": subject, "title": subject, "kind_label": tr(lang, k.Label), "infra": infra, "status": tr(lang, peek.StatusLabel),
-		"number": h.recordNumber(ctx, k.Module, id),
+		"number":   h.recordNumber(ctx, k.Module, id),
 		"assignee": peek.Who, "due": peek.Due, "created": formDate(peek.CreatedAt), "description": strings.TrimSpace(desc),
 		"printed_by": userFullName(r), "date": formDate(time.Now()), "form_title": "Arbeitsschein",
 	}, Tables: map[string]protocol.Table{}}

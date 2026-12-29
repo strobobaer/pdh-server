@@ -491,18 +491,26 @@ func (h *Handler) LabProtocolPreview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data, err := renderLabProtocolPDF(p)
+	if err == nil {
+		data, err = stampPDF(ctx, data, printDraftMark)
+	}
 	if err != nil {
 		fail(err)
 		return
 	}
 	if run := printRunOf(r); run != nil {
-		run.note = "Dieses Protokoll ist noch nicht am Auftrag abgelegt."
-		run.deposit = &printDeposit{Action: "/lab/" + id + "/protocol", Label: "Am Auftrag ablegen"}
+		run.note = "Dieses Protokoll ist noch nicht am Auftrag abgelegt. Bis dahin trägt jede Seite den Aufdruck „Entwurf“."
+		run.deposit = &printDeposit{Action: "/lab/" + id + "/protocol", Label: "Am Auftrag ablegen", Stand: p.stand()}
 	}
 	w.Header().Set("Content-Type", "application/pdf")
-	w.Header().Set("Content-Disposition", mime.FormatMediaType("inline", map[string]string{"filename": labProtocolName(o)}))
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("inline", map[string]string{"filename": printDraftMark + " " + labProtocolName(o)}))
 	w.Header().Set("Cache-Control", "private, no-store")
 	_, _ = w.Write(data)
+}
+
+// stand: Prüfsumme der Angaben im Protokoll, ohne den Zeitpunkt der Ausgabe (Urteile folgen aus den Werten).
+func (p *labProtocol) stand() string {
+	return dataStand(p.Company, p.Address, p.O, p.Features, p.Cells, p.Gauge, p.Testers)
 }
 
 // LabProtocolWeb: POST /lab/{id}/protocol – PDF-Protokoll erzeugen, am Auftrag ablegen und auf das Netzlaufwerk des Plans
@@ -514,22 +522,31 @@ func (h *Handler) LabProtocolWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Keine Berechtigung", http.StatusForbidden)
 		return
 	}
-	ctx := r.Context()
-	job, target := printJobOf(r), r.URL.Path
-	if job == "" {
+	if printJobOf(r) == "" {
 		http.Redirect(w, r, "/lab/"+id+"/protocol", http.StatusSeeOther)
 		return
 	}
-	switch state, _, err := h.printClaim(ctx, job, getUser(r).ID, target); {
+	ctx, cancel := context.WithTimeout(r.Context(), depositLimit) // kürzer als printLostAge
+	defer cancel()
+	job, target, state, err := h.printDepositClaim(ctx, r)
+	switch {
 	case err != nil:
 		labBack(w, r, id, "protocol", "", plainErr(err))
 		return
 	case state != printStateNew:
-		labBack(w, r, id, "protocol", "Das Protokoll ist schon abgelegt.", "")
+		if msg, ok := depositAnswer(state); ok {
+			labBack(w, r, id, "protocol", msg, "")
+		} else {
+			labBack(w, r, id, "protocol", "", msg)
+		}
 		return
 	}
-	stored := printStateNew // erst nach dem Ablegen verbraucht: nach einem Fehler geht dieselbe Vorschau noch einmal
-	defer func() { h.printSettle(job, target, stored, "") }()
+	stored := false // erst nach dem Ablegen verbraucht: nach einem Fehler geht dieselbe Vorschau noch einmal
+	defer func() {
+		if !stored {
+			h.printSettle(job, target, printStateNew, "")
+		}
+	}()
 	// Zustand, Werte und Freigabe unter einer Teilsperre des Auftrags lesen: Wieder öffnen, Werte ändern
 	// und Löschen (alle mit FOR UPDATE) warten, bis das Protokoll abgelegt ist.
 	tx, err := h.db.Begin(ctx)
@@ -562,6 +579,10 @@ func (h *Handler) LabProtocolWeb(w http.ResponseWriter, r *http.Request) {
 		labBack(w, r, id, "protocol", "", "Die Daten für das Protokoll konnten nicht geladen werden.")
 		return
 	}
+	if standStale(r, p.stand()) {
+		labBack(w, r, id, "protocol", "", msgDepositStale)
+		return
+	}
 	data, err := renderLabProtocolPDF(p)
 	if err != nil {
 		componentLog("labor").Error().Err(err).Msg("protokoll-pdf")
@@ -591,13 +612,17 @@ func (h *Handler) LabProtocolWeb(w http.ResponseWriter, r *http.Request) {
 		labBack(w, r, id, "protocol", "", "Das Protokoll konnte nicht abgelegt werden.")
 		return
 	}
-	if err := tx.Commit(ctx); err != nil {
+	err = printSettleIn(ctx, tx, job, target, printStateOK, "")
+	if err == nil {
+		err = tx.Commit(ctx)
+	}
+	if err != nil {
 		_ = os.Remove(abs)
 		componentLog("labor").Error().Err(err).Msg("protokoll-anhang abschließen")
 		labBack(w, r, id, "protocol", "", "Das Protokoll konnte nicht abgelegt werden.")
 		return
 	}
-	stored = printStateOK
+	stored = true
 	msg := "Protokoll erzeugt und am Auftrag abgelegt"
 	history := "Prüfprotokoll (PDF) erzeugt"
 	if o.DriveID != "" {

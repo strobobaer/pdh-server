@@ -51,7 +51,7 @@
 </head>
 <body class="pp-page">
 {{/* Diese Seite ist die Druckvorschau: Jede Wahl lädt sie neu, gedruckt wird erst mit „Drucken“ (pdh-print.js, label_send.go) */}}
-<form class="pp-bar" data-pp="label" method="get" action="{{.Action}}" data-post="{{.PrintURL}}" data-file="Etiketten.pdf" data-back="{{.Back}}"{{if .Mirror}} data-mirror="1"{{end}}>
+<form class="pp-bar" data-pp="label" method="get" action="{{.Action}}" data-post="{{.PrintURL}}" data-file="Etiketten.pdf" data-stand="{{.Stand}}" data-back="{{.Back}}"{{if .Mirror}} data-mirror="1"{{end}}>
   <h1 class="pp-title">{{t .Title}}<small>{{t "Druckvorschau"}} · {{len .Labels}} {{t "Etikett(en)"}}{{if gt .Copies 1}} × {{.Copies}}{{end}}</small></h1>
   {{range .Params}}<input type="hidden" name="{{.Key}}" value="{{.Value}}">{{end}}
   {{if not .Assets}}
@@ -69,7 +69,8 @@
     </div>
   </details>
   {{end}}
-  <label class="pp-f"><span>{{t "Drucker"}}</span><select name="printer" data-pp-auto><option value="">{{t "Dieses Gerät"}}</option>{{range .Printers}}<option value="{{.ID}}" data-kind="{{.Kind}}"{{if eq .ID $.Printer}} selected{{end}}>{{.Name}}{{with .Location}} · {{.}}{{end}}</option>{{end}}</select></label>
+  <input type="hidden" name="zurueck_zu" value="{{.Back}}">
+  <label class="pp-f"><span>{{t "Drucker"}}</span><select name="printer" data-pp-auto autocomplete="off"><option value="pc">{{t "Dieses Gerät"}}</option>{{range .Printers}}<option value="{{.ID}}" data-kind="{{.Kind}}"{{if eq .ID $.Printer}} selected{{end}}>{{.Name}}{{with .Location}} · {{.}}{{end}}</option>{{end}}</select></label>
   {{range .Choices}}{{$sel := .Selected}}<label class="pp-f"><span>{{t "Vorlage"}}{{if gt (len $.Choices) 1}} {{t .Label}}{{end}}</span><select name="{{.Param}}" data-pp-auto data-pp-tpl><option value="">{{t "automatisch"}}</option><option value="std" {{if eq $sel "std"}}selected{{end}}>{{t "mitgeliefert"}}</option>{{range .Options}}<option value="{{.ID}}" {{if eq .ID $sel}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>
   {{end}}
   {{if .FixedSize}}<label class="pp-f"><span>{{t "Format"}}</span><select disabled><option>{{t "wie im Drucker"}} ({{.FixedSize}})</option></select></label><input type="hidden" name="size" value="{{.SizeSel}}">

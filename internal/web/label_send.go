@@ -8,16 +8,38 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 )
 
-// labelTarget: der in der Druckansicht gewählte Drucker (nil = dieses Gerät).
-func (h *Handler) labelTarget(r *http.Request) *printerView {
-	id := r.URL.Query().Get("printer")
-	if !isUUIDString(id) || h.db == nil || h.Mirror().On || !h.hasPerm(r, "printers.use") {
+// labelTarget: der in der Druckansicht gewählte Drucker (nil = dieses Gerät). Ohne Wahl gilt der eingerichtete
+// Standarddrucker: für A4-Bögen ein Netzwerkdrucker, für einzelne Etiketten Zebra, dann DYMO.
+func (h *Handler) labelTarget(r *http.Request, list []labelPrintOption, sheet bool) *printerView {
+	if q := r.URL.Query(); q.Has("printer") {
+		return h.printerIn(r.Context(), list, q.Get("printer"))
+	}
+	if sheet {
+		return h.printerIn(r.Context(), list, defaultPrinter(list, "network"))
+	}
+	return h.printerIn(r.Context(), list, defaultPrinter(list, "zebra", "dymo"))
+}
+
+// labelSaveTarget: der Drucker, für den ein Etikett bemessen wird. Beim Speichern ist es der in der Ansicht gewählte
+// („fuer“) – die Datei hat dann dasselbe Format wie das Bild.
+func (h *Handler) labelSaveTarget(r *http.Request, list []labelPrintOption) *printerView {
+	id := r.FormValue("printer")
+	if id == printTargetFile {
+		id = r.FormValue("fuer")
+	}
+	return h.printerIn(r.Context(), list, id)
+}
+
+// printerIn: Drucker id, wenn er in der Liste der erlaubten steht.
+func (h *Handler) printerIn(ctx context.Context, list []labelPrintOption, id string) *printerView {
+	if id == "" || !slices.ContainsFunc(list, func(p labelPrintOption) bool { return p.ID == id }) {
 		return nil
 	}
-	p, err := h.loadPrinter(r.Context(), id)
+	p, err := h.loadPrinter(ctx, id)
 	if err != nil || !p.Enabled {
 		return nil
 	}
@@ -29,25 +51,30 @@ func printerLabelSize(p *printerView, upright bool) (labelSize, bool) {
 	if p == nil {
 		return labelSize{}, false
 	}
-	var w, hgt float64
 	switch p.Kind {
 	case "zebra":
 		z := zebraSettingsFrom(p.Config)
-		w, hgt = z.WidthMM, z.HeightMM
+		return mediaLabelSize(z.WidthMM, z.HeightMM), true
 	case "dymo":
-		t := dymoLabelTypeByKey(p.Config["label_type"])
-		w, hgt = t.LongMM, t.ShortMM
-		if upright {
-			w, hgt = hgt, w
-		}
-	default:
-		return labelSize{}, false
+		return dymoLabelTypeByKey(p.Config["label_type"]).size(upright), true
 	}
-	s, ok := labelSizeFor("", w, hgt)
+	return labelSize{}, false
+}
+
+// size: das Etikett auf dem Band, liegend oder hochkant.
+func (t dymoLabelType) size(upright bool) labelSize {
+	if upright {
+		return mediaLabelSize(t.ShortMM, t.LongMM)
+	}
+	return mediaLabelSize(t.LongMM, t.ShortMM)
+}
+
+func mediaLabelSize(w, h float64) labelSize {
+	s, ok := labelSizeFor("", w, h)
 	if !ok { // außerhalb der Grenzen eigener Größen
-		s = labelSize{W: w, H: hgt, Compact: hgt < 34, Label: fmtMM(w) + " × " + fmtMM(hgt) + " mm"}
+		s = labelSize{W: w, H: h, Compact: h < 34, Label: fmtMM(w) + " × " + fmtMM(h) + " mm"}
 	}
-	return s, true
+	return s
 }
 
 // fitTo rechnet die Vorlagen auf das Etikett des Druckers um – so, wie zplLayoutLabel und dymoLayoutLabel es tun.
@@ -62,14 +89,22 @@ func (m labelLayouts) fitTo(from, to labelSize) labelLayouts {
 	return out
 }
 
-// labelMayUse: Drucker des PDH brauchen „Drucker benutzen“, am eigenen Gerät drucken und speichern nicht.
-func (h *Handler) labelMayUse(w http.ResponseWriter, r *http.Request) bool {
-	switch r.FormValue("printer") {
+// labelMayUse: Drucker des PDH brauchen „Drucker benutzen“ (Kanban-Karten an Netzwerkdrucker ein eigenes Recht), am
+// eigenen Gerät drucken und speichern nicht.
+func (h *Handler) labelMayUse(w http.ResponseWriter, r *http.Request, pages bool) bool {
+	id := r.FormValue("printer")
+	switch id {
 	case printTargetPC, printTargetFile:
 		return true
 	}
-	if !h.hasPerm(r, "printers.use") {
-		writeGlobalBoardError(w, http.StatusForbidden, tr(h.requestLang(r), "keine Berechtigung"))
+	right := permPrintersUse
+	if isUUIDString(id) && h.db != nil {
+		if p, err := h.loadPrinter(r.Context(), id); err == nil {
+			right = printerRight(p.Kind, pages)
+		}
+	}
+	if !h.hasPerm(r, right) {
+		printFail(w, http.StatusForbidden, printStateFree, tr(h.requestLang(r), "keine Berechtigung"))
 		return false
 	}
 	return true
@@ -77,7 +112,8 @@ func (h *Handler) labelMayUse(w http.ResponseWriter, r *http.Request) bool {
 
 // labelOutput: ein fertiger Druckauftrag in den Sprachen der Drucker; used schreibt den Verwendungsvermerk.
 type labelOutput struct {
-	Count int // Etiketten samt Kopien
+	Count int  // Etiketten samt Kopien
+	Pages bool // Kanban-Karten: an Netzwerkdrucker nur mit dem Recht für Unterlagen
 	File  string
 	ZPL   func(z zebraSettings) string
 	Dymo  func(t dymoLabelType, paper string) []string
@@ -88,24 +124,35 @@ type labelOutput struct {
 // printLabelOutput führt den bestätigten Druck aus: genau einmal je Kennung, egal wie oft das POST kommt.
 func (h *Handler) printLabelOutput(w http.ResponseWriter, r *http.Request, o labelOutput) {
 	lang, to := h.requestLang(r), r.FormValue("printer")
-	if !h.labelMayUse(w, r) {
+	if !h.labelMayUse(w, r, o.Pages) {
+		return
+	}
+	if r.PostFormValue("gedruckt") != "" { // DYMO: der Browser meldet, wie weit er ist
+		h.printHandover(w, r, to, func(total int) string {
+			o.Used("dymo")
+			p, err := h.loadPrinter(r.Context(), to)
+			if err != nil {
+				return ""
+			}
+			h.printTouch(r.Context(), p.ID)
+			return tr(lang, "%d Etikett(en) an „%s“ gesendet", total, p.Name)
+		})
 		return
 	}
 	if to == printTargetFile {
 		h.printFile(w, r, o.File, o.PDF, func() { o.Used("pdf") })
 		return
 	}
-	h.printOnce(w, r, to, func(ctx context.Context) (string, map[string]any, error) {
+	h.printOnce(w, r, to, func(ctx context.Context, again bool) (printOut, error) {
 		if to == printTargetPC { // gedruckt wird gleich im Browser
 			o.Used("print")
-			return "", nil, nil
+			return printOut{}, nil
 		}
 		p, err := h.loadPrinter(ctx, to)
-		if err != nil || !p.Enabled {
-			return "", nil, printReject{http.StatusBadRequest, "Bitte einen aktiven Drucker wählen."}
+		if err != nil || !p.Enabled || again && p.Kind != "dymo" {
+			return printOut{}, printReject{http.StatusBadRequest, "Bitte einen aktiven Drucker wählen."}
 		}
-		output, extra := "", map[string]any(nil)
-		msg := tr(lang, "%d Etikett(en) an „%s“ gesendet", o.Count, p.Name)
+		output := ""
 		switch p.Kind {
 		case "zebra":
 			output = "zpl"
@@ -115,21 +162,20 @@ func (h *Handler) printLabelOutput(w http.ResponseWriter, r *http.Request, o lab
 			var pdf []byte
 			if pdf, err = o.PDF(); err != nil {
 				componentLog("etiketten").Error().Err(err).Msg("pdf für den druck")
-				return "", nil, printReject{http.StatusInternalServerError, "Der Ausdruck konnte nicht erzeugt werden."}
+				return printOut{}, printReject{http.StatusInternalServerError, "Der Ausdruck konnte nicht erzeugt werden."}
 			}
 			err = sendToNetworkPrinter(ctx, p.Config, "PDH "+strings.TrimSuffix(o.File, ".pdf"), pdf, 1)
-		case "dymo": // das XML geht an den Browser, der es an DYMO Connect auf dem PC weitergibt
-			output = "dymo"
-			extra = map[string]any{"dymo": true, "printer_name": p.Config["printer_name"],
-				"service_port": parsePort(p.Config["service_port"], "41951"),
-				"labels":       o.Dymo(dymoLabelTypeByKey(p.Config["label_type"]), p.Config["paper_name"])}
+		case "dymo": // das XML geht an den Browser, der es an DYMO Connect auf dem PC weitergibt; gedruckt ist damit noch nichts
+			labels := o.Dymo(dymoLabelTypeByKey(p.Config["label_type"]), p.Config["paper_name"])
+			return printOut{hand: len(labels), extra: map[string]any{"dymo": true, "printer_name": p.Config["printer_name"],
+				"service_port": parsePort(p.Config["service_port"], "41951"), "labels": labels}}, nil
 		}
 		if err != nil {
-			return "", nil, errors.New(tr(lang, "Druck auf „%s“ fehlgeschlagen: %s.", p.Name, strings.TrimSuffix(err.Error(), ".")))
+			return printOut{}, errors.New(tr(lang, "Druck auf „%s“ fehlgeschlagen: %s.", p.Name, strings.TrimSuffix(err.Error(), ".")))
 		}
 		h.printTouch(ctx, p.ID)
 		o.Used(output)
-		return msg, extra, nil
+		return printOut{msg: tr(lang, "%d Etikett(en) an „%s“ gesendet", o.Count, p.Name)}, nil
 	})
 }
 
@@ -141,6 +187,10 @@ func (h *Handler) printLabelItems(w http.ResponseWriter, r *http.Request, items 
 	job := h.labelJobFor(r.Context(), items, r.Form)
 	if job.Layouts["part"].shows("infra") {
 		h.fillLabelInfra(r, items)
+	}
+	if standStale(r, labelStand(items, job.Layouts, job.Size)) {
+		printFail(w, http.StatusConflict, printStateStale, tr(h.requestLang(r), msgPrintStale))
+		return
 	}
 	h.printLabelOutput(w, r, labelOutput{Count: len(items) * copies, File: "Etiketten.pdf",
 		ZPL: func(z zebraSettings) string {
@@ -157,7 +207,7 @@ func (h *Handler) printLabelItems(w http.ResponseWriter, r *http.Request, items 
 		Dymo: func(t dymoLabelType, paper string) []string {
 			var out []string
 			for _, it := range items {
-				x := dymoPartLabel(it, t, paper, showCat)
+				x := dymoPartLabel(it, t, paper, showCat, job.Size.upright())
 				if l := job.Layouts.of(it); l != nil {
 					x = dymoLayoutLabel(l, it, job.Size, t, paper)
 				}
@@ -168,7 +218,11 @@ func (h *Handler) printLabelItems(w http.ResponseWriter, r *http.Request, items 
 			return out
 		},
 		PDF: func() ([]byte, error) {
-			return labelsPDF(items, job.Size, copies, clampInt(r.FormValue("start"), 0, 0, 40), showCat, job.Layouts)
+			size, layouts := job.Size, job.Layouts
+			if s, ok := printerLabelSize(h.labelSaveTarget(r, h.printersFor(r, false)), size.upright()); ok {
+				size, layouts = s, layouts.fitTo(size, s)
+			}
+			return labelsPDF(items, size, copies, clampInt(r.FormValue("start"), 0, 0, 40), showCat, layouts)
 		},
 		Used: func(output string) {
 			h.recordLabelJobUses(context.WithoutCancel(r.Context()), job, items, copies, output, getUser(r).ID)

@@ -4,7 +4,7 @@
 //   Leiste data-pp="label" – Etiketten und Kanban: Die Seite selbst ist das Bild
 //   Leiste data-pp="sheet" – andere Druckseiten (A3-Report, Kataster …)
 //   pdhPrint.page()        – Listen und Seiten im Rahmen: Druckbild der Seite in einem Fenster
-// Jeder Auftrag hat eine Kennung (job). Kommt keine Antwort, bleibt sie gleich – der Server druckt dann nicht doppelt.
+// Jeder Auftrag hat eine Kennung (job); mit derselben druckt der Server nie zweimal (orders).
 // Einzige Stelle mit print(): Wächter TestPrintOnlyViaPreview.
 (function () {
   'use strict';
@@ -58,36 +58,194 @@
     W.setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
   }
 
-  // ── Senden ─────────────────────────────────────────────────
-  // sender merkt sich je Ziel die Kennung und lässt immer nur einen Auftrag gleichzeitig zu.
-  function sender(bar) {
-    var jobs = {}, busy = false;
-    var buttons = function () { return bar.querySelectorAll('[data-pp-print],[data-pp-save],[data-pp-deposit] button'); };
-    return function (key, url, fields, done) {
-      if (busy) return Promise.resolve();
-      busy = true;
-      buttons().forEach(function (b) { b.disabled = true; });
-      say(bar, T(key === 'file' ? 'Wird vorbereitet …' : 'Wird gesendet …'), 'info');
-      jobs[key] = jobs[key] || newJob();
-      var body = new URLSearchParams(fields);
-      body.set('job', jobs[key]);
-      var answered = false;
-      return fetch(url, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/pdf, application/json' }, body: body }).then(function (res) {
-        var pdf = /^application\/pdf/.test(res.headers.get('Content-Type') || '');
-        return (pdf ? res.blob() : res.text().then(function (t) {
-          try { return JSON.parse(t); } catch (e) { return { error: t.length < 300 && !/</.test(t) ? t.trim() : '' }; }
-        })).then(function (data) {
-          answered = true;
-          if (res.status >= 500 || res.status === 409 || res.ok) delete jobs[key]; // abgeschlossen: der nächste Druck ist ein neuer Auftrag
-          if (!res.ok || (!pdf && !data.success)) throw new Error(data.error || ('HTTP ' + res.status));
-          return done(data);
-        });
-      }).catch(function (e) {
-        say(bar, answered ? e.message : T('Der Server antwortet nicht. Ein zweiter Versuch druckt nicht doppelt.'), 'err');
-      }).then(function () {
-        // kurz gesperrt lassen: ein Doppelklick soll nicht zwei Aufträge auslösen
-        W.setTimeout(function () { busy = false; buttons().forEach(function (b) { b.disabled = false; }); }, 1200);
+  // Meldung mit Knöpfen: acts = [[Text, Funktion], …]
+  function ask(bar, text, acts) {
+    say(bar, text + ' ', 'err');
+    var m = bar.querySelector('.pp-msg');
+    acts.forEach(function (x) {
+      var b = D.createElement('button');
+      b.type = 'button'; b.className = 'pp-btn'; b.textContent = T(x[0]);
+      b.addEventListener('click', x[1]);
+      m.appendChild(b);
+    });
+  }
+
+  function pause(ms) { return new Promise(function (ok) { W.setTimeout(ok, ms); }); }
+
+  // ── Aufträge ───────────────────────────────────────────────
+  // Jeder Auftrag behält seine Kennung, bis der Server sagt, was daraus geworden ist. Kommt keine Antwort (Netz weg, 502
+  // oder 504 eines Proxys), fragt die Seite nach dem Stand, statt noch einmal zu senden. Ein neuer Auftrag entsteht nach
+  // einem unklaren Ausgang nur mit „Erneut drucken“. Offene Aufträge überstehen Neuladen und Schließen (localStorage).
+  // o: url, fields(to), done(to, antwort), current() = gewähltes Ziel, soft(to) = liefert nur eine Datei oder den Dialog
+  function orders(bar, o) {
+    var place = 'pdh-druck:' + new URL(o.url, W.location.href).pathname;
+    var pdf = bar.dataset.pp === 'pdf';
+    var main = bar.querySelector('[data-pp-print]');
+    var acts = '[data-pp-print],[data-pp-save],[data-pp-deposit] button';
+    var controls = Array.prototype.filter.call(bar.querySelectorAll('select,input:not([type=hidden]),button'), function (el) { return !el.hasAttribute('data-pp-cancel'); });
+    var fixed = controls.filter(function (el) { return el.disabled && !(pdf && el.matches(acts)); }); // nichts zu drucken
+    var jobs = {}, open = null, busy = false, hold = false, seen = !pdf, stop = false, warned = false;
+
+    function refresh() {
+      controls.forEach(function (el) {
+        el.disabled = fixed.indexOf(el) >= 0 || busy || (!seen && el.matches(acts)) || (hold && el === main);
       });
+      if (o.sync) o.sync(busy);
+    }
+    function keep(p) { try { W.localStorage.setItem(place, JSON.stringify(p)); } catch (e) { /* privater Modus */ } }
+    function forget(p) {
+      delete jobs[p.to];
+      if (open === p) open = null;
+      try { if ((JSON.parse(W.localStorage.getItem(place) || '{}')).job === p.job) W.localStorage.removeItem(place); } catch (e) { /* privater Modus */ }
+    }
+
+    // answer: was der Server gesagt hat. Ohne Zustand des PDH bleibt offen, ob der Auftrag lief („warten“).
+    function answer(res) {
+      if (res.ok && /^application\/pdf/.test(res.headers.get('Content-Type') || '')) return res.blob().then(function (b) { return { state: 'datei', blob: b }; });
+      return res.text().then(function (t) {
+        var j = null;
+        try { j = JSON.parse(t); } catch (e) { /* Seite eines Proxys oder die Anmeldung */ }
+        if (j && j.state) return j;
+        if (res.status >= 400 && res.status < 500 && res.status !== 408) { // abgelehnt, bevor der Auftrag begann
+          return { state: 'frei', error: (j && j.error) || (t.length < 300 && !/</.test(t) && t.trim()) || 'HTTP ' + res.status };
+        }
+        return { state: 'warten' };
+      });
+    }
+    function post(p, more) {
+      var body = new URLSearchParams(p.body);
+      body.set('job', p.job);
+      Object.keys(more || {}).forEach(function (k) { body.set(k, more[k]); });
+      return fetch(p.url, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/pdf, application/json' }, body: body })
+        .then(answer).catch(function () { return { state: 'warten' }; });
+    }
+
+    function send(to) {
+      if (busy) return;
+      jobs[to] = jobs[to] || newJob();
+      run({ job: jobs[to], to: to, url: o.url, body: new URLSearchParams(o.fields(to)).toString(), at: Date.now(), n: 0, soft: !!(o.soft && o.soft(to)) });
+    }
+    function run(p) {
+      if (busy) return;
+      open = p; busy = true; hold = stop = warned = false;
+      refresh();
+      say(bar, T(p.soft ? 'Wird vorbereitet …' : 'Wird gesendet …'), 'info');
+      if (!p.soft) keep(p);
+      post(p).then(function (j) { return settle(p, j); }).catch(function (e) { say(bar, e.message, 'err'); }).then(function () {
+        return pause(1200); // kurz gesperrt lassen: ein Doppelklick soll nicht zwei Aufträge auslösen
+      }).then(function () { busy = warned = false; refresh(); });
+    }
+    function again(p) { if (busy) return; forget(p); hold = false; send(o.current()); }
+
+    function settle(p, j) {
+      switch (j.state) {
+        case 'datei': forget(p); return o.done(p.to, j.blob);
+        case 'ok': forget(p); return o.done(p.to, j);
+        case 'bereit': return j.labels ? hand(p, j) : partly(p, Math.max(j.done || 0, p.n || 0), j.total);
+        case 'frei': case 'fremd': forget(p); say(bar, j.error, 'err'); return null;
+        case 'veraltet':
+          forget(p);
+          ask(bar, j.error, [['Vorschau neu laden', function () { W.location.reload(); }]]);
+          return null;
+        case 'fehler': case 'unklar':
+          hold = true;
+          ask(bar, j.error || j.message, [['Erneut drucken', function () { again(p); }]]);
+          return null;
+      }
+      if (p.soft) { say(bar, T('Der Server antwortet nicht. Bitte noch einmal versuchen.'), 'err'); return null; } // liefert nur dieselbe Datei
+      wait(p, T('Keine Antwort. Der Stand des Auftrags wird abgefragt …'));
+      return null;
+    }
+
+    // wait fragt nach dem Stand, bis er feststeht; gesendet wird dabei nichts
+    function wait(p, text, quiet) {
+      var missed = 0, unknown = 0;
+      open = p; hold = true;
+      refresh();
+      say(bar, text, 'info');
+      (function look() {
+        if (open !== p) return;
+        var later = function () { W.setTimeout(look, 2000); };
+        fetch('/druck/stand?job=' + p.job, { credentials: 'same-origin', headers: { Accept: 'application/json' } }).then(function (r) { return r.json(); }).then(function (j) {
+          if (open !== p) return;
+          if (!j.state) throw new Error();
+          missed = 0;
+          if (j.state === 'lauf') { say(bar, T('Der Auftrag läuft noch …'), 'info'); later(); return; }
+          if (j.state === 'neu') {
+            if (++unknown < 3 && !quiet) { later(); return; } // vielleicht noch unterwegs
+            var job = p.job;
+            forget(p);
+            hold = false;
+            if (!quiet) { jobs[p.to] = job; say(bar, T('Der Auftrag ist nicht angekommen, es wurde nichts gedruckt. Bitte noch einmal drucken.'), 'err'); } else say(bar, '');
+            refresh();
+            return;
+          }
+          if (j.state === 'fremd') { forget(p); hold = false; refresh(); say(bar, quiet ? '' : j.message, 'err'); return; }
+          if (j.state === 'ok') { hold = false; j.repeat = true; }
+          settle(p, j);
+          refresh();
+        }).catch(function () {
+          if (open !== p) return;
+          if (++missed < 4) { later(); return; }
+          ask(bar, T('Der Server antwortet nicht. Ob gedruckt wurde, ist unklar – bitte am Drucker nachsehen.'), [
+            ['Stand abfragen', function () { wait(p, T('Der Stand des Auftrags wird abgefragt …')); }],
+            ['Erneut drucken', function () { again(p); }]]);
+        });
+      })();
+    }
+
+    // hand gibt die Etiketten einzeln an DYMO Connect und meldet, wie weit es ist
+    function hand(p, j) {
+      var total = j.labels.length, n = Math.max(j.done || 0, p.n || 0);
+      function tell(tries) {
+        return post(p, { gedruckt: n }).then(function (a) {
+          if (a.state === 'ok' || a.state === 'bereit') return a;
+          return tries > 1 ? pause(800).then(function () { return tell(tries - 1); }) : null;
+        });
+      }
+      function step() {
+        if (stop || n >= total) return null;
+        return W.pdhDymo.print(j.service_port, j.printer_name, j.labels[n]).then(function () {
+          n++; p.n = n; keep(p);
+          say(bar, n + ' ' + T('von') + ' ' + total + ' ' + T('Etiketten gedruckt'), 'info');
+          return n % 10 === 0 && n < total ? tell(1) : null;
+        }).then(step);
+      }
+      return Promise.resolve().then(step).then(function () { return ''; }, function (e) { return e.message; }).then(function (err) {
+        return tell(3).then(function (a) {
+          if (n < total) { partly(p, n, total, err); return; }
+          if (a) { forget(p); o.done(p.to, a); return; }
+          hold = true;
+          ask(bar, T('Alles gedruckt, aber der Vermerk fehlt noch.'), [['Vermerk nachholen', function () { run(p); }]]);
+        });
+      });
+    }
+    function partly(p, n, total, err) {
+      open = p; hold = true;
+      if (n >= total) { ask(bar, T('Alles gedruckt, aber der Vermerk fehlt noch.'), [['Vermerk nachholen', function () { run(p); }]]); return; }
+      ask(bar, n + ' ' + T('von') + ' ' + total + ' ' + T('Etiketten gedruckt') + '. ' + (err ? err + ' ' : ''), [
+        ['Rest drucken', function () { run(p); }], ['Von vorn drucken', function () { again(p); }]]);
+    }
+
+    W.addEventListener('beforeunload', function (e) { if (busy && open && !open.soft && !warned) e.preventDefault(); });
+    // offener Auftrag dieses Ausdrucks aus einem früheren Fenster
+    try {
+      var old = JSON.parse(W.localStorage.getItem(place) || 'null');
+      if (old && old.job && Date.now() - old.at < 12 * 3600e3) wait(old, T('Der Stand des letzten Auftrags wird abgefragt …'), true);
+      else W.localStorage.removeItem(place);
+    } catch (e) { /* privater Modus */ }
+    refresh();
+    return {
+      send: send,
+      shown: function () { if (!seen) { seen = true; refresh(); } },
+      release: function () { if (hold && !busy) { open = null; hold = false; say(bar, ''); refresh(); } }, // anderer Drucker gewählt
+      // false = noch nicht schließen: Der Auftrag ist unterwegs
+      mayLeave: function () {
+        if (!busy || !open || open.soft || warned) return true;
+        warned = stop = true;
+        say(bar, T('Der Auftrag ist schon unterwegs und lässt sich nicht zurückholen. Noch einmal „Abbrechen“ schließt nur die Vorschau; beim nächsten Öffnen steht hier, was daraus geworden ist.'), 'info');
+        return false;
+      }
     };
   }
 
@@ -101,20 +259,33 @@
   function pdfBar(bar) {
     var data = bar.dataset, sheets = D.querySelector('.pp-sheets');
     var target = bar.querySelector('[data-pp-target]'), copies = bar.querySelector('[data-pp-copies]');
-    var send = sender(bar), file = null, shown = null, frame = null;
+    var file = null, shown = null, frame = null, order = null;
 
     // Die Wahl von Drucker und Anzahl übersteht den Wechsel der Vorlage
     var kept = new URLSearchParams(W.location.hash.slice(1));
     if (kept.get('ziel') && target.querySelector('option[value="' + CSS.escape(kept.get('ziel')) + '"]')) target.value = kept.get('ziel');
     if (copies && kept.get('anzahl')) copies.value = kept.get('anzahl');
-    function sync() { if (copies) copies.disabled = target.value === 'pc'; }
-    target.addEventListener('change', sync);
-    sync();
+    if (data.view) { // nur ansehen
+      drawAll();
+      return function () { return true; };
+    }
+    function sync(busy) { if (copies) copies.disabled = busy || target.value === 'pc'; }
+    order = orders(bar, {
+      url: data.post, sync: sync, current: function () { return target.value; }, soft: function (to) { return to === 'pc'; },
+      fields: function (to) {
+        var f = { ziel: to, stand: data.stand || '' };
+        if (copies && to !== 'pc') f.anzahl = copies.value;
+        return f;
+      },
+      done: function (to, j) { if (to === 'pc') then(j); else sent(bar, j); }
+    });
+    target.addEventListener('change', function () { order.release(); sync(false); });
 
     bar.querySelectorAll('[data-pp-param]').forEach(function (sel) {
       sel.addEventListener('change', function () {
         var u = new URL(W.location.href);
         if (sel.value) u.searchParams.set(sel.dataset.ppParam, sel.value); else u.searchParams.delete(sel.dataset.ppParam);
+        u.searchParams.set('zurueck_zu', data.back);
         u.hash = new URLSearchParams({ ziel: target.value, anzahl: copies ? copies.value : '1' }).toString();
         W.location.replace(u.href);
       });
@@ -144,22 +315,24 @@
       say(bar, T('Der Druckdialog ist offen.'), 'ok');
     }
 
-    // einmal geholt, danach auf dieser Seite wiederverwendet: Drucken und Speichern nehmen dieselbe Datei
-    function withFile(then) {
-      if (file) { then(file); return; }
+    // Einmal geholt, danach auf dieser Seite wiederverwendet: Drucken und Speichern nehmen dieselbe Datei. Vom Original gibt
+    // es nur ein Exemplar – dort holt jeder weitere Klick die Kopie.
+    var then = null;
+    function withFile(f) {
+      if (file) { f(file); return; }
+      then = function (blob) { if (!data.single) file = blob; f(blob); };
       if (data.mirror) { // Ersatzserver, nur lesen: ohne Vermerk
         fetch(data.raw, { credentials: 'same-origin', headers: { Accept: 'application/pdf' } }).then(function (r) {
           if (!r.ok) throw new Error('HTTP ' + r.status);
           return r.blob();
-        }).then(function (b) { file = b; then(b); }).catch(function (e) { say(bar, e.message, 'err'); });
+        }).then(then).catch(function (e) { say(bar, e.message, 'err'); });
         return;
       }
-      send('file', data.post, { ziel: 'pc' }, function (blob) { file = blob; then(blob); });
+      order.send('pc');
     }
 
     bar.querySelector('[data-pp-print]').addEventListener('click', function () {
-      if (target.value === 'pc') { withFile(printBlob); return; }
-      send(target.value, data.post, { ziel: target.value, anzahl: copies ? copies.value : '1' }, function (j) { sent(bar, j); });
+      if (target.value === 'pc') withFile(printBlob); else order.send(target.value);
     });
     bar.querySelector('[data-pp-save]').addEventListener('click', function () {
       withFile(function (blob) { saveBlob(blob, data.file); say(bar, T('Gespeichert.'), 'ok'); });
@@ -173,66 +346,99 @@
     // Zurück aus dem Verlauf: Der Knopf „ablegen“ gilt wieder, die Kennung bleibt – abgelegt wird trotzdem nur einmal
     W.addEventListener('pageshow', function (e) { if (e.persisted && dep) { delete dep.dataset.sent; say(bar, ''); } });
 
-    // Bild der Seiten
+    drawAll();
+    return order.mayLeave;
+
+    // Bild der Seiten; Drucken und Speichern gehen erst, wenn etwas zu sehen ist
+    function visible() { if (order) order.shown(); }
     function plain() {
       sheets.textContent = '';
-      if (touchDevice()) { say(bar, T('Die Vorschau lässt sich hier nicht zeichnen.'), 'err'); return; }
+      if (touchDevice()) {
+        say(bar, T('Die Vorschau lässt sich hier nicht zeichnen. Bitte zuerst ansehen:') + ' ', 'err');
+        var a = D.createElement('a');
+        a.href = data.raw; a.target = '_blank'; a.rel = 'noopener'; a.textContent = T('PDF öffnen');
+        a.addEventListener('click', visible);
+        bar.querySelector('.pp-msg').appendChild(a);
+        return;
+      }
       var f = D.createElement('iframe');
-      f.className = 'pp-plain'; f.src = data.raw; f.title = data.file;
+      f.className = 'pp-plain'; f.title = data.file;
+      f.addEventListener('load', visible);
+      f.src = data.raw;
       sheets.appendChild(f);
     }
     function draw(page, box) {
       var ratio = Math.min(W.devicePixelRatio || 1, 2), vp = page.getViewport({ scale: 96 / 72 * ratio });
       var c = D.createElement('canvas');
       c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
-      box.appendChild(c);
-      return page.render({ canvas: c, canvasContext: c.getContext('2d'), viewport: vp }).promise;
+      box.replaceChildren(c);
+      return page.render({ canvas: c, canvasContext: c.getContext('2d'), viewport: vp }).promise.then(visible);
     }
-    sheets.setAttribute('aria-busy', 'true');
-    Promise.all([import(data.lib), fetch(data.raw, { credentials: 'same-origin', headers: { Accept: 'application/pdf' } }).then(function (r) {
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      return r.arrayBuffer();
-    })]).then(function (got) {
-      got[0].GlobalWorkerOptions.workerSrc = data.worker;
-      return got[0].getDocument({ data: new Uint8Array(got[1]) }).promise;
-    }).then(function (doc) {
-      shown = doc;
-      var n = bar.querySelector('[data-pp-pages]');
-      if (n) n.textContent = '· ' + doc.numPages + ' ' + T(doc.numPages === 1 ? 'Seite' : 'Seiten');
-      // Seiten erst zeichnen, wenn sie ins Bild kommen: ein Jahresbericht hat Hunderte
-      var seen = new IntersectionObserver(function (list) {
-        list.forEach(function (x) {
-          if (!x.isIntersecting) return;
-          seen.unobserve(x.target);
-          shown.getPage(Number(x.target.dataset.page)).then(function (p) { return draw(p, x.target); }).catch(function () { plain(); });
-        });
-      }, { rootMargin: '800px' });
-      var chain = Promise.resolve();
-      for (var i = 1; i <= doc.numPages; i++) (function (no) {
-        chain = chain.then(function () { return shown.getPage(no); }).then(function (p) {
-          var vp = p.getViewport({ scale: 96 / 72 }), box = D.createElement('div');
-          box.className = 'pp-sheet';
-          box.dataset.page = no;
-          box.setAttribute('role', 'img');
-          box.setAttribute('aria-label', T('Seite') + ' ' + no + ' ' + T('von') + ' ' + shown.numPages);
-          box.style.width = vp.width + 'px';
-          box.style.aspectRatio = vp.width + ' / ' + vp.height;
-          sheets.appendChild(box);
-          seen.observe(box);
-        });
-      })(i);
-      return chain;
-    }).catch(plain).then(function () { sheets.removeAttribute('aria-busy'); });
+    function drawAll() {
+      sheets.setAttribute('aria-busy', 'true');
+      Promise.all([import(data.lib), fetch(data.raw, { credentials: 'same-origin', headers: { Accept: 'application/pdf' } }).then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.arrayBuffer();
+      })]).then(function (got) {
+        got[0].GlobalWorkerOptions.workerSrc = data.worker;
+        return got[0].getDocument({ data: new Uint8Array(got[1]) }).promise;
+      }).then(function (doc) {
+        shown = doc;
+        var n = bar.querySelector('[data-pp-pages]');
+        if (n) n.textContent = '· ' + doc.numPages + ' ' + T(doc.numPages === 1 ? 'Seite' : 'Seiten');
+        // Gezeichnet ist nur, was im Bild oder nahe daran steht: ein Jahresbericht hat Hunderte Seiten
+        var near = new IntersectionObserver(function (list) {
+          list.forEach(function (x) {
+            var box = x.target;
+            box.near = x.isIntersecting;
+            if (!x.isIntersecting) { if (!box.drawing) box.replaceChildren(); return; }
+            if (box.drawing || box.firstChild) return;
+            box.drawing = true;
+            shown.getPage(Number(box.dataset.page)).then(function (p) { return draw(p, box); }).then(function () {
+              box.drawing = false;
+              if (!box.near) box.replaceChildren();
+            }).catch(plain);
+          });
+        }, { rootMargin: '1200px' });
+        var chain = Promise.resolve();
+        for (var i = 1; i <= doc.numPages; i++) (function (no) {
+          chain = chain.then(function () { return shown.getPage(no); }).then(function (p) {
+            var vp = p.getViewport({ scale: 96 / 72 }), box = D.createElement('div');
+            box.className = 'pp-sheet';
+            box.dataset.page = no;
+            box.setAttribute('role', 'img');
+            box.setAttribute('aria-label', T('Seite') + ' ' + no + ' ' + T('von') + ' ' + shown.numPages);
+            box.style.width = vp.width + 'px';
+            box.style.aspectRatio = vp.width + ' / ' + vp.height;
+            sheets.appendChild(box);
+            near.observe(box);
+          });
+        })(i);
+        return chain;
+      }).catch(plain).then(function () { sheets.removeAttribute('aria-busy'); });
+    }
   }
 
   // ── Etiketten und Kanban ───────────────────────────────────
   function labelBar(bar) {
-    var send = sender(bar), target = bar.querySelector('[name="printer"]');
-    function fields(to) {
-      var f = new URLSearchParams(new FormData(bar));
-      f.set('printer', to);
-      return f;
-    }
+    var target = bar.querySelector('[name="printer"]');
+    var order = orders(bar, {
+      url: bar.dataset.post, current: function () { return (target && target.value) || 'pc'; },
+      soft: function (to) { return to === 'pc' || to === 'datei'; },
+      fields: function (to) {
+        var f = new URLSearchParams(new FormData(bar));
+        f.set('printer', to);
+        f.set('stand', bar.dataset.stand || '');
+        if (to === 'datei' && target) f.set('fuer', target.value); // dasselbe Format wie im Bild
+        return f;
+      },
+      done: function (to, j) {
+        if (to === 'datei') { saveBlob(j, bar.dataset.file || 'Etiketten.pdf'); say(bar, T('Gespeichert.'), 'ok'); return; }
+        if (to !== 'pc') { sent(bar, j); return; }
+        say(bar, T('Der Druckdialog ist offen.'), 'ok');
+        W.setTimeout(function () { W.print(); }, 50);
+      }
+    });
     function reload() { W.location.replace(bar.getAttribute('action') + '?' + new URLSearchParams(new FormData(bar))); }
     bar.addEventListener('submit', function (e) { e.preventDefault(); reload(); });
     bar.addEventListener('change', function (e) {
@@ -242,23 +448,11 @@
     });
     bar.querySelector('[data-pp-print]').addEventListener('click', function () {
       if (bar.dataset.mirror) { W.print(); return; }
-      var to = (target && target.value) || 'pc';
-      send(to, bar.dataset.post, fields(to), function (j) {
-        if (to === 'pc') { say(bar, T('Der Druckdialog ist offen.'), 'ok'); W.setTimeout(function () { W.print(); }, 50); return null; }
-        if (!j.dymo || !j.labels) { sent(bar, j); return null; }
-        var n = 0;
-        return j.labels.reduce(function (p, xml) {
-          return p.then(function () { return W.pdhDymo.print(j.service_port, j.printer_name, xml); }).then(function () {
-            n++;
-            say(bar, n + ' ' + T('von') + ' ' + j.labels.length + ' ' + T('Etiketten gesendet'), 'info');
-          });
-        }, Promise.resolve()).then(function () { sent(bar, { message: n + ' ' + T('von') + ' ' + n + ' ' + T('Etiketten gesendet') }); });
-      });
+      order.send((target && target.value) || 'pc');
     });
     var save = bar.querySelector('[data-pp-save]');
-    if (save) save.addEventListener('click', function () {
-      send('datei', bar.dataset.post, fields('datei'), function (blob) { saveBlob(blob, bar.dataset.file || 'Etiketten.pdf'); say(bar, T('Gespeichert.'), 'ok'); });
-    });
+    if (save) save.addEventListener('click', function () { order.send('datei'); });
+    return order.mayLeave;
   }
 
   // ── andere Druckseiten ─────────────────────────────────────
@@ -433,8 +627,8 @@
   function init() {
     var bar = D.querySelector('.pp-bar[data-pp]');
     if (!bar) return;
-    ({ pdf: pdfBar, label: labelBar, sheet: sheetBar })[bar.dataset.pp](bar);
-    var cancel = function () { leave(bar.dataset.back); };
+    var mayLeave = ({ pdf: pdfBar, label: labelBar, sheet: sheetBar })[bar.dataset.pp](bar);
+    var cancel = function () { if (!mayLeave || mayLeave()) leave(bar.dataset.back); };
     bar.querySelector('[data-pp-cancel]').addEventListener('click', cancel);
     onEscape(cancel);
   }
