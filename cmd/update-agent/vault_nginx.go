@@ -312,7 +312,8 @@ func vaultRawRequest(ctx context.Context, addr, name, method, path string, tlsOn
 }
 
 // vaultProbeEntrances prüft alle Eingänge: 443 und 80, IPv4 und – wenn nginx dort lauscht – IPv6. Gesperrt heißt 404
-// oder 400 (nginx weist die Schreibweise ganz ab).
+// oder 400 (nginx weist die Schreibweise ganz ab). Auf Anschluss 80 gilt auch die Umleitung auf https (301): Dort reicht
+// die Seite nichts an den Dienst weiter, und das Ziel der Umleitung prüft der Durchgang auf 443.
 func vaultProbeEntrances(ctx context.Context, tlsAddrs, plainAddrs []string, name string) vaultGate {
 	code, err := vaultRawRequest(ctx, tlsAddrs[0], name, http.MethodGet, "/alive", true)
 	if err != nil {
@@ -343,6 +344,7 @@ func vaultProbeEntrances(ctx context.Context, tlsAddrs, plainAddrs []string, nam
 					switch {
 					case err != nil:
 						note(false, "Die Sperre ließ sich nicht vollständig prüfen (keine Antwort)")
+					case code == http.StatusMovedPermanently && !tlsOn:
 					case code != http.StatusNotFound && code != http.StatusBadRequest:
 						note(true, "Eine gesperrte Adresse war erreichbar ("+m+" "+p+", HTTP "+strconv.Itoa(code)+")")
 					}
@@ -471,6 +473,12 @@ func (a *updateAgent) vaultAPI() (string, error) {
 	return "http://127.0.0.1:" + strconv.Itoa(port), nil
 }
 
+// Getrennt, weil eine Anfrage nach geglückter Anmeldung auch am Mail-Server hängen kann (vaultSendTest).
+var (
+	errVaultNoLogin  = errors.New("Der Tresor antwortet nicht")
+	errVaultNoAnswer = errors.New("Der Tresor hat nicht rechtzeitig geantwortet")
+)
+
 func (a *updateAgent) vaultLogin(ctx context.Context, base, token string) (string, error) {
 	c := &a.vault.cookie
 	c.mu.Lock()
@@ -485,7 +493,7 @@ func (a *updateAgent) vaultLogin(ctx context.Context, base, token string) (strin
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	resp, err := vaultAPIClient.Do(req)
 	if err != nil {
-		return "", errors.New("Der Tresor antwortet nicht")
+		return "", errVaultNoLogin
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusTooManyRequests {
@@ -517,7 +525,7 @@ func (a *updateAgent) vaultAdmin(ctx context.Context, token, method, path, body 
 	req.Header.Set("Cookie", "VW_ADMIN="+ck)
 	resp, err := vaultAPIClient.Do(req)
 	if err != nil {
-		return 0, nil, errors.New("Der Tresor antwortet nicht")
+		return 0, nil, errVaultNoAnswer
 	}
 	defer resp.Body.Close()
 	b, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))

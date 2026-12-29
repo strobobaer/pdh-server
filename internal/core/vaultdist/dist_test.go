@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -276,5 +277,23 @@ func TestFetchOnline(t *testing.T) {
 			t.Fatal(ver, err)
 		}
 		t.Logf("%+v", o)
+	}
+}
+
+// Auf Windows gibt es diese Rechte nicht; dort prüft der Test nur, dass der Ordner entsteht.
+func TestOpenRootEnterable(t *testing.T) {
+	d := filepath.Join(t.TempDir(), "tresor")
+	if err := os.Mkdir(d, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := openRoot(d); err != nil {
+		t.Fatal(err)
+	}
+	st, err := os.Stat(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS != "windows" && st.Mode().Perm() != 0o755 {
+		t.Errorf("Rechte %o", st.Mode().Perm())
 	}
 }

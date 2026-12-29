@@ -19,7 +19,7 @@ exec systemd-run --wait --pipe --collect --quiet --unit="pdh-tresor-job-$(date +
 const vaultHelpers = `set -euo pipefail
 umask 077
 cd /
-export LC_ALL=C.UTF-8
+export LC_ALL=C.UTF-8 PGOPTIONS="-c client_min_messages=warning"
 fail() { echo "FEHLER: $*" >&2; exit 1; }
 NAME=pdh_tresor
 UNIT=/etc/systemd/system/pdh-tresor.service
@@ -220,7 +220,7 @@ recover() {
             set_db_version "$(current)"
             start_service
             if ! healthy "$(current)"; then restore_undo "$b" && healthy "$(current)" || return 1; fi
-            echo "### Ein unterbrochenes Rückspielen wurde zu Ende geführt."
+            echo "### Ein unterbrochenes Rückspielen wurde zu Ende geführt. Bitte alle Personen einmal ab- und wieder anmelden lassen."
         else
             start_service
             healthy "$(current)" || return 1
@@ -488,7 +488,8 @@ if [[ -e "$UNIT" ]]; then
 fi
 rm -f -- "$ENVF"
 rmdir -- "$CONF" 2>/dev/null || true
-rm -f -- "$OPT/current"
+rm -f -- "$OPT/current" "$OPT/.current.neu"
+rm -rf -- "$OPT/.sigstore"
 prune_programs - -
 rmdir -- "$OPT" 2>/dev/null || true
 echo "### fertig: Dienst, Programm und Einstellungen sind entfernt. Datenbank $NAME, $VAR und $BAK bleiben erhalten."

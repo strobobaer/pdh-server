@@ -309,7 +309,7 @@ func (s *Source) Fetch(ctx context.Context, version, root string) (Origin, error
 		return none, errors.New("das Manifest des Images ist nicht lesbar")
 	}
 
-	if err := os.MkdirAll(root, 0o755); err != nil {
+	if err := openRoot(root); err != nil {
 		return none, err
 	}
 	tmp, err := os.MkdirTemp(root, ".neu-"+version+"-")
@@ -387,6 +387,15 @@ func (s *Source) blob(ctx context.Context, u string, hdr map[string]string, l de
 		return errors.New("die Prüfsumme stimmt nicht")
 	}
 	return nil
+}
+
+// openRoot legt den Programmordner an und macht ihn betretbar: Der Dienst startet als eigener Benutzer daraus. Liegt der
+// Ordner schon da (der Zwischenspeicher der Prüfschlüssel legt ihn mit 0700 an) oder ist die umask eng, bliebe er sonst zu.
+func openRoot(root string) error {
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		return err
+	}
+	return os.Chmod(root, 0o755)
 }
 
 type unpacker struct {

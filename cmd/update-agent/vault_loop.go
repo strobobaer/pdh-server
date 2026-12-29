@@ -22,6 +22,9 @@ import (
 func (a *updateAgent) vaultSendTest(ctx context.Context, token, to string) error {
 	body, _ := json.Marshal(map[string]string{"email": to})
 	code, b, err := a.vaultAdmin(ctx, token, http.MethodPost, "/admin/test/smtp", string(body))
+	if errors.Is(err, errVaultNoAnswer) {
+		return errors.New("Der Mail-Server antwortet nicht rechtzeitig (Name, Anschluss und Verschlüsselungsart prüfen)")
+	}
 	if err != nil {
 		return err
 	}

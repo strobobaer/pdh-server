@@ -30,6 +30,7 @@ import (
 	"net/http"
 	"net/mail"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -53,6 +54,7 @@ const (
 	vaultEnvPath  = "/etc/pdh-tresor/tresor.env"
 	vaultOptDir   = "/opt/pdh-tresor"
 	vaultMetaDir  = "/var/lib/pdh-tresor-meta"
+	vaultTrustDir = vaultOptDir + "/.sigstore" // nie im Ordner des Besitznachweises: der darf vor dem Einrichten nicht da sein
 	vaultBakDir   = "/var/lib/pdh-tresor-sicherung"
 	vaultPortFrom = 8222
 	vaultPortTo   = 8299
@@ -326,7 +328,7 @@ func (a *updateAgent) vaultExec(ctx context.Context, script string, env map[stri
 
 func (a *updateAgent) vaultSource(out io.Writer) *vaultdist.Source {
 	return &vaultdist.Source{Client: svcGuardedClient(20 * time.Minute), Arch: runtime.GOARCH,
-		Trust: vaultdist.SigstoreTrust(a.vaultPath(vaultMetaDir + "/sigstore")),
+		Trust: vaultdist.SigstoreTrust(a.vaultPath(vaultTrustDir)),
 		Log:   func(f string, v ...any) { fmt.Fprintf(out, f+"\n", v...) }}
 }
 
@@ -376,6 +378,9 @@ func vaultJobError(err error, out string) string {
 		if _, msg, ok := strings.Cut(lines[i], "FEHLER: "); ok {
 			return strings.TrimSpace(msg)
 		}
+	}
+	if ee := (*exec.ExitError)(nil); errors.As(err, &ee) { // von außen beendet: ohne eigene Meldung des Skripts
+		return "Der Vorgang wurde unterbrochen"
 	}
 	return err.Error()
 }

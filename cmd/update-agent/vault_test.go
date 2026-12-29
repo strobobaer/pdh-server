@@ -319,23 +319,30 @@ func TestVaultSiteConf(t *testing.T) {
 	}
 }
 
+// runVaultProbe: plain = Antwort auf Anschluss 80 (0 = wie auf 443). Eine 301 auf 443 gilt dabei nie als gesperrt.
+func runVaultProbe(lock func(path string) bool, alive, plain int) vaultGate {
+	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/alive":
+			w.WriteHeader(alive)
+		case r.TLS == nil && plain != 0:
+			w.WriteHeader(plain)
+		case lock(strings.ToLower(filepath.ToSlash(filepath.Clean(r.URL.Path)))):
+			w.WriteHeader(404)
+		default:
+			w.WriteHeader(301)
+		}
+	})
+	s, p := httptest.NewTLSServer(h), httptest.NewServer(h)
+	defer s.Close()
+	defer p.Close()
+	return vaultProbeEntrances(context.Background(), []string{s.Listener.Addr().String()}, []string{p.Listener.Addr().String()}, "tresor.example.org")
+}
+
 // Die echte Prüfung gegen einen Server mit und ohne Sperre.
 func TestVaultProbeEntrances(t *testing.T) {
 	run := func(lock func(path string) bool, alive int) vaultGate {
-		h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			switch {
-			case r.URL.Path == "/alive":
-				w.WriteHeader(alive)
-			case lock(strings.ToLower(filepath.ToSlash(filepath.Clean(r.URL.Path)))):
-				w.WriteHeader(404)
-			default:
-				w.WriteHeader(200)
-			}
-		})
-		s, p := httptest.NewTLSServer(h), httptest.NewServer(h)
-		defer s.Close()
-		defer p.Close()
-		return vaultProbeEntrances(context.Background(), []string{s.Listener.Addr().String()}, []string{p.Listener.Addr().String()}, "tresor.example.org")
+		return runVaultProbe(lock, alive, 0)
 	}
 	all := func(string) bool { return true }
 	if g := run(all, 200); g.Err != "" {
@@ -349,6 +356,15 @@ func TestVaultProbeEntrances(t *testing.T) {
 	}
 	if g := run(all, 502); g.Open || g.Err == "" {
 		t.Errorf("Dienst aus: %+v", g)
+	}
+	// Anschluss 80: die Umleitung auf https zählt als gesperrt, alles andere nicht
+	if g := runVaultProbe(all, 200, 301); g.Err != "" {
+		t.Errorf("Umleitung auf 80: %+v", g)
+	}
+	for _, code := range []int{200, 302, 303, 403} {
+		if g := runVaultProbe(all, 200, code); !g.Open {
+			t.Errorf("HTTP %d auf 80: %+v", code, g)
+		}
 	}
 	// Offen hat Vorrang vor „antwortet nicht“
 	if g := run(func(string) bool { return false }, 502); !g.Open {
@@ -496,6 +512,28 @@ func TestVaultScriptsParse(t *testing.T) {
 		cmd.Stdin = strings.NewReader(strings.ReplaceAll(s, "\r\n", "\n"))
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Errorf("%s: %v\n%s", n, err, out)
+		}
+	}
+}
+
+func TestVaultJobErrorTexts(t *testing.T) {
+	ee := error(&exec.ExitError{})
+	if got := vaultJobError(ee, "### Sichern\n"); strings.Contains(got, "exit") || !strings.Contains(got, "unterbrochen") {
+		t.Errorf("Abbruch: %q", got)
+	}
+	if got := vaultJobError(ee, "x\nFEHLER: Platte voll\n"); got != "Platte voll" {
+		t.Errorf("Grund: %q", got)
+	}
+	if got := vaultJobError(errors.New("kein Netz"), ""); got != "kein Netz" {
+		t.Errorf("%q", got)
+	}
+}
+
+// Das Laden läuft vor dem Einrichten. Legte es etwas in den Ordnern des Besitznachweises ab, hielte das Skript sie für fremd.
+func TestVaultTrustCacheOutsideOwnedDirs(t *testing.T) {
+	for _, d := range []string{vaultMetaDir, "/etc/pdh-tresor", "/var/lib/pdh-tresor", "/var/lib/pdh-tresor-sicherung"} {
+		if strings.HasPrefix(vaultTrustDir+"/", d+"/") {
+			t.Errorf("Zwischenspeicher der Prüfschlüssel liegt in %s", d)
 		}
 	}
 }
