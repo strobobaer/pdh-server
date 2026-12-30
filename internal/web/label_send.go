@@ -5,6 +5,7 @@ package web
 // Größe, die im Drucker liegt.
 
 import (
+	"cmp"
 	"context"
 	"net/http"
 	"slices"
@@ -12,7 +13,7 @@ import (
 )
 
 // labelTarget: der in der Druckansicht gewählte Drucker (nil = dieses Gerät). Ohne Wahl gilt der eingerichtete
-// Standarddrucker: für A4-Bögen ein Netzwerkdrucker, für einzelne Etiketten Zebra, dann DYMO.
+// Standarddrucker: für ganze Blätter ein Netzwerkdrucker, für einzelne Etiketten Zebra, dann DYMO.
 func (h *Handler) labelTarget(r *http.Request, list []labelPrintOption, sheet bool) *printerView {
 	if q := r.URL.Query(); q.Has("printer") {
 		return h.printerIn(r.Context(), list, q.Get("printer"))
@@ -82,6 +83,9 @@ func (m labelLayouts) fitTo(from, to labelSize) labelLayouts {
 	for k, l := range m {
 		if l != nil {
 			x := scaleLayout(*l, from, to)
+			for i := range x.Elements { // Zebra und DYMO drucken kein Bild
+				x.Elements[i].Visible = x.Elements[i].Visible && x.Elements[i].Key != labelKeyImage
+			}
 			out[k] = &x
 		}
 	}
@@ -234,6 +238,7 @@ func (h *Handler) printLabelOutput(w http.ResponseWriter, r *http.Request, o lab
 func (h *Handler) printLabelItems(w http.ResponseWriter, r *http.Request, items []labelItem) {
 	_ = r.ParseForm()
 	copies, start, err := labelCounts(r.Form)
+	err = cmp.Or(err, labelTextErr(r.Form))
 	if err != nil {
 		printRefuse(w, h.requestLang(r), err)
 		return
@@ -273,6 +278,9 @@ func (h *Handler) printLabelItems(w http.ResponseWriter, r *http.Request, items 
 			size, layouts := job.Size, job.Layouts
 			if s, ok := printerLabelSize(h.labelSaveTarget(r, h.printersFor(r, false)), size.upright()); ok {
 				size, layouts = s, layouts.fitTo(size, s)
+			}
+			if err := h.loadLabelImages(r.Context(), layouts); err != nil {
+				return nil, err
 			}
 			return labelsPDF(items, size, copies, start, showCat, layouts)
 		},

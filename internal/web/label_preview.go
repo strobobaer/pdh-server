@@ -34,7 +34,7 @@ func labelElementName(lang, kind string, e labelElement) string {
 		return e.Name
 	}
 	if isLabelExtraKey(e.Key) {
-		return tr(lang, map[string]string{labelKeyXText: "Freitext", labelKeyLine: "Linie", labelKeyBox: "Kasten", labelKeyBarcode: "Barcode"}[e.Key]) + " " + e.ID
+		return tr(lang, map[string]string{labelKeyXText: "Freitext", labelKeyLine: "Linie", labelKeyBox: "Kasten", labelKeyBarcode: "Barcode", labelKeyImage: "Bild"}[e.Key]) + " " + e.ID
 	}
 	for _, f := range labelFieldsFor(kind) { // jede Art hat eigene Felder: „num“ heißt an der Anlage Serien-Nr.
 		if f.Key == e.Key {
@@ -138,6 +138,16 @@ func labelTextCut(p *fpdf.Fpdf, e labelElement, t string, dpi int) bool {
 	return n > lines
 }
 
+// labelImageHint: Etikettendrucker lassen das Bild weg.
+func labelImageHint(lang string, l labelLayout) []string {
+	for _, e := range l.Elements {
+		if e.Key == labelKeyImage && e.Visible && e.Asset != "" {
+			return []string{tr(lang, "Dieser Drucker druckt das Bild nicht mit. Mit Bild nur über dieses Gerät, einen Netzwerkdrucker oder als PDF.")}
+		}
+	}
+	return nil
+}
+
 func code128Valid(v string) bool { _, err := code128Symbols(v); return err == nil }
 
 func clipCode(s string) string {
@@ -183,7 +193,7 @@ func labelPreviewProfiles(lang string, l labelLayout, s labelSize, it labelItem)
 							"{n}", name, "{d}", fmt.Sprint(max(mod, 0))))
 					}
 				}
-			case e.Key == "logo", e.Key == labelKeyLine, e.Key == labelKeyBox:
+			case e.Key == "logo", e.Key == labelKeyLine, e.Key == labelKeyBox, e.Key == labelKeyImage:
 			default:
 				t := e.text(it)
 				if t == "" {
@@ -202,6 +212,7 @@ func labelPreviewProfiles(lang string, l labelLayout, s labelSize, it labelItem)
 				}
 			}
 		}
+		p.Hints = append(p.Hints, labelImageHint(lang, l)...)
 		p.Code = clipCode(zplLayoutLabel(&l, it, s, z, 1))
 		out = append(out, p)
 	}
@@ -226,6 +237,7 @@ func labelPreviewProfiles(lang string, l labelLayout, s labelSize, it labelItem)
 			break
 		}
 	}
+	dp.Hints = append(dp.Hints, labelImageHint(lang, l)...)
 	dp.Code = clipCode(dymoLayoutLabel(&l, it, s, best, ""))
 	return append(out, dp)
 }

@@ -764,6 +764,14 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     (10 s); ein Tunnel ohne Daten endet nach 10 Minuten. Nextcloud ändert das Skript nur, wenn es den jetzigen Stand lesen kann (`nc_get`).
     `ALL_PROXY` wird nie gesetzt, `pdh-ha` bekommt keinen Proxy.
 
+36. **Aushang für Anlagen-QR in A5, A4 und A3** (Anwender 30.12.2026): mit 0.82.523 gebaut (keine Migration, `label_poster.go`, mitgelieferte
+    Vorlage „Aushang A4 mit Bild“); offen Browserprüfung am Testverbund und Probe an echten Druckern (A3). Dauerregeln: Bilder des Anwenders kommen
+    nie ins Repository, in Tests oder in mitgelieferte Vorlagen; Anlage, Linie und Gerät bestimmt nur `assetLevels`; Bilder tragen nur Etiketten
+    der Arten Anlage und IT (`labelImages`); ganze Blätter stehen in `posterSizes`, nicht in `labelSizes`. Bilder dekodiert `imaging` nur über
+    `decode` (Farbumfang von WebP). Was auf einem Bild liegt (QR-Code, Kasten), folgt dem
+    sichtbaren Bild (`imageUnder`, `scaleLayout`, `followImage`; Go und Zeichenfläche rechnen gleich: `testdata/label_image_scale.json`).
+    Hintergrundbilder von Anmeldung und Arbeitsfläche: Darstellung nur über `Branding.LoginBGFit`/`WorkFit()`.
+
 ### Wartet auf den Anwender
 
 1. Alte Editoren und `label_templates`: Claude testet (automatisch und im Browser an lokaler Testinstanz) und legt eine

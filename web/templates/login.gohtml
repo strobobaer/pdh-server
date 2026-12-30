@@ -73,8 +73,9 @@ html[data-style="fiori"] .sso-btn{border-color:var(--muted);border-radius:8px;fo
 html[data-style="fiori"] .sso-btn:hover,html[data-style="fiori"] .sso-btn:focus-visible{border-color:var(--accent)}
 </style>
 {{if .Brand.LoginBG}}<style>
-.login-bg{position:fixed;inset:0;z-index:0;background:linear-gradient(color-mix(in srgb,black {{.Brand.LoginBGDim}}%,transparent),color-mix(in srgb,black {{.Brand.LoginBGDim}}%,transparent)),url({{.Brand.LoginBG}}) center/cover no-repeat fixed;pointer-events:none}
-.card{position:relative;z-index:1}
+{{if .Brand.LoginBGFit}}.login-bg{position:fixed;inset:0;z-index:0;background:url({{.Brand.LoginBG}}) center/contain no-repeat;filter:brightness(calc(100% - {{.Brand.LoginBGDim}}%));pointer-events:none}
+{{else}}.login-bg{position:fixed;inset:0;z-index:0;background:linear-gradient(color-mix(in srgb,black {{.Brand.LoginBGDim}}%,transparent),color-mix(in srgb,black {{.Brand.LoginBGDim}}%,transparent)),url({{.Brand.LoginBG}}) center/cover no-repeat fixed;pointer-events:none}
+{{end}}.card{position:relative;z-index:1}
 </style>{{end}}
 </head>
 <body>

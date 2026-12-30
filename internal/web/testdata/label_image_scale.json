@@ -1,0 +1,5 @@
+[
+  {"name": "Quadrat: Bild eingepasst und mittig, QR-Code bleibt auf dem Schild", "fit": "", "from": [210, 297], "to": [210, 210], "qr": [118, 110, 76, 76], "image": [30.76, 0, 148.48, 210], "want": [114.19, 77.78, 53.74, 53.74]},
+  {"name": "A5", "fit": "", "from": [210, 297], "to": [148, 210], "qr": [118, 110, 76, 76], "image": [0, 0.34, 148, 209.31], "want": [83.16, 77.87, 53.56, 53.56]},
+  {"name": "gestreckt: wie die Seite", "fit": "fill", "from": [210, 297], "to": [210, 210], "qr": [118, 110, 76, 76], "image": [0, 0, 210, 210], "want": [118, 77.78, 76, 53.74]}
+]

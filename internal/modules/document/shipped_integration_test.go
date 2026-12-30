@@ -187,7 +187,7 @@ func TestEnsureShipped(t *testing.T) {
 	// Der alte Merker „1“ sagt nicht, ob es die Vorlage gab: Ohne Spur steht sie da, aber mit Hinweis.
 	exec(`UPDATE app_settings SET value = '1' WHERE key = 'forms.shipped.form.inspection.L'`)
 	var trace bool // auf einer schon benutzten Datenbank kann eine ausgeblendete liegen: dann ist es sicher
-	must(s.DB.QueryRow(ctx, shippedTrace, string(KindFormInspection), true, LabelImportNote).Scan(&trace))
+	must(s.DB.QueryRow(ctx, shippedTrace, string(KindFormInspection), true, LabelImportNote, false).Scan(&trace))
 	if x, ok := keys()["form.inspection"]; !ok || x.Unsure == trace {
 		t.Errorf("alter Merker: genannt %v, unsicher %v, Spur %v", ok, x.Unsure, trace)
 	}

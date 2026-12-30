@@ -87,12 +87,5 @@ func (h *Handler) DesignAssetFile(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, tr(lang, "Das Bild gibt es nicht."), http.StatusNotFound) // nicht verraten, ob es existiert
 		return
 	}
-	hd := w.Header()
-	hd.Set("Content-Type", a.Mime)
-	hd.Set("Content-Length", strconv.Itoa(len(a.Data)))
-	hd.Set("X-Content-Type-Options", "nosniff")
-	hd.Set("Content-Security-Policy", "default-src 'none'; sandbox")
-	hd.Set("Content-Disposition", "inline")
-	hd.Set("Cache-Control", "private, max-age=3600")
-	_, _ = w.Write(a.Data)
+	writeDocAsset(w, a)
 }

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"html/template"
@@ -423,6 +424,10 @@ func (h *Handler) assetLabelItems(r *http.Request, q url.Values) ([]labelItem, e
 		}
 	}
 	if len(infraIDs) > 0 {
+		chains, err := h.assetChains(ctx, infraIDs)
+		if err != nil {
+			return nil, err
+		}
 		rows, err := h.db.Query(ctx, `SELECT i.id::text, i.name, i.type::text, COALESCE(i.serial_no, ''), COALESCE(i.model, ''), `+assetPathExpr("i.id")+`
 			FROM infrastructure i WHERE i.id = ANY($1::uuid[]) AND i.hidden_at IS NULL ORDER BY 6`, infraIDs)
 		if err != nil {
@@ -437,6 +442,7 @@ func (h *Handler) assetLabelItems(r *http.Request, q url.Values) ([]labelItem, e
 			items = append(items, assetLabel("asset", labelItem{PartID: id, LocationLeaf: name,
 				Name: strings.TrimSpace(infraTypeLabel(typ) + " " + model), Category: parent,
 				PartNumber: serial, NumKey: "Serien-Nr.", RightKey: "Störung?", Right: "QR scannen", URL: base + "/a/" + id}, ""))
+			items[len(items)-1].setLevels(chains[id])
 		}
 		rows.Close()
 	}
@@ -490,7 +496,7 @@ func assetLabel(kind string, it labelItem, ip string) labelItem {
 func (h *Handler) AssetLabelsPage(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	data := LabelsPageData{
-		Size: labelSizeByKey(q.Get("size")), Sizes: labelSizes,
+		Size: labelSizeByKey(q.Get("size")), Sizes: allLabelSizes(),
 		ShowCat: q.Get("cat_line") != "0",
 		Title:   "QR-Etiketten",
 		Logo:    h.labelLogo(),
@@ -507,7 +513,7 @@ func (h *Handler) AssetLabelsPage(w http.ResponseWriter, r *http.Request) {
 	items, err := h.assetLabelItems(r, q)
 	if err != nil {
 		data.Error = plainErr(err)
-	} else if bad != nil {
+	} else if bad = cmp.Or(bad, labelTextErr(q)); bad != nil {
 		data.Error = trErr(h.requestLang(r), bad)
 	}
 	h.renderLabelsPage(w, r, data, items)

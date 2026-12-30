@@ -116,6 +116,13 @@ func buildLabelJob(kinds []string, templates map[string][]labelTemplate, q url.V
 			}
 		}
 	}
+	if t, ok := labelPrintText(q); ok {
+		for k, l := range job.Layouts {
+			if labelImages(k) && l != nil {
+				l.setText(t)
+			}
+		}
+	}
 	if len(used) == 0 && job.SizeSel == "" {
 		job.SizeSel = job.Size.Key
 	}

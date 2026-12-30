@@ -43,6 +43,8 @@ func (e labelElement) rectMM() (x, y, w, h float64) {
 
 func (e labelElement) extraPart(it labelItem, css string) (labelPart, bool) {
 	switch e.Key {
+	case labelKeyImage:
+		return e.imagePart(css)
 	case labelKeyLine:
 		return labelPart{Kind: "html", Style: template.CSS(css), HTML: template.HTML(fmt.Sprintf(
 			`<div style="position:absolute;left:0;width:100%%;top:%.2fmm;border-top:%.2fmm solid #000"></div>`, (e.H-e.Th)/2, e.Th))}, true
@@ -71,6 +73,8 @@ func (e labelElement) extraPart(it labelItem, css string) (labelPart, bool) {
 func drawExtraPDF(p *fpdf.Fpdf, e labelElement, it labelItem, x, y float64) {
 	p.SetFillColor(0, 0, 0)
 	switch e.Key {
+	case labelKeyImage:
+		e.drawImage(p, x, y)
 	case labelKeyLine:
 		p.Rect(x, y+(e.H-e.Th)/2, e.W, e.Th, "F")
 	case labelKeyBox:

@@ -64,6 +64,8 @@ func labelElementToDoc(e labelElement) protocol.Element {
 		el.Type, el.Field = "image", "logo"
 	case labelKeyXText:
 		el.Type = protocol.ElText
+	case labelKeyImage:
+		el.Type, el.Asset, el.Fit = protocol.ElImage, e.Asset, e.Fit
 	case labelKeyLine:
 		el.Type, el.Style.BorderW = protocol.ElLine, e.Th
 	case labelKeyBox:
@@ -79,6 +81,10 @@ func labelElementToDoc(e labelElement) protocol.Element {
 func labelElementFromDoc(el protocol.Element) labelElement {
 	key := el.Field
 	switch el.Type {
+	case protocol.ElImage:
+		if el.Field == "" {
+			key = labelKeyImage
+		}
 	case protocol.ElQR:
 		key = "qr"
 	case protocol.ElText:
@@ -100,6 +106,8 @@ func labelElementFromDoc(el protocol.Element) labelElement {
 		switch key {
 		case labelKeyLine, labelKeyBox:
 			e.Th = el.Style.BorderW
+		case labelKeyImage:
+			e.Asset, e.Fit = el.Asset, el.Fit
 		case labelKeyBarcode:
 			e.Src, e.Hri = el.Field, el.Hri
 		}
@@ -200,12 +208,16 @@ func (h *Handler) labelActor(ctx context.Context, userID string) document.Actor 
 }
 
 func (h *Handler) createLabelDoc(ctx context.Context, kind, name string, s labelSize, elements []labelElement, userID string) (string, error) {
+	return h.createLabelDocFrom(ctx, "", kind, name, s, elements, userID)
+}
+
+func (h *Handler) createLabelDocFrom(ctx context.Context, source, kind, name string, s labelSize, elements []labelElement, userID string) (string, error) {
 	tx, err := h.db.Begin(ctx)
 	if err != nil {
 		return "", err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	id, err := h.createLabelDocTx(ctx, tx, kind, name, s, elements, userID)
+	id, err := h.createLabelDocFromTx(ctx, tx, source, kind, name, s, elements, userID)
 	if err != nil {
 		return "", err
 	}
@@ -214,6 +226,11 @@ func (h *Handler) createLabelDoc(ctx context.Context, kind, name string, s label
 
 // createLabelDocTx: prüfen und anlegen in der Transaktion des Aufrufers (Seite und KI-Zugang).
 func (h *Handler) createLabelDocTx(ctx context.Context, tx pgx.Tx, kind, name string, s labelSize, elements []labelElement, userID string) (string, error) {
+	return h.createLabelDocFromTx(ctx, tx, "", kind, name, s, elements, userID)
+}
+
+// createLabelDocFromTx: source ist die Vorlage, aus der die Elemente stammen; ihre Bilder werden mitkopiert. Andere Bilder fallen weg.
+func (h *Handler) createLabelDocFromTx(ctx context.Context, tx pgx.Tx, source, kind, name string, s labelSize, elements []labelElement, userID string) (string, error) {
 	if labelKindLabel(kind) == "" {
 		return "", errLabelKind
 	}
@@ -230,12 +247,39 @@ func (h *Handler) createLabelDocTx(ctx context.Context, tx pgx.Tx, kind, name st
 	if elements, err = labelCleanElements(kind, s, elements); err != nil {
 		return "", err
 	}
+	images := map[string]string{} // alt → neu
+	for i := range elements {
+		old := elements[i].Asset
+		if old == "" {
+			continue
+		}
+		if _, ok := images[old]; !ok {
+			id := ""
+			if source != "" {
+				err := tx.QueryRow(ctx, `SELECT pdh_uuid_v7()::text FROM doc_assets WHERE id = $1::uuid AND document_id = $2::uuid`, old, source).Scan(&id)
+				if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+					return "", err
+				}
+			}
+			images[old] = id
+		}
+		elements[i].Asset = images[old]
+	}
 	doc := &document.Document{Kind: string(labelDocKind(kind)), Name: name, Scope: document.ScopeCompany}
 	if err := h.docStore().CreateReleased(ctx, tx, doc, labelDocDefinition(s, elements), document.LabelNewNote, h.labelActor(ctx, userID), time.Now()); err != nil {
 		return "", labelDocError(err)
 	}
 	if _, err := tx.Exec(ctx, `UPDATE documents SET size_key = $2 WHERE id = $1::uuid`, doc.ID, s.Key); err != nil {
 		return "", err
+	}
+	for old, id := range images {
+		if id == "" {
+			continue
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO doc_assets (id, document_id, name, mime, size_bytes, sha256, data, created_by)
+			SELECT $1::uuid, $2::uuid, name, mime, size_bytes, sha256, data, created_by FROM doc_assets WHERE id = $3::uuid`, id, doc.ID, old); err != nil {
+			return "", err
+		}
 	}
 	return doc.ID, nil
 }
@@ -268,7 +312,7 @@ func (h *Handler) copyLabelDoc(ctx context.Context, kind, source, name string, s
 		own := t.Size()
 		s = &own
 	}
-	return h.createLabelDoc(ctx, t.Kind, name, *s, t.LayoutFor(*s).Elements, userID)
+	return h.createLabelDocFrom(ctx, t.ID, t.Kind, name, *s, t.LayoutFor(*s).Elements, userID)
 }
 
 func (h *Handler) renameLabelDoc(ctx context.Context, id, name, userID string) error {
@@ -323,7 +367,13 @@ func (h *Handler) saveLabelDocTx(ctx context.Context, tx pgx.Tx, id, name string
 	if version != "" && version != labelVersion(t.UpdatedAt) {
 		return "", errLabelStale
 	}
-	saved, err := h.docStore().ReviseReleased(ctx, tx, id, labelDocDefinition(s, elements), t.UpdatedAt, document.LabelSaveNote, h.labelActor(ctx, userID))
+	def := labelDocDefinition(s, elements)
+	if own, err := h.docStore().AssetsOwned(ctx, tx, id, def.AssetIDs()); err != nil {
+		return "", err
+	} else if !own {
+		return "", errLabelImage
+	}
+	saved, err := h.docStore().ReviseReleased(ctx, tx, id, def, t.UpdatedAt, document.LabelSaveNote, h.labelActor(ctx, userID))
 	if err != nil {
 		return "", labelDocError(err)
 	}

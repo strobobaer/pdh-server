@@ -48,7 +48,7 @@ func Fit(data []byte, maxEdge, maxBytes int) (out []byte, mediaType string, chan
 	if long <= maxEdge && len(data) <= maxBytes && orient == 1 {
 		return data, mt, false, nil
 	}
-	src, _, err := image.Decode(bytes.NewReader(data))
+	src, err := decode(data)
 	if err != nil {
 		return data, mt, false, ErrUnsupported
 	}
@@ -82,7 +82,7 @@ func Upright(data []byte, maxEdge int) (out []byte, size image.Point, err error)
 	if cfg.Width*cfg.Height > maxPixels {
 		return nil, size, errors.New("Bild hat zu viele Pixel")
 	}
-	src, _, err := image.Decode(bytes.NewReader(data))
+	src, err := decode(data)
 	if err != nil {
 		return nil, size, ErrUnsupported
 	}

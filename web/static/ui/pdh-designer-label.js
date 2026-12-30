@@ -8,9 +8,9 @@
   'use strict';
 
   var PT = 25.4 / 72;                 // 1 pt in mm
-  var EXTRA = { xtext: 'ltext', line: 'lline', box: 'lbox', barcode: 'lbarcode' };
-  var BACK = { ltext: 'xtext', lline: 'line', lbox: 'box', lbarcode: 'barcode' };
-  var TYPES = ['lfield', 'ltext', 'lline', 'lbox', 'lbarcode', 'lqr', 'llogo'];
+  var EXTRA = { xtext: 'ltext', line: 'lline', box: 'lbox', barcode: 'lbarcode', image: 'image' };
+  var BACK = { ltext: 'xtext', lline: 'line', lbox: 'box', lbarcode: 'barcode', image: 'image' };
+  var TYPES = ['lfield', 'ltext', 'lline', 'lbox', 'lbarcode', 'lqr', 'llogo', 'image'];
   var ID_RE = /^[a-z0-9_-]{1,32}$/;
   var MAX_EXTRAS = 40;
   var MAX_LINES = 8;                  // labelMaxLines auf dem Server
@@ -85,6 +85,9 @@
         o.style.border = e.th > 0 ? e.th : 0.3;
       } else if (type === 'lbarcode') {
         o.src = e.src || ''; o.text = e.text || ''; o.hri = !!e.hri;
+      } else if (type === 'image') {
+        if (e.asset) { o.asset = e.asset; o.style.bg = '#ffffff'; } // gedruckt wird das Bild auf Weiß
+        o.fit = e.fit || 'contain';
       }
       return o;
     });
@@ -112,6 +115,7 @@
       if (o.type === 'lline' || o.type === 'lbox') { e.th = st.border > 0 ? r2(st.border) : 0.3; e.text = ''; }
       if (o.type === 'lbarcode') { e.src = o.src || ''; e.hri = !!o.hri; e.size = 0; }
       if (o.type === 'ltext') e.size = e.size || 8;
+      if (o.type === 'image') { e.size = 0; e.text = ''; if (o.asset) e.asset = o.asset; if (o.fit === 'cover' || o.fit === 'fill') e.fit = o.fit; }
       return e;
     }).filter(function (e) { return e.key; });
   }
@@ -394,24 +398,60 @@
     return '…';
   }
 
+  // Größte Schrift in pt: auf ganzen Blättern (ab A5) mehr als auf Etiketten (wie labelMaxPt auf dem Server).
+  function maxPt(s) { return Math.min(s.w, s.h) >= 148 ? 72 : 40; }
+  // Das eingepasste Bild, zu dem Element e gehört: es selbst oder das, auf dem seine Mitte liegt (wie imageUnder auf dem Server).
+  function imageUnder(els, e) {
+    if (e.key === 'image') return e.fit === 'cover' || e.fit === 'fill' ? null : e;
+    var x = e.x + e.w / 2, y = e.y + e.h / 2;
+    return els.filter(function (m) { return m.key === 'image' && m.visible !== false && m.fit !== 'cover' && m.fit !== 'fill' && x >= m.x && x <= m.x + m.w && y >= m.y && y <= m.y + m.h; })[0] || null;
+  }
+  // Wo ein Bild mit dem Seitenverhältnis ratio (Breite durch Höhe, 0 = noch keines) in seiner Fläche wirklich liegt.
+  function shownRect(b, ratio, fit) {
+    var w = b.w, h = b.h;
+    if (ratio > 0 && fit !== 'fill') {
+      if ((fit === 'cover') === (b.w / b.h < ratio)) w = h * ratio; else h = w / ratio;
+    }
+    return { x: b.x + (b.w - w) / 2, y: b.y + (b.h - h) / 2, w: w, h: h };
+  }
+  // QR-Code und Kasten bleiben an derselben Stelle des sichtbaren Bilds: neue Lagen von from nach to.
+  // Beschneidet „Füllen“ diese Stelle, rücken sie an den Rand der Bildfläche area – ein QR-Code verschwindet nie vom Blatt.
+  function followImage(body, from, to, area) {
+    var k = Math.min(to.w / from.w, to.h / from.h);
+    return body.filter(function (o) {
+      var x = o.x + o.w / 2, y = o.y + o.h / 2;
+      return (o.type === 'lqr' || o.type === 'lbox') && x >= from.x && x <= from.x + from.w && y >= from.y && y <= from.y + from.h;
+    }).map(function (o) {
+      var s = area ? Math.min(k, area.w / o.w, area.h / o.h) : k, w = o.w * s, h = o.h * s;
+      var x = to.x + (o.x + o.w / 2 - from.x) / from.w * to.w - w / 2, y = to.y + (o.y + o.h / 2 - from.y) / from.h * to.h - h / 2;
+      if (area) { x = clamp(x, area.x, area.x + area.w - w); y = clamp(y, area.y, area.y + area.h - h); }
+      return { id: o.id, x: r2(x), y: r2(y), w: r2(w), h: r2(h) };
+    }).filter(function (n) {
+      var o = body.filter(function (b) { return b.id === n.id; })[0];
+      return ['x', 'y', 'w', 'h'].some(function (d) { return Math.abs(o[d] - n[d]) > 0.01; });
+    });
+  }
   // Größe wechseln: Elemente maßstäblich umrechnen (wie scaleLayout auf dem Server).
   function scaleElements(els, from, to) {
     var sx = to.w / from.w, sy = to.h / from.h, k = Math.min(sx, sy);
     return els.map(function (e) {
-      var n = copy(e), cx, cy;
+      var n = copy(e), cx, cy, m = imageUnder(els, e);
       n.x = r2(e.x * sx); n.w = r2(e.w * sx); n.y = r2(e.y * sy); n.h = r2(e.h * sy);
-      if (e.rot === 90 || e.rot === 270) {
+      if (m) { // auf einem eingepassten Bild: mit dem Bild
+        n.w = r2(e.w * k); n.h = r2(e.h * k);
+        n.x = r2((m.x + m.w / 2) * sx + (e.x - m.x - m.w / 2) * k); n.y = r2((m.y + m.h / 2) * sy + (e.y - m.y - m.h / 2) * k);
+      } else if (e.rot === 90 || e.rot === 270) {
         cx = n.x + n.w / 2; cy = n.y + n.h / 2;
         n.w = r2(e.w * sy); n.h = r2(e.h * sx); n.x = r2(cx - n.w / 2); n.y = r2(cy - n.h / 2);
       }
-      if (e.size > 0) n.size = clamp(Math.round(e.size * k * 10) / 10, 4, 40);
+      if (e.size > 0) n.size = clamp(Math.round(e.size * k * 10) / 10, 4, maxPt(to));
       if (e.minsize > 0) n.size = Math.max(n.size, n.minsize = Math.min(e.minsize, e.size)); // wie scaleLayout
       if (e.th > 0) n.th = Math.round(e.th * k * 10) / 10;
       return n;
     });
   }
 
-  var pure = { code128: code128, PATTERNS: PATTERNS, toKern: toKern, toElements: toElements, scaleElements: scaleElements, fitText: fitText, clipText: clipText, PT: PT, TYPES: TYPES };
+  var pure = { code128: code128, PATTERNS: PATTERNS, toKern: toKern, toElements: toElements, scaleElements: scaleElements, shownRect: shownRect, followImage: followImage, fitText: fitText, clipText: clipText, maxPt: maxPt, PT: PT, TYPES: TYPES };
   G.PDHLabelDesigner = pure;
   if (typeof module === 'object' && module && module.exports) module.exports = pure;
 
@@ -603,7 +643,8 @@
   function build(els) {
     if (api) api.destroy();
     var kdoc = { schema: 1, page: { w: size.w, h: size.h, unit: 'mm' }, pages: [{ id: 'p1', bg: '#ffffff', body: toKern(els, B.fields) }] };
-    api = K.create(canvas, { doc: kdoc, page: { w: size.w, h: size.h, unit: 'mm' }, types: TYPES, rotate: 'quarter', snap: true, step: 0.1 });
+    api = K.create(canvas, { doc: kdoc, page: { w: size.w, h: size.h, unit: 'mm' }, types: TYPES, rotate: 'quarter', snap: true, step: 0.1,
+      assetURL: function (id) { return '/design/assets/' + encodeURIComponent(id); } });
     api.on('select', function () { render(); });
     api.on('change', function (e) {
       if (e && (e.kind === 'commit' || e.kind === 'restore')) { setDirty(true); refreshValues(); fieldList(); schedulePreview(); if (e.kind === 'restore') render(); }
@@ -652,7 +693,7 @@
     else { sizeSel.value = ''; }
   });
   // Was nicht gilt, meldet pdh-designer.js am Feld (watchNumbers) und hält das Ereignis an; das Etikett behält seine Größe
-  var lim = B.limits || { minW: 20, maxW: 210, minH: 10, maxH: 297 };
+  var lim = B.limits || { minW: 20, maxW: 297, minH: 10, maxH: 420 };
   [[wIn, lim.minW, lim.maxW], [hIn, lim.minH, lim.maxH]].forEach(function (x) { x[0].min = x[1]; x[0].max = x[2]; x[0].required = true; });
   function sizeOK(i) { var v = i.validity || {}; return !(v.badInput || v.valueMissing || v.rangeUnderflow || v.rangeOverflow); }
   function customSize() {
@@ -674,6 +715,55 @@
   tools.appendChild(btn(T('Linie'), 'ti-minus', function () { addObj('lline'); }));
   tools.appendChild(btn(T('Kasten'), 'ti-square', function () { addObj('lbox'); }));
   tools.appendChild(btn(T('Barcode'), 'ti-barcode', function () { addObj('lbarcode'); }));
+  // Eigenes Bild: vorhandenes aussuchen oder hochladen (wie bei den Folien, design_images.go)
+  var fileIn = el('input'), fileCb = null;
+  fileIn.type = 'file'; fileIn.accept = 'image/png,image/jpeg,image/webp,image/gif'; fileIn.hidden = true;
+  fileIn.addEventListener('change', function () { var f = fileIn.files && fileIn.files[0]; fileIn.value = ''; if (f && fileCb) upload(f, fileCb); });
+  tools.appendChild(fileIn);
+  function upload(file, cb) {
+    var fd = new FormData();
+    fd.append('file', file);
+    say(T('Bild wird hochgeladen …'));
+    fetch(B.urls.assets, { method: 'POST', credentials: 'same-origin', body: fd })
+      .then(function (r) { return r.text().then(function (t) { var j = {}; try { j = JSON.parse(t); } catch (e) { j.error = t.trim(); } return { ok: r.ok, j: j }; }); })
+      .then(function (res) { if (res.ok && res.j.id) { say(''); cb(res.j.id); } else say(res.j.error || T('Das Bild lässt sich nicht hochladen.'), true); })
+      .catch(function () { say(T('Keine Verbindung zum Server.'), true); });
+  }
+  function chooseImage(cb) {
+    var ins = B.insert || {};
+    function pick() { fileCb = cb; fileIn.click(); }
+    if (!G.PDHImage || !ins.imagesUrl || !ins.imageUseUrl) { pick(); return; }
+    G.PDHImage.open({ listUrl: ins.imagesUrl, useUrl: ins.imageUseUrl, onPick: cb, onUpload: pick, onError: function (m) { say(m, true); } });
+  }
+  // Seitenverhältnis eines Bilds; 0, wenn es keines gibt oder es sich nicht laden lässt.
+  function ratioOf(id, cb) {
+    if (!id) { cb(0); return; }
+    var im = new Image();
+    im.onload = function () { cb(im.naturalHeight ? im.naturalWidth / im.naturalHeight : 0); };
+    im.onerror = function () { cb(0); };
+    im.src = '/design/assets/' + encodeURIComponent(id);
+  }
+  // Bild oder Anpassung wechseln: QR-Code und Kasten wandern mit dem sichtbaren Bild.
+  function changeImage(o, p) {
+    ratioOf(o.asset, function (before) {
+      ratioOf(p.asset || o.asset, function (after) {
+        var cur = api.get(o.id);
+        if (!cur) return;
+        var moves = followImage(api.serialize().pages[0].body, shownRect(cur, before, cur.fit), shownRect(cur, after, p.fit || cur.fit), cur);
+        patch(cur, p);
+        moves.forEach(function (m) { api.update([m.id], { x: m.x, y: m.y, w: m.w, h: m.h }); });
+        render();
+      });
+    });
+  }
+  function setImage(o) { chooseImage(function (id) { changeImage(o, { asset: id, style: { bg: '#ffffff' } }); }); }
+  // Gibt es schon eine leere Bildfläche (Aushang), kommt das Bild dorthin.
+  function addImage() {
+    var free = api.serialize().pages[0].body.filter(function (o) { return o.type === 'image' && !o.asset; })[0];
+    if (free) { api.select([free.id]); setImage(free); return; }
+    chooseImage(function (id) { addObj('image', { asset: id, fit: 'contain', x: 2, y: 2, w: r2(size.w * 0.4), h: r2(size.h * 0.4), style: { bg: '#ffffff' } }); });
+  }
+  if (B.images) tools.appendChild(btn(T('Bild'), 'ti-photo', addImage, T('Bild auswählen')));
   tools.appendChild(el('span', 'dl-sep'));
   tools.appendChild(btn(T('Rückgängig'), 'ti-arrow-back-up', function () { api.undo(); }));
   tools.appendChild(btn(T('Wiederholen'), 'ti-arrow-forward-up', function () { api.redo(); }));
@@ -720,7 +810,7 @@
     panel.appendChild(el('h3', 'dl-h', T('Etikett')));
     panel.appendChild(el('p', 'dl-hint', T('Wähle ein Objekt auf der Fläche, um es zu bearbeiten. Felder blendest du in der Liste links ein und aus.')));
   }
-  var TITLES = { lfield: 'Feld', ltext: 'Freitext', lline: 'Linie', lbox: 'Kasten', lbarcode: 'Barcode', lqr: 'QR-Code', llogo: 'Logo' };
+  var TITLES = { lfield: 'Feld', ltext: 'Freitext', lline: 'Linie', lbox: 'Kasten', lbarcode: 'Barcode', lqr: 'QR-Code', llogo: 'Logo', image: 'Bild' };
   var pdiBar = null;
   function render() {
     if (pdiBar) pdiBar.refresh();
@@ -738,14 +828,20 @@
     var extra = !!BACK[o.type], text = o.type === 'lfield' || o.type === 'ltext';
     if (extra) panel.appendChild(fieldRow(T('Name'), inp('text', o.name, function (v) { patch(o, { name: v.slice(0, 60) }); })));
     if (o.type === 'lfield') panel.appendChild(fieldRow(T('Sichtbar'), inp('checkbox', !o.hidden, function (v) { patch(o, { hidden: !v }); })));
+    if (o.type === 'image') {
+      panel.appendChild(btn(T('Bild auswählen'), 'ti-photo', function () { setImage(o); }));
+      if (o.asset) panel.appendChild(btn(T('Bild entfernen'), 'ti-photo-off', function () { patch(o, { asset: null, style: { bg: null } }); render(); }));
+      panel.appendChild(fieldRow(T('Anpassung'), sel([['contain', T('Einpassen (ganz sichtbar)')], ['cover', T('Füllen')], ['fill', T('Strecken')]], o.fit || 'contain', function (v) { changeImage(o, { fit: v }); })));
+      panel.appendChild(el('p', 'dl-hint', T('Das Bild drucken dieses Gerät, Netzwerkdrucker und die PDF-Datei, Zebra und DYMO nicht.')));
+    }
     [['x', T('Links (mm)')], ['y', T('Oben (mm)')], ['w', T('Breite (mm)')], ['h', T('Höhe (mm)')]].forEach(function (p) {
-      panel.appendChild(fieldRow(p[1], numIn(o, p[0], p[0] === 'w' || p[0] === 'h' ? 1 : 0, 300)));
+      panel.appendChild(fieldRow(p[1], numIn(o, p[0], p[0] === 'w' || p[0] === 'h' ? 1 : 0, 420)));
     });
     if (o.type !== 'lqr' && o.type !== 'llogo') {
       panel.appendChild(fieldRow(T('Drehung'), sel([['0', '0°'], ['90', '90°'], ['180', '180°'], ['270', '270°']], String(o.rot || 0), function (v) { patch(o, { rot: Number(v) }); })));
     }
     if (text) {
-      panel.appendChild(fieldRow(T('Schriftgröße (pt)'), inp('number', ptOfMm(o.style.size), function (v) { var n = clamp(Number(v) || 8, 4, 40); stylePatch(o, 'size', mmOfPt(n)); }, { min: 4, max: 40, step: 0.5 })));
+      panel.appendChild(fieldRow(T('Schriftgröße (pt)'), inp('number', ptOfMm(o.style.size), function (v) { var n = clamp(Number(v) || 8, 4, maxPt(size)); stylePatch(o, 'size', mmOfPt(n)); }, { min: 4, max: maxPt(size), step: 0.5 })));
       panel.appendChild(fieldRow(T('Fett'), inp('checkbox', o.style.bold, function (v) { stylePatch(o, 'bold', v ? true : null); })));
       panel.appendChild(fieldRow(T('Festbreite'), inp('checkbox', o.mono, function (v) { patch(o, { mono: v }); })));
       panel.appendChild(fieldRow(T('Ausrichtung'), sel([['left', T('Links')], ['center', T('Zentriert')], ['right', T('Rechts')]], o.style.align || 'left', function (v) { stylePatch(o, 'align', v === 'left' ? null : v); })));
@@ -791,7 +887,7 @@
   function fieldList() {
     listEl.textContent = '';
     api.serialize().pages[0].body.forEach(function (o) {
-      if (o.type === 'lline' || o.type === 'lbox' || o.type === 'ltext' || o.type === 'lbarcode') return;
+      if (o.type === 'lline' || o.type === 'lbox' || o.type === 'ltext' || o.type === 'lbarcode' || o.type === 'image') return;
       var li = el('li', 'dl-field'), c = el('input'), lab = el('label', null, ' ' + o.name);
       c.type = 'checkbox'; c.checked = !o.hidden; c.id = 'dlf-' + o.id; lab.htmlFor = c.id;
       c.addEventListener('change', function () { api.update([o.id], { hidden: !c.checked }); });
@@ -863,6 +959,7 @@
     function insertItems() {
       var it = [item(PX('Freitext'), 'ti-text-size', function () { addObj('ltext'); }), item(PX('Linie'), 'ti-minus', function () { addObj('lline'); }),
         item(PX('Kasten'), 'ti-square', function () { addObj('lbox'); }), item(PX('Barcode'), 'ti-barcode', function () { addObj('lbarcode'); })];
+      if (B.images) it.push(item(PX('Bild'), 'ti-photo', addImage));
       (B.fields || []).forEach(function (f) {
         if (f.key === 'logo') it.push(showItem('logo', PX('Logo'), 'ti-photo'));
         if (f.key === 'qr') it.push(showItem('qr', PX('QR-Code'), 'ti-qrcode'));
@@ -911,7 +1008,7 @@
         return PX('{n} Objekte aus dem KI-Vorschlag angelegt.').replace('{n}', n);
       } } : null,
       fonts: {
-        size: { min: 4, max: 40, step: 0.5, get: function (o) { return ptOfMm(o.style.size) || ''; }, set: function (n) { var o = textObj(); if (o) stylePatch(o, 'size', mmOfPt(clamp(n, 4, 40))); } },
+        size: { min: 4, max: 72, step: 0.5, get: function (o) { return ptOfMm(o.style.size) || ''; }, set: function (n) { var o = textObj(); if (o) stylePatch(o, 'size', mmOfPt(clamp(n, 4, maxPt(size)))); } },
         bold: { get: function (o) { return !!o.style.bold; }, set: function (v) { var o = textObj(); if (o) stylePatch(o, 'bold', v ? true : null); } },
         align: { get: function (o) { return o.style.align || 'left'; }, set: function (v) { var o = textObj(); if (o) stylePatch(o, 'align', v === 'left' ? null : v); } }
       },

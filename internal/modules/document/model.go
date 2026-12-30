@@ -74,7 +74,7 @@ type KindInfo struct {
 type SizeLimits struct{ MinW, MaxW, MinH, MaxH float64 }
 
 // LabelSize: Grenzen der Etiketten (wie im Etiketten-Designer seit 0.82.188).
-var LabelSize = &SizeLimits{MinW: 20, MaxW: 210, MinH: 10, MaxH: 297}
+var LabelSize = &SizeLimits{MinW: 20, MaxW: 297, MinH: 10, MaxH: 420}
 
 var kinds = map[Kind]KindInfo{
 	KindProtocolMaintenance: {Label: "Wartungsprotokoll", Formats: []Format{A4Portrait, FormatA4Landscape}, Outputs: []string{"pdf"},

@@ -557,7 +557,7 @@
   <div class="card-title"><span><i class="ti ti-photo"></i> {{t "Arbeitsflächen-Hintergrund"}}</span><span class="sc-sub">{{t "Bild neben dem Baum, solange nichts gewählt ist"}}</span></div>
   <div class="br-slot">
     <div class="br-prev">{{if .Brand.WorkImage}}<img src="{{.Brand.WorkImage}}" alt="{{t "Arbeitsflächen-Hintergrund"}}">{{else}}<span class="none">{{t "kein Bild – die Arbeitsfläche bleibt leer"}}</span>{{end}}</div>
-    {{if and (not .Brand.WorkBG) .Brand.LoginBG}}<div class="sc-sub" style="margin-bottom:6px">{{t "Ohne eigenes Bild gilt das Hintergrundbild der Anmeldeseite."}}</div>{{end}}
+    {{if and (not .Brand.WorkBG) .Brand.LoginBG}}<div class="sc-sub" style="margin-bottom:6px">{{t "Ohne eigenes Bild gilt das Hintergrundbild der Anmeldeseite mit seiner Darstellung."}}</div>{{end}}
     <div class="sc-sub" style="margin-bottom:8px">{{t "PNG, JPG oder WebP, höchstens 2 MB, mindestens 320×240 Pixel."}}</div>
     <form method="post" action="/admin/branding/work-bg/upload" enctype="multipart/form-data" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center" onsubmit="if(event.defaultPrevented)return false;return !(window.pdhImage&&pdhImage.submitForm(this,event.submitter))" data-settings-watch="Arbeitsflächen-Hintergrund Bild">
       <input type="file" name="logo" accept="image/png,image/jpeg,image/webp" data-no-shrink data-max-mb="3" required style="font-size:12px;max-width:100%">
@@ -567,7 +567,13 @@
       <label for="work-bg-transp" style="font-size:12px">{{t "Transparenz"}}</label>
       <input id="work-bg-transp" type="range" name="transp" min="0" max="100" step="1" value="{{.Brand.WorkBGTransp}}" oninput="this.nextElementSibling.textContent=this.value+' %'" style="max-width:220px">
       <output style="font-size:12px;min-width:3em">{{.Brand.WorkBGTransp}} %</output>
+      {{if .Brand.WorkBG}}<label for="work-bg-fit" style="font-size:12px">{{t "Darstellung"}}</label>
+      <select class="form-input" id="work-bg-fit" name="fit" style="width:auto;max-width:100%">
+        <option value="cover">{{t "Fläche ausfüllen"}}</option>
+        <option value="contain"{{if .Brand.WorkBGFit}} selected{{end}}>{{t "Ganz sichtbar (einpassen)"}}</option>
+      </select>{{end}}
     </form>
+    {{if .Brand.WorkBG}}<div class="sc-sub" style="margin-top:6px">{{t "„Fläche ausfüllen“ schneidet das Bild ab, wenn seine Form nicht passt. „Ganz sichtbar“ schneidet nie ab; freie Ränder zeigen die Grundfarbe."}}</div>{{end}}
     <div class="sc-sub" style="margin-top:6px">{{t "0 % zeigt das Bild unverändert, 100 % blendet es aus (Vorgabe 85 %). Gilt nur in der neuen Oberfläche."}}</div>
     {{if .Brand.WorkBG}}<form method="post" action="/admin/branding/work-bg/delete" style="margin-top:6px" data-pdh-confirm="{{t "Hintergrundbild entfernen?"}}"><button class="btn btn-small" type="submit"><i class="ti ti-trash"></i> {{t "Entfernen"}}</button></form>{{end}}
   </div>
@@ -584,10 +590,14 @@
     <form method="post" action="/admin/branding/login-bg/dim" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px"{{if $.NewFrame}} data-settings-form="Anmelde-Hintergrund"{{end}}>
       <label for="login-bg-dim" style="font-size:12px">Abdunklung</label>
       <input id="login-bg-dim" type="range" name="dim" min="0" max="80" step="1" value="{{.Brand.LoginBGDim}}" oninput="this.nextElementSibling.textContent=this.value+' %'" style="max-width:220px">
-      <output style="font-size:12px;min-width:3em">{{.Brand.LoginBGDim}} %</output>
+      <output style="font-size:12px;min-width:3em">{{.Brand.LoginBGDim}} %</output>{{if $.NewFrame}}<label for="login-bg-fit" style="font-size:12px">{{t "Darstellung"}}</label>
+      <select class="form-input" id="login-bg-fit" name="fit" style="width:auto;max-width:100%">
+        <option value="cover">{{t "Fläche ausfüllen"}}</option>
+        <option value="contain"{{if .Brand.LoginBGFit}} selected{{end}}>{{t "Ganz sichtbar (einpassen)"}}</option>
+      </select>{{end}}
       {{if not $.NewFrame}}<button class="btn btn-small" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button>{{end}}
     </form>
-    <div class="sc-sub" style="margin-top:6px">0 % zeigt das Bild unverändert, 80 % ist sehr dunkel (Vorgabe 35 %). Die Anmeldekarte bleibt immer gut lesbar.</div>
+    <div class="sc-sub" style="margin-top:6px">0 % zeigt das Bild unverändert, 80 % ist sehr dunkel (Vorgabe 35 %). Die Anmeldekarte bleibt immer gut lesbar.</div>{{if $.NewFrame}}<div class="sc-sub" style="margin-top:6px">{{t "„Fläche ausfüllen“ schneidet das Bild ab, wenn seine Form nicht passt. „Ganz sichtbar“ schneidet nie ab; freie Ränder zeigen die Grundfarbe."}}</div>{{end}}
     {{if .Brand.LoginBG}}<form method="post" action="/admin/branding/login-bg/delete" style="margin-top:6px" data-pdh-confirm="Hintergrundbild entfernen?"><button class="btn btn-small" type="submit"><i class="ti ti-trash"></i> Entfernen</button></form>{{end}}
   </div>
 </div>

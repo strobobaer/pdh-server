@@ -65,7 +65,7 @@ func (h *Handler) LabelTemplatesPage(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	d := LabelTemplatesPageData{
 		BaseData: h.baseData(r, "labels-designer", "Etiketten-Designer", "Verwaltung"),
-		Sizes:    labelSizes, Message: q.Get("msg"), Error: q.Get("err"),
+		Sizes:    allLabelSizes(), Message: q.Get("msg"), Error: q.Get("err"),
 	}
 	if labelKindLabel(q.Get("art")) != "" {
 		d.Kind = q.Get("art")

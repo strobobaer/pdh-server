@@ -695,7 +695,7 @@
     props: [
       { key: 'asset', kind: 'asset', label: 'Bild' },
       { key: 'alt', kind: 'text', label: 'Alternativtext' },
-      { key: 'fit', kind: 'select', label: 'Anpassung', options: [{ value: 'contain', label: 'Einpassen' }, { value: 'cover', label: 'Füllen' }, { value: 'fill', label: 'Strecken' }] },
+      { key: 'fit', kind: 'select', label: 'Anpassung', options: [{ value: 'contain', label: 'Einpassen (ganz sichtbar)' }, { value: 'cover', label: 'Füllen' }, { value: 'fill', label: 'Strecken' }] },
       { key: 'style.border', kind: 'number', label: 'Rand', min: 0, max: 100 },
       { key: 'style.borderColor', kind: 'color', label: 'Randfarbe' },
       { key: 'style.radius', kind: 'number', label: 'Ecken', min: 0 }
