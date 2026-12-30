@@ -9310,6 +9310,7 @@
  "Dieser Betrag kommt dazu.": "Această sumă se adaugă.",
  "Noch ohne Ergebnis:": "Încă fără rezultat:",
  "Sie bekommen nichts davon ab.": "Acestea nu primesc nimic din sumă.",
+ "Am Auftrag wurden inzwischen Kosten eingetragen oder geändert. Bitte den Hinweis am Feld prüfen und dann noch einmal buchen.": "Între timp au fost introduse sau modificate costuri la această comandă. Verificați nota de lângă câmp și apoi înregistrați din nou.",
  "Die Rechnung ist schon ganz verteilt. Bitte die fehlenden Beträge einzeln eintragen (0 heißt kostenlos).": "Factura este deja repartizată integral. Introduceți sumele lipsă separat (0 înseamnă gratuit).",
  "Der Betrag reicht nicht für jedes Werkzeug. Bitte die Beträge einzeln eintragen (0 heißt kostenlos).": "Suma nu ajunge pentru fiecare sculă. Introduceți sumele separat (0 înseamnă gratuit).",
  "wird gleichmäßig auf die gebuchten Werkzeuge verteilt": "se împarte egal între sculele înregistrate",

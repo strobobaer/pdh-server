@@ -670,6 +670,7 @@ type toolingOrderData struct {
 	CanAddReason  bool
 	Storages      []partnerOption
 	Now, Once     string
+	CostStamp     string // Kostenstand beim Anzeigen, siehe tooling.CostStamp
 	CanSeeCosts   bool
 	CostsPartial  bool // nicht alle Werkzeuge sichtbar oder nicht von allen die Kosten
 	Costs         *toolingCostForm // Kosten nachtragen
@@ -721,11 +722,19 @@ func (h *Handler) ToolingOrderPage(w http.ResponseWriter, r *http.Request) {
 
 // toolingOrderRender: form = Eingaben „Ergebnis buchen“, edit = „Angaben der Sendung“ nach einem Fehler.
 func (h *Handler) toolingOrderRender(w http.ResponseWriter, r *http.Request, form, edit url.Values, bad error, status int) {
-	lang, ctx := h.requestLang(r), r.Context()
-	o, places, err := h.toolingOrderFor(r, chi.URLParam(r, "id"))
+	lang, ctx, id := h.requestLang(r), r.Context(), chi.URLParam(r, "id")
+	stamp := form.Get("kostenstand")
+	var stampErr error
+	if stamp == "" && h.db != nil && bareUUIDRe.MatchString(id) { // vor den Beträgen lesen: Der Stand ist nie neuer als der Hinweis
+		stamp, stampErr = tooling.CostStamp(ctx, h.db, id)
+	}
+	o, places, err := h.toolingOrderFor(r, id)
 	if err == nil && o == nil {
 		http.Error(w, tr(lang, "Diesen Auftrag gibt es nicht."), http.StatusNotFound)
 		return
+	}
+	if err == nil {
+		err = stampErr
 	}
 	if err == nil {
 		one := []toolingOrderRow{*o}
@@ -753,7 +762,7 @@ func (h *Handler) toolingOrderRender(w http.ResponseWriter, r *http.Request, for
 	}
 	q := r.URL.Query()
 	d := toolingOrderData{BaseData: h.baseData(r, "tooling-sharpen", title+" "+o.Number, tr(lang, "Werkzeuge")), O: *o, F: form, Msg: q.Get("msg"),
-		Now: toolingNow(), Once: newBookOnce(), Storages: h.toolingSharpenStorages(r, places.storages), CanAddReason: h.toolingKindEverywhere(r)}
+		Now: toolingNow(), Once: newBookOnce(), CostStamp: stamp, Storages: h.toolingSharpenStorages(r, places.storages), CanAddReason: h.toolingKindEverywhere(r)}
 	if d.F == nil {
 		d.F = url.Values{}
 	}
@@ -893,18 +902,18 @@ var errToolingDry = errors.New("werkzeuge: probelauf")
 
 // toolingTryResults: Ginge die Buchung jetzt durch? Läuft wie die echte, samt Rechten und Sperren, und wird immer zurückgerollt.
 func (h *Handler) toolingTryResults(r *http.Request, list []tooling.ResultInput) error {
-	if err := h.toolingResults(r, nil, slices.Clone(list), true); !errors.Is(err, errToolingDry) {
+	if err := h.toolingResults(r, nil, slices.Clone(list), nil, true); !errors.Is(err, errToolingDry) {
 		return err
 	}
 	return nil
 }
 
-// toolingBookResults bucht die Ergebnisse: alle oder keines.
-func (h *Handler) toolingBookResults(r *http.Request, once func(context.Context, pgx.Tx) error, list []tooling.ResultInput) error {
-	return h.toolingResults(r, once, list, false)
+// toolingBookResults bucht die Ergebnisse: alle oder keines. costs = gesehener Kostenstand des Auftrags, wenn ein Gesamtbetrag dabei ist.
+func (h *Handler) toolingBookResults(r *http.Request, once func(context.Context, pgx.Tx) error, list []tooling.ResultInput, costs *string) error {
+	return h.toolingResults(r, once, list, costs, false)
 }
 
-func (h *Handler) toolingResults(r *http.Request, once func(context.Context, pgx.Tx) error, list []tooling.ResultInput, dry bool) error {
+func (h *Handler) toolingResults(r *http.Request, once func(context.Context, pgx.Tx) error, list []tooling.ResultInput, costs *string, dry bool) error {
 	ctx := r.Context()
 	basis := toolingBasis{}
 	for i := range list {
@@ -934,6 +943,11 @@ func (h *Handler) toolingResults(r *http.Request, once func(context.Context, pgx
 		return slices.ContainsFunc(list, func(x tooling.ResultInput) bool { return x.ItemID == id && x.Propose })
 	}
 	return h.toolingBook(ctx, once, basis, allowed, func(tx pgx.Tx) error {
+		if costs != nil {
+			if err := tooling.CheckCosts(ctx, tx, list[0].OrderID, *costs); err != nil {
+				return inField("gesamt", err)
+			}
+		}
 		for _, in := range sorted {
 			in.Propose = propose(in.ItemID)
 			if err := tooling.Result(ctx, tx, in); err != nil {
@@ -964,11 +978,20 @@ func (h *Handler) ToolingResultWeb(w http.ResponseWriter, r *http.Request) {
 		list, err = toolingResultForm(*o, r.PostForm)
 	}
 	if err == nil {
-		err = h.toolingBookResults(r, toolingOnce("tooling-result", toolingOrdersURL, getUser(r).ID, r.PostForm.Get("once")), list)
+		var costs *string // ohne Gesamtbetrag stört eine fremde Kostenänderung nicht
+		if seen := r.PostForm.Get("kostenstand"); strings.TrimSpace(r.PostForm.Get("gesamt")) != "" {
+			costs = &seen
+		}
+		err = h.toolingBookResults(r, toolingOnce("tooling-result", toolingOrdersURL, getUser(r).ID, r.PostForm.Get("once")), list, costs)
 	}
 	if err != nil && !errors.Is(err, errBookDone) {
+		status := http.StatusUnprocessableEntity
+		if errors.Is(err, tooling.ErrCostsMoved) {
+			status = http.StatusConflict
+			r.PostForm.Del("kostenstand") // die Antwort zeigt den neuen Hinweis samt Stand; nach jedem anderen Fehler gilt der alte weiter
+		}
 		toolingFieldHead(w, lang, err)
-		h.toolingOrderRender(w, r, r.PostForm, nil, err, http.StatusUnprocessableEntity)
+		h.toolingOrderRender(w, r, r.PostForm, nil, err, status)
 		return
 	}
 	http.Redirect(w, r, o.URL()+"?msg="+url.QueryEscape(tr(lang, "Ergebnis gebucht.")), http.StatusSeeOther)

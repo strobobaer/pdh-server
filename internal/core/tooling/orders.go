@@ -139,12 +139,15 @@ func LockTasks(ctx context.Context, tx pgx.Tx, places, items []string) error {
 }
 
 // closeOrderItem: Das Werkzeug ist nicht mehr beim Schärfen – sein offener Posten bekommt das Ergebnis.
-func (it *item) closeOrderItem(ctx context.Context, tx pgx.Tx, action string) error {
+func (it *item) closeOrderItem(ctx context.Context, tx pgx.Tx, action string, cost bool) error {
 	res := resultOf[action]
 	if res == "" {
 		return refuse("Das Werkzeug ist beim Schärfen. Bitte zuerst das Ergebnis buchen.")
 	}
 	_, err := tx.Exec(ctx, `UPDATE tooling_order_items SET result = $2, end_event_id = $3::uuid WHERE item_id = $1::uuid AND result = 'open'`, it.id, res, it.stepID)
+	if err == nil && cost {
+		err = lockOrdersOf(ctx, tx, it.stepID)
+	}
 	return err
 }
 

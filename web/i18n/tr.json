@@ -9310,6 +9310,7 @@
  "Dieser Betrag kommt dazu.": "Bu tutar eklenir.",
  "Noch ohne Ergebnis:": "Henüz sonuçsuz:",
  "Sie bekommen nichts davon ab.": "Bunlara pay düşmez.",
+ "Am Auftrag wurden inzwischen Kosten eingetragen oder geändert. Bitte den Hinweis am Feld prüfen und dann noch einmal buchen.": "Bu arada siparişe maliyet girildi veya maliyet değiştirildi. Lütfen alandaki notu kontrol edin ve ardından yeniden kaydedin.",
  "Die Rechnung ist schon ganz verteilt. Bitte die fehlenden Beträge einzeln eintragen (0 heißt kostenlos).": "Fatura zaten tamamen dağıtıldı. Eksik tutarları tek tek girin (0 ücretsiz demektir).",
  "Der Betrag reicht nicht für jedes Werkzeug. Bitte die Beträge einzeln eintragen (0 heißt kostenlos).": "Tutar her takım için yetmiyor. Tutarları tek tek girin (0 ücretsiz demektir).",
  "wird gleichmäßig auf die gebuchten Werkzeuge verteilt": "kaydedilen takımlara eşit dağıtılır",

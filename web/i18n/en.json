@@ -9310,6 +9310,7 @@
  "Dieser Betrag kommt dazu.": "This amount is added.",
  "Noch ohne Ergebnis:": "Still without a result:",
  "Sie bekommen nichts davon ab.": "They get no share of it.",
+ "Am Auftrag wurden inzwischen Kosten eingetragen oder geändert. Bitte den Hinweis am Feld prüfen und dann noch einmal buchen.": "Costs have since been entered or changed on this order. Please check the note at the field and then post again.",
  "Die Rechnung ist schon ganz verteilt. Bitte die fehlenden Beträge einzeln eintragen (0 heißt kostenlos).": "The invoice is already fully distributed. Please enter the missing amounts individually (0 means free of charge).",
  "Der Betrag reicht nicht für jedes Werkzeug. Bitte die Beträge einzeln eintragen (0 heißt kostenlos).": "The amount is not enough for every tool. Please enter the amounts individually (0 means free of charge).",
  "wird gleichmäßig auf die gebuchten Werkzeuge verteilt": "is split evenly across the booked tools",

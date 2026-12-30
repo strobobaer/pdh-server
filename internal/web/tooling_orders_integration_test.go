@@ -21,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"pdh/internal/core/duedate"
+	"pdh/internal/core/tooling"
 	"pdh/internal/modules/tasks"
 )
 
@@ -76,6 +77,11 @@ func (e *tlEnv) result(uid, order, once string, f url.Values, ids ...string) *ht
 		if !f.Has("letzter_" + id) {
 			f.Set("letzter_"+id, e.last(id))
 		}
+	}
+	if f.Get("gesamt") != "" && !f.Has("kostenstand") {
+		stamp, err := tooling.CostStamp(e.ctx, e.pool, order)
+		e.must(err)
+		f.Set("kostenstand", stamp)
 	}
 	return e.do("POST", toolingOrdersURL+"/"+order+"/ergebnis", uid, f)
 }
