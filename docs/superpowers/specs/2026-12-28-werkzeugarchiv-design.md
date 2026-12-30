@@ -340,4 +340,6 @@ Sie gehen den Abschnitten 7, 9 und 12 vor.
 - **Satz im Kopf** lässt sich dort schärfen, sonst nicht einzeln bewegen, beauftragen, versenden, ausmustern oder löschen. Sein Lagerort bleibt der Stammplatz. **[F]**
 - **Einzelne Messer ersetzen:** Der Satz behält Laufleistung und Zahl der Schärfungen. **[F]**
 - **Rechte:** kein neues. Für mitgehende Messer genügt das Wechselrecht am Kopf; Herausnehmen und Einsetzen verlangt es auch an den Messern, bei losen Messern dazu „Lager buchen“. **[F]**
-- **Zurücknehmen** nur am Kopf, immer Kopf und Messer zusammen.
+- **Zurücknehmen** nur am Kopf, immer Kopf und Messer zusammen. Wurden dabei lose Messer ausgemustert, nur der Bereichsadministrator (ein ausgemusterter Satz: zuerst in seiner Akte). Die Messer müssen nach Art und Plätzen noch in den Kopf passen.
+- **Laufleistung mitgehender Messer** trägt nur ein, wer sie an diesen Messern auch nachtragen dürfte; ausbauen lässt sich der Kopf ohne diese Angabe.
+- **Messertausch zählt**, wenn Messer heraus und andere hinein kamen; nur Einsetzen oder nur Herausnehmen zählt nicht.

@@ -251,6 +251,9 @@ func (h *Handler) toolingChangeLoad(r *http.Request, d *toolingChangeData, place
 		if err := h.toolingInsideUse(ctx, lang, d.Inside, when); err != nil {
 			return status, err
 		}
+		if x := d.Inside; x != nil && len(x.Units) > 0 && !h.toolingInsideMay(r, x.setID, x.partID) {
+			x.Units = nil // keine Felder; der Einsatz selbst geht im Formular immer mit
+		}
 	}
 	return status, nil
 }
@@ -313,7 +316,7 @@ func (h *Handler) ToolingSuggestWeb(w http.ResponseWriter, r *http.Request) {
 				err = nil
 			}
 		}
-		if err == nil && ((childItem != "" && h.toolingCan(r, permToolingView, childItem)) || (childPart != "" && h.canSeePart(r, childPart))) {
+		if err == nil && h.toolingInsideMay(r, childItem, childPart) {
 			dues, err = h.toolingDues(ctx, lang, at, `u.id = $2::uuid`, child)
 			for _, u := range dues[child].Units {
 				out = append(out, unit{toolingInsidePre + u.UnitID, u.Suggest, u.Hint})
@@ -522,6 +525,9 @@ func (h *Handler) toolingChangeAllowed(r *http.Request, in tooling.ChangeInput) 
 		if out != "" && in.OutTo == tooling.ToRetire && !h.toolingCan(r, permToolingRetire, out) {
 			return tooling.At(tooling.StepOut, errors.New("Ausmustern darfst du nicht. Bitte „Ausmustern vorschlagen“ wählen."))
 		}
+	}
+	if err := h.toolingInsideAllowed(r, in.Inside); err != nil {
+		return tooling.At(tooling.StepRun, err)
 	}
 	for _, n := range in.Nodes {
 		if err := h.toolingPartNodesAllowed(r, []tooling.PartNode{n}); err != nil {

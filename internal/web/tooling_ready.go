@@ -88,15 +88,12 @@ func (h *Handler) runToolingReady(ctx context.Context) error {
 }
 
 // toolingReadyLocked liest ein Teil unter Sperre neu: Bis zum Commit ändern sich weder Bestand noch Merker. Reihenfolge wie beim Buchen
-// (Inventursperre, Kleinteil, Ersatzteil). ok = false: Das Teil gehört nicht mehr zum Werkzeugarchiv.
+// (Inventursperre, Ersatzteil, Kleinteil). ok = false: Das Teil gehört nicht mehr zum Werkzeugarchiv.
 func toolingReadyLocked(ctx context.Context, tx pgx.Tx, id string) (p toolingPartRow, ok bool, err error) {
-	if err = tooling.LockStockFirst(ctx, tx); err != nil {
+	if err = inventory.LockStock(ctx, tx, []string{id}); err != nil {
 		return p, false, err
 	}
 	if _, err = tx.Exec(ctx, `SELECT 1 FROM tooling_parts WHERE part_id = $1::uuid FOR UPDATE`, id); err != nil {
-		return p, false, err
-	}
-	if err = inventory.LockStock(ctx, tx, []string{id}); err != nil {
 		return p, false, err
 	}
 	list, err := toolingPartRowsIn(ctx, tx, []string{id}, "")

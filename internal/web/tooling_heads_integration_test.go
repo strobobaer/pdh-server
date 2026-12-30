@@ -10,6 +10,12 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"pdh/internal/core/tooling"
+	"pdh/internal/modules/inventory"
 )
 
 // tlHeads: ein Kopf mit Einsatzstelle und ein Satz (vier Messer) der Abteilung A; Messer sind von der Art aus tlParts.
@@ -213,7 +219,8 @@ func TestToolingHeadLooseWeb(t *testing.T) {
 	e.stock("getauscht", "47", "0", "2", "0")
 	answer(t, "zurücknehmen ohne Lagerrecht", e.step(e.noStock, e.head, "zurueck", url.Values{"event": {e.last(e.head)}, "note": {"x"}}), false)
 	e.stock("unverändert", "47", "0", "2", "0")
-	answer(t, "zurücknehmen", e.step(e.full, e.head, "zurueck", url.Values{"event": {e.last(e.head)}, "note": {"x"}}), true)
+	admin := e.newFrameUser("ktadm3", "tooling.view@"+e.dA, "tooling.change@"+e.dA, "tooling.admin@"+e.dA, "infrastructure.view@"+e.dA, "inventory.view@"+e.dA, "inventory.book@"+e.dA)
+	answer(t, "zurücknehmen", e.step(admin, e.head, "zurueck", url.Values{"event": {e.last(e.head)}, "note": {"x"}}), true)
 	e.stock("zurückgenommen", "46", "4", "0", "0")
 
 	// Messer einer anderen Abteilung im Kopf: kein Name, kein Herausnehmen; der Kopf selbst lässt sich wechseln
@@ -282,5 +289,150 @@ func TestToolingHeadReplaceAndSettings(t *testing.T) {
 	answer(t, "Kopf", kind("head", e.kind), true)
 	if s := e.str(`SELECT build || insert_kind_id::text FROM tooling_kinds WHERE id = $1::uuid`, e.headKind); s != "head"+e.kind {
 		t.Errorf("Art: %s", s)
+	}
+}
+
+// Ausgemusterte Messer holt nur der Bereichsadministrator zurück; der Knopf richtet sich danach.
+func TestToolingHeadUndoRetiredWeb(t *testing.T) {
+	e := newTLHeads(t)
+	admin := e.newFrameUser("ktadm2", "tooling.view@"+e.dA, "tooling.change@"+e.dA, "tooling.admin@"+e.dA, "infrastructure.view@"+e.dA, "inventory.view@"+e.dA, "inventory.book@"+e.dA)
+	answer(t, "einsetzen", e.knives(e.full, url.Values{"rein": {e.pick(e.partA, e.sharp)}, "in_qty": {"4"}}), true)
+	answer(t, "ausmustern", e.knives(e.full, url.Values{"warum": {"plan"}, "rein": {e.set}, "qty_blunt": {"3"}, "qty_gone": {"1"}, "retire_reason_id": {e.reason("retire")}}), true)
+	form := `name="event" value="` + e.last(e.head) + `"`
+	page := toolingURL + "/" + e.head + "?aktion=zurueck"
+	wantBody(t, "Formular ohne Recht", e.get(e.full, page), nil, []string{form})
+	wantBody(t, "Formular Administrator", e.get(admin, page), []string{form}, nil)
+	undo := func() url.Values { return url.Values{"event": {e.last(e.head)}, "note": {"x"}} }
+	q := answer(t, "ohne Recht", e.step(e.full, e.head, "zurueck", undo()), false)
+	if !strings.Contains(q.Get("fehler"), "Bereichsadministrator") {
+		t.Errorf("Meldung: %v", q)
+	}
+	e.stock("unverändert", "46", "0", "3", "0")
+	answer(t, "Administrator", e.step(admin, e.head, "zurueck", undo()), true)
+	e.stock("zurückgenommen", "46", "4", "0", "0")
+}
+
+// Der Assistent schickt den Einsatz der Messer immer genau einmal mit – auch ohne sichtbare Einheiten. Laufleistung an fremden Messern
+// nimmt der Server nicht an; ausbauen lässt sich der Kopf trotzdem.
+func TestToolingHeadForeignInside(t *testing.T) {
+	e := newTLHeads(t)
+	unit := e.hours(100)
+	page := func(what string, values bool) {
+		t.Helper()
+		body := e.get(e.full, "/werkzeuge/wechsel?stelle="+e.station)
+		if n := strings.Count(body, `name="messer_einsatz"`); n != 1 {
+			t.Errorf("%s: %d-mal messer_einsatz", what, n)
+		}
+		if n := strings.Count(body, `name="messer_stand"`); n != 1 {
+			t.Errorf("%s: %d-mal messer_stand", what, n)
+		}
+		field := strings.Index(body, `name="w_m_`+unit+`"`)
+		if (field >= 0) != values {
+			t.Errorf("%s: Felder der Messer %v", what, field >= 0)
+		}
+		if step := strings.Index(body, `data-tl-key="lauf"`); values && (step < 0 || step > field || strings.Index(body, `data-tl-key="rein"`) < field) {
+			t.Errorf("%s: Felder stehen nicht bei der Laufleistung", what)
+		}
+	}
+	answer(t, "einsetzen", e.knives(e.full, url.Values{"rein": {e.pick(e.partA, e.sharp)}, "in_qty": {"4"}}), true)
+	wantCode(t, "Einbau", e.swap(e.head, nil), 303)
+	page("nur die Messer haben Einheiten", true)
+	e.exec(`INSERT INTO tooling_kind_units (kind_id, unit_id, main) VALUES ($1::uuid, $2::uuid, true)`, e.headKind, unit)
+	page("Kopf und Messer", true)
+
+	e.exec(`UPDATE storage_nodes SET department_id = $2::uuid WHERE id = ANY($1::uuid[])`, []string{e.sharp, e.inUse}, e.dB)
+	e.exec(`UPDATE tooling_items SET department_id = $2::uuid WHERE id = $1::uuid`, e.head, e.dA)
+	e.warm()
+	page("fremde Messer", false)
+	use := e.inside(e.head).Get("messer_einsatz")
+	values := func() string {
+		return e.str(`SELECT COUNT(*)::text FROM tooling_use_values WHERE use_id = $1::uuid`, use)
+	}
+	before := values()
+	wantCode(t, "fremde Laufleistung", e.swap("", url.Values{"ziel": {"stock"}, "w_m_" + unit: {"25"}}), 422)
+	wantCode(t, "fremder Zählerstand", e.swap("", url.Values{"ziel": {"stock"}, "u_m_" + unit: {"1"}}), 422)
+	if values() != before || e.status(e.head) != "in_use" {
+		t.Fatal("trotz Ablehnung gebucht")
+	}
+	wantCode(t, "Ausbau ohne Angabe", e.swap("", url.Values{"ziel": {"stock"}, "w_" + unit: {"30"}}), 303)
+	if e.status(e.head) != "stock" {
+		t.Fatal("Kopf nicht ausgebaut")
+	}
+}
+
+// Nur Herausnehmen oder nur Einsetzen ist kein Messertausch.
+func TestToolingHeadKnifeCount(t *testing.T) {
+	e := newTLHeads(t)
+	head, set := toolingURL+"/"+e.head, toolingURL+"/"+e.set
+	answer(t, "einsetzen", e.knives(e.full, url.Values{"rein": {e.set}}), true)
+	answer(t, "herausnehmen", e.knives(e.full, url.Values{"warum": {"plan"}, "ziel": {"stock"}, "storage_node_id": {e.sharp}}), true)
+	wantBody(t, "Kopf", e.get(e.full, head), []string{"Messertausche: <b>0</b>"}, nil)
+	wantBody(t, "Satz", e.get(e.full, set+"?tab=uses"), nil, []string{"Messertausche: <b>"})
+	answer(t, "wieder einsetzen", e.knives(e.full, url.Values{"rein": {e.set}}), true)
+	answer(t, "tauschen", e.knives(e.full, url.Values{"warum": {"plan"}, "ziel": {"stock"}, "storage_node_id": {e.sharp}, "rein": {e.pick(e.partA, e.sharp)}, "in_qty": {"4"}}), true)
+	wantBody(t, "Kopf nach Tausch", e.get(e.full, head), []string{"Messertausche: <b>1</b>"}, nil)
+	wantBody(t, "Satz nach Tausch", e.get(e.full, set+"?tab=uses"), []string{"Messertausche: <b>1</b>"}, nil)
+}
+
+// Bereitschaftsprüfung, Messertausch und Lagerschritt nehmen dasselbe Teil in derselben Reihenfolge in Sperre: Wer wartet, hält nichts, was
+// der andere noch braucht.
+func TestToolingPartLockOrder(t *testing.T) {
+	e := newTLHeads(t)
+	ctx := context.Background()
+	answer(t, "einsetzen", e.knives(e.full, url.Values{"rein": {e.pick(e.partA, e.sharp)}, "in_qty": {"4"}}), true)
+	job := func(tx pgx.Tx) error {
+		_, _, err := toolingReadyLocked(ctx, tx, e.partA)
+		return err
+	}
+	knives := func(tx pgx.Tx) error {
+		in := tooling.HeadInput{HeadID: e.head, Expect: e.last(e.head), By: e.full, At: time.Now(), OutBlunt: 4}
+		if err := tooling.ResolveHead(ctx, tx, &in); err != nil {
+			return err
+		}
+		_, err := tooling.HeadChange(ctx, tx, in)
+		return err
+	}
+	retire := func(tx pgx.Tx) error {
+		if err := tooling.LockStockFirst(ctx, tx); err != nil {
+			return err
+		}
+		_, err := tooling.PartStep(ctx, tx, tooling.PartStepInput{PartID: e.partA, Action: tooling.PartRetire, FromNode: e.sharp, ReasonID: e.reason("retire"), By: e.full, Qty: 1, At: time.Now()})
+		return err
+	}
+	for _, c := range []struct {
+		what         string
+		first, other func(pgx.Tx) error
+	}{{"Messertausch gegen Prüfung", knives, job}, {"Prüfung gegen Lagerschritt", job, retire}} {
+		tx, err := e.pool.Begin(ctx)
+		e.must(err)
+		e.must(inventory.LockStock(ctx, tx, []string{e.partA})) // so weit ist der erste schon
+		pid, done := make(chan uint32, 1), make(chan error, 1)
+		go func() {
+			done <- pgx.BeginFunc(ctx, e.pool, func(tx pgx.Tx) error {
+				pid <- tx.Conn().PgConn().PID()
+				return c.other(tx)
+			})
+		}()
+		p := <-pid
+		for i := 0; ; i++ {
+			var waits bool
+			e.must(e.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE pid = $1 AND wait_event_type = 'Lock')`, int32(p)).Scan(&waits))
+			if waits {
+				break
+			}
+			if i > 200 {
+				t.Fatalf("%s: der zweite wartet nicht", c.what)
+			}
+			time.Sleep(25 * time.Millisecond)
+		}
+		if err := c.first(tx); err != nil {
+			t.Errorf("%s: erster: %v", c.what, err)
+			_ = tx.Rollback(ctx)
+		} else {
+			e.must(tx.Commit(ctx))
+		}
+		if err := <-done; err != nil {
+			t.Errorf("%s: zweiter: %v", c.what, err)
+		}
 	}
 }

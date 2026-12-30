@@ -155,6 +155,27 @@ func (h *Handler) toolingInsideUse(ctx context.Context, lang string, x *toolingI
 	return err
 }
 
+// toolingInsideMay: Laufleistung an den Messern eintragen – wie beim Nachtragen an ihrem eigenen Einsatz.
+func (h *Handler) toolingInsideMay(r *http.Request, set, part string) bool {
+	return (set != "" && h.toolingCan(r, permToolingChange, set)) || (part != "" && h.canSeePart(r, part))
+}
+
+// toolingInsideAllowed: Beim Ausbau gehen die Messer mit dem Kopf mit; Werte dazu nimmt der Server nur von Personen an, die sie dort eintragen dürfen.
+func (h *Handler) toolingInsideAllowed(r *http.Request, in tooling.InsideInput) error {
+	if in.Use == "" || len(in.Values)+len(in.Taken) == 0 {
+		return nil
+	}
+	var set, part string
+	err := h.db.QueryRow(r.Context(), `SELECT COALESCE(item_id::text, ''), COALESCE(part_id::text, '') FROM tooling_uses WHERE id = $1::uuid`, in.Use).Scan(&set, &part)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return tooling.ErrStale
+	}
+	if err == nil && !h.toolingInsideMay(r, set, part) {
+		err = errors.New("Die Messer im Kopf gehören zu einer anderen Abteilung. Ihre Laufleistung darfst du nicht eintragen.")
+	}
+	return err
+}
+
 // toolingInsideInput liest die Felder zum Inhalt des Kopfs (Wechsel und Messertausch).
 func toolingInsideInput(f url.Values) (tooling.InsideInput, error) {
 	in := tooling.InsideInput{Use: strings.TrimSpace(f.Get("messer_einsatz")), Stamp: strings.TrimSpace(f.Get("messer_stand")), Sharp: f.Get("messer_scharf") == "1"}
@@ -385,6 +406,9 @@ func (h *Handler) toolingKnivesAllowed(r *http.Request, in tooling.HeadInput, in
 	if err := h.toolingPartNodesAllowed(r, in.Nodes); err != nil {
 		return err
 	}
+	if err := h.toolingInsideAllowed(r, in.Inside); err != nil {
+		return err
+	}
 	if in.FaultID != "" && infra != "" {
 		return h.toolingFaultOK(r.Context(), r, in.FaultID, infra)
 	}
@@ -515,11 +539,12 @@ func (h *Handler) toolingKnifeTexts(ctx context.Context, places toolingPlaces, h
 	return out, err
 }
 
-// toolingKnifeCount: gültige Messertausche – je Kopf, Einsatzstelle oder Anlage. Einsetzen in einen leeren Kopf ist kein Tausch. cond verwendet e (Schritt) und u (Einsatz), Platzhalter ab $1.
+// toolingKnifeCount: gültige Messertausche – je Kopf, Einsatzstelle oder Anlage. Getauscht heißt: Alte Messer heraus und neue hinein. cond verwendet e (Schritt) und u (Einsatz), Platzhalter ab $1.
 func (h *Handler) toolingKnifeCount(ctx context.Context, cond string, args ...any) (string, error) {
 	var n int
 	err := h.db.QueryRow(ctx, `SELECT COUNT(*) FROM tooling_events e LEFT JOIN tooling_uses u ON u.id = e.use_id WHERE e.action = 'knives' AND e.undone_at IS NULL
-		AND (EXISTS (SELECT 1 FROM tooling_events o WHERE o.main_event_id = e.id AND o.action = 'unload') OR EXISTS (SELECT 1 FROM tooling_part_events o WHERE o.main_event_id = e.id AND o.action = 'unload')) AND `+cond, args...).Scan(&n)
+		AND (SELECT COUNT(DISTINCT o.action) FROM (SELECT main_event_id, action FROM tooling_events UNION ALL SELECT main_event_id, action FROM tooling_part_events) o
+			WHERE o.main_event_id = e.id AND o.action IN ('load', 'unload')) = 2 AND `+cond, args...).Scan(&n)
 	if n == 0 {
 		return "", err
 	}
@@ -552,14 +577,8 @@ func (h *Handler) toolingHeadLoad(r *http.Request, d *toolingDetailData, places 
 			return err
 		}
 	case t.IsSet():
-		n := 0
-		for _, e := range d.Events {
-			if e.Action == "unload" && e.Undone == "" {
-				n++
-			}
-		}
-		if n > 0 {
-			d.KnifeCount = strconv.Itoa(n)
+		if d.KnifeCount, err = h.toolingKnifeCount(ctx, `e.id IN (SELECT x.main_event_id FROM tooling_events x WHERE x.item_id = $1::uuid AND x.action = 'unload' AND x.undone_at IS NULL)`, t.ID); err != nil {
+			return err
 		}
 	}
 	if d.Can.Change && ((t.IsHead() && d.Action == "messer") || (t.IsSet() && d.Action == "ersetzen")) {

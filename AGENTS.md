@@ -575,7 +575,7 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     `Change`, `PartStep`, `UndoPart` und `takeFromStock` des Kerns, der über `inventory` bucht; jede Bewegung steht in `tooling_stock_moves` und lässt sich im Lager nicht stornieren.
     Am Ort „im Einsatz“ weist `bookTx` fremde Buchungen ab (`checkToolingInUse`; Inventuren und Berichtigungen zur eingebauten Menge hin sind frei); zurückgenommen wird nur an einen Ort mit derselben Aufgabe wie beim Buchen (`FromRole`).
     Sperrreihenfolge mit Lager: Inventursperre (geteilt, `LockStockFirst`), Anlagen und Lagerorte, Einsatzstellen, Aufgaben, Werkzeuge, Einsätze, Schärfaufträge, Gravur, zuletzt Ersatzteile
-    (`inventory.LockStock`) und Bestand; Meldungen des Lagers (`PublishBooked`) erst nach dem Commit. Buchen verlangt zusätzlich `inventory.book` an jedem Lagerort (`toolingPartNodesAllowed`). Weiter: Einsätze und Zustände nur über `internal/core/tooling` buchen (Sperre
+    (`inventory.LockStock`), Kleinteile (`tooling_parts`, `lockPartKind`) und Bestand; Meldungen des Lagers (`PublishBooked`) erst nach dem Commit. Buchen verlangt zusätzlich `inventory.book` an jedem Lagerort (`toolingPartNodesAllowed`). Weiter: Einsätze und Zustände nur über `internal/core/tooling` buchen (Sperre
     Einsatzstelle, dann Aufgaben, dann Werkzeuge nach ID), aus der Oberfläche nur über `toolingBook` (Rechte vor der Transaktion, Grundlage darin
     neu gelesen) und mit gesehenem Stand (`UseStamp`, `letzter`); der Zähler der Anlage ist nur ein Vorschlag und macht nie
     „fällig“; Einsatzstellen werden stillgelegt, nicht gelöscht; Kosten zeigen nur über `toolingCostSQL`/`toolingCostIDs`; der

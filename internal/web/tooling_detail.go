@@ -78,6 +78,7 @@ type toolingDetailData struct {
 	Events, Sharp           []toolingEventRow
 	Last                    toolingEventRow // letzter Schritt; ID "" = keiner
 	CanUndo                 bool
+	LastGone                bool // mit dem letzten Schritt wurden Messer ausgemustert: zurück nur der Bereichsadministrator
 	Kinds, Depts            []partnerOption
 	Storages, RetireReasons []partnerOption
 	Places                  []toolingPlaceRow // freie Einsatzstellen (nur beim Anlegen)
@@ -419,6 +420,15 @@ func (h *Handler) toolingRender(w http.ResponseWriter, r *http.Request, id strin
 		if e.Undone == "" && e.Action != "create" && e.Action != "cost" && d.Last.ID == "" {
 			d.Last = e
 			d.CanUndo = !e.Main && toolingMayUndo(d.Can, e.Action) && (e.InfraID == "" || h.toolingAtInfra(r, permToolingChange, e.InfraID))
+			if e.Action == "knives" {
+				part, err := tooling.UndoGone(ctx, h.db, e.ID)
+				if err != nil {
+					componentLog("werkzeuge").Error().Err(err).Msg("ausgemusterte messer lesen")
+				}
+				if d.LastGone = part != "" || err != nil; d.LastGone {
+					d.CanUndo = d.CanUndo && err == nil && d.Can.Admin && h.toolingPartCan(r, permToolingAdmin, part)
+				}
+			}
 		}
 	}
 	cost := 0.0
@@ -555,6 +565,9 @@ func (h *Handler) attachToolingDetail(r *http.Request, d *toolingDetailData, all
 		case "decline":
 			undoPerm = permToolingRetire
 		case "retire":
+			undoPerm = permToolingAdmin
+		}
+		if d.LastGone {
 			undoPerm = permToolingAdmin
 		}
 		undoWhy := "Es gibt keinen Schritt zum Zurücknehmen."
@@ -1126,7 +1139,7 @@ func (h *Handler) ToolingStepWeb(w http.ResponseWriter, r *http.Request) {
 			}
 			msg = "Letzter Schritt zurückgenommen."
 			var err error
-			moves, err = tooling.Undo(ctx, tx, tooling.UndoInput{ItemID: id, EventID: ev.id, By: uid, Note: note, Admin: ev.action == "retire"})
+			moves, err = tooling.Undo(ctx, tx, tooling.UndoInput{ItemID: id, EventID: ev.id, By: uid, Note: note, Admin: ev.action == "retire" || ev.gone != ""})
 			return err
 		})
 	}
@@ -1152,6 +1165,7 @@ func (h *Handler) toolingStepDone(w http.ResponseWriter, r *http.Request, id, st
 // toolingUndoStep: der Schritt, den die Person zurücknehmen will, mit Einsatzstelle und Anlage seines Einsatzes.
 type toolingUndoStep struct {
 	id, action, place, infra string
+	gone                     string             // Teil, von dem dabei Messer ausgemustert wurden
 	items                    []string           // Messer, deren Schritt daran hängt
 	nodes                    []tooling.PartNode // Lagerorte, an denen das Zurücknehmen bucht
 }
@@ -1172,6 +1186,9 @@ func (h *Handler) toolingUndoStep(ctx context.Context, item, event string) (s to
 	if err == nil {
 		s.nodes, err = tooling.UndoTouch(ctx, h.db, event)
 	}
+	if err == nil {
+		s.gone, err = tooling.UndoGone(ctx, h.db, event)
+	}
 	return s, err
 }
 
@@ -1181,12 +1198,19 @@ func (h *Handler) toolingUndoAllowed(r *http.Request, id string, s toolingUndoSt
 	can := toolingRights{Change: h.toolingCan(r, permToolingChange, id), Sharpen: h.toolingCan(r, permToolingSharpen, id),
 		Retire: h.toolingCan(r, permToolingRetire, id), Admin: h.toolingCan(r, permToolingAdmin, id)}
 	switch {
-	case s.action == "retire" && !can.Admin:
+	case (s.action == "retire" || s.gone != "") && !can.Admin, s.gone != "" && !h.toolingPartCan(r, permToolingAdmin, s.gone):
 		return errors.New("Eine Ausmusterung nimmt nur der Bereichsadministrator zurück.")
 	case !toolingMayUndo(can, s.action):
 		return errors.New("Keine Berechtigung.")
 	case s.infra != "" && !h.toolingAtInfra(r, permToolingChange, s.infra):
 		return errors.New("An dieser Einsatzstelle darfst du nicht wechseln.")
+	}
+	if s.action == "knives" { // wie beim Tausch: auch an den Messern
+		for _, set := range s.items {
+			if !h.toolingCan(r, permToolingChange, set) {
+				return errors.New("Die Messer dieses Schritts gehören zu einer anderen Abteilung. Du darfst ihn nicht zurücknehmen.")
+			}
+		}
 	}
 	return h.toolingPartNodesAllowed(r, s.nodes)
 }

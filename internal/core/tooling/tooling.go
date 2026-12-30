@@ -779,8 +779,14 @@ func Undo(ctx context.Context, tx pgx.Tx, in UndoInput) ([]*inventory.StockMovem
 	if last.main != "" {
 		return nil, refuse("Dieser Schritt gehört zu einem Kopf. Bitte ihn dort zurücknehmen.")
 	}
-	if last.Action == "retire" && !in.Admin {
-		return nil, refuse("Eine Ausmusterung nimmt nur der Bereichsadministrator zurück.")
+	if !in.Admin {
+		gone, err := UndoGone(ctx, tx, last.ID)
+		if err != nil {
+			return nil, err
+		}
+		if gone != "" || last.Action == "retire" {
+			return nil, refuse("Eine Ausmusterung nimmt nur der Bereichsadministrator zurück.")
+		}
 	}
 	child := "" // Messer ohne eigenen Schritt: der Einsatz loser Messer hängt nur am Einsatz des Kopfs
 	if last.Action == "mount" {

@@ -373,3 +373,75 @@ func TestHeadConcurrent(t *testing.T) {
 		e.wantStock(44, 6, 0, 0)
 	}
 }
+
+func (e *headEnv) undoAs(item string, admin bool) error {
+	e.t.Helper()
+	id := e.last(item)
+	return e.tx(func(tx pgx.Tx) error {
+		if err := LockStockFirst(context.Background(), tx); err != nil {
+			return err
+		}
+		_, err := Undo(context.Background(), tx, UndoInput{ItemID: item, EventID: id, By: e.user, Note: "vertippt", Admin: admin})
+		return err
+	})
+}
+
+// Beim Messertausch ausgemusterte Messer holt nur der Bereichsadministrator zurück – lose Messer wie einen Satz.
+func TestHeadUndoRetired(t *testing.T) {
+	e := newHeadEnv(t)
+	e.mustKnives(HeadInput{InPart: e.part, InNode: e.sharp, InQty: 6, At: ago(20)})
+	e.mustKnives(HeadInput{OutBlunt: 4, OutGone: 2, RetireReasonID: e.retire, InSet: e.set, At: ago(18)})
+	e.wantStock(44, 0, 4, 0)
+	wantRefused(t, e.undoAs(e.head, false), "ausgemusterte lose Messer")
+	e.wantStock(44, 0, 4, 0)
+	if e.parent(e.set) != e.head {
+		t.Fatal("Satz trotz Ablehnung herausgenommen")
+	}
+	if err := e.undoAs(e.head, true); err != nil {
+		t.Fatal(err)
+	}
+	e.wantStock(44, 6, 0, 0)
+	e.mustKnives(HeadInput{OutBlunt: 6, InSet: e.set, At: ago(16)})
+	e.mustKnives(HeadInput{OutTo: ToRetire, RetireReasonID: e.retire, At: ago(14)})
+	wantRefused(t, e.undoAs(e.head, false), "ausgemusterter Satz am Kopf")
+	wantRefused(t, e.undoAs(e.set, false), "ausgemusterter Satz in seiner Akte")
+	if e.status(e.set) != Retired {
+		t.Fatal("Satz nicht mehr ausgemustert")
+	}
+}
+
+// Zurücknehmen setzt nur Messer wieder ein, die noch in den Kopf passen.
+func TestHeadUndoFits(t *testing.T) {
+	e := newHeadEnv(t)
+	pieces := func(id, build string, n int) {
+		t.Helper()
+		if err := e.tx(func(tx pgx.Tx) error { return SetBuild(context.Background(), tx, id, build, &n) }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.mustKnives(HeadInput{InSet: e.set, At: ago(20)})
+	e.mustKnives(HeadInput{OutTo: ToStock, StorageID: e.sharp, At: ago(18)})
+	pieces(e.head, BuildHead, 4)
+	wantRefused(t, e.undoItem(e.head), "Kopf hat weniger Plätze")
+	if e.parent(e.set) != "" {
+		t.Fatal("Satz steckt wieder im Kopf")
+	}
+	pieces(e.head, BuildHead, 6)
+	pieces(e.set, BuildSet, 8)
+	wantRefused(t, e.undoItem(e.head), "Satz hat mehr Messer")
+	pieces(e.set, BuildSet, 6)
+	e.exec(`UPDATE tooling_kinds SET insert_kind_id = $1 WHERE id = $1`, e.other)
+	wantRefused(t, e.undoItem(e.head), "Art passt nicht mehr")
+	e.exec(`UPDATE tooling_kinds SET insert_kind_id = $2 WHERE id = $1`, e.other, e.kind)
+	e.mustUndo(e.head)
+	e.mustUndo(e.head)
+
+	e.mustKnives(HeadInput{InPart: e.part, InNode: e.sharp, InQty: 6, At: ago(16)})
+	e.mustKnives(HeadInput{OutBlunt: 6, At: ago(14)})
+	pieces(e.head, BuildHead, 4)
+	wantRefused(t, e.undoItem(e.head), "zu viele lose Messer")
+	e.wantStock(44, 0, 6, 0)
+	pieces(e.head, BuildHead, 6)
+	e.mustUndo(e.head)
+	e.wantStock(44, 6, 0, 0)
+}

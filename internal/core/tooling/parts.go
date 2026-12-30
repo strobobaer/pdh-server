@@ -103,6 +103,7 @@ type partInfo struct {
 
 func (p partInfo) quantity() bool { return p.tracking == TrackQuantity || p.tracking == TrackBoth }
 
+// lockPartKind sperrt Kleinteil und Art. Überall dieselbe Reihenfolge: erst das Ersatzteil (inventory.LockStock), dann das Kleinteil.
 func lockPartKind(ctx context.Context, tx pgx.Tx, part string) (partInfo, error) {
 	var p partInfo
 	err := tx.QueryRow(ctx, `SELECT s.part_number, t.kind_id::text, k.tracking, k.sharpenable, s.active FROM tooling_parts t JOIN tooling_kinds k ON k.id = t.kind_id
@@ -483,6 +484,9 @@ func ResolveStep(ctx context.Context, q Querier, in *PartStepInput) (err error) 
 
 // PartStep bucht versenden, geschärft zurück, ungeschärft zurück und ausmustern.
 func PartStep(ctx context.Context, tx pgx.Tx, in PartStepInput) ([]*inventory.StockMovement, error) {
+	if err := inventory.LockStock(ctx, tx, []string{in.PartID}); err != nil {
+		return nil, err
+	}
 	seen := in.ToNode
 	if err := ResolveStep(ctx, tx, &in); err != nil {
 		return nil, err
@@ -541,9 +545,6 @@ func PartStep(ctx context.Context, tx pgx.Tx, in PartStepInput) ([]*inventory.St
 	}
 	if !info.sharpenable && in.Action != PartRetire {
 		return nil, refuse("Diese Art wird nicht geschärft.")
-	}
-	if err := inventory.LockStock(ctx, tx, []string{in.PartID}); err != nil {
-		return nil, err
 	}
 	have, err := stockAt(ctx, tx, in.PartID, in.FromNode)
 	if err != nil {

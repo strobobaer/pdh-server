@@ -400,7 +400,7 @@ func HeadChange(ctx context.Context, tx pgx.Tx, in HeadInput) ([]*inventory.Stoc
 			parts = append(parts, p)
 		}
 	}
-	if len(parts) > 0 { // zuletzt: ab hier ändert sich ihr Bestand nur noch durch diesen Tausch
+	if len(parts) > 0 { // zuletzt, vor den Kleinteilen (lockPartKind): ab hier ändert sich ihr Bestand nur noch durch diesen Tausch
 		if err := inventory.LockStock(ctx, tx, parts); err != nil {
 			return nil, err
 		}
@@ -515,8 +515,8 @@ func (h *headStep) unloadLoose(ctx context.Context, tx pgx.Tx, l looseLoad, save
 }
 
 // insertKind: Art der Messer dieses Kopfs und seine Plätze (0 = nicht angegeben).
-func (h *headStep) insertKind(ctx context.Context, tx pgx.Tx) (kind string, slots int, err error) {
-	err = tx.QueryRow(ctx, `SELECT COALESCE(k.insert_kind_id::text, ''), COALESCE(i.pieces, 0) FROM tooling_items i JOIN tooling_kinds k ON k.id = i.kind_id WHERE i.id = $1::uuid`, h.head.id).Scan(&kind, &slots)
+func insertKind(ctx context.Context, tx pgx.Tx, head string) (kind string, slots int, err error) {
+	err = tx.QueryRow(ctx, `SELECT COALESCE(k.insert_kind_id::text, ''), COALESCE(i.pieces, 0) FROM tooling_items i JOIN tooling_kinds k ON k.id = i.kind_id WHERE i.id = $1::uuid`, head).Scan(&kind, &slots)
 	if err == nil && kind == "" {
 		err = refuse("Für diesen Kopf ist nicht festgelegt, welche Messer hineingehören. Bitte unter „Arten und Gründe“ bei seiner Art die Messer wählen.")
 	}
@@ -525,13 +525,32 @@ func (h *headStep) insertKind(ctx context.Context, tx pgx.Tx) (kind string, slot
 
 const knivesWrong, knivesMany = "Diese Messer passen nicht zu diesem Kopf.", "So viele Messer passen nicht in diesen Kopf."
 
+// stillFits: Zurücknehmen setzt Messer nur wieder ein, wenn sie nach den heutigen Stammdaten noch in den Kopf gehören. Kopf und Satz sind gesperrt.
+func stillFits(ctx context.Context, tx pgx.Tx, head, kind string, qty float64) error {
+	want, slots, err := insertKind(ctx, tx, head)
+	switch {
+	case err != nil:
+		return err
+	case kind != want:
+		return refuse(knivesWrong)
+	case slots > 0 && qty > float64(slots):
+		return refuse("Der Kopf hat inzwischen zu wenige Plätze für die bisherigen Messer. Bitte zuerst in den Stammdaten die Zahl der Messer oder der Plätze berichtigen.")
+	}
+	return nil
+}
+
+func setPieces(ctx context.Context, tx pgx.Tx, set string) (n int, err error) {
+	err = tx.QueryRow(ctx, `SELECT COALESCE(pieces, 0) FROM tooling_items WHERE id = $1::uuid`, set).Scan(&n)
+	return n, err
+}
+
 func (h *headStep) loadSet(ctx context.Context, tx pgx.Tx, set *item, use, place string) error {
-	kind, slots, err := h.insertKind(ctx, tx)
+	kind, slots, err := insertKind(ctx, tx, h.head.id)
 	if err != nil {
 		return err
 	}
-	var pieces int
-	if err := tx.QueryRow(ctx, `SELECT COALESCE(pieces, 0) FROM tooling_items WHERE id = $1::uuid`, set.id).Scan(&pieces); err != nil {
+	pieces, err := setPieces(ctx, tx, set.id)
+	if err != nil {
 		return err
 	}
 	switch {
@@ -549,7 +568,7 @@ func (h *headStep) loadSet(ctx context.Context, tx pgx.Tx, set *item, use, place
 
 func (h *headStep) loadLoose(ctx context.Context, tx pgx.Tx, use, place string) error {
 	in := h.in
-	kind, slots, err := h.insertKind(ctx, tx)
+	kind, slots, err := insertKind(ctx, tx, h.head.id)
 	if err != nil {
 		return err
 	}
@@ -605,8 +624,8 @@ func Replace(ctx context.Context, tx pgx.Tx, in ReplaceInput) ([]*inventory.Stoc
 	if err != nil {
 		return nil, err
 	}
-	var pieces int
-	if err := tx.QueryRow(ctx, `SELECT COALESCE(pieces, 0) FROM tooling_items WHERE id = $1::uuid`, it.id).Scan(&pieces); err != nil {
+	pieces, err := setPieces(ctx, tx, it.id)
+	if err != nil {
 		return nil, err
 	}
 	switch {
@@ -663,6 +682,13 @@ func UndoTouch(ctx context.Context, q Querier, event string) ([]PartNode, error)
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[PartNode])
 }
 
+// UndoGone: Teil, von dem bei diesem Schritt am Kopf Messer ausgemustert wurden; "" = keines. Das nimmt nur der Bereichsadministrator zurück.
+// Ein dabei ausgemusterter Satz hat dafür seinen eigenen letzten Schritt und wird in seiner Akte zurückgeholt.
+func UndoGone(ctx context.Context, q Querier, event string) (part string, err error) {
+	err = q.QueryRow(ctx, `SELECT COALESCE((SELECT part_id::text FROM tooling_part_events WHERE main_event_id = $1::uuid AND undone_at IS NULL AND reason_id IS NOT NULL LIMIT 1), '')`, event).Scan(&part)
+	return part, err
+}
+
 // LinkedItems: Werkzeuge, deren Schritt an diesem hängt.
 func LinkedItems(ctx context.Context, q Querier, event string) ([]string, error) {
 	rows, err := q.Query(ctx, `SELECT item_id::text FROM tooling_events WHERE main_event_id = $1::uuid AND undone_at IS NULL ORDER BY action, item_id`, event) // load vor unload
@@ -693,19 +719,28 @@ func undoLinked(ctx context.Context, tx pgx.Tx, items map[string]*item, main Ste
 		if err := it.undoStep(ctx, tx, last, in); err != nil {
 			return nil, err
 		}
+		if last.Action == "unload" {
+			pieces, err := setPieces(ctx, tx, id)
+			if err == nil {
+				err = stillFits(ctx, tx, it.Parent, it.kind, float64(pieces))
+			}
+			if err != nil {
+				return nil, err
+			}
+		}
 	}
 	return undoLinkedParts(ctx, tx, main.ID, in)
 }
 
 func undoLinkedParts(ctx context.Context, tx pgx.Tx, main string, in UndoInput) ([]*inventory.StockMovement, error) {
-	rows, err := tx.Query(ctx, `SELECT id::text, action, COALESCE(use_id::text, ''), COALESCE(from_node_id::text, ''), COALESCE(head_id::text, ''), before FROM tooling_part_events
+	rows, err := tx.Query(ctx, `SELECT id::text, part_id::text, action, COALESCE(use_id::text, ''), COALESCE(from_node_id::text, ''), COALESCE(head_id::text, ''), before FROM tooling_part_events
 		WHERE main_event_id = $1::uuid AND undone_at IS NULL ORDER BY action, id FOR UPDATE`, main)
 	if err != nil {
 		return nil, err
 	}
 	type linked struct {
-		ID, Action, Use, From, Head string
-		Before                      []byte
+		ID, Part, Action, Use, From, Head string
+		Before                            []byte
 	}
 	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[linked])
 	if err != nil {
@@ -733,6 +768,13 @@ func undoLinkedParts(ctx context.Context, tx pgx.Tx, main string, in UndoInput) 
 		case "unload":
 			if old.Load == nil {
 				return nil, ErrStale
+			}
+			info, err := lockPartKind(ctx, tx, l.Part)
+			if err == nil {
+				err = stillFits(ctx, tx, l.Head, info.kind, old.Load.Qty)
+			}
+			if err != nil {
+				return nil, err
 			}
 			if err := putLoose(ctx, tx, l.Head, *old.Load); err != nil {
 				return nil, err
