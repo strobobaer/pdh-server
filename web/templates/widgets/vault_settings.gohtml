@@ -28,18 +28,18 @@
     <i class="ti {{if and .St.Running .St.State.Live}}ti-circle-check{{else}}ti-circle-dashed{{end}}"{{if and .St.Running .St.State.Live}} style="color:var(--ok)"{{end}}></i> <b>Zustand: {{.StateWord}}.</b>
     {{with .St.Version}}Version {{.}}.{{end}}
     {{if .St.State.Live}}Adresse: <a href="{{.URL}}" target="_blank" rel="noopener">{{.URL}}</a>{{end}}
-    {{if .St.Installed}}<div class="sc-sub" style="margin-top:4px">Letzte Sicherung: {{.BackupText}} · Sperrprüfung: {{.GateText}} · Testmail: {{if .St.MailOK}}{{.TestText}}{{else}}für die jetzigen Angaben noch nicht gelungen{{end}} · Neue Versionen gesucht: {{.LatestText}}</div>{{end}}
+    {{if .St.Installed}}<div class="sc-sub" style="margin-top:4px">Letzte Sicherung: {{.BackupText}} · Sperrprüfung: {{.GateText}} · Testmail: {{if .St.MailOK}}{{.TestText}}{{else}}für die jetzigen Angaben noch nicht gelungen{{end}} · Neue Versionen gesucht: {{.LatestText}} · Zugang von außen: {{if .CF.C.Open}}eingeschaltet{{else if .CF.C.Active}}wird gerade umgestellt{{else}}aus{{end}}</div>{{end}}
     {{if .St.State.GateOpen}}<div role="alert" style="margin-top:6px;color:var(--err)"><i class="ti ti-shield-x"></i> Die Verwaltungsseite des Tresors war von außen erreichbar. {{.St.GateResult}}{{with .St.State.GateErr}} Befund: {{.}}.{{end}} Nach der Klärung wieder „Einschalten“.</div>
     {{else}}{{with .St.State.GateErr}}<div role="alert" style="margin-top:6px;color:var(--err)">Sperrprüfung nicht gelungen: {{.}}</div>{{end}}{{end}}
-    {{with .St.State.Note}}<div role="alert" style="margin-top:6px;color:var(--warn)">{{.}}</div>{{end}}
+    {{with .St.State.Note}}<div role="alert" style="margin-top:6px;color:var(--warn-text)">{{.}}</div>{{end}}
     {{with .St.State.BackupErr}}<div role="alert" style="margin-top:6px;color:var(--err)">Sicherung fehlgeschlagen: {{.}}</div>{{end}}
-    {{with .St.State.LatestErr}}<div style="margin-top:6px;color:var(--warn)">Neue Versionen ließen sich nicht abfragen: {{.}}</div>{{end}}
+    {{with .St.State.LatestErr}}<div style="margin-top:6px;color:var(--warn-text)">Neue Versionen ließen sich nicht abfragen: {{.}}</div>{{end}}
   </div>
   {{if .St.ClusterUnknown}}<div class="vault-state" role="alert"><i class="ti ti-shield-exclamation" style="color:var(--warn)"></i> Welcher Server im Ausfallschutz-Verbund der aktive ist, lässt sich gerade nicht feststellen. Bis dahin geht nur „Abschalten“.</div>
-  {{else if .St.Standby}}<div class="vault-state" role="status"><i class="ti ti-server-2"></i> <b>Ausfallschutz:</b> Dieser Server ist gerade nicht der aktive. Der Tresor läuft auf dem anderen und wird dort verwaltet.{{with .St.Here}}{{if .Ready}} Hier liegt alles bereit, um ihn zu übernehmen.{{else}}<div role="alert" style="margin-top:4px;color:var(--warn)">Übernehmen könnte ihn dieser Server noch nicht: {{.Problem}}.</div>{{end}}{{end}}</div>
-  {{else if .St.Partner}}<div class="vault-state" role="status"><i class="ti ti-server-2"></i> <b>Ausfallschutz:</b> Der Tresor läuft nur auf dem aktiven Server und zieht beim Wechsel mit um.{{if .St.Installed}}{{with .St.PartnerProblem}}<div role="alert" style="margin-top:4px;color:var(--warn)">Der andere Server ({{$.St.Partner.Name}}) könnte ihn gerade nicht übernehmen. {{.}}</div>{{else}} Der andere Server ({{.St.Partner.Name}}) ist bereit.{{end}}{{end}}</div>{{end}}
-  {{if .St.EnvStale}}<div class="vault-state" role="alert" style="color:var(--warn)">Nach dem Serverwechsel gelten im Tresor ältere Einstellungen. Bitte „Angaben übernehmen“ drücken.</div>{{end}}
-  {{if and .St.Installed .St.State.Missing}}<div class="vault-state" role="alert" style="color:var(--warn)">Seit dem letzten Serverwechsel fehlt zu {{.St.State.Missing}} Anhängen im Tresor die Datei.</div>{{end}}
+  {{else if .St.Standby}}<div class="vault-state" role="status"><i class="ti ti-server-2"></i> <b>Ausfallschutz:</b> Dieser Server ist gerade nicht der aktive. Der Tresor läuft auf dem anderen und wird dort verwaltet.{{with .St.Here}}{{if .Ready}} Hier liegt alles bereit, um ihn zu übernehmen.{{else}}<div role="alert" style="margin-top:4px;color:var(--warn-text)">Übernehmen könnte ihn dieser Server noch nicht: {{.Problem}}.</div>{{end}}{{end}}</div>
+  {{else if .St.Partner}}<div class="vault-state" role="status"><i class="ti ti-server-2"></i> <b>Ausfallschutz:</b> Der Tresor läuft nur auf dem aktiven Server und zieht beim Wechsel mit um.{{if .St.Installed}}{{with .St.PartnerProblem}}<div role="alert" style="margin-top:4px;color:var(--warn-text)">Der andere Server ({{$.St.Partner.Name}}) könnte ihn gerade nicht übernehmen. {{.}}</div>{{else}} Der andere Server ({{.St.Partner.Name}}) ist bereit.{{end}}{{end}}</div>{{end}}
+  {{if .St.EnvStale}}<div class="vault-state" role="alert" style="color:var(--warn-text)">Nach dem Serverwechsel gelten im Tresor ältere Einstellungen. Bitte „Angaben übernehmen“ drücken.</div>{{end}}
+  {{if and .St.Installed .St.State.Missing}}<div class="vault-state" role="alert" style="color:var(--warn-text)">Seit dem letzten Serverwechsel fehlt zu {{.St.State.Missing}} Anhängen im Tresor die Datei.</div>{{end}}
   {{if .Mirror}}<div class="vault-state"><i class="ti ti-server-2"></i> Dies ist der Spiegelserver. Den Kennwort-Tresor verwaltet nur der aktive Server.</div>{{end}}
 
   {{if .St.Job.Running}}<div class="vault-state" role="status"><i class="ti ti-loader-2"></i> Der Auftrag läuft …{{with .St.Job.Log}}<pre>{{.}}</pre>{{end}}</div>
@@ -64,7 +64,7 @@
   </div>
   <div class="vault-state">
     <b>2. Dienst</b>
-    <div class="sc-sub" style="margin-top:4px">{{if not .St.Installed}}Lädt die neueste Version vom Hersteller, prüft Herkunft und Prüfsummen und richtet den Dienst ein. Er ist danach nur auf diesem Server erreichbar.{{else if or .Dirty .St.EnvStale}}<span style="color:var(--warn)">Die gespeicherten Angaben gelten im Tresor noch nicht.</span>{{else}}Der Dienst ist eingerichtet.{{end}}</div>
+    <div class="sc-sub" style="margin-top:4px">{{if not .St.Installed}}Lädt die neueste Version vom Hersteller, prüft Herkunft und Prüfsummen und richtet den Dienst ein. Er ist danach nur auf diesem Server erreichbar.{{else if or .Dirty .St.EnvStale}}<span style="color:var(--warn-text)">Die gespeicherten Angaben gelten im Tresor noch nicht.</span>{{else}}Der Dienst ist eingerichtet.{{end}}</div>
     <div class="vault-row"><form data-band-action hx-post="/admin/server-config/vault/setup" hx-target="#vault-panel" hx-swap="outerHTML" hx-disabled-elt="find button">
       <button class="btn btn-small{{if or (not .St.Installed) .Dirty .St.EnvStale}} btn-primary{{end}}" type="submit"{{if not .Configured}} disabled title="Zuerst Adresse und Postfach speichern"{{end}}><i class="ti ti-download"></i> {{if .St.Installed}}Angaben übernehmen{{else if .St.DataKept}}Tresor wieder einrichten{{else}}Tresor einrichten{{end}}</button>
     </form></div>
@@ -103,6 +103,36 @@
         <button class="btn btn-small" type="submit"><i class="ti ti-trash"></i> Dienst entfernen</button></form>
     </div>
   </div>
+  {{if and .Rec.Setup (not .Rec.Off) (not .Blocked)}}<div class="vault-state">
+    <b>6. Personen und Abteilungen</b>
+    <div class="sc-sub" style="margin-top:4px">{{with .Rec.Owners}}Hauptverwalter gewählt: {{len .}}. {{else}}Als Nächstes die Hauptverwalter wählen. {{end}}Wer einen Zugang hat und was noch offen ist, steht auf einer eigenen Seite.</div>
+    <div class="vault-row"><a class="btn btn-small" href="/kennwoerter/verwalten"><i class="ti ti-users"></i> Tresor verwalten</a></div>
+  </div>{{end}}
+  {{if and (not .Blocked) (or .St.State.Live .CF.C.Active)}}<div class="vault-state">
+    <b>7. Zugang von außen</b>
+    <div class="sc-sub" style="margin-top:4px">Ohne diesen Schalter ist der Tresor nur im Haus und im Tailnet erreichbar. Eingeschaltet erreicht ihn jede Person auch von unterwegs, über den Cloudflare-Tunnel. Die Verwaltungsseite bleibt gesperrt; das PDH prüft das alle sechs Stunden von außen. Der Verkehr läuft über Cloudflare und wird dort entschlüsselt: Cloudflare kann sehen, wer sich wann von welcher Internetadresse verbindet, dazu die umgerechneten Anmeldewerte und Sitzungszeichen. Das Master-Kennwort und die gespeicherten Kennwörter im Klartext sieht es nicht; sie sind schon auf dem Gerät verschlüsselt.</div>
+    {{with .CF.C}}{{if .Open}}<div role="status" style="margin-top:6px"><i class="ti ti-world" style="color:var(--ok)"></i> <b>Eingeschaltet</b> seit {{.AtText}}. Letzte Prüfung von außen: {{.CheckText}}.{{with .CheckErr}}<div role="alert" style="color:var(--err)">Nicht gelungen: {{.}}</div>{{end}}{{with .RuleNote}}<div style="color:var(--warn-text)">Die zusätzliche Sperrregel bei Cloudflare fehlt: {{.}} Die Sperre am Server gilt trotzdem.</div>{{end}}</div>
+    {{else if eq .Phase "oeffnet"}}<div role="status" style="margin-top:6px"><i class="ti ti-loader-2"></i> Wird eingeschaltet … {{.Step}}. Das dauert bis zu drei Minuten.</div>
+    {{else if .Active}}<div role="status" style="margin-top:6px"><i class="ti ti-loader-2"></i> Wird geschlossen …{{with .Brief .Why}} Grund: {{.}}.{{end}}{{with .CloseErr}}<div role="alert" style="color:var(--err)">Noch offen: {{.}}. Das PDH versucht es jede Minute erneut. Von Hand geht es bei Cloudflare: das Ziel {{$.CF.C.Host}} im Tunnel und den DNS-Eintrag dazu löschen.</div>{{end}}</div>
+    {{else}}<div role="status" style="margin-top:6px"><i class="ti ti-world-off"></i> <b>Ausgeschaltet.</b>{{if .ClosedWhy}} Geschlossen am {{.ClosedText}}. Grund: {{.Brief .ClosedWhy}}.{{end}}{{with .Err}}<div role="alert" style="color:var(--err)">Nicht eingeschaltet: {{$.CF.C.Brief .}}</div>{{end}}</div>{{end}}
+    {{if .Rest}}<div role="alert" style="margin-top:6px;color:var(--warn-text)">Bei Cloudflare steht für {{.RestText}} noch etwas, das sich nicht eindeutig zuordnen lässt. Bitte dort prüfen und entfernen.</div>{{end}}
+    {{with .Left}}<div style="margin-top:6px;color:var(--warn-text)">Bei Cloudflare steht noch die Sperrregel für {{.Host}}: Dem API-Token fehlt das Recht „Zone WAF: Bearbeiten“. Sie sperrt nur und schadet nicht. Mit dem Recht entfernt sie das PDH von selbst, sonst bitte dort löschen.</div>{{end}}
+    {{if .Foreign}}<div role="alert" style="margin-top:6px;color:var(--err)">Im Tunnel führt ein Ziel an der Sperre vorbei zum Tresor: {{.ForeignText}}. Bitte sofort entfernen (Karte „Cloudflare-Tunnel“).</div>{{end}}{{end}}
+    {{if not .CF.Can}}<div class="sc-sub" style="margin-top:6px">Schalten kann es, wer auch Cloudflare verwalten darf.</div>
+    {{else if .CF.C.Open}}<div class="vault-row"><form data-band-action hx-post="/admin/server-config/vault/cfclose" hx-target="#vault-panel" hx-swap="outerHTML" hx-disabled-elt="find button" hx-confirm="Zugang von außen ausschalten? Von unterwegs erreicht dann niemand mehr den Tresor; Apps zeigen nur noch, was auf dem Gerät gespeichert ist. Im Haus läuft er weiter.">
+        <button class="btn btn-small" type="submit"><i class="ti ti-world-off"></i> Ausschalten</button></form>
+      <form data-band-action hx-post="/admin/server-config/vault/cfcheck" hx-target="#vault-panel" hx-swap="outerHTML" hx-disabled-elt="find button">
+        <button class="btn btn-small" type="submit"><i class="ti ti-stethoscope"></i> Von außen prüfen</button></form></div>
+    {{else if eq .CF.C.Phase "oeffnet"}}<div class="vault-row"><form data-band-action hx-post="/admin/server-config/vault/cfclose" hx-target="#vault-panel" hx-swap="outerHTML" hx-disabled-elt="find button">
+        <button class="btn btn-small" type="submit"><i class="ti ti-x"></i> Abbrechen</button></form></div>
+    {{else if .CF.C.Stuck}}<div class="vault-row"><form data-band-action hx-post="/admin/server-config/vault/cfdone" hx-target="#vault-panel" hx-swap="outerHTML" hx-disabled-elt="find button" hx-confirm="Hast du bei Cloudflare das Ziel im Tunnel und den DNS-Eintrag für {{.CF.C.Host}} selbst gelöscht? Das PDH kann es gerade nicht nachprüfen.">
+        <button class="btn btn-small" type="submit"><i class="ti ti-check"></i> Von Hand erledigt</button></form></div>
+    {{else if not .CF.C.Active}}{{if .CF.Block}}<div class="sc-sub" style="margin-top:6px">Zum Einschalten fehlt noch:<ul style="margin:4px 0 0;padding-left:1.2rem">{{range .CF.Block}}<li>{{.}}</li>{{end}}</ul></div>
+      {{else if .CF.LoginHint}}<div class="sc-sub" style="margin-top:6px;color:var(--warn-text)">{{.CF.LoginHint}}</div>
+      {{else}}<div class="vault-row"><form data-band-action hx-post="/admin/server-config/vault/cfopen" hx-target="#vault-panel" hx-swap="outerHTML" hx-disabled-elt="find button" hx-confirm="Tresor von außen erreichbar machen? Danach kann jeder im Internet die Anmeldeseite unter {{.St.State.Name}} aufrufen. Geschützt sind die Konten durch Master-Kennwort und zweiten Faktor." autocomplete="off">
+        {{if .CF.NeedPassword}}<input class="form-input" type="password" name="password" aria-label="Dein PDH-Kennwort" placeholder="Dein PDH-Kennwort" autocomplete="current-password" required>{{end}}
+        <button class="btn btn-small" type="submit"><i class="ti ti-world"></i> Einschalten</button></form></div>{{end}}{{end}}
+  </div>{{end}}
   {{if .St.Newer}}<div class="vault-state">
     <b>Update</b>
     <div class="sc-sub" style="margin-top:4px">Version {{.St.State.Latest}} ist da, eingespielt ist {{.St.Version}}. Vor dem Update wird gesichert; startet die neue Version nicht, setzt der Server von selbst zurück.</div>

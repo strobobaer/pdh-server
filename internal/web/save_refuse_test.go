@@ -104,6 +104,42 @@ const send = async () => { let stopped = false; on.submit({ target: form, defaul
 `)
 }
 
+// „Abbrechen“ am Druckerformular nimmt nur dessen eigene Ablehnung aus der Statusleiste, nie die Meldung einer anderen Stelle.
+func TestPrinterCancelWithdrawsOwnRefusal(t *testing.T) {
+	page := readTemplate(t, "printers.gohtml")
+	i := strings.Index(page, "function prReset(){")
+	j := strings.Index(page, "function prNew(")
+	if i < 0 || j < i {
+		t.Fatal("prReset/prClose nicht gefunden")
+	}
+	runNode(t, `
+const on = {};
+let state = 'ok', line = 'Keine Fehler';
+const form = { tagName: 'FORM', reset() {}, querySelectorAll: () => [], getAttribute: (n) => ({ 'data-refuse-stay': '', action: '/admin/printers', method: 'post' }[n] ?? null), hasAttribute: () => false };
+const setGlobalStatus = (s, m, p, e) => { if (window.pdhStatusHold && s === 'ok') return; state = s; line = e || (s === 'error' ? m : 'Keine Fehler'); };
+global.window = { addEventListener(n, f) { on[n] = f; }, setGlobalStatus };
+global.document = { addEventListener(n, f) { on['doc:' + n] = f; }, getElementsByName: () => [], querySelectorAll: () => [],
+  getElementById: (id) => ({ 'pr-form': form, 'pr-form-card': {}, 'global-status-footer': { classList: { contains: (c) => c === state } }, 'footer-status-error': { get textContent() { return line; } } }[id] || null) };
+global.location = { href: '/admin/printers' };
+global.FormData = class { constructor() { return new Map(); } };
+global.fetch = () => Promise.resolve({ ok: false, status: 400, url: '/admin/printers', headers: { get: (k) => (k === 'X-PDH-Error' ? 'Name fehlt.' : null) } });
+`+uiFile(t, "pdh-save.js")+page[i:j]+`
+const refuse = async () => { on.submit({ target: form, defaultPrevented: false, preventDefault() {} }); await new Promise((r) => setTimeout(r, 1)); };
+const eq = (want, name) => { if (state + '|' + line !== want) console.log(name + ': ' + state + '|' + line); };
+(async () => {
+  await refuse(); eq('error|Name fehlt.', 'abgelehnt'); window.pdhStatusHold = true;
+  prClose(); eq('ok|Keine Fehler', 'eigene Ablehnung');
+  setGlobalStatus('error', 'Nicht gespeichert', 0, 'Anderes Formular'); window.pdhStatusHold = true;
+  prClose(); eq('error|Anderes Formular', 'fremder Fehler ohne eigene Ablehnung');
+  if (!window.pdhStatusHold) console.log('Halt der fremden Meldung aufgehoben');
+  window.pdhStatusHold = false; await refuse(); setGlobalStatus('warn', 'Ungespeichert', 0, '2 Änderungen offen');
+  prClose(); eq('warn|2 Änderungen offen', 'spätere Warnung');
+  on['doc:invalid']({ target: { form, name: 'name', validationMessage: 'Füllen Sie dieses Feld aus.' } });
+  prClose(); eq('ok|Keine Fehler', 'Pflichtfeld leer');
+})();
+`)
+}
+
 // Doppelklick auf einem Formular mit data-refuse-stay: gesendet wird einmal; nach der Antwort (auch ohne Netz) wieder frei.
 func TestSaveRefuseStayOnce(t *testing.T) {
 	runNode(t, `

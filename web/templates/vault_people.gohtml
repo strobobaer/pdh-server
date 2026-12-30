@@ -1,0 +1,96 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Tresor verwalten: wer einen Zugang hat und was offen ist (vault_people_web.go). */}}
+{{template "vault-css"}}
+<div class="vp">
+  <h1><i class="ti ti-user-shield" aria-hidden="true"></i> {{t "Tresor verwalten"}}</h1>
+  {{with .Msg}}<div data-answer="ok" class="vp-msg" role="status">{{.}}</div>{{end}}
+  {{with .Err}}<div data-answer="err" class="vp-err" role="alert">{{.}}</div>{{end}}
+  {{if .Mirror}}<div class="vp-warn">{{t "Dieser Server ist gerade nicht der aktive. Verwalten geht nur am aktiven Server."}}</div>{{end}}
+  {{if .All}}
+  {{with .Alarm}}<div class="vp-err" role="alert">{{.}}</div>{{end}}
+  {{if .St.HeldLock}}<section class="card">
+    <h2>{{t "Viele verlören auf einmal den Zugang"}}</h2>
+    <p>{{t "%d Personen sind im PDH nicht mehr aktiv oder haben dort das Recht oder die Abteilung verloren. Stimmt das? Falls beim Verzeichnisabgleich etwas schiefging, erst dort nachsehen. Bis dahin ändert das PDH an ihnen und an den Gruppen nichts." .St.HeldLock}}</p>
+    <ul class="vp-held">{{range .Held}}<li>{{or .Name "–"}}{{with .DeptName}} <span class="vp-note">{{.}}</span>{{end}}{{with .Gone}} <span class="vp-note">· {{t .}}</span>{{end}}</li>{{end}}</ul>
+    {{if .CanAdmin}}<form method="post" action="/kennwoerter/verwalten/aktion/massensperre" data-band-action data-pdh-confirm="{{t "Den genannten Personen jetzt den Zugang nehmen? Konten von Ausgeschiedenen werden gesperrt."}}">
+      <input type="hidden" name="stand" value="{{.HeldSum}}"><button class="btn btn-danger" type="submit"{{if .Mirror}} disabled{{end}}><i class="ti ti-lock" aria-hidden="true"></i> {{t "%d Personen den Zugang nehmen" .St.HeldLock}}</button></form>
+    {{else}}<p class="vp-note">{{t "Bestätigen kann es nur der Bereichsadministrator des Kennwort-Tresors."}}</p>{{end}}
+  </section>{{end}}
+  {{with .St.Stray}}<section class="card">
+    <h2>{{t "Konten ohne Person"}}</h2>
+    <p>{{t "Diese Mitglieder hat das PDH eingeladen, es kennt die Person dazu aber nicht mehr. Das kommt nach dem Zurückspielen einer Sicherung vor. Bitte klären, wem das Konto gehört."}}</p>
+    {{range .}}<div class="vp-one"><p><b>{{.Email}}</b> <span class="badge {{if .Open}}b-amber{{else}}b-gray{{end}}">{{if .Open}}{{t "offen"}}{{else}}{{t "gesperrt"}}{{end}}</span></p>
+      {{if $.CanAdmin}}<form method="post" action="/kennwoerter/verwalten/aktion/verwaist" data-band-action data-pdh-confirm="{{t "Gehört das Konto einer ausgeschiedenen Person? Das PDH sperrt es dann gleich."}}">
+        <input type="hidden" name="konto" value="{{.Account}}"><button class="btn" type="submit"{{if $.Mirror}} disabled{{end}}><i class="ti ti-lock" aria-hidden="true"></i> {{t "Als ausgeschieden zuordnen"}}</button></form>{{end}}</div>{{end}}
+  </section>{{end}}
+  {{if .St.Err}}<div class="vp-warn">{{t "Der letzte Abgleich ist nicht gelungen:"}} {{.St.Err}}</div>{{end}}
+  {{range .St.Halt}}<div class="vp-warn">{{t "Einladungen ruhen:"}} {{t .}}</div>{{end}}
+  {{with .St.GroupBad}}<div class="vp-warn">{{t "Diese Gruppen gleicht das PDH nicht ab, weil im Tresor jemand Unbekanntes darin steht:"}} {{range $i, $g := .}}{{if $i}}, {{end}}{{$g}}{{end}}</div>{{end}}
+  {{with .St.NoShare}}<div class="vp-warn">{{t "Diese Gruppen haben im Tresor noch keine Sammlung, ihre Mitglieder sehen also keine gemeinsamen Kennwörter:"}} {{range $i, $g := .}}{{if $i}}, {{end}}{{$g}}{{end}}</div>{{end}}
+  {{if and .St.Org .St.OwnersOpen}}<div class="vp-warn">{{t "Mindestens ein Besitzer im Tresor hat keinen zweiten Faktor. Der Tresor verlangt ihn von Hauptverwaltern nicht von selbst."}}</div>{{end}}
+  {{if and .St.Org (eq .St.Owners 1) (not .St.Kept)}}<div class="vp-warn">{{t "Es gibt nur einen Besitzer. Fällt er aus, kann niemand Konten wiederherstellen. Bitte im Tresor einen zweiten ernennen."}}</div>{{end}}
+  {{if and .St.Org .St.OrgName (eq .St.Owners 0)}}<div class="vp-err" role="alert">{{t "Kein Besitzer hat noch Zugang. Niemand kann Personen bestätigen oder Konten wiederherstellen. Bitte ein gesperrtes Konto entsperren."}}</div>{{end}}
+  {{end}}
+  <section class="card">
+    <h2>{{t "Personen"}}</h2>
+    <dl class="vp-sum">
+      <div><dt>{{t "Eingerichtet"}}</dt><dd>{{.Ready}} / {{.Total}}</dd></div>
+      <div><dt>{{t "Warten auf Bestätigung"}}</dt><dd>{{.Waiting}}</dd></div>
+      <div><dt>{{t "Offene Punkte"}}</dt><dd>{{.OpenCount}}</dd></div>
+      <div><dt>{{t "Gesperrt"}}</dt><dd>{{.Locked}}</dd></div>
+      <div><dt>{{t "Letzter Abgleich"}}</dt><dd>{{.OKText}}</dd></div>
+    </dl>
+    {{if .Waiting}}<p class="vp-note" style="margin-top:var(--sp-3)">{{t "Bestätigen kann nur ein Hauptverwalter im Tresor, unter Mitglieder. Vorher den Fingerabdruck mit der Person vergleichen."}}</p>{{end}}
+    {{if .Only}}<p style="margin-top:var(--sp-3)"><a href="/kennwoerter/verwalten">{{t "Alle Personen zeigen"}}</a></p>{{end}}
+    {{if .Rows}}<table class="vp-list" style="margin-top:var(--sp-3)">
+      <thead><tr><th>{{t "Name"}}</th><th>{{t "Stand"}}</th><th>{{t "Abteilung"}}</th><th>{{t "Rolle im Tresor"}}</th><th>{{t "Zweiter Faktor"}}</th><th>{{t "Kontowiederherstellung"}}</th><th>{{t "Zuletzt aktiv"}}</th></tr></thead>
+      <tbody>{{range .Rows}}<tr>
+        <td class="n"><a href="/kennwoerter/verwalten/{{.Person}}">{{or .Name "–"}}</a>{{range .NoteTexts}}<div class="vp-note">{{t .}}</div>{{end}}</td>
+        <td><span class="badge {{.StateClass}}">{{t .StateLabel}}</span></td>
+        <td data-l="{{t "Abteilung"}}">{{.DeptName}}</td>
+        <td data-l="{{t "Rolle im Tresor"}}">{{with .RoleLabel}}{{t .}}{{end}}</td>
+        <td data-l="{{t "Zweiter Faktor"}}">{{if .Registered}}{{if .TwoFA}}{{t "ja"}}{{else}}{{t "nein"}}{{end}}{{end}}</td>
+        <td data-l="{{t "Kontowiederherstellung"}}">{{if .Confirmed}}{{if .Recovery}}{{t "ja"}}{{else}}{{t "nein"}}{{end}}{{end}}</td>
+        <td data-l="{{t "Zuletzt aktiv"}}">{{if .LastActive}}{{.ActiveText}}{{end}}</td>
+      </tr>{{end}}</tbody>
+    </table>{{else}}<p class="vp-note" style="margin-top:var(--sp-3)">{{if .Only}}{{t "Nichts offen."}}{{else}}{{t "Noch niemand hat das Recht „Kennwort-Tresor: eigenen Zugang nutzen“. Du vergibst es unter Rollen & Rechte oder bei der Person."}}{{end}}</p>{{end}}
+  </section>
+  {{if .CanAct}}
+  <section class="card">
+    <h2>{{t "Einrichtung"}}</h2>
+    <details{{if not .Rec.Owners}} open{{end}}><summary>{{t "1. Hauptverwalter wählen"}}{{with .Rec.Owners}} <span class="badge b-green">{{len .}}</span>{{end}}</summary><div>
+      <p>{{t "Am besten zwei oder drei Personen. Nur sie dürfen im Tresor die Organisation anlegen. Sie sehen später alle gemeinsamen Kennwörter und können Konten zurücksetzen."}}</p>
+      {{if .Candidates}}<form method="post" action="/kennwoerter/verwalten/aktion/hauptverwalter" data-band-action data-pdh-confirm="{{t "Hauptverwalter übernehmen? Der Tresor startet dabei kurz neu."}}">
+        <div class="vp-pick">{{range .Candidates}}<label class="vp-check"><input type="checkbox" name="person" value="{{.User}}"{{if $.IsOwner .User}} checked{{end}}> <span>{{.Name}}{{with .DeptName}} <span class="vp-note">{{.}}</span>{{end}}</span></label>{{end}}</div>
+        <button class="btn{{if not .Rec.Owners}} btn-primary{{end}}" type="submit"{{if .Mirror}} disabled{{end}}><i class="ti ti-check" aria-hidden="true"></i> {{t "Übernehmen"}}</button>
+      </form>{{else}}<p class="vp-warn">{{t "Zur Auswahl steht, wer das Recht „Kennwort-Tresor: eigenen Zugang nutzen“ und eine eigene E-Mail-Adresse hat. Das ist noch niemand."}}</p>{{end}}
+    </div></details>
+    <details{{if and .Rec.Owners (not .St.Org)}} open{{end}}><summary>{{t "2. Organisation im Tresor anlegen"}}{{if .St.Org}} <span class="badge b-green">{{t "verbunden"}}</span>{{end}}</summary><div>
+      <ol>
+        <li>{{t "Jeder Hauptverwalter öffnet hier im PDH „Kennwörter“, bestätigt die Aufklärung und legt mit der Einladung aus der E-Mail sein Konto an, mit zweitem Faktor."}}</li>
+        <li>{{t "Einer von ihnen legt im Tresor eine neue Organisation an, z. B. „Betrieb“."}}</li>
+        <li>{{t "Dort unter Einstellungen › Richtlinien in dieser Reihenfolge einschalten: Einzelne Organisation; Kontowiederherstellungsverwaltung mit automatischer Registrierung; Zwei-Faktor-Authentifizierung verlangen; Master-Passwort-Anforderungen mit mindestens 14 Zeichen."}}</li>
+        <li>{{t "Unter Einstellungen › Organisationsinformationen den API-Schlüssel anzeigen und hier eintragen."}}</li>
+      </ol>
+      {{if .St.Org}}<p>{{t "Verbunden mit:"}} <b>{{or .St.OrgName .St.Org}}</b></p>
+      <form method="post" action="/kennwoerter/verwalten/aktion/organisation-weg" data-band-action data-pdh-confirm="{{t "Verbindung lösen? Einladungen und Gruppen ruhen dann. Ausgeschiedene sperrt das PDH weiter."}}"><button class="btn" type="submit"{{if .Mirror}} disabled{{end}}><i class="ti ti-unlink" aria-hidden="true"></i> {{t "Verbindung lösen"}}</button></form>
+      {{else}}<form method="post" action="/kennwoerter/verwalten/aktion/organisation" class="vp-form" data-band-action autocomplete="off">
+        <label>client_id<input class="form-input" name="client_id" maxlength="80" placeholder="organization.…" autocomplete="off" required></label>
+        <label>client_secret<input class="form-input" type="password" name="client_secret" maxlength="128" autocomplete="new-password" required></label>
+        <div><button class="btn btn-primary" type="submit"{{if .Mirror}} disabled{{end}}><i class="ti ti-plug-connected" aria-hidden="true"></i> {{t "Verbinden"}}</button></div>
+        <p class="vp-note">{{t "Der Schlüssel liegt verschlüsselt im PDH und erscheint nie wieder. Mit ihm kann das PDH einladen und Gruppen pflegen, aber keine Kennwörter lesen."}}</p>
+      </form>{{end}}
+    </div></details>
+    <details><summary>{{t "3. Sammlungen je Abteilung"}}</summary><div>
+      <p>{{t "Das PDH legt je Abteilung eine Gruppe an, sobald die erste Person bestätigt ist, und hält ihre Mitglieder aktuell. Eine Sammlung kann nur ein Hauptverwalter anlegen, weil ihr Name verschlüsselt ist:"}}</p>
+      <ol>
+        <li>{{t "Im Tresor bei der Organisation eine Sammlung mit dem Namen der Abteilung anlegen."}}</li>
+        <li>{{t "Unter „Zugriff“ die Gruppe der Abteilung hinzufügen."}}</li>
+        <li>{{t "Dem Abteilungsverwalter an dieser Sammlung „Sammlung verwalten“ geben. Seine Rolle bleibt „Benutzer“."}}</li>
+      </ol>
+    </div></details>
+  </section>
+  {{end}}
+</div>
+{{end}}

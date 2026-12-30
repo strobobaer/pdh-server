@@ -121,7 +121,7 @@
       {{if $v.HasMirror}}<td>{{if eq .Kind "witness"}}–{{else}}<span class="vp-conn{{if eq .PG "primary"}} on{{else if eq .PG "error"}} revoked{{end}}">{{.PGText}}</span>{{if eq .PG "primary"}}<br><span class="vp-meta">{{if .Sync}}synchron{{else}}asynchron{{end}} · Rückstand {{.LagText}}</span>{{if .Stale}}<br><span class="vp-conn lost">Partner nicht aktuell</span>{{end}}{{else if eq .PG "standby"}}<br><span class="vp-meta">{{if .DataCurrent}}aktuell{{else}}<b>nicht aktuell</b>{{end}}</span>{{end}}{{end}}</td>{{end}}
       <td>{{if eq .Kind "witness"}}–{{else if .Gateway}}erreichbar{{else}}<b>nein</b>{{end}}</td>
       <td>{{.SeenText}}{{if .SkewWarn}}<br><span class="vp-conn lost">Uhrzeit prüfen ({{printf "%.0f" .ClockSkew}} s)</span>{{end}}</td>
-      <td>{{range .Paths}}<div><span class="vp-conn{{if .Alive}} on{{else}} revoked{{end}}">{{.Addr}}</span> <span class="vp-meta">{{.Age}}{{if .Err}} · {{.Err}}{{end}}</span></div>{{else}}{{if not .Self}}<span class="vp-meta">–</span>{{end}}{{end}}</td></tr>
+      <td>{{range $v.PathsOf .}}<div><span class="vp-conn{{if .Alive}} on{{else}} revoked{{end}}"{{if .Incoming}} title="{{t "Der andere Teilnehmer hat die Verbindung aufgebaut, dieser Server hat sie angenommen:"}} {{.Addr}}">{{t "eingehende Verbindung"}}{{else}}>{{.Addr}}{{end}}</span> <span class="vp-meta">{{.Age}}{{if .Err}} · {{.Err}}{{end}}</span></div>{{else}}{{if not .Self}}<span class="vp-meta">–</span>{{end}}{{end}}</td></tr>
     {{end}}
   </table>
 

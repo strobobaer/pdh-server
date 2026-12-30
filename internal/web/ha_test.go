@@ -16,6 +16,7 @@ import (
 
 	"pdh"
 	"pdh/internal/core/users"
+	"pdh/internal/hostnet"
 )
 
 // fakeHA: pdh-ha-Socket-API auf einem Unix-Listener in t.TempDir().
@@ -565,5 +566,34 @@ func TestHAButtonsByRole(t *testing.T) {
 	v.Status.Warnings = []string{"Aus dem Cluster entfernt"}
 	if out := renderDR(t, drView{HA: v}); has(out, swap) || has(out, force) || has(out, maint) {
 		t.Error("entfernt: keine Befehle")
+	}
+}
+
+// Hat der andere die Verbindung aufgebaut, meldet pdh-ha die eigene Adresse: In „Wege“ steht dann „eingehende Verbindung“.
+func TestHAPathsIncoming(t *testing.T) {
+	old := ifaceAddrs
+	t.Cleanup(func() { ifaceAddrs = old })
+	ifaceAddrs = func() ([]net.Addr, error) { return []net.Addr{&net.IPNet{IP: net.ParseIP("198.51.100.17")}}, nil }
+	v := haView{Installed: true, Status: haStatus{Configured: true, Mode: "duo", Observe: true,
+		Self: haNode{ID: "a", Kind: "node", Role: "aktiv", Net: &hostnet.Summary{Addr: "192.0.2.17/24"}},
+		Peers: []haNode{{ID: "b", Kind: "node", Role: "passiv", Paths: []haPath{
+			{Addr: "192.0.2.17:7480", Alive: true, LastRecvAgo: 3}, {Addr: "198.51.100.17:7480", LastRecvAgo: 90, Err: "getrennt"}, {Addr: "192.0.2.14:7480", Alive: true}}}}}}
+	rows := v.PathsOf(v.Status.Peers[0])
+	if len(rows) != 3 || !rows[0].Incoming || !rows[1].Incoming || rows[2].Incoming {
+		t.Fatalf("Wege: %+v", rows)
+	}
+	out := renderDR(t, drView{HA: v})
+	for _, own := range []string{">192.0.2.17:7480<", ">198.51.100.17:7480<"} {
+		if strings.Contains(out, own) {
+			t.Errorf("eigene Adresse %s als Weg zum anderen Server", own)
+		}
+	}
+	for _, want := range []string{">192.0.2.14:7480<", haAgo(3), haAgo(90) + " · getrennt"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("Wege ohne %q", want)
+		}
+	}
+	if n := strings.Count(out, ">eingehende Verbindung<"); n != 2 {
+		t.Errorf("eingehende Verbindungen: %d, erwartet 2", n)
 	}
 }

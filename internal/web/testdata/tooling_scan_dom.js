@@ -116,6 +116,15 @@ eq('Auswahl passt zur Suche', p.picked(), 'b');
 p.q('#tl-scan').value = ''; p.q('#tl-scan').fire('input');
 eq('Suche geleert', p.picked(), 'b');
 
+// Laufleistung: Was der Server ablehnen würde, sagt schon „Weiter“ am Feld
+const lauf = page().replace('<section data-tl-step="Rein"', '<section data-tl-step="Laufleistung" data-tl-key="lauf"><input type="text" name="w_h" data-tl-unit="h"></section><section data-tl-step="Rein"').replace('data-tl-start="rein"', 'data-tl-start="lauf"');
+for (const [v, ok] of [['abc', 0], ['-5', 0], ['1.500', 0], ['12 h', 0], ['', 1], ['1200', 1], ['0,5', 1], ['0.500', 1], ['1.200,5', 1]]) {
+  p = open(lauf);
+  const f = p.q('[name="w_h"]');
+  f.value = v; p.q('[data-tl-next]').click();
+  eq('Laufleistung „' + v + '“', [p.step(), p.msg(), f.getAttribute('aria-invalid') || ''], ok ? '3 Rein,,' : '2 Laufleistung,Bitte eine Zahl eintragen, z. B. 1200 oder 0,5 – ohne Tausenderpunkt.,true');
+}
+
 // „jetzt“ meint den Augenblick des Antippens, nicht das Öffnen der Seite (08:00, nach einem Fehler steht at0 noch auf 06:00)
 const real = Date.now;
 p = open(page());

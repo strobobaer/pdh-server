@@ -50,6 +50,9 @@ html[data-style="fiori"] .pp-btn,html[data-style="fiori"] .pp-f select,html[data
 .pp-filter{display:none}
 .pp-doc[data-paper=a3]{width:420mm}
 
+/* Etiketten: --pp-fit setzt pdh-print.js, wenn eines breiter ist als der Bildschirm */
+@media screen{.preview :is(.sheet,.label,.kcard):not(.sheet *){zoom:var(--pp-fit,1)}}
+
 /* Fenster „Seite drucken“ */
 .pp-dlg{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;
   background:var(--bg);color:var(--text);overflow:hidden}
@@ -75,7 +78,7 @@ dialog.pp-dlg:modal{display:flex;flex-direction:column;max-height:none}
      kennzeichnet pdh-print.js (offPaper) mit data-pp-off. Texte, Tabellen, ausgefüllte Felder und Zellen, die selbst Knöpfe
      sind (Schichtplan), bleiben. */
   :is(.main,.frame-main) :is(:is(.btn,.btn-icon):not(td,th,[data-pp-text]),.rec-tabs,[role=tablist],.list-tabs,.cat-toggle,.rec-pin,.tree-grip,.md-do,input[type=search],.wa-feed-add,.lb-filter,.dv-filter,.dv-chip,.dv-switch,
-    .wa-row-acts,.ab-action,.wv-m,.dw-qa,.pl-side,.pl-add,.pl-sep a,label:has(#pl-height),span:has(>:is(.ti-hand-click,.ti-hand-move)),summary>.card-action,.bm>.tabs,#project-assign-card,.team-all,.lb-noprint,.card-title button,.card-title a[href*="tab="],td[colspan] a[href="#"],.lg-history:not([open]),[data-pp-off]),.tour-offer{display:none !important}
+    .wa-row-acts,.ab-action,.wv-m,.dw-qa,.asg-btn,#easy-texts,#downtime-catalog,#setup-catalog,.pl-side,.pl-add,.pl-sep a,label:has(#pl-height),span:has(>:is(.ti-hand-click,.ti-hand-move)),summary>.card-action,.bm>.tabs,#project-assign-card,.team-all,.lb-noprint,.card-title button,.card-title a[href*="tab="],td[colspan] a[href="#"],.lg-history:not([open]),[data-pp-off]),.tour-offer{display:none !important}
   :is(td,th):is(.btn,.btn-icon){display:table-cell !important}
   [data-pp-text],:is(td,th):is(.btn,.btn-icon){padding:0;border:0;background:none;box-shadow:none;color:inherit;white-space:normal}
   .pp-filter{display:block;margin:0 0 var(--sp-3);font-size:var(--fs-sm)}

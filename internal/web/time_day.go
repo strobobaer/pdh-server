@@ -171,8 +171,32 @@ func timeDayKind(refType string, targetKind *string, infraType string) string {
 	return "Sonstiges"
 }
 
+// CompletionTimeDayWeb: GET /complete/{type}/{id}/time-day?d=JJJJ-MM-TT – der Tag für den Schritt „Zeit“ des Assistenten,
+// wenn er mit dem Fertigmelde-Token (Terminal, Leitstand) läuft; eine Gerätesitzung hat keine eigenen Zeiten. Den Tag sieht
+// nur, wer sich mit Karte oder Kennwort ausgewiesen hat. Eine bloß gewählte Person ist kein Nachweis: {"hidden":true}, die
+// Seite sagt dann, dass erst beim Speichern geprüft wird.
+func (h *Handler) CompletionTimeDayWeb(w http.ResponseWriter, r *http.Request) {
+	if _, _, ok := h.completionKind(w, r); !ok {
+		return
+	}
+	c := h.boardCompleteClaims(r)
+	if c == nil {
+		timeJSONErr(w, http.StatusForbidden, tr(h.requestLang(r), uiError("Nicht für das Terminal.").Error()))
+		return
+	}
+	picked, _ := c["picked"].(bool)
+	if via, _ := c["tv"].(string); picked || via == vorgViaGewaehlt {
+		writeJSON(w, http.StatusOK, map[string]bool{"hidden": true})
+		return
+	}
+	h.timeDay(w, r, false)
+}
+
 // TimeDayWeb: GET /time/day?d=JJJJ-MM-TT – eigene Einträge, Belegung und freie Lücken des Tages (JSON).
-func (h *Handler) TimeDayWeb(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) TimeDayWeb(w http.ResponseWriter, r *http.Request) { h.timeDay(w, r, true) }
+
+// timeDay: full = auch Tätigkeiten und Vorschläge anderer Tage (Fenster „Zeit manuell erfassen“).
+func (h *Handler) timeDay(w http.ResponseWriter, r *http.Request, full bool) {
 	u := getUser(r)
 	lang := h.requestLang(r)
 	if u == nil || u.ID == "" || u.IsSystemUser {
@@ -206,9 +230,12 @@ func (h *Handler) TimeDayWeb(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	today := start.Equal(todayStart)
 	resp := timeDayResp{Day: start.Format("2006-01-02"), Today: today, Entries: []timeDayEntry{}, Busy: [][2]*int{}, Free: []timeDayGap{},
-		Activities: h.activityGroups(ctx), Suggestions: []timeDaySuggestion{}}
+		Activities: []activityGroup{}, Suggestions: []timeDaySuggestion{}}
+	if full {
+		resp.Activities = h.activityGroups(ctx)
+	}
 	by := map[string]string{}
-	if h.time != nil {
+	if full && h.time != nil {
 		pend, err := h.time.ListPending(ctx, u.ID)
 		if err != nil {
 			fail(err, "vorschläge lesen")

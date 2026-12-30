@@ -525,6 +525,8 @@ func (h *Handler) CheckUpdateWeb(w http.ResponseWriter, r *http.Request) {
 		var rl *githubRateLimitError
 		if errors.As(err, &rl) {
 			notice = rl.Error()
+		} else if why := h.updateProxyTrouble(r.Context(), h.requestLang(r)); why != "" {
+			notice = "GitHub-Prüfung fehlgeschlagen. " + why
 		}
 		http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=updates&notice="+url.QueryEscape(notice)), http.StatusSeeOther)
 		return

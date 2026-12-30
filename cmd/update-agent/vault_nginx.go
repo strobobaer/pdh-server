@@ -1,8 +1,8 @@
 package main
 
 // Kennwort-Tresor: Zugang über nginx (Heimnetz und Tailnet) und die Prüfung, dass /admin und /api/public dort gesperrt
-// sind. Beides spricht das PDH nur direkt über 127.0.0.1 an. Der Eingang für den Cloudflare-Tunnel kommt mit Etappe 3;
-// bis dahin weist die Seite Anfragen aus einem Tunnel ab.
+// sind. Beides spricht das PDH nur direkt über 127.0.0.1 an. Anfragen über Cloudflare nimmt nur der eigene Eingang des Tunnels
+// an (vault_tunnel.go); auf 443 weist die Seite sie ab.
 
 import (
 	"bufio"
@@ -32,8 +32,9 @@ const vaultSiteHeader = "# Vom PDH-Update-Agent geschrieben (Kennwort-Tresor). �
 func vaultSiteName(name string) string { return "tresor-" + name + ".conf" }
 
 // vaultSiteConf: Port 443 mit TLS, Port 80 leitet um. Gesperrt wird auf dem Pfad, den nginx schon entziffert und
-// bereinigt hat ($uri): //admin, /%61dmin und /x/../admin sind dort alle /admin.
-func vaultSiteConf(name string, port int, v6 bool) string {
+// bereinigt hat ($uri): //admin, /%61dmin und /x/../admin sind dort alle /admin. tunnel = Anschluss für den Cloudflare-Tunnel
+// (0 = kein Eingang).
+func vaultSiteConf(name string, port, tunnel int, v6 bool) string {
 	listen := func(p string) string {
 		s := "    listen " + p + ";\n"
 		if v6 {
@@ -69,6 +70,15 @@ func vaultSiteConf(name string, port int, v6 bool) string {
 		}
 		return b.String()
 	}
+	pages := `
+    # Live-Abgleich: Das Zugriffszeichen steht in der Adresse und darf auch nicht ins Fehlerprotokoll
+    location /notifications/ {
+        error_log /dev/null crit;
+` + proxy("        ", true) + `    }
+    location / {
+` + proxy("        ", false) + `    }
+}
+`
 	return vaultSiteHeader +
 		`# Protokoll ohne Angaben hinter dem Fragezeichen: Dort kann ein Zugriffszeichen stehen.
 log_format pdh_tresor '$remote_addr - - [$time_local] "$request_method $uri $server_protocol" $status $body_bytes_sent "-" "$http_user_agent"';
@@ -90,17 +100,9 @@ server {
     access_log /var/log/nginx/access.log pdh_tresor;
     client_max_body_size 64m;
 ` + locks + `
-    # Zugang über Cloudflare gibt es noch nicht
+    # Anfragen über Cloudflare nimmt nur der Eingang des Tunnels an
     if ($http_cf_connecting_ip) { return 404; }
-
-    # Live-Abgleich: Das Zugriffszeichen steht in der Adresse und darf auch nicht ins Fehlerprotokoll
-    location /notifications/ {
-        error_log /dev/null crit;
-` + proxy("        ", true) + `    }
-    location / {
-` + proxy("        ", false) + `    }
-}
-`
+` + pages + vaultTunnelConf(name, tunnel, locks, pages)
 }
 
 // vaultCertOK: gültiges Zertifikat für den Namen, abgelegt von „Zertifikate“.
@@ -146,12 +148,12 @@ func (a *updateAgent) vaultOpen(ctx context.Context, name string, out io.Writer)
 	before := a.vaultLoad()
 	if err := a.vaultChange(func(st *vaultState) {
 		st.Live, st.GateOpen, st.GateHow, st.GateErr, st.GateAt, st.Autostart = true, false, "", "", time.Time{}, false
-		st.Halt, st.Off = false, false
+		st.Halt, st.Off, st.Tunnel, st.TunnelTerm = false, false, 0, 0
 	}); err != nil {
 		_ = a.vaultChange(func(st *vaultState) { *st = before }) // nicht geöffnet: auch im Speicher nicht
 		return err
 	}
-	if err := a.vaultWriteSite(ctx, name, port); err != nil {
+	if err := a.vaultWriteSite(ctx, name, port, 0); err != nil {
 		if len(a.vaultOwnSites()) == 0 {
 			_ = a.vaultChange(func(st *vaultState) { st.Live = false })
 		}
@@ -169,7 +171,7 @@ func (a *updateAgent) vaultOpen(ctx context.Context, name string, out io.Writer)
 	return nil
 }
 
-func (a *updateAgent) vaultWriteSite(ctx context.Context, name string, port int) error {
+func (a *updateAgent) vaultWriteSite(ctx context.Context, name string, port, tunnel int) error {
 	a.certs.mu.Lock()
 	defer a.certs.mu.Unlock()
 	sitesDir, _ := a.certLayout()
@@ -201,7 +203,7 @@ func (a *updateAgent) vaultWriteSite(ctx context.Context, name string, port int)
 	}
 	v6 := a.certWantV6(sitesDir, file)
 	for {
-		if err := a.certWriteAtomic(target, []byte(vaultSiteConf(name, port, v6)), 0o644, ""); err != nil {
+		if err := a.certWriteAtomic(target, []byte(vaultSiteConf(name, port, tunnel, v6)), 0o644, ""); err != nil {
 			return errors.New("Die nginx-Seite lässt sich nicht schreiben" + certRollbackNote(rollback()))
 		}
 		err := a.certApplyNginx(ctx, rollback)
@@ -277,6 +279,7 @@ func (a *updateAgent) vaultShut(ctx context.Context, out io.Writer, stop bool) (
 		err = errVaultAutostart
 	}
 	if cerr := a.vaultChange(func(st *vaultState) {
+		st.Tunnel, st.TunnelTerm = 0, 0
 		if st.Live, st.Unsent = false, true; halted { // Unsent: ein Schließen geht dem Stand der Datenbank immer vor
 			st.Autostart, st.Halt, st.Off = autostart, !stopped, true
 		}
@@ -439,12 +442,12 @@ var vaultLockedPaths = []string{
 	"/api%2fpublic%2forganization%2fimport", "/API/PUBLIC/organization/import",
 }
 
-func vaultRawRequest(ctx context.Context, addr, name, method, path string, tlsOn bool) (int, error) {
-	code, _, err := vaultRawBody(ctx, addr, name, method, path, tlsOn)
+func vaultRawRequest(ctx context.Context, addr, name, method, path string, tlsOn bool, heads ...string) (int, error) {
+	code, _, err := vaultRawBody(ctx, addr, name, method, path, tlsOn, heads...)
 	return code, err
 }
 
-func vaultRawBody(ctx context.Context, addr, name, method, path string, tlsOn bool) (int, string, error) {
+func vaultRawBody(ctx context.Context, addr, name, method, path string, tlsOn bool, heads ...string) (int, string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
 	var c net.Conn
@@ -465,6 +468,9 @@ func vaultRawBody(ctx context.Context, addr, name, method, path string, tlsOn bo
 	}
 	body := ""
 	req := method + " " + path + " HTTP/1.1\r\nHost: " + name + "\r\nConnection: close\r\nUser-Agent: pdh-sperrpruefung\r\n"
+	for _, l := range heads {
+		req += l + "\r\n"
+	}
 	if method == http.MethodPost {
 		body = "{}"
 		req += "Content-Type: application/json\r\nContent-Length: 2\r\n"
@@ -607,7 +613,13 @@ func (a *updateAgent) vaultProbe(ctx context.Context, name string, port int) vau
 	if vaultListenOutside(vaultNetTables(), port) {
 		return vaultGate{Open: true, Err: "Der Dienst ist ohne nginx von außen erreichbar"}
 	}
-	return vaultProbeEntrances(ctx, []string{"127.0.0.1:443", "[::1]:443"}, []string{"127.0.0.1:80", "[::1]:80"}, name)
+	g := vaultProbeEntrances(ctx, []string{"127.0.0.1:443", "[::1]:443"}, []string{"127.0.0.1:80", "[::1]:80"}, name)
+	if tp := a.vaultTunnelPort(); tp != 0 && !g.Open {
+		if t := vaultProbeTunnel(ctx, net.JoinHostPort("127.0.0.1", strconv.Itoa(tp)), name); t.Open || g.Err == "" {
+			g = t
+		}
+	}
+	return g
 }
 
 // vaultGateCheck prüft die Sperre. Ist sie offen, geht der Zugang sofort zu, erst danach wird gespeichert; das PDH meldet es

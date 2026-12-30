@@ -4,7 +4,7 @@ ARG BASE=ubuntu:24.04
 FROM ${BASE}
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends systemd systemd-sysv dbus ca-certificates openssl curl iproute2 \
-    iptables python3-requests docker.io procps $(apt-cache show docker-cli >/dev/null 2>&1 && echo docker-cli) && \
+    iptables python3-requests git docker.io procps $(apt-cache show docker-cli >/dev/null 2>&1 && echo docker-cli) && \
     systemctl disable docker.service containerd.service docker.socket 2>/dev/null; \
     systemctl mask systemd-resolved.service systemd-networkd.service apt-daily.timer apt-daily-upgrade.timer 2>/dev/null; true
 COPY lab-setup.sh /usr/local/sbin/lab-setup

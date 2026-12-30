@@ -148,7 +148,7 @@ func (d *daemon) stateAlarmsLocked(pl *plan, now time.Duration, wall time.Time, 
 	}
 	set("version", versionDiff != "", versionDiff, "Versionen wieder gleich")
 	set(strandedAlarmKey, d.strandedHoldLocked(now), strandedText, "")
-	set(rewindUnsafeKey, d.rewindAlarmLocked(), rewindUnsafeText, "")
+	set(rewindUnsafeKey, d.rewindAlarmLocked(now), rewindUnsafeText, "")
 	foreign, hand := d.foreignJobLocked(now)
 	// R65: erst mit einem Datenbankstand, dessen Abfrage nach Beginn des Zustands begann (es läuft
 	// immer nur eine, also die zweite fertige): Der Alarm kommt einmal, und sein Hinweis auf den

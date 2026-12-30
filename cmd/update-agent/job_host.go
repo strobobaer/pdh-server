@@ -144,6 +144,9 @@ func (a *updateAgent) updateTarget(ctx context.Context) (target, current string,
 	out, err := a.git(ctx, "ls-remote", "origin", "refs/heads/"+a.updateBranchName())
 	target, _, _ = strings.Cut(out, "\t")
 	if err != nil || !fullSHA.MatchString(target) {
+		if why := a.inetProxyTrouble(ctx); why != "" {
+			return "", "", errors.New("Update-Zweig nicht erreichbar. " + why)
+		}
 		return "", "", errors.New("Update-Zweig nicht erreichbar")
 	}
 	current, err = a.git(ctx, "rev-parse", "HEAD")

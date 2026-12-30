@@ -501,6 +501,18 @@ Object.assign(cases, {
     fire(p, 'f1', 'htmx:afterRequest', { successful: false });
     p.edit('a', '3'); p.window.pdhSettings.save(); eq('f1 wieder frei', p.sent.join(), 'f1,f1');
   },
+  // Druckvorschau (data-edit-free): Die Wahl des Formats ist keine Änderung der Seite
+  'Format der Druckvorschau zählt nicht': async () => {
+    const steps = (free) => {
+      const p = load({}, (s) => s + '<div id="pp"' + (free ? ' data-edit-free=""' : '') + '><select id="ppf"><option value="hoch">h</option></select></div>');
+      p.window.pdhEdit.begin({});
+      const el = p.id('ppf');
+      el.fire('focusin', {}); el.value = 'quer'; el.fire('change', {});
+      return p.window.pdhEdit.dirty();
+    };
+    eq('Feld der Seite', !!steps(false), true);
+    eq('Feld der Vorschau', !!steps(true), false);
+  },
   // Reiter ohne Einstellformular (z. B. nur Aktionen): Speichern und Verwerfen sind grau; sonst nicht
   'nichts zu speichern: Band grau': async () => {
     const band = (tweak) => { const p = load({}, (s) => (tweak ? tweak(s) : s) + '<button id="weg" type="button" data-ribbon-action="settings-reset" title="Verwerfen"></button>'); return ['band', 'weg'].map((i) => p.id(i).getAttribute('aria-disabled') === 'true' ? 'grau' : 'an').join(); };
