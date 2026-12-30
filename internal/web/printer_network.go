@@ -377,10 +377,26 @@ func newPDF(orientation, unit, size string, w, h float64) *fpdf.Fpdf {
 	return p
 }
 
-// pdfText: fpdf-Kernschriften kennen nur Latin-1 (Umlaute ja, „–“ nein).
+// pdfText: für die Kernschriften von fpdf, Typografisches durch einfache Zeichen ersetzt.
 func pdfText(p *fpdf.Fpdf, s string) string {
 	s = strings.NewReplacer("–", "-", "—", "-", "„", "\"", "“", "\"", "”", "\"", "‚", "'", "‘", "'", "’", "'", "…", "...", "›", ">", "×", "x", "•", "-").Replace(s)
 	return p.UnicodeTranslatorFromDescriptor("")(s)
+}
+
+// labelPDFText: wie pdfText, aber Gedankenstriche bleiben stehen (Etiketten und Aushänge; die Kernschriften haben sie).
+func labelPDFText(p *fpdf.Fpdf, s string) string {
+	s = strings.NewReplacer("„", "\"", "“", "\"", "”", "\"", "‚", "'", "‘", "'", "’", "'", "…", "...", "›", ">", "×", "x", "•", "-").Replace(s)
+	return p.UnicodeTranslatorFromDescriptor("")(s)
+}
+
+// labelSplitPDF bricht einen Text nach Breite um. SplitText schlägt Zeichen als Zahl nach: Gedankenstriche gehen dafür als 0x96 und 0x97
+// hinein (ihr Platz in der Schrift), alles andere über pdfLatin1.
+func labelSplitPDF(p *fpdf.Fpdf, s string, w float64) []string {
+	lines := p.SplitText(pdfLatin1(strings.NewReplacer("–", "\u0096", "—", "\u0097").Replace(s)), w)
+	for i, ln := range lines {
+		lines[i] = strings.NewReplacer("\u0096", "–", "\u0097", "—").Replace(ln)
+	}
+	return lines
 }
 
 // pdfLatin1: wie pdfText, aber als UTF-8 für Aufrufe, die Zeichen als Zahl nachschlagen (SplitText): Typografisches wird
@@ -531,7 +547,7 @@ func drawLabelPDF(p *fpdf.Fpdf, it labelItem, x, y float64, size labelSize, show
 // Danach steht p.GetY() unter der letzten Zeile.
 func drawPathPDF(p *fpdf.Fpdf, t string, x, y, w float64, maxLines int, maxH float64) {
 	avail := w - 2*p.GetCellMargin()
-	fits := func(s string) bool { return p.GetStringWidth(pdfText(p, s)) <= avail }
+	fits := func(s string) bool { return p.GetStringWidth(labelPDFText(p, s)) <= avail }
 	size := 5.5
 	p.SetFont("Helvetica", "", size)
 	for size > 4 && !fits(t) {
@@ -552,7 +568,7 @@ func drawPathPDF(p *fpdf.Fpdf, t string, x, y, w float64, maxLines int, maxH flo
 	lh := size * 0.3528 * 1.1 // pt → mm, Zeilenabstand
 	for _, ln := range lines {
 		p.SetXY(x, y)
-		p.CellFormat(w, lh, pdfText(p, ln), "", 1, "L", false, 0, "")
+		p.CellFormat(w, lh, labelPDFText(p, ln), "", 1, "L", false, 0, "")
 		y += lh
 	}
 	p.SetY(y)

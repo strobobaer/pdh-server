@@ -330,8 +330,9 @@ func (h *Handler) PasswordPolicySaveWeb(w http.ResponseWriter, r *http.Request) 
 		ChangeOnFirstLogin: on("change_on_first_login"), ChangeAfterAdminReset: on("change_after_admin_reset"),
 		LaterMax: h.users.Policy(r.Context()).LaterMax,
 	}
-	if _, ok := r.Form["later_max"]; ok { // fehlt das Feld (Seite von vor dem Update), bleibt die Anzahl
-		p.LaterMax = num("later_max")
+	// fehlt das Feld (Seite von vor dem Update), ist es leer oder keine Zahl, bleibt die Anzahl: 0 hieße „sofort wechseln“
+	if n, err := strconv.Atoi(strings.TrimSpace(r.FormValue("later_max"))); err == nil {
+		p.LaterMax = n
 	}
 	err := h.users.SavePolicy(r.Context(), p)
 	if err == nil {

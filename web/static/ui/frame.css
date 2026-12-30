@@ -5,7 +5,7 @@ html.frame-ui body.frame-body{display:flex;flex-direction:column;overflow:hidden
 .frame-app{display:grid;grid-template-columns:64px minmax(0,1fr) var(--right-sidebar-w);flex:1;min-height:0;overflow:hidden}
 .frame-main{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden}
 .frame-main .main{flex:1;min-height:0;overflow:auto}
-.rail{display:flex;flex-direction:column;align-items:center;gap:var(--sp-1);padding:var(--sp-2) 0;background:var(--bg2);border-right:1px solid var(--border);overflow-y:auto;overflow-x:hidden}
+.rail{display:flex;flex-direction:column;align-items:center;gap:var(--sp-1);padding:var(--sp-2) 0 0;background:var(--bg2);border-right:1px solid var(--border);overflow-y:auto;overflow-x:hidden}
 .rail-area,.rail-fav{width:56px;min-height:44px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:var(--sp-1) 0;border-radius:var(--r-m);color:var(--muted);text-decoration:none;font-size:var(--fs-xs);background:none;border:0;cursor:pointer;font-family:inherit}
 .rail-area i,.rail-fav i{font-size:var(--fs-xl)}
 .rail-area span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:normal;hyphens:manual;text-align:center;line-height:1.15;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2} /* bricht nur an der weichen Trennstelle um (railLabel) */
@@ -55,7 +55,7 @@ html.rail-narrow .rail-area span{display:none}}
 .ft-top .topbar-clock{flex:none;display:flex;align-items:center;gap:var(--sp-1);white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--text);cursor:default}
 /* Benutzer links unten (11.2) */
 .rail-fill{flex:1}
-.ft-user{flex:none;position:sticky;bottom:0;z-index:2;background:var(--bg2);width:100%;display:flex;justify-content:center;padding-top:var(--sp-1);border-top:1px solid var(--border)}
+.ft-user{flex:none;position:sticky;bottom:0;z-index:2;background:var(--bg2);width:100%;display:flex;justify-content:center;padding:var(--sp-1) 0 var(--sp-2);border-top:1px solid var(--border)} /* der Abstand nach unten gehört zum Knopf: sonst schaut darunter ein Eintrag hervor */
 .ft-user-btn{width:56px;min-height:44px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border:0;border-radius:var(--r-m);background:none;color:var(--text);font:inherit;font-size:var(--fs-xs);cursor:pointer}
 .ft-user-btn:hover{background:var(--fill-hover)}
 .ft-user-btn i{font-size:var(--fs-xl)}
@@ -65,7 +65,11 @@ html.rail-narrow .rail-area span{display:none}}
 .tfa-hint{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2) var(--sp-3);margin:var(--sp-2) var(--sp-3);background:var(--bg2);border:1px solid var(--border);border-left:4px solid var(--warn);border-radius:var(--r-m);padding:var(--sp-2) var(--sp-3);font-size:var(--fs-sm)}
 .tfa-hint p{margin:0;flex:1 1 240px}
 @media print{.tfa-hint{display:none}}
-.ft-user-menu{position:fixed;left:68px;bottom:36px;min-width:min(240px,calc(100vw / var(--ui-scale, 1) - 80px));max-height:calc(80vh / var(--ui-scale, 1));overflow:auto;z-index:200}
+.ft-user-menu{position:fixed;left:68px;bottom:36px;min-width:min(240px,calc(100vw / var(--ui-scale, 1) - 80px));max-height:calc(100vh / var(--ui-scale, 1) - 48px);overflow:auto;z-index:200}
+/* Darstellung neben den Einträgen (html.menu-wide aus lookFit): Größe und „Speichern“ bleiben auch bei großer Schrift sichtbar */
+html.menu-wide .ft-user-menu[style*="block"]{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(230px,1fr);align-content:start;max-width:none;width:min(560px,calc(100vw / var(--ui-scale, 1) - 80px))}
+html.menu-wide .ft-user-menu>*{grid-column:1;min-width:0}
+html.menu-wide .ft-user-menu>.look-menu{grid-column:2;grid-row:1 / span 60;position:sticky;top:0;align-self:start;margin:0;border-top:0;padding-top:var(--sp-1)}
 .ft-lang{padding:var(--sp-1) var(--sp-2)}
 /* Ungespeicherte Schritte und Nachfrage (11.12) */
 .frame-unsaved{flex:none;padding:1px var(--sp-2);border-radius:var(--r-m);background:var(--warn-soft);color:var(--warn-text);font-weight:600;white-space:nowrap}

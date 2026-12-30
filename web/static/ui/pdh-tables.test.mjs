@@ -22,6 +22,12 @@ test('Eine Spalte zum Eintippen wird nicht zum Titel', () => {
   assert.equal(P.pick(['Name', 'Notiz'], -1, [-1, 12], WORDS), 1);
 });
 
+test('Kästchen im Kopf: seine Beschriftung ist kein Spaltenname', () => {
+  assert.equal(P.headName('Alle ankreuzen', 'Alle ankreuzen'), '');
+  assert.equal(P.headName('Alle Werkzeug', 'Alle'), 'Alle Werkzeug');
+  assert.equal(P.headName(' Nummer ▲ ', ''), 'Nummer');
+});
+
 test('Art der Zelle', () => {
   const c = o => P.kind(Object.assign({ pick: false, text: '', head: '', title: false, content: false, controls: 0 }, o));
   assert.equal(c({ pick: true, content: true, controls: 1 }), 'sel');

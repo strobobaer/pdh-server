@@ -151,8 +151,8 @@ func peopleBandGroups(b *BaseData) []ribbonGroup {
 		Tip: l("Auf der Detailseite im Reiter Stammdaten")}, "master", acts.Role)
 	deact := pick(ribbonItem{Key: "person-deactivate", Label: l("Deaktivieren"), Icon: "ti-user-off",
 		Tip: l("Auf der Detailseite oben rechts")}, "overview", acts.Deactivate)
-	pw := pick(ribbonItem{Key: "person-password", Label: l("Kennwortwechsel verlangen"), Icon: "ti-key",
-		Tip: l("Auf der Detailseite im Reiter Stammdaten")}, "master", acts.Password)
+	pw := pick(ribbonItem{Key: "person-password", Label: l("Passwortwechsel …"), Icon: "ti-key",
+		Tip: l("Öffnet den Reiter Stammdaten. Verlangt wird der Wechsel dort mit „Passwortwechsel verlangen“.")}, "master", acts.Password)
 	open := ribbonItem{Key: "person-open", Label: l("Öffnen"), Icon: "ti-arrow-right", Tip: l("Volle Detailseite öffnen (Doppelklick auf die Zeile)")}
 	nx := ribbonItem{Key: "person-new-external", Label: l("Zeitarbeitskraft"), Icon: "ti-user-check",
 		Tip: l("Schlanker Stamm ohne E-Mail für Kräfte aus einer Zeitarbeitsfirma"), Href: "/users?neu=extern"}

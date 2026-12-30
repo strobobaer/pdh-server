@@ -849,6 +849,18 @@
     }
     /* patch: Felder des Objekts; patch.style wird eingemischt (null löscht den Eintrag). Alles wird neu geprüft. */
     function update(ids, patch, label) {
+      var n = put(ids, patch);
+      if (n) commit(label || 'Eigenschaft ändern');
+      return n;
+    }
+    /* Mehrere Objekte verschieden ändern, als ein Schritt für „Rückgängig“. list: [[ID, patch], …] */
+    function updateEach(list, label) {
+      var n = 0;
+      (list || []).forEach(function (x) { n += put([x[0]], x[1]); });
+      if (n) commit(label || 'Eigenschaft ändern');
+      return n;
+    }
+    function put(ids, patch) {
       if (!guard() || !patch) return 0;
       var n = 0;
       (ids || m.selection).forEach(function (id) {
@@ -880,7 +892,6 @@
         b[idx] = no;
         n++;
       });
-      if (n) commit(label || 'Eigenschaft ändern');
       return n;
     }
     function translate(ids, dx, dy, label) {
@@ -1109,7 +1120,7 @@
       on: on, off: off, load: load, serialize: serialize,
       body: body, page: page, get: get, find: find, selected: selected,
       select: select, selectAll: selectAll, selection: function () { return m.selection.slice(); },
-      add: add, remove: remove, update: update, translate: translate, align: align, distribute: distribute,
+      add: add, remove: remove, update: update, updateEach: updateEach, translate: translate, align: align, distribute: distribute,
       sameSize: sameSize, order: order, group: group, ungroup: ungroup, copy: copy, cut: cut, paste: paste, duplicate: duplicate,
       toggleLocked: function () { return toggleFlag('locked'); }, toggleHidden: function () { return toggleFlag('hidden'); },
       setPage: setPage, addPage: addPage, removePage: removePage, setPageBackground: setPageBackground,
@@ -1613,6 +1624,7 @@
       add: function (type, p) { return model.add(type, p); },
       remove: function (ids) { return model.remove(ids); },
       update: function (ids, patch) { return model.update(ids, patch); },
+      updateEach: function (list, label) { return model.updateEach(list, label); },
       get: function (id) { return model.get(id); },
       select: function (ids, mode) { model.select(ids, mode); },
       selection: function () { return model.selection(); },

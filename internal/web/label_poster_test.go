@@ -16,6 +16,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/go-pdf/fpdf"
+
 	"pdh/internal/modules/document"
 )
 
@@ -364,6 +366,24 @@ func TestLabelMaxPt(t *testing.T) {
 	}
 	if _, ok := labelSizeFor("", 298, 420); ok {
 		t.Error("breiter als A3 angenommen")
+	}
+}
+
+// Gedankenstriche stehen auch in der PDF, in einer Zeile, umgebrochen und mit „kleinster Schrift“.
+func TestLabelPDFKeepsDashes(t *testing.T) {
+	for _, e := range []labelElement{{W: 180, H: 10, Lines: 1}, {W: 40, H: 30, Lines: 4}, {W: 180, H: 20, Lines: 3, Min: 6}} {
+		e.Key, e.Size, e.Text, e.Visible = "text", 14, "Halle 3 – Tor — außen", true
+		p := fpdf.New("P", "mm", "A4", "")
+		p.SetCompression(false)
+		p.AddPage()
+		drawElementPDF(p, e, labelItem{Values: map[string]string{}}, 10, 10)
+		var buf bytes.Buffer
+		if err := p.Output(&buf); err != nil {
+			t.Fatal(err)
+		}
+		if n, m := bytes.Count(buf.Bytes(), []byte{0x96}), bytes.Count(buf.Bytes(), []byte{0x97}); n != 1 || m != 1 {
+			t.Errorf("%v Zeilen, ab %v pt: %d Halbgeviert, %d Geviert", e.Lines, e.Min, n, m)
+		}
 	}
 }
 

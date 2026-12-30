@@ -637,6 +637,9 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     des klassischen Rahmens bleiben unverändert, dort blendet `pdh-print.css`/`offPaper` über vorhandene Klassen aus. Adressen des anderen Servers kennt `haPeerServers`
     (für die Druckersperre samt Namen und IPv6: `learnClusterPeers`). Rollende Kästen mit Tabelle öffnet im Druckbild nur `unroll` (`pdh-print.js`), vor dem Messen.
     Eine Ausnahme des Wächters gilt für genau eine Abfrage samt Prüfsumme ihrer Textteile: Ändert sie sich, neu prüfen.
+    **Browserprüfung 0.82.524** (30.12.2026): Funde mit 0.82.525 behoben, keine Migration; offen Browserprüfung am Testverbund. Dauerregeln: Größe und Lage des QR-Codes auf einem Bild
+    kommen immer aus der ersten bekannten Lage (`followImage` mit Merker, `pdh-designer-label.js`), nie aus dem letzten Zwischenstand; mehrere Objekte auf einmal ändert `updateEach` in einem Rückgängig-Schritt.
+    Geteilte Tabellen nennen ihre Titelspalte mit `data-split-title`. „Messer getauscht“ heißt überall alte heraus und neue hinein (`toolingKnifeStep`).
     **Browserprüfung 0.82.518** (30.12.2026): Funde mit 0.82.521 behoben, keine Migration; offen Browserprüfung am Testverbund (auch Terminal). Dauerregeln: Der Inhalt
     einer Kachel (`.dw-body`) rollt am Schirm und wächst im Ausdruck, nie abschneiden. Lagerort eines Einzelwerkzeugs nur über `tooling.CheckHome`, Auswahl über
     `toolingHomeStorages`. Ganze Stück verlangt nur `tooling.Pieces`. Ohne Tresor antworten die Kennwort-Seiten 404 mit `vault-off`, ohne Recht immer 403 (verrät nicht, ob es einen Tresor gibt).

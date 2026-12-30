@@ -81,7 +81,7 @@ func TestFrameCSSRound2(t *testing.T) {
 		".frame-dialog-bar{display:flex;flex-wrap:wrap;",
 		".frame-dialog-bar .fd-firm{margin-right:auto}",
 		// Leiste: lange Beschriftung ohne Bildlauf, Handy-Leiste verteilt die Breite
-		".rail{display:flex;flex-direction:column;align-items:center;gap:var(--sp-1);padding:var(--sp-2) 0;background:var(--bg2);border-right:1px solid var(--border);overflow-y:auto;overflow-x:hidden}",
+		".rail{display:flex;flex-direction:column;align-items:center;gap:var(--sp-1);padding:var(--sp-2) 0 0;background:var(--bg2);border-right:1px solid var(--border);overflow-y:auto;overflow-x:hidden}",
 		".rail:not(.open) .rail-area{flex:1 1 0;min-width:0;width:auto}",
 		// Statusleiste: Warnfeld bekommt Platz, wenn es sichtbar ist
 		"#global-status-footer:has(#frame-warn:not([hidden]))",

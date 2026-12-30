@@ -4,7 +4,7 @@
 <div class="lb-page" style="display:flex;flex-direction:column;gap:var(--sp-3);max-width:1200px">
   {{template "tooling-msgs" .}}
   {{if .Proposed}}<div class="card" style="border-color:var(--err)"><div class="card-title"><span><i class="ti ti-archive" aria-hidden="true"></i> {{t "Vorschläge zum Ausmustern"}} ({{len .Proposed}})</span></div>
-    <div class="lb-scroll"><table class="lb-table tl-row"><thead><tr><th>{{t "Werkzeug"}}</th><th>{{t "Grund"}}</th><th>{{t "Vorgeschlagen von"}}</th><th></th></tr></thead>
+    <div class="lb-scroll"><table class="lb-table tl-row"><thead><tr><th data-split-title>{{t "Werkzeug"}}</th><th>{{t "Grund"}}</th><th>{{t "Vorgeschlagen von"}}</th><th></th></tr></thead>
     <tbody>{{range .Proposed}}<tr><td class="lb-wrap"><a href="{{.URL}}">{{.Number}} · {{.Name}}</a></td><td class="lb-wrap">{{.PropReason}}{{with .PropNote}} – {{.}}{{end}}</td><td>{{or .PropBy "–"}}</td>
       <td>{{if $.CanRetire}}<a class="btn btn-small" href="{{.URL}}">{{t "Entscheiden"}}</a>{{end}}</td></tr>{{end}}</tbody></table></div></div>{{end}}
   <nav class="rec-tabs" aria-label="{{t "Schärfen"}}">{{range .Tabs}}
@@ -15,19 +15,19 @@
   {{else}}
   {{if .Heads}}<div class="card"><div class="card-title"><span><i class="ti ti-slice" aria-hidden="true"></i> {{t "Köpfe: Messer noch nicht als scharf gemeldet"}} ({{len .Heads}})</span></div>
     <p class="rec-sub" style="margin:0 0 var(--sp-2)">{{t "Nach einem Messertausch lässt sich ein Kopf erst wieder einbauen, wenn seine Messer als scharf gemeldet sind."}}</p>
-    <div class="lb-scroll"><table class="lb-table tl-row"><thead><tr><th>{{t "Kopf mit Messern"}}</th><th>{{t "Messer"}}</th><th>{{t "Wo"}}</th><th></th></tr></thead>
+    <div class="lb-scroll"><table class="lb-table tl-row"><thead><tr><th data-split-title>{{t "Kopf mit Messern"}}</th><th>{{t "Messer"}}</th><th>{{t "Wo"}}</th><th></th></tr></thead>
     <tbody>{{range .Heads}}<tr><td class="lb-wrap" data-label="{{t "Kopf mit Messern"}}"><a href="{{.URL}}">{{.Number}} · {{.Name}}</a></td><td class="lb-wrap" data-label="{{t "Messer"}}">{{.Inside.Label}}</td><td class="lb-wrap" data-label="{{t "Wo"}}">{{or .Where "–"}}</td>
       <td>{{if index $.HeadMay .ID}}<a class="btn btn-small" href="{{.URL}}?aktion=scharf#aktion">{{t "Messer scharf melden"}}</a>{{end}}</td></tr>{{end}}</tbody></table></div></div>{{end}}
   {{if .Parts}}<div class="card"><div class="card-title"><span><i class="ti ti-components" aria-hidden="true"></i> {{t "Kleinteile zum Schärfen"}} ({{len .Parts}})</span></div>
     <p class="rec-sub" style="margin:0 0 var(--sp-2)">{{t "Kleinteile werden als Menge gebucht, ohne Schärfauftrag."}}</p>
-    <div class="lb-scroll"><table class="lb-table tl-row"><thead><tr><th>{{t "Teil"}}</th><th class="lb-num">{{t "stumpf"}}</th><th class="lb-num">{{t "außer Haus"}}</th><th></th></tr></thead>
+    <div class="lb-scroll"><table class="lb-table tl-row"><thead><tr><th data-split-title>{{t "Teil"}}</th><th class="lb-num">{{t "stumpf"}}</th><th class="lb-num">{{t "außer Haus"}}</th><th></th></tr></thead>
     <tbody>{{range .Parts}}<tr><td class="lb-wrap" data-label="{{t "Teil"}}"><a href="{{.URL}}">{{.Number}} · {{.Name}}</a></td><td class="lb-num" data-label="{{t "stumpf"}}">{{.QtyU .Blunt}}</td><td class="lb-num" data-label="{{t "außer Haus"}}">{{.QtyU .Away}}</td>
       <td>{{if $.CanSharpen}}{{if .Blunt}}<a class="btn btn-small" href="{{.URL}}?aktion=versenden#aktion">{{t "Versenden"}}</a> {{end}}<a class="btn btn-small" href="{{.URL}}?aktion=geschaerft#aktion">{{t "Geschärft zurück"}}</a>{{end}}</td></tr>{{end}}</tbody></table></div></div>{{end}}
   <form method="post" action="/werkzeuge/schaerfen" style="display:flex;flex-direction:column;gap:var(--sp-3)" data-band-action data-free-day>
     <input type="hidden" name="once" value="{{.Once}}"><input type="hidden" name="at0" value="{{.Now}}">
     <h3 style="font-size:var(--fs-md);margin:0">{{t "Wartet auf Schärfen"}} ({{len .Waiting}})</h3>
     {{if .Waiting}}<div class="lb-scroll"><table class="lb-table tl-row">
-      <thead><tr>{{if .CanSharpen}}<th><input type="checkbox" id="tl-all" data-tl-all aria-label="{{t "Alle ankreuzen"}}" hidden><label for="tl-all" data-tl-all-text hidden>{{t "Alle ankreuzen"}}</label></th>{{end}}<th>{{t "Werkzeug"}}</th><th>{{t "Art"}}</th><th>{{t "Lagerort"}}</th><th>{{t "Letzter Einsatzort"}}</th><th class="lb-num">{{t "Schärfungen"}}</th>{{if .CanSharpen}}<th data-tl-when="aktion=zurueck">{{t "Maß nachher"}}</th><th data-tl-when="aktion=zurueck">{{t "Kosten (€)"}}</th>{{end}}</tr></thead>
+      <thead><tr>{{if .CanSharpen}}<th><input type="checkbox" id="tl-all" data-tl-all aria-label="{{t "Alle ankreuzen"}}" hidden><label for="tl-all" data-tl-all-text hidden>{{t "Alle ankreuzen"}}</label></th>{{end}}<th data-split-title>{{t "Werkzeug"}}</th><th>{{t "Art"}}</th><th>{{t "Lagerort"}}</th><th>{{t "Letzter Einsatzort"}}</th><th class="lb-num">{{t "Schärfungen"}}</th>{{if .CanSharpen}}<th data-tl-when="aktion=zurueck">{{t "Maß nachher"}}</th><th data-tl-when="aktion=zurueck">{{t "Kosten (€)"}}</th>{{end}}</tr></thead>
       <tbody>{{range .Waiting}}<tr>
         {{if $.CanSharpen}}<td><input type="checkbox" name="ids" value="{{.ID}}" data-tl-one aria-label="{{.Number}} · {{.Name}}"{{if index $.Picked .ID}} checked{{end}}><input type="hidden" name="letzter_{{.ID}}" value="{{index $.Last .ID}}"></td>{{end}}
         <td class="lb-wrap"><a href="{{.URL}}">{{.Number}} · {{.Name}}</a>{{with .Engraved}} <small class="rec-sub">{{.}}</small>{{end}}{{if eq .Status "stock"}} <span class="badge {{.StateClass}}">{{t .StateLabel}}</span>{{end}}</td><td>{{.Kind}}</td><td class="lb-wrap">{{if .Parent}}<a href="/werkzeuge/{{.Parent}}">{{.ParentNo}}</a>{{else}}{{or .StoragePath "–"}}{{end}}</td><td class="lb-wrap">{{or .LastInfraPath "–"}}</td>

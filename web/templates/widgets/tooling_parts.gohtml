@@ -56,7 +56,7 @@
 {{define "tooling-uses"}}
 {{$p := .Place}}{{$i := .Item}}{{$n := .Note}}
 {{if .Uses}}<div class="lb-scroll"><table class="lb-table tl-row">
-  <thead><tr>{{if $i}}<th>{{t "Werkzeug"}}</th>{{end}}{{if $p}}<th>{{t "Einsatzort"}}</th>{{end}}<th>{{t "Eingebaut"}}</th><th>{{t "Ausgebaut"}}</th><th class="lb-num">{{t "Tage"}}</th><th>{{t "Laufleistung"}}</th><th>{{t "Wechsel"}}</th><th>{{t "Bemerkung"}}</th></tr></thead>
+  <thead><tr>{{if $i}}<th data-split-title>{{t "Werkzeug"}}</th>{{end}}{{if $p}}<th{{if not $i}} data-split-title{{end}}>{{t "Einsatzort"}}</th>{{end}}<th>{{t "Eingebaut"}}</th><th>{{t "Ausgebaut"}}</th><th class="lb-num">{{t "Tage"}}</th><th>{{t "Laufleistung"}}</th><th>{{t "Wechsel"}}</th><th>{{t "Bemerkung"}}</th></tr></thead>
   <tbody>{{range .Uses}}<tr>
     {{if $i}}<td data-label="{{t "Werkzeug"}}" class="lb-wrap">{{if .ItemURL}}<a href="{{.ItemURL}}">{{.ItemLabel}}</a>{{else}}{{.ItemName}}{{end}}</td>{{end}}
     {{if $p}}<td data-label="{{t "Einsatzort"}}" class="lb-wrap">{{.Infra}}{{if .Place}} · <a href="/werkzeuge/stellen/{{.PlaceID}}">{{.Place}}</a>{{end}}</td>{{end}}
@@ -76,7 +76,7 @@
 <div style="display:flex;flex-direction:column;gap:var(--sp-3)">
   {{with .Err}}<div class="alert alert-error" role="alert">{{.}}</div>{{end}}
   {{if .Places}}<div class="lb-scroll"><table class="lb-table tl-row">
-    <thead><tr>{{if .MultiInfra}}<th>{{t "Anlage"}}</th>{{end}}<th>{{t "Einsatzstelle"}}</th><th>{{t "Eingebaut"}}</th><th>{{t "seit"}}</th><th>{{t "Laufleistung"}}</th><th></th></tr></thead>
+    <thead><tr>{{if .MultiInfra}}<th>{{t "Anlage"}}</th>{{end}}<th data-split-title>{{t "Einsatzstelle"}}</th><th>{{t "Eingebaut"}}</th><th>{{t "seit"}}</th><th>{{t "Laufleistung"}}</th><th></th></tr></thead>
     <tbody>{{range .Places}}<tr>
       {{if $.MultiInfra}}<td data-label="{{t "Anlage"}}" class="lb-wrap">{{.Infra}}</td>{{end}}
       <td data-label="{{t "Einsatzstelle"}}" class="lb-wrap"><a href="{{.URL}}">{{.Name}}</a> <small class="rec-sub">{{.Kind}}</small></td>
@@ -108,7 +108,7 @@
       <td data-label="{{t "Bezeichnung"}}" class="lb-wrap">{{.Name}}</td><td data-label="{{t "Art"}}">{{.Kind}}</td><td data-label="{{t "Zustand"}}"><span class="badge {{.StateClass}}">{{t .StateLabel}}</span></td>
       <td data-label="{{t "Ort"}}" class="lb-wrap">{{or .Where "–"}}</td><td data-label="{{t "Schärfungen"}}" class="lb-num">{{.Sharpenings}}</td></tr>{{end}}</tbody></table></div>
   {{else if not .Parts}}<p class="rec-sub">{{t "Hier ist kein Werkzeug eingetragen."}}</p>{{end}}
-  {{if .Parts}}<h4 style="margin:var(--sp-3) 0 var(--sp-2)">{{t "Kleinteile"}}</h4><div class="lb-scroll"><table class="lb-table tl-row"><thead><tr><th>{{t "Teil"}}</th><th>{{t "Lagerort"}}</th><th>{{t "Zustand"}}</th><th class="lb-num">{{t "Menge"}}</th></tr></thead>
+  {{if .Parts}}<h4 style="margin:var(--sp-3) 0 var(--sp-2)">{{t "Kleinteile"}}</h4><div class="lb-scroll"><table class="lb-table tl-row"><thead><tr><th data-split-title>{{t "Teil"}}</th><th>{{t "Lagerort"}}</th><th>{{t "Zustand"}}</th><th class="lb-num">{{t "Menge"}}</th></tr></thead>
     <tbody>{{range .Parts}}<tr><td class="lb-wrap" data-label="{{t "Teil"}}"><a href="{{.URL}}">{{.Name}}</a></td><td class="lb-wrap" data-label="{{t "Lagerort"}}">{{.Path}}</td><td data-label="{{t "Zustand"}}"><span class="badge {{.RoleClass}}">{{t .RoleLabel}}</span></td><td class="lb-num" data-label="{{t "Menge"}}">{{.Text}}</td></tr>{{end}}</tbody></table></div>{{end}}
 </div>
 {{if .Orders}}<div class="card" style="margin-top:var(--sp-3)"><div class="card-title"><span><i class="ti ti-truck-delivery" aria-hidden="true"></i> {{t "Sendungen zum Schärfen"}}</span></div>
@@ -120,7 +120,7 @@
 
 {{/* Aufträge und Sendungen: Orders, Task (Zuständige und Frist), Ship (erwartete Rückkehr), Partner (Schärfdienst zeigen) */}}
 {{define "tooling-orders"}}{{$task := .Task}}{{$ship := .Ship}}{{$partner := .Partner}}
-{{if .Orders}}<div class="lb-scroll"><table class="lb-table tl-row"><thead><tr><th>{{t "Auftrag"}}</th><th>{{t "Werkzeuge"}}</th><th>{{t "Stand"}}</th>{{if and $ship $partner}}<th>{{t "Schärfdienst"}}</th>{{end}}<th>{{t "Beginn"}}</th>{{if $ship}}<th>{{t "Erwartet zurück am"}}</th>{{end}}{{if $task}}<th>{{t "Zuständige"}}</th><th>{{t "Fällig"}}</th><th class="lb-num">{{t "Zeit"}}</th>{{end}}</tr></thead>
+{{if .Orders}}<div class="lb-scroll"><table class="lb-table tl-row"><thead><tr><th data-split-title>{{t "Auftrag"}}</th><th>{{t "Werkzeuge"}}</th><th>{{t "Stand"}}</th>{{if and $ship $partner}}<th>{{t "Schärfdienst"}}</th>{{end}}<th>{{t "Beginn"}}</th>{{if $ship}}<th>{{t "Erwartet zurück am"}}</th>{{end}}{{if $task}}<th>{{t "Zuständige"}}</th><th>{{t "Fällig"}}</th><th class="lb-num">{{t "Zeit"}}</th>{{end}}</tr></thead>
   <tbody>{{range .Orders}}<tr><td data-label="{{t "Auftrag"}}"><a href="{{.URL}}">{{.Number}}</a></td><td data-label="{{t "Werkzeuge"}}" class="lb-wrap">{{or .Kinds "–"}}{{if .Others}} <small class="rec-sub">+ {{.Others}} {{t "aus anderen Abteilungen"}}</small>{{end}}</td><td data-label="{{t "Stand"}}" class="lb-wrap">{{template "tooling-order-state" .}}</td>
     {{if and $ship $partner}}<td data-label="{{t "Schärfdienst"}}" class="lb-wrap">{{or .Partner "–"}}</td>{{end}}<td data-label="{{t "Beginn"}}">{{.Sent}}</td>{{if $ship}}<td data-label="{{t "Erwartet zurück am"}}">{{or .Expected "–"}}</td>{{end}}
     {{if $task}}<td data-label="{{t "Zuständige"}}" class="lb-wrap">{{or .People "–"}}</td><td data-label="{{t "Fällig"}}">{{or .TaskDue "–"}}</td><td data-label="{{t "Zeit"}}" class="lb-num">{{or .Time "–"}}</td>{{end}}</tr>{{end}}</tbody></table></div>
@@ -167,7 +167,7 @@
   <form method="post" action="{{.URL}}" class="tl-form" style="margin-top:var(--sp-3)" data-band-action>
     <input type="hidden" name="once" value="{{.Once}}">
     <p class="rec-sub tl-wide" style="margin:0">{{t "Wenn die Rechnung erst später kommt. Im Verlauf steht, wer den Betrag wann eingetragen hat und was vorher dort stand. Ein leeres Feld heißt unbekannt."}}</p>
-    <div class="lb-scroll tl-wide"><table class="lb-table tl-row"><thead><tr><th>{{if $order}}{{t "Werkzeug"}}{{else}}{{t "Datum"}}{{end}}</th><th>{{t "Ergebnis"}}</th><th>{{t "Kosten (€)"}}</th></tr></thead>
+    <div class="lb-scroll tl-wide"><table class="lb-table tl-row"><thead><tr><th data-split-title>{{if $order}}{{t "Werkzeug"}}{{else}}{{t "Datum"}}{{end}}</th><th>{{t "Ergebnis"}}</th><th>{{t "Kosten (€)"}}</th></tr></thead>
       <tbody>{{range .Rows}}<tr><td class="lb-wrap">{{if $order}}{{.Title}}{{else}}{{.At}}{{end}}</td><td>{{t .Label}}{{if $order}}<br><small class="rec-sub">{{.At}}</small>{{end}}</td>
         <td class="lb-wrap"><input type="hidden" name="seen_{{.Event}}" value="{{.Seen}}"><input type="hidden" name="alt_{{.Event}}" value="{{.Cost}}"><input class="form-input" name="cost_{{.Event}}" value="{{.Value}}" inputmode="decimal" maxlength="12" aria-label="{{t "Kosten (€)"}} {{if $order}}{{.Title}}{{else}}{{.At}}{{end}}">{{with .Rejected}}<small class="tl-err">{{t "Inzwischen geändert. Im Feld steht der neue Betrag. Deine Eingabe, nicht gespeichert:"}} {{.}}</small>{{end}}</td></tr>{{end}}</tbody></table></div>
     {{if and $order (not .Whole)}}<p class="rec-sub tl-wide" style="margin:0">{{t "Einen Gesamtbetrag gibt es hier nicht: Zum Auftrag gehören Werkzeuge, bei denen du keine Kosten eintragen darfst."}}</p>{{else if $order}}<label class="tl-f"><span>{{t "Rechnungsbetrag gesamt (€)"}}</span><input class="form-input" name="cost_total" value="{{.Total}}" inputmode="decimal" maxlength="12"><small class="rec-sub">{{t "die ganze Rechnung: schon eingetragene Beträge werden abgezogen, der Rest verteilt sich auf die Werkzeuge ohne Betrag"}}</small>{{if .Away}}<small class="tl-warn">{{t "Noch ohne Ergebnis:"}} {{.Away}}. {{t "Sie bekommen nichts davon ab."}}</small>{{end}}</label>{{end}}

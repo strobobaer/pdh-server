@@ -430,6 +430,8 @@ func TestPasswordLaterPolicySave(t *testing.T) {
 		{aid, url.Values{"later_max": {"5"}}, 5},
 		{aid, url.Values{"later_max": {"99"}}, 10},
 		{aid, url.Values{"min_length": {"9"}}, 10},
+		{aid, url.Values{"later_max": {" "}}, 10},
+		{aid, url.Values{"later_max": {"x"}}, 10},
 		{aid, url.Values{"later_max": {"-1"}}, 0},
 	} {
 		code := save(c.id, c.vals)

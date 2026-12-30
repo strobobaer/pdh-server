@@ -564,8 +564,25 @@ func (h *Handler) toolingReplace(r *http.Request, id, uid string) error {
 	return err
 }
 
-// toolingKnifeTexts: was bei den Schritten eines Kopfs mit den Messern geschah, nach Kennung des Schritts am Kopf.
-func (h *Handler) toolingKnifeTexts(ctx context.Context, places toolingPlaces, head string) (map[string]string, error) {
+// toolingKnifeStep: was bei einem Schritt des Kopfs mit den Messern geschah.
+type toolingKnifeStep struct {
+	Text    string
+	In, Out bool
+}
+
+// Label: Getauscht heißt wie in toolingKnifeCount alte Messer heraus und neue hinein.
+func (s toolingKnifeStep) Label() string {
+	switch {
+	case s.In && !s.Out:
+		return "Messer eingesetzt"
+	case s.Out && !s.In:
+		return "Messer herausgenommen"
+	}
+	return toolingActionLabels["knives"]
+}
+
+// toolingKnifeTexts: die Messer bei den Schritten eines Kopfs, nach Kennung des Schritts am Kopf.
+func (h *Handler) toolingKnifeTexts(ctx context.Context, places toolingPlaces, head string) (map[string]toolingKnifeStep, error) {
 	rows, err := h.db.Query(ctx, `SELECT m.id::text, e.action, i.number || ' · ' || i.name, `+toolingVisibleSQL("i", 2)+`, '' FROM tooling_events m JOIN tooling_events e ON e.main_event_id = m.id
 			JOIN tooling_items i ON i.id = e.item_id WHERE m.item_id = $1::uuid AND e.action IN ('load', 'unload')
 		UNION ALL SELECT m.id::text, e.action, trim_scale(e.qty)::text || ' ' || s.unit || ' ' || s.part_number || ' · ' || s.name, true, s.id::text FROM tooling_events m
@@ -574,7 +591,7 @@ func (h *Handler) toolingKnifeTexts(ctx context.Context, places toolingPlaces, h
 	if err != nil {
 		return nil, err
 	}
-	out := map[string]string{}
+	out := map[string]toolingKnifeStep{}
 	var id, action, text, part string
 	var visible bool
 	_, err = pgx.ForEachRow(rows, []any{&id, &action, &text, &visible, &part}, func() error {
@@ -584,11 +601,13 @@ func (h *Handler) toolingKnifeTexts(ctx context.Context, places toolingPlaces, h
 		case part != "" && !places.parts[part]:
 			text = tr(places.lang, toolingPartForeign)
 		}
-		word := tr(places.lang, "heraus:")
+		step, word := out[id], tr(places.lang, "heraus:")
 		if action == "load" {
 			word = tr(places.lang, "hinein:")
 		}
-		out[id] = joinSub(out[id], word+" "+text)
+		step.In, step.Out = step.In || action == "load", step.Out || action == "unload"
+		step.Text = joinSub(step.Text, word+" "+text)
+		out[id] = step
 		return nil
 	})
 	return out, err
@@ -621,7 +640,7 @@ func (h *Handler) toolingHeadLoad(r *http.Request, d *toolingDetailData, places 
 		}
 		for i := range d.Events {
 			if e := &d.Events[i]; e.Action == "knives" && !e.Hidden {
-				e.Knives = texts[e.ID]
+				e.Knives, e.Label = texts[e.ID].Text, texts[e.ID].Label()
 			}
 		}
 		if d.KnifeUses, err = h.toolingUses(ctx, places, `u.parent_use_id IN (SELECT x.id FROM tooling_uses x WHERE x.item_id = $1::uuid)`, 500, t.ID); err != nil {

@@ -129,11 +129,11 @@ func labelTextCut(p *fpdf.Fpdf, e labelElement, t string, dpi int) bool {
 	}
 	p.SetFont(family, style, size)
 	if lines <= 1 {
-		return p.GetStringWidth(pdfText(p, t)) > e.W+0.2 // Rundung der Feldmaße
+		return p.GetStringWidth(labelPDFText(p, t)) > e.W+0.2 // Rundung der Feldmaße
 	}
 	n := 0
 	for _, seg := range strings.Split(t, "\n") {
-		n += max(1, len(p.SplitText(pdfLatin1(seg), e.W)))
+		n += max(1, len(labelSplitPDF(p, seg, e.W)))
 	}
 	return n > lines
 }
