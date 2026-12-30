@@ -7987,7 +7987,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Hauptverwalter wählen</b>, am besten zwei oder drei. Sie sehen später alle gemeinsamen Kennwörter und können Konten zurücksetzen. Der Tresor startet dabei kurz neu.</li>
       <li>Die Hauptverwalter holen sich ihren Zugang wie oben. Einer legt im Tresor eine <b>Organisation</b> an und schaltet unter Einstellungen › Richtlinien in dieser Reihenfolge ein: <b>Einzelne Organisation</b>, <b>Kontowiederherstellungsverwaltung</b> mit automatischer Registrierung, <b>Zwei-Faktor-Authentifizierung verlangen</b>, <b>Master-Passwort-Anforderungen</b> mit mindestens 14 Zeichen.</li>
       <li>Den API-Schlüssel der Organisation (Einstellungen › Organisationsinformationen › API-Schlüssel anzeigen) auf der Seite eintragen und <b>Verbinden</b> drücken. Erst wenn alle vier Richtlinien an sind, lädt das PDH weitere Personen ein. Was fehlt, steht oben auf der Seite.</li>
-      <li>Den zweiten Hauptverwalter im Tresor auf die Rolle <b>Besitzer</b> setzen. Gibt es nur einen und fällt er aus, kann niemand mehr Konten wiederherstellen.</li>
+      <li>Den zweiten Hauptverwalter im Tresor auf die Rolle <b>Besitzer</b> setzen. Gibt es nur einen und fällt er aus, kann niemand mehr Konten wiederherstellen. Gesperrte zählen nicht mit. Sperrst du den letzten, warnt das PDH vorher.</li>
       <li>Wer die Einladung angenommen hat, wartet auf <b>Bestätigung</b>. Das macht ein Hauptverwalter im Tresor unter Mitglieder. Vorher den Fingerabdruck mit der Person vergleichen.</li>
     </ol></div>
   <div class="hb-howto"><b><i class="ti ti-folders"></i> So bekommt eine Abteilung gemeinsame Kennwörter</b>
@@ -8000,16 +8000,23 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <div class="hb-howto"><b><i class="ti ti-user-off"></i> Wenn jemand ausscheidet</b>
     <ul>
       <li>Wird das PDH-Konto deaktiviert oder entfernt, <b>sperrt das PDH das Konto im Tresor</b> beim nächsten Abgleich, meist innerhalb einer Minute. Gelingt es nicht, versucht es das PDH weiter und meldet es.</li>
-      <li>Hatte die Person Zugang zu gemeinsamen Kennwörtern, entsteht eine <b>Aufgabe „Gemeinsame Kennwörter ändern“</b>. Ein Gerät ohne Netz behält nämlich seine Kopie.</li>
+      <li>Hatte die Person Zugang zu gemeinsamen Kennwörtern, entsteht eine <b>Aufgabe „Gemeinsame Kennwörter ändern“</b> – auch wenn du das Konto schon vorher von Hand gesperrt hast. Ein Gerät ohne Netz behält nämlich seine Kopie.</li>
       <li>Das gesperrte Konto bleibt <b>90 Tage</b>. Danach fragt das PDH, ob du es löschen oder behalten willst. <b>Von selbst löscht es nichts.</b></li>
-      <li>Wären auf einmal <b>viele Konten</b> zu sperren (mehr als fünf und mehr als ein Drittel), hält das PDH an. Der Bereichsadministrator prüft und bestätigt.</li>
+      <li>Verlören <b>viele auf einmal</b> den Zugang (mehr als fünf und mehr als ein Drittel, gerechnet über 24 Stunden), hält das PDH an. Das gilt für Ausgeschiedene, für entzogene Rechte und für fehlende Abteilungen zusammen. Bis dahin bleiben auch die Gruppen, wie sie sind. Die Seite nennt die Namen; der Bereichsadministrator prüft und bestätigt genau diese Personen.</li>
       <li>Nimmst du nur das Recht „Kennwort-Tresor: eigenen Zugang nutzen“ weg, endet der Zugang zu den gemeinsamen Kennwörtern. Das eigene Konto bleibt der Person.</li>
       <li>Konten, die nicht das PDH eingeladen hat, rührt es nicht an. Du kannst sie einer Person <b>zuordnen</b>.</li>
+      <li>Kann das PDH das Konto eines Ausgeschiedenen <b>nicht sicher zuordnen</b>, sperrt es nichts, sondern meldet es. Prüfe es unter <b>Tresor verwalten</b> und drücke <b>Konto zuordnen</b>, dann wird es gesperrt. Kennt das PDH die Person gar nicht mehr, steht das Konto dort unter <b>„Konten ohne Person“</b>.</li>
+    </ul></div>
+  <div class="hb-howto"><b><i class="ti ti-user-check"></i> Wenn jemand wiederkommt</b>
+    <ul>
+      <li><b>Dasselbe PDH-Konto wieder aktiv:</b> Der Bereichsadministrator drückt <b>Konto entsperren</b>. Den Zugang zu den gemeinsamen Kennwörtern gibt danach der Abgleich zurück.</li>
+      <li><b>Neues PDH-Konto mit derselben E-Mail-Adresse:</b> Die Person bestätigt zuerst unter „Kennwörter“ die Aufklärung. Dann drückt der Bereichsadministrator bei ihr <b>Früheres Konto übernehmen</b> und gibt sein Kennwort ein. Der persönliche Tresor bleibt erhalten. Vorher sicher klären, dass es derselbe Mensch ist.</li>
+      <li><b>Zugang entzogen:</b> Hat der Tresor ihn genommen, weil der zweite Faktor fehlte, kommt er mit dem neuen Faktor von selbst zurück. Ist nicht sicher, wer ihn entzogen hat, gilt er als von Hand entzogen; dann drückst du <b>Zugang zurückgeben</b>.</li>
     </ul></div>
   <div class="hb-howto"><b><i class="ti ti-user-cog"></i> Was du bei einer Person tun kannst</b>
     <ul>
-      <li>Mit „Zugänge der Personen verwalten“: erneut einladen, zuordnen, überall abmelden, sperren und einen von Hand entzogenen Zugang zurückgeben.</li>
-      <li>Nur als <b>Bereichsadministrator</b>: entsperren, zweiten Faktor zurücksetzen und löschen. Für die letzten beiden gibst du dein Kennwort ein. <b>Löschen</b> nimmt den ganzen persönlichen Tresor mit und lässt sich nicht zurücknehmen.</li>
+      <li>Mit „Zugänge der Personen verwalten“: erneut einladen, zuordnen, überall abmelden, sperren und einen von Hand entzogenen Zugang zurückgeben. <b>Erneut einladen</b> geht nur, solange das Konto noch nicht eingerichtet ist.</li>
+      <li>Nur als <b>Bereichsadministrator</b>: entsperren, ein früheres Konto übernehmen, zweiten Faktor zurücksetzen und löschen, dazu alles bei Hauptverwaltern. Für Übernehmen, Zurücksetzen und Löschen gibst du dein Kennwort ein. <b>Löschen</b> nimmt den ganzen persönlichen Tresor mit und lässt sich nicht zurücknehmen.</li>
     </ul></div>
   <p>Das Widget <b>„Kennwörter“</b> zeigt auf der Startseite deinen nächsten Schritt; Verwalter sehen dazu, was offen ist.</p>
   {{template "hb-shots" (dict "Ref" (index $s "kennwoerter") "Can" $can)}}

@@ -33,11 +33,12 @@ const (
 
 // vpAgent: der Tresor im Speicher, mit denselben Regeln wie der Update-Agent.
 type vpAgent struct {
-	mu   sync.Mutex
-	s    vaultpeople.Snapshot
-	n    int
-	log  []string
-	down bool
+	mu      sync.Mutex
+	s       vaultpeople.Snapshot
+	n       int
+	log     []string
+	down    bool
+	onStand func() // nach dem Lesen des Standes, vor der Antwort
 }
 
 func (a *vpAgent) acc(id string) *vaultpeople.Account {
@@ -115,9 +116,12 @@ func (a *vpAgent) handle(path string, q map[string]json.RawMessage) (int, any) {
 			x.Enabled = true
 		case "zweiter-faktor":
 			x.TwoFA = false
-		case "loeschen":
-			if x.Enabled && x.Registered {
+		case "loeschen", "einladung-weg":
+			if str("action") == "loeschen" && x.Enabled {
 				return fail("Gelöscht wird nur ein gesperrtes Konto")
+			}
+			if str("action") == "einladung-weg" && x.Registered {
+				return fail("Das Konto ist inzwischen eingerichtet")
 			}
 			id := x.ID
 			a.s.Accounts = slices.DeleteFunc(a.s.Accounts, func(x vaultpeople.Account) bool { return x.ID == id })
@@ -170,6 +174,8 @@ func (a *vpAgent) handle(path string, q map[string]json.RawMessage) (int, any) {
 			a.s.OrgGroup = append(slices.DeleteFunc(a.s.OrgGroup, func(x vaultpeople.Group) bool { return x.External == g.External }), ng)
 		}
 		return 200, map[string]any{"ok": true}
+	case "/v1/vault/restore":
+		return 200, map[string]any{"ok": true}
 	case "/v1/vault/setup":
 		a.log = append(a.log, "setup "+string(q["owners"]))
 		a.s.Groups = true
@@ -197,7 +203,11 @@ func newVPEnv(t *testing.T) *vpEnv {
 		v.ag.mu.Lock()
 		code, out := v.ag.handle(r.URL.Path, q)
 		b, _ := json.Marshal(out)
+		f := v.ag.onStand
 		v.ag.mu.Unlock()
+		if f != nil && r.URL.Path == "/v1/vault/people" {
+			f()
+		}
 		w.WriteHeader(code)
 		_, _ = w.Write(b)
 	}))
@@ -278,8 +288,11 @@ func TestVaultPeopleMigrationTwice(t *testing.T) {
 	e := newATEnv(t)
 	b, err := os.ReadFile("../../migrations/660_vault_people.up.sql")
 	e.must(err)
+	b2, err := os.ReadFile("../../migrations/661_vault_people_leave.up.sql")
+	e.must(err)
 	for range 2 {
 		e.exec(string(b))
+		e.exec(string(b2))
 	}
 }
 
@@ -590,22 +603,22 @@ func TestVaultPeopleMassLock(t *testing.T) {
 		t.Fatalf("Bremse: %+v %v", st, e.ag.log)
 	}
 	_, b := e.get(e.h.VaultPeoplePage, admin, vaultAdminURL)
-	loadWant(t, b, "6 Konten sperren")
+	loadWant(t, b, "6 Personen den Zugang nehmen", "zx0 Probe")
 	ok := func(n string) string {
-		_, b := e.post(e.h.VaultPeopleActionWeb, admin, url.Values{"anzahl": {n}}, "aktion", "massensperre")
+		_, b := e.post(e.h.VaultPeopleActionWeb, admin, url.Values{"stand": {n}}, "aktion", "massensperre")
 		return b
 	}
 	if b := ok("5"); !strings.Contains(b, "err=") {
-		t.Errorf("veraltete Anzahl angenommen: %s", b)
+		t.Errorf("veralteter Stand angenommen: %s", b)
 	}
-	if b := ok("6"); !strings.Contains(b, "msg=") {
+	if b := ok(vaultHeldSum(e.h.vaultPeopleLoad(e.ctx))); !strings.Contains(b, "msg=") {
 		t.Fatalf("Bestätigung: %s", b)
 	}
 	e.run()
 	if n := e.count(`SELECT count(*) FROM vault_people WHERE locked_at IS NOT NULL`); n != 6 || !e.row(all[6]).Enabled {
 		t.Errorf("%d gesperrt", n)
 	}
-	if st := e.h.vaultPeopleLoad(e.ctx); st.HeldLock != 0 || st.LocksOK != 0 {
+	if st := e.h.vaultPeopleLoad(e.ctx); st.HeldLock != 0 || st.LocksOK != nil {
 		t.Errorf("Bestätigung gilt weiter: %+v", st)
 	}
 }

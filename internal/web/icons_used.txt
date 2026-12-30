@@ -130,6 +130,7 @@ ti-chevrons-down
 ti-chevrons-up
 ti-circle
 ti-circle-arrow-down
+ti-circle-arrow-right
 ti-circle-arrow-up
 ti-circle-check
 ti-circle-check-filled

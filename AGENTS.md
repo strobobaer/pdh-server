@@ -651,14 +651,17 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     die Kennwörter nie lesen, das Master-Kennwort bleibt je Person nötig. Im Entwurf zu klären: was die Schnittstelle von Vaultwarden
     (Einladen, Sperren, Sammlungen) wirklich erlaubt, Anmeldung über das PDH (OpenID Connect, das PDH ist bisher kein Anbieter dafür),
     eigene Adresse mit Zertifikat, Sicherung, Umzug im Verbund, Updates, vergessenes Master-Kennwort, Lizenz (AGPL, nur als eigener Dienst).
-    **Etappe 3a** (Plan `2026-12-30-kennwort-tresor-etappe3.md`, Migration 660, `core/vaultpeople`, `update-agent/vault_people.go`, `web/vault_people*.go`, Seiten
+    **Etappe 3a** (Plan `2026-12-30-kennwort-tresor-etappe3.md`, Migrationen 660/661, `core/vaultpeople`, `update-agent/vault_people.go`, `web/vault_people*.go`, Seiten
     `/kennwoerter` und `/kennwoerter/verwalten`): gegen einen echten Vaultwarden 1.38.0 und im Browser geprüft; offen Browserprüfung am Testverbund und Probe mit echten
     Personen (vorher Datenschutz/Betriebsrat klären). **Etappe 3b offen:** Zugang über Cloudflare (Tunnel-Eingang, Schalter, Prüfung von außen), Probe mit Handy-App und
     Erweiterung. Dauerregeln: Was geschieht, entscheidet nur `vaultpeople.Make` (reine Planung mit Tests); gehandelt wird nur an Konten, deren Kennung in `vault_people`
     steht (`origin` „eingeladen“ oder „zugeordnet“), nie über eine gleiche E-Mail-Adresse; im Zweifel ein Hinweis (`Note`) statt einer Handlung. Jeder Durchgang und jede
     Handlung läuft unter `vaultPeopleLock`, nur am aktiven Server. Gelöscht wird im Tresor nur von Hand. Der Agent liest die Tabellen des Tresors nur
     (`vaultPeopleSQL`) und ändert nur über dessen Schnittstelle; danach wird nachgelesen, ob es wirkt. Eine neue Version des Tresors mit anderem Aufbau hält den Abgleich an.
-    Neue Handlungen an einer Person nur in `vaultActs`. Die Namen der Richtlinien und Menüpunkte folgen der deutschen Oberfläche des Tresors (`web-vault/locales/de`).
+    Neue Handlungen an einer Person nur in `vaultActs`; ausgeführt wird nur, was unter der Sperre neu gelesen noch gilt.
+    Wiedererkannt wird ein Mitglied nur an der Kennung (`Member.External`), auch bei Ausgeschiedenen; ist sie doppelt oder ohne Person, wird gemeldet und von Hand zugeordnet. Die Bremse (`brake`) gilt für
+    Sperren, Entziehen und Gruppen gemeinsam, bestätigt sind nur die gezeigten Konten (`Held`, `LocksOK`). Ein eingerichtetes Konto löscht nur „loeschen“ (gesperrt, `vault.admin`, Kennwort); „einladung-weg“ prüft im
+    Agenten unmittelbar vorher. Was einen neuen Durchgang braucht, setzt `vaultPeopleAgain`; der Fingerabdruck kommt aus dem Stand der letzten Planung. Die Namen der Richtlinien und Menüpunkte folgen der deutschen Oberfläche des Tresors (`web-vault/locales/de`).
 
 30. **Update am Einzelserver, Folgepaket** (Plan `2026-12-29-update-tausch-nach-countdown.md`): mit 0.82.500 gebaut, keine Migration; offen Probe am
     Testverbund und an einem echten Einzelserver. Der Schutz wirkt erst beim Update **nach** 0.82.500 (davor bauen altes Skript und alter Agent).

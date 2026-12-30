@@ -193,6 +193,28 @@ func TestVaultPeopleAccount(t *testing.T) {
 	}
 }
 
+// Die Einladung zurücknehmen heißt löschen: nur ein Konto, das in diesem Augenblick noch nie eingerichtet war.
+func TestVaultPeopleInviteAway(t *testing.T) {
+	f := newVaultPeopleFake(t)
+	do := func(action string) int {
+		code, _ := f.post(t, "/account", map[string]any{"admin_token": vaultTestToken, "account": vaultTestAcc, "action": action})
+		return code
+	}
+	acc := &f.snap.Accounts[0]
+	for _, on := range []bool{true, false} {
+		if acc.Enabled = on; do("einladung-weg") != 409 || acc.ID != vaultTestAcc {
+			t.Fatalf("eingerichtetes Konto (offen: %v) gelöscht", on)
+		}
+	}
+	acc.Registered, acc.Enabled = false, true
+	if do("loeschen") != 409 {
+		t.Error("offenes Konto gelöscht")
+	}
+	if code := do("einladung-weg"); code != 200 || acc.ID == vaultTestAcc {
+		t.Errorf("nie eingerichtet: %d", code)
+	}
+}
+
 func TestVaultPeopleFirst(t *testing.T) {
 	f := newVaultPeopleFake(t)
 	body := map[string]any{"admin_token": vaultTestToken, "email": "b@example.org"}

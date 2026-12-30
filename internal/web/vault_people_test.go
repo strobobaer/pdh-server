@@ -33,6 +33,10 @@ func TestVaultActs(t *testing.T) {
 		{"noch nichts", vaultPerson{May: true}, "", ""},
 		{"nie benutzt", with(func(p *vaultPerson) { p.Registered, p.TwoFA, p.Status = false, false, vpInt(0) }), "erneut sperren", "erneut sperren"},
 		{"zugeordnet, nie benutzt", with(func(p *vaultPerson) { p.Registered, p.TwoFA, p.Origin = false, false, "zugeordnet" }), "sperren", "sperren"},
+		{"nie benutzt, Verwalter", with(func(p *vaultPerson) { p.Registered, p.TwoFA, p.Role = false, false, vpInt(1) }), "", "erneut sperren"},
+		{"Besitzer", with(func(p *vaultPerson) { p.Role = vpInt(0) }), "", "abmelden sperren zweiter-faktor"},
+		{"ausgeschieden, nicht zugeordnet", vaultPerson{Gone: "weg", Notes: []string{string(vaultpeople.NoteLoose)}}, "zuordnen", "zuordnen"},
+		{"Konto einer ausgeschiedenen Person", vaultPerson{May: true, Notes: []string{string(vaultpeople.NoteOld)}}, "", "uebernehmen"},
 		{"fremdes Konto", vaultPerson{May: true, Notes: []string{string(vaultpeople.NoteForeign)}}, "zuordnen", "zuordnen"},
 		{"von Hand entzogen", with(func(p *vaultPerson) {
 			p.Revoked, p.Notes, p.Status = "hand", []string{string(vaultpeople.NoteHand)}, vpInt(-126)
@@ -54,7 +58,7 @@ func TestVaultActs(t *testing.T) {
 			t.Errorf("%s ohne Recht: %q", c.name, got)
 		}
 		for _, a := range vaultActs(c.p, true, true) {
-			if (a.Key == "loeschen" || a.Key == "zweiter-faktor") && !a.Password {
+			if (a.Key == "loeschen" || a.Key == "zweiter-faktor" || a.Key == "uebernehmen") && !a.Password {
 				t.Errorf("%s ohne Kennwort", a.Key)
 			}
 		}
@@ -63,6 +67,39 @@ func TestVaultActs(t *testing.T) {
 		if len((vaultPerson{Notes: []string{string(n)}}).NoteTexts()) != 1 {
 			t.Errorf("%s ohne Text", n)
 		}
+	}
+}
+
+func TestVaultActTexts(t *testing.T) {
+	p := vaultPerson{Name: "Erika Muster", Person: "p", Account: "a", Enabled: true, Registered: true, Status: vpInt(2), Role: vpInt(0)}
+	ask := func(p vaultPerson, key string) string {
+		for _, a := range vaultActs(p, true, true) {
+			if a.Key == key {
+				return a.Confirm
+			}
+		}
+		return ""
+	}
+	if s := ask(p, "sperren"); strings.Contains(s, "letzte") {
+		t.Error(s)
+	}
+	if p.LastOwner = true; !strings.Contains(ask(p, "sperren"), "letzte Hauptverwalter") {
+		t.Error("letzter Besitzer ohne eigene Warnung")
+	}
+	if p.LockedAt = vpTime(time.Hour); !strings.Contains(ask(p, "loeschen"), "?") {
+		t.Error("Löschen fragt nicht nach")
+	}
+}
+
+func TestVaultRecent(t *testing.T) {
+	now := time.Now()
+	ps := []vaultPerson{{LockedAt: vpTime(time.Hour), LockReason: "im PDH deaktiviert"}, {LockedAt: vpTime(25 * time.Hour)}, {LockedAt: vpTime(time.Hour), LockReason: vaultLockHand},
+		{Revoked: "pdh", RevokedAt: vpTime(2 * time.Hour)}, {RevokedAt: vpTime(2 * time.Hour)}}
+	if n := vaultRecent(ps, time.Time{}, now); n != 2 {
+		t.Error(n)
+	}
+	if n := vaultRecent(ps, now.Add(-90*time.Minute), now); n != 1 {
+		t.Error("vor der Bestätigung zählt nicht mehr", n)
 	}
 }
 
@@ -117,6 +154,11 @@ func TestVaultPeopleDue(t *testing.T) {
 		{"halt", vaultPeopleState{Org: "o", Owners: 2, Halt: []string{"x"}}, with(func(p *vaultPerson) { p.Account = "" })},
 		{"faktor", vaultPeopleState{Org: "o", Owners: 2, OwnersOpen: 1}, p},
 		{"einer", vaultPeopleState{Org: "o", Owners: 1}, p},
+		{"keiner", vaultPeopleState{Org: "o", OrgName: "Betrieb"}, p},
+		{"", vaultPeopleState{Org: "o"}, p}, // gerade erst verbunden, noch nicht gemessen
+		{"alarm", vaultPeopleState{}, with(func(p *vaultPerson) { p.Account, p.Gone, p.Notes = "", "weg", []string{string(vaultpeople.NoteLoose)} })},
+		{"alarm", vaultPeopleState{Stray: []vaultpeople.Stray{{Open: true}}}, p},
+		{"", vaultPeopleState{Stray: []vaultpeople.Stray{{}}}, p},
 		{"wiederherstellung", vaultPeopleState{Org: "o", Owners: 2}, with(func(p *vaultPerson) { p.Role, p.Notes = vpInt(2), []string{string(vaultpeople.NoteNoReset)} })},
 		{"", vaultPeopleState{Err: "x", ErrSince: now.Add(-10 * time.Minute)}, p},
 		{"fehler", vaultPeopleState{Err: "x", ErrSince: now.Add(-61 * time.Minute)}, p},

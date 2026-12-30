@@ -63,7 +63,25 @@ func TestPlanPerson(t *testing.T) {
 		}, "", "", "-"},
 		{"von Hand entzogen", func(_ *Input, _ *Person, _ *Account, m *Member) { m.Status = -126 }, "", NoteHand, RevokedHand},
 		{"von Hand bleibt", func(_ *Input, x *Person, _ *Account, m *Member) { x.Revoked, m.Status = RevokedHand, -126 }, "", NoteHand, "-"},
-		{"zweiter Faktor weg", func(_ *Input, _ *Person, a *Account, m *Member) { a.TwoFA, m.Status = false, -126 }, "", NoteTwoFA, RevokedTwoFA},
+		{"zweiter Faktor weg", func(_ *Input, x *Person, a *Account, m *Member) { a.TwoFA, m.Status, x.SeenOpen = false, -126, true }, "", NoteTwoFA, RevokedTwoFA},
+		{"zweiter Faktor weg, nicht belegt", func(_ *Input, _ *Person, a *Account, m *Member) { a.TwoFA, m.Status = false, -126 }, "", NoteHand, RevokedHand},
+		{"Zuordnung weg, ausgeschieden", func(_ *Input, x *Person, _ *Account, _ *Member) { x.Account, x.Gone = "", "inaktiv" }, "zuordnen", "", "-"},
+		{"Zuordnung weg, ohne Recht", func(_ *Input, x *Person, _ *Account, _ *Member) { x.Account, x.May, x.Consent = "", false, false }, "zuordnen", "", "-"},
+		{"Zuordnung weg, neue Adresse", func(_ *Input, x *Person, _ *Account, _ *Member) { x.Account, x.Email = "", "neu@example.org" }, "zuordnen", "", "-"},
+		{"Kennung doppelt, nicht zugeordnet", func(in *Input, x *Person, _ *Account, _ *Member) {
+			x.Account = ""
+			in.Snap.Accounts = append(in.Snap.Accounts, Account{ID: id(777), Email: "z@example.org", Enabled: true})
+			in.Snap.Members = append(in.Snap.Members, Member{Account: id(777), External: id(1)})
+		}, "", NoteExtTwice, "-"},
+		{"ausgeschieden, Konto unter alter Adresse", func(_ *Input, x *Person, _ *Account, m *Member) {
+			x.Account, x.Gone, x.Mail, x.Email, m.External = "", "inaktiv", "p1@example.org", "neu@example.org", ""
+		}, "", NoteLoose, "-"},
+		{"ausgeschieden, Adresse gehört mehreren", func(_ *Input, x *Person, _ *Account, m *Member) {
+			x.Account, x.Gone, x.EmailTwice, m.External = "", "inaktiv", true, ""
+		}, "", "", "-"},
+		{"früher eingeladen, neue Adresse", func(_ *Input, x *Person, _ *Account, m *Member) {
+			x.Account, x.Mail, x.Email, m.External = "", "p1@example.org", "neu@example.org", ""
+		}, "", NoteForeign, "-"},
 		{"zweiter Faktor wieder da", func(_ *Input, x *Person, _ *Account, m *Member) { x.Revoked, m.Status = RevokedTwoFA, -126 }, "zurueck", "", "-"},
 		{"im Tresor zurückgegeben", func(_ *Input, x *Person, _ *Account, _ *Member) { x.Revoked = RevokedHand }, "", "", ""},
 		{"Konto weg", func(in *Input, _ *Person, _ *Account, _ *Member) { in.Snap.Accounts = nil }, "", NoteMissing, "-"},
@@ -137,21 +155,104 @@ func TestPlanBrake(t *testing.T) {
 	for i := range 6 {
 		in.People[i].Gone = "inaktiv"
 	}
-	if p := Make(in); p.HeldLock != 6 || kinds(p) != "" {
-		t.Fatalf("Bremse greift nicht: %d %q", p.HeldLock, kinds(p))
+	if p := Make(in); len(p.Held) != 6 || kinds(p) != "" {
+		t.Fatalf("Bremse greift nicht: %d %q", len(p.Held), kinds(p))
 	}
-	in.LocksOK = 6
-	if p := Make(in); p.HeldLock != 0 || strings.Count(kinds(p), "sperren") != 6 {
-		t.Fatalf("bestätigt, aber %d %q", p.HeldLock, kinds(p))
+	six := make([]string, 6)
+	for i := range six {
+		six[i] = id(101 + i)
 	}
-	in.LocksOK = 5 // seit der Bestätigung sind es mehr geworden
-	if Make(in).HeldLock != 6 {
-		t.Fatal("alte Bestätigung gilt für mehr Konten")
+	in.LocksOK = six
+	if p := Make(in); len(p.Held) != 0 || strings.Count(kinds(p), "sperren") != 6 {
+		t.Fatalf("bestätigt, aber %d %q", len(p.Held), kinds(p))
 	}
-	in.LocksOK = 0
+	for i := range 6 { // dieselbe Zahl, andere Personen
+		in.People[i].Gone, in.People[i+6].Gone = "", "inaktiv"
+	}
+	if p := Make(in); len(p.Held) != 6 || kinds(p) != "" || p.OKLeft != nil {
+		t.Fatalf("alte Bestätigung gilt für andere: %v %q", p.Held, kinds(p))
+	}
+	for i := range 6 {
+		in.People[i].Gone, in.People[i+6].Gone = "inaktiv", ""
+	}
+	in.LocksOK = nil
 	in.People[5].Gone = ""
-	if p := Make(in); p.HeldLock != 0 || strings.Count(kinds(p), "sperren") != 5 || strings.Count(kinds(p), "entziehen") != 5 {
+	if p := Make(in); len(p.Held) != 0 || strings.Count(kinds(p), "sperren") != 5 || strings.Count(kinds(p), "entziehen") != 5 {
 		t.Fatal("fünf Sperren dürfen nicht warten")
+	}
+	if in.Recent = 1; len(Make(in).Held) != 5 {
+		t.Fatal("was heute schon gesperrt wurde, zählt nicht mit")
+	}
+}
+
+// Recht weg, Abteilung weg und Ausscheiden zählen zusammen; angehalten bleibt alles, auch die Gruppe.
+func TestPlanBrakeWhole(t *testing.T) {
+	in := good()
+	var all []string
+	for n := range 12 {
+		in.member(n + 1)
+		all = append(all, id(101+n))
+	}
+	in.Snap.OrgGroup = []Group{{External: GroupPrefix + id(901), Name: "Werkstatt", Accounts: all}}
+	if p := Make(in); len(p.Held) != 0 || len(p.Groups) != 0 {
+		t.Fatalf("Ruhe: %v %v", p.Held, p.Groups)
+	}
+	for i := range 2 {
+		in.People[i].Gone, in.People[i+2].May, in.People[i+4].Dept = "inaktiv", false, ""
+	}
+	p := Make(in)
+	if len(p.Held) != 6 || kinds(p) != "" || len(p.Groups) != 0 || !p.Busy[id(901)] {
+		t.Fatalf("%v %q %v", p.Held, kinds(p), p.Groups)
+	}
+	in.LocksOK = p.Held
+	if p = Make(in); len(p.Held) != 0 || len(p.Groups) != 1 || len(p.Groups[0].Members) != 6 || kinds(p) != "sperren sperren entziehen entziehen entziehen entziehen" {
+		t.Fatalf("bestätigt: %v %q %v", p.Held, kinds(p), p.Groups)
+	}
+	// Wechselt eine ganze Abteilung, verliert niemand den Zugang
+	in.LocksOK = nil
+	for i := range in.People {
+		in.People[i].Gone, in.People[i].May, in.People[i].Dept = "", true, id(902)
+	}
+	if p = Make(in); len(p.Held) != 0 || len(p.Groups) != 2 {
+		t.Fatalf("Umzug: %v %v", p.Held, p.Groups)
+	}
+}
+
+func TestPlanUnclear(t *testing.T) {
+	in := good()
+	in.member(1)
+	in.member(2)
+	in.Snap.OrgGroup = []Group{{External: GroupPrefix + id(901), Name: "Werkstatt", Accounts: []string{id(101), id(102)}}}
+	in.Snap.Accounts = append(in.Snap.Accounts, Account{ID: id(777), Email: "z@example.org", Enabled: true}, Account{ID: id(778), Email: "y@example.org", Enabled: true})
+	in.Snap.Members = append(in.Snap.Members, Member{Account: id(777), External: id(1)}, Member{Account: id(778), External: id(55)})
+	p := Make(in)
+	if len(p.Groups) != 0 || !slices.Contains(p.Notes[id(1)], NoteExtTwice) || kinds(p) != "" {
+		t.Errorf("doppelte Kennung: %v %v %q", p.Groups, p.Notes, kinds(p))
+	}
+	if !reflect.DeepEqual(p.Strays, []Stray{{id(778), "y@example.org", id(55), true}}) {
+		t.Errorf("Unbekannte: %+v", p.Strays)
+	}
+	in.People[0].Gone = "inaktiv" // das zugeordnete Konto wird gesperrt, das zweite gemeldet
+	if p = Make(in); kinds(p) != "sperren entziehen" || !slices.Contains(p.Notes[id(1)], NoteExtTwice) {
+		t.Errorf("%q %v", kinds(p), p.Notes)
+	}
+	// Die Adresse gehört noch einer ausgeschiedenen oder einer anderen, aktiven Person
+	for gone, want := range map[string]Note{"inaktiv": NoteOld, "": NoteOther} {
+		in = good()
+		in.member(1)
+		in.People[0].Gone = gone
+		in.People = append(in.People, Person{User: id(2), Email: "p1@example.org", EmailTwice: gone != "", May: true, Consent: true})
+		if n := Make(in).Notes[id(2)]; !slices.Equal(n, []Note{want}) {
+			t.Errorf("%q: %v", gone, n)
+		}
+	}
+	// Noch nicht gekennzeichnet: Bis dahin fällt niemand aus der Gruppe
+	in = good()
+	in.member(1)
+	in.Snap.Members[0].External = ""
+	in.Snap.OrgGroup = []Group{{External: GroupPrefix + id(901), Name: "Werkstatt", Accounts: []string{id(101)}}}
+	if p = Make(in); len(p.Groups) != 0 || kinds(p) != "kennzeichen" {
+		t.Errorf("%v %q", p.Groups, kinds(p))
 	}
 }
 

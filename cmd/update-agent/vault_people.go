@@ -237,9 +237,10 @@ func (a *updateAgent) vaultDropOn(code int) {
 
 // vaultAccountActions: Weg in der Verwaltungsschnittstelle.
 var vaultAccountActions = map[string]string{"sperren": "disable", "entsperren": "enable", "abmelden": "deauth", "zweiter-faktor": "remove-2fa",
-	"erneut": "invite/resend", "loeschen": "delete"}
+	"erneut": "invite/resend", "loeschen": "delete", "einladung-weg": "delete"}
 
-// vaultPeopleAccount: eine Handlung an einem Konto. Gelöscht wird nur, was gesperrt ist oder nie benutzt wurde.
+// vaultPeopleAccount: eine Handlung an einem Konto. „loeschen“ gilt nur für gesperrte Konten,
+// „einladung-weg“ nur für solche, die nie eingerichtet wurden – auch dann, wenn sie gesperrt sind.
 func (a *updateAgent) vaultPeopleAccount(ctx context.Context, req vaultPeopleRequest) (int, any, error) {
 	act, ok := vaultAccountActions[req.Action]
 	if !ok || !vaultpeople.ValidID(req.Account) || req.AdminToken == "" {
@@ -260,8 +261,10 @@ func (a *updateAgent) vaultPeopleAccount(ctx context.Context, req vaultPeopleReq
 		return http.StatusBadGateway, nil, err
 	case !ok:
 		return http.StatusNotFound, nil, errors.New("Dieses Konto gibt es im Tresor nicht mehr")
-	case req.Action == "loeschen" && x.Enabled && x.Registered:
+	case req.Action == "loeschen" && x.Enabled:
 		return http.StatusConflict, nil, errors.New("Gelöscht wird nur ein gesperrtes Konto")
+	case req.Action == "einladung-weg" && x.Registered:
+		return http.StatusConflict, nil, errors.New("Das Konto ist inzwischen eingerichtet. Die Einladung lässt sich nicht erneuern.")
 	}
 	code, _, err := a.vaultAdmin(ctx, req.AdminToken, http.MethodPost, "/admin/users/"+req.Account+"/"+act, "{}")
 	if err != nil {
@@ -280,7 +283,7 @@ func (a *updateAgent) vaultPeopleAccount(ctx context.Context, req vaultPeopleReq
 		bad = !ok || !x.Enabled
 	case "zweiter-faktor":
 		bad = !ok || x.TwoFA
-	case "loeschen":
+	case "loeschen", "einladung-weg":
 		bad = ok
 	}
 	if err != nil || bad {

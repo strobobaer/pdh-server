@@ -11,7 +11,7 @@ import (
 )
 
 // Meldungen zum Abgleich des Kennwort-Tresors. Sie nennen Zahlen, keine Namen; wer gemeint ist, steht auf der Seite „Tresor
-// verwalten“. Gemerkt wird je Art, wann zuletzt gemeldet wurde.
+// verwalten“. Einzige Ausnahme: der Hinweis nach einem Abteilungswechsel (vaultTellMove). Gemerkt wird je Art, wann zuletzt gemeldet wurde.
 
 const (
 	vaultTellDay  = 24 * time.Hour
@@ -37,19 +37,32 @@ func vaultCount(n int, one, many string) string {
 // vaultPeopleAlarm: was sofort jemand sehen muss (auch in der Statusleiste); "" = nichts.
 func vaultPeopleAlarm(st vaultPeopleState, ps []vaultPerson, now time.Time) string {
 	if st.HeldLock > 0 {
-		return fmt.Sprintf("Auf einmal wären %d Konten zu sperren. Das PDH hält deshalb an. Bitte unter „Tresor verwalten“ prüfen und bestätigen.", st.HeldLock)
+		return fmt.Sprintf("Auf einmal würden %d Personen den Zugang verlieren. Das PDH hält deshalb an. Bitte unter „Tresor verwalten“ prüfen und bestätigen.", st.HeldLock)
 	}
-	n := 0
+	n, loose := 0, 0
 	for _, p := range ps {
+		if p.Gone != "" && (p.has(vaultpeople.NoteLoose) || p.has(vaultpeople.NoteExtTwice)) {
+			loose++
+		}
 		if p.LockPending() && now.Sub(*p.LockSince) >= vaultLockAlarm {
 			n++
 		}
 	}
-	if n > 0 {
-		return vaultCount(n, "Das Konto einer ausgeschiedenen Person ist im Tresor noch nicht gesperrt.", "%d Konten ausgeschiedener Personen sind im Tresor noch nicht gesperrt.") +
-			" Das PDH versucht es weiter."
+	for _, s := range st.Stray {
+		if s.Open {
+			loose++
+		}
 	}
-	return ""
+	var out []string
+	if n > 0 {
+		out = append(out, vaultCount(n, "Das Konto einer ausgeschiedenen Person ist im Tresor noch nicht gesperrt.", "%d Konten ausgeschiedener Personen sind im Tresor noch nicht gesperrt.")+
+			" Das PDH versucht es weiter.")
+	}
+	if loose > 0 {
+		out = append(out, vaultCount(loose, "Ein Konto im Tresor gehört vermutlich zu einer ausgeschiedenen Person, ist aber nicht zugeordnet.",
+			"%d Konten im Tresor gehören vermutlich zu ausgeschiedenen Personen, sind aber nicht zugeordnet.")+" Das PDH sperrt sie erst danach. Bitte unter „Tresor verwalten“ prüfen und zuordnen.")
+	}
+	return strings.Join(out, " ")
 }
 
 // vaultPeopleDue: was gerade zu melden wäre; ob es schon gesagt ist, prüft vaultPeopleTell.
@@ -89,7 +102,10 @@ func vaultPeopleDue(st vaultPeopleState, ps []vaultPerson, now time.Time) (out [
 		add("faktor", true, vaultTellWeek, "Mindestens ein Hauptverwalter hat keinen zweiten Faktor. Der Tresor verlangt ihn von Hauptverwaltern nicht von selbst. Bitte einrichten.")
 	}
 	if st.Org != "" && st.Err == "" && st.Owners == 1 {
-		add("einer", false, vaultTellWeek, "Es gibt nur einen Hauptverwalter mit der Rolle „Besitzer“. Fällt er aus, kann niemand Konten wiederherstellen. Bitte im Tresor einen zweiten ernennen.")
+		add("einer", false, vaultTellWeek, "Es gibt nur einen Hauptverwalter mit der Rolle „Besitzer“, der nicht gesperrt ist. Fällt er aus, kann niemand Konten wiederherstellen. Bitte im Tresor einen zweiten ernennen.")
+	}
+	if st.Org != "" && st.OrgName != "" && st.Err == "" && st.Owners == 0 {
+		add("keiner", false, vaultTellDay, "Kein Hauptverwalter mit der Rolle „Besitzer“ hat noch Zugang. Niemand kann Personen bestätigen oder Konten wiederherstellen. Bitte ein gesperrtes Konto entsperren.")
 	}
 	if norec > 0 {
 		add("wiederherstellung", false, vaultTellWeek, vaultCount(norec, "Bei einer Person fehlt die Kontowiederherstellung.", "Bei %d Personen fehlt die Kontowiederherstellung.")+

@@ -10,11 +10,19 @@
   {{if .All}}
   {{with .Alarm}}<div class="vp-err" role="alert">{{.}}</div>{{end}}
   {{if .St.HeldLock}}<section class="card">
-    <h2>{{t "Viele Sperren auf einmal"}}</h2>
-    <p>{{t "%d Personen mit Zugang sind im PDH nicht mehr aktiv. Stimmt das? Falls beim Verzeichnisabgleich etwas schiefging, erst dort nachsehen." .St.HeldLock}}</p>
-    {{if .CanAdmin}}<form method="post" action="/kennwoerter/verwalten/aktion/massensperre" data-band-action data-pdh-confirm="{{t "Diese Konten im Tresor jetzt sperren?"}}">
-      <input type="hidden" name="anzahl" value="{{.St.HeldLock}}"><button class="btn btn-danger" type="submit"{{if .Mirror}} disabled{{end}}><i class="ti ti-lock" aria-hidden="true"></i> {{t "%d Konten sperren" .St.HeldLock}}</button></form>
+    <h2>{{t "Viele verlören auf einmal den Zugang"}}</h2>
+    <p>{{t "%d Personen sind im PDH nicht mehr aktiv oder haben dort das Recht oder die Abteilung verloren. Stimmt das? Falls beim Verzeichnisabgleich etwas schiefging, erst dort nachsehen. Bis dahin ändert das PDH an ihnen und an den Gruppen nichts." .St.HeldLock}}</p>
+    <ul class="vp-held">{{range .Held}}<li>{{or .Name "–"}}{{with .DeptName}} <span class="vp-note">{{.}}</span>{{end}}{{with .Gone}} <span class="vp-note">{{t .}}</span>{{end}}</li>{{end}}</ul>
+    {{if .CanAdmin}}<form method="post" action="/kennwoerter/verwalten/aktion/massensperre" data-band-action data-pdh-confirm="{{t "Den genannten Personen jetzt den Zugang nehmen? Konten von Ausgeschiedenen werden gesperrt."}}">
+      <input type="hidden" name="stand" value="{{.HeldSum}}"><button class="btn btn-danger" type="submit"{{if .Mirror}} disabled{{end}}><i class="ti ti-lock" aria-hidden="true"></i> {{t "%d Personen den Zugang nehmen" .St.HeldLock}}</button></form>
     {{else}}<p class="vp-note">{{t "Bestätigen kann es nur der Bereichsadministrator des Kennwort-Tresors."}}</p>{{end}}
+  </section>{{end}}
+  {{with .St.Stray}}<section class="card">
+    <h2>{{t "Konten ohne Person"}}</h2>
+    <p>{{t "Diese Mitglieder hat das PDH eingeladen, es kennt die Person dazu aber nicht mehr. Das kommt nach dem Zurückspielen einer Sicherung vor. Bitte klären, wem das Konto gehört."}}</p>
+    {{range .}}<div class="vp-one"><p><b>{{.Email}}</b> <span class="badge {{if .Open}}b-amber{{else}}b-gray{{end}}">{{if .Open}}{{t "offen"}}{{else}}{{t "gesperrt"}}{{end}}</span></p>
+      {{if $.CanAdmin}}<form method="post" action="/kennwoerter/verwalten/aktion/verwaist" data-band-action data-pdh-confirm="{{t "Gehört das Konto einer ausgeschiedenen Person? Das PDH sperrt es dann gleich."}}">
+        <input type="hidden" name="konto" value="{{.Account}}"><button class="btn" type="submit"{{if $.Mirror}} disabled{{end}}><i class="ti ti-lock" aria-hidden="true"></i> {{t "Als ausgeschieden zuordnen"}}</button></form>{{end}}</div>{{end}}
   </section>{{end}}
   {{if .St.Err}}<div class="vp-warn">{{t "Der letzte Abgleich ist nicht gelungen:"}} {{.St.Err}}</div>{{end}}
   {{range .St.Halt}}<div class="vp-warn">{{t "Einladungen ruhen:"}} {{t .}}</div>{{end}}
@@ -22,6 +30,7 @@
   {{with .St.NoShare}}<div class="vp-warn">{{t "Diese Gruppen haben im Tresor noch keine Sammlung, ihre Mitglieder sehen also keine gemeinsamen Kennwörter:"}} {{range $i, $g := .}}{{if $i}}, {{end}}{{$g}}{{end}}</div>{{end}}
   {{if and .St.Org .St.OwnersOpen}}<div class="vp-warn">{{t "Mindestens ein Besitzer im Tresor hat keinen zweiten Faktor. Der Tresor verlangt ihn von Hauptverwaltern nicht von selbst."}}</div>{{end}}
   {{if and .St.Org (eq .St.Owners 1)}}<div class="vp-warn">{{t "Es gibt nur einen Besitzer. Fällt er aus, kann niemand Konten wiederherstellen. Bitte im Tresor einen zweiten ernennen."}}</div>{{end}}
+  {{if and .St.Org .St.OrgName (eq .St.Owners 0)}}<div class="vp-err" role="alert">{{t "Kein Besitzer hat noch Zugang. Niemand kann Personen bestätigen oder Konten wiederherstellen. Bitte ein gesperrtes Konto entsperren."}}</div>{{end}}
   {{end}}
   <section class="card">
     <h2>{{t "Personen"}}</h2>

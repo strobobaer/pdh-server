@@ -679,6 +679,9 @@ func (h *Handler) vaultOrder(r *http.Request, act string) (string, error) {
 	if err := h.agentJSON(actx, http.MethodPost, "/v1/vault/"+act, body, nil); err != nil {
 		return "", err
 	}
+	if act == "setup" || act == "enable" || act == "update" || act == "restore" {
+		h.vaultPeopleAgain.Store(true) // danach können andere Konten offen sein als vorher: gleich abgleichen
+	}
 	if act == "disable" || act == "remove" { // der Agent schließt seinen Eingang selbst; hier folgen Ziel und Name bei Cloudflare
 		h.vaultCFCloseStart(ctx, "Der Tresor wurde abgeschaltet")
 	}

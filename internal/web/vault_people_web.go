@@ -2,6 +2,8 @@ package web
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"html/template"
 	"net/http"
@@ -47,7 +49,7 @@ func (h *Handler) vaultOn(ctx context.Context) bool {
 var vaultNoteText = map[vaultpeople.Note]string{
 	vaultpeople.NoteNoEmail:   "Im PDH fehlt eine brauchbare E-Mail-Adresse.",
 	vaultpeople.NoteTwice:     "Diese E-Mail-Adresse haben im PDH mehrere Personen.",
-	vaultpeople.NoteForeign:   "Zu dieser Adresse gibt es im Tresor schon ein Konto, das nicht das PDH eingeladen hat. Bitte prüfen und zuordnen.",
+	vaultpeople.NoteForeign:   "Zu dieser Adresse gibt es im Tresor schon ein Konto, das das PDH nicht sicher zuordnen kann. Bitte prüfen und zuordnen.",
 	vaultpeople.NoteMissing:   "Das zugeordnete Konto gibt es im Tresor nicht mehr.",
 	vaultpeople.NoteLeft:      "Die Person hat die Organisation im Tresor verlassen oder wurde dort entfernt.",
 	vaultpeople.NoteTwoFA:     "Der zweite Faktor fehlt. Ohne ihn gibt es keinen Zugang zu den gemeinsamen Kennwörtern.",
@@ -55,6 +57,10 @@ var vaultNoteText = map[vaultpeople.Note]string{
 	vaultpeople.NoteStaysHigh: "Das Recht im PDH fehlt, im Tresor ist die Person aber Hauptverwalter. Bitte dort ändern.",
 	vaultpeople.NoteLocked:    "Das Konto im Tresor ist gesperrt, die Person ist im PDH aktiv.",
 	vaultpeople.NoteNoReset:   "Die Kontowiederherstellung ist nicht eingerichtet. Im Tresor bei der Organisation „Für Kontowiederherstellung registrieren“ wählen.",
+	vaultpeople.NoteExtTwice:  "Im Tresor tragen mehrere Mitglieder die Kennung dieser Person. Bitte dort das falsche aus der Organisation entfernen. So lange bleibt die Gruppe der Abteilung, wie sie ist.",
+	vaultpeople.NoteLoose:     "Ausgeschieden, das Konto im Tresor ist aber nicht zugeordnet und deshalb noch offen. Bitte prüfen und zuordnen, dann sperrt das PDH es.",
+	vaultpeople.NoteOld:       "Zu dieser Adresse gibt es im Tresor das Konto einer ausgeschiedenen Person.",
+	vaultpeople.NoteOther:     "Das Konto dieser Adresse gehört im Tresor einer anderen Person. Bitte die Adressen im PDH und im Tresor prüfen.",
 	vaultpeople.NoteMail:      "Im PDH und im Tresor stehen verschiedene E-Mail-Adressen. Einladen und Zurückgeben warten, bis sie gleich sind.",
 }
 
@@ -82,6 +88,8 @@ func (p vaultPerson) State() (label, class string) {
 		return "wird gesperrt", "b-red"
 	case p.LockedAt != nil:
 		return "gesperrt", "b-gray"
+	case p.Account == "" && p.Gone != "":
+		return "ausgeschieden", "b-gray"
 	case p.Account == "" && p.ConsentAt == nil:
 		return "nicht begonnen", "b-gray"
 	case p.Account == "":
@@ -122,7 +130,7 @@ func (p vaultPerson) RoleLabel() string {
 
 // Open: Hier ist etwas zu tun.
 func (p vaultPerson) Open() bool {
-	return len(p.Notes) > 0 || p.Err != "" || p.LockPending() || p.LockedAt == nil && (p.Account == "" && p.ConsentAt != nil || p.Status != nil && *p.Status == vaultpeople.StatusAccepted)
+	return len(p.Notes) > 0 || p.Err != "" || p.LockPending() || p.LockedAt == nil && (p.Account == "" && p.ConsentAt != nil && p.Gone == "" || p.Status != nil && *p.Status == vaultpeople.StatusAccepted)
 }
 
 func (p vaultPerson) dept() string {
@@ -264,6 +272,7 @@ func (h *Handler) VaultConsentWeb(w http.ResponseWriter, r *http.Request) {
 
 // vaultKick stößt einen Durchgang an; die Seite wartet nicht darauf.
 func (h *Handler) vaultKick() {
+	h.vaultPeopleAgain.Store(true) // läuft gerade einer, folgt danach noch einer
 	if h.vaultKickHook != nil {
 		h.vaultKickHook()
 		return
@@ -295,6 +304,8 @@ type VaultPeopleData struct {
 	CanManage             bool
 	All                   bool          // sieht alle Abteilungen: auch Meldungen zum ganzen Tresor
 	Candidates            []vaultPerson // mögliche Hauptverwalter
+	Held                  []vaultPerson // verlören auf einmal den Zugang
+	HeldSum               string        // … genau diese
 	Mirror                bool
 	Msg, Err              string
 }
@@ -336,10 +347,19 @@ func (h *Handler) vaultVisible(r *http.Request) ([]vaultPerson, bool, error) {
 	return slices.DeleteFunc(ps, func(p vaultPerson) bool { return !slices.Contains(deps, p.dept()) }), false, nil
 }
 
-// vaultMayPerson: Recht an einer Person; ohne Abteilung nur, wer es überall hat.
+// vaultMayAll: Recht in allen Abteilungen. Die Stammabteilung eines Administrators ist auch hier eine Grenze.
+func (h *Handler) vaultMayAll(r *http.Request, perm string) bool {
+	if !h.hasPermEverywhere(r, perm) {
+		return false
+	}
+	all, _, ok, err := h.permScopeOf(r.Context(), getUser(r), perm)
+	return err == nil && ok && all
+}
+
+// vaultMayPerson: Recht an einer Person; ohne Abteilung nur, wer es überall hat – wie in der Liste.
 func (h *Handler) vaultMayPerson(r *http.Request, perm string, p vaultPerson) bool {
 	if p.dept() == "" {
-		return h.hasPermEverywhere(r, perm)
+		return h.vaultMayAll(r, perm)
 	}
 	return h.hasPermIn(r, perm, []string{p.dept()})
 }
@@ -351,7 +371,7 @@ func (h *Handler) VaultPeoplePage(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	d := VaultPeopleData{BaseData: h.baseData(r, "vault-admin", "Tresor verwalten", "Tresor verwalten"), Mirror: h.Mirror().On, Only: r.URL.Query().Get("offen") == "1",
-		Msg: r.URL.Query().Get("msg"), Err: r.URL.Query().Get("err"), CanAct: h.vaultMayAct(r), CanAdmin: h.hasPermEverywhere(r, permVaultAdmin), CanManage: h.hasPerm(r, permVaultManage),
+		Msg: r.URL.Query().Get("msg"), Err: r.URL.Query().Get("err"), CanAct: h.vaultMayAct(r), CanAdmin: h.vaultMayAll(r, permVaultAdmin), CanManage: h.hasPerm(r, permVaultManage),
 		St: h.vaultPeopleLoad(ctx), Rec: h.vaultRecordLoad(ctx)}
 	ps, all, err := h.vaultVisible(r)
 	if err != nil {
@@ -375,6 +395,9 @@ func (h *Handler) VaultPeoplePage(w http.ResponseWriter, r *http.Request) {
 		if !d.Only || p.Open() {
 			d.Rows = append(d.Rows, p)
 		}
+		if slices.Contains(d.St.Held, p.Account) {
+			d.Held = append(d.Held, p)
+		}
 		if d.CanAct && p.May && p.Gone == "" && vaultpeople.Email(p.Email) != "" && !p.EmailTwice {
 			d.Candidates = append(d.Candidates, p)
 		}
@@ -382,7 +405,7 @@ func (h *Handler) VaultPeoplePage(w http.ResponseWriter, r *http.Request) {
 	if all {
 		d.Alarm = vaultPeopleAlarm(d.St, ps, time.Now())
 	}
-	d.OKText = vaultTime(d.St.OKAt)
+	d.OKText, d.HeldSum = vaultTime(d.St.OKAt), vaultHeldSum(d.St)
 	l := func(s string) string { return tr(d.Lang, s) }
 	run := ribbonItem{Key: "vault-run", Label: l("Abgleich jetzt"), Icon: "ti-refresh", Post: vaultAdminURL + "/aktion/abgleich", Tip: l("Personen und Abteilungen mit dem Tresor abgleichen")}
 	if !d.CanManage {
@@ -394,6 +417,15 @@ func (h *Handler) VaultPeoplePage(w http.ResponseWriter, r *http.Request) {
 	}
 	h.vaultFrame(r, &d.BaseData, "vault-admin", []ribbonItem{run, only})
 	h.render(w, "vault_people", d)
+}
+
+// vaultHeldSum: Prüfsumme der angehaltenen Konten. Bestätigt wird, was die Seite gezeigt hat.
+func vaultHeldSum(st vaultPeopleState) string {
+	if len(st.Held) == 0 {
+		return ""
+	}
+	s := sha256.Sum256([]byte(strings.Join(st.Held, "\n")))
+	return hex.EncodeToString(s[:16])
 }
 
 // vaultFrame: Menüband der beiden Seiten.
@@ -427,12 +459,25 @@ func vaultActs(p vaultPerson, manage, admin bool) (out []vaultAct) {
 		return "Dafür fehlt dir das Recht."
 	}
 	m, a := need(manage), need(admin)
+	if p.Role != nil && *p.Role <= vaultpeople.RoleAdmin { // Hauptverwalter fasst nur der Bereichsadministrator an
+		m = a
+	}
 	alive := p.Account != "" && !p.has(vaultpeople.NoteMissing)
 	open := alive && p.LockedAt == nil
 	if p.Gone == "" && p.May && p.has(vaultpeople.NoteForeign) {
 		out = append(out, vaultAct{Key: "zuordnen", Label: "Konto zuordnen", Icon: "ti-link", Why: m,
 			Text:    "Im Tresor gibt es schon ein Konto mit dieser E-Mail-Adresse. Bitte mit der Person klären, dass es ihres ist.",
 			Confirm: "Gehört das Konto im Tresor wirklich dieser Person? Danach sperrt das PDH es, wenn sie ausscheidet."})
+	}
+	if p.Gone != "" && p.has(vaultpeople.NoteLoose) {
+		out = append(out, vaultAct{Key: "zuordnen", Label: "Konto zuordnen", Icon: "ti-link", Why: m,
+			Text:    "Im Tresor ist ein Konto mit der Adresse dieser ausgeschiedenen Person noch offen. Nach dem Zuordnen sperrt das PDH es.",
+			Confirm: "Gehört das Konto im Tresor wirklich dieser Person? Das PDH sperrt es dann gleich."})
+	}
+	if p.Gone == "" && p.May && p.has(vaultpeople.NoteOld) {
+		out = append(out, vaultAct{Key: "uebernehmen", Label: "Früheres Konto übernehmen", Icon: "ti-link", Why: a, Password: true,
+			Text:    "Für jemanden, der wieder da ist und im PDH ein neues Konto hat: Das alte Konto im Tresor wird entsperrt und gehört dann dieser Person, samt persönlichem Tresor. Bitte sicher klären, dass es derselbe Mensch ist.",
+			Confirm: "Ist es wirklich derselbe Mensch?"})
 	}
 	if p.Gone == "" && p.May && (p.has(vaultpeople.NoteMissing) || p.has(vaultpeople.NoteLeft) || open && !p.Registered && p.Origin == "eingeladen") {
 		out = append(out, vaultAct{Key: "erneut", Label: "Erneut einladen", Icon: "ti-mail-forward", Why: m, Text: "Verschickt eine neue Einladung. Die alte gilt nicht mehr."})
@@ -445,8 +490,12 @@ func vaultActs(p vaultPerson, manage, admin bool) (out []vaultAct) {
 			Confirm: "Alle Geräte dieser Person vom Tresor abmelden?"})
 	}
 	if open {
+		ask := "Das Konto dieser Person im Tresor sperren?"
+		if p.LastOwner {
+			ask = "Das ist der letzte Hauptverwalter mit der Rolle „Besitzer“. Danach kann niemand mehr Personen bestätigen oder Konten wiederherstellen. Trotzdem sperren?"
+		}
 		out = append(out, vaultAct{Key: "sperren", Label: "Konto sperren", Icon: "ti-lock", Why: m, Text: "Sperrt das ganze Konto samt persönlichem Tresor. Entsperren kann nur der Bereichsadministrator.",
-			Confirm: "Das Konto dieser Person im Tresor sperren?"})
+			Confirm: ask})
 	}
 	if alive && p.LockedAt != nil && p.Gone == "" {
 		out = append(out, vaultAct{Key: "entsperren", Label: "Konto entsperren", Icon: "ti-lock-open", Why: a, Text: "Danach gibt der Abgleich auch den Zugang zu den gemeinsamen Kennwörtern zurück."})
@@ -459,7 +508,7 @@ func vaultActs(p vaultPerson, manage, admin bool) (out []vaultAct) {
 		if p.RemindedAt != nil || time.Since(*p.LockedAt) >= vaultpeople.KeepLocked {
 			out = append(out, vaultAct{Key: "behalten", Label: "Weiter behalten", Icon: "ti-clock-pause", Why: a, Text: "Das PDH erinnert in 30 Tagen wieder."})
 		}
-		out = append(out, vaultAct{Key: "loeschen", Label: "Konto löschen", Icon: "ti-trash", Why: a, Password: true, Danger: true,
+		out = append(out, vaultAct{Key: "loeschen", Label: "Konto löschen", Icon: "ti-trash", Why: a, Password: true, Danger: true, Confirm: "Dieses Konto samt persönlichem Tresor endgültig löschen?",
 			Text: "Löscht das Konto und den ganzen persönlichen Tresor der Person. Das lässt sich nicht zurücknehmen. Gemeinsame Kennwörter bleiben."})
 	}
 	return out
@@ -498,6 +547,7 @@ func (h *Handler) VaultPersonPage(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) vaultPersonShow(w http.ResponseWriter, r *http.Request, p vaultPerson, msg, errMsg string, status int) {
 	d := VaultPersonData{BaseData: h.baseData(r, "vault-person", p.Name, "Tresor verwalten"), P: p, Mirror: h.Mirror().On, Msg: msg, Err: errMsg}
+	p.LastOwner = p.Role != nil && *p.Role == vaultpeople.RoleOwner && p.Confirmed() && h.vaultPeopleLoad(r.Context()).Owners <= 1
 	d.Acts = vaultActs(p, h.vaultMayPerson(r, permVaultManage, p), h.vaultMayPerson(r, permVaultAdmin, p))
 	if slices.ContainsFunc(d.Acts, func(a vaultAct) bool { return a.Password && a.Why == "" }) {
 		d.NeedPassword, d.LoginHint = h.itDelConfirmWay(r, getUser(r))
@@ -561,7 +611,18 @@ func (h *Handler) VaultPersonActionWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	unlock, err := h.vaultPeopleLock(r.Context())
 	if err == nil {
-		err = h.vaultPersonDo(r.Context(), p, key)
+		// Das Warten kann dauern: Person, Recht und Handlung gelten so, wie sie jetzt sind
+		var now []vaultPerson
+		now, err = h.vaultPersons(r.Context(), " AND person = $4", p.Person)
+		switch {
+		case err != nil:
+		case len(now) != 1 || now[0].Account != p.Account || now[0].dept() != p.dept() ||
+			!slices.ContainsFunc(vaultActs(now[0], h.vaultMayPerson(r, permVaultManage, now[0]), h.vaultMayPerson(r, permVaultAdmin, now[0])),
+				func(a vaultAct) bool { return a.Key == key && a.Why == "" }):
+			err = errVaultPersonMoved
+		default:
+			err = h.vaultPersonDo(r.Context(), now[0], key)
+		}
 		unlock()
 	}
 	lg := componentLog("tresor")
@@ -596,17 +657,21 @@ func (h *Handler) vaultConfirm(r *http.Request, u *users.User) string {
 	return ""
 }
 
-// vaultPersonDo führt eine Handlung aus. Die Zeile muss noch so sein, wie die Seite sie gezeigt hat (Konto und Sperre).
+var errVaultPersonMoved = errors.New("Der Stand hat sich gerade geändert. Bitte noch einmal ansehen.")
+
+// vaultPersonDo führt eine Handlung aus; p ist unter der Sperre gelesen.
 func (h *Handler) vaultPersonDo(ctx context.Context, p vaultPerson, key string) error {
 	set := func(sql string, args ...any) error {
 		tag, err := h.db.Exec(ctx, `UPDATE vault_people SET updated_at = NOW(), `+sql+` WHERE id = $1::uuid AND COALESCE(account_id, '') = $2`, append([]any{p.RowID, p.Account}, args...)...)
 		if err == nil && tag.RowsAffected() == 0 {
-			err = errors.New("Der Stand hat sich gerade geändert. Bitte noch einmal ansehen.")
+			err = errVaultPersonMoved
 		}
 		return err
 	}
-	const fresh = `account_id = NULL, origin = '', invited_at = NULL, member_seen = false, revoked = '', lock_since = NULL, locked_at = NULL, lock_reason = '',
-		reminded_at = NULL, notes = '{}', error = '', enabled = NULL, registered = NULL, twofa = NULL, recovery = NULL, app = NULL, status = NULL, role = NULL, last_active = NULL`
+	const lost = `account_id = NULL, origin = '', invited_at = NULL, member_seen = false, revoked = '', lock_since = NULL, locked_at = NULL, lock_reason = '',
+		reminded_at = NULL, notes = '{}', error = '', enabled = NULL, registered = NULL, twofa = NULL, recovery = NULL, app = NULL, status = NULL, role = NULL, last_active = NULL,
+		task_open = false, had_access = false, leave_noted = false, revoked_at = NULL`
+	const fresh = lost + `, email = ''` // das Konto ist weg, die Adresse führt zu keinem mehr
 	switch key {
 	case "zuordnen":
 		st := h.vaultPeopleLoad(ctx)
@@ -614,19 +679,30 @@ func (h *Handler) vaultPersonDo(ctx context.Context, p vaultPerson, key string) 
 		if err != nil {
 			return err
 		}
-		mail := vaultpeople.Email(p.Email)
-		for _, a := range snap.Accounts {
-			if mail != "" && strings.EqualFold(a.Email, mail) {
-				return set(`account_id = $3, origin = 'zugeordnet', email = $4, notes = '{}'`, a.ID, a.Email)
+		ps, err := h.vaultPersons(ctx, " AND account <> ''")
+		if err != nil {
+			return err
+		}
+		mails := []string{vaultpeople.Email(p.Email), vaultpeople.Email(p.VaultEmail)}
+		if p.Gone != "" { // unter dieser Adresse hat das PDH eingeladen
+			slices.Reverse(mails)
+		}
+		for _, mail := range mails {
+			for _, a := range snap.Accounts {
+				if mail != "" && strings.EqualFold(a.Email, mail) && !slices.ContainsFunc(ps, func(x vaultPerson) bool { return x.Account == a.ID }) {
+					return set(`account_id = $3, origin = 'zugeordnet', email = $4, notes = '{}'`, a.ID, a.Email)
+				}
 			}
 		}
-		return errors.New("Zu dieser Adresse gibt es im Tresor kein Konto mehr.")
+		return errors.New("Zu dieser Adresse gibt es im Tresor kein freies Konto mehr.")
+	case "uebernehmen":
+		return h.vaultTakeOver(ctx, p, lost)
 	case "erneut":
 		if p.has(vaultpeople.NoteLeft) {
 			return set(`member_seen = false, revoked = '', notes = '{}'`)
 		}
-		if !p.has(vaultpeople.NoteMissing) { // nie benutztes Konto aus der eigenen Einladung: entfernen und neu einladen
-			if err := h.vaultAccountDo(ctx, p.Account, "loeschen"); err != nil {
+		if !p.has(vaultpeople.NoteMissing) { // Der Agent entfernt es nur, wenn es nachweislich noch nie eingerichtet war
+			if err := h.vaultAccountDo(ctx, p.Account, "einladung-weg"); err != nil {
 				return err
 			}
 		}
@@ -639,7 +715,7 @@ func (h *Handler) vaultPersonDo(ctx context.Context, p vaultPerson, key string) 
 		if err := h.vaultAccountDo(ctx, p.Account, "sperren"); err != nil {
 			return err
 		}
-		return set(`enabled = false, locked_at = NOW(), lock_since = NOW(), lock_reason = 'von Hand gesperrt'`)
+		return set(`enabled = false, locked_at = NOW(), lock_since = NOW(), lock_reason = '` + vaultLockHand + `'`)
 	case "entsperren":
 		if err := h.vaultAccountDo(ctx, p.Account, "entsperren"); err != nil {
 			return err
@@ -653,6 +729,7 @@ func (h *Handler) vaultPersonDo(ctx context.Context, p vaultPerson, key string) 
 	case "behalten":
 		return set(`reminded_at = NOW()`)
 	case "loeschen":
+		h.vaultTasks(ctx, []vaultPerson{p}) // was beim Ausscheiden noch offen war, geht nicht verloren
 		if err := h.vaultAccountDo(ctx, p.Account, "loeschen"); err != nil {
 			return err
 		}
@@ -665,6 +742,67 @@ func (h *Handler) vaultPersonDo(ctx context.Context, p vaultPerson, key string) 
 	return errors.New("Diese Handlung gibt es nicht.")
 }
 
+// vaultTakeOver gibt das Konto einer ausgeschiedenen Person derselben Person mit neuem PDH-Konto. Kennung und Zugang setzt danach
+// der Abgleich.
+func (h *Handler) vaultTakeOver(ctx context.Context, p vaultPerson, lost string) error {
+	st := h.vaultPeopleLoad(ctx)
+	snap, err := h.vaultStand(ctx, &st)
+	if err != nil {
+		return err
+	}
+	mail := vaultpeople.Email(p.Email)
+	i := slices.IndexFunc(snap.Accounts, func(a vaultpeople.Account) bool { return mail != "" && strings.EqualFold(a.Email, mail) })
+	if i < 0 {
+		return errVaultPersonMoved
+	}
+	a := snap.Accounts[i]
+	ps, err := h.vaultPersons(ctx, " AND account = $4", a.ID)
+	if err != nil {
+		return err
+	}
+	if len(ps) != 1 || ps[0].Gone == "" || ps[0].Person == p.Person {
+		return errVaultPersonMoved
+	}
+	old := ps[0]
+	h.vaultTasks(ctx, ps) // was beim Ausscheiden noch offen war, geht nicht verloren
+	member, revoked := false, ""
+	for _, m := range snap.Members {
+		if m.Account == a.ID {
+			member = true
+			if m.Revoked() {
+				revoked = vaultpeople.RevokedPDH
+			}
+		}
+	}
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	drop := `DELETE FROM vault_people WHERE id = $1::uuid AND account_id = $2`
+	if old.User != "" {
+		drop = `UPDATE vault_people SET updated_at = NOW(), ` + lost + `, email = '' WHERE id = $1::uuid AND account_id = $2`
+	}
+	if tag, err := tx.Exec(ctx, drop, old.RowID, a.ID); err != nil {
+		return err
+	} else if tag.RowsAffected() != 1 {
+		return errVaultPersonMoved
+	}
+	if tag, err := tx.Exec(ctx, `UPDATE vault_people SET updated_at = NOW(), account_id = $2, origin = 'zugeordnet', email = $3, member_seen = $4, revoked = $5, notes = '{}', error = ''
+			WHERE id = $1::uuid AND account_id IS NULL`, p.RowID, a.ID, a.Email, member, revoked); err != nil {
+		return err
+	} else if tag.RowsAffected() != 1 {
+		return errVaultPersonMoved
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	if a.Enabled {
+		return nil
+	}
+	return h.vaultAccountDo(ctx, a.ID, "entsperren") // scheitert es, bietet die Seite „Konto entsperren“ an
+}
+
 // VaultPeopleActionWeb: POST /kennwoerter/verwalten/aktion/{aktion} – was den ganzen Tresor betrifft.
 func (h *Handler) VaultPeopleActionWeb(w http.ResponseWriter, r *http.Request) {
 	if !h.vaultOwnMay(w, r, permVaultView) {
@@ -673,7 +811,8 @@ func (h *Handler) VaultPeopleActionWeb(w http.ResponseWriter, r *http.Request) {
 	act := chi.URLParam(r, "aktion")
 	may := map[string]func() bool{
 		"abgleich":         func() bool { return h.hasPerm(r, permVaultManage) },
-		"massensperre":     func() bool { return h.hasPermEverywhere(r, permVaultAdmin) },
+		"massensperre":     func() bool { return h.vaultMayAll(r, permVaultAdmin) },
+		"verwaist":         func() bool { return h.vaultMayAll(r, permVaultAdmin) },
 		"hauptverwalter":   func() bool { return h.vaultMayAct(r) },
 		"organisation":     func() bool { return h.vaultMayAct(r) },
 		"organisation-weg": func() bool { return h.vaultMayAct(r) },
@@ -707,7 +846,9 @@ func (h *Handler) VaultPeopleActionWeb(w http.ResponseWriter, r *http.Request) {
 	default:
 		var unlock func()
 		if unlock, err = h.vaultPeopleLock(r.Context()); err == nil {
-			msg, err = h.vaultPeopleSetting(r, act)
+			if err = errVaultNoRight; may() { // nach dem Warten noch einmal
+				msg, err = h.vaultPeopleSetting(r, act)
+			}
 			unlock()
 		}
 		if err == nil {
@@ -723,6 +864,8 @@ func (h *Handler) VaultPeopleActionWeb(w http.ResponseWriter, r *http.Request) {
 	lg.Info().Str("von", getUser(r).ID).Str("aktion", act).Msg("kennwort-tresor: verwalten")
 	back("msg", msg)
 }
+
+var errVaultNoRight = errors.New("Dafür fehlt dir das Recht.")
 
 // vaultOwnersSave merkt die Hauptverwalter und übernimmt sie gleich in den Tresor: Nur sie dürfen dort die Organisation anlegen.
 func (h *Handler) vaultOwnersSave(r *http.Request) (string, error) {
@@ -762,11 +905,13 @@ func (h *Handler) vaultPeopleSetting(r *http.Request, act string) (string, error
 	st := h.vaultPeopleLoad(ctx)
 	switch act {
 	case "massensperre":
-		if st.HeldLock == 0 || r.PostFormValue("anzahl") != itoa(st.HeldLock) {
-			return "", errors.New("Der Stand hat sich gerade geändert. Bitte noch einmal ansehen.")
+		if len(st.Held) == 0 || r.PostFormValue("stand") != vaultHeldSum(st) {
+			return "", errVaultPersonMoved
 		}
-		st.LocksOK = st.HeldLock
-		return "Bestätigt. Die Konten werden jetzt gesperrt.", h.vaultPeopleSave(ctx, st)
+		st.LocksOK = uniqueStrings(append(st.LocksOK, st.Held...))
+		return "Bestätigt. Das PDH nimmt diesen Personen jetzt den Zugang.", h.vaultPeopleSave(ctx, st)
+	case "verwaist":
+		return h.vaultStrayTake(ctx, st, r.PostFormValue("konto"))
 	case "organisation-weg":
 		st.Org, st.OrgName, st.Halt = "", "", nil
 		if err := h.vaultPeopleSave(ctx, st); err != nil {
@@ -794,6 +939,29 @@ func (h *Handler) vaultPeopleSetting(r *http.Request, act string) (string, error
 	}
 	st.Org, st.OrgName = org, ""
 	return "Die Organisation ist verbunden.", h.vaultPeopleSave(ctx, st)
+}
+
+// vaultStrayTake: Ein Mitglied trägt eine Kennung des PDH, die Person gibt es aber nicht mehr. Erst nach dieser Bestätigung gilt es
+// als ausgeschieden und wird gesperrt.
+func (h *Handler) vaultStrayTake(ctx context.Context, st vaultPeopleState, konto string) (string, error) {
+	snap, err := h.vaultStand(ctx, &st)
+	if err != nil {
+		return "", err
+	}
+	i := slices.IndexFunc(st.Stray, func(s vaultpeople.Stray) bool { return s.Account == konto })
+	if i < 0 || !slices.ContainsFunc(snap.Members, func(m vaultpeople.Member) bool { return m.Account == konto && m.External == st.Stray[i].User }) {
+		return "", errVaultPersonMoved
+	}
+	s := st.Stray[i]
+	tag, err := h.db.Exec(ctx, `INSERT INTO vault_people (person_id, name, account_id, origin, email, member_seen)
+		SELECT $1::uuid, $2::text, $3::text, 'zugeordnet', $2::text, true WHERE NOT EXISTS (SELECT 1 FROM users WHERE id = $1::uuid) ON CONFLICT DO NOTHING`, s.User, s.Email, s.Account)
+	if err != nil {
+		return "", err
+	}
+	if tag.RowsAffected() != 1 {
+		return "", errVaultPersonMoved
+	}
+	return "Zugeordnet. Das PDH sperrt das Konto jetzt.", nil
 }
 
 // ── Widget ────────────────────────────────────────────────────────────────

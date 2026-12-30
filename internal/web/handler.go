@@ -573,10 +573,12 @@ type Handler struct {
 	vaultWarn atomic.Value // string: Warnung des Kennwort-Tresors für die Statusleiste, "" = keine (vault_watch.go)
 	vaultDown atomic.Int32 // wie oft hintereinander der Dienst nicht lief
 	// Abgleich der Personen des Kennwort-Tresors (vault_people.go)
-	vaultPeopleMu   sync.Mutex   // immer nur ein Durchgang oder eine Handlung; schützt die beiden nächsten Felder
-	vaultPeopleAt   time.Time    // letzter Durchgang
-	vaultPeopleHash string       // Stand des PDH beim letzten Durchgang
-	vaultPeopleWarn atomic.Value // string: Warnung für die Statusleiste, "" = keine
+	vaultPeopleMu    sync.Mutex   // immer nur ein Durchgang oder eine Handlung; schützt die drei nächsten Felder
+	vaultPeopleAt    time.Time    // letzter Durchgang
+	vaultPeopleHash  string       // Stand des PDH beim letzten Durchgang
+	vaultPeopleRest  bool         // nach dem letzten Durchgang stand noch etwas aus
+	vaultPeopleAgain atomic.Bool // gleich noch ein Durchgang: Im PDH oder am Tresor ist etwas geschehen
+	vaultPeopleWarn  atomic.Value // string: Warnung für die Statusleiste, "" = keine
 	vaultOnAt       atomic.Value // vaultOnCache: Tresor eingeschaltet?
 	vaultKickHook   func()       // nur Tests: statt des Durchgangs im Hintergrund
 	// Zugang zum Kennwort-Tresor über Cloudflare (vault_cf.go)

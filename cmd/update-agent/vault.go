@@ -652,6 +652,8 @@ func (a *updateAgent) vaultRemoveHandler(w http.ResponseWriter, _ *http.Request)
 			}
 		}
 		a.vault.cookie.drop()
+		a.vault.people.Lock() // eine laufende Handlung an einem Konto endet zuerst (höchstens 90 Sekunden)
+		defer a.vault.people.Unlock()
 		if err := a.vaultExec(ctx, vaultRemoveInner, nil, "", out); err != nil {
 			return err
 		}
@@ -688,6 +690,8 @@ func (a *updateAgent) vaultUpdateHandler(w http.ResponseWriter, r *http.Request)
 			return err
 		}
 		a.vault.cookie.drop()
+		a.vault.people.Lock() // eine laufende Handlung an einem Konto endet zuerst (höchstens 90 Sekunden)
+		defer a.vault.people.Unlock()
 		if err := a.vaultExec(ctx, vaultUpdateInner, map[string]string{"PDH_TRESOR_VERSION": req.Version}, "", out); err != nil {
 			return err
 		}
@@ -745,6 +749,8 @@ func (a *updateAgent) vaultRestoreHandler(w http.ResponseWriter, r *http.Request
 	}
 	a.vaultStart(w, vaultJobRec{What: "Rückspielen", Kind: "restore"}, func(ctx context.Context, out io.Writer) error {
 		a.vault.cookie.drop()
+		a.vault.people.Lock() // eine laufende Handlung an einem Konto endet zuerst (höchstens 90 Sekunden)
+		defer a.vault.people.Unlock()
 		return a.vaultExec(ctx, vaultRestoreInner, map[string]string{"PDH_TRESOR_ARG": req.Backup}, "", out)
 	})
 }
