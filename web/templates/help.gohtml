@@ -7850,7 +7850,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <h2><i class="ti ti-lock-password"></i> Kennwort-Tresor</h2>
   <p>Der <b>Kennwort-Tresor</b> ist ein eigener Dienst auf deinem Server. Personen legen dort ihre Kennwörter verschlüsselt ab und nutzen sie mit App oder Browser-Erweiterung. Er ist ein <b>Zusatz</b> und ab Werk aus: Ohne ihn läuft das PDH genauso.</p>
   <p><b>Das PDH kann die Kennwörter nie lesen.</b> Jede Person hat ein eigenes Master-Kennwort, das nur sie kennt. Der Dienst heißt Vaultwarden, ist freie Software (Lizenz AGPL-3.0) und arbeitet mit den Bitwarden-Apps zusammen; er gehört nicht zu Bitwarden Inc.</p>
-  <p><b>Stand dieser Version:</b> Du kannst den Dienst einrichten, prüfen, aktualisieren und sichern. Das Einladen von Personen und gemeinsame Kennwörter je Abteilung kommen später. Dateianhänge sind im Tresor vorerst ausgeschaltet.</p>
+  <p>Dieses Kapitel beschreibt den Dienst selbst: einrichten, prüfen, aktualisieren, sichern. Wie Personen einen Zugang bekommen und wie gemeinsame Kennwörter je Abteilung entstehen, steht unter <a href="#kennwoerter">Kennwörter</a>. Dateianhänge sind im Tresor vorerst ausgeschaltet.</p>
   <div class="hb-howto"><b><i class="ti ti-info-circle"></i> Was du vorher brauchst</b>
     <ul>
       <li>Einen Server mit systemd (kein Docker). Mit zwei Servern im Ausfallschutz richtest du ihn am <b>aktiven</b> Server ein; siehe „Mit zwei Servern“.</li>
@@ -7867,6 +7867,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Testmail senden</b>. Erst wenn sie gelingt, geht es weiter.</li>
       <li><b>Zertifikat holen</b> und warten, bis „Gültig bis …“ dasteht.</li>
       <li><b>Einschalten</b>. Das PDH prüft vorher, dass die Verwaltungsseite des Dienstes von außen gesperrt ist. Danach steht die Adresse auf der Karte.</li>
+      <li>Weiter geht es mit <b>Tresor verwalten</b>: Hauptverwalter wählen und Personen einladen, siehe <a href="#kennwoerter">Kennwörter</a>.</li>
     </ol></div>
   <div class="hb-howto"><b><i class="ti ti-server-2"></i> Mit zwei Servern (Ausfallschutz)</b>
     <p>Der Tresor läuft immer nur auf dem <b>aktiven</b> Server und zieht beim Wechsel mit um. Die Personen merken davon höchstens eine kurze Pause; Apps zeigen so lange, was auf dem Gerät gespeichert ist.</p>
@@ -7913,6 +7914,62 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <p>Prüfe, ob jemand die nginx-Einstellungen des Servers geändert hat, und drücke dann <b>Einschalten</b>.</p></div>
   <p>Meldungen des Dienstes findest du unter <b>Server-Protokoll ansehen</b>, Quelle „Kennwort-Tresor“. Die Quelle erscheint nur, wenn der Tresor eingerichtet und nicht abgeschaltet ist; Schlüssel und Kennwörter sind dort ausgeblendet.</p>
   {{template "hb-shots" (dict "Ref" (index $s "kennwort-tresor") "Can" $can)}}
+</section>
+
+<section class="hb-ch" id="kennwoerter" data-title="Kennwörter" data-pages="vault vault-admin vault-person">
+  <h2><i class="ti ti-lock-password"></i> Kennwörter</h2>
+  <p>Unter <b>Kennwörter</b> bekommst du deinen Zugang zum <b>Kennwort-Tresor</b>. Dort liegen deine eigenen Kennwörter und die gemeinsamen deiner Abteilung, verschlüsselt auf dem eigenen Server. Den Menüpunkt gibt es nur in der neuen Oberfläche, nur bei eingeschaltetem Tresor und nur mit dem Recht <b>„Kennwort-Tresor: eigenen Zugang nutzen“</b>.</p>
+  <p><b>Das PDH kann deine Kennwörter nicht lesen.</b> Die Hauptverwalter können aber dein Konto zurücksetzen und damit auch deinen persönlichen Tresor öffnen. Du bekommst dann eine E-Mail. Lege private Kennwörter besser woanders ab.</p>
+  <div class="hb-howto"><b><i class="ti ti-user-plus"></i> So bekommst du deinen Zugang</b>
+    <ol class="hb-steps">
+      <li><b>Kennwörter</b> öffnen, den Hinweis lesen und <b>Bestätigen und Einladung anfordern</b> drücken. Erst danach verschickt das PDH eine Einladung.</li>
+      <li>Dem Link in der E-Mail folgen und ein <b>Master-Kennwort</b> mit mindestens 14 Zeichen wählen. Nimm einen Satz, den du dir merken kannst. Du brauchst ihn jedes Mal, und niemand kann ihn nachsehen.</li>
+      <li>Als <b>zweiten Faktor</b> schickt der Tresor zuerst Codes per E-Mail. Besser ist eine App wie Microsoft Authenticator: im Tresor unter <b>Einstellungen › Sicherheit › Zwei-Faktor-Authentifizierung</b> einrichten. Den <b>Wiederherstellungscode</b> aufschreiben und sicher aufbewahren.</li>
+      <li>Die Einladung in die Organisation annehmen. Danach vergleicht ein Hauptverwalter mit dir den <b>Fingerabdruck</b> deines Kontos (Einstellungen › Mein Konto) und bestätigt dich.</li>
+      <li>App oder Browser-Erweiterung einrichten: vor dem Anmelden <b>„Selbst gehostet“</b> wählen und die Adresse des Tresors eintragen. Der QR-Code auf der Seite enthält sie.</li>
+    </ol>
+    <p>Die Seite zeigt immer, bei welchem Schritt du gerade bist. Bis zu einer Viertelstunde kann es dauern, bis ein erledigter Schritt dort erscheint.</p></div>
+  <div class="hb-howto"><b><i class="ti ti-lifebuoy"></i> Wenn etwas schiefgeht</b>
+    <ul>
+      <li><b>Master-Kennwort vergessen:</b> Melde dich bei einem Hauptverwalter. Er setzt dein Konto im Tresor zurück. Das geht nur, wenn die Kontowiederherstellung bei dir eingerichtet ist.</li>
+      <li><b>Zweiten Faktor verloren:</b> Nimm den Wiederherstellungscode. Fehlt er, setzt der Bereichsadministrator den zweiten Faktor zurück.</li>
+      <li><b>Gerät verloren:</b> Sofort dem Verwalter sagen. Er meldet dich überall ab. Ändere danach dein Master-Kennwort.</li>
+      <li><b>Keine E-Mail da:</b> Im Spam-Ordner nachsehen. Der Verwalter kann dich erneut einladen.</li>
+    </ul></div>
+  <h3>Tresor verwalten</h3>
+  <p>Die Seite <b>Tresor verwalten</b> zeigt, wer einen Zugang hat und was noch offen ist. Mit dem Recht <b>„Zustand ansehen“</b> siehst du sie, je nach Recht für alle oder nur für deine Abteilung. Zum Handeln brauchst du zusätzlich <b>„Zugänge der Personen verwalten“</b>.</p>
+  <div class="hb-howto"><b><i class="ti ti-tools"></i> So richtest du Personen und Abteilungen ein</b>
+    <ol class="hb-steps">
+      <li>Den Personen das Recht <b>„Kennwort-Tresor: eigenen Zugang nutzen“</b> geben, am besten über eine Rolle. Auch die Hauptverwalter brauchen es, und jede Person eine eigene E-Mail-Adresse.</li>
+      <li><b>Hauptverwalter wählen</b>, am besten zwei oder drei. Sie sehen später alle gemeinsamen Kennwörter und können Konten zurücksetzen. Der Tresor startet dabei kurz neu.</li>
+      <li>Die Hauptverwalter holen sich ihren Zugang wie oben. Einer legt im Tresor eine <b>Organisation</b> an und schaltet unter Einstellungen › Richtlinien in dieser Reihenfolge ein: <b>Einzelne Organisation</b>, <b>Kontowiederherstellungsverwaltung</b> mit automatischer Registrierung, <b>Zwei-Faktor-Authentifizierung verlangen</b>, <b>Master-Passwort-Anforderungen</b> mit mindestens 14 Zeichen.</li>
+      <li>Den API-Schlüssel der Organisation (Einstellungen › Organisationsinformationen › API-Schlüssel anzeigen) auf der Seite eintragen und <b>Verbinden</b> drücken. Erst wenn alle vier Richtlinien an sind, lädt das PDH weitere Personen ein. Was fehlt, steht oben auf der Seite.</li>
+      <li>Den zweiten Hauptverwalter im Tresor auf die Rolle <b>Besitzer</b> setzen. Gibt es nur einen und fällt er aus, kann niemand mehr Konten wiederherstellen.</li>
+      <li>Wer die Einladung angenommen hat, wartet auf <b>Bestätigung</b>. Das macht ein Hauptverwalter im Tresor unter Mitglieder. Vorher den Fingerabdruck mit der Person vergleichen.</li>
+    </ol></div>
+  <div class="hb-howto"><b><i class="ti ti-folders"></i> So bekommt eine Abteilung gemeinsame Kennwörter</b>
+    <ol class="hb-steps">
+      <li>Das PDH legt je Abteilung eine <b>Gruppe</b> im Tresor an, sobald die erste Person bestätigt ist, und hält die Mitglieder aktuell.</li>
+      <li>Ein Hauptverwalter legt im Tresor eine <b>Sammlung</b> mit dem Namen der Abteilung an und gibt der Gruppe Zugriff. Das PDH kann es nicht, weil der Name verschlüsselt ist.</li>
+      <li>Der Abteilungsverwalter bekommt an dieser Sammlung <b>„Sammlung verwalten“</b>. Seine Rolle im Tresor bleibt „Benutzer“.</li>
+    </ol>
+    <p>Wechselt jemand die Abteilung, wechselt auch die Gruppe. Was von Hand an einer Sammlung freigegeben wurde, bleibt; das PDH erinnert die Verwalter daran.</p></div>
+  <div class="hb-howto"><b><i class="ti ti-user-off"></i> Wenn jemand ausscheidet</b>
+    <ul>
+      <li>Wird das PDH-Konto deaktiviert oder entfernt, <b>sperrt das PDH das Konto im Tresor</b> beim nächsten Abgleich, meist innerhalb einer Minute. Gelingt es nicht, versucht es das PDH weiter und meldet es.</li>
+      <li>Hatte die Person Zugang zu gemeinsamen Kennwörtern, entsteht eine <b>Aufgabe „Gemeinsame Kennwörter ändern“</b>. Ein Gerät ohne Netz behält nämlich seine Kopie.</li>
+      <li>Das gesperrte Konto bleibt <b>90 Tage</b>. Danach fragt das PDH, ob du es löschen oder behalten willst. <b>Von selbst löscht es nichts.</b></li>
+      <li>Wären auf einmal <b>viele Konten</b> zu sperren (mehr als fünf und mehr als ein Drittel), hält das PDH an. Der Bereichsadministrator prüft und bestätigt.</li>
+      <li>Nimmst du nur das Recht „Kennwort-Tresor: eigenen Zugang nutzen“ weg, endet der Zugang zu den gemeinsamen Kennwörtern. Das eigene Konto bleibt der Person.</li>
+      <li>Konten, die nicht das PDH eingeladen hat, rührt es nicht an. Du kannst sie einer Person <b>zuordnen</b>.</li>
+    </ul></div>
+  <div class="hb-howto"><b><i class="ti ti-user-cog"></i> Was du bei einer Person tun kannst</b>
+    <ul>
+      <li>Mit „Zugänge der Personen verwalten“: erneut einladen, zuordnen, überall abmelden, sperren und einen von Hand entzogenen Zugang zurückgeben.</li>
+      <li>Nur als <b>Bereichsadministrator</b>: entsperren, zweiten Faktor zurücksetzen und löschen. Für die letzten beiden gibst du dein Kennwort ein. <b>Löschen</b> nimmt den ganzen persönlichen Tresor mit und lässt sich nicht zurücknehmen.</li>
+    </ul></div>
+  <p>Das Widget <b>„Kennwörter“</b> zeigt auf der Startseite deinen nächsten Schritt; Verwalter sehen dazu, was offen ist.</p>
+  {{template "hb-shots" (dict "Ref" (index $s "kennwoerter") "Can" $can)}}
 </section>
 
 <section class="hb-ch" id="spiegelbetrieb" data-title="Ausfallschutz mit zwei Servern" data-pages="server-config">

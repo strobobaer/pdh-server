@@ -89,11 +89,11 @@ func vaultPeopleDue(st vaultPeopleState, ps []vaultPerson, now time.Time) (out [
 		add("faktor", true, vaultTellWeek, "Mindestens ein Hauptverwalter hat keinen zweiten Faktor. Der Tresor verlangt ihn von Hauptverwaltern nicht von selbst. Bitte einrichten.")
 	}
 	if st.Org != "" && st.Err == "" && st.Owners == 1 {
-		add("einer", false, vaultTellWeek, "Es gibt nur einen Hauptverwalter mit der Rolle „Eigentümer“. Fällt er aus, kann niemand Konten wiederherstellen. Bitte im Tresor einen zweiten ernennen.")
+		add("einer", false, vaultTellWeek, "Es gibt nur einen Hauptverwalter mit der Rolle „Besitzer“. Fällt er aus, kann niemand Konten wiederherstellen. Bitte im Tresor einen zweiten ernennen.")
 	}
 	if norec > 0 {
 		add("wiederherstellung", false, vaultTellWeek, vaultCount(norec, "Bei einer Person fehlt die Kontowiederherstellung.", "Bei %d Personen fehlt die Kontowiederherstellung.")+
-			" Sie muss selbst zustimmen: im Tresor bei der Organisation „Kontowiederherstellung“ wählen.")
+			" Sie muss selbst zustimmen: im Tresor bei der Organisation „Für Kontowiederherstellung registrieren“ wählen.")
 	}
 	if len(st.GroupBad) > 0 {
 		add("gruppen", false, vaultTellWeek, "Diese Gruppen gleicht das PDH nicht ab, weil im Tresor jemand Unbekanntes darin steht: "+strings.Join(st.GroupBad, ", ")+".")

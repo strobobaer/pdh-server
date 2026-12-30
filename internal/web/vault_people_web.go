@@ -54,7 +54,7 @@ var vaultNoteText = map[vaultpeople.Note]string{
 	vaultpeople.NoteHand:      "Der Zugang zu den gemeinsamen Kennwörtern wurde im Tresor von Hand entzogen.",
 	vaultpeople.NoteStaysHigh: "Das Recht im PDH fehlt, im Tresor ist die Person aber Hauptverwalter. Bitte dort ändern.",
 	vaultpeople.NoteLocked:    "Das Konto im Tresor ist gesperrt, die Person ist im PDH aktiv.",
-	vaultpeople.NoteNoReset:   "Die Kontowiederherstellung ist nicht eingerichtet.",
+	vaultpeople.NoteNoReset:   "Die Kontowiederherstellung ist nicht eingerichtet. Im Tresor bei der Organisation „Für Kontowiederherstellung registrieren“ wählen.",
 	vaultpeople.NoteMail:      "Im PDH und im Tresor stehen verschiedene E-Mail-Adressen. Einladen und Zurückgeben warten, bis sie gleich sind.",
 }
 
@@ -113,7 +113,7 @@ func (p vaultPerson) RoleLabel() string {
 	case p.Role == nil:
 		return ""
 	case *p.Role == vaultpeople.RoleOwner:
-		return "Hauptverwalter (Eigentümer)"
+		return "Hauptverwalter (Besitzer)"
 	case *p.Role == vaultpeople.RoleAdmin:
 		return "Hauptverwalter (Administrator)"
 	}
@@ -176,7 +176,7 @@ func vaultSteps(p vaultPerson) []vaultStep {
 	st := []vaultStep{
 		{Title: "Aufklärung lesen und bestätigen", Text: "Erst danach verschickt das PDH die Einladung.", Done: p.ConsentAt != nil},
 		{Title: "Einladung erhalten", Text: "Sie kommt per E-Mail vom Kennwort-Tresor, meist innerhalb einer Minute. Bitte auch im Spam-Ordner nachsehen.", Done: p.Account != ""},
-		{Title: "Konto anlegen und zweiten Faktor einrichten", Text: "Dem Link in der E-Mail folgen und ein Master-Kennwort mit mindestens 14 Zeichen wählen. Danach unter Einstellungen › Sicherheit die Zwei-Faktor-Anmeldung einrichten und die Einladung annehmen.",
+		{Title: "Konto anlegen und zweiten Faktor einrichten", Text: "Dem Link in der E-Mail folgen, ein Master-Kennwort mit mindestens 14 Zeichen wählen und die Einladung annehmen. Als zweiten Faktor schickt der Tresor zuerst Codes per E-Mail. Besser ist eine App: im Tresor unter Einstellungen › Sicherheit › Zwei-Faktor-Authentifizierung.",
 			Done: p.Registered && p.TwoFA && p.Status != nil && (*p.Status > 0 || *p.Status == -126 || *p.Status == -127)},
 		{Title: "Bestätigung durch einen Hauptverwalter", Text: "Er vergleicht mit dir den Fingerabdruck deines Kontos (Einstellungen › Mein Konto). Erst dann siehst du die gemeinsamen Kennwörter.", Done: p.Confirmed()},
 		{Title: "App oder Browser-Erweiterung verbinden", Text: "Dort zuerst „Selbst gehostet“ wählen und die Adresse des Tresors eintragen, dann anmelden.", Done: p.App},
@@ -219,8 +219,10 @@ func (h *Handler) VaultOwnPage(w http.ResponseWriter, r *http.Request) {
 	}
 	d.Steps = vaultSteps(d.Me)
 	st := h.vaultPeopleLoad(ctx)
-	d.Halt = d.Me.ConsentAt != nil && d.Me.Account == "" && len(st.Halt) > 0
-	d.URL = "https://" + h.vaultRecordLoad(ctx).Name
+	rec := h.vaultRecordLoad(ctx)
+	first := st.Org == "" && slices.ContainsFunc(rec.Owners, func(o vaultOwner) bool { return o.ID == d.Me.User }) // Hauptverwalter kommen vor der Organisation
+	d.Halt = d.Me.ConsentAt != nil && d.Me.Account == "" && len(st.Halt) > 0 && !first
+	d.URL = "https://" + rec.Name
 	if svg, err := qrSVG(d.URL); err == nil {
 		d.QR = template.HTML(svg) //nolint:gosec // eigener Zeichner
 	}
@@ -835,14 +837,14 @@ func loadListVault(h *Handler, ctx context.Context, uid string, _ WidgetInstance
 		}
 		if all {
 			if a := vaultPeopleAlarm(h.vaultPeopleLoad(ctx), ps, time.Now()); a != "" {
-				out = append(out, listItem{Icon: "ti-alert-triangle", Title: tr(lang, "Störung"), Sub: a, URL: vaultAdminURL, Badge: tr(lang, "prüfen"), BadgeClass: "b-red"})
+				out = append(out, listItem{Icon: "ti-shield-exclamation", Title: tr(lang, "Kennwort-Tresor"), Sub: a, URL: vaultAdminURL, Badge: tr(lang, "prüfen"), BadgeClass: "b-red"})
 			}
 		}
 		if wait > 0 {
 			out = append(out, listItem{Icon: "ti-user-check", Title: tr(lang, "Warten auf Bestätigung"), URL: vaultAdminURL + "?offen=1", Badge: itoa(wait), BadgeClass: "b-amber"})
 		}
 		if open > 0 {
-			out = append(out, listItem{Icon: "ti-list-check", Title: tr(lang, "Weitere offene Punkte"), URL: vaultAdminURL + "?offen=1", Badge: itoa(open), BadgeClass: "b-amber"})
+			out = append(out, listItem{Icon: "ti-checks", Title: tr(lang, "Weitere offene Punkte"), URL: vaultAdminURL + "?offen=1", Badge: itoa(open), BadgeClass: "b-amber"})
 		}
 	}
 	return out, nil

@@ -614,8 +614,8 @@ func (h *Handler) vaultDeptManagers(ctx context.Context, dept string) []string {
 	ids := h.usersWithPerm(ctx, permVaultManage, "")
 	var near, far []string
 	for _, id := range ids {
-		var role string
-		if h.db.QueryRow(ctx, `SELECT role::text FROM users WHERE id = $1::uuid`, id).Scan(&role) != nil {
+		role, err := h.roleOf(ctx, id)
+		if err != nil {
 			continue
 		}
 		all, deps := h.rbac.Scope(id, role, permVaultManage)

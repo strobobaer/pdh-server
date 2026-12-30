@@ -23,6 +23,7 @@
     <h2>{{t "Dein Weg zum Zugang"}}</h2>
     {{if .Halt}}<p class="vp-warn">{{t "Einladungen ruhen gerade, weil der Tresor noch nicht fertig eingerichtet ist. Deine kommt danach von selbst."}}</p>{{end}}
     {{range .Me.NoteTexts}}<p class="vp-warn">{{t .}}</p>{{end}}
+    {{if and .Me.NoteTexts (not .Me.LockedAt)}}<p>{{t "Kommst du nicht weiter, wende dich an den Verwalter des Kennwort-Tresors. Er sieht diesen Hinweis auch."}}</p>{{end}}
     <ol class="vp-steps" style="padding:0">
       {{range .Steps}}<li class="{{if .Done}}done{{else if .Now}}now{{end}}"{{if .Now}} aria-current="step"{{end}}>
         <i class="ti {{if .Done}}ti-circle-check{{else if .Now}}ti-circle-arrow-right{{else}}ti-circle{{end}}" aria-hidden="true"></i>

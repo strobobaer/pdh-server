@@ -356,7 +356,7 @@ func TestVaultPeopleFlow(t *testing.T) {
 		t.Fatal("ohne Richtlinien eingeladen")
 	}
 	_, b = e.get(e.h.VaultPeoplePage, admin, vaultAdminURL)
-	loadWant(t, b, "Diese Richtlinien fehlen im Tresor", "Einzelne Organisation", "zvanna Probe", "zvboss Probe", "Hauptverwalter (Eigentümer)", "Betrieb")
+	loadWant(t, b, "Diese Richtlinien fehlen im Tresor", "Einzelne Organisation", "zvanna Probe", "zvboss Probe", "Hauptverwalter (Besitzer)", "Betrieb")
 	if strings.Contains(b, vpKey) {
 		t.Fatal("Schlüssel auf der Seite")
 	}

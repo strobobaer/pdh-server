@@ -17,7 +17,7 @@
       <div><dt>{{t "E-Mail im Tresor"}}</dt><dd>{{or .P.VaultEmail "–"}}</dd></div>
       <div><dt>{{t "Rolle im Tresor"}}</dt><dd>{{with .P.RoleLabel}}{{t .}}{{else}}–{{end}}</dd></div>
       <div><dt>{{t "Zweiter Faktor"}}</dt><dd>{{if .P.TwoFA}}{{t "ja"}}{{else}}{{t "nein"}}{{end}}</dd></div>
-      <div><dt>{{t "Wiederherstellung"}}</dt><dd>{{if .P.Recovery}}{{t "ja"}}{{else}}{{t "nein"}}{{end}}</dd></div>
+      <div><dt>{{t "Kontowiederherstellung"}}</dt><dd>{{if .P.Recovery}}{{t "ja"}}{{else}}{{t "nein"}}{{end}}</dd></div>
       <div><dt>{{t "Zuletzt aktiv"}}</dt><dd>{{.P.ActiveText}}</dd></div>
       {{if .P.LockedAt}}<div><dt>{{t "Gesperrt seit"}}</dt><dd>{{.P.LockedText}}</dd></div>{{end}}
       {{with .P.LockReason}}<div><dt>{{t "Grund"}}</dt><dd>{{t .}}</dd></div>{{end}}
@@ -34,6 +34,6 @@
         <div><button class="btn{{if .Danger}} btn-danger{{end}}" type="submit"{{if $.Mirror}} disabled{{end}}><i class="ti {{.Icon}}" aria-hidden="true"></i> {{t .Label}}</button></div>
       </form>{{end}}</div>{{end}}
   </section>{{end}}
-  <p><a href="/kennwoerter/verwalten">{{t "Alle Personen"}}</a></p>
+  <p><a class="btn" href="/kennwoerter/verwalten"><i class="ti ti-arrow-left" aria-hidden="true"></i> {{t "Alle Personen"}}</a></p>
 </div>
 {{end}}

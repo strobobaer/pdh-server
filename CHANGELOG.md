@@ -10,6 +10,20 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.514] – 2026-12-30
+
+### Neu
+- Kennwort-Tresor: Unter „Kennwörter“ holt sich jede berechtigte Person ihren Zugang selbst: Hinweis lesen, bestätigen, Einladung per E-Mail. Die Seite zeigt den nächsten Schritt, die Adresse als QR-Code und die Links zu Apps und Erweiterungen.
+- Kennwort-Tresor: „Tresor verwalten“ zeigt, wer einen Zugang hat, wem der zweite Faktor oder die Kontowiederherstellung fehlt und wer auf Bestätigung wartet, je nach Recht für alle oder nur für die eigene Abteilung.
+- Kennwort-Tresor: Das PDH legt je Abteilung eine Gruppe im Tresor an und hält ihre Mitglieder aktuell. So bekommt eine Abteilung ihre gemeinsamen Kennwörter.
+- Kennwort-Tresor: Konten lassen sich erneut einladen, zuordnen, überall abmelden, sperren und entsperren; der Bereichsadministrator kann außerdem den zweiten Faktor zurücksetzen und Konten löschen.
+- Neues Widget „Kennwörter“ mit dem eigenen nächsten Schritt, für Verwalter mit den offenen Punkten.
+
+### Sicherheit
+- Kennwort-Tresor: Scheidet jemand aus, sperrt das PDH das Konto im Tresor von selbst und legt eine Aufgabe „Gemeinsame Kennwörter ändern“ an. Nach 90 Tagen fragt es, ob das Konto gelöscht werden soll; von selbst löscht es nichts.
+- Kennwort-Tresor: Konten, die nicht das PDH eingeladen hat, rührt es nicht an. Wären auf einmal viele Konten zu sperren, hält es an und fragt den Bereichsadministrator.
+- Kennwort-Tresor: Eingeladen wird erst, wenn die Aufklärung bestätigt ist und die vier Richtlinien im Tresor eingeschaltet sind, darunter zweiter Faktor und Kontowiederherstellung.
+
 ## [0.82.509] – 2026-12-30
 
 ### Neu

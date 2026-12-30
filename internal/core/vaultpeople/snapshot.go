@@ -163,16 +163,16 @@ func MissingPolicies(ps []Policy) []string {
 		Auto bool `json:"autoEnrollEnabled"`
 	}
 	if p, ok := on[polRecovery]; !ok || json.Unmarshal([]byte(p.Data), &rec) != nil || !rec.Auto {
-		out = append(out, "Kontowiederherstellung mit automatischer Aufnahme neuer Mitglieder")
+		out = append(out, "Kontowiederherstellungsverwaltung mit automatischer Registrierung")
 	}
 	if _, ok := on[polTwoFA]; !ok {
-		out = append(out, "Zwei-Faktor-Anmeldung")
+		out = append(out, "Zwei-Faktor-Authentifizierung verlangen")
 	}
 	var pw struct {
 		Min int `json:"minLength"`
 	}
 	if p, ok := on[polPassword]; !ok || json.Unmarshal([]byte(p.Data), &pw) != nil || pw.Min < MinPassword {
-		out = append(out, fmt.Sprintf("Master-Kennwort mit mindestens %d Zeichen", MinPassword))
+		out = append(out, fmt.Sprintf("Master-Passwort-Anforderungen mit mindestens %d Zeichen", MinPassword))
 	}
 	return out
 }
