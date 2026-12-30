@@ -451,6 +451,28 @@ func (a *pgActor) promote(ctx context.Context, act ha.Action) error {
 		return errors.New("Datenstand nicht aktuell")
 	}
 	st := a.pg.status(ctx)
+	// Ein Spiegel, der gerade hochfährt, nimmt noch keine Abfragen an: kurz warten statt ablehnen
+	waited := false
+	for i := 1; i < pgStartTries && st.State == "error" && !a.frozenPrimary(); i++ {
+		waited = true
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(pgStartPause):
+		}
+		st = a.pg.status(ctx)
+	}
+	if waited { // die Freigabe von vorhin kann überholt sein: alles noch einmal, bevor etwas geschieht
+		if a.rewindUnsafe() {
+			return errDataUnsafe
+		}
+		if e = a.env(); !act.Manual && !e.DataCurrent {
+			return errors.New("Datenstand nicht aktuell")
+		}
+	}
+	if !a.roleActive() {
+		return promoteRoleError{}
+	}
 	// Gestoppt (eingefroren, Update im Verbund): erst starten. Ohne
 	// standby.signal kommt ein Primary hoch und braucht kein pg_promote.
 	fromStopped := st.State == "stopped"
@@ -468,6 +490,12 @@ func (a *pgActor) promote(ctx context.Context, act ha.Action) error {
 	}
 	if st.State != "standby" && !alreadyPrimary {
 		return errors.New("Datenbank ist kein Standby")
+	}
+	if !a.roleActive() { // unmittelbar vor dem Hochstufen: eine höhere Amtszeit geht vor
+		if alreadyPrimary { // läuft schon als Primary: nur lesend lassen
+			return errors.Join(promoteRoleError{}, a.fence(ctx))
+		}
+		return promoteRoleError{}
 	}
 	if !alreadyPrimary {
 		if out, err := a.pg.query(ctx, "SELECT pg_promote(true, 60)"); err != nil || out != "t" {
@@ -736,6 +764,14 @@ func (unfenceRoleError) Error() string {
 	return "Rücknahme abgebrochen: dieser Server ist nicht mehr aktiv"
 }
 func (unfenceRoleError) noMaint() {}
+
+// promoteRoleError: Die Rolle ging verloren, bevor hochgestuft wurde. Wie unfenceRoleError keine Wartung.
+type promoteRoleError struct{}
+
+func (promoteRoleError) Error() string {
+	return "Hochstufen abgebrochen: dieser Server ist nicht mehr aktiv"
+}
+func (promoteRoleError) noMaint() {}
 
 // reconcile gleicht Dienste und Datenbank mit der Rolle ab – nur in die
 // sichere Richtung: nie hochstufen, Tunnel nie auf einem nicht aktiven

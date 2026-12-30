@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -11,6 +12,8 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/rs/zerolog"
+	"github.com/rs/zerolog/log"
 )
 
 func TestPairingCodeFormat(t *testing.T) {
@@ -81,6 +84,24 @@ func TestUserDetailDevicesCard(t *testing.T) {
 	d.CanDevices = false
 	if out := renderPage(t, tmpl, "user_detail", d); strings.Contains(out, "terminal-code") {
 		t.Error("Knopf ohne Recht sichtbar")
+	}
+}
+
+// Verlässt jemand die Seite, bricht die Sperrprüfung mit ab: inaktiv, aber kein Fehler im Protokoll. Echte Fehler bleiben darin.
+func TestDeviceCacheCanceledNotLogged(t *testing.T) {
+	buf := &syncBuf{}
+	old := log.Logger
+	log.Logger = zerolog.New(buf)
+	t.Cleanup(func() { log.Logger = old })
+	c := newDeviceCache(time.Minute)
+	fail := func(err error) func(context.Context, string) (string, bool, error) {
+		return func(context.Context, string) (string, bool, error) { return "", false, err }
+	}
+	if c.active(context.Background(), "d1", "u1", fail(fmt.Errorf("lesen: %w", context.Canceled))) || buf.String() != "" {
+		t.Fatalf("abgebrochen: %q", buf.String())
+	}
+	if c.active(context.Background(), "d1", "u1", fail(errors.New("datenbank weg"))) || !strings.Contains(buf.String(), "sperrprüfung fehlgeschlagen") {
+		t.Fatalf("echter Fehler fehlt im Protokoll: %q", buf.String())
 	}
 }
 

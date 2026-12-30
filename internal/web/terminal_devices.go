@@ -190,7 +190,9 @@ var terminalDevices = newDeviceCache(30 * time.Second)
 func (c *deviceCache) active(ctx context.Context, id, userID string, load func(ctx context.Context, id string) (string, bool, error)) bool {
 	ok, err := c.activeErr(ctx, id, userID, load)
 	if err != nil {
-		componentLog("terminal").Error().Err(err).Str("device", id).Msg("sperrprüfung fehlgeschlagen")
+		if !errors.Is(err, context.Canceled) { // Seite verlassen, Anfrage abgebrochen: kein Fehler des Servers
+			componentLog("terminal").Error().Err(err).Str("device", id).Msg("sperrprüfung fehlgeschlagen")
+		}
 		return false
 	}
 	return ok

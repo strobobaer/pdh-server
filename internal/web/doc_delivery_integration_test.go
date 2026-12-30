@@ -330,14 +330,14 @@ func TestDocDeliveryRuleChecksIntegration(t *testing.T) {
 		t.Fatalf("gültige Regel abgelehnt: %d", code)
 	}
 
-	// Druck gegen einen unerreichbaren Drucker: unklar, nie wiederholt; Anhang trotzdem erledigt
+	// Druck gegen einen unerreichbaren Drucker: sicher nicht gedruckt, also Fehler mit späterem Versuch (nicht sofort); Anhang trotzdem erledigt
 	e.quiet()
 	e.exec(`UPDATE doc_triggers SET active = true WHERE name = $1`, "OK "+e.sfx)
 	e.exec(`UPDATE doc_triggers SET targets = (SELECT jsonb_agg(x) FROM jsonb_array_elements(targets) x WHERE x->>'kind' IN ('print','attachment')) WHERE name = $1`, "OK "+e.sfx)
 	p, _ := e.released(boss)
 	e.h.runProtocolEvents(e.ctx)
 	e.h.runProtocolEvents(e.ctx)
-	if s := e.id(`SELECT state FROM report_deliveries WHERE report_id = $1::uuid AND target_key LIKE 'print:%'`, p.ID); s != "unclear" {
+	if s := e.id(`SELECT state FROM report_deliveries WHERE report_id = $1::uuid AND target_key LIKE 'print:%' AND attempts = 1 AND next_try_at > NOW()`, p.ID); s != "error" {
 		t.Fatalf("Druck: %s", s)
 	}
 	if s := e.id(`SELECT state FROM report_deliveries WHERE report_id = $1::uuid AND target_key = 'attachment'`, p.ID); s != "sent" {

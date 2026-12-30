@@ -1,4 +1,7 @@
 {
+  "eingehende Verbindung": "Incoming connection",
+  "Der andere Teilnehmer hat die Verbindung aufgebaut, dieser Server hat sie angenommen:": "The other participant opened the connection and this server accepted it:",
+  "Bitte eine Zahl eintragen, z. B. 1200 oder 0,5 – ohne Tausenderpunkt.": "Please enter a number, e.g. 1200 or 0,5 – without a thousands separator.",
  "Bitte bestätigen": "Please confirm",
  "Trennen": "Disconnect",
  "Korb leeren": "Empty basket",
@@ -4228,6 +4231,7 @@
  "%d später": "%d later",
  "Belegt: Überschneidung mit %s–%s (%s).": "Taken: overlaps with %s–%s (%s).",
  "Freie Zeiten an diesem Tag: %s": "Free times on this day: %s",
+ "Ob die Zeit schon belegt ist, zeigt sich hier nicht – geprüft wird beim Speichern.": "Whether this time is already booked cannot be shown here – it is checked when you save.",
  "Frei: Die Zeit ist noch nicht belegt.": "Free: this time is not booked yet.",
  "Bitte Beginn oder Dauer ändern.": "Please change the start or the duration.",
  "Zeitstrahl des Tages": "Timeline of the day",

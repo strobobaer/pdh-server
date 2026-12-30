@@ -557,6 +557,16 @@
     });
     var save = bar.querySelector('[data-pp-save]');
     if (save) save.addEventListener('click', function () { order.send('datei'); });
+    // Auf dem Handy steht ein breites Etikett ganz im Bild; gedruckt wird in voller Größe (pdh-print.css, nur am Bildschirm)
+    var preview = D.querySelector('.preview');
+    function small() {
+      var wide = 0;
+      preview.style.removeProperty('--pp-fit');
+      preview.querySelectorAll('.sheet,.label,.kcard').forEach(function (el) { wide = Math.max(wide, el.offsetWidth); });
+      var css = W.getComputedStyle(preview), room = preview.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
+      if (wide > room && room > 0) preview.style.setProperty('--pp-fit', Math.max(0.3, room / wide - 0.002).toFixed(3));
+    }
+    if (preview) { small(); W.addEventListener('resize', small); }
     return order.mayLeave;
   }
 
@@ -584,7 +594,7 @@
   // Formular mit Angaben, einer Tabelle oder einer Liste ist Inhalt und bleibt. Was der Server ins Feld geschrieben hat, ist
   // immer eine Angabe; einen bloßen Vorgabewert (heutiges Datum in einem leeren Formular) kennzeichnet die Vorlage am Feld
   // mit data-pp-default. Im Zweifel wird gedruckt.
-  var OFF = '.btn,.btn-icon,.rec-tabs,[role=tablist],.list-tabs,.cat-toggle,.rec-pin,.tree-grip,.md-do,.wa-feed-add,.lb-filter,.dv-filter,.dv-chip,.dv-switch,.wa-row-acts,.ab-action,.wv-m,.dw-qa,.team-all,.lb-noprint,' +
+  var OFF = '.btn,.btn-icon,.rec-tabs,[role=tablist],.list-tabs,.cat-toggle,.rec-pin,.tree-grip,.md-do,.wa-feed-add,.lb-filter,.dv-filter,.dv-chip,.dv-switch,.wa-row-acts,.ab-action,.wv-m,.dw-qa,.team-all,.lb-noprint,.asg-btn,#easy-texts,#downtime-catalog,#setup-catalog,' +
     '[data-pp-off],[hidden],template,script,style,select,input,textarea,button';
   function offPaper() {
     var main = D.querySelector('.frame-main,.main');
@@ -636,6 +646,9 @@
     main.querySelectorAll('td .btn,th .btn,td .btn-icon,th .btn-icon').forEach(function (el) {
       var cell = el.closest('td,th'), table = cell.closest('table'), head = table.tHead && table.tHead.rows[0], th = head && head.cells.length > cell.cellIndex && head.cells[cell.cellIndex];
       if (!el.textContent.trim() || cell.textContent.trim() !== el.textContent.trim()) return;
+      var row = cell.parentElement; // eigene Zeile „Neue …“: nur, wenn wirklich nichts anderes darin steht
+      if (el.tagName === 'BUTTON' && cell.colSpan > 1 && !el.hasAttribute('aria-expanded') && row.textContent.trim() === el.textContent.trim() &&
+        !row.querySelector('input:not([type=hidden]),select,textarea,img,svg,canvas,meter,progress')) { off(row); return; }
       var col = th ? th.textContent.trim() : '';
       if (th && cell !== th && (/^(aktion(en)?)?$/i.test(col) || col === T('Aktion'))) return;
       el.setAttribute('data-pp-text', '');
@@ -765,6 +778,11 @@
           c.replaceWith(img);
         } catch (e) { /* fremdes Bild darin */ }
       } else if (el.tagName === 'TEXTAREA') c.textContent = el.value;
+      else if (el.tagName === 'SELECT' && !el.multiple && el.closest('td') && el.getClientRects().length && !c.closest('[data-pp-off]')) {
+        var val = D.createElement('span'); // in einer schmalen Spalte schnitte das Feld seinen Text ab
+        val.textContent = el.selectedOptions[0] ? el.selectedOptions[0].text : '';
+        c.replaceWith(val);
+      }
       else if (el.tagName === 'SELECT') Array.prototype.forEach.call(c.options, function (o, k) { o.toggleAttribute('selected', el.options[k].selected); });
       else if (el.type === 'checkbox' || el.type === 'radio') c.toggleAttribute('checked', el.checked);
       else if (el.type !== 'password' && el.type !== 'file') c.setAttribute('value', el.value);
@@ -804,7 +822,7 @@
   }
 
   // cls: Klasse an <html>, die nur für das Druckbild gilt (nur ein Teil der Seite)
-  var opening = false;
+  var opening = false, MIN = 0.4; // kleiner liest es niemand mehr
   function page(cls) {
     if (opening) return;
     opening = true;
@@ -813,7 +831,7 @@
   // Auf dem Papier lässt sich nichts rollen: Kästen um eine Tabelle zeigen alles, erst dann wird gemessen und verkleinert
   function unroll(doc) {
     Array.prototype.forEach.call(doc.querySelectorAll('table'), function (t) {
-      if (t.closest('.dw')) return; // Kachel mit fester Höhe: geöffnet läge die Tabelle über den nächsten Kacheln
+      if (t.closest('.dw')) return; // Kacheln haben ihre eigenen Regeln: fit, tiles
       for (var el = t.parentElement; el && el !== doc.body; el = el.parentElement) {
         var css = doc.defaultView.getComputedStyle(el), roll = /auto|scroll/;
         if (el.clientHeight < 5) continue; // zugeklappt oder nur für Vorleseprogramme
@@ -824,6 +842,53 @@
       }
     });
   }
+  // Was sich zur Seite rollen lässt (Zeitstrahl, Board, Tabelle in einer schmalen Kachel), wird so weit verkleinert, dass es
+  // hineinpasst. true = trotzdem fehlt rechts etwas.
+  function fit(doc) {
+    var cut = false, page = doc.querySelector('.frame-main,.main') || doc.body;
+    Array.prototype.forEach.call(page.querySelectorAll('*'), function (el) {
+      if (/^(TEXTAREA|INPUT|SELECT)$/.test(el.tagName)) return;
+      if (el.hasAttribute('data-pp-fit')) { el.style.zoom = ''; el.removeAttribute('data-pp-fit'); }
+      if (el.clientHeight < 5 || el.scrollWidth <= el.clientWidth + 1 || !(/auto|scroll/.test(doc.defaultView.getComputedStyle(el).overflowX) || el.matches('.dw-body'))) return;
+      el.setAttribute('data-pp-fit', '');
+      for (var z = 1, i = 0; i < 6 && z > MIN && el.scrollWidth > el.clientWidth + 1; i++) {
+        z = Math.max(MIN, z * el.clientWidth / el.scrollWidth - 0.002);
+        el.style.zoom = z.toFixed(3);
+      }
+      if (el.scrollWidth > el.clientWidth + 1) cut = true;
+    });
+    return cut;
+  }
+  // Geöffnete Kacheln wieder wie am Schirm: vor jedem neuen Messen (anderes Format, andere Fenstergröße) nötig, sonst sieht
+  // fit() nicht mehr, was sich rollen ließ.
+  function untile(doc) {
+    Array.prototype.forEach.call(doc.querySelectorAll('[data-pp-tile]'), function (el) {
+      el.setAttribute('style', el.getAttribute('data-pp-tile'));
+      el.removeAttribute('data-pp-tile');
+    });
+  }
+  // Kacheln der Startseite haben eine feste Höhe. Auf dem Papier wächst eine Kachel, in der sonst Zeilen fehlten; die
+  // Reihen des Rasters wachsen mit, damit nichts über der nächsten Kachel liegt.
+  function tiles(doc) {
+    untile(doc);
+    Array.prototype.forEach.call(doc.querySelectorAll('.dw'), function (tile) {
+      var open = Array.prototype.filter.call(tile.querySelectorAll('*'), function (el) {
+        return el.clientHeight >= 5 && el.scrollHeight > el.clientHeight + 1 && !/^(TEXTAREA|SELECT)$/.test(el.tagName) &&
+          (el.matches('.dw-body') || /auto|scroll/.test(doc.defaultView.getComputedStyle(el).overflowY));
+      });
+      if (!open.length) return;
+      var boxes = [tile];
+      open.forEach(function (el) { for (; el && el !== tile; el = el.parentElement) if (boxes.indexOf(el) < 0) boxes.push(el); });
+      boxes.forEach(function (el) {
+        el.setAttribute('data-pp-tile', el.getAttribute('style') || '');
+        [['overflow', 'visible'], ['max-height', 'none'], ['height', 'auto'], ['flex', 'none']].forEach(function (x) { if (el !== tile || x[0] !== 'flex') el.style.setProperty(x[0], x[1], 'important'); });
+      });
+      var grid = tile.parentElement; // mehrere Kacheln teilen sich das Raster: nur den ersten Stand merken
+      if (!grid) return;
+      if (!grid.hasAttribute('data-pp-tile')) grid.setAttribute('data-pp-tile', grid.getAttribute('style') || '');
+      grid.style.setProperty('grid-auto-rows', 'minmax(88px,auto)', 'important');
+    });
+  }
   function show(cls, missing) {
     if (D.querySelector('.pp-dlg')) return;
     var mark = function (on) { if (cls) D.documentElement.classList.toggle(cls, on); };
@@ -832,6 +897,7 @@
     mark(false);
     var dlg = D.createElement('dialog');
     dlg.className = 'pp-dlg';
+    dlg.setAttribute('data-edit-free', ''); // die Wahl des Formats ist keine Änderung der Seite (pdh-edit.js)
     dlg.setAttribute('aria-label', T('Druckvorschau'));
     var bar = D.createElement('div');
     bar.className = 'pp-bar';
@@ -883,13 +949,16 @@
       paper.style.padding = EDGE + 'mm';
       frame.style.width = inner + 'px';
       rule();
+      untile(doc);
       unroll(doc);
       // Steht eine Tabelle über den Rand hinaus, alles verkleinern, statt Spalten abzuschneiden
-      for (var i = 0; i < 6 && zoom > 0.4 && (need = doc.documentElement.scrollWidth) > Math.ceil(inner); i++) {
-        zoom = Math.max(0.4, zoom * inner / need - 0.002);
+      for (var i = 0; i < 6 && zoom > MIN && (need = doc.documentElement.scrollWidth) > Math.ceil(inner); i++) {
+        zoom = Math.max(MIN, zoom * inner / need - 0.002);
         rule();
       }
-      wideMsg.textContent = doc.documentElement.scrollWidth <= Math.ceil(inner) + 1 ? '' :
+      var cut = fit(doc);
+      tiles(doc);
+      wideMsg.textContent = !cut && doc.documentElement.scrollWidth <= Math.ceil(inner) + 1 ? '' :
         T(wide ? 'Zu breit für das Blatt, auch im Querformat: Rechts fehlt etwas.' : 'Zu breit für das Blatt: Rechts fehlt etwas. Bitte „A4 quer“ wählen.');
       frame.style.height = '0';
       frame.style.height = Math.max((wide ? 190 : 277) * MM, doc.documentElement.scrollHeight, doc.body.scrollHeight) + 'px';
@@ -937,7 +1006,7 @@
     wait();
   }
 
-  W.pdhPrint = { page: page, unroll: unroll };
+  W.pdhPrint = { page: page, unroll: unroll, fit: fit, tiles: tiles, untile: untile };
 
   function init() {
     var bar = D.querySelector('.pp-bar[data-pp]');

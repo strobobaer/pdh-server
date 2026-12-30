@@ -137,3 +137,22 @@ func (c *closeSpy) Close() error {
 	}
 	return nil
 }
+
+// Gilt die Anmeldung im Tailnet nicht mehr, steht das als Zustand da, und es wird nicht im Sekundentakt neu versucht.
+func TestManagerNeedsLogin(t *testing.T) {
+	var calls atomic.Int32
+	m := datanet.NewManager(func(datanet.NodeConfig) (datanet.Node, error) {
+		calls.Add(1)
+		return &nodetest.Fake{UpErr: datanet.ErrNeedsLogin}, nil
+	}, time.Second)
+	m.Start(datanet.NodeConfig{Dir: t.TempDir(), AuthKey: "k"}, func(datanet.Node) { t.Error("verbunden") })
+	defer m.Stop()
+	st := waitState(t, m, datanet.StateNeedsKey, 3*time.Second)
+	if !strings.Contains(st.Err, "Einmal-Schlüssel") {
+		t.Fatalf("Text %q", st.Err)
+	}
+	time.Sleep(50 * time.Millisecond)
+	if n := calls.Load(); n != 1 || m.Status().State != datanet.StateNeedsKey {
+		t.Fatalf("%d Versuche, Zustand %q", n, m.Status().State)
+	}
+}

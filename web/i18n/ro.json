@@ -1,4 +1,7 @@
 {
+  "eingehende Verbindung": "conexiune de intrare",
+  "Der andere Teilnehmer hat die Verbindung aufgebaut, dieser Server hat sie angenommen:": "Celălalt participant a deschis conexiunea, iar acest server a acceptat-o:",
+  "Bitte eine Zahl eintragen, z. B. 1200 oder 0,5 – ohne Tausenderpunkt.": "Introduceți un număr, de ex. 1200 sau 0,5 – fără punct pentru mii.",
  "Bitte bestätigen": "Vă rugăm să confirmați",
  "Trennen": "Deconectează",
  "Korb leeren": "Golește coșul",
@@ -4228,6 +4231,7 @@
  "%d später": "%d mai târziu",
  "Belegt: Überschneidung mit %s–%s (%s).": "Ocupat: se suprapune cu %s–%s (%s).",
  "Freie Zeiten an diesem Tag: %s": "Intervale libere în această zi: %s",
+ "Ob die Zeit schon belegt ist, zeigt sich hier nicht – geprüft wird beim Speichern.": "Aici nu se poate afișa dacă intervalul este deja ocupat – se verifică la salvare.",
  "Frei: Die Zeit ist noch nicht belegt.": "Liber: acest interval nu este încă ocupat.",
  "Bitte Beginn oder Dauer ändern.": "Schimbă începutul sau durata.",
  "Zeitstrahl des Tages": "Axa timpului a zilei",

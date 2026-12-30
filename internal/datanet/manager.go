@@ -6,6 +6,8 @@ import (
 	"net/netip"
 	"sync"
 	"time"
+
+	"github.com/rs/zerolog/log"
 )
 
 // State ist der Zustand des Knotens im Datennetz.
@@ -109,7 +111,18 @@ func (m *Manager) run(ctx context.Context, cfg NodeConfig, onUp func(Node)) {
 			}
 			return
 		}
-		m.set(StateError, err.Error(), nil)
+		// Ohne Anmeldung hilft nur ein neuer Schlüssel: der Zustand bleibt stehen, gefragt wird nur noch selten nach
+		// (die Anmeldung kann auch bei Tailscale verlängert werden)
+		login := errors.Is(err, ErrNeedsLogin)
+		if login {
+			if m.Status().State != StateNeedsKey {
+				log.Warn().Msg("Datennetz: " + err.Error())
+				m.set(StateNeedsKey, err.Error(), nil)
+			}
+			wait = m.retryMax
+		} else {
+			m.set(StateError, err.Error(), nil)
+		}
 		select {
 		case <-ctx.Done():
 			return
@@ -118,7 +131,9 @@ func (m *Manager) run(ctx context.Context, cfg NodeConfig, onUp func(Node)) {
 		if wait *= 2; wait > m.retryMax {
 			wait = m.retryMax
 		}
-		m.set(StateStarting, "", nil)
+		if !login {
+			m.set(StateStarting, "", nil)
+		}
 	}
 }
 
@@ -127,6 +142,10 @@ type upResult struct {
 	addrs []netip.Addr
 	err   error
 }
+
+// ErrNeedsLogin: Der gespeicherte Zustand gilt im Tailnet nicht mehr (abgelaufen, entfernt oder nie angemeldet), und ein
+// gültiger Einmal-Schlüssel fehlt.
+var ErrNeedsLogin = errors.New("Der Server ist im Tailnet nicht (mehr) angemeldet. Bitte einen neuen Einmal-Schlüssel eintragen.")
 
 var errUpTimeout = errors.New("Zeitgrenze beim Verbinden überschritten")
 

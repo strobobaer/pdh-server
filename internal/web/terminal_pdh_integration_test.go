@@ -347,6 +347,23 @@ func TestTerminalPDHRevokedOnReturnAndCardLogout(t *testing.T) {
 	}
 }
 
+// Die Anlagenauswahl fragt auf jeder PDH-Seite an einem Terminal /terminal/lageplan/daten: Die PDH-Sitzung bleibt dabei
+// bestehen (sonst flog die Person gleich nach „PDH öffnen“ hinaus und der Chat bekam 403), die Antwort nennt sie als Person.
+func TestTerminalPDHSurvivesPlanQuery(t *testing.T) {
+	x := newPDHEnv(t)
+	cs := x.session(t)
+	rec := x.do("GET", "/terminal/lageplan/daten", nil, cs...)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"person":true`) || respCookie(rec, "pdh_token") != nil {
+		t.Fatalf("Abfrage: %d %q Cookies %v", rec.Code, rec.Body.String(), rec.Result().Cookies())
+	}
+	if rec := x.do("GET", "/maintenance/tasks/abc", nil, cs...); rec.Code != http.StatusOK || rec.Body.String() != "user="+x.person {
+		t.Fatalf("PDH-Sitzung danach: %d %q", rec.Code, rec.Body.String())
+	}
+	if rec := x.do("GET", "/terminal/info", nil, cs...); rec.Code != http.StatusSeeOther {
+		t.Fatalf("eine Terminalseite beendet die Sitzung nicht mehr: %d", rec.Code)
+	}
+}
+
 func TestTerminalPDHHardening(t *testing.T) {
 	x := newPDHEnv(t)
 	e := x.e

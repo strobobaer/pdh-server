@@ -90,12 +90,22 @@
       });
     }
 
+    // wie toolingPosNum (tooling.go): „1.500“ kann 1500 oder 1,5 heißen und wird nicht angenommen
+    function number(v) {
+      v = v.trim();
+      if (!v) return true;
+      if (/^[1-9]\d{0,2}(\.\d{3})+$/.test(v)) return false;
+      return /^(\d+([.,]\d*)?|[.,]\d+|\d{1,3}(\.\d{3})+,\d*)$/.test(v);
+    }
+
     function missing(step) { // erstes fehlendes Pflichtfeld des Schritts
       var need = function (name, text) {
         var el = step.querySelector('[name="' + name + '"]');
         var set = el && (el.type === 'radio' ? step.querySelector('[name="' + name + '"]:checked') : el.value);
         return el && !set && !el.closest('[data-tl-when]').hidden ? [el, text] : null;
       };
+      var bad = all('[data-tl-unit]', step).filter(function (x) { return !number(x.value); })[0];
+      if (bad) return [bad, 'Bitte eine Zahl eintragen, z. B. 1200 oder 0,5 – ohne Tausenderpunkt.'];
       var m = need('reason_id', 'Bitte einen Grund wählen.') || need('retire_reason_id', 'Bitte einen Grund wählen.');
       if (m) return m;
       if (step.querySelector('[data-tl-list],[data-tl-none]') && !step.querySelector('[name=rein]:checked:not(:disabled)') && !step.querySelector('[data-tl-none]:checked')) {
@@ -127,6 +137,7 @@
     next.addEventListener('click', function () {
       var m = missing(steps[at]);
       msg.hidden = !m;
+      all('[data-tl-unit]', steps[at]).forEach(function (x) { if (m && m[0] === x) x.setAttribute('aria-invalid', 'true'); else x.removeAttribute('aria-invalid'); });
       if (m) { msg.textContent = T(m[1]); m[0].focus(); return; }
       show(at + 1, true);
     });

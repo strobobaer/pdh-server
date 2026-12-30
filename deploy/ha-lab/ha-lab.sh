@@ -2492,7 +2492,7 @@ sc_spiegel_rejoin_abbruch() {
     sleep 2
     wait_for 60 eval '[[ "$R1" == passiv && "$(jget pg <<<"$J1")" == stopped ]]' || fail "node1 nicht passiv mit gestoppter Datenbank (node1=$R1 pg=$(jget pg <<<"$J1"))"
     docker exec node1 sh -c "ls $marker" >/dev/null || fail "Markierdatei nach dem Abbruch nicht da"
-    wait_for 30 eval 'event_on node1 "Datenbank nach abgebrochener Wiederanbindung gestoppt"' || fail "kein Alarm zum abgebrochenen pg_rewind"
+    wait_for 30 eval 'event_on node1 "Datenbank nach abgebrochener Wiederanbindung nicht bereit"' || fail "kein Alarm zum abgebrochenen pg_rewind"
     watch_for 10 eval '[[ "$(jget pg <<<"$J1")" == stopped ]]' || fail "Datenbank auf node1 startet wieder ($(jget pg <<<"$J1"))"
     r="$(up_api node1 POST /v1/command '{"cmd":"force_takeover"}')"
     log "Übernahme erzwingen auf node1: $r"

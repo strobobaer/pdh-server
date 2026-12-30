@@ -435,7 +435,18 @@ func (h *Handler) deliverPrint(ctx context.Context, owner *http.Request, p *prot
 	// ein Druckauftrag mit allen Kopien; ein unklarer Ausgang wird nie wiederholt
 	if _, err := sendToNetworkPrinter(ctx, pr.Config, p.Kind.Label()+" "+p.Number, pdf, tg.Copies); err != nil {
 		componentLog("protokolle").Warn().Err(err).Msg("druck gescheitert")
-		return delivUnclear("Druck unklar: Der Auftrag ist vielleicht angekommen (" + plainErr(err) + "). Vor einem neuen Versuch am Drucker nachsehen.")
+		return delivPrintError(err)
 	}
 	return nil
+}
+
+// delivPrintError: Hat der Drucker sicher nichts angenommen (nicht erreicht oder eindeutig abgelehnt), ist es ein Fehler und
+// wird wie die anderen wiederholt. Alles andere bleibt unklar: nie von selbst noch einmal drucken.
+func delivPrintError(err error) error {
+	why := printerErrText("", err)
+	var f printerFault
+	if errors.As(err, &f) && !f.sent {
+		return errors.New("Nicht gedruckt: " + why + ".")
+	}
+	return delivUnclear("Druck unklar: Der Auftrag ist vielleicht angekommen (" + why + "). Vor einem neuen Versuch am Drucker nachsehen.")
 }
