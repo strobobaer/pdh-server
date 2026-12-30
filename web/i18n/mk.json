@@ -10077,6 +10077,8 @@
  "Bitte entweder ein Werkzeug oder Kleinteile einbauen.": "Вградете или алат или ситни делови.",
  "Diese Art wird nur als Menge geführt. Bitte unter „Kleinteile“ buchen oder bei der Art „beides“ einstellen.": "Овој вид се води само како количина. Книжете под „Ситни делови“ или поставете „двете“ кај видот.",
  "Diese Buchung gehört zum Werkzeugarchiv. Bitte dort den Schritt zurücknehmen (Werkzeuge → Kleinteile oder Akte des Werkzeugs).": "Ова книжење припаѓа на архивата на алати. Вратете го чекорот таму (Алати → Ситни делови или досието на алатот).",
+ "heraus:": "извадено:",
+ "hinein:": "вметнато:",
  "Einbauen lässt sich nur ein Werkzeug, das scharf im Lager liegt.": "Може да се вгради само алат што е остар и во складиштето.",
  "Ins Lager": "Во складиште",
  "Bitte einen Grund für den außerplanmäßigen Wechsel wählen.": "Изберете причина за непланираната замена.",

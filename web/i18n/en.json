@@ -10077,6 +10077,8 @@
  "Bitte entweder ein Werkzeug oder Kleinteile einbauen.": "Please mount either a tool or small parts.",
  "Diese Art wird nur als Menge geführt. Bitte unter „Kleinteile“ buchen oder bei der Art „beides“ einstellen.": "This type is only managed as a quantity. Please book under “Small parts” or set the type to “both”.",
  "Diese Buchung gehört zum Werkzeugarchiv. Bitte dort den Schritt zurücknehmen (Werkzeuge → Kleinteile oder Akte des Werkzeugs).": "This booking belongs to the tool archive. Please take back the step there (Tools → Small parts or the tool's record).",
+ "heraus:": "out:",
+ "hinein:": "in:",
  "Einbauen lässt sich nur ein Werkzeug, das scharf im Lager liegt.": "Only a tool that is sharp and in storage can be mounted.",
  "Ins Lager": "Into storage",
  "Bitte einen Grund für den außerplanmäßigen Wechsel wählen.": "Please select a reason for the unplanned change.",

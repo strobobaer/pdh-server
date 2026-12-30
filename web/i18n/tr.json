@@ -10077,6 +10077,8 @@
  "Bitte entweder ein Werkzeug oder Kleinteile einbauen.": "Lütfen ya bir takım ya da küçük parça takın.",
  "Diese Art wird nur als Menge geführt. Bitte unter „Kleinteile“ buchen oder bei der Art „beides“ einstellen.": "Bu tür yalnızca miktar olarak yönetilir. Lütfen “Küçük parçalar” altında kaydedin veya türü “ikisi de” yapın.",
  "Diese Buchung gehört zum Werkzeugarchiv. Bitte dort den Schritt zurücknehmen (Werkzeuge → Kleinteile oder Akte des Werkzeugs).": "Bu kayıt takım arşivine ait. Lütfen adımı orada geri alın (Takımlar → Küçük parçalar veya takım dosyası).",
+ "heraus:": "çıkan:",
+ "hinein:": "takılan:",
  "Einbauen lässt sich nur ein Werkzeug, das scharf im Lager liegt.": "Yalnızca depoda keskin durumda olan bir takım takılabilir.",
  "Ins Lager": "Depoya",
  "Bitte einen Grund für den außerplanmäßigen Wechsel wählen.": "Lütfen plansız değişim için bir neden seçin.",

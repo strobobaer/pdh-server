@@ -10077,6 +10077,8 @@
  "Bitte entweder ein Werkzeug oder Kleinteile einbauen.": "Montați fie o sculă, fie piese mici.",
  "Diese Art wird nur als Menge geführt. Bitte unter „Kleinteile“ buchen oder bei der Art „beides“ einstellen.": "Acest tip se gestionează doar ca și cantitate. Înregistrați la „Piese mici” sau setați tipul pe „ambele”.",
  "Diese Buchung gehört zum Werkzeugarchiv. Bitte dort den Schritt zurücknehmen (Werkzeuge → Kleinteile oder Akte des Werkzeugs).": "Această înregistrare aparține arhivei de scule. Anulați pasul acolo (Scule → Piese mici sau fișa sculei).",
+ "heraus:": "scos:",
+ "hinein:": "introdus:",
  "Einbauen lässt sich nur ein Werkzeug, das scharf im Lager liegt.": "Se poate monta doar o sculă ascuțită aflată în depozit.",
  "Ins Lager": "În depozit",
  "Bitte einen Grund für den außerplanmäßigen Wechsel wählen.": "Alegeți un motiv pentru schimbarea neplanificată.",
