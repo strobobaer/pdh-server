@@ -47,7 +47,7 @@ func TestInternetProxyCheckAndApply(t *testing.T) {
 	if f.body["password"] != proxyTestPass || f.body["user"] != "ada" {
 		t.Fatalf("Agent bekam %v", f.body)
 	}
-	for _, want := range []string{"noch nichts geändert", "http://proxy.example:3128", "mit Kennwort als „ada“", ".haus.example", `name="draft" value="abc"`, `name="docker"`, `name="reauth_password"`, "unverschlüsselt", "In Ordnung"} {
+	for _, want := range []string{"noch nichts geändert", "http://proxy.example:3128", "mit Kennwort als „ada“", ".haus.example", `name="draft" value="abc"`, `name="docker"`, `name="reauth_password"`, "auf dem Weg zur Firewall lesbar", "Nimm https://", "In Ordnung"} {
 		if !strings.Contains(b, want) {
 			t.Errorf("Vorschau ohne %q", want)
 		}
@@ -120,7 +120,7 @@ func TestInternetProxyRefusals(t *testing.T) {
 // Meldungen des Agenten zum Kennwort stehen am Kennwortfeld; die Warnung vor http:// steht schon dort, bevor jemand prüft.
 func TestInternetProxyPasswordField(t *testing.T) {
 	f := proxyWebEnv(t)
-	if b := f.post(f.h.InternetPanelWeb, nil).Body.String(); !strings.Contains(b, "auch schon beim Prüfen") {
+	if b := f.post(f.h.InternetPanelWeb, nil).Body.String(); !strings.Contains(b, "auf dem Weg zur Firewall lesbar, auch schon beim Prüfen. Nimm https://") {
 		t.Error("Formular ohne Hinweis auf die unverschlüsselte Anmeldung")
 	}
 	for _, msg := range []string{"Bitte das Kennwort eintragen. Das gespeicherte gilt nur für die bisherige Adresse und den bisherigen Benutzer.", "Das gespeicherte Kennwort ist nicht lesbar. Bitte neu eintragen."} {

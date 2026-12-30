@@ -8,6 +8,7 @@ import (
 	"context"
 	"net"
 	"net/netip"
+	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -65,6 +66,7 @@ const lookupWait = 3 * time.Second
 // outside prüft Ziele und merkt sich das Ergebnis kurz.
 type outside struct {
 	lookup func(context.Context, string) ([]netip.Addr, error) // nil = DNS des Servers
+	own    func() []string                                     // eigene Domänen; nil = aus /etc/resolv.conf
 
 	mu    sync.Mutex
 	known map[string]answer
@@ -129,11 +131,40 @@ func (o *outside) refuse(ctx context.Context, host, port string) string {
 		}
 	case <-works:
 		r, d = refuseDNS, 3*time.Second // vielleicht nur ein Aussetzer
+	case o.inOwn(host):
+		r = refuseInside
 	}
 	if ctx.Err() == nil { // eine abgebrochene Anfrage sagt nichts
 		o.keep(host, r, d)
 	}
 	return r
+}
+
+// inOwn: Der Name gehört zur eigenen Domäne des Servers. Nur gefragt, wenn er sich nicht auflösen ließ.
+func (o *outside) inOwn(host string) bool {
+	own := o.own
+	if own == nil {
+		own = func() []string {
+			b, _ := os.ReadFile("/etc/resolv.conf")
+			return ownDomains(string(b))
+		}
+	}
+	return slices.ContainsFunc(own(), func(d string) bool { return strings.HasSuffix("."+host, "."+d) })
+}
+
+func ownDomains(resolv string) (out []string) {
+	for _, l := range strings.Split(resolv, "\n") {
+		f := strings.Fields(l)
+		if len(f) < 2 || f[0] != "search" && f[0] != "domain" {
+			continue
+		}
+		for _, d := range f[1:] {
+			if d = strings.ToLower(strings.Trim(d, ".")); d != "" {
+				out = append(out, d)
+			}
+		}
+	}
+	return out
 }
 
 // dnsWorks: Löst der Server Namen im Internet auf? Hinter manchem Proxy kennt der DNS im Haus nur eigene Namen. Dort entscheidet

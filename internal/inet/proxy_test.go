@@ -332,6 +332,15 @@ func TestRelayWithoutOutsideDNS(t *testing.T) {
 			t.Errorf("%s: %q", h, got)
 		}
 	}
+	// ein Name der eigenen Domäne, den gerade niemand auflöst, bleibt im Haus
+	o.known, o.own = nil, func() []string {
+		return ownDomains("# x\nnameserver 10.0.0.1\nsearch Firma.example. .\ndomain werk.example\n")
+	}
+	for h, want := range map[string]string{"neu.firma.example": refuseInside, "firma.example": refuseInside, "a.b.werk.example": refuseInside, "meinefirma.example": "", "github.com": ""} {
+		if got := o.refuse(context.Background(), h, "443"); got != want {
+			t.Errorf("eigene Domäne, %s: %q", h, got)
+		}
+	}
 	o = outside{lookup: testDNS}
 	if got := o.refuse(context.Background(), "fehlt.example", "443"); got != refuseDNS {
 		t.Errorf("mit Internet-DNS: %q", got)

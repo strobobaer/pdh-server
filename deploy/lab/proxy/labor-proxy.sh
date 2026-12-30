@@ -156,11 +156,12 @@ x 'systemctl stop docker docker.socket containerd; rmdir /etc/cni/net.d /etc/cni
 echo "10. Nextcloud (nachgestelltes occ)"
 x 'mkdir -p /var/www/nextcloud; cat >/usr/local/bin/php; chmod 755 /usr/local/bin/php; echo >/var/www/nextcloud/occ; echo "{}" >/var/www/nextcloud/c.json; chown -R www-data /var/www/nextcloud' <<'PHP'
 #!/usr/bin/python3
-import json, sys
+import json, os, sys
 a = [x for x in sys.argv[2:] if x != "--no-interaction"]; f = "/var/www/nextcloud/c.json"; c = json.load(open(f))
 if a[0] == "security:certificates": print("+-----")
 elif a[0] == "config:system:get":
-    v = c.get(a[1]); print("\n".join(v) if isinstance(v, list) else v) if v is not None else sys.exit(1)
+    if os.path.exists("/var/www/nextcloud/stumm"): print("Wartungsmodus"); sys.exit(1)
+    v = c.get(a[1], a[2].split("=", 1)[1] if len(a) > 2 else None); print("\n".join(v) if isinstance(v, list) else v) if v is not None else sys.exit(1)
 elif a[0] == "config:system:delete": c.pop(a[1], None)
 elif a[0] == "config:import": c.update(json.load(sys.stdin)["system"])
 json.dump(c, open(f, "w"))
@@ -180,6 +181,10 @@ is "Altes des PDH ist weg" "$([[ $(conf) == *.labor.example* ]] || echo ja)$(con
 x 'pdh-internet aus >/dev/null'; is "nur Eigenes entfernt" "$(conf)" '{"proxyexclude":["10.9.9.9", "selt\"sam\\x", "von-hand.example"]}'; ready
 x "echo '{\"proxy\":\"eigener:1\"}' >$NC/c.json"; set_proxy $P '' '' '' false $NC >/dev/null; until_phase wait >/dev/null
 is "eigener Proxy bleibt" "$(warn)$(conf)" "schon einen eigenen Proxy"; x 'pdh-internet aus >/dev/null'; is "auch danach" "$(conf)" "eigener:1"; ready
+C='{"proxyexclude":["10.9.9.9"]}'; x "echo '$C' >$NC/c.json; touch $NC/stumm"; set_proxy $Q labor "$PW" .labor.example false $NC >/dev/null; until_phase wait >/dev/null
+is "Werte nicht lesbar: nichts geschrieben" "$(conf | tr -d ' \n')=" "$C="; is "Hinweis" "$(warn)" "Nextcloud"; confirm; ready
+x "rm $NC/stumm"; set_proxy $Q labor '' .sechs.example false $NC >/dev/null; until_phase wait >/dev/null; is "danach nachgeholt" "$(conf)" '"proxy":"127.0.0.1:'; confirm; ready
+x 'pdh-internet aus >/dev/null'; is "Eigenes wieder weg" "$(conf | tr -d ' \n')=" "$C="; ready
 x 'mv /var/www/nextcloud /tmp/nc; mv /usr/local/bin/php /tmp/'
 
 echo "11. Zertifikat und Proxy zusammen: Der Proxy selbst sitzt hinter der aufbrechenden Firewall"
@@ -218,6 +223,8 @@ if x 'test -x /labor/alt/pdh-update-agent'; then
   is "Rest der alten Fassung nimmt den Proxy nicht mit" "$(x 'pdh-internet zurueck 2>&1')$(until_phase restored)$(relay)" restoredactive; ready
 fi
 is "unbrauchbares Programm: das bisherige bleibt" "$(x 'pdh-internet abgleich /bin/false 2>&1')$(relay)$(web)" "der bisherige läuft weiter.active200"
+x "cp -p $V/vermittler $V/vermittler.alt; install -m 755 /bin/false $V/vermittler; systemctl restart pdh-internet; pdh-internet abgleich /usr/local/bin/pdh-update-agent" 2>/dev/null
+is "unterbrochener Wechsel wird nachgeholt" "$(same /usr/local/bin/pdh-update-agent $V/vermittler)$(relay)$(web)$(x "ls $V | grep -c 'vermittler[.]'")" gleichactive2000
 x "bash $V/pdh-internet aus >/dev/null"; ready; is "Notausgang neben dem Programm" "$(etc)" "$START"; is "nichts bleibt liegen" "$(x "ls $V 2>&1")" "No such file"
 x 'systemctl start lab-route; systemctl restart lab-route'
 echo "$S: $ok ok, $bad Fehler"; [[ $bad == 0 ]]

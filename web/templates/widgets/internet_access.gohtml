@@ -65,7 +65,7 @@
     <div class="ia-box">{{template "internet-proxy-view" .Proxy.Draft.Proxy}}</div>
     <input type="hidden" name="draft" value="{{.Proxy.Draft.ID}}">
     {{if .Proxy.NoneOK}}<div class="ia-box err" role="alert"><i class="ti ti-alert-circle ia-err" aria-hidden="true"></i> {{t "Mit diesen Angaben ist kein Ziel erreichbar. Bitte Adresse und Anmeldung prüfen, bevor du sie anwendest."}}</div>{{end}}
-    {{if .Proxy.PlainLogin}}<div class="ia-box warn"><i class="ti ti-eye ia-warn" aria-hidden="true"></i> {{t "Benutzer und Kennwort gehen unverschlüsselt zum Proxy, das ist bei http:// immer so. Bitte ein eigenes Konto nur für diesen Server verwenden."}}</div>{{end}}
+    {{if .Proxy.PlainLogin}}<div class="ia-box warn"><i class="ti ti-eye ia-warn" aria-hidden="true"></i> {{t "Benutzer und Kennwort sind auf dem Weg zur Firewall lesbar, das ist bei http:// immer so. Nimm https://, wenn der Proxy es anbietet. Sonst bitte ein eigenes Konto nur für diesen Server verwenden."}}</div>{{end}}
     {{template "internet-proxy-missing" .}}
     {{if .Proxy.Trial}}<details style="margin-bottom:var(--sp-3)" open><summary style="cursor:pointer">{{t "So kämen die Ziele über diesen Proxy an"}}</summary>{{template "internet-rows" .Proxy.Trial}}</details>{{end}}
     {{if .St.HasDocker}}{{template "internet-docker-proxy"}}{{end}}{{template "internet-pass" .NeedPass}}
@@ -79,7 +79,7 @@
     <label class="ia-field">{{t "Proxy-Adresse"}}<input class="form-input" name="proxy_url" value="{{.Proxy.URL}}" placeholder="http://proxy.firma.local:3128" inputmode="url" autocapitalize="off" spellcheck="false" maxlength="300" required></label>
     <label class="ia-field">{{t "Benutzer (leer = ohne Anmeldung)"}}<input class="form-input" name="proxy_user" value="{{.Proxy.User}}" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="200"></label>
     <label class="ia-field">{{t "Kennwort für den Proxy"}}<input class="form-input" type="password" name="proxy_pass" autocomplete="new-password" maxlength="500">
-      <small class="sc-sub">{{t "Bei http:// gehen Benutzer und Kennwort unverschlüsselt zum Proxy, auch schon beim Prüfen. Bitte ein eigenes Konto nur für diesen Server verwenden."}}</small>
+      <small><i class="ti ti-eye ia-warn" aria-hidden="true"></i> {{t "Bei http:// sind Benutzer und Kennwort auf dem Weg zur Firewall lesbar, auch schon beim Prüfen. Nimm https://, wenn der Proxy es anbietet. Sonst bitte ein eigenes Konto nur für diesen Server verwenden."}}</small>
       {{with .Proxy.Now}}{{if .User}}<small class="sc-sub">{{t "Leer lassen behält das eingetragene Kennwort. Bei anderer Adresse oder anderem Benutzer neu eingeben."}}</small>{{end}}{{end}}</label>
     <label class="ia-field">{{t "Ausnahmen: geht direkt, nicht über den Proxy"}}<textarea class="form-input" name="proxy_direct" rows="4" spellcheck="false" autocapitalize="off">{{.Proxy.Direct}}</textarea>
       <small class="sc-sub">{{t "Je Zeile ein Name, eine Endung wie .firma.local, eine IP-Adresse oder ein Netz. Trage hier Namen aus dem Haus ein, die im DNS wie Internetnamen aussehen."}}</small></label>

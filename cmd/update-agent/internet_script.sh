@@ -176,19 +176,25 @@ sync_nextcloud() { # Nextcloud hat ein eigenes Zertifikatsbündel. Was hier offe
   done
   nc_proxy
 }
-nc_get() { occ config:system:get "$1" 2>/dev/null || true; } # nicht gesetzt = leer; dass occ antwortet, zeigte die Liste davor
+nc_get() { # nc_get <Schlüssel>: Wert in $GOT, nicht gesetzt = leer. 1 = nicht lesbar; auch eine Meldung statt des Werts zählt so
+  GOT=$(occ config:system:get "$1" --default-value=-nicht-gesetzt- 2>/dev/null) || return 1
+  [[ $GOT != -nicht-gesetzt- ]] || GOT=""
+  [[ $GOT != *[" "$'\t'"<"]* ]]
+}
 nc_proxy() { # Proxy und Ausnahmen in Nextcloud. Eigenes steht in $VAR/nc-proxy und $VAR/nc-proxyexclude, je Zeile ein Wert.
-  local want="" have ex old="" e list="" new
+  local want="" have ex old="" e list="" new GOT=""
   local -a keep=() add=()
   [[ ! -f $PROXY/nc ]] || want=$(head -n1 "$PROXY/nc")
   [[ -n $want || -f $VAR/nc-proxy ]] || return 0
-  have=$(nc_get proxy)
+  nc_get proxy || { nc_fail; return 0; } # nie schreiben, ohne den jetzigen Stand zu kennen
+  have=$GOT
   if [[ -n $have ]] && ! grep -qxF -- "$have" "$VAR/nc-proxy" 2>/dev/null; then
     rm -f /var/lib/pdh-internet/nc-proxy /var/lib/pdh-internet/nc-proxyexclude
     [[ -z $want ]] || NC_WARN+=" Nextcloud hat schon einen eigenen Proxy eingetragen, dort ändert das PDH nichts."
     return 0
   fi
-  ex=$(nc_get proxyexclude)
+  nc_get proxyexclude || { nc_fail; return 0; }
+  ex=$GOT
   # Ausnahmen von Hand bleiben stehen; verwaltet wird nur, was das PDH selbst dazugeschrieben hat
   while IFS= read -r e; do
     [[ -z $e ]] || grep -qxF -- "$e" "$VAR/nc-proxyexclude" 2>/dev/null || keep+=("$e")
@@ -215,7 +221,7 @@ nc_proxy() { # Proxy und Ausnahmen in Nextcloud. Eigenes steht in $VAR/nc-proxy 
     elif [[ -n $ex ]]; then
       occ config:system:delete proxyexclude >/dev/null 2>&1
     fi
-    if ! nc_list || [[ $(nc_get proxy) != "$want" || $(nc_get proxyexclude | sort -u) != "$(sort -u <<<"$new")" ]]; then nc_fail; return 0; fi
+    nc_list && nc_get proxy && [[ $GOT == "$want" ]] && nc_get proxyexclude && [[ $(sort -u <<<"$GOT") == "$(sort -u <<<"$new")" ]] || { nc_fail; return 0; }
   fi
   if [[ -n $want ]]; then
     printf '%s\n' "$want" >"$VAR/nc-proxy.neu" && mv -f "$VAR/nc-proxy.neu" "$VAR/nc-proxy"
@@ -308,11 +314,27 @@ put() { # put <Quelle> <Ziel>: eigene Datei anlegen oder ersetzen; ohne Quelle e
   return 0
 }
 
-program() { # program <Quelle>: eigene Kopie des Programms für den Vermittler. Er läuft damit auch, wenn das PDH auf eine ältere Fassung zurückgeht.
+# Der Vermittler läuft aus einer eigenen Kopie des Programms, also auch, wenn das PDH auf eine ältere Fassung zurückgeht.
+# „vermittler.alt“ ist die zuletzt gestartete Fassung und liegt nur da, solange ein Wechsel nicht abgeschlossen ist.
+program_back() { [[ ! -f $LIB/vermittler.alt ]] || mv -f "$LIB/vermittler.alt" "$LIB/vermittler"; }
+program() { # program <Quelle>: bereitlegen; ein unterbrochener Wechsel wird vorher zurückgenommen
+  program_back || return 1
   if [[ ! -x $1 ]]; then [[ -x $LIB/vermittler ]]; return; fi
-  if ! cmp -s "$1" "$LIB/vermittler"; then
-    (umask 022; mkdir -p "$LIB") && install -m 755 "$1" "$LIB/vermittler.neu" && mv -f "$LIB/vermittler.neu" "$LIB/vermittler" || return 1
+  cmp -s "$1" "$LIB/vermittler" && return 0
+  (umask 022; mkdir -p "$LIB") && install -m 755 "$1" "$LIB/vermittler.neu" || return 1
+  if [[ -x $LIB/vermittler ]]; then
+    install -m 755 "$LIB/vermittler" "$LIB/vermittler.alt.neu" && sync && mv -f "$LIB/vermittler.alt.neu" "$LIB/vermittler.alt" || return 1
   fi
+  sync && mv -f "$LIB/vermittler.neu" "$LIB/vermittler"
+}
+relay_start() { # relay_start <Programm>: mit dem neuen Programm starten; geht das nicht, mit dem bisherigen. 0 = einer läuft
+  program "$1" || return 1
+  if relay_up; then
+    rm -f /usr/local/lib/pdh-internet/vermittler.alt
+    return 0
+  fi
+  [[ -f $LIB/vermittler.alt ]] || return 1
+  program_back && relay_up
 }
 keep_script() { # Notausgang auch dann, wenn eine ältere Fassung des PDH $SELF ersetzt: Sie kennt den Proxy nicht und ließe ihn stehen
   cmp -s "$0" "$LIB/pdh-internet" && return 0
@@ -338,8 +360,7 @@ sync_proxy() { # verteilen, was in $PROXY steht. Der Vermittler endet erst nach 
   [[ ! -f $PROXY/unit ]] || put "$PROXY/unit" "$UNITS/$RELAY.service" || return 1
   systemctl daemon-reload || return 1
   [[ -f $PROXY/unit ]] || return 0
-  program "${J[agent]:-}" || return 1
-  systemctl enable --quiet "$RELAY.service" && relay_up || {
+  systemctl enable --quiet "$RELAY.service" && relay_start "${J[agent]:-}" || {
     WHY="Die Verbindung zum Proxy startet auf diesem Server nicht (z. B. in einem LXC-Container)."
     return 1
   }
@@ -652,15 +673,10 @@ cmd_abgleich() { # abgleich <Programm>: nach einem Update den Vermittler auf das
   fi
   keep_script || die "$LIB ist nicht beschreibbar."
   [[ -f $PROXY/unit && -x ${1:-} ]] || return 0
-  if cmp -s "$1" "$LIB/vermittler" && systemctl is-active --quiet "$RELAY.service"; then return 0; fi
-  if [[ -x $LIB/vermittler ]]; then cp -p "$LIB/vermittler" "$LIB/vermittler.alt" || die "Kein Platz für das Programm des Vermittlers."; fi
-  if program "$1" && relay_up; then
-    rm -f /usr/local/lib/pdh-internet/vermittler.alt
-    echo "Vermittler abgeglichen."
-    return 0
-  fi
-  if [[ -f $LIB/vermittler.alt ]]; then mv -f "$LIB/vermittler.alt" "$LIB/vermittler" && relay_up; fi
-  die "Der Vermittler startet mit dem neuen Programm nicht, der bisherige läuft weiter."
+  if [[ ! -f $LIB/vermittler.alt ]] && cmp -s "$1" "$LIB/vermittler" && systemctl is-active --quiet "$RELAY.service"; then return 0; fi
+  relay_start "$1" || die "Der Vermittler startet weder mit dem neuen noch mit dem bisherigen Programm. Der Server versucht es weiter." # Restart=always
+  cmp -s "$1" "$LIB/vermittler" || die "Der Vermittler startet mit dem neuen Programm nicht, der bisherige läuft weiter."
+  echo "Vermittler abgeglichen."
 }
 
 cmd_status() {
