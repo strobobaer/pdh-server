@@ -167,9 +167,11 @@ func (a *updateAgent) drQuarantineDrive(target string, tli uint32, now time.Time
 		return false
 	}
 	a.dr.mu.Lock()
-	a.dr.BaseNeeded, a.dr.BaseTry = true, time.Time{}
-	if t, ok := drWALTimeline(a.dr.LastWALFile); ok && t > tli {
-		a.dr.LastWALFile = "" // gerade beiseitegelegt
+	if a.hp(a.dr.Config.Target) == target { // sonst inzwischen umgestellt
+		a.dr.BaseNeeded, a.dr.BaseTry = true, time.Time{}
+		if t, ok := drWALTimeline(a.dr.LastWALFile); ok && t > tli {
+			a.dr.LastWALFile = "" // gerade beiseitegelegt
+		}
 	}
 	a.dr.mu.Unlock()
 	log.Printf("ausfallschutz: ALARM: %d Datei(en) einer verworfenen Zeitlinie (über %d, etwa nach einem Zurücksetzen im Verbund) nach %s verschoben – neue Grundsicherung folgt: %s",

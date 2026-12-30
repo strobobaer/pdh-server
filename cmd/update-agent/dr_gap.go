@@ -18,6 +18,7 @@ package main
 // Tag lang nicht (Server umbenannt, Ordner kopiert), übernimmt er sie.
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/binary"
@@ -458,16 +459,29 @@ const drGapStale = 24 * time.Hour
 // übertragen. Scheitert ein Schritt, bleibt alles offen und angehalten.
 //
 // Während der Zugriffe aufs Laufwerk kann jemand aus- oder einschalten. Deshalb
-// ändert jeder Schritt den aktuellen Zustand, nie eine vorher gezogene Kopie.
+// ändert jeder Schritt den aktuellen Zustand, nie eine vorher gezogene Kopie, und
+// nur, solange die Einstellung noch die dieses Takts ist (drIfSame).
 func (a *updateAgent) drSyncGaps(ctx context.Context, target string, t drTickState, release bool, now time.Time) {
+	apply := func(fn func()) bool { // fn ändert a.dr
+		return a.drIfSame(t.cfg, func() {
+			a.dr.mu.Lock()
+			defer a.dr.mu.Unlock()
+			fn()
+		})
+	}
 	fail := func(what string, err error) {
-		a.drFail("gaps", fmt.Errorf("Lücken der Aufzeichnung: %s: %w", what, err))
+		a.drIfSame(t.cfg, func() { a.drFail("gaps", fmt.Errorf("Lücken der Aufzeichnung: %s: %w", what, err)) })
 	}
 	active, own := t.active && t.cfg.Enabled, drGapPath(target)
 
 	paths, _ := filepath.Glob(filepath.Join(target, drGapGlob))
 	var found []drGap
-	take := map[string]string{} // nach dem Veröffentlichen umbenennen
+	lastWAL := ""
+	type taken struct {
+		to  string
+		raw []byte
+	}
+	take := map[string]taken{} // nach dem Veröffentlichen umbenennen
 	for _, p := range paths {
 		v, raw, err := drReadGapFile(p)
 		if errors.Is(err, errDRGapsBroken) {
@@ -480,11 +494,11 @@ func (a *updateAgent) drSyncGaps(ctx context.Context, target string, t drTickSta
 			}
 			log.Printf("ausfallschutz: %s ist beschädigt, aufgehoben als %s – neue Grundsicherung folgt", filepath.Base(p), filepath.Base(aside))
 			g := drGap{ID: id, Host: drHost(), Reason: "loch", HaltedAt: now.UTC()}
-			a.dr.mu.Lock()
-			a.dr.Gaps = append(slices.DeleteFunc(a.dr.Gaps, g.same), g)
-			a.dr.mu.Unlock()
+			if !apply(func() { a.dr.Gaps = append(slices.DeleteFunc(a.dr.Gaps, g.same), g) }) {
+				return
+			}
 			if p != own {
-				take[p] = aside
+				take[p] = taken{aside, raw}
 			}
 			continue
 		}
@@ -493,14 +507,23 @@ func (a *updateAgent) drSyncGaps(ctx context.Context, target string, t drTickSta
 			return
 		}
 		found = drMergeGaps(found, v.Gaps)
+		// Nachweis, wie weit das Archiv reichen müsste, auch nach Verlust von state.json. Eine höhere
+		// Zeitlinie ist verworfen (drQuarantineDrive).
+		if tl, _, ok := drWALPos(v.LastWAL, 0); ok && (t.tli == 0 || tl <= t.tli) {
+			lastWAL = max(lastWAL, v.LastWAL)
+		}
 		if fi, err := os.Stat(p); p != own && err == nil && now.Sub(fi.ModTime()) > drGapStale {
-			take[p] = p + ".uebernommen"
+			take[p] = taken{p + ".uebernommen", raw}
 		}
 	}
-	a.dr.mu.Lock()
-	a.dr.Gaps = drMergeGaps(a.dr.Gaps, found)
-	closedBefore := slices.ContainsFunc(a.dr.Gaps, func(g drGap) bool { return g.ClosedBase != "" })
-	a.dr.mu.Unlock()
+	closedBefore := false
+	if !apply(func() {
+		a.dr.Gaps = drMergeGaps(a.dr.Gaps, found)
+		a.dr.LastWALFile = max(a.dr.LastWALFile, lastWAL)
+		closedBefore = slices.ContainsFunc(a.dr.Gaps, func(g drGap) bool { return g.ClosedBase != "" })
+	}) {
+		return
+	}
 
 	bases, err := drReadBases(filepath.Join(target, "base"))
 	if err != nil {
@@ -510,14 +533,17 @@ func (a *updateAgent) drSyncGaps(ctx context.Context, target string, t drTickSta
 	if len(bases) == 0 && closedBefore {
 		if _, err := os.Stat(filepath.Join(target, "base")); err != nil {
 			// Ordner kurz nicht da: nichts daraus schließen
-			a.drFailTwice("gaps", fmt.Errorf("Lücken der Aufzeichnung: Grundsicherungen nicht lesbar: %w", err))
+			a.drIfSame(t.cfg, func() {
+				a.drFailTwice("gaps", fmt.Errorf("Lücken der Aufzeichnung: Grundsicherungen nicht lesbar: %w", err))
+			})
 			return
 		}
 	}
 	publish := func() bool {
-		a.dr.mu.Lock()
-		want := drGapFile{Gaps: slices.Clone(a.dr.Gaps), LastWAL: a.dr.LastWALFile}
-		a.dr.mu.Unlock()
+		var want drGapFile
+		if !apply(func() { want = drGapFile{Gaps: slices.Clone(a.dr.Gaps), LastWAL: a.dr.LastWALFile} }) {
+			return false
+		}
 		old, _, err := drReadGapFile(own)
 		if err == nil && old.LastWAL == want.LastWAL && drSameGaps(old.Gaps, want.Gaps) {
 			return true
@@ -534,7 +560,7 @@ func (a *updateAgent) drSyncGaps(ctx context.Context, target string, t drTickSta
 		return
 	}
 	for p, to := range take {
-		if err := drRename(p, to); err != nil {
+		if err := drTakeGapFile(p, to.to, to.raw); err != nil {
 			fail(filepath.Base(p)+" nicht übernommen", err)
 			return
 		}
@@ -543,14 +569,16 @@ func (a *updateAgent) drSyncGaps(ctx context.Context, target string, t drTickSta
 		return
 	}
 	if active {
-		if err := a.drCheckChain(target, t.tli, bases, now); err != nil {
+		if err := a.drCheckChain(target, t.tli, bases, now, apply); err != nil {
 			fail("Archiv nicht lesbar", err)
 			return
 		}
 	}
-	a.dr.mu.Lock()
-	a.dr.Gaps = drCloseGaps(a.dr.Gaps, bases, t.tli)
-	if active && a.dr.Running != "base" {
+	if !apply(func() {
+		a.dr.Gaps = drCloseGaps(a.dr.Gaps, bases, t.tli)
+		if !active || a.dr.Running == "base" {
+			return
+		}
 		for _, g := range a.dr.Gaps {
 			if g.ClosedAt.IsZero() && g.ResumedWAL != "" {
 				a.dr.BaseNeeded = true
@@ -559,11 +587,34 @@ func (a *updateAgent) drSyncGaps(ctx context.Context, target string, t drTickSta
 				}
 			}
 		}
+	}) {
+		return
 	}
-	a.dr.mu.Unlock()
 	if publish() {
-		a.drOK("gaps")
+		a.drIfSame(t.cfg, func() { a.drOK("gaps") })
 	}
+}
+
+// drTakeGapFile benennt eine übernommene Lückendatei um – nur in der Fassung, die
+// gelesen wurde. Schrieb ihr Besitzer inzwischen eine neuere, bleibt oder kommt sie
+// zurück, und der nächste Takt liest sie.
+func drTakeGapFile(p, to string, raw []byte) error {
+	if b, err := os.ReadFile(p); err != nil || !bytes.Equal(b, raw) {
+		return nil
+	}
+	if err := drRename(p, to); err != nil {
+		return err
+	}
+	b, err := os.ReadFile(to)
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(b, raw) {
+		if _, err := os.Lstat(p); errors.Is(err, os.ErrNotExist) {
+			return drRename(to, p)
+		}
+	}
+	return nil
 }
 
 // drResume: Vermerk aufheben und Postgres fragen – nur auf diesem Server, unter
@@ -584,8 +635,8 @@ func (a *updateAgent) drResume(ctx context.Context, c drConfig, release bool, no
 // drCheckChain: Von der neuesten Grundsicherung an muss jede WAL-Datei im
 // Archiv oder noch im Zwischenspeicher liegen, bis zur zuletzt übertragenen.
 // Fehlt eine und ist keine Lücke bekannt (Absturz, verlorener Zustand, Eingriff
-// von Hand), beginnt hier eine.
-func (a *updateAgent) drCheckChain(target string, tli uint32, bases []drBaseInfo, now time.Time) error {
+// von Hand), beginnt hier eine. apply ändert den Zustand (drSyncGaps).
+func (a *updateAgent) drCheckChain(target string, tli uint32, bases []drBaseInfo, now time.Time, apply func(func()) bool) error {
 	a.dr.mu.Lock()
 	open, shipped := drOpenGaps(a.dr.Gaps), a.dr.LastWALFile
 	a.dr.mu.Unlock()
@@ -595,11 +646,11 @@ func (a *updateAgent) drCheckChain(target string, tli uint32, bases []drBaseInfo
 	if t, _, ok := drWALPos(bases[0].StartWAL, bases[0].WALSegBytes); !ok || t != tli {
 		// Zeitlinie gewechselt: Erst eine neue Grundsicherung lässt sich wieder prüfen.
 		// Im Verbund steht sie schon an (drCheckActive), am Einzelserver hier.
-		a.dr.mu.Lock()
-		if a.dr.Running != "base" && !a.dr.LastBase.After(bases[0].Created) {
-			a.dr.BaseNeeded = true
-		}
-		a.dr.mu.Unlock()
+		apply(func() {
+			if a.dr.Running != "base" && !a.dr.LastBase.After(bases[0].Created) {
+				a.dr.BaseNeeded = true
+			}
+		})
 		return nil
 	}
 	// erst der Zwischenspeicher: was danach aufs Laufwerk geht, zählt so sicher mit
@@ -623,11 +674,9 @@ func (a *updateAgent) drCheckChain(target string, tli uint32, bases []drBaseInfo
 	if last != "" {
 		g.SavedUntil = drGzipTime(filepath.Join(target, "wal", last+".gz"))
 	}
-	log.Printf("ausfallschutz: WAL %s fehlt im Archiv – neue Grundsicherung folgt", missing)
-	a.dr.mu.Lock()
-	defer a.dr.mu.Unlock()
-	a.dr.Gaps = slices.DeleteFunc(a.dr.Gaps, g.same)
-	a.dr.Gaps = append(a.dr.Gaps, g) // ResumedWAL trägt der nächste Takt ein
+	if apply(func() { a.dr.Gaps = append(slices.DeleteFunc(a.dr.Gaps, g.same), g) }) { // ResumedWAL trägt der nächste Takt ein
+		log.Printf("ausfallschutz: WAL %s fehlt im Archiv – neue Grundsicherung folgt", missing)
+	}
 	return nil
 }
 

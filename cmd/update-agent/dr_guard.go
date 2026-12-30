@@ -186,7 +186,10 @@ func drReadHalt(spool string) (h drHalt, ok bool, err error) {
 
 // drClearHalt entfernt den Vermerk – ab dann legt das Skript wieder ab. Unter
 // der Sperre des Skripts: Danach ist kein Aufruf mehr unterwegs, der noch verwirft.
-func drClearHalt(spool string) error {
+func drClearHalt(spool string) error { return drClearHaltAfter(spool, nil) }
+
+// drClearHaltAfter ruft vorher unter derselben Sperre save auf; scheitert es, bleibt der Vermerk.
+func drClearHaltAfter(spool string, save func() error) error {
 	root, err := drOpenSpool(spool)
 	if err != nil {
 		return err
@@ -197,6 +200,11 @@ func drClearHalt(spool string) error {
 		return err
 	}
 	defer unlock()
+	if save != nil {
+		if err := save(); err != nil {
+			return err
+		}
+	}
 	if err := root.Remove(drHaltName); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}

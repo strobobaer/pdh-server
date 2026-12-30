@@ -222,8 +222,10 @@ func (a *updateAgent) drRunBase(ctx context.Context) error {
 		return err
 	}
 	a.dr.mu.Lock()
-	a.dr.LastBase = now
-	a.dr.BaseNeeded = false
+	if a.dr.Config.Target == cfg.Target { // sonst inzwischen umgestellt: das neue Ziel braucht seine eigene
+		a.dr.LastBase = now
+		a.dr.BaseNeeded = false
+	}
 	a.dr.mu.Unlock()
 	if err := drWriteRestoreScript(target); err != nil {
 		return fmt.Errorf("pdh-restore.sh nicht abgelegt: %w", err)

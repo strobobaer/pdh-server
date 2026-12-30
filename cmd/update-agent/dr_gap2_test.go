@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -433,5 +434,68 @@ func TestDRNormalOperation(t *testing.T) {
 		if gaps := g.drStatus().Gaps; len(gaps) != 0 {
 			t.Errorf("Lücke=%v: erledigte Lücken bleiben: %+v", withGap, gaps)
 		}
+	}
+}
+
+// Eine fremde Lückendatei wird nur in der gelesenen Fassung übernommen.
+func TestDRTakeGapFileOnlyAsRead(t *testing.T) {
+	dir := t.TempDir()
+	p, to := filepath.Join(dir, "luecken-b.json"), filepath.Join(dir, "luecken-b.json.uebernommen")
+	drWriteFile(t, p, "neu")
+	if err := drTakeGapFile(p, to, []byte("alt")); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(p); string(b) != "neu" {
+		t.Fatal("neuere Fassung ausgeblendet")
+	}
+	// Besitzer schreibt genau vor dem Umbenennen: Die neue Fassung kommt zurück
+	old := drDirSync
+	t.Cleanup(func() { drDirSync = old })
+	drWriteFile(t, p, "alt")
+	drDirSync = func(*os.File) error {
+		if b, _ := os.ReadFile(to); string(b) == "alt" {
+			drWriteFile(t, to, "neu")
+		}
+		return nil
+	}
+	if err := drTakeGapFile(p, to, []byte("alt")); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(p); string(b) != "neu" {
+		t.Fatal("neuere Fassung nicht zurückgeholt")
+	}
+	drDirSync = old
+	if err := drTakeGapFile(p, to, []byte("neu")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(p); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("nicht übernommen")
+	}
+}
+
+// Ordner nicht dauerhaft geschrieben: Die Quelle bleibt. „Nicht unterstützt“ ist kein Fehler.
+func TestDRDirSyncError(t *testing.T) {
+	old := drDirSync
+	t.Cleanup(func() { drDirSync = old })
+	wal := t.TempDir()
+	spool := t.TempDir()
+	drWriteFile(t, filepath.Join(spool, seg(1)), "eins")
+	drDirSync = func(*os.File) error { return syscall.EIO }
+	for range 2 { // auch wenn die Datei am Ziel schon liegt
+		if n, _, err := drShipWAL(spool, wal); err == nil || n != 0 || !errors.Is(err, syscall.EIO) {
+			t.Fatalf("%d %v", n, err)
+		}
+		if _, err := os.Stat(filepath.Join(spool, seg(1))); err != nil {
+			t.Fatal("Quelle gelöscht")
+		}
+	}
+	for _, e := range []error{syscall.EINVAL, syscall.ENOSYS, errors.ErrUnsupported} {
+		drDirSync = func(*os.File) error { return &os.PathError{Op: "sync", Path: wal, Err: e} }
+		if err := drSyncDir(wal); err != nil {
+			t.Errorf("%v: %v", e, err)
+		}
+	}
+	if n, _, err := drShipWAL(spool, wal); err != nil || n != 1 {
+		t.Fatalf("%d %v", n, err)
 	}
 }

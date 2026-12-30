@@ -670,7 +670,8 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     schreibt nur `luecken-<Server>.json`; von der neuesten Grundsicherung an muss jede WAL-Datei da sein (`drCheckChain`). Umschalten, Auffrischen und
     Anhalten nur unter `switchMu`, **nie bei einem Zugriff aufs Netzlaufwerk** (`drTickLocal`/`drTickDrive`; sonst sperrt ein hängendes Laufwerk das
     Ausschalten). Als Rückstau zählt nur, was direkt im Zwischenspeicher liegt. Vor `--rollback` stellt `drBeforeRollback` auf ein Skript ohne Anhalten um
-    und meldet eine offene Lücke so, dass auch der alte Agent sie zeigt (`Errors["base"]`, `base_needed`). Im Zwischenspeicher arbeitet root nur über `drOpenSpool`. Von Hand auf eine Version vor 0.82.509 zurück: Ausfallschutz
+    und meldet eine offene Lücke so, dass auch der alte Agent sie zeigt (`Errors["base"]`, `base_needed`); gelingt das nicht, hält es an (`drRollbackHeld`).
+    Was vom Laufwerk kommt, geht nur über `drIfSame` in den Zustand, die Quelle im Zwischenspeicher fällt nur dort. Im Zwischenspeicher arbeitet root nur über `drOpenSpool`. Von Hand auf eine Version vor 0.82.509 zurück: Ausfallschutz
     vorher aus-, danach wieder einschalten. Vor einer Datei, die ein anderes Programm auf 0 Byte füllt, schützt das nicht.
     Offen beim Anwender: Schwellen einstellbar? Knopf „Zwischenspeicher leeren“, wenn das Laufwerk für immer weg ist? Kurz vor 0 Byte den Zwischenspeicher opfern?
 

@@ -104,6 +104,10 @@ nachgestellt; danach lief sie wieder an, Haupt- und Spiegeldatenbank hatten glei
 einschalten. Das automatische Zurücksetzen (Einzelserver und Verbund) nimmt am Ende auch den Agenten zurück. Vorher ersetzt der neue Agent das
 Skript durch eines, das nur ablegt und nie anhält, hebt ein bestehendes Anhalten auf und hinterlässt eine offene Lücke als Fehler der
 Grundsicherung samt Auftrag für eine neue – beides versteht der alte Agent (`dr_rollback.go`). Kennt der Zielstand das Anhalten, bleibt alles.
+Der Vermerk wird nach dem Tausch unter der Sperre des Skripts gelesen, die Lücke gespeichert und erst dann gelöscht; am Ende des Laufs noch
+einmal, weil ein Aufruf des bisherigen Skripts schon unterwegs gewesen sein kann. Scheitert der Tausch zweimal oder das Speichern, hält das
+Zurücksetzen vor dem ersten Schritt an: Am Einzelserver sind altes Programm und alte Datenbank da schon zurück, PDH läuft damit weiter, nur der
+Agent bleibt neu. Im Verbund meldet `pdh-ha` den Fehler wie jedes gescheiterte Zurücksetzen; die Sperre endet spätestens nach ihrer Höchstdauer.
 Der alte Stand hat dann wie früher keinen Schutz vor vollem Datenträger.
 
 ## Fragen an den Anwender

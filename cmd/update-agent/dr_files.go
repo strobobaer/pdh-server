@@ -16,8 +16,10 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -146,26 +148,49 @@ func drShipFile(root *os.Root, src, dst string) error {
 }
 
 // drRename benennt um und schreibt auch den Ordner dauerhaft. Nicht jedes
-// Netzdateisystem kann das; dann bleibt es beim Umbenennen.
+// Netzdateisystem kann das; dann bleibt es beim Umbenennen. Ein echter
+// Schreibfehler zählt: Der Aufrufer behält seine Quelle und versucht es erneut.
 func drRename(tmp, dst string) error {
 	if err := os.Rename(tmp, dst); err != nil {
 		return err
 	}
-	drSyncDir(filepath.Dir(dst))
-	return nil
+	return drSyncDir(filepath.Dir(dst))
 }
 
-func drSyncDir(dir string) {
-	if d, err := os.Open(dir); err == nil {
-		_ = d.Sync()
-		d.Close()
+// drDirSync: in Tests ersetzbar.
+var drDirSync = func(d *os.File) error {
+	if runtime.GOOS == "windows" { // kennt es nicht (nur Entwicklung)
+		return nil
 	}
+	return d.Sync()
+}
+
+func drSyncDir(dir string) error {
+	d, err := os.Open(dir)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	// „nicht unterstützt“ melden Dateisysteme als EINVAL, ENOTSUP oder ENOSYS
+	if err := drDirSync(d); err != nil && !errors.Is(err, errors.ErrUnsupported) && !errors.Is(err, syscall.EINVAL) {
+		return fmt.Errorf("Ordner nicht dauerhaft geschrieben: %w", err)
+	}
+	return nil
 }
 
 // drShipWAL verschiebt fertige WAL-Dateien gepackt nach walDir. Die Quelle wird
 // erst gelöscht, wenn das Ziel vollständig geschrieben ist; beim ersten Fehler
 // bleibt der Rest im Zwischenspeicher.
 func drShipWAL(spool, walDir string) (shipped int, last string, err error) {
+	return drShipWALIf(spool, walDir, func(_ string, remove func() error) error { return remove() })
+}
+
+// errDRChanged: Während des Zugriffs aufs Laufwerk wurde umgestellt. Das
+// Ergebnis gilt dem alten Ziel und ändert nichts mehr.
+var errDRChanged = errors.New("Ausfallschutz inzwischen umgestellt")
+
+// drShipWALIf: commit entscheidet je Datei, ob die Quelle jetzt fallen darf (remove).
+func drShipWALIf(spool, walDir string, commit func(name string, remove func() error) error) (shipped int, last string, err error) {
 	if fi, err := os.Stat(walDir); err != nil || !fi.IsDir() {
 		return 0, "", fmt.Errorf("Netzlaufwerk nicht erreichbar: %s", walDir)
 	}
@@ -185,11 +210,13 @@ func drShipWAL(spool, walDir string) (shipped int, last string, err error) {
 			if same, err := drSameContent(root, e.Name(), dst); err != nil || !same {
 				return shipped, last, fmt.Errorf("WAL %s liegt schon mit anderem Inhalt auf dem Laufwerk (sichert ein zweiter Server in denselben Ordner?)", e.Name())
 			}
-			drSyncDir(walDir)
+			if err := drSyncDir(walDir); err != nil {
+				return shipped, last, fmt.Errorf("WAL %s nicht übertragen: %w", e.Name(), err)
+			}
 		} else if err := drShipFile(root, e.Name(), dst); err != nil {
 			return shipped, last, fmt.Errorf("WAL %s nicht übertragen: %w", e.Name(), err)
 		}
-		if err := root.Remove(e.Name()); err != nil {
+		if err := commit(e.Name(), func() error { return root.Remove(e.Name()) }); err != nil {
 			return shipped, last, err
 		}
 		shipped++
@@ -312,6 +339,19 @@ func (a *updateAgent) drTickLocal(ctx context.Context, now time.Time) (t drTickS
 	return t, true
 }
 
+// drIfSame führt fn unter switchMu aus, wenn seit Beginn des Takts nicht umgestellt
+// wurde. Nur so kommt etwas vom Laufwerk in den Zustand: Was ein hängender Takt vom
+// alten Ziel mitbringt, sagt nichts über das neue. false = umgestellt, nichts getan.
+func (a *updateAgent) drIfSame(c drConfig, fn func()) bool {
+	a.dr.switchMu.Lock()
+	defer a.dr.switchMu.Unlock()
+	if !a.drSameConfig(c) {
+		return false
+	}
+	fn()
+	return true
+}
+
 // drSameConfig: seit Beginn des Takts nicht umgestellt.
 func (a *updateAgent) drSameConfig(c drConfig) bool {
 	a.dr.mu.Lock()
@@ -329,24 +369,37 @@ func (a *updateAgent) drTickDrive(ctx context.Context, t drTickState, now time.T
 	walDir := filepath.Join(target, "wal")
 	ship := func() error {
 		_ = os.MkdirAll(walDir, 0o750)
-		n, last, err := drShipWAL(a.hp(drSpoolDir), walDir)
-		if n > 0 {
-			a.dr.mu.Lock()
-			a.dr.LastWALShip = now.UTC()
-			if last != "" {
-				a.dr.LastWALFile = last
-			}
-			if err == nil && t.newest.After(a.dr.LastWALAt) {
-				a.dr.LastWALAt = t.newest
-			}
-			a.dr.mu.Unlock()
+		n, _, err := drShipWALIf(a.hp(drSpoolDir), walDir, func(name string, remove func() error) error {
+			err := errDRChanged
+			a.drIfSame(t.cfg, func() {
+				if err = remove(); err != nil {
+					return
+				}
+				a.dr.mu.Lock()
+				a.dr.LastWALShip = now.UTC()
+				if len(name) == 24 {
+					a.dr.LastWALFile = max(a.dr.LastWALFile, name) // Zeitlinie, dann Nummer: nie zurück
+				}
+				a.dr.mu.Unlock()
+			})
+			return err
+		})
+		if n > 0 && err == nil {
+			a.drIfSame(t.cfg, func() {
+				a.dr.mu.Lock()
+				if t.newest.After(a.dr.LastWALAt) {
+					a.dr.LastWALAt = t.newest
+				}
+				a.dr.mu.Unlock()
+			})
 		}
 		return err
 	}
 	if !t.active {
 		if files, _ := drSpoolFiles(a.hp(drSpoolDir)); (len(files) > 0 || t.gaps) && drTargetCheck(target) == nil && a.drOwnerCheck(ctx, t.cfg.Target) == nil {
-			_ = ship()
-			a.drSyncGaps(ctx, target, t, false, now)
+			if !errors.Is(ship(), errDRChanged) {
+				a.drSyncGaps(ctx, target, t, false, now)
+			}
 		}
 		save()
 		return
@@ -361,24 +414,27 @@ func (a *updateAgent) drTickDrive(ctx context.Context, t drTickState, now time.T
 		check = func() error { return a.drPrepareTarget(ctx, t.cfg.Target) }
 	}
 	if err := check(); err != nil {
-		if t.cfg.Enabled && a.drSameConfig(t.cfg) {
-			a.drFail("wal", err)
+		if t.cfg.Enabled && a.drIfSame(t.cfg, func() { a.drFail("wal", err) }) {
 			_ = a.drSave()
 		}
 		return
+	}
+	if !a.drSameConfig(t.cfg) {
+		return // währenddessen umgestellt: der nächste Takt arbeitet mit dem neuen Stand
 	}
 	if t.tli > 0 && a.drPartnerPassive(ctx) {
 		// I1: verworfene Zeitlinie auf dem Laufwerk beiseitelegen, neue Grundsicherung
 		a.drQuarantineDrive(target, t.tli, now)
 	}
 	err := ship()
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		a.drFail("wal", err)
-	} else {
-		a.drOK("wal")
-	}
-	if !a.drSameConfig(t.cfg) {
-		return // währenddessen umgestellt: der nächste Takt arbeitet mit dem neuen Stand
+	if !a.drIfSame(t.cfg, func() {
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			a.drFail("wal", err)
+		} else {
+			a.drOK("wal")
+		}
+	}) {
+		return
 	}
 	a.drSyncGaps(ctx, target, t, err == nil, now)
 	if t.cfg.Enabled && a.drSameConfig(t.cfg) {
