@@ -70,7 +70,15 @@ func (e *vpEnv) leave(u *users.User) {
 }
 
 func (e *vpEnv) act(u, p *users.User, act string, form url.Values) (int, string) {
-	return e.post(e.h.VaultPersonActionWeb, u, form, "id", p.ID, "aktion", act)
+	konto := e.row(p).Account
+	if konto == "" {
+		konto = e.h.vaultPeopleLoad(e.ctx).Cands[p.ID].Account
+	}
+	return e.actOn(u, p, act, konto, form)
+}
+
+func (e *vpEnv) actOn(u, p *users.User, act, konto string, form url.Values) (int, string) {
+	return e.do(e.h.VaultPersonActionWeb, sessionReq(http.MethodPost, "/kennwoerter/x?konto="+konto, u, form), []string{"id", p.ID, "aktion", act})
 }
 
 func (e *vpEnv) password(u *users.User, pw string) {
@@ -318,26 +326,29 @@ func TestVaultPeopleTaskAfterHandLock(t *testing.T) {
 	}
 }
 
-// „Erneut einladen“ löscht nie ein eingerichtetes Konto, auch kein gesperrtes.
+// „Erneut einladen“ löscht nie ein Konto. Ein Mitglied der Organisation lädt nur der Tresor selbst neu ein.
 func TestVaultPeopleAgainKeepsVault(t *testing.T) {
 	e := newVPEnv(t)
 	admin, a := e.person("veadmin", "admin", ""), e.person("vea", "worker", "")
 	e.org(a)
 	e.ag.with(func() { x := e.ag.mail(a.Email); x.Registered, x.TwoFA = false, false; e.ag.mem(x.ID).Status = 0 })
 	e.run()
-	e.ag.with(func() { x := e.ag.mail(a.Email); x.Registered, x.Enabled = true, false })
-	code, _ := e.act(admin, a, "erneut", nil)
-	if e.ag.mail(a.Email) == nil || code != http.StatusConflict {
-		t.Fatalf("eingerichtetes Konto gelöscht oder nicht abgelehnt: %d", code)
+	acc := e.row(a).Account
+	if code, s := e.act(admin, a, "erneut", nil); code != http.StatusForbidden || !strings.Contains(s, "Einladung erneut senden") {
+		t.Errorf("Mitglied: %d", code)
 	}
-	e.ag.with(func() { x := e.ag.mail(a.Email); x.Registered, x.Enabled = false, true })
+	// noch nicht in der Organisation (erster Hauptverwalter)
+	e.ag.with(func() { e.ag.s.Members, e.ag.s.Policies = nil, nil })
+	e.exec(`UPDATE vault_people SET member_seen = false WHERE person_id = $1::uuid`, a.ID)
 	e.run()
-	if code, s := e.act(admin, a, "erneut", nil); code != http.StatusSeeOther {
+	if code, s := e.act(admin, a, "erneut", nil); code != http.StatusSeeOther || !e.logged("erneut "+a.Email) {
 		t.Fatalf("nie eingerichtet: %d %s", code, s)
 	}
 	e.run()
-	if !e.logged("einladen "+a.Email) || e.row(a).Account == "" {
-		t.Errorf("nicht neu eingeladen: %v", e.ag.log)
+	e.ag.with(func() { e.ag.mail(a.Email).Registered = true })
+	code, _ := e.act(admin, a, "erneut", nil)
+	if code != http.StatusConflict || e.ag.mail(a.Email) == nil || e.row(a).Account != acc {
+		t.Errorf("inzwischen eingerichtet: %d %+v", code, e.row(a))
 	}
 }
 
@@ -520,5 +531,152 @@ func TestVaultPeopleOneBadGroup(t *testing.T) {
 	e.run()
 	if st := e.h.vaultPeopleLoad(e.ctx); len(st.GroupBad) != 1 || e.group(d2) != 1 || e.row(a).OldDeptID != d2 {
 		t.Errorf("%v, Gruppe %d, gemerkt %q", st.GroupBad, e.group(d2), e.row(a).OldDept)
+	}
+}
+
+// Übernehmen gibt nur zurück, was das PDH beim Ausscheiden genommen hat, und braucht das Recht auch an der früheren Person.
+func TestVaultPeopleTakeOverLimits(t *testing.T) {
+	e := newVPEnv(t)
+	d1, d2 := e.dept("Früher "), e.dept("Jetzt ")
+	const pw = "Probe-Kennwort-9q"
+	admin, near := e.person("vuadmin", "admin", ""), e.person("vunah", "worker", d2)
+	for _, p := range []string{permVaultView, permVaultManage, permVaultAdmin} {
+		e.grant(near.ID, p, d2, true)
+	}
+	e.password(admin, pw)
+	e.password(near, pw)
+	a, b, c := e.person("vua", "worker", d1), e.person("vub", "worker", d1), e.person("vuc", "worker", d1)
+	e.org(a, b, c)
+	// a: Zugang von Hand entzogen, b: Konto von Hand gesperrt, c: nur ausgeschieden
+	e.ag.with(func() { e.ag.mem(e.ag.mail(a.Email).ID).Status = -126 })
+	if code, s := e.act(admin, b, "sperren", nil); code != http.StatusSeeOther {
+		t.Fatalf("sperren: %d %s", code, s)
+	}
+	e.run()
+	form := url.Values{"password": {pw}}
+	back := map[string]*users.User{}
+	for _, u := range []*users.User{a, b, c} {
+		e.leave(u)
+		e.exec(`UPDATE users SET email = 'alt-' || email WHERE id = $1::uuid`, u.ID)
+		n := e.person("neu"+u.FirstName, "worker", d2)
+		e.exec(`UPDATE users SET email = $2 WHERE id = $1::uuid`, n.ID, u.Email)
+		n.Email = u.Email
+		e.grant(n.ID, permVaultUse, "", true)
+		back[u.FirstName] = n
+	}
+	e.warm()
+	for _, n := range back {
+		e.consent(n)
+	}
+	e.run()
+	if e.enabled(c) {
+		t.Fatal("Aufbau: nicht gesperrt")
+	}
+	if code, _ := e.act(near, back["vuc"], "uebernehmen", form); code == http.StatusSeeOther || e.row(back["vuc"]).Account != "" || e.enabled(c) {
+		t.Errorf("ohne Recht an der früheren Person übernommen: %d", code)
+	}
+	for _, n := range back {
+		if code, s := e.act(admin, n, "uebernehmen", form); code != http.StatusSeeOther {
+			t.Fatalf("übernehmen: %d %s", code, s)
+		}
+	}
+	e.run()
+	if p := e.row(back["vua"]); p.Confirmed() || !p.has(vaultpeople.NoteHand) || !p.Enabled {
+		t.Errorf("von Hand entzogen, jetzt wieder offen: %+v", p)
+	}
+	if p := e.row(back["vub"]); p.Enabled || p.LockReason != vaultLockHand || p.LockedAt == nil {
+		t.Errorf("von Hand gesperrt, jetzt wieder offen: %+v", p)
+	}
+	if p := e.row(back["vuc"]); !p.Confirmed() {
+		t.Errorf("nur ausgeschieden, aber nicht zurück: %+v", p)
+	}
+}
+
+// Gruppenentzug in kleinen Schüben zählt mit.
+func TestVaultPeopleBrakeGroupWaves(t *testing.T) {
+	e := newVPEnv(t)
+	d := e.dept("Schub ")
+	var us []*users.User
+	for i := range 12 {
+		us = append(us, e.person(fmt.Sprintf("vs%02d", i), "worker", d))
+	}
+	e.org(us...)
+	for i, u := range us[:8] {
+		e.exec(`UPDATE users SET department_id = NULL WHERE id = $1::uuid`, u.ID)
+		if i%4 == 3 {
+			e.run()
+		}
+	}
+	if n := e.group(d); n != 8 {
+		t.Errorf("Gruppe hat noch %d", n)
+	}
+	if st := e.h.vaultPeopleLoad(e.ctx); st.HeldLock != 4 {
+		t.Errorf("wartet: %d", st.HeldLock)
+	}
+}
+
+// Was dieser Durchgang schon genommen hat, zählt in seinen späteren Runden mit.
+func TestVaultPeopleBrakeSameRun(t *testing.T) {
+	e := newVPEnv(t)
+	var us []*users.User
+	for i := range 12 {
+		us = append(us, e.person(fmt.Sprintf("vx%02d", i), "worker", ""))
+	}
+	e.org(us...)
+	for _, u := range us[:4] {
+		e.leave(u)
+	}
+	n := 0
+	e.ag.onStand = func() {
+		if n++; n == 1 {
+			for _, u := range us[4:8] {
+				e.leave(u)
+			}
+		}
+	}
+	e.run()
+	if n := e.count(`SELECT count(*) FROM vault_people WHERE locked_at IS NOT NULL`); n != 4 {
+		t.Errorf("%d ohne Rückfrage gesperrt", n)
+	}
+}
+
+// Eine Handlung gilt nur dem Konto, das die Seite gezeigt hat.
+func TestVaultPeopleActOnShown(t *testing.T) {
+	e := newVPEnv(t)
+	const pw = "Probe-Kennwort-9q"
+	admin, a := e.person("vqadmin", "admin", ""), e.person("vqa", "worker", "")
+	e.password(admin, pw)
+	e.org(a)
+	old := e.row(a).Account
+	e.leave(a)
+	e.run()
+	e.exec(`UPDATE vault_people SET account_id = 'bbbbbbbb-0000-4000-8000-00000000abcd' WHERE person_id = $1::uuid`, a.ID)
+	for _, konto := range []string{old, ""} {
+		if code, _ := e.actOn(admin, a, "loeschen", konto, url.Values{"password": {pw}}); code != http.StatusConflict {
+			t.Errorf("anderes Konto %q: %d", konto, code)
+		}
+	}
+	if e.logged("loeschen " + a.Email) {
+		t.Error("gelöscht")
+	}
+}
+
+// Den letzten Besitzer mit Zugang sperrt der Abgleich nicht; ein Mensch kann es.
+func TestVaultPeopleLastOwner(t *testing.T) {
+	e := newVPEnv(t)
+	admin, a := e.person("vladm", "admin", ""), e.person("vlast", "worker", "")
+	e.org(a)
+	e.ag.with(func() { e.ag.mem(e.ag.mail(a.Email).ID).Role = vaultpeople.RoleOwner })
+	e.run()
+	e.leave(a)
+	e.run()
+	if p := e.row(a); !e.enabled(a) || !p.has(vaultpeople.NoteLastOwner) {
+		t.Fatalf("letzter Besitzer gesperrt: %+v", p)
+	}
+	if w, _ := e.h.vaultPeopleWarn.Load().(string); !strings.Contains(w, "letzte Hauptverwalter") || strings.Contains(w, "versucht es weiter") {
+		t.Errorf("Warnung: %q", w)
+	}
+	if code, s := e.act(admin, a, "sperren", nil); code != http.StatusSeeOther || e.enabled(a) {
+		t.Errorf("von Hand: %d %s", code, s)
 	}
 }

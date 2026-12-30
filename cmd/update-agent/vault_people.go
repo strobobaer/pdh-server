@@ -235,12 +235,15 @@ func (a *updateAgent) vaultDropOn(code int) {
 	}
 }
 
+var errVaultSetUp = errors.New("Das Konto ist inzwischen eingerichtet. Eine neue Einladung ist nicht nötig.")
+
 // vaultAccountActions: Weg in der Verwaltungsschnittstelle.
 var vaultAccountActions = map[string]string{"sperren": "disable", "entsperren": "enable", "abmelden": "deauth", "zweiter-faktor": "remove-2fa",
-	"erneut": "invite/resend", "loeschen": "delete", "einladung-weg": "delete"}
+	"erneut": "invite/resend", "loeschen": "delete"}
 
-// vaultPeopleAccount: eine Handlung an einem Konto. „loeschen“ gilt nur für gesperrte Konten,
-// „einladung-weg“ nur für solche, die nie eingerichtet wurden – auch dann, wenn sie gesperrt sind.
+// vaultPeopleAccount: eine Handlung an einem Konto. „loeschen“ gilt nur für gesperrte Konten. „erneut“ schickt die Einladung noch
+// einmal; ist das Konto inzwischen eingerichtet, lehnt der Tresor selbst ab. Gelöscht wird dafür nie etwas: Ob jemand sein Konto
+// gerade einrichtet, ließe sich beim Löschen nicht sicher prüfen.
 func (a *updateAgent) vaultPeopleAccount(ctx context.Context, req vaultPeopleRequest) (int, any, error) {
 	act, ok := vaultAccountActions[req.Action]
 	if !ok || !vaultpeople.ValidID(req.Account) || req.AdminToken == "" {
@@ -263,14 +266,17 @@ func (a *updateAgent) vaultPeopleAccount(ctx context.Context, req vaultPeopleReq
 		return http.StatusNotFound, nil, errors.New("Dieses Konto gibt es im Tresor nicht mehr")
 	case req.Action == "loeschen" && x.Enabled:
 		return http.StatusConflict, nil, errors.New("Gelöscht wird nur ein gesperrtes Konto")
-	case req.Action == "einladung-weg" && x.Registered:
-		return http.StatusConflict, nil, errors.New("Das Konto ist inzwischen eingerichtet. Die Einladung lässt sich nicht erneuern.")
+	case req.Action == "erneut" && x.Registered:
+		return http.StatusConflict, nil, errVaultSetUp
 	}
 	code, _, err := a.vaultAdmin(ctx, req.AdminToken, http.MethodPost, "/admin/users/"+req.Account+"/"+act, "{}")
 	if err != nil {
 		return http.StatusBadGateway, nil, err
 	}
 	a.vaultDropOn(code)
+	if code == http.StatusBadRequest && req.Action == "erneut" {
+		return http.StatusConflict, nil, errVaultSetUp
+	}
 	if code != http.StatusOK {
 		return http.StatusBadGateway, nil, errors.New("Der Tresor hat das nicht angenommen")
 	}
@@ -283,7 +289,7 @@ func (a *updateAgent) vaultPeopleAccount(ctx context.Context, req vaultPeopleReq
 		bad = !ok || !x.Enabled
 	case "zweiter-faktor":
 		bad = !ok || x.TwoFA
-	case "loeschen", "einladung-weg":
+	case "loeschen":
 		bad = ok
 	}
 	if err != nil || bad {

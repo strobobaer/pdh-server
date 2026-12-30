@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -31,6 +32,7 @@ type vaultPeopleFake struct {
 	reject  int  // so viele Übergaben zuerst mit 401
 	refuse  bool // Übergabe scheitert (Mail)
 	lame    bool // angenommen, aber nichts geändert
+	late    bool // das Konto wurde gerade eingerichtet
 	dbErr   error
 }
 
@@ -74,6 +76,10 @@ func newVaultPeopleFake(t *testing.T) *vaultPeopleFake {
 				acc.TwoFA = false
 			case "delete":
 				acc.ID = "weg"
+			case "invite/resend":
+				if f.late || acc.Registered {
+					w.WriteHeader(http.StatusBadRequest)
+				}
 			}
 		case p == "/identity/connect/token":
 			f.logins++
@@ -178,10 +184,8 @@ func TestVaultPeopleAccount(t *testing.T) {
 		t.Fatal("nicht nachgemessen", code, m)
 	}
 	f.lame = false
-	for _, act := range []string{"sperren", "entsperren", "zweiter-faktor", "abmelden", "erneut", "sperren", "loeschen"} {
-		if code, m := do(act); code == 404 && act == "erneut" {
-			t.Error(act)
-		} else if code != 200 {
+	for _, act := range []string{"sperren", "entsperren", "zweiter-faktor", "abmelden", "sperren", "loeschen"} {
+		if code, m := do(act); code != 200 {
 			t.Errorf("%s: %d %v", act, code, m)
 		}
 	}
@@ -193,25 +197,27 @@ func TestVaultPeopleAccount(t *testing.T) {
 	}
 }
 
-// Die Einladung zurücknehmen heißt löschen: nur ein Konto, das in diesem Augenblick noch nie eingerichtet war.
-func TestVaultPeopleInviteAway(t *testing.T) {
+// „Erneut“ verschickt nur die Einladung noch einmal: Gelöscht wird dafür nie etwas, auch wenn die Person ihr Konto gerade einrichtet.
+func TestVaultPeopleInviteAgain(t *testing.T) {
 	f := newVaultPeopleFake(t)
 	do := func(action string) int {
 		code, _ := f.post(t, "/account", map[string]any{"admin_token": vaultTestToken, "account": vaultTestAcc, "action": action})
 		return code
 	}
 	acc := &f.snap.Accounts[0]
-	for _, on := range []bool{true, false} {
-		if acc.Enabled = on; do("einladung-weg") != 409 || acc.ID != vaultTestAcc {
-			t.Fatalf("eingerichtetes Konto (offen: %v) gelöscht", on)
-		}
+	if do("erneut") != 409 || do("einladung-weg") != 400 {
+		t.Error("eingerichtetes Konto")
 	}
-	acc.Registered, acc.Enabled = false, true
-	if do("loeschen") != 409 {
-		t.Error("offenes Konto gelöscht")
+	acc.Registered = false
+	if code := do("erneut"); code != 200 || !slices.Contains(f.calls, "POST /admin/users/"+vaultTestAcc+"/invite/resend") {
+		t.Errorf("nie eingerichtet: %d %v", code, f.calls)
 	}
-	if code := do("einladung-weg"); code != 200 || acc.ID == vaultTestAcc {
-		t.Errorf("nie eingerichtet: %d", code)
+	f.late = true // zwischen dem Nachsehen und dem Auftrag eingerichtet: Der Tresor lehnt ab
+	if code := do("erneut"); code != 409 {
+		t.Errorf("gerade eingerichtet: %d", code)
+	}
+	if slices.ContainsFunc(f.calls, func(c string) bool { return strings.HasSuffix(c, "/delete") }) || acc.ID != vaultTestAcc {
+		t.Errorf("gelöscht: %v", f.calls)
 	}
 }
 

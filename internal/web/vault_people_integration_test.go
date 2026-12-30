@@ -116,12 +116,13 @@ func (a *vpAgent) handle(path string, q map[string]json.RawMessage) (int, any) {
 			x.Enabled = true
 		case "zweiter-faktor":
 			x.TwoFA = false
-		case "loeschen", "einladung-weg":
-			if str("action") == "loeschen" && x.Enabled {
-				return fail("Gelöscht wird nur ein gesperrtes Konto")
-			}
-			if str("action") == "einladung-weg" && x.Registered {
+		case "erneut":
+			if x.Registered {
 				return fail("Das Konto ist inzwischen eingerichtet")
+			}
+		case "loeschen":
+			if x.Enabled {
+				return fail("Gelöscht wird nur ein gesperrtes Konto")
 			}
 			id := x.ID
 			a.s.Accounts = slices.DeleteFunc(a.s.Accounts, func(x vaultpeople.Account) bool { return x.ID == id })
@@ -459,7 +460,7 @@ func TestVaultPeopleFlow(t *testing.T) {
 	if p := e.row(anna); p.Enabled || !p.has(vaultpeople.NoteLocked) {
 		t.Errorf("von selbst entsperrt: %+v", p)
 	}
-	if code, b := e.post(e.h.VaultPersonActionWeb, admin, nil, "id", anna.ID, "aktion", "entsperren"); code != http.StatusSeeOther {
+	if code, b := e.act(admin, anna, "entsperren", nil); code != http.StatusSeeOther {
 		t.Fatalf("entsperren: %d %s", code, b)
 	}
 	e.run()
@@ -508,7 +509,7 @@ func TestVaultPeopleRights(t *testing.T) {
 		t.Fatalf("fremdes Konto übernommen: %+v", p)
 	}
 	do := func(u, p *users.User, act string, form url.Values) (int, string) {
-		return e.post(e.h.VaultPersonActionWeb, u, form, "id", p.ID, "aktion", act)
+		return e.act(u, p, act, form)
 	}
 	if code, _ := do(one, one, "zuordnen", nil); code != http.StatusForbidden {
 		t.Errorf("ohne Recht: %d", code)

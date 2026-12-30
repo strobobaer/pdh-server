@@ -24,6 +24,7 @@ func vpActs(p vaultPerson, manage, admin bool) string {
 func TestVaultActs(t *testing.T) {
 	ready := vaultPerson{RowID: "r", Person: "p", User: "p", May: true, ConsentAt: vpTime(time.Hour), Account: "a", Origin: "eingeladen", Enabled: true, Registered: true, TwoFA: true, Status: vpInt(2), Role: vpInt(2)}
 	with := func(f func(*vaultPerson)) vaultPerson { p := ready; f(&p); return p }
+	cand := vaultpeople.Cand{Account: "b", Email: "b@example.org"}
 	for _, c := range []struct {
 		name          string
 		p             vaultPerson
@@ -31,13 +32,15 @@ func TestVaultActs(t *testing.T) {
 	}{
 		{"eingerichtet", ready, "abmelden sperren", "abmelden sperren zweiter-faktor"},
 		{"noch nichts", vaultPerson{May: true}, "", ""},
-		{"nie benutzt", with(func(p *vaultPerson) { p.Registered, p.TwoFA, p.Status = false, false, vpInt(0) }), "erneut sperren", "erneut sperren"},
+		{"nie benutzt", with(func(p *vaultPerson) { p.Registered, p.TwoFA, p.Status, p.Role = false, false, nil, nil }), "erneut sperren", "erneut sperren"},
+		{"nie benutzt, in der Organisation", with(func(p *vaultPerson) { p.Registered, p.TwoFA, p.Status = false, false, vpInt(0) }), "sperren", "sperren"},
 		{"zugeordnet, nie benutzt", with(func(p *vaultPerson) { p.Registered, p.TwoFA, p.Origin = false, false, "zugeordnet" }), "sperren", "sperren"},
-		{"nie benutzt, Verwalter", with(func(p *vaultPerson) { p.Registered, p.TwoFA, p.Role = false, false, vpInt(1) }), "", "erneut sperren"},
+		{"nie benutzt, Verwalter", with(func(p *vaultPerson) { p.Registered, p.TwoFA, p.Role = false, false, vpInt(1) }), "", "sperren"},
 		{"Besitzer", with(func(p *vaultPerson) { p.Role = vpInt(0) }), "", "abmelden sperren zweiter-faktor"},
-		{"ausgeschieden, nicht zugeordnet", vaultPerson{Gone: "weg", Notes: []string{string(vaultpeople.NoteLoose)}}, "zuordnen", "zuordnen"},
-		{"Konto einer ausgeschiedenen Person", vaultPerson{May: true, Notes: []string{string(vaultpeople.NoteOld)}}, "", "uebernehmen"},
-		{"fremdes Konto", vaultPerson{May: true, Notes: []string{string(vaultpeople.NoteForeign)}}, "zuordnen", "zuordnen"},
+		{"ausgeschieden, nicht zugeordnet", vaultPerson{Gone: "weg", Cand: cand, Notes: []string{string(vaultpeople.NoteLoose)}}, "zuordnen", "zuordnen"},
+		{"Konto einer ausgeschiedenen Person", vaultPerson{May: true, Cand: cand, Notes: []string{string(vaultpeople.NoteOld)}}, "", "uebernehmen"},
+		{"fremdes Konto", vaultPerson{May: true, Cand: cand, Notes: []string{string(vaultpeople.NoteForeign)}}, "zuordnen", "zuordnen"},
+		{"fremdes Konto, noch unbekannt", vaultPerson{May: true, Notes: []string{string(vaultpeople.NoteForeign)}}, "", ""},
 		{"von Hand entzogen", with(func(p *vaultPerson) {
 			p.Revoked, p.Notes, p.Status = "hand", []string{string(vaultpeople.NoteHand)}, vpInt(-126)
 		}), "zurueck abmelden sperren", "zurueck abmelden sperren zweiter-faktor"},
@@ -58,6 +61,9 @@ func TestVaultActs(t *testing.T) {
 			t.Errorf("%s ohne Recht: %q", c.name, got)
 		}
 		for _, a := range vaultActs(c.p, true, true) {
+			if want := map[bool]string{true: "b", false: c.p.Account}[a.Key == "zuordnen" || a.Key == "uebernehmen"]; a.Konto != want {
+				t.Errorf("%s, %s gilt %q statt %q", c.name, a.Key, a.Konto, want)
+			}
 			if (a.Key == "loeschen" || a.Key == "zweiter-faktor" || a.Key == "uebernehmen") && !a.Password {
 				t.Errorf("%s ohne Kennwort", a.Key)
 			}
@@ -88,18 +94,6 @@ func TestVaultActTexts(t *testing.T) {
 	}
 	if p.LockedAt = vpTime(time.Hour); !strings.Contains(ask(p, "loeschen"), "?") {
 		t.Error("Löschen fragt nicht nach")
-	}
-}
-
-func TestVaultRecent(t *testing.T) {
-	now := time.Now()
-	ps := []vaultPerson{{LockedAt: vpTime(time.Hour), LockReason: "im PDH deaktiviert"}, {LockedAt: vpTime(25 * time.Hour)}, {LockedAt: vpTime(time.Hour), LockReason: vaultLockHand},
-		{Revoked: "pdh", RevokedAt: vpTime(2 * time.Hour)}, {RevokedAt: vpTime(2 * time.Hour)}}
-	if n := vaultRecent(ps, time.Time{}, now); n != 2 {
-		t.Error(n)
-	}
-	if n := vaultRecent(ps, now.Add(-90*time.Minute), now); n != 1 {
-		t.Error("vor der Bestätigung zählt nicht mehr", n)
 	}
 }
 

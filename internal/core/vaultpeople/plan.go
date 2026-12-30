@@ -39,7 +39,13 @@ type Input struct {
 	People  []Person
 	Depts   []Dept
 	LocksOK []string // Konten, bei denen ein Mensch das Sperren oder Entziehen bestätigt hat
-	Recent  int      // so vielen hat das PDH den Zugang in den letzten 24 Stunden ohne Rückfrage genommen
+	Recent  []string // Konten, denen das PDH in den letzten 24 Stunden ohne Rückfrage den Zugang genommen hat, gleich wie
+}
+
+// Cand: das Konto im Tresor, um das es bei einem Hinweis geht. Zugeordnet wird genau dieses, nicht „irgendeines mit der Adresse“.
+type Cand struct {
+	Account string `json:"account"`
+	Email   string `json:"email"`
 }
 
 // Stray: Ein Mitglied trägt eine Kennung des PDH, zu der das PDH keine Person kennt.
@@ -88,6 +94,7 @@ const (
 	NoteLoose     Note = "ausgeschieden-offen" // ausgeschieden, das Konto ist aber nicht zugeordnet
 	NoteOld       Note = "konto-ausgeschieden" // das Konto dieser Adresse gehört noch einer ausgeschiedenen Person
 	NoteOther     Note = "konto-vergeben"      // … einer anderen, aktiven Person
+	NoteLastOwner Note = "letzter-besitzer"    // ausgeschieden, wäre gesperrt aber der letzte „Besitzer“ mit Zugang
 )
 
 type Plan struct {
@@ -95,12 +102,15 @@ type Plan struct {
 	OrgHalt  string   // auch Entziehen und Gruppen stehen still
 	Held     []string // Konten, die auf einen Menschen warten: weder sperren noch entziehen, und keine Gruppen
 	OKLeft   []string // bestätigte Konten, bei denen es noch aussteht
+	Lose     []string // Konten, die in diesem Durchgang ohne Rückfrage den Zugang verlieren
+	Keep     []string // Besitzer, die das PDH nicht von selbst sperrt: Danach hätte keiner mehr Zugang
 	Strays   []Stray
 	Steps    []Step
 	Groups   []ImportGroup
 	GroupBad []string        // Gruppen, die das PDH nicht anfasst: jemand Unbekanntes steht darin
 	Busy     map[string]bool // Abteilungen, deren Gruppe noch nicht stimmt
 	Notes    map[string][]Note
+	Cands    map[string]Cand   // je Person das Konto zum Hinweis
 	Revoked  map[string]string // neuer Grund je Person
 }
 
@@ -159,13 +169,14 @@ func (ix *index) known(mails ...string) (Account, bool) {
 
 // Make plant einen Durchgang. Es entscheidet nur aus dem, was gemessen ist; jeder Schritt lässt sich wiederholen.
 func Make(in Input) Plan {
-	p := Plan{Notes: map[string][]Note{}, Revoked: map[string]string{}, Busy: map[string]bool{}}
+	p := Plan{Notes: map[string][]Note{}, Cands: map[string]Cand{}, Revoked: map[string]string{}, Busy: map[string]bool{}}
 	ix := newIndex(&in)
 	p.halts(in)
 	aim := p.aims(in, ix)
+	p.owners(in, ix)
 	p.brake(in, ix, aim)
 	p.strays(in, ix)
-	held := func(id string) bool { return slices.Contains(p.Held, id) }
+	held := func(id string) bool { return slices.Contains(p.Held, id) || slices.Contains(p.Keep, id) }
 
 	// Sperren hängt an nichts anderem als der Zuordnung
 	for _, x := range in.People {
@@ -176,6 +187,7 @@ func Make(in Input) Plan {
 	for _, x := range in.People {
 		note := func(n Note) { p.Notes[x.User] = append(p.Notes[x.User], n) }
 		step := func(k StepKind, a, mail string) { p.Steps = append(p.Steps, Step{k, x.User, a, mail}) }
+		cand := func(n Note, a Account) { note(n); p.Cands[x.User] = Cand{a.ID, a.Email} }
 		a, has := ix.acc[x.Account]
 		marks, twice := ix.marked(x)
 		if twice && (x.Gone == "" || slices.ContainsFunc(marks, func(id string) bool { return ix.acc[id].Enabled })) {
@@ -192,12 +204,15 @@ func Make(in Input) Plan {
 					mails = append(mails, x.Email)
 				}
 				if b, ok := ix.known(mails...); ok && b.Enabled && !twice {
-					note(NoteLoose)
+					cand(NoteLoose, b)
 				}
 				continue
 			}
 			if !has {
 				note(NoteMissing)
+			}
+			if slices.Contains(p.Keep, x.Account) {
+				note(NoteLastOwner)
 			}
 			m, is := ix.mem[x.Account]
 			if mail := Email(a.Email); has && is && !m.Revoked() && m.Role == RoleUser && mail != "" && p.OrgHalt == "" && !held(a.ID) {
@@ -215,18 +230,20 @@ func Make(in Input) Plan {
 			}
 			old, taken := ix.byMail[x.Email]
 			holder := ix.owner[old.ID]
-			_, before := ix.known(x.Mail)
+			free, before := ix.known(x.Mail)
 			switch {
 			case taken && holder != nil && holder.Gone != "":
-				note(NoteOld)
+				cand(NoteOld, old)
 			case x.EmailTwice:
 				note(NoteTwice)
 			case x.Email == "":
 				note(NoteNoEmail)
 			case taken && holder != nil:
 				note(NoteOther)
-			case taken || before: // nie ein zweites Mal einladen
-				note(NoteForeign)
+			case taken: // nie ein zweites Mal einladen
+				cand(NoteForeign, old)
+			case before:
+				cand(NoteForeign, free)
 			case in.Org == "" && x.Owner && in.Snap.Live && in.Snap.MailOK:
 				step(StepFirst, "", x.Email)
 			case len(p.Halt) == 0:
@@ -307,42 +324,85 @@ func (p *Plan) strays(in Input, ix *index) {
 	}
 }
 
+// owners: Bliebe nach dem Sperren kein „Besitzer“ mit Zugang, könnte niemand mehr Personen bestätigen oder Konten
+// wiederherstellen. Dann sperrt das PDH keinen von ihnen selbst; das entscheidet ein Mensch auf der Seite der Person.
+func (p *Plan) owners(in Input, ix *index) {
+	var gone []string
+	for _, m := range in.Snap.Members {
+		if m.Role != RoleOwner || m.Status != StatusConfirmed || !ix.acc[m.Account].Enabled || slices.Contains(in.LocksOK, m.Account) {
+			continue
+		}
+		if x := ix.owner[m.Account]; x == nil || x.Gone == "" {
+			return
+		}
+		gone = append(gone, m.Account)
+	}
+	p.Keep = gone
+}
+
 // brake: Verlören auf einmal viele den Zugang, wartet das auf einen Menschen – gleich ob durch Sperren, ein entzogenes Recht oder
-// eine fehlende Abteilung. Bestätigt sind immer nur die gezeigten Konten; was das PDH an einem Tag schon genommen hat, zählt mit.
+// eine fehlende Abteilung. Bestätigt sind immer nur die gezeigten Konten; was das PDH an einem Tag schon genommen hat, zählt mit,
+// jedes Konto einmal.
 func (p *Plan) brake(in Input, ix *index, aim aims) {
+	have, twice := pdhGroups(in.Snap)
 	grouped := map[string]bool{}
-	for _, g := range in.Snap.OrgGroup {
-		if strings.HasPrefix(g.External, GroupPrefix) {
+	for _, g := range have {
+		if !twice[g.External] && !ix.strangers(g) { // andere fasst das PDH nicht an, dort verliert niemand etwas
 			for _, id := range g.Accounts {
 				grouped[id] = true
 			}
 		}
 	}
-	active := 0
+	count, lost := map[string]bool{}, map[string]bool{}
+	for _, id := range in.Recent {
+		count[id], lost[id] = true, true
+	}
 	var rest []string
 	for _, x := range in.People {
 		a, ok := ix.acc[x.Account]
 		if !ok || !a.Enabled {
 			continue
 		}
-		active++
+		count[a.ID] = true
 		m, is := ix.mem[a.ID]
 		lose := x.Gone != ""
 		if is && !m.Revoked() && p.OrgHalt == "" {
 			lose = lose || !x.May && m.Role == RoleUser || in.Snap.Groups && grouped[a.ID] && !aim.in[a.ID]
 		}
 		switch {
-		case !lose:
+		case !lose || slices.Contains(p.Keep, a.ID):
 		case slices.Contains(in.LocksOK, a.ID):
 			p.OKLeft = append(p.OKLeft, a.ID)
 		default:
-			rest = append(rest, a.ID)
+			rest, lost[a.ID] = append(rest, a.ID), true
 		}
 	}
-	if n := len(rest) + in.Recent; len(rest) > 0 && n > brakeMin && n*brakePart > active+in.Recent {
-		slices.Sort(rest)
+	slices.Sort(rest)
+	if len(rest) > 0 && len(lost) > brakeMin && len(lost)*brakePart > len(count) {
 		p.Held = rest
+	} else {
+		p.Lose = rest
 	}
+}
+
+// pdhGroups: die Gruppen des PDH im Tresor. twice = dieselbe Kennung steht mehrmals.
+func pdhGroups(s Snapshot) (have map[string]Group, twice map[string]bool) {
+	have, twice = map[string]Group{}, map[string]bool{}
+	for _, g := range s.OrgGroup {
+		if !strings.HasPrefix(g.External, GroupPrefix) {
+			continue
+		}
+		if _, ok := have[g.External]; ok {
+			twice[g.External] = true
+		}
+		have[g.External] = g
+	}
+	return have, twice
+}
+
+// strangers: In der Gruppe steht jemand, den das PDH nicht kennt.
+func (ix *index) strangers(g Group) bool {
+	return slices.ContainsFunc(g.Accounts, func(id string) bool { return ix.owner[id] == nil })
 }
 
 func (p *Plan) halts(in Input) {
@@ -403,6 +463,7 @@ func (p *Plan) aims(in Input, ix *index) aims {
 }
 
 // groups: je Abteilung eine Gruppe. Der Tresor ersetzt die Mitglieder einer Gruppe immer ganz; geschickt wird nur, was abweicht.
+// Wer die Abteilung wechselt, verlässt die alte Gruppe erst, wenn er in der neuen wirklich zu sehen ist.
 func (p *Plan) groups(in Input, ix *index, aim aims) {
 	if p.OrgHalt != "" || !in.Snap.Groups {
 		return
@@ -411,16 +472,22 @@ func (p *Plan) groups(in Input, ix *index, aim aims) {
 	for _, d := range in.Depts {
 		names[d.ID] = strings.TrimSpace(d.Name)
 	}
-	have := map[string]Group{}
-	twice := map[string]bool{}
-	for _, g := range in.Snap.OrgGroup {
-		if !strings.HasPrefix(g.External, GroupPrefix) {
-			continue
+	have, twice := pdhGroups(in.Snap)
+	stay := map[string][]string{} // Gruppe → Personen, die auf ihre neue warten
+	for d, us := range aim.users {
+		to := GroupPrefix + d
+		for _, u := range us {
+			acc := ix.byExt[u][0]
+			if !twice[to] && slices.Contains(have[to].Accounts, acc) {
+				continue
+			}
+			for e, g := range have {
+				if e != to && slices.Contains(g.Accounts, acc) {
+					stay[e] = append(stay[e], u)
+					p.Busy[strings.TrimPrefix(e, GroupPrefix)] = true
+				}
+			}
 		}
-		if _, ok := have[g.External]; ok {
-			twice[g.External] = true
-		}
-		have[g.External] = g
 	}
 	ids := map[string]bool{}
 	for d := range aim.users {
@@ -444,7 +511,7 @@ func (p *Plan) groups(in Input, ix *index, aim aims) {
 		if len(name) > 100 {
 			name = strings.ToValidUTF8(name[:100], "")
 		}
-		users := aim.users[dept]
+		users := append(slices.Clone(aim.users[dept]), stay[e]...)
 		slices.Sort(users)
 		target := make([]string, 0, len(users))
 		for _, u := range users {
@@ -460,7 +527,7 @@ func (p *Plan) groups(in Input, ix *index, aim aims) {
 		if name == "" {
 			name = "Abteilung"
 		}
-		if twice[e] || slices.ContainsFunc(now, func(id string) bool { return ix.owner[id] == nil }) {
+		if twice[e] || ix.strangers(g) {
 			p.GroupBad = append(p.GroupBad, name)
 			continue
 		}

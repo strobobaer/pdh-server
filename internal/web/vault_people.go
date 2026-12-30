@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -54,25 +55,28 @@ type vaultOwner struct {
 
 // vaultPeopleState: app_settings vault.people.
 type vaultPeopleState struct {
-	Org        string               `json:"org,omitempty"`
-	OrgName    string               `json:"org_name,omitempty"`
-	Checked    string               `json:"checked,omitempty"` // Version, deren Aufbau mit der Schnittstelle verglichen ist
-	OKAt       time.Time            `json:"ok_at,omitzero"`
-	Err        string               `json:"err,omitempty"`
-	ErrSince   time.Time            `json:"err_since,omitzero"`
-	Halt       []string             `json:"halt,omitempty"`
-	HeldLock   int                  `json:"held_lock,omitempty"` // so viele verlören auf einmal den Zugang …
-	Held       []string             `json:"held,omitempty"`      // … diese Konten
-	LocksOK    []string             `json:"locks_for,omitempty"` // für diese Konten bestätigt
-	LocksAt    time.Time            `json:"locks_at,omitzero"`   // letzte bestätigte Sperrung
-	Stray      []vaultpeople.Stray  `json:"stray,omitempty"`     // Mitglieder mit einer Kennung des PDH, aber ohne Person
-	GroupBad   []string             `json:"group_bad,omitempty"`
-	NoShare    []string             `json:"no_share,omitempty"`    // Gruppen ohne Sammlung
-	Owners     int                  `json:"owners,omitempty"`      // „Owner“ in der Organisation
-	OwnersOpen int                  `json:"owners_open,omitempty"` // … ohne zweiten Faktor
-	Orgs       int                  `json:"orgs,omitempty"`
-	PolMiss    []string             `json:"pol_miss,omitempty"` // Richtlinien, die im Tresor nicht wirken
-	Told       map[string]time.Time `json:"told,omitempty"`
+	Org      string    `json:"org,omitempty"`
+	OrgName  string    `json:"org_name,omitempty"`
+	Checked  string    `json:"checked,omitempty"` // Version, deren Aufbau mit der Schnittstelle verglichen ist
+	OKAt     time.Time `json:"ok_at,omitzero"`
+	Err      string    `json:"err,omitempty"`
+	ErrSince time.Time `json:"err_since,omitzero"`
+	Halt     []string  `json:"halt,omitempty"`
+	HeldLock int       `json:"held_lock,omitempty"` // so viele verlören auf einmal den Zugang …
+	Held     []string  `json:"held,omitempty"`      // … diese Konten
+	LocksOK  []string  `json:"locks_for,omitempty"` // für diese Konten bestätigt
+	// Lost: wann das PDH einem Konto zuletzt ohne Rückfrage den Zugang genommen hat, gleich ob durch Sperren, Entziehen oder die
+	// Gruppe; gemerkt vor dem Ausführen, 24 Stunden lang.
+	Lost       map[string]time.Time        `json:"lost,omitempty"`
+	Cands      map[string]vaultpeople.Cand `json:"cands,omitempty"` // je Person das Konto, um das es beim Zuordnen geht
+	Stray      []vaultpeople.Stray         `json:"stray,omitempty"` // Mitglieder mit einer Kennung des PDH, aber ohne Person
+	GroupBad   []string                    `json:"group_bad,omitempty"`
+	NoShare    []string                    `json:"no_share,omitempty"`    // Gruppen ohne Sammlung
+	Owners     int                         `json:"owners,omitempty"`      // „Owner“ in der Organisation
+	OwnersOpen int                         `json:"owners_open,omitempty"` // … ohne zweiten Faktor
+	Orgs       int                         `json:"orgs,omitempty"`
+	PolMiss    []string                    `json:"pol_miss,omitempty"` // Richtlinien, die im Tresor nicht wirken
+	Told       map[string]time.Time        `json:"told,omitempty"`
 }
 
 func (h *Handler) vaultPeopleLoad(ctx context.Context) (s vaultPeopleState) {
@@ -104,7 +108,7 @@ type vaultPerson struct {
 	LockSince, LockedAt         *time.Time
 	LockReason                  string
 	TaskOpen                    bool
-	RemindedAt, RevokedAt       *time.Time
+	RemindedAt                  *time.Time
 	OldDeptID, OldDept          string
 	Notes                       []string
 	Err                         string
@@ -112,7 +116,8 @@ type vaultPerson struct {
 	Recovery, App               bool
 	Status, Role                *int
 	LastActive, SeenAt          *time.Time
-	LastOwner                   bool // der letzte „Besitzer“ mit Zugang (nur auf der Seite der Person)
+	LastOwner                   bool             // der letzte „Besitzer“ mit Zugang (nur auf der Seite der Person)
+	Cand                        vaultpeople.Cand // Konto zum Zuordnen oder Übernehmen (ebenso)
 }
 
 // LockPending: Das Konto ist zu sperren, der Tresor zeigt es aber noch als offen.
@@ -138,7 +143,7 @@ func (h *Handler) vaultPersons(ctx context.Context, where string, args ...any) (
 			COALESCE(vp.member_seen, false) AS member_seen, COALESCE(vp.revoked, '') AS revoked, vp.lock_since, vp.locked_at, COALESCE(vp.lock_reason, '') AS lock_reason,
 			COALESCE(vp.task_open, false) AS task_open, vp.reminded_at, COALESCE(vp.dept_id::text, '') AS old_dept_id, COALESCE(vp.dept_name, '') AS old_dept,
 			COALESCE(vp.notes, '{}') AS notes, COALESCE(vp.error, '') AS error, COALESCE(vp.enabled, false) AS enabled, COALESCE(vp.registered, false) AS registered,
-			COALESCE(vp.twofa, false) AS twofa, COALESCE(vp.recovery, false) AS recovery, COALESCE(vp.app, false) AS app, vp.status, vp.role, vp.last_active, vp.seen_at, vp.revoked_at
+			COALESCE(vp.twofa, false) AS twofa, COALESCE(vp.recovery, false) AS recovery, COALESCE(vp.app, false) AS app, vp.status, vp.role, vp.last_active, vp.seen_at
 		FROM vault_people vp FULL OUTER JOIN users u ON u.id = vp.user_id LEFT JOIN departments d ON d.id = u.department_id)
 		SELECT * FROM p WHERE (row_id <> '' OR (may AND gone = ''))` + where + ` ORDER BY lower(name), person`
 	rows, err := h.db.Query(ctx, q, append([]any{listToday().Format(dayISO), h.permImpliers(permVaultUse), permVaultUse}, args...)...)
@@ -148,7 +153,7 @@ func (h *Handler) vaultPersons(ctx context.Context, where string, args ...any) (
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (x vaultPerson, err error) {
 		return x, row.Scan(&x.RowID, &x.Person, &x.User, &x.Name, &x.Email, &x.EmailTwice, &x.DeptID, &x.Dept, &x.Gone, &x.May, &x.ConsentAt, &x.Account, &x.Origin,
 			&x.VaultEmail, &x.InvitedAt, &x.MemberSeen, &x.Revoked, &x.LockSince, &x.LockedAt, &x.LockReason, &x.TaskOpen, &x.RemindedAt, &x.OldDeptID, &x.OldDept,
-			&x.Notes, &x.Err, &x.Enabled, &x.Registered, &x.TwoFA, &x.Recovery, &x.App, &x.Status, &x.Role, &x.LastActive, &x.SeenAt, &x.RevokedAt)
+			&x.Notes, &x.Err, &x.Enabled, &x.Registered, &x.TwoFA, &x.Recovery, &x.App, &x.Status, &x.Role, &x.LastActive, &x.SeenAt)
 	})
 }
 
@@ -328,6 +333,7 @@ func (h *Handler) vaultPeopleRun(ctx context.Context, now time.Time) error {
 // vaultPeopleRounds: planen, ausführen, nachmessen – höchstens viermal, danach noch einmal nur messen. Was nach dem Ausführen
 // immer noch ansteht, hat nicht gewirkt und wird gemeldet statt wiederholt.
 func (h *Handler) vaultPeopleRounds(ctx context.Context, st *vaultPeopleState, now time.Time) error {
+	maps.DeleteFunc(st.Lost, func(_ string, at time.Time) bool { return now.Sub(at) >= 24*time.Hour })
 	key := h.vaultSecret(ctx, vaultSetOrgKey)
 	owners := h.vaultRecordLoad(ctx).Owners
 	run := &vaultRunState{tried: map[string]bool{}}
@@ -358,9 +364,9 @@ func (h *Handler) vaultPeopleRounds(ctx context.Context, st *vaultPeopleState, n
 			}
 		}
 		plan := vaultpeople.Make(vaultpeople.Input{Snap: snap, Org: st.Org, Key: key != "", People: vaultPlanPeople(ps, owners), Depts: ds, LocksOK: st.LocksOK,
-			Recent: vaultRecent(ps, st.LocksAt, now)})
+			Recent: slices.Collect(maps.Keys(st.Lost))})
 		if len(plan.OKLeft) < len(st.LocksOK) {
-			st.LocksOK, st.LocksAt = plan.OKLeft, now
+			st.LocksOK = plan.OKLeft
 		}
 		if err := h.vaultMeasured(ctx, st, ps, snap, plan, now); err != nil {
 			return err
@@ -368,6 +374,17 @@ func (h *Handler) vaultPeopleRounds(ctx context.Context, st *vaultPeopleState, n
 		if round == 4 {
 			h.vaultPeopleRest = len(plan.Steps)+len(plan.Groups) > 0 // gleich weiter, nicht erst in einer Viertelstunde
 			break
+		}
+		if len(plan.Lose) > 0 { // erst merken: Bricht der Durchgang ab, zählt es trotzdem
+			if st.Lost == nil {
+				st.Lost = map[string]time.Time{}
+			}
+			for _, id := range plan.Lose {
+				st.Lost[id] = now
+			}
+			if err := h.vaultPeopleSave(ctx, *st); err != nil {
+				return errors.Join(append(fails, err)...)
+			}
 		}
 		did, errs := h.vaultExecute(ctx, st, key, ps, plan, run, now)
 		fails = append(fails, errs...)
@@ -379,22 +396,6 @@ func (h *Handler) vaultPeopleRounds(ctx context.Context, st *vaultPeopleState, n
 		return fails[0]
 	}
 	return nil
-}
-
-// vaultRecent: wie vielen das PDH in den letzten 24 Stunden den Zugang genommen hat, seit zuletzt jemand das bestätigt hat.
-func vaultRecent(ps []vaultPerson, since, now time.Time) (n int) {
-	if t := now.Add(-24 * time.Hour); since.Before(t) {
-		since = t
-	}
-	for _, p := range ps {
-		if p.LockReason == vaultLockHand || p.LockReason == vaultLockThere {
-			continue
-		}
-		if p.LockedAt != nil && p.LockedAt.After(since) || p.Revoked == vaultpeople.RevokedPDH && p.RevokedAt != nil && p.RevokedAt.After(since) {
-			n++
-		}
-	}
-	return n
 }
 
 // vaultAdopt legt die Zeile einer Person wieder an, deren Kennung der Tresor kennt (z. B. nach einer zurückgespielten Sicherung des PDH).
@@ -452,6 +453,7 @@ func (h *Handler) vaultMeasured(ctx context.Context, st *vaultPeopleState, ps []
 	}
 	st.PolMiss = vaultpeople.MissingPolicies(snap.Policies)
 	st.Halt, st.HeldLock, st.Held, st.Stray, st.GroupBad, st.NoShare = plan.Halt, len(plan.Held), plan.Held, plan.Strays, plan.GroupBad, nil
+	st.Cands = plan.Cands
 	for _, o := range snap.Orgs {
 		if o.ID == st.Org {
 			st.OrgName = o.Name

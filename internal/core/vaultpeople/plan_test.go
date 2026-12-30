@@ -45,7 +45,8 @@ func TestPlanPerson(t *testing.T) {
 	}{
 		{"alles gut", func(*Input, *Person, *Account, *Member) {}, "", "", "-"},
 		{"ausgeschieden", func(_ *Input, x *Person, _ *Account, _ *Member) { x.Gone = "inaktiv" }, "sperren entziehen", "", "-"},
-		{"ausgeschieden, Hauptverwalter", func(_ *Input, x *Person, _ *Account, m *Member) { x.Gone, m.Role = "inaktiv", RoleOwner }, "sperren", "", "-"},
+		{"ausgeschieden, Administrator", func(_ *Input, x *Person, _ *Account, m *Member) { x.Gone, m.Role = "inaktiv", RoleAdmin }, "sperren", "", "-"},
+		{"ausgeschieden, letzter Besitzer", func(_ *Input, x *Person, _ *Account, m *Member) { x.Gone, m.Role = "inaktiv", RoleOwner }, "", NoteLastOwner, "-"},
 		{"Recht zurück, andere Adresse", func(_ *Input, x *Person, _ *Account, m *Member) {
 			x.Revoked, x.Email, m.Status = RevokedPDH, "neu@example.org", -126
 		}, "", NoteMail, "-"},
@@ -180,8 +181,52 @@ func TestPlanBrake(t *testing.T) {
 	if p := Make(in); len(p.Held) != 0 || strings.Count(kinds(p), "sperren") != 5 || strings.Count(kinds(p), "entziehen") != 5 {
 		t.Fatal("fünf Sperren dürfen nicht warten")
 	}
-	if in.Recent = 1; len(Make(in).Held) != 5 {
+	if in.Recent = []string{id(112)}; len(Make(in).Held) != 5 {
 		t.Fatal("was heute schon gesperrt wurde, zählt nicht mit")
+	}
+	if in.Recent = []string{id(101)}; len(Make(in).Held) != 0 {
+		t.Fatal("dasselbe Konto zählt doppelt")
+	}
+}
+
+// Den letzten Besitzer mit Zugang sperrt das PDH nicht von selbst, auch nicht zwei auf einmal.
+func TestPlanLastOwner(t *testing.T) {
+	in := good()
+	for n := range 3 {
+		in.member(n + 1)
+	}
+	in.Snap.Members[0].Role, in.Snap.Members[1].Role = RoleOwner, RoleOwner
+	in.People[0].Gone = "inaktiv"
+	if p := Make(in); kinds(p) != "sperren" || len(p.Keep) != 0 {
+		t.Fatalf("ein zweiter ist noch da: %q %v", kinds(p), p.Keep)
+	}
+	in.Snap.Accounts[1].Enabled = false
+	if p := Make(in); kinds(p) != "" || !slices.Equal(p.Keep, []string{id(101)}) || !slices.Contains(p.Notes[id(1)], NoteLastOwner) {
+		t.Fatalf("letzter gesperrt: %q %v %v", kinds(p), p.Keep, p.Notes)
+	}
+	in.Snap.Accounts[1].Enabled, in.People[1].Gone, in.People[2].Gone = true, "inaktiv", "inaktiv"
+	if p := Make(in); kinds(p) != "sperren entziehen" || len(p.Keep) != 2 {
+		t.Fatalf("beide zugleich: %q %v", kinds(p), p.Keep)
+	}
+}
+
+// Wechselt jemand die Abteilung, bleibt der alte Zugang, bis der neue da ist.
+func TestPlanMoveWaits(t *testing.T) {
+	in := good()
+	in.member(1)
+	in.member(2)
+	in.People[0].Dept = id(902)
+	in.Snap.OrgGroup = []Group{{External: GroupPrefix + id(901), Name: "Werkstatt", Accounts: []string{id(101), id(102)}},
+		{External: GroupPrefix + id(902), Name: "Büro", Accounts: []string{id(999)}}}
+	p := Make(in)
+	if len(p.Groups) != 0 || len(p.GroupBad) != 1 || !p.Busy[id(901)] || !p.Busy[id(902)] {
+		t.Fatalf("neue Gruppe geht nicht, alte trotzdem weg: %+v %v", p.Groups, p.Busy)
+	}
+	// Steht jemand ohne Abteilung nur in einer Gruppe, die das PDH nicht anfasst, verliert er nichts
+	in.People[0].Dept, in.Snap.OrgGroup[0].Accounts = "", []string{id(102)}
+	in.Snap.OrgGroup[1].Accounts = []string{id(999), id(101)}
+	if p = Make(in); len(p.Lose) != 0 {
+		t.Fatalf("zählt als Verlust: %v", p.Lose)
 	}
 }
 
@@ -213,8 +258,12 @@ func TestPlanBrakeWhole(t *testing.T) {
 	for i := range in.People {
 		in.People[i].Gone, in.People[i].May, in.People[i].Dept = "", true, id(902)
 	}
-	if p = Make(in); len(p.Held) != 0 || len(p.Groups) != 2 {
+	if p = Make(in); len(p.Held) != 0 || len(p.Lose) != 0 || len(p.Groups) != 1 || p.Groups[0].Name != "Büro" {
 		t.Fatalf("Umzug: %v %v", p.Held, p.Groups)
+	}
+	in.Snap.OrgGroup = append(in.Snap.OrgGroup, Group{External: GroupPrefix + id(902), Name: "Büro", Accounts: all})
+	if p = Make(in); len(p.Held) != 0 || len(p.Groups) != 1 || len(p.Groups[0].Members) != 0 {
+		t.Fatalf("Umzug, zweiter Schritt: %v %v", p.Held, p.Groups)
 	}
 }
 
@@ -270,12 +319,18 @@ func TestPlanGroups(t *testing.T) {
 	if p := Make(in); len(p.Groups) != 0 || len(p.GroupBad) != 0 {
 		t.Fatalf("nichts zu tun, geplant: %+v %v", p.Groups, p.GroupBad)
 	}
-	// Abteilungswechsel: aus der alten heraus, in die neue hinein
+	// Abteilungswechsel: erst in die neue hinein, dann aus der alten heraus
 	in.People[0].Dept = id(902)
-	want = []ImportGroup{{GroupPrefix + id(901), "Werkstatt", []string{}}, {GroupPrefix + id(902), "Büro", []string{id(1), id(2)}}}
+	want = []ImportGroup{{GroupPrefix + id(902), "Büro", []string{id(1), id(2)}}}
 	if g := Make(in).Groups; !reflect.DeepEqual(g, want) {
 		t.Fatalf("%+v", g)
 	}
+	in.Snap.OrgGroup[1].Accounts = []string{id(101), id(102)}
+	want = []ImportGroup{{GroupPrefix + id(901), "Werkstatt", []string{}}}
+	if g := Make(in).Groups; !reflect.DeepEqual(g, want) {
+		t.Fatalf("%+v", g)
+	}
+	in.Snap.OrgGroup[1].Accounts = []string{id(102)}
 	// Ausgeschiedene und Personen ohne Recht verlassen ihre Gruppe
 	in.People[0].Dept, in.People[0].Gone, in.People[1].May = id(901), "inaktiv", false
 	for _, g := range Make(in).Groups {
