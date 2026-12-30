@@ -65,6 +65,7 @@ type updateAgent struct {
 
 	inetRoot  string                                                     // "" = Betrieb; Ordner statt / in Tests (internet.go)
 	inetProbe func(context.Context, inetProbeReq) ([]inet.Result, error) // nil = eigener Prozess
+	inetDraft inetDraft                                                  // geprüfte, noch nicht angewendete Proxy-Angaben (nur im Speicher)
 
 	mountUnitShow func(context.Context) (string, error) // nil = „systemctl show pdh -p User -p Group“ (mounts.go)
 
@@ -200,6 +201,7 @@ func main() {
 		agent.svcResume()                                  // Zusatzdienste: offener Auftrag wird zurückgestellt, ein offener Haken-Lauf wird verworfen (svc_job.go)
 		go agent.pruneVersionOrphans(context.Background()) // verwaiste ESPHome-Kandidaten (esppdh_versions.go)
 		go agent.netResume(context.Background())           // wartende Netzwerk-Änderung nach Neustart (net.go)
+		go agent.inetSyncLoop(context.Background())        // Vermittler zum Proxy auf das Programm dieses Stands bringen (internet_proxy.go)
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {

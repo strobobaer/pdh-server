@@ -4998,8 +4998,8 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   {{template "hb-shots" (dict "Ref" (index $s "tailnet") "Can" $can)}}
 </section>
 
-<section class="hb-ch" id="internetzugang" data-title="Internetzugang (Firewall &amp; Stammzertifikat)" data-pages="server-config">
-  <h2><i class="ti ti-world-check"></i> Internetzugang (Firewall &amp; Stammzertifikat)</h2>
+<section class="hb-ch" id="internetzugang" data-title="Internetzugang (Firewall, Proxy &amp; Stammzertifikat)" data-pages="server-config">
+  <h2><i class="ti ti-world-check"></i> Internetzugang (Firewall, Proxy &amp; Stammzertifikat)</h2>
   <p>Updates, E-Mail über Microsoft 365, Copilot, Push und andere Dienste brauchen das Internet. Steht eine Firewall davor, siehst du unter <b>Verwaltung → Einstellbaum → Netzwerk &amp; Fernzugang → Internetzugang</b>, was durchkommt und was nicht. Die Seite gibt es nur in der neuen Oberfläche und nur für <b>Administratoren</b> mit dem Recht „Server-Einstellungen“ ohne Abteilungsgrenze. Ab Werk ist nichts eingetragen; ohne Firewall brauchst du hier nichts zu tun.</p>
   <h3>Was die Firewall tun kann</h3>
   <ul>
@@ -5028,24 +5028,39 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Laufen Zusatzdienste in Docker, entscheidest du mit <b>Docker gleich mit neu starten</b>: Nur dann lädt Docker neue Versionen über die Firewall. Grafana, n8n und pgAdmin sind dabei kurz weg. Nimmt der Server die Änderung zurück, startet Docker noch einmal neu.</li>
       <li>Kennwort eingeben, <b>Anwenden</b>. Das PDH startet neu, das dauert etwa eine halbe Minute.</li>
       <li>Danach hast du <b>5 Minuten</b> für <b>Änderung behalten</b>. Ohne Bestätigung stellt der Server den alten Stand von selbst wieder her, auch nach einem Stromausfall. Ist danach weniger erreichbar als vorher oder startet ein Dienst nicht, nimmt er die Änderung sofort zurück.</li>
-      <li>Alle Administratoren bekommen eine Nachricht mit Name und Fingerabdruck, sobald jemand ein Zertifikat einträgt oder entfernt.</li>
+      <li>Alle Administratoren bekommen eine Nachricht mit Name und Fingerabdruck, sobald jemand ein Zertifikat einträgt oder entfernt. Beim Proxy gilt dasselbe.</li>
     </ol></div>
+  <div class="hb-howto"><b><i class="ti ti-route"></i> So trägst du einen Proxy ein</b>
+    <ol class="hb-steps">
+      <li>Nur nötig, wenn der Server nicht direkt ins Internet darf. Den Betreuer nach <b>Adresse und Port</b> fragen und danach, ob eine <b>Anmeldung</b> nötig ist. Am besten bekommt der Server ein eigenes Konto.</li>
+      <li>Unter <b>Proxy</b> auf <b>Proxy eintragen …</b> gehen und die Adresse eingeben, zum Beispiel <code>http://proxy.firma.local:3128</code>. Benutzer und Kennwort kommen in die eigenen Felder, nie in die Adresse.</li>
+      <li>Bei <b>Ausnahmen</b> stehen Namen, die direkt gehen sollen. Das eigene Netz und der Server selbst gehen immer direkt. Namen aus deinen Einstellungen, die ins eigene Netz zeigen, schlägt das PDH vor.</li>
+      <li><b>Prüfen</b>: Der Server probiert jedes Ziel über den Proxy aus. Geändert ist noch nichts. Die geprüften Angaben gelten zehn Minuten.</li>
+      <li>Läuft Docker, entscheide über <b>Docker gleich mit neu starten</b>. Ohne Neustart lädt Docker womöglich keine neuen Versionen.</li>
+      <li>Kennwort eingeben, <b>Anwenden</b> und innerhalb von <b>5 Minuten</b> mit <b>Änderung behalten</b> bestätigen. Sonst gilt von selbst wieder der alte Stand.</li>
+    </ol></div>
+  <p>Der Proxy gilt für PDH, Updates, Betriebssystem, Nextcloud, ESPHome und Docker. <b>Programme in Docker</b>, zum Beispiel Abläufe in n8n, stellt das PDH nicht um. Cloudflare-Tunnel, Tailscale, E-Mail-Versand (SMTP) und MQTT gehen nie über den Proxy; ihre Freigaben stehen auf der Freigabeliste.</p>
+  <p><b>Kennwort des Proxys:</b> Es lässt sich nur setzen, nie anzeigen. Lässt du das Feld beim Ändern leer, bleibt das eingetragene; bei anderer Adresse oder anderem Benutzer musst du es neu eingeben. Es kommt in keine Sicherung: Nach einer Wiederherstellung trägst du es neu ein. Bei <code>http://</code> ist es auf dem Weg zur Firewall lesbar, auch schon beim Prüfen. Nimm <code>https://</code>, wenn der Proxy es anbietet. Nach <b>Änderung behalten</b> hebt der Server ein altes Kennwort nicht auf; ein geänderter oder entfernter Proxy lässt sich dann nicht mehr mit <code>zurueck</code> zurückholen.</p>
+  <p>Steht dort „<b>Am Server ist schon ein Proxy von Hand eingetragen</b>“, nennt die Seite die Stellen. Das PDH überschreibt sie nie. Erst wenn sie am Server bereinigt sind, lässt sich der Proxy hier eintragen. Hat Nextcloud schon einen eigenen Proxy, bleibt auch der, mit einem Hinweis. Eigene Ausnahmen in Nextcloud (<code>proxyexclude</code>) bleiben ebenfalls stehen; das PDH ergänzt und entfernt nur seine eigenen.</p>
+  <p><b>„Das Ziel steht im eigenen Netz und geht nicht über den Proxy“:</b> Über diese Verbindung gehen nur Ziele im Internet. Trage den Namen bei <b>Ausnahmen</b> ein, dann geht er direkt. Kennt der DNS-Server im Haus keine Internetnamen, prüft nur noch der Proxy die Namen; nur Namen aus der eigenen Domäne des Servers bleiben auch dann gesperrt. Bitte deshalb den Betreuer, für den Server am Proxy die Netze im Haus zu sperren.</p>
+  <p><b>„Die Verbindung zum Proxy läuft nicht“:</b> Bei einem Proxy mit Anmeldung oder mit <code>https://</code> hält der Dienst <code>pdh-internet</code> am Server die Verbindung. Steht er, kommt der Server nicht ins Internet. <code>systemctl status pdh-internet</code> am Server nennt den Grund. „<b>Die Verbindung zum Proxy startet auf diesem Server nicht</b>“ erscheint zum Beispiel in manchen LXC-Containern: Dort geht nur ein Proxy mit <code>http://</code> und ohne Anmeldung.</p>
+  <p><b>Updates hinter dem Proxy:</b> Finden „Update prüfen“ oder ein Update GitHub nicht, nennt die Meldung den Proxy, wenn es an ihm liegt. Geht das PDH auf eine ältere Fassung zurück, bleibt die Verbindung zum Proxy bestehen, auch wenn die ältere Fassung sie nicht anzeigt.</p>
   <p>Steht unter dem Zertifikat „<b>kein Stammzertifikat, sondern ein Zwischenzertifikat</b>“, bitte den Betreuer um das oberste Zertifikat. Mit dem Zwischenzertifikat kann die Prüfung gut aussehen, während einzelne Programme trotzdem scheitern.</p>
   <p><b>Andere Aufträge:</b> Läuft gerade ein Update, eine Sicherung oder eine Einrichtung, lässt sich nichts anwenden. Umgekehrt starten solche Aufträge nicht, solange eine Änderung auf Bestätigung wartet. Eine Rücknahme wartet mit dem Neustart, bis ein laufender Auftrag fertig ist; abgebrochen wird er nie.</p>
   <p><b>„Die Rücknahme ist noch nicht fertig“</b> heißt: Der Server versucht es alle paar Sekunden selbst weiter. Mit <b>Zurücknehmen</b> stößt du es gleich noch einmal an. Updates und Sicherungen warten so lange, höchstens 24 Stunden. <b>„Nextcloud vertraut dem Zertifikat noch“</b> heißt: Nextcloud hat nicht geantwortet; der Server holt es etwa einen Tag lang nach.</p>
   <p>Das Zertifikat gilt für den <b>ganzen Server</b>: PDH, Betriebssystem-Updates, Nextcloud und ESPHome, Docker nach seinem Neustart. Damit kann die Firewall alles mitlesen, auch Kennwörter und Zugangsschlüssel. Trage deshalb nur ein Zertifikat ein, dessen Fingerabdruck du verglichen hast.</p>
   <h3>Ablauf und Wechsel</h3>
-  <p>60, 30 und 7 Tage vor dem Ablauf und am Ablauftag bekommen die Administratoren eine Nachricht. Das neue Zertifikat trägst du <b>zusätzlich</b> ein, beide gelten nebeneinander. Das alte entfernst du später über <b>Entfernen …</b>. Läuft Docker, setze dabei <b>Docker gleich mit neu starten</b>: Ohne Neustart vertraut Docker dem alten Zertifikat weiter. Das Widget <b>Internetzugang</b> auf der Startseite zeigt Ablauf, letzte Prüfung und eine wartende Änderung.</p>
+  <p>60, 30 und 7 Tage vor dem Ablauf und am Ablauftag bekommen die Administratoren eine Nachricht. Das neue Zertifikat trägst du <b>zusätzlich</b> ein, beide gelten nebeneinander. Das alte entfernst du später über <b>Entfernen …</b>. Läuft Docker, setze dabei <b>Docker gleich mit neu starten</b>: Ohne Neustart vertraut Docker dem alten Zertifikat weiter. Das Widget <b>Internetzugang</b> auf der Startseite zeigt Ablauf, Proxy, letzte Prüfung und eine wartende Änderung.</p>
   <div class="hb-howto"><b><i class="ti ti-lifebuoy"></i> Notausgang: Das PDH ist nicht erreichbar</b>
     <ol class="hb-steps">
       <li>Am Server anmelden (Bildschirm oder SSH). Internet und PDH werden dafür nicht gebraucht.</li>
       <li><code>sudo pdh-internet status</code> zeigt den Stand.</li>
       <li><code>sudo pdh-internet zurueck</code> nimmt die letzte Änderung zurück.</li>
-      <li><code>sudo pdh-internet aus</code> entfernt alle Stammzertifikate, die das PDH eingetragen hat. Von Hand eingetragene bleiben. </li>
+      <li><code>sudo pdh-internet aus</code> entfernt alle Stammzertifikate und den Proxy, die das PDH eingetragen hat. Von Hand Eingetragenes bleibt. Das ist auch der Weg, wenn der Server ohne Proxy gar nicht ins Internet kommt: Auf der Seite nähme er das Entfernen von selbst zurück.</li>
       <li>Docker startet bei beiden Befehlen nur mit <code>--docker</code> am Ende neu. Ohne diesen Zusatz übernimmt Docker die Änderung erst mit seinem nächsten Neustart. Nur eine noch nicht bestätigte Änderung mit gesetztem Docker-Häkchen nimmt <code>zurueck</code> samt Docker-Neustart zurück.</li>
     </ol>
-    <p>Den Befehl gibt es, sobald das erste Mal ein Zertifikat angewendet wurde.</p></div>
-  <p><b>Grenzen:</b> Im <b>Verbund</b> mit zwei Servern und im Docker-Testsystem lassen sich noch keine Zertifikate eintragen; prüfen und die Freigabeliste drucken geht dort. Eine Proxy-Adresse mit Anmeldung lässt sich hier noch nicht einstellen. Kopien des Zertifikats auf Handys, PCs und Terminals richtet das PDH nicht ein.</p>
+    <p>Den Befehl gibt es, sobald das erste Mal ein Zertifikat oder ein Proxy angewendet wurde. Läuft gerade eine ältere Fassung des PDH, die noch keinen Proxy kennt, entfernt ihn <code>sudo bash /usr/local/lib/pdh-internet/pdh-internet aus</code>.</p></div>
+  <p><b>Grenzen:</b> Im <b>Verbund</b> mit zwei Servern und im Docker-Testsystem lassen sich noch weder Zertifikate noch ein Proxy eintragen; prüfen und die Freigabeliste drucken geht dort. Bei der Anmeldung am Proxy kann das PDH nur die Art „Basic“, nicht NTLM oder Kerberos, und keine SOCKS-Proxys. Kopien des Zertifikats auf Handys, PCs und Terminals richtet das PDH nicht ein.</p>
   {{template "hb-shots" (dict "Ref" (index $s "internetzugang") "Can" $can)}}
 </section>
 

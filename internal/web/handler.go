@@ -1706,7 +1706,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/admin/server-config/esppdh/rollback", h.EsppdhRollbackWeb) // Zurück zur vorigen Version
 	// Reiter „Ausfallschutz“: Sicherung aufs Netzlaufwerk über den Update-Agenten (dr.go)
 	// Zwischenspeicher Valkey (cache_valkey.go): Karte, einschalten/ausschalten, installieren, prüfen, leeren, entfernen
-	// Internetzugang (internet_access.go): Stammzertifikat der Firewall, Verbindung prüfen, Freigabeliste
+	// Internetzugang (internet_access.go, internet_proxy.go): Stammzertifikat der Firewall, Proxy, Verbindung prüfen, Freigabeliste
 	r.Get("/admin/server-config/internet", h.InternetPanelWeb)
 	r.Get("/admin/server-config/internet/freigabe", h.InternetSheetPage)
 	r.Post("/admin/server-config/internet/check", h.InternetCheckWeb)
@@ -1715,6 +1715,9 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/admin/server-config/internet/confirm", h.InternetConfirmWeb)
 	r.Post("/admin/server-config/internet/revert", h.InternetRevertWeb)
 	r.Post("/admin/server-config/internet/probe", h.InternetProbeWeb)
+	r.Post("/admin/server-config/internet/proxy-check", h.InternetProxyCheckWeb)
+	r.Post("/admin/server-config/internet/proxy-apply", h.InternetProxyApplyWeb)
+	r.Post("/admin/server-config/internet/proxy-remove", h.InternetProxyRemoveWeb)
 	r.Get("/admin/server-config/cache", h.CachePanelWeb)
 	// Kennwort-Tresor (vault.go): Karte, Angaben, Einrichten, Testmail, Zertifikat, Ein/Aus, Update, Sicherung, Entfernen
 	r.Get("/admin/server-config/vault", h.VaultPanelWeb)

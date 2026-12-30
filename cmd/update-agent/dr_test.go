@@ -342,7 +342,7 @@ func TestDRFileSources(t *testing.T) {
 		if s.Label == "env" && !s.File {
 			t.Error(".env muss als Datei abgeglichen werden")
 		}
-		if s.Label == "systemd" && strings.Join(s.Filter, " ") != "--exclude=pdh-ha.service --exclude=pdh-tresor.service --include=pdh*.service --include=gitea.service --exclude=*" {
+		if s.Label == "systemd" && strings.Join(s.Filter, " ") != "--exclude=pdh-ha.service --exclude=pdh-internet*.service --exclude=pdh-tresor.service --include=pdh*.service --include=gitea.service --exclude=*" {
 			t.Errorf("systemd-Filter %v", s.Filter)
 		}
 	}
