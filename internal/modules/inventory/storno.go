@@ -48,7 +48,13 @@ type StornoOpts struct {
 	// Check prüft die zu stornierenden Zeilen vor dem Buchen (Rechte je Lagerort, Sichtbarkeit),
 	// innerhalb der Transaktion; ein Fehler bricht ab.
 	Check func(orig []*StockMovement) error
+	// Tooling: das Werkzeugarchiv nimmt seinen eigenen Schritt zurück. Alle anderen bekommen für dessen Buchungen
+	// ErrToolingMove – sonst liefen Einsatz und Bestand auseinander.
+	Tooling bool
 }
+
+// ErrToolingMove: die Buchung gehört zu einem Schritt des Werkzeugarchivs (tooling_stock_moves).
+var ErrToolingMove = errors.New("Diese Buchung gehört zum Werkzeugarchiv. Bitte dort den Schritt zurücknehmen (Werkzeuge → Kleinteile oder Akte des Werkzeugs).")
 
 // Storno storniert die Buchung id (bei einer Umlagerung beide Seiten) und liefert die neuen
 // Stornobuchungen. Fehler: ErrStornoReason, ErrNotStornable, ErrAlreadyStorniert,
@@ -63,13 +69,31 @@ func (s *Service) Storno(ctx context.Context, id, reason, userID string, opts St
 	if err != nil {
 		return nil, errors.New("Buchung nicht gefunden")
 	}
-	id = u.String()
-
 	tx, err := s.repo.db.Begin(ctx)
 	if err != nil {
 		return nil, err
 	}
 	defer tx.Rollback(ctx)
+	moves, err := stornoTx(ctx, tx, u.String(), reason, userID, opts)
+	if err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	PublishBooked(moves...)
+	return moves, nil
+}
+
+// StornoInTx storniert wie Storno in der Transaktion des Aufrufers. Die Ereignisse schickt er nach dem Commit mit PublishBooked.
+func StornoInTx(ctx context.Context, tx pgx.Tx, id, reason, userID string, opts StornoOpts) ([]*StockMovement, error) {
+	if reason = strings.TrimSpace(reason); reason == "" {
+		return nil, ErrStornoReason
+	}
+	return stornoTx(ctx, tx, normID(id), reason, userID, opts)
+}
+
+func stornoTx(ctx context.Context, tx pgx.Tx, id, reason, userID string, opts StornoOpts) ([]*StockMovement, error) {
 	if err := lockStocktakeShared(ctx, tx); err != nil {
 		return nil, err
 	}
@@ -80,6 +104,15 @@ func (s *Service) Storno(ctx context.Context, id, reason, userID string, opts St
 	for _, o := range origs {
 		if !stornable(o.Type) {
 			return nil, ErrNotStornable
+		}
+	}
+	if !opts.Tooling { // vor den Sperren der Teile: Das Werkzeugarchiv sperrt erst das Teil, dann die Buchung
+		var tooling bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM tooling_stock_moves WHERE movement_id = $1::uuid)`, id).Scan(&tooling); err != nil {
+			return nil, err
+		}
+		if tooling {
+			return nil, ErrToolingMove
 		}
 	}
 	if opts.Check != nil {
@@ -142,10 +175,6 @@ func (s *Service) Storno(ctx context.Context, id, reason, userID string, opts St
 	if err := markBMStorno(ctx, tx, moves); err != nil {
 		return nil, err
 	}
-	if err := tx.Commit(ctx); err != nil {
-		return nil, err
-	}
-	PublishBooked(moves...)
 	return moves, nil
 }
 

@@ -896,7 +896,7 @@ func (h *Handler) ToolingDeleteWeb(w http.ResponseWriter, r *http.Request) {
 			}
 			return err
 		}
-		if err := tooling.Delete(ctx, tx, id); err != nil {
+		if err := tooling.Delete(ctx, tx, id, ""); err != nil {
 			return err
 		}
 		for _, table := range []string{"record_field_values", "record_field_sets"} {

@@ -39,6 +39,11 @@ type TransferOpts struct {
 	MaxItems int
 }
 
+// TransferRefused: Eine Position lässt sich nicht umbuchen (Bestand, Inventur, Lagerort) – der Text ist für die Person bestimmt.
+type TransferRefused struct{ error }
+
+func (e *TransferRefused) Unwrap() error { return e.error }
+
 // stockKey: ein Teil an einem Lagerort.
 type stockKey struct{ part, node string }
 
@@ -53,14 +58,51 @@ func roundQty(q float64) float64 { return math.Round(q*1000) / 1000 }
 // Sperrreihenfolge wie BookBatchWith: Einmal-Kennung, Inventursperre geteilt, Teile sortiert,
 // dann Lagerplätze sortiert nach (Teil, Ort). Ob der Bestand reicht, steht bei checkTransferStock.
 func (s *Service) Transfer(ctx context.Context, items []TransferItem, userID string, opts TransferOpts) (string, []*StockMovement, error) {
+	p, err := planTransfer(items, opts)
+	if err != nil {
+		return "", nil, err
+	}
+	tx, err := s.repo.db.Begin(ctx)
+	if err != nil {
+		return "", nil, err
+	}
+	defer tx.Rollback(ctx)
+	id, moves, err := p.book(ctx, tx, userID, opts)
+	if err != nil {
+		return "", nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return "", nil, err
+	}
+	PublishBooked(moves...)
+	return id, moves, nil
+}
+
+// TransferInTx bucht wie Transfer in der Transaktion des Aufrufers. Die Ereignisse schickt er nach dem Commit mit PublishBooked.
+func TransferInTx(ctx context.Context, tx pgx.Tx, items []TransferItem, userID string, opts TransferOpts) (string, []*StockMovement, error) {
+	p, err := planTransfer(items, opts)
+	if err != nil {
+		return "", nil, err
+	}
+	return p.book(ctx, tx, userID, opts)
+}
+
+// transferPlan: die geprüften Positionen samt Teilen und Orten (ohne Doppelte, sortiert).
+type transferPlan struct {
+	items        []TransferItem
+	parts, nodes []string
+	badPos       int // erste Position mit fehlendem oder ungültigem Ort (Meldung mit Teilenummer)
+	badNode      string
+}
+
+func planTransfer(items []TransferItem, opts TransferOpts) (p transferPlan, err error) {
 	if len(items) == 0 {
-		return "", nil, errors.New("keine Position")
+		return p, errors.New("keine Position")
 	}
 	if limit := max(MaxTransferItems, opts.MaxItems); len(items) > limit {
-		return "", nil, fmt.Errorf("höchstens %d Positionen je Umbuchung", limit)
+		return p, fmt.Errorf("höchstens %d Positionen je Umbuchung", limit)
 	}
-	items = append([]TransferItem(nil), items...) // die Eingabe des Aufrufers bleibt unverändert
-	var parts, nodes []string                     // ohne Doppelte, sortiert
+	p.items = append([]TransferItem(nil), items...) // die Eingabe des Aufrufers bleibt unverändert
 	seen := map[string]bool{}
 	collect := func(list *[]string, id string) {
 		if !seen[id] {
@@ -68,9 +110,8 @@ func (s *Service) Transfer(ctx context.Context, items []TransferItem, userID str
 			*list = append(*list, id)
 		}
 	}
-	badPos, badNode := 0, "" // erste Position mit fehlendem oder ungültigem Ort (Meldung mit Teilenummer)
-	for i := range items {
-		it := &items[i]
+	for i := range p.items {
+		it := &p.items[i]
 		for n, f := range []struct {
 			id   *string
 			name string
@@ -80,23 +121,22 @@ func (s *Service) Transfer(ctx context.Context, items []TransferItem, userID str
 			case err == nil:
 				*f.id = u.String()
 			case n == 0:
-				return "", nil, fmt.Errorf("Position %d: %s fehlt oder ist ungültig", i+1, f.name)
-			case badNode == "":
-				badPos, badNode = i, f.name
+				return p, fmt.Errorf("Position %d: %s fehlt oder ist ungültig", i+1, f.name)
+			case p.badNode == "":
+				p.badPos, p.badNode = i, f.name
 			}
 		}
-		collect(&parts, it.PartID)
-		collect(&nodes, it.FromNodeID)
-		collect(&nodes, it.ToNodeID)
+		collect(&p.parts, it.PartID)
+		collect(&p.nodes, it.FromNodeID)
+		collect(&p.nodes, it.ToNodeID)
 	}
-	sort.Strings(parts)
-	sort.Strings(nodes)
+	sort.Strings(p.parts)
+	sort.Strings(p.nodes)
+	return p, nil
+}
 
-	tx, err := s.repo.db.Begin(ctx)
-	if err != nil {
-		return "", nil, err
-	}
-	defer tx.Rollback(ctx)
+func (p transferPlan) book(ctx context.Context, tx pgx.Tx, userID string, opts TransferOpts) (string, []*StockMovement, error) {
+	items, parts, nodes := p.items, p.parts, p.nodes
 	if opts.Claim != nil {
 		if err := opts.Claim(ctx, tx); err != nil {
 			return "", nil, err
@@ -112,12 +152,12 @@ func (s *Service) Transfer(ctx context.Context, items []TransferItem, userID str
 		}
 		return fmt.Errorf("Position %d: %w", i+1, err)
 	}
-	if badNode != "" {
-		return "", nil, fail(badPos, fmt.Errorf("%s fehlt oder ist ungültig", badNode))
+	if p.badNode != "" {
+		return "", nil, fail(p.badPos, fmt.Errorf("%s fehlt oder ist ungültig", p.badNode))
 	}
 	for i := range items {
 		if err := checkTransferItem(&items[i], numbers); err != nil {
-			return "", nil, fail(i, err)
+			return "", nil, fail(i, &TransferRefused{err})
 		}
 	}
 
@@ -134,14 +174,14 @@ func (s *Service) Transfer(ctx context.Context, items []TransferItem, userID str
 		if i < 0 {
 			return "", nil, err
 		}
-		return "", nil, fail(i, err)
+		return "", nil, fail(i, &TransferRefused{err})
 	}
 	stock, err := lockStockRows(ctx, tx, parts, nodes)
 	if err != nil {
 		return "", nil, err
 	}
 	if i, err := checkTransferStock(items, stock); err != nil {
-		return "", nil, fail(i, err)
+		return "", nil, fail(i, &TransferRefused{err})
 	}
 
 	var id string
@@ -179,10 +219,6 @@ func (s *Service) Transfer(ctx context.Context, items []TransferItem, userID str
 			return "", nil, err
 		}
 	}
-	if err := tx.Commit(ctx); err != nil {
-		return "", nil, err
-	}
-	PublishBooked(moves...)
 	return id, moves, nil
 }
 
