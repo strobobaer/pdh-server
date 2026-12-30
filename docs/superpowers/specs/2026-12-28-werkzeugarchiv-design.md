@@ -321,6 +321,8 @@ Sie gehen den Abschnitten 7, 9 und 12 vor.
 - **Terminal** lehnt Kleinteile ab. **[F]**
 - **Aufteilen beim Ausbau:** Vorgabe ist „alles stumpf“, bei Arten ohne Schärfen „alles verbraucht“. Ohne das Recht zum Ausmustern gibt es bei Mengen keinen Vorschlag; die Teile werden als stumpf eingetragen. **[F]**
 - **Zurücknehmen** statt Storno im Lager. Eine Ausmusterung nimmt nur der Bereichsadministrator zurück. **[F]**
+- **Zurücknehmen geht nur**, solange der Herkunftsort noch für denselben Zustand steht wie beim Buchen; das Werkzeugrecht gilt dabei an jedem Lagerort wie beim Buchen.
+- **Bestand „im Einsatz“** ändern nur Einbau und Ausbau. Das Lager lehnt andere Buchungen, Umlagerungen und Reservierungen dort ab, außer sie verkleinern eine Abweichung zur eingebauten Menge. Inventur und Gesamtinventur buchen, was gezählt wurde; der Einsatz bleibt dabei stehen, das Kleinteil zeigt die Abweichung, und der Ausbau verlangt bei zu wenig Bestand erst die Korrektur. Was wirklich fehlt, wird beim Ausbau ausgemustert. **[F]**
 - **Laufleistung:** Intervalle zählen bei Mengen nur im laufenden Einsatz, nicht über das einzelne Stück.
 - **Kosten** des Schärfens stehen am Kleinteil, nicht in der Summe der Anlage: Dort ist nicht bekannt, welche Stücke geschärft wurden. **[F]**
 - **Rechte:** kein neues. Kleinteile sieht, wer Werkzeuge ansehen und das Ersatzteil im Lager sehen darf; Buchen braucht zusätzlich „Lager buchen“ an jedem beteiligten Ort. **[F]**

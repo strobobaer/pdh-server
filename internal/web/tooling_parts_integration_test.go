@@ -11,6 +11,9 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"pdh/internal/core/tooling"
 	"pdh/internal/modules/inventory"
@@ -331,4 +334,67 @@ func TestToolingPartTakeWeb(t *testing.T) {
 	e.warm()
 	answer(t, "löschen", e.do("POST", toolingURL+"/"+item+"/delete", admin, url.Values{}), true)
 	e.stock("gelöscht", "50", "0", "0", "0")
+}
+
+// Einzelwerkzeug raus, Kleinteile rein: Der Lagerort des ausgebauten Werkzeugs wird trotzdem geprüft.
+func TestToolingPartSwapFromToolNodeRight(t *testing.T) {
+	e := newTLParts(t)
+	item := e.tool("KT-Band ", e.dA, e.sharp)
+	e.warm()
+	wantCode(t, "Einbau", e.change(e.full, e.place, "", item, newBookOnce(), nil), 303)
+	swap := func(node string) *httptest.ResponseRecorder {
+		return e.change(e.full, e.place, e.openUse(e.place), e.pick(e.partA, e.sharp), newBookOnce(), url.Values{"in_qty": {"5"}, "storage_node_id": {node}})
+	}
+	w := swap(e.foreign)
+	wantCode(t, "fremder Lagerort", w, 422)
+	if !strings.Contains(w.Body.String(), "Für diesen Lagerort fehlt dir das Recht.") {
+		t.Error("Meldung fehlt")
+	}
+	e.stock("nichts gebucht", "50", "0", "0", "0")
+	wantCode(t, "eigener Lagerort", swap(e.sharp), 303)
+	e.stock("Wechsel", "45", "5", "0", "0")
+}
+
+// Zurücknehmen verlangt an jedem Lagerort dasselbe Werkzeugrecht wie der Schritt selbst.
+func TestToolingPartUndoNodeRight(t *testing.T) {
+	e := newTLParts(t)
+	wantCode(t, "Einbau", e.mount(e.full, newBookOnce(), "10"), 303)
+	wantCode(t, "Ausbau", e.change(e.full, e.place, e.openUse(e.place), "", newBookOnce(), url.Values{"nichts": {"1"}, "qty_blunt": {"10"}}), 303)
+	answer(t, "versenden", e.partStep(e.full, e.partA, "versenden", url.Values{"von": {e.blunt}, "qty": {"4"}}), true)
+	e.exec(`UPDATE storage_nodes SET department_id = $2::uuid WHERE id = $1::uuid`, e.away, e.dB)
+	some := e.newFrameUser("ktteil", "tooling.view", "inventory.view", "inventory.book", "tooling.sharpen@"+e.dA)
+	undo := func(uid string) url.Values { return url.Values{"event": {e.lastPartEvent()}, "note": {"vertippt"}} }
+	answer(t, "ohne Schärfrecht am Zielort", e.partStep(some, e.partA, "zurueck", undo(some)), false)
+	e.stock("nichts zurück", "40", "0", "6", "4")
+	all := e.newFrameUser("ktalle", "tooling.view", "inventory.view", "inventory.book", "tooling.sharpen")
+	answer(t, "mit Recht", e.partStep(all, e.partA, "zurueck", undo(all)), true)
+	e.stock("zurück", "40", "0", "10", "0")
+}
+
+// Schärfen abschalten wartet auf einen laufenden Ausbau und sieht dessen stumpfe Teile.
+func TestToolingPartKindOffWhileUnmount(t *testing.T) {
+	e := newTLParts(t)
+	all := e.newFrameUser("ktartall", "tooling.view", "tooling.edit", "inventory.view")
+	wantCode(t, "Einbau", e.mount(e.full, newBookOnce(), "5"), 303)
+	use := e.openUse(e.place)
+	in := tooling.ChangeInput{PlaceID: e.place, ExpectUse: use, Stamp: e.stamp(use), OutBlunt: 5, At: time.Now(), By: e.full}
+	name := e.str(`SELECT name FROM tooling_kinds WHERE id = $1::uuid`, e.kind)
+	var w *httptest.ResponseRecorder
+	e.whileHeldTx(func() {
+		w = e.do("POST", "/werkzeuge/arten/"+e.kind, all, url.Values{"name": {name}, "active": {"1"}})
+	}, func(tx pgx.Tx) error {
+		if err := tooling.LockStockFirst(e.ctx, tx); err != nil {
+			return err
+		}
+		if err := tooling.ResolveParts(e.ctx, tx, &in); err != nil {
+			return err
+		}
+		_, err := tooling.Change(e.ctx, tx, in)
+		return err
+	})
+	answer(t, "Schärfen abschalten", w, false)
+	if e.str(`SELECT sharpenable::text FROM tooling_kinds WHERE id = $1::uuid`, e.kind) != "true" {
+		t.Error("Schärfen ist aus, obwohl stumpfe Teile da sind")
+	}
+	e.stock("Ausbau", "45", "0", "5", "0")
 }

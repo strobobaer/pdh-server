@@ -13,8 +13,9 @@ import (
 
 const (
 	partsBelow = `WITH RECURSIVE t AS (SELECT $1::uuid AS id UNION SELECT n.id FROM storage_nodes n JOIN t ON n.parent_id = t.id)
-		SELECT EXISTS (SELECT 1 FROM spare_part_stock b JOIN tooling_parts p ON p.part_id = b.part_id WHERE b.qty <> 0 AND b.storage_node_id IN (SELECT id FROM t))`
-	roleBusy = "Am bisherigen Lagerort liegen noch Kleinteile. Bitte zuerst umbuchen oder die Schritte abschließen."
+		SELECT EXISTS (SELECT 1 FROM spare_part_stock b JOIN tooling_parts p ON p.part_id = b.part_id WHERE b.qty <> 0 AND b.storage_node_id IN (SELECT id FROM t))
+			OR EXISTS (SELECT 1 FROM spare_part_reservations v JOIN tooling_parts p ON p.part_id = v.part_id WHERE v.qty <> 0 AND v.storage_node_id IN (SELECT id FROM t))`
+	roleBusy = "Am bisherigen Lagerort liegen noch Kleinteile oder sie sind dort reserviert. Bitte zuerst umbuchen oder die Schritte abschließen."
 )
 
 func partsAt(ctx context.Context, q Querier, node string) (bool, error) {
@@ -72,7 +73,7 @@ func SetRole(ctx context.Context, tx pgx.Tx, in RoleInput) error {
 		if busy, err := partsAt(ctx, tx, in.NodeID); err != nil {
 			return err
 		} else if busy {
-			return refuseAt("storage_node_id", "An diesem Lagerort liegen schon Kleinteile. Für „im Einsatz“ bitte einen eigenen, leeren Lagerort wählen.")
+			return refuseAt("storage_node_id", "An diesem Lagerort liegen schon Kleinteile oder sie sind dort reserviert. Für „im Einsatz“ bitte einen eigenen, leeren Lagerort wählen.")
 		}
 	}
 	if in.ID != "" {

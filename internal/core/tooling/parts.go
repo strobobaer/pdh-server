@@ -251,10 +251,11 @@ type partEvent struct {
 	before                                                        partBefore
 }
 
-// partBefore: Laufleistung vor und nach dem Ausbau (wie item.Values und item.Ended).
+// partBefore: Laufleistung vor und nach dem Ausbau (wie item.Values und item.Ended) und die Aufgabe des Herkunftsorts beim Buchen.
 type partBefore struct {
-	Values []savedValue `json:"values,omitempty"`
-	Ended  []savedValue `json:"ended,omitempty"`
+	FromRole string       `json:"from_role"`
+	Values   []savedValue `json:"values,omitempty"`
+	Ended    []savedValue `json:"ended,omitempty"`
 }
 
 func (e partEvent) save(ctx context.Context, tx pgx.Tx, moves []*inventory.StockMovement) (string, error) {
@@ -288,19 +289,20 @@ func transferParts(ctx context.Context, tx pgx.Tx, by, note string, items ...inv
 	if len(items) == 0 {
 		return nil, nil
 	}
-	_, moves, err := inventory.TransferInTx(ctx, tx, items, by, inventory.TransferOpts{Reference: partReference, Notes: note})
+	_, moves, err := inventory.TransferInTx(ctx, tx, items, by, inventory.TransferOpts{Reference: partReference, Notes: note, Tooling: true})
 	return moves, partStockErr(err)
 }
 
 func consumePart(ctx context.Context, tx pgx.Tx, part, node, infra, by, note string, qty float64) (*inventory.StockMovement, error) {
 	m, err := inventory.BookTx(ctx, tx, &inventory.BookMovementInput{PartID: part, StorageNodeID: node, Type: inventory.MovementOut, Qty: qty,
-		InfrastructureID: infra, Reference: partReference, Notes: note, NoNegative: true}, by)
+		InfrastructureID: infra, Reference: partReference, Notes: note, NoNegative: true, Tooling: true}, by)
 	return m, partStockErr(err)
 }
 
 // unmountPart beendet den Einsatz einer Menge und teilt sie auf: stumpf, unbenutzt zurück, ausgemustert (bzw. verbraucht).
 func unmountPart(ctx context.Context, tx pgx.Tx, p changePlan, infra string, at time.Time, before partBefore) ([]*inventory.StockMovement, error) {
 	in, out := p.in, p.out
+	before.FromRole = RoleInUse
 	info, err := lockPartKind(ctx, tx, out.part)
 	if err != nil {
 		return nil, err
@@ -344,7 +346,7 @@ func unmountPart(ctx context.Context, tx pgx.Tx, p changePlan, infra string, at 
 		return nil, err
 	}
 	if roundQty(have-out.qty) < 0 {
-		return nil, refuse("Am Lagerort „im Einsatz“ liegen weniger Teile, als eingebaut sind. Bitte zuerst den Bestand im Lager berichtigen.")
+		return nil, refuse("Am Lagerort „im Einsatz“ liegen weniger Teile, als eingebaut sind. Bitte dort den Bestand im Lager auf die eingebaute Menge korrigieren. Was wirklich fehlt, danach beim Ausbau als ausgemustert oder verbraucht eintragen.")
 	}
 	if _, err := tx.Exec(ctx, `UPDATE tooling_uses SET ended_at = $2, ended_by = NULLIF($3, '')::uuid, end_note = $4, unplanned = $5,
 			reason_id = NULLIF($6, '')::uuid, fault_id = NULLIF($7, '')::uuid WHERE id = $1::uuid`, out.use, at, in.By, in.Note, in.Unplanned, reason, in.FaultID); err != nil {
@@ -530,23 +532,24 @@ func PartStep(ctx context.Context, tx pgx.Tx, in PartStepInput) ([]*inventory.St
 		}
 	}
 	_, err = partEvent{part: in.PartID, action: in.Action, from: in.FromNode, to: in.ToNode, infra: in.InfraID, reason: in.ReasonID, partner: in.PartnerID,
-		note: in.Note, by: in.By, at: at, qty: in.Qty, cost: in.Cost}.save(ctx, tx, moves)
+		note: in.Note, by: in.By, at: at, qty: in.Qty, cost: in.Cost, before: partBefore{FromRole: from}}.save(ctx, tx, moves)
 	return moves, err
 }
 
 // PartUndoInfo: was das Zurücknehmen eines Schritts berührt – für Rechte und Sperren.
 type PartUndoInfo struct {
 	Part, Action, Use, Place, Infra string
-	Gone                            bool // mustert aus (Art mit Schärfen): nur der Bereichsadministrator
+	From                            string // Herkunft der Teile; dorthin gehen sie zurück
+	Gone                            bool   // mustert aus (Art mit Schärfen): nur der Bereichsadministrator
 	Nodes                           []PartNode
 }
 
 // PartUndoOf liest den Schritt; ohne gültigen Schritt ist Part leer.
 func PartUndoOf(ctx context.Context, q Querier, event string) (PartUndoInfo, error) {
 	var u PartUndoInfo
-	err := q.QueryRow(ctx, `SELECT e.part_id::text, e.action, COALESCE(e.use_id::text, ''), COALESCE(x.place_id::text, ''), COALESCE(x.infrastructure_id::text, e.infrastructure_id::text, ''), e.reason_id IS NOT NULL
+	err := q.QueryRow(ctx, `SELECT e.part_id::text, e.action, COALESCE(e.use_id::text, ''), COALESCE(x.place_id::text, ''), COALESCE(x.infrastructure_id::text, e.infrastructure_id::text, ''), COALESCE(e.from_node_id::text, ''), e.reason_id IS NOT NULL
 		FROM tooling_part_events e LEFT JOIN tooling_uses x ON x.id = e.use_id WHERE e.id = $1::uuid AND e.undone_at IS NULL`, event).
-		Scan(&u.Part, &u.Action, &u.Use, &u.Place, &u.Infra, &u.Gone)
+		Scan(&u.Part, &u.Action, &u.Use, &u.Place, &u.Infra, &u.From, &u.Gone)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return PartUndoInfo{}, nil
 	}
@@ -603,11 +606,23 @@ func UndoPart(ctx context.Context, tx pgx.Tx, in PartUndoInput) ([]*inventory.St
 	if err != nil {
 		return nil, err
 	}
+	var old partBefore
+	if err := json.Unmarshal(raw, &old); err != nil {
+		return nil, err
+	}
+	if u.From == "" {
+		return nil, refuse("Der Lagerort, von dem die Teile kamen, wurde gelöscht. Der Schritt lässt sich nicht mehr zurücknehmen.")
+	}
+	if role, err := NodeRole(ctx, tx, u.From); err != nil {
+		return nil, err
+	} else if role != old.FromRole {
+		return nil, refuse("Der Lagerort, von dem die Teile kamen, steht inzwischen für einen anderen Zustand. Bitte zuerst „Lagerorte für Kleinteile“ prüfen.")
+	}
 	switch u.Action {
 	case "mount":
 		err = undoPartMount(ctx, tx, u.Use)
 	case "unmount":
-		err = undoPartUnmount(ctx, tx, u.Use, raw)
+		err = undoPartUnmount(ctx, tx, u.Use, old)
 	}
 	if err != nil {
 		return nil, err
@@ -636,12 +651,8 @@ func undoPartMount(ctx context.Context, tx pgx.Tx, use string) error {
 	return closeTask(ctx, tx, use, "Einbau zurückgenommen.")
 }
 
-func undoPartUnmount(ctx context.Context, tx pgx.Tx, use string, raw []byte) error {
+func undoPartUnmount(ctx context.Context, tx pgx.Tx, use string, old partBefore) error {
 	if err := mayReopen(ctx, tx, use); err != nil {
-		return err
-	}
-	var old partBefore
-	if err := json.Unmarshal(raw, &old); err != nil {
 		return err
 	}
 	var ended *time.Time
@@ -754,6 +765,15 @@ func SetPartKind(ctx context.Context, tx pgx.Tx, part, kind, by string) error {
 		return err
 	case !active:
 		return refuseAt("part_id", "Dieses Ersatzteil ist nicht mehr aktiv.")
+	}
+	var inUse bool // Was dort schon liegt oder reserviert ist, gälte als eingebaut
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM tooling_node_roles r WHERE r.role = 'in_use' AND (
+			EXISTS (SELECT 1 FROM spare_part_stock b WHERE b.part_id = $1::uuid AND b.storage_node_id = r.storage_node_id AND b.qty <> 0)
+			OR EXISTS (SELECT 1 FROM spare_part_reservations v WHERE v.part_id = $1::uuid AND v.storage_node_id = r.storage_node_id AND v.qty <> 0)))`, part).Scan(&inUse); err != nil {
+		return err
+	}
+	if inUse {
+		return refuseAt("part_id", "Dieses Teil liegt an einem Lagerort für „im Einsatz“ oder ist dort reserviert. Bitte zuerst im Lager umbuchen.")
 	}
 	var tracking string
 	err = tx.QueryRow(ctx, `SELECT tracking FROM tooling_kinds WHERE id = $1::uuid FOR SHARE`, kind).Scan(&tracking)
