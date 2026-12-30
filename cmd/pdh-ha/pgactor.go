@@ -451,6 +451,15 @@ func (a *pgActor) promote(ctx context.Context, act ha.Action) error {
 		return errors.New("Datenstand nicht aktuell")
 	}
 	st := a.pg.status(ctx)
+	// Ein Spiegel, der gerade hochfährt, nimmt noch keine Abfragen an: kurz warten statt ablehnen
+	for i := 1; i < pgStartTries && st.State == "error" && !a.frozenPrimary(); i++ {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(pgStartPause):
+		}
+		st = a.pg.status(ctx)
+	}
 	// Gestoppt (eingefroren, Update im Verbund): erst starten. Ohne
 	// standby.signal kommt ein Primary hoch und braucht kein pg_promote.
 	fromStopped := st.State == "stopped"

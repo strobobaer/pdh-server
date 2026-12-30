@@ -313,10 +313,23 @@ func (d *daemon) rewindUnsafeLocked() bool {
 	return pa != nil && pa.rewindUnsafe()
 }
 
-// rewindAlarmLocked: wie rewindUnsafeLocked, aber nicht, solange eine Wiederanbindung läuft
-// (dort gehört die Datei dazu; das Ergebnis zeigt der nächste Takt).
-func (d *daemon) rewindAlarmLocked() bool {
-	return d.pendingRejoins.Load() == 0 && d.rewindUnsafeLocked()
+// rewindAlarmLocked: wie rewindUnsafeLocked, aber nicht, solange eine Wiederanbindung läuft (dort gehört die Datei
+// dazu). Danach fährt der Spiegel oft noch hoch und nimmt keine Abfragen an; die Datei fällt erst, wenn er als Standby
+// antwortet. Sofort gilt der Alarm deshalb nur, wenn eine nach dem Ende begonnene Abfrage die Datenbank gestoppt oder als
+// Primary zeigt; jeder andere Stand hat alarmAfter Zeit. Ein gemeldeter Alarm steht, bis die Datei weg ist.
+func (d *daemon) rewindAlarmLocked(now time.Duration) bool {
+	if d.pendingRejoins.Load() > 0 || !d.rewindUnsafeLocked() {
+		d.rewindOpen = false
+		return false
+	}
+	if !d.rewindOpen {
+		d.rewindOpen, d.rewindSince, d.rewindPGSeq = true, now, d.pgSeq.Load()
+	}
+	if d.alarms[rewindUnsafeKey] || now-d.rewindSince >= alarmAfter {
+		return true
+	}
+	st := d.lastPG()
+	return st != nil && d.pgSeq.Load() >= d.rewindPGSeq+strandedFreshPolls && (st.State == "stopped" || st.State == "primary")
 }
 
 // rejoinCmd: Handbefehl „pdh-ha rejoin“. Prüft unter der Sperre, dann frisch den eigenen

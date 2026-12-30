@@ -5,13 +5,30 @@ import (
 	"errors"
 	"net"
 	"net/netip"
+	"strings"
+	"sync"
 
 	"github.com/rs/zerolog/log"
 	"tailscale.com/envknob"
 	"tailscale.com/tsnet"
 )
 
-type tsNode struct{ srv *tsnet.Server }
+type tsNode struct {
+	srv   *tsnet.Server
+	login chan struct{} // geschlossen, sobald tsnet eine Anmeldung verlangt
+	once  sync.Once
+}
+
+// userLog nimmt die Meldungen von tsnet an die Person entgegen. Fehlt die Anmeldung, nennt tsnet alle 5 Sekunden einen
+// Anmeldelink: Er gehört in kein Protokoll (wer ihn öffnet, nimmt den Server in sein Tailnet auf), und das PDH zeigt den
+// Zustand auf der Seite Datennetz.
+func (n *tsNode) userLog(f string, a ...any) {
+	if strings.HasPrefix(f, "To start this tsnet server") {
+		n.once.Do(func() { close(n.login) })
+		return
+	}
+	log.Info().Msgf("datennetz: "+f, a...)
+}
 
 // NewTSNode erzeugt einen Knoten auf Basis von tsnet. Die Protokollausgabe von
 // tsnet ist leise (Debug).
@@ -22,19 +39,34 @@ func NewTSNode(cfg NodeConfig) (Node, error) {
 	// Keine Protokolle an log.tailscale.com senden (gilt für PDH und Client);
 	// vor dem ersten Start des Knotens setzen.
 	envknob.SetNoLogsNoSupport()
-	s := &tsnet.Server{
+	n := &tsNode{login: make(chan struct{})}
+	n.srv = &tsnet.Server{
 		Hostname:   cfg.Hostname,
 		Dir:        cfg.Dir,
 		AuthKey:    cfg.AuthKey,
 		ControlURL: cfg.ControlURL,
 		Logf:       func(f string, a ...any) { log.Debug().Msgf("tsnet: "+f, a...) },
-		UserLogf:   func(f string, a ...any) { log.Info().Msgf("datennetz: "+f, a...) },
+		UserLogf:   n.userLog,
 	}
-	return &tsNode{srv: s}, nil
+	return n, nil
 }
 
 func (n *tsNode) Up(ctx context.Context) ([]netip.Addr, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	go func() { // nicht die ganze Zeitgrenze auf eine Anmeldung warten, die niemand vornimmt
+		select {
+		case <-n.login:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
 	if _, err := n.srv.Up(ctx); err != nil {
+		select {
+		case <-n.login:
+			return nil, ErrNeedsLogin
+		default:
+		}
 		return nil, err
 	}
 	v4, v6 := n.srv.TailscaleIPs()

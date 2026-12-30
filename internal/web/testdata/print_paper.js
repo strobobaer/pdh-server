@@ -99,7 +99,7 @@ eq(rolled({ overflowX: 'visible', overflowY: 'auto' }), full, 'nur nach unten ge
 eq(rolled({ overflowX: 'hidden', overflowY: 'hidden' }, true), full, 'abgeschnittene Karte');
 eq(rolled({ overflowX: 'visible', overflowY: 'visible' }), '||', 'nichts gerollt');
 eq(rolled({ overflowX: 'hidden', overflowY: 'hidden' }, true, true), '||', 'zugeklappt bleibt zu');
-eq(rolled({ overflowX: 'auto', overflowY: 'auto' }, true, false, true), '||', 'Kachel der Startseite bleibt in ihrer Höhe');
+eq(rolled({ overflowX: 'auto', overflowY: 'auto' }, true, false, true), '||', 'Kachel der Startseite: eigene Regel (tiles)');
 
 // Meldungen: nachladen, auch ein zweites Mal; fehlen sie, steht das auf dem Blatt statt „werden geladen…“
 function messages(answers, other) { // answers: je Anfrage true = kommt an; other: Meldung einer anderen Stelle währenddessen
@@ -117,4 +117,52 @@ function messages(answers, other) { // answers: je Anfrage true = kommt an; othe
 eq(messages([true]), 'da|ok', 'Meldungen nachgeladen');
 eq(messages([false]), 'Die Meldungen fehlen hier: Sie ließen sich nicht laden.|ok', 'Meldungen fehlen');
 eq(messages([true], 'error'), 'da|error', 'Fehlermeldung bleibt stehen');
+// Bedienung in einer eigenen Tabellenzeile („Neue Messstelle“) geht samt Zeile weg, ein Knopf als Inhalt einer Zelle bleibt
+function lone(tag, colSpan, attrs) {
+  const row = new El('TR'), table = { tHead: null }, cell = new El('TD', {}, { colSpan, cellIndex: 0, textContent: ' Neue Messstelle ', parentElement: row });
+  cell.closest = () => table;
+  const b = new El(tag, attrs, { textContent: 'Neue Messstelle', closest: () => cell });
+  const main = new El('MAIN');
+  main.querySelectorAll = (s) => (s.startsWith('td .btn') ? [b] : []);
+  const on = {};
+  new Function('window', 'document', 'navigator', src)({ location: { search: '', pathname: '/' }, addEventListener: (n, f) => { on[n] = f; }, pdhT: (s) => s }, { readyState: 'complete', querySelector: (s) => (s === '.frame-main,.main' ? main : null), querySelectorAll: () => [] }, { userAgent: '' });
+  on.beforeprint();
+  return (row.hasAttribute('data-pp-off') ? 'weg' : 'da') + (b.hasAttribute('data-pp-text') ? ' Text' : '');
+}
+eq(lone('BUTTON', 12), 'weg', 'Zeile „Neue …“');
+eq(lone('BUTTON', 1), 'da Text', 'Knopf als Inhalt der Zelle');
+eq(lone('A', 12), 'da Text', 'Verweis über die ganze Zeile');
+eq(lone('BUTTON', 12, { 'aria-expanded': 'true' }), 'da Text', 'Überschrift einer Gruppe');
+
+// Zeitstrahl, Board und schmale Kacheln: verkleinern, bis alles hineinpasst; geht das nicht, wird es gesagt
+function scaled(need, css, grow) {
+  const el = new El('DIV', {}, { clientWidth: 800, clientHeight: 100, style: {} });
+  el.matches = () => false;
+  Object.defineProperty(el, 'clientWidth', { get: () => 800 / (el.style.zoom || 1) });
+  Object.defineProperty(el, 'scrollWidth', { get: () => Math.max(need, el.clientWidth) });
+  const W = { location: { search: '', pathname: '/' }, addEventListener() {}, pdhT: (s) => s };
+  new Function('window', 'document', 'navigator', src)(W, { readyState: 'complete', querySelector: () => null, querySelectorAll: () => [] }, { userAgent: '' });
+  const page = { querySelectorAll: () => [el] }, doc = { body: page, querySelector: () => page, defaultView: { getComputedStyle: () => ({ overflowX: css }) } };
+  const cut = W.pdhPrint.fit(doc);
+  return [el.style.zoom || '', cut].join('|');
+}
+eq(scaled(910, 'auto'), '0.877|false', 'Board');
+eq(scaled(2400, 'auto'), '0.400|true', 'zu breit, auch verkleinert');
+eq(scaled(700, 'auto'), '|false', 'passt');
+eq(scaled(910, 'hidden'), '|false', 'gekürzter Text bleibt');
+
+// Kachel mit abgeschnittenen Zeilen wächst samt Reihe des Rasters, eine andere bleibt
+function tile(need) {
+  const st = () => { const s = {}; return { s, setProperty: (n, v) => { s[n] = v; } }; };
+  const grid = new El('DIV', {}, { style: st() }), dw = new El('DIV', {}, { style: st(), parentElement: grid }), body = new El('DIV', {}, { style: st(), parentElement: dw, clientHeight: 300, scrollHeight: 300 });
+  const list = new El('DIV', {}, { style: st(), parentElement: body, clientHeight: 250, scrollHeight: need });
+  body.matches = (s) => s === '.dw-body'; list.matches = () => false;
+  dw.querySelectorAll = () => [body, list];
+  const W = { location: { search: '', pathname: '/' }, addEventListener() {}, pdhT: (s) => s };
+  new Function('window', 'document', 'navigator', src)(W, { readyState: 'complete', querySelector: () => null, querySelectorAll: () => [] }, { userAgent: '' });
+  W.pdhPrint.tiles({ querySelectorAll: () => [dw], defaultView: { getComputedStyle: () => ({ overflowY: 'auto' }) } });
+  return [list.style.s.overflow, body.style.s.height, dw.style.s.overflow, grid.style.s['grid-auto-rows']].join('|');
+}
+eq(tile(900), 'visible|auto|visible|minmax(88px,auto)', 'Kachel mit mehr Zeilen als Platz');
+eq(tile(250), '|||', 'Kachel, in der alles Platz hat');
 process.exit(fails ? 1 : 0);

@@ -158,7 +158,11 @@ function prReset(){
   f.querySelectorAll('[aria-invalid]').forEach(el => { el.removeAttribute('aria-invalid'); el.removeAttribute('aria-describedby'); });
   return f;
 }
-function prClose(){ prReset(); document.getElementById('pr-form-card').hidden = true; }
+function prClose(){
+  prReset(); document.getElementById('pr-form-card').hidden = true;
+  // die Ablehnung galt der verworfenen Eingabe
+  window.pdhStatusHold = false; setGlobalStatus('ok', 'Bereit');
+}
 function prNew(kind){
   prReset();
   document.getElementById('pr-id').value = '';

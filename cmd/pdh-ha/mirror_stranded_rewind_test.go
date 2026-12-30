@@ -599,3 +599,54 @@ func TestStrandedAlarmHoldDown(t *testing.T) {
 		t.Fatalf("Alarm %d-mal: %v", n, eventTexts(m.d))
 	}
 }
+
+// startSlow: Der Spiegel nimmt nach dem Start noch keine Abfragen an; pg_lsclusters nennt ihn „online,recovery“.
+func startSlow(rg *strandedRig) {
+	rg.r.onFn("pg_ctlcluster 18 main start", "", func(fakeCall) (string, error) {
+		rg.stage.Store("starting")
+		return "", nil
+	})
+	rg.r.onFn("pg_lsclusters", "", func(fakeCall) (string, error) {
+		switch rg.stage.Load() {
+		case "stopped":
+			return stStoppedLs, nil
+		case "starting", "standby":
+			return "18 main 5432 online,recovery postgres /d /l\n", nil
+		}
+		return "18 main 5432 online postgres /d /l\n", nil
+	})
+}
+
+// Fund am Testverbund: Bei jedem Rollentausch kam „Daten unsicher. Neu kopieren …“, zwei Sekunden bevor der Spiegel lief.
+func TestRewindNoAlarmWhileStandbyStarts(t *testing.T) {
+	rg := newStrandedRig(t, activePrimary, true)
+	startSlow(rg)
+	settle(rg.m)
+	settle(rg.m)
+	if rg.stage.Load() != "starting" || !rg.hasRewindFile() {
+		t.Fatalf("Stand=%v Datei=%v", rg.stage.Load(), rg.hasRewindFile())
+	}
+	if hasEvent(rg.m.d, "Daten unsicher") || slices.Contains(rg.m.d.statusNow().Warnings, unsafeText) {
+		t.Fatalf("Fehlalarm beim Hochfahren: %v", eventTexts(rg.m.d))
+	}
+	rg.stage.Store("standby")
+	settle(rg.m)
+	settle(rg.m)
+	if rg.hasRewindFile() || hasEvent(rg.m.d, "Daten unsicher") {
+		t.Fatalf("Datei=%v: %v", rg.hasRewindFile(), eventTexts(rg.m.d))
+	}
+}
+
+// Kommt der Spiegel nicht hoch, bleibt es nicht still: spätestens nach alarmAfter, und der Alarm steht.
+func TestRewindAlarmWhenStandbyHangs(t *testing.T) {
+	rg := newStrandedRig(t, activePrimary, true)
+	startSlow(rg)
+	settle(rg.m)
+	settle(rg.m)
+	rg.shift.Store(int64(alarmAfter + time.Second))
+	settle(rg.m)
+	settle(rg.m)
+	if n := countEvent(rg.m.d, "alarm: "+unsafeText); n != 1 || !slices.Contains(rg.m.d.statusNow().Warnings, unsafeText) {
+		t.Fatalf("Alarm %d-mal: %v", n, eventTexts(rg.m.d))
+	}
+}
