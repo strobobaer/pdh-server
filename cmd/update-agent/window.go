@@ -26,6 +26,7 @@ import (
 	"sync"
 	"time"
 
+	"pdh/internal/core/vaultnode"
 	"pdh/internal/ha"
 )
 
@@ -462,12 +463,21 @@ func haDo(ctx context.Context, method, path string, body, out any) (int, error) 
 	return resp.StatusCode, nil
 }
 
+// haPeer: ein anderer Knoten des Verbunds.
+type haPeer struct {
+	ID    string              `json:"id"`
+	Kind  string              `json:"kind"`
+	Seen  bool                `json:"seen"`
+	Vault *vaultnode.NodeInfo `json:"vault"`
+}
+
 // haVerbund: was das Fenster aus GET /v1/status braucht.
 type haVerbund struct {
 	Configured bool       `json:"configured"`
 	Error      string     `json:"error"`
 	Mode       string     `json:"mode"`
 	Self       haSelf     `json:"self"`
+	Peers      []haPeer   `json:"peers"`
 	Window     *ha.Window `json:"window"`
 	Settings   struct {
 		Window *ha.Window `json:"window"`

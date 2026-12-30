@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -341,8 +342,21 @@ func TestDRFileSources(t *testing.T) {
 		if s.Label == "env" && !s.File {
 			t.Error(".env muss als Datei abgeglichen werden")
 		}
-		if s.Label == "systemd" && strings.Join(s.Filter, " ") != "--exclude=pdh-ha.service --include=pdh*.service --include=gitea.service --exclude=*" {
+		if s.Label == "systemd" && strings.Join(s.Filter, " ") != "--exclude=pdh-ha.service --exclude=pdh-tresor.service --include=pdh*.service --include=gitea.service --exclude=*" {
 			t.Errorf("systemd-Filter %v", s.Filter)
+		}
+	}
+}
+
+// Kennwort-Tresor: Anhänge ja, der Schlüssel der Anmeldungen und die Einstellungen nie.
+func TestDRFileSourcesVault(t *testing.T) {
+	got := drFileSources("/opt/pdh", drFakeExists("/var/lib/pdh-tresor", "/etc/pdh-tresor"))
+	if len(got) != 1 || got[0].Label != "tresor" || got[0].Path != "/var/lib/pdh-tresor" || !slices.Contains(got[0].Filter, "--exclude=/rsa_key*") {
+		t.Fatalf("%+v", got)
+	}
+	for _, want := range []string{`restore_dir tresor /var/lib/pdh-tresor "--exclude=/rsa_key*"`, "einmal neu an"} {
+		if !strings.Contains(pdh.RestoreScript, want) {
+			t.Errorf("Wiederherstellung: %q fehlt", want)
 		}
 	}
 }

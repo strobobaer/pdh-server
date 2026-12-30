@@ -5,6 +5,8 @@ import (
 	"path"
 	"strings"
 	"time"
+
+	"pdh/internal/core/vaultnode"
 )
 
 // MirrorSource ist ein Ordner, der auf den Standby gespiegelt wird.
@@ -18,6 +20,10 @@ type MirrorSource struct {
 	// der Normalfall: kein Lauf, keine Meldung, keine Zeile im Status, kein Einfluss auf den
 	// Erstabgleich.
 	Optional bool
+	// Soft: Diese Quelle darf nie etwas aufhalten (Kennwort-Tresor). Sie zählt weder zum Erstabgleich noch
+	// zum Platzbedarf, ihr Fehler ist kein Fehler des Abgleichs, und beim Rollentausch hat sie nur wenige
+	// Sekunden. Bleibt sie länger liegen, meldet sie sich selbst.
+	Soft bool
 }
 
 // MirrorCertLabel ist die Quelle der Zertifikate des PDH (/etc/ssl/pdh), unabhängig von Nextcloud.
@@ -126,8 +132,15 @@ func MirrorSources(repo string, s Settings) []MirrorSource {
 	}
 	// Zertifikate des PDH (Let's Encrypt): unabhängig von „Nextcloud mitnehmen“, zuletzt
 	certs := MirrorSource{Label: MirrorCertLabel, Path: "/etc/ssl/pdh", Optional: true}
+	// Kennwort-Tresor: Anhänge und Schlüssel der Anmeldezeichen, dazu die Einstellungen. Die Einträge selbst
+	// stehen in PostgreSQL und kommen mit der Replikation.
+	vault := []MirrorSource{
+		{Label: vaultnode.DataLabel, Path: vaultnode.DataDir, Instant: true, Optional: true, Soft: true,
+			Exclude: []string{"--exclude=/icon_cache/", "--exclude=/tmp/"}},
+		{Label: vaultnode.ConfLabel, Path: vaultnode.ConfDir, Instant: true, Optional: true, Soft: true},
+	}
 	if !s.MirrorNextcloud {
-		return withIDExclude(append(src, certs))
+		return withIDExclude(append(append(src, certs), vault...))
 	}
 	// Der Papierkorb des Datenordners liegt im Elternordner des Ziels, also hier.
 	appEx := []string{"--exclude=/.pdh-papierkorb/"}
@@ -135,7 +148,7 @@ func MirrorSources(repo string, s Settings) []MirrorSource {
 	if rel := strings.TrimPrefix(path.Clean(s.NCDataDir), path.Clean(s.NCAppDir)+"/"); rel != path.Clean(s.NCDataDir) {
 		appEx = append(appEx, "--exclude=/"+rel+"/")
 	}
-	return withIDExclude(append(src,
+	return withIDExclude(append(append(src,
 		MirrorSource{Label: "nextcloud-data", Path: s.NCDataDir, Instant: true, Exclude: []string{
 			"--exclude=/appdata_*/preview/", "--exclude=/*/uploads/", "--exclude=*.part", "--exclude=/nextcloud.log"}},
 		MirrorSource{Label: "nextcloud-app", Path: s.NCAppDir, Exclude: appEx},
@@ -143,7 +156,7 @@ func MirrorSources(repo string, s Settings) []MirrorSource {
 		MirrorSource{Label: "ssl-pdh-nextcloud", Path: "/etc/ssl/pdh-nextcloud"},
 		MirrorSource{Label: "letsencrypt", Path: "/etc/letsencrypt"},
 		certs,
-	))
+	), vault...))
 }
 
 // MirrorSourceByLabel sucht eine Quelle nach ihrem Namen.

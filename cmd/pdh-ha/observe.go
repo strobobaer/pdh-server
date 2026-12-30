@@ -210,6 +210,9 @@ func (d *daemon) statusLocked() apiStatus {
 		st.Self.Net = d.ownNet.Load()
 		st.Self.Load = d.freshLoad()
 		st.Self.SSH = d.freshSSH()
+		if d.mir != nil {
+			st.Self.Vault = d.mir.vault.fresh(d.wall())
+		}
 		st.Self.VIPHeld = d.access != nil && d.access.held()
 		if d.access != nil {
 			st.Self.VIP6Held, note6 = d.access.held6()
@@ -268,6 +271,7 @@ func (d *daemon) statusLocked() apiStatus {
 			an.Net = m.Net
 			an.Load = m.Load
 			an.SSH = m.SSH
+			an.Vault = m.Vault
 			an.KeyFP = m.KeyFP
 			hosts[n.ID] = m.HostID
 			if d.node.Kind == "witness" && an.Seen && m.UpJob {

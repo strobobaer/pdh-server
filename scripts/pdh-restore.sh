@@ -214,7 +214,8 @@ if [[ -d "$FROM/files/ssl-pdh" ]]; then
 fi
 if compgen -G "$FROM/files/systemd/pdh*.service" >/dev/null; then
   for f in "$FROM"/files/systemd/pdh*.service; do
-    [[ "$(basename "$f")" == pdh-ha.service ]] || cp "$f" /etc/systemd/system/
+    case "$(basename "$f")" in pdh-ha.service | pdh-tresor.service) continue ;; esac
+    cp "$f" /etc/systemd/system/
   done
 fi
 if [[ -f "$FROM/files/systemd/gitea.service" ]]; then cp "$FROM/files/systemd/gitea.service" /etc/systemd/system/; fi
@@ -228,6 +229,19 @@ if [[ -d "$FROM/files/gitea" ]]; then
   chown -R git:git /var/lib/gitea
   chmod 0750 /var/lib/gitea
   GITEA_RESTORED=1
+fi
+VAULT_RESTORED=0
+if [[ -d "$FROM/files/tresor" ]]; then
+  # Kennwort-Tresor: Anhänge zurück; seine Datenbank kam mit der Grundsicherung. Den Schlüssel der Anmeldungen legt er beim
+  # ersten Start neu an (er liegt nicht auf dem Laufwerk), deshalb melden sich alle einmal neu an. Er startet erst nach
+  # „Tresor wieder einrichten“ – das lädt das geprüfte Programm und schreibt die Einstellungen aus dem PDH neu.
+  id pdh_tresor >/dev/null 2>&1 || useradd --system --user-group --no-create-home --home-dir /var/lib/pdh-tresor --shell /usr/sbin/nologin pdh_tresor
+  restore_dir tresor /var/lib/pdh-tresor "--exclude=/rsa_key*"
+  chown -R pdh_tresor:pdh_tresor /var/lib/pdh-tresor
+  chmod -R u=rwX,go= /var/lib/pdh-tresor
+  install -d -o root -g root -m 0700 /var/lib/pdh-tresor-meta
+  (umask 077; echo "PDH-verwaltet: pdh-tresor" >/var/lib/pdh-tresor-meta/managed)
+  VAULT_RESTORED=1
 fi
 if [[ -f "$FROM/files/wireguard-bin" ]]; then install -m 755 "$FROM/files/wireguard-bin" /usr/local/bin/pdh-wireguard; fi
 if [[ ! -f /etc/systemd/system/pdh.service ]]; then
@@ -311,4 +325,7 @@ echo "  • VPN: Server-Einstellungen → VPN → Installationsskript erneut aus
 echo "  • Cloudflare-Tunnel prüfen (Server-Einstellungen → Cloudflare)"
 echo "  • Admin-Werkzeuge: sudo bash $REPO/scripts/configure-pdh-admin-tools.sh"
 echo "  • Ausfallschutz auf diesem Server wieder einschalten (Server-Einstellungen → Ausfallschutz)"
+if (( VAULT_RESTORED )); then
+  echo "  • Kennwort-Tresor: Server-Einstellungen → Kennwort-Tresor → „Tresor wieder einrichten“, dann einschalten. Alle Daten sind da; alle Personen melden sich am Tresor einmal neu an."
+fi
 echo "  • Ausfallschutz mit zwei Servern danach neu einrichten (pdh-ha wird nicht mitgesichert)"

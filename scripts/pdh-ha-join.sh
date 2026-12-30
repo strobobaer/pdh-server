@@ -54,9 +54,9 @@ fi
 
 (( EUID == 0 )) || fail "Bitte als root ausführen: sudo bash $0 …"
 
-# Der Kennwort-Tresor zieht noch nicht mit um, und --voll ersetzt die Datenbanken dieses Servers.
+# Der Kennwort-Tresor des ersten Servers kommt mit; --voll ersetzt die Datenbanken dieses Servers und damit einen eigenen Tresor.
 if [[ -z "$UPDATE" && $WITNESS == 0 && -e "${PDH_TRESOR_UNIT_FILE:-/etc/systemd/system/pdh-tresor.service}" ]]; then
-  fail "Auf diesem Server ist der Kennwort-Tresor eingerichtet. Bitte zuerst sichern und den Dienst entfernen (Server-Einstellungen → Kennwort-Tresor); die Daten bleiben auf diesem Server liegen. Achtung: --voll ersetzt danach alle Datenbanken hier, auch die des Tresors. Wer sie noch braucht, kopiert vorher /var/lib/pdh-tresor-sicherung auf einen anderen Rechner. Es wurde nichts verändert."
+  fail "Auf diesem Server ist der Kennwort-Tresor eingerichtet. Als zweiter Server bekommt er den Tresor des ersten; --voll ersetzt alle Datenbanken hier, auch die des Tresors. Bitte zuerst sichern und den Dienst entfernen (Server-Einstellungen → Kennwort-Tresor). Wer sie noch braucht, kopiert vorher /var/lib/pdh-tresor-sicherung auf einen anderen Rechner. Es wurde nichts verändert."
 fi
 
 . /etc/os-release

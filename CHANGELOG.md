@@ -10,6 +10,22 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.509] – 2026-12-30
+
+### Neu
+- Kennwort-Tresor im Ausfallschutz-Verbund: Der Tresor läuft nur auf dem aktiven Server und zieht beim Wechsel mit um. Der andere Server lädt Programm, Einstellungen und Dateien vorher und meldet auf der Karte, ob er bereit ist.
+- Kennwort-Tresor: Beide Server sichern jede Nacht für sich. Mit der Sicherung aufs Netzlaufwerk gehen auch die Dateien des Tresors außer Haus, und der Wiederaufbau eines Servers bringt sie zurück. Danach melden sich alle am Tresor einmal neu an.
+- Kennwort-Tresor: Fehlt in einer Sicherung zu Anhängen die Datei, steht in der Auswahl „unvollständig“.
+- Kennwort-Tresor: Nach einem Serverwechsel prüft das PDH, ob Einstellungen und Anhänge vollständig sind, und meldet, was fehlt.
+
+### Geändert
+- Der Ausfallschutz lässt sich jetzt auch einrichten, wenn auf dem ersten Server schon ein Kennwort-Tresor läuft. Ein zweiter Server mit eigenem Tresor wird weiter abgelehnt.
+- Kennwort-Tresor: Eine neue Version wird im Verbund erst eingespielt, wenn sie auch auf dem anderen Server bereitliegt.
+- Kennwort-Tresor: Lässt sich der Dienst beim Abschalten nicht stoppen, versucht es das PDH von selbst weiter; ein hängender Auftrag wird gemeldet.
+
+### Behoben
+- Kennwort-Tresor: Ein beim Zurückspielen weggestellter Stand wird gesichert, bevor ihn ein neuer Versuch ersetzt.
+
 ## [0.82.508] – 2026-12-29
 
 ### Geändert
