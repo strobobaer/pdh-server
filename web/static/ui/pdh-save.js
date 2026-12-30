@@ -10,6 +10,17 @@
   'use strict';
   var T = function (k) { return typeof window.pdhT === 'function' ? window.pdhT(k) : k; };
   function status(kind, msg) { if (typeof window.setGlobalStatus === 'function') window.setGlobalStatus(kind, msg); }
+  // Meldung eines Formulars in der Statusleiste: Wer dessen Eingabe verwirft, nimmt mit withdraw(f) nur diese zurück –
+  // steht dort inzwischen etwas anderes (oder scheiterten mehrere Formulare), bleibt es stehen.
+  var spoke = null;
+  function withdraw(f) {
+    var mine = spoke && spoke.el === f ? spoke.text : null, bar = document.getElementById('global-status-footer'), line = document.getElementById('footer-status-error');
+    if (mine === null) return;
+    spoke = null;
+    if (!bar || !line || !bar.classList.contains('error') || line.textContent !== mine) return;
+    window.pdhStatusHold = false;
+    status('ok', T('Bereit'));
+  }
   function sub(s, vals) { var i = 0; return String(s).replace(/%s/g, function () { return i < vals.length ? vals[i++] : ''; }); }
   function toArray(l) { return [].slice.call(l || []); }
   // alle Felder des Formulars, auch die außerhalb mit form="…" (form.elements)
@@ -206,7 +217,9 @@
     if (told || !f || !f.getAttribute || !(f.hasAttribute('hx-post') || /^post$/i.test(f.getAttribute('method') || ''))) return;
     told = true;
     setTimeout(function () { told = false; }, 0);
-    status('error', sub(T('Bitte prüfen: %s'), [labelOf(el) + ': ' + (el.validationMessage || '')]));
+    var text = sub(T('Bitte prüfen: %s'), [labelOf(el) + ': ' + (el.validationMessage || '')]);
+    spoke = { el: f, text: text };
+    status('error', text);
   }, true);
   // Zuletzt am Fenster: Rückfragen und Prüfungen der Seite sind durch – jetzt ohne Seitenwechsel senden
   if (typeof window.addEventListener === 'function') {
@@ -219,7 +232,10 @@
       if (!done && stays && !e.defaultPrevented) {
         done = function (ok, why, stop, url) {
           if (ok) location.href = url || location.href;
-          else if (typeof window.setGlobalStatus === 'function') window.setGlobalStatus('error', T('Nicht gespeichert'), 0, why);
+          else if (typeof window.setGlobalStatus === 'function') {
+            spoke = { el: f, text: why || T('Nicht gespeichert') };
+            window.setGlobalStatus('error', T('Nicht gespeichert'), 0, why);
+          }
         };
       }
       if (!done) return;
@@ -307,7 +323,11 @@
     }
     function finish(open) {
       giveBack(errors.map(function (e) { return e.item; }).concat(open || []));
-      if (errors.length) status('error', sub(T('‚%s‘ wurde nicht gespeichert: %s'), [errors[0].item.name, errors[0].why]));
+      if (errors.length) {
+        var text = sub(T('‚%s‘ wurde nicht gespeichert: %s'), [errors[0].item.name, errors[0].why]);
+        spoke = errors.length === 1 ? { el: errors[0].item.f, text: text } : null;
+        status('error', text);
+      }
       else if (!open && total > 1) status('ok', T('Gespeichert'));
       return !errors.length && !open;
     }
@@ -361,5 +381,5 @@
     setInterval(markCheck, 500); // Speichern und Verwerfen laufen auch ohne eigenes Ereignis
   }
 
-  window.pdhSave = { run: run, send: send, check: check, reveal: reveal, answer: answer, refusal: refusal, showField: showField, fields: fields, mark: mark, markCheck: markCheck, problem: htmxError, lost: lost };
+  window.pdhSave = { run: run, send: send, check: check, reveal: reveal, answer: answer, refusal: refusal, showField: showField, fields: fields, mark: mark, markCheck: markCheck, withdraw: withdraw, problem: htmxError, lost: lost };
 })();

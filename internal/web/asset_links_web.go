@@ -41,6 +41,11 @@ func (h *Handler) InfraPartsSearchWeb(w http.ResponseWriter, r *http.Request) {
 		completionJSON(w, http.StatusForbidden, map[string]any{"error": tr(h.requestLang(r), "Keine Berechtigung.")})
 		return
 	}
+	h.partsSearchJSON(w, r)
+}
+
+// partsSearchJSON: Antwort der Teilesuche (?q=) für pdh-usespart.js; das Recht der Seite prüft der Aufrufer.
+func (h *Handler) partsSearchJSON(w http.ResponseWriter, r *http.Request) {
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	if rr := []rune(q); len(rr) < 2 {
 		completionJSON(w, http.StatusOK, map[string]any{"results": []BookPart{}})
@@ -50,7 +55,7 @@ func (h *Handler) InfraPartsSearchWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	sc, err := h.stockScopeFor(r)
 	if err != nil {
-		componentLog("lager").Error().Err(err).Msg("abteilungen für die teilesuche am gerät")
+		componentLog("lager").Error().Err(err).Msg("abteilungen für die teilesuche")
 		completionJSON(w, http.StatusInternalServerError, map[string]any{"error": tr(h.requestLang(r), "Die Suche ist fehlgeschlagen.")})
 		return
 	}
@@ -63,7 +68,7 @@ func (h *Handler) InfraPartsSearchWeb(w http.ResponseWriter, r *http.Request) {
 			       OR sp.part_number ILIKE $3 OR sp.name ILIKE $3 OR COALESCE(sp.manufacturer_part, '') ILIKE $3)
 			ORDER BY sp.name LIMIT 12`, sc.Arg(), q, "%"+escapeLike(q)+"%")
 		if err != nil {
-			componentLog("lager").Error().Err(err).Msg("teile am gerät suchen")
+			componentLog("lager").Error().Err(err).Msg("teile suchen")
 			completionJSON(w, http.StatusInternalServerError, map[string]any{"error": tr(h.requestLang(r), "Die Suche ist fehlgeschlagen.")})
 			return
 		}

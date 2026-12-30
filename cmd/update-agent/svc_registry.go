@@ -16,6 +16,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"golang.org/x/net/http/httpproxy"
 )
 
 const (
@@ -147,9 +149,52 @@ func (s *svcHTTPSource) svcSameOrigin(first, u string) bool {
 	return a.Scheme == "https" || s.test
 }
 
+// svcProxyEnv liest die Proxy-Angaben der Umgebung bei jedem Aufruf neu.
+func svcProxyEnv(u *url.URL) (*url.URL, error) {
+	return httpproxy.FromEnvironment().ProxyFunc()(u)
+}
+
+// svcProxy: Weg über den Proxy des Servers. Verboten bleiben Ziele, die erkennbar im Haus stehen. Löst der Server den Namen
+// nicht auf, entscheidet der Proxy: Hinter ihm kennt der DNS im Haus oft keine Internetnamen.
+func svcProxy(req *http.Request) (*url.URL, error) {
+	if port := firstOf(req.URL.Port(), "443"); net.JoinHostPort(req.URL.Hostname(), port) == svcProxyAddr() {
+		return nil, svcFixed("Adresse nicht erlaubt") // eine Weiterleitung auf den Proxy selbst
+	}
+	p, err := svcProxyEnv(req.URL)
+	if err != nil || p == nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(req.Context(), 5*time.Second)
+	defer cancel()
+	ips, _ := net.DefaultResolver.LookupIPAddr(ctx, req.URL.Hostname())
+	for _, ip := range ips {
+		if !svcPublicIP(ip.IP) {
+			return nil, svcFixed(errInternalRegistry)
+		}
+	}
+	return p, nil
+}
+
+// svcProxyAddr: Rechner und Port des Proxys, leer = keiner.
+func svcProxyAddr() string {
+	p, err := svcProxyEnv(&url.URL{Scheme: "https", Host: "registry-1.docker.io"})
+	if err != nil || p == nil {
+		return ""
+	}
+	return net.JoinHostPort(p.Hostname(), firstOf(p.Port(), map[string]string{"https": "443"}[p.Scheme], "80"))
+}
+
+// svcProxyDial: zum Proxy selbst ohne die Prüfung auf öffentliche Adressen, er steht meist im Haus.
+func svcProxyDial(ctx context.Context, network, addr string) (net.Conn, error) {
+	if addr == svcProxyAddr() {
+		return (&net.Dialer{Timeout: 10 * time.Second}).DialContext(ctx, network, addr)
+	}
+	return svcGuardDial(ctx, network, addr)
+}
+
 func svcGuardedClient(timeout time.Duration) *http.Client {
 	return &http.Client{Timeout: timeout, CheckRedirect: svcRedirectOK,
-		Transport: &http.Transport{DialContext: svcGuardDial, TLSHandshakeTimeout: 10 * time.Second, DisableKeepAlives: true}}
+		Transport: &http.Transport{Proxy: svcProxy, DialContext: svcProxyDial, TLSHandshakeTimeout: 10 * time.Second, DisableKeepAlives: true}}
 }
 
 func svcNewHTTPSource() *svcHTTPSource {

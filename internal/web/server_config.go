@@ -378,6 +378,7 @@ func (h *Handler) ServerConfigPage(w http.ResponseWriter, r *http.Request) {
 	d.InternetCan = h.inetMay(r)
 	if d.Tab == "internet" && d.NewFrame && d.InternetCan { // fragt den Update-Agenten – nur wenn der Reiter offen ist
 		d.Internet = h.inetPanelFor(r.Context(), r)
+		h.inetProxySuggest(r.Context(), d.Internet)
 	}
 	if d.Tab == "cache" { // fragt Valkey und den Update-Agenten – nur wenn der Reiter offen ist
 		d.Cache = h.cachePanelFor(r.Context())

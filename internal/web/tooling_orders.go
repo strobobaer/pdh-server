@@ -13,10 +13,10 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 
-	"pdh/pkg/appsettings"
 	"pdh/internal/core/assignees"
 	"pdh/internal/core/duedate"
 	"pdh/internal/core/tooling"
+	"pdh/pkg/appsettings"
 )
 
 // Werkzeugarchiv: Schärfaufträge (intern, mit Aufgabe) und Sendungen (extern), Migration 551. Gebucht wird nur über
@@ -52,7 +52,7 @@ type toolingOrderRow struct {
 	Items                                           []toolingOrderItem // sichtbare
 	Others, OthersOpen                              int                // nicht sichtbare
 	People                                          string
-	Minutes                                         int // gebuchte Zeit der Aufgabe
+	Minutes                                         int      // gebuchte Zeit der Aufgabe
 	ids                                             []string // alle Werkzeuge ohne zurückgenommene, auch nicht sichtbare
 }
 
@@ -658,23 +658,23 @@ func toolingKindsOf(ctx context.Context, q tooling.Querier, ids []string) (strin
 
 type toolingOrderData struct {
 	BaseData
-	O             toolingOrderRow
-	F             url.Values // Ergebnis buchen: Eingaben nach einem Fehler
-	E             url.Values // Angaben der Sendung: gespeicherte Werte oder die Eingaben nach einem Fehler
-	EditOpen      bool
-	CanBook       bool // mindestens ein offenes Werkzeug mit Recht
-	CanEdit       bool // Angaben der Sendung ändern
-	CanPrint      bool
-	CanDirectory  bool
-	Reasons       []partnerOption
-	CanAddReason  bool
-	Storages      []partnerOption
-	Now, Once     string
-	CostStamp     string // Kostenstand beim Anzeigen, siehe tooling.CostStamp
-	CanSeeCosts   bool
-	CostsPartial  bool // nicht alle Werkzeuge sichtbar oder nicht von allen die Kosten
-	Costs         *toolingCostForm // Kosten nachtragen
-	Msg, Err      string
+	O            toolingOrderRow
+	F            url.Values // Ergebnis buchen: Eingaben nach einem Fehler
+	E            url.Values // Angaben der Sendung: gespeicherte Werte oder die Eingaben nach einem Fehler
+	EditOpen     bool
+	CanBook      bool // mindestens ein offenes Werkzeug mit Recht
+	CanEdit      bool // Angaben der Sendung ändern
+	CanPrint     bool
+	CanDirectory bool
+	Reasons      []partnerOption
+	CanAddReason bool
+	Storages     []partnerOption
+	Now, Once    string
+	CostStamp    string // Kostenstand beim Anzeigen, siehe tooling.CostStamp
+	CanSeeCosts  bool
+	CostsPartial bool             // nicht alle Werkzeuge sichtbar oder nicht von allen die Kosten
+	Costs        *toolingCostForm // Kosten nachtragen
+	Msg, Err     string
 }
 
 // toolingOrderFor: der Auftrag, wie ihn die Person sieht; nil = nicht sichtbar oder nicht da.

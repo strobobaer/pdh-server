@@ -446,6 +446,15 @@ func (h *Handler) CloudflarePanelWeb(w http.ResponseWriter, r *http.Request) {
 	h.cfRender(w, r, h.cfBuildPanel(ctx, "", nil))
 }
 
+// cfGuardRecord: Die Einträge der Zugänge für Cloudflare-Geräte und Kennwort-Tresor pflegen nur ihre eigenen Seiten. Beim Tresor
+// gilt das, solange sein Zugang von außen besteht; vorher darf der Name im Haus stehen.
+func (h *Handler) cfGuardRecord(ctx context.Context, name, old string) error {
+	if err := h.warpGuard(ctx, name, old); err != nil {
+		return err
+	}
+	return h.vaultCFGuard(ctx, name, old, "delete", "")
+}
+
 // CloudflareDNSWeb: POST /admin/server-config/cloudflare/dns (action=save|proxy|delete)
 func (h *Handler) CloudflareDNSWeb(w http.ResponseWriter, r *http.Request) {
 	if !h.canCloudflare(r) {
@@ -484,7 +493,7 @@ func (h *Handler) CloudflareDNSWeb(w http.ResponseWriter, r *http.Request) {
 	case "delete":
 		rec, err := find()
 		if err == nil {
-			err = h.warpGuard(ctx, "", rec.Name)
+			err = h.cfGuardRecord(ctx, "", rec.Name)
 		}
 		if err == nil {
 			err = a.client.DeleteRecord(ctx, zone.ID, id)
@@ -527,7 +536,7 @@ func (h *Handler) CloudflareDNSWeb(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if err == nil {
-			err = h.warpGuard(ctx, rec.Name, old.Name)
+			err = h.cfGuardRecord(ctx, rec.Name, old.Name)
 		}
 		if err != nil {
 			h.cfDone(w, r, "DNS-Eintrag", err)

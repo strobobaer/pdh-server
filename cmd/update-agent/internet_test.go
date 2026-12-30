@@ -146,7 +146,7 @@ func TestInetApply(t *testing.T) {
 	if code, out := f.do(t, "POST", "/v1/internet/apply", map[string]any{"action": "remove", "fingerprints": []string{ca.Fingerprint}}); code != 202 {
 		t.Fatalf("%d %v", code, out)
 	}
-	left, _ := filepath.Glob(filepath.Join(f.root, "run/pdh-internet/neu/*"))
+	left, _ := filepath.Glob(filepath.Join(f.root, "run/pdh-internet/neu/*.crt"))
 	if len(left) != 1 || !strings.Contains(left[0], ca2.Fingerprint) {
 		t.Errorf("%v", left)
 	}

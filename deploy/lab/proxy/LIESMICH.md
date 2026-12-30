@@ -1,4 +1,4 @@
-# Labor: Internetzugang (aufbrechende Firewall)
+# Labor: Internetzugang (aufbrechende Firewall, Proxy)
 
 Nur zum Testen. Zwei Server mit systemd (Ubuntu 24.04 und Debian 13) stehen hinter einer Firewall, die Port 443
 aufbricht (mitmproxy, durchsichtig – ohne Proxy-Adresse). Stammzertifikat und Schlüssel der Firewall entstehen beim
@@ -16,7 +16,8 @@ Rechner: Windows-PC, Git Bash, im Hauptordner des Projekts:
     export LABOR_BIN=D:/pdh-tmp/proxy-lab
     docker compose -f deploy/lab/proxy/docker-compose.yml up -d --build
 
-Das PDH des Ubuntu-Servers steht danach unter `http://127.0.0.1:18490`. Beim ersten Öffnen führt es durch die Einrichtung;
+Das PDH des Ubuntu-Servers steht danach unter `http://127.0.0.1:18490`. Die Proben legen ein gesperrtes Konto an, falls noch keines da ist.
+Zum Anmelden im Browser vorher einmal öffnen: Dann führt es durch die Einrichtung;
 den Einrichtungscode nennt das Protokoll (`docker exec pdh-lab-proxy-ubuntu-1 journalctl -u pdh --no-pager | grep -i code`).
 
 ## Proben
@@ -28,6 +29,18 @@ Beide nacheinander, sie teilen sich die Datenbank. Dauer je etwa zehn Minuten. G
 abgelaufene Frist, Stromausfall mitten im Anwenden und während der Frist, ein Dienst, der nicht mehr startet, fremde
 Dateien, Verbund, der Notausgang ohne PDH, Agent und Internet sowie Docker mit und ohne Neustart. Am Ende muss `/etc` wie am Anfang sein.
 Erwartet: letzte Zeile „… ok, 0 Fehler“.
+
+Proxy-Adresse und Anmeldung (Etappe 2), danach einzeln:
+
+    bash deploy/lab/proxy/labor-proxy.sh ubuntu
+    bash deploy/lab/proxy/labor-proxy.sh debian
+
+Der Server verliert dabei seinen direkten Weg ins Internet. Zwei Proxys stehen bereit: `172.31.77.3:3128` ohne und `172.31.77.4:3128` mit
+Anmeldung. Geprüft werden Eintragen, Wechseln, alle Rückwege samt Stromausfall, ein ausgefallener Proxy, von Hand Eingetragenes, apt, git, Python,
+Docker, ein nachgestelltes Nextcloud, Zertifikat und Proxy zusammen – und dass das Kennwort nirgends auftaucht. Der letzte Abschnitt setzt das
+PDH auf eine ältere Fassung zurück; dafür beide Programme der Version davor nach `$LABOR_BIN/alt` bauen (fehlen sie, entfällt er).
+
+Mehrere Labore nebeneinander: `LABOR_NAME` setzen (gilt für Compose und Proben). Das Netz 172.31.77.0/24 kann nur eines benutzen.
 
 Ziele vom Aufbrechen ausnehmen (regulärer Ausdruck): `LAB_FREI='github\.com' docker compose … up -d firewall`.
 

@@ -423,10 +423,10 @@ func (a *updateAgent) vaultSiteThere(ctx context.Context, d vaultnode.DB) error 
 	if err := a.vaultCertOK(d.Name); err != nil {
 		return err
 	}
-	if slices.ContainsFunc(own, func(p string) bool { return strings.HasSuffix(p, vaultSiteName(d.Name)) }) {
+	if slices.ContainsFunc(own, func(p string) bool { return strings.HasSuffix(p, vaultSiteName(d.Name)) }) && a.vaultTunnelPort() == 0 {
 		return nil
 	}
-	return a.vaultWriteSite(ctx, d.Name, d.Port)
+	return a.vaultWriteSite(ctx, d.Name, d.Port, 0) // der Eingang des Tunnels gehört nur an den aktiven Server
 }
 
 func (a *updateAgent) vaultStandbyTick(ctx context.Context, now time.Time, try map[string]time.Time) {
@@ -471,7 +471,7 @@ func (a *updateAgent) vaultStandbyTick(ctx context.Context, now time.Time, try m
 	if a.vaultInstalled() {
 		if st := a.vaultLoad(); !st.Passive || st.Nr != d.Nr {
 			_ = a.vaultAdopt(d, false)
-			_ = a.vaultChange(func(s *vaultState) { s.Passive = true })
+			_ = a.vaultChange(func(s *vaultState) { s.Passive, s.Tunnel, s.TunnelTerm = true, 0, 0 })
 		}
 		switch sum := a.vaultEnvSum(); {
 		case sum == "":
@@ -519,14 +519,16 @@ func (a *updateAgent) vaultMoved(ctx context.Context, out io.Writer) error {
 			if err := a.vaultCertOK(st.Name); err != nil {
 				return err
 			}
-			if !slices.ContainsFunc(a.vaultOwnSites(), func(p string) bool { return strings.HasSuffix(p, vaultSiteName(st.Name)) }) {
-				if err := a.vaultWriteSite(ctx, st.Name, port); err != nil {
+			if !slices.ContainsFunc(a.vaultOwnSites(), func(p string) bool { return strings.HasSuffix(p, vaultSiteName(st.Name)) }) || a.vaultTunnelPort() != 0 {
+				if err := a.vaultWriteSite(ctx, st.Name, port, 0); err != nil {
 					return err
 				}
 			}
 		}
 	}
-	if err := a.vaultChange(func(s *vaultState) { s.Passive, s.Missing, s.MovedAt = false, missing, time.Now() }); err != nil {
+	if err := a.vaultChange(func(s *vaultState) {
+		s.Passive, s.Missing, s.MovedAt, s.Tunnel, s.TunnelTerm = false, missing, time.Now(), 0, 0
+	}); err != nil {
 		return err
 	}
 	_ = os.Remove(a.vaultPath(vaultnode.ReadyFile))

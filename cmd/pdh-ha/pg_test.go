@@ -291,3 +291,14 @@ func TestPGStartRetries(t *testing.T) {
 		t.Fatalf("nach drei Versuchen Fehler erwartet: %v %d", err, n)
 	}
 }
+
+// Ein Spiegel, der gerade hochfährt, läuft: Als root zeigt pg_lsclusters „online,recovery“.
+func TestStatusStartingStandbyIsNotStopped(t *testing.T) {
+	for ls, want := range map[string]string{"online,recovery": "error", "online": "error", "down": "stopped", "down,recovery": "stopped"} {
+		r := (&fakeRunner{}).on("runuser", "", "", errors.New("the database system is starting up")).
+			on("pg_lsclusters", "", "18 main 5432 "+ls+" postgres /d /l\n", nil)
+		if got := (&pgCtl{r: r, c: pgCluster{Version: "18", Name: "main"}}).status(context.Background()).State; got != want {
+			t.Errorf("%s: %s, erwartet %s", ls, got, want)
+		}
+	}
+}

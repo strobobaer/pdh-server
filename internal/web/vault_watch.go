@@ -65,6 +65,9 @@ func vaultAlarm(st vaultStatus, now time.Time) string {
 		return "Der Tresor wurde seit mehr als zwei Tagen nicht gesichert."
 	case st.PartnerProblem() != "" && st.Partner.Seen: // ist er weg, meldet das der Ausfallschutz
 		return "Der andere Server könnte den Tresor gerade nicht übernehmen. " + st.PartnerProblem()
+	// Zuletzt: Fehlversuche kann jeder von außen erzeugen, sie dürfen nichts anderes verdecken
+	case st.FailsHour >= vaultCFFailAlarm: // ohne Zahl: Sonst käme bei jeder Änderung eine neue Meldung
+		return "In der letzten Stunde sind am Tresor auffällig viele Anmeldungen gescheitert. Vielleicht probiert jemand Kennwörter durch. Ist der Zugang von außen eingeschaltet, schalte ihn im Zweifel aus."
 	}
 	return ""
 }
@@ -78,6 +81,9 @@ func vaultMessages(st vaultStatus, n vaultNotified, now time.Time) ([]string, va
 		nag := !s.NewSince.IsZero() && now.Sub(s.NewSince) >= vaultNagAfter && now.Sub(n.VersionAt) >= vaultNagEvery
 		if n.Version != s.Latest || nag {
 			t := "🔐 **Kennwort-Tresor:** Version " + s.Latest + " ist da, eingespielt ist " + st.Version + ". Neue Versionen schließen oft Sicherheitslücken. Bitte bald aktualisieren: Server-Einstellungen › Kennwort-Tresor."
+			if st.Outside && !s.NewSince.IsZero() && now.Sub(s.NewSince) >= vaultCFOldAfter {
+				t += " **Der Tresor ist auch von außen erreichbar.** Lässt sich das Update nicht bald einspielen, schalte „Zugang von außen“ so lange aus."
+			}
 			out = append(out, t)
 			n.Version, n.VersionAt = s.Latest, now
 		}
@@ -125,6 +131,7 @@ func (h *Handler) vaultWatchOnce(ctx context.Context, now time.Time) {
 		return
 	}
 	h.vaultReconcile(ctx, &rec, st)
+	st.Outside = h.vaultOutsideOn(ctx)
 	alarm := vaultAlarm(st, now)
 	// Ein Neustart oder ein Rollentausch ist keine Störung: erst beim zweiten Mal melden
 	if alarm != "" && !st.State.GateOpen && (!st.Running || strings.HasPrefix(alarm, "Der andere Server")) {
@@ -160,6 +167,12 @@ func (h *Handler) vaultWatchOnce(ctx context.Context, now time.Time) {
 // vaultWarnFor: Warnung für die Statusleiste, nur für Personen, die die Karte sehen dürfen.
 func (h *Handler) vaultWarnFor(r *http.Request) string {
 	w, _ := h.vaultWarn.Load().(string)
+	if w == "" {
+		w, _ = h.vaultCFWarn.Load().(string)
+	}
+	if w == "" {
+		w, _ = h.vaultPeopleWarn.Load().(string)
+	}
 	if w == "" {
 		return ""
 	}

@@ -11,6 +11,7 @@ package main
 //	POST /v1/vault/disable                                Seite weg, Dienst aus, Daten bleiben
 //	POST /v1/vault/update   {version}                     sichern, tauschen, prüfen, sonst zurück
 //	POST /v1/vault/backup | restore {backup} | check | remove
+//	POST /v1/vault/tunnel/open | tunnel/close             Eingang für den Cloudflare-Tunnel (vault_tunnel.go)
 //
 // Der Agent speichert keinen Admin-Schlüssel (nur den Argon2id-Prüfwert in tresor.env) und gibt nie Antworttexte des
 // Tresors weiter, die Geheimnisse enthalten könnten.
@@ -42,6 +43,7 @@ import (
 
 	"pdh/internal/core/vaultdist"
 	"pdh/internal/core/vaultnode"
+	"pdh/internal/core/vaultpeople"
 )
 
 const (
@@ -78,8 +80,12 @@ type vaultRuntime struct {
 	since   atomic.Int64 // Beginn des laufenden Auftrags (Unix-Zeit)
 	pair    atomic.Bool  // im Verbund: kürzerer Takt
 	reach   func(ctx context.Context, name string) bool
+	tunUp   func(ctx context.Context, port int, name string) bool // antwortet der Eingang des Tunnels?
+	fails   atomic.Pointer[vaultFails]
 	api     func(port int) string // Basisadresse des Dienstes
 	cookie  vaultCookie
+	org     vaultOrgLogin
+	people  sync.Mutex // Wege aus vault_people.go: immer nur einer
 }
 
 // vaultState liegt in zustand.json neben dem Besitznachweis (nur root lesbar, keine Geheimnisse).
@@ -112,6 +118,9 @@ type vaultState struct {
 	Missing   int       `json:"missing,omitempty"`  // Anhänge ohne Datei nach einem Wechsel
 	UnitRev   string    `json:"unit_rev,omitempty"` // Fassung von Einheit und Startprüfung
 	Note      string    `json:"note,omitempty"`     // Hinweis zum Zustand selbst; weg nach der nächsten Testmail
+	// Eingang des Cloudflare-Tunnels: nur an diesem Server und in dieser Amtszeit, deshalb nie in der Datenbank
+	Tunnel     int    `json:"tunnel,omitempty"`
+	TunnelTerm uint64 `json:"tunnel_term,omitempty"`
 }
 
 func (st vaultState) mailOK() bool { return st.MailRev != "" && st.MailRev == st.TestRev }
@@ -152,6 +161,7 @@ func (a *updateAgent) vaultDerive() (st vaultState) {
 		}
 	}
 	st.Live = len(a.vaultOwnSites()) > 0
+	st.Tunnel = a.vaultTunnelPort()
 	return st
 }
 
@@ -319,7 +329,11 @@ func vaultPHC(token string) string {
 }
 
 // vaultEnvFile: feste Einstellungen (Entwurf Abschnitt 4). DATABASE_URL ergänzt das Skript auf dem Host.
-func vaultEnvFile(name string, port int, token string, m vaultSMTP) string {
+func vaultEnvFile(name string, port int, token string, m vaultSMTP, owners []string) string {
+	creators := "none"
+	if len(owners) > 0 {
+		creators = strings.Join(owners, ",")
+	}
 	fromName := m.FromName
 	if fromName == "" {
 		fromName = "Kennwort-Tresor"
@@ -335,7 +349,8 @@ func vaultEnvFile(name string, port int, token string, m vaultSMTP) string {
 		{"ADMIN_TOKEN", vaultPHC(token)},
 		{"SIGNUPS_ALLOWED", "false"}, // Konten nur auf Einladung
 		{"INVITATIONS_ALLOWED", "true"},
-		{"ORG_CREATION_USERS", "none"}, // bis Etappe 3
+		{"ORG_CREATION_USERS", creators}, // die Organisation legen nur Hauptverwalter an
+		{"ORG_GROUPS_ENABLED", "true"}, // je Abteilung eine Gruppe
 		{"SHOW_PASSWORD_HINT", "false"},
 		{"PASSWORD_HINTS_ALLOWED", "false"},
 		{"ICON_SERVICE", "internal"},
@@ -423,6 +438,9 @@ func (a *updateAgent) vaultRoutes(mux *http.ServeMux) {
 	h("POST /v1/vault/restore", a.vaultRestoreHandler)
 	h("POST /v1/vault/check", a.vaultCheckHandler)
 	h("POST /v1/vault/remove", a.vaultRemoveHandler)
+	h("POST /v1/vault/tunnel/open", a.vaultTunnelOpenHandler)
+	h("POST /v1/vault/tunnel/close", a.vaultTunnelCloseHandler)
+	a.vaultPeopleRoutes(h)
 }
 
 type vaultRequest struct {
@@ -433,6 +451,7 @@ type vaultRequest struct {
 	To         string    `json:"to"`
 	Version    string    `json:"version"`
 	Backup     string    `json:"backup"`
+	Owners     []string  `json:"owners"` // Adressen der Hauptverwalter
 }
 
 func vaultBad(w http.ResponseWriter, code int, msg string) {
@@ -450,7 +469,7 @@ func vaultRead(w http.ResponseWriter, r *http.Request) (vaultRequest, bool) {
 
 // vaultStart: Auftrag im Hintergrund, sofort 202.
 func (a *updateAgent) vaultStart(w http.ResponseWriter, rec vaultJobRec, f func(ctx context.Context, out io.Writer) error) {
-	if err := a.vaultMay(context.Background()); err != nil && rec.Kind != "disable" { // Abschalten geht immer
+	if err := a.vaultMay(context.Background()); err != nil && rec.Kind != "disable" && rec.Kind != "tunnel-zu" { // Schließen geht immer
 		vaultBad(w, http.StatusConflict, err.Error())
 		return
 	}
@@ -493,6 +512,10 @@ func (a *updateAgent) vaultSetupHandler(w http.ResponseWriter, r *http.Request) 
 		vaultBad(w, http.StatusBadRequest, "ungültige Kennung der Angaben")
 		return
 	}
+	if len(req.Owners) > 20 || slices.ContainsFunc(req.Owners, func(e string) bool { return e == "" || vaultpeople.Email(e) != e }) {
+		vaultBad(w, http.StatusBadRequest, "Die Adresse eines Hauptverwalters ist ungültig")
+		return
+	}
 	if err := req.SMTP.check(); err != nil {
 		vaultBad(w, http.StatusBadRequest, err.Error())
 		return
@@ -521,7 +544,7 @@ func (a *updateAgent) vaultSetupHandler(w http.ResponseWriter, r *http.Request) 
 		if err != nil {
 			return err
 		}
-		env := vaultEnvFile(req.Name, port, req.AdminToken, req.SMTP)
+		env := vaultEnvFile(req.Name, port, req.AdminToken, req.SMTP, req.Owners)
 		rec := &a.vault.rec
 		if old, err := os.ReadFile(a.vaultPath(vaultEnvPath)); err == nil && vaultMailLines(string(old)) == vaultMailLines(env) {
 			rec.MailRev = a.vaultLoad().MailRev
@@ -533,6 +556,8 @@ func (a *updateAgent) vaultSetupHandler(w http.ResponseWriter, r *http.Request) 
 			rec.Version = v
 		}
 		a.vault.cookie.drop()
+		a.vault.people.Lock() // nicht mitten in eine Einladung hinein
+		defer a.vault.people.Unlock()
 		if err := a.vaultExec(ctx, vaultInstallInner, map[string]string{"PDH_TRESOR_VERSION": v, "PDH_TRESOR_PORT": strconv.Itoa(port)}, env, out); err != nil {
 			return err
 		}
@@ -627,6 +652,8 @@ func (a *updateAgent) vaultRemoveHandler(w http.ResponseWriter, _ *http.Request)
 			}
 		}
 		a.vault.cookie.drop()
+		a.vault.people.Lock() // eine laufende Handlung an einem Konto endet zuerst (höchstens 90 Sekunden)
+		defer a.vault.people.Unlock()
 		if err := a.vaultExec(ctx, vaultRemoveInner, nil, "", out); err != nil {
 			return err
 		}
@@ -663,6 +690,8 @@ func (a *updateAgent) vaultUpdateHandler(w http.ResponseWriter, r *http.Request)
 			return err
 		}
 		a.vault.cookie.drop()
+		a.vault.people.Lock() // eine laufende Handlung an einem Konto endet zuerst (höchstens 90 Sekunden)
+		defer a.vault.people.Unlock()
 		if err := a.vaultExec(ctx, vaultUpdateInner, map[string]string{"PDH_TRESOR_VERSION": req.Version}, "", out); err != nil {
 			return err
 		}
@@ -720,6 +749,8 @@ func (a *updateAgent) vaultRestoreHandler(w http.ResponseWriter, r *http.Request
 	}
 	a.vaultStart(w, vaultJobRec{What: "Rückspielen", Kind: "restore"}, func(ctx context.Context, out io.Writer) error {
 		a.vault.cookie.drop()
+		a.vault.people.Lock() // eine laufende Handlung an einem Konto endet zuerst (höchstens 90 Sekunden)
+		defer a.vault.people.Unlock()
 		return a.vaultExec(ctx, vaultRestoreInner, map[string]string{"PDH_TRESOR_ARG": req.Backup}, "", out)
 	})
 }
@@ -815,6 +846,7 @@ func (a *updateAgent) vaultStatusHandler(w http.ResponseWriter, r *http.Request)
 		"partner":   vaultPartnerStatus(hs),
 		"env_stale": inst && role != vaultThere && st.Env != "" && a.vaultEnvSum() != st.Env,
 		"job_min":   int(since.Minutes()),
+		"tunnel":    a.vaultTunnelPort(), "tunnel_term": st.TunnelTerm, "fails_hour": a.vaultFailsNow(),
 		"backups":   a.vaultBackups(), "job": a.vault.job.status(), "pending": a.vaultPending(),
 	})
 }

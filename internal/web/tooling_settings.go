@@ -10,6 +10,8 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+
+	"pdh/internal/core/tooling"
 )
 
 // Werkzeugarchiv: Arten und Gründe (/werkzeuge/einstellungen). Beide gelten für alle Abteilungen und verlangen
@@ -24,7 +26,10 @@ type toolingKindRow struct {
 	Days, Resp, Group             string
 	Warn                          int
 	Task                          bool
+	Tracking                      string // Führung: single, quantity, both
 	Auto                          string // Schärfauftrag von selbst ab so vielen wartenden Werkzeugen
+	ReadyWarn                     bool   // Kleinteile: Warnung „zu wenig einsatzbereit“
+	ReadyMin                      string
 }
 
 type toolingReasonRow struct {
@@ -33,15 +38,24 @@ type toolingReasonRow struct {
 	Sort          int
 }
 
+// toolingRoleRow: ein Lagerort mit Aufgabe für Kleinteile.
+type toolingRoleRow struct{ ID, Department, Role, Node, Path string }
+
+func (x toolingRoleRow) Label() string { return toolingRoleLabels[x.Role] }
+
 type toolingSettingsData struct {
 	BaseData
-	Kinds    []toolingKindRow
-	Reasons  []toolingReasonRow
-	Units    []toolingUnitRow
-	Users    []UserOption
-	Groups   []partnerOption
-	CanEdit  bool
-	Msg, Err string
+	Kinds         []toolingKindRow
+	Reasons       []toolingReasonRow
+	Units         []toolingUnitRow
+	Users         []UserOption
+	Groups        []partnerOption
+	Roles         []toolingRoleRow
+	Depts         []partnerOption
+	Storages      []partnerOption
+	CanEdit       bool
+	CanAddStorage bool
+	Msg, Err      string
 }
 
 // ToolingSettingsPage: GET /werkzeuge/einstellungen.
@@ -69,7 +83,7 @@ func (h *Handler) toolingSettingsLoad(r *http.Request, d *toolingSettingsData) e
 		return err
 	}
 	rows, err := h.db.Query(ctx, `SELECT k.id::text, k.name, k.sharpenable, k.max_sharpenings, k.min_size::float8, k.min_size_label, k.active, k.sort,
-			k.every_days, k.warn_percent, k.make_task, k.auto_order_from, COALESCE(k.responsible_to::text, ''), COALESCE(k.responsible_group_id::text, ''),
+			k.tracking, k.every_days, k.warn_percent, k.make_task, k.auto_order_from, k.ready_warn, k.ready_min::float8, COALESCE(k.responsible_to::text, ''), COALESCE(k.responsible_group_id::text, ''),
 			(SELECT COUNT(*) FROM tooling_items i WHERE i.kind_id = k.id AND `+toolingVisibleSQL("i", 1)+`) FROM tooling_kinds k ORDER BY k.active DESC, k.sort, lower(k.name)`, sight.Arg())
 	if err != nil {
 		return err
@@ -78,15 +92,15 @@ func (h *Handler) toolingSettingsLoad(r *http.Request, d *toolingSettingsData) e
 	for rows.Next() {
 		var k toolingKindRow
 		var most, days, auto *int
-		var least *float64
+		var least, ready *float64
 		if err := rows.Scan(&k.ID, &k.Name, &k.Sharpenable, &most, &least, &k.SizeLabel, &k.Active, &k.Sort,
-			&days, &k.Warn, &k.Task, &auto, &k.Resp, &k.Group, &k.Items); err != nil {
+			&k.Tracking, &days, &k.Warn, &k.Task, &auto, &k.ReadyWarn, &ready, &k.Resp, &k.Group, &k.Items); err != nil {
 			return err
 		}
 		if k.Min = toolingNum(least); most != nil {
 			k.Max = strconv.Itoa(*most)
 		}
-		k.Days, k.Auto = toolingInt(days), toolingInt(auto)
+		k.Days, k.Auto, k.ReadyMin = toolingInt(days), toolingInt(auto), toolingNum(ready)
 		d.Kinds = append(d.Kinds, k)
 	}
 	if err := rows.Err(); err != nil {
@@ -104,8 +118,62 @@ func (h *Handler) toolingSettingsLoad(r *http.Request, d *toolingSettingsData) e
 	if err != nil {
 		return err
 	}
-	d.Reasons, err = pgx.CollectRows(rs, pgx.RowToStructByPos[toolingReasonRow])
+	if d.Reasons, err = pgx.CollectRows(rs, pgx.RowToStructByPos[toolingReasonRow]); err != nil {
+		return err
+	}
+	return h.toolingRoles(r, sight, d)
+}
+
+// toolingRoles: Lagerorte für Kleinteile, „für alle“ zuerst.
+func (h *Handler) toolingRoles(r *http.Request, sight stockScope, d *toolingSettingsData) error {
+	ctx := r.Context()
+	var paths map[string]string
+	var hidden map[string]bool
+	d.Storages, paths, hidden = h.stockVisiblePaths(ctx, sight)
+	d.CanAddStorage = h.stockPermAll(r, "inventory.create")
+	d.Depts = h.simpleOptions(ctx, `SELECT id::text, name FROM departments WHERE active ORDER BY lower(name), id`)
+	rows, err := h.db.Query(ctx, `SELECT s.id::text, COALESCE(d.name, ''), s.role, s.storage_node_id::text, '' FROM tooling_stock_roles s LEFT JOIN departments d ON d.id = s.department_id
+		ORDER BY s.department_id IS NOT NULL, lower(d.name), array_position(ARRAY['in_use', 'blunt', 'away'], s.role::text)`)
+	if err != nil {
+		return err
+	}
+	d.Roles, err = pgx.CollectRows(rows, pgx.RowToStructByPos[toolingRoleRow])
+	for i := range d.Roles {
+		x := &d.Roles[i]
+		if x.Path = stockNodePath(d.Lang, x.Node, paths, hidden); x.Path == "" {
+			x.Path = tr(d.Lang, "Lagerort nicht mehr vorhanden")
+		}
+	}
 	return err
+}
+
+// ToolingRoleWeb: POST /werkzeuge/lagerorte und /werkzeuge/lagerorte/{id} – Lagerort für „im Einsatz“, „stumpf“ oder „außer Haus“.
+func (h *Handler) ToolingRoleWeb(w http.ResponseWriter, r *http.Request) {
+	id, ok := h.toolingListGate(w, r)
+	if !ok {
+		return
+	}
+	get := func(k string) string { return strings.TrimSpace(r.PostForm.Get(k)) }
+	in := tooling.RoleInput{ID: id, DepartmentID: get("department_id"), Role: get("role"), NodeID: get("storage_node_id"), By: getUser(r).ID}
+	var err error
+	for _, v := range []string{in.DepartmentID, in.NodeID} {
+		if v != "" && !bareUUIDRe.MatchString(v) {
+			err = errors.New("Ungültige Auswahl.")
+		}
+	}
+	if err == nil {
+		err = h.toolingTx(r.Context(), nil, func(tx pgx.Tx) error { return tooling.SetRole(r.Context(), tx, in) })
+	}
+	h.toolingListDone(w, r, id, "", "", err)
+}
+
+// ToolingRoleDropWeb: POST /werkzeuge/lagerorte/{id}/delete.
+func (h *Handler) ToolingRoleDropWeb(w http.ResponseWriter, r *http.Request) {
+	id, ok := h.toolingListGate(w, r)
+	if !ok {
+		return
+	}
+	h.toolingListDone(w, r, id, "", "", h.toolingTx(r.Context(), nil, func(tx pgx.Tx) error { return tooling.DropRole(r.Context(), tx, id) }))
 }
 
 // toolingListName prüft den Namen einer Art oder eines Grundes.
@@ -225,6 +293,7 @@ func (h *Handler) ToolingKindWeb(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		due, err = toolingKindDueForm(f)
 	}
+	track := f.Get("tracking")  // leer = unverändert
 	units := f.Has("einheiten") // ohne diesen Teil des Formulars bleiben Einheiten und Intervalle, wie sie sind
 	if err == nil {
 		err = h.toolingTx(ctx, nil, func(tx pgx.Tx) error {
@@ -232,6 +301,11 @@ func (h *Handler) ToolingKindWeb(w http.ResponseWriter, r *http.Request) {
 				if err := tx.QueryRow(ctx, `INSERT INTO tooling_kinds (name, sharpenable, max_sharpenings, min_size, min_size_label, sort)
 					VALUES ($1, $2, $3, $4, $5, $6) RETURNING id::text`, name, sharp, most, least, label, order).Scan(&id); err != nil {
 					return toolingListErr(err)
+				}
+				if track != "" {
+					if err := tooling.SetTracking(ctx, tx, id, track); err != nil {
+						return err
+					}
 				}
 				if units {
 					return due.save(ctx, tx, id)
@@ -250,11 +324,21 @@ func (h *Handler) ToolingKindWeb(w http.ResponseWriter, r *http.Request) {
 				if waiting {
 					return errors.New("Von dieser Art warten noch Werkzeuge auf Schärfen. Bitte erst diese abschließen.")
 				}
+				if blunt, err := tooling.BluntParts(ctx, tx, id); err != nil {
+					return err
+				} else if blunt {
+					return errors.New("Von dieser Art sind noch Kleinteile stumpf oder außer Haus. Bitte erst diese abschließen.")
+				}
 			}
 			tag, err := tx.Exec(ctx, `UPDATE tooling_kinds SET name = $2, sharpenable = $3, max_sharpenings = $4, min_size = $5, min_size_label = $6, sort = $7,
 				active = $8, updated_at = NOW() WHERE id = $1::uuid`, id, name, sharp, most, least, label, order, f.Get("active") == "1")
 			if err == nil && tag.RowsAffected() == 0 {
 				return errors.New("Diese Art gibt es nicht mehr.")
+			}
+			if err == nil && track != "" {
+				if err := tooling.SetTracking(ctx, tx, id, track); err != nil {
+					return err
+				}
 			}
 			if err == nil && units {
 				return due.save(ctx, tx, id)

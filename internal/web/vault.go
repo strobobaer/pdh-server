@@ -68,6 +68,8 @@ type vaultRecord struct {
 	Bind     string `json:"bind,omitempty"`  // Mail-Server und Benutzer, für die das Kennwort gilt
 	Setup    bool   `json:"setup,omitempty"` // eingerichtet: Wächter aktiv
 	Off      bool   `json:"off,omitempty"`   // abgeschaltet: außer der Karte ist nichts zu sehen
+	// Owners: die Hauptverwalter – nur sie dürfen im Tresor eine Organisation anlegen (vault_people_web.go)
+	Owners []vaultOwner `json:"owners,omitempty"`
 }
 
 func vaultBind(host, user string) string {
@@ -107,9 +109,9 @@ func (h *Handler) vaultLoadBoth(ctx context.Context) (v vaultRecord, pwEnc strin
 }
 
 // vaultSave schreibt die Angaben und – falls angegeben – ein neues Kennwort in einem Schritt. „Eingerichtet“ und
-// „abgeschaltet“ gehören vaultMark und bleiben, wie sie in der Datenbank stehen.
+// „abgeschaltet“ gehören vaultMark, die Hauptverwalter vaultSaveOwners; sie bleiben, wie sie in der Datenbank stehen.
 func (h *Handler) vaultSave(ctx context.Context, v vaultRecord, pw string) error {
-	v.Setup, v.Off = false, false
+	v.Setup, v.Off, v.Owners = false, false, nil
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -124,7 +126,7 @@ func (h *Handler) vaultSave(ctx context.Context, v vaultRecord, pw string) error
 		SELECT k, v, NOW() FROM (VALUES ($1::text, $2::text), ($3::text, $4::text)) AS t(k, v) WHERE v <> ''
 		ON CONFLICT (key) DO UPDATE SET updated_at = NOW(), value = CASE WHEN app_settings.key <> $1 THEN EXCLUDED.value
 			ELSE (EXCLUDED.value::jsonb || jsonb_strip_nulls(jsonb_build_object('setup', NULLIF(app_settings.value, '')::jsonb->'setup',
-				'off', NULLIF(app_settings.value, '')::jsonb->'off')))::text END`, vaultSetConfig, string(b), vaultSetSMTPPw, enc); err != nil {
+				'off', NULLIF(app_settings.value, '')::jsonb->'off', 'owners', NULLIF(app_settings.value, '')::jsonb->'owners')))::text END`, vaultSetConfig, string(b), vaultSetSMTPPw, enc); err != nil {
 		componentLog("tresor").Error().Err(err).Msg("angaben speichern")
 		return errVaultSave
 	}
@@ -135,7 +137,22 @@ func (h *Handler) vaultSave(ctx context.Context, v vaultRecord, pw string) error
 func (h *Handler) vaultMark(ctx context.Context, setup, off bool) error {
 	_, err := h.db.Exec(ctx, `UPDATE app_settings SET value = (value::jsonb || jsonb_build_object('setup', $2::boolean, 'off', $3::boolean))::text, updated_at = NOW()
 		WHERE key = $1`, vaultSetConfig, setup, off)
+	h.vaultOnAt.Store(vaultOnCache{})
 	return err
+}
+
+// vaultSaveOwners merkt nur die Hauptverwalter; gelten tun sie im Tresor erst nach „Angaben übernehmen“.
+func (h *Handler) vaultSaveOwners(ctx context.Context, owners []vaultOwner) error {
+	b, _ := json.Marshal(owners)
+	tag, err := h.db.Exec(ctx, `UPDATE app_settings SET value = (value::jsonb || jsonb_build_object('owners', $2::jsonb))::text, updated_at = NOW() WHERE key = $1`, vaultSetConfig, string(b))
+	if err != nil {
+		componentLog("tresor").Error().Err(err).Msg("hauptverwalter speichern")
+		return errVaultSave
+	}
+	if tag.RowsAffected() == 0 {
+		return errVaultNoConf
+	}
+	return nil
 }
 
 // vaultShown: Ist der Tresor eingerichtet und nicht abgeschaltet? (nur die gemerkte Angabe, ohne den Agenten zu fragen)
@@ -244,6 +261,11 @@ type vaultStatus struct {
 	} `json:"state"`
 	Backups []vaultBackupRow `json:"backups"`
 	Job     vaultJob         `json:"job"`
+
+	Port      int  `json:"port"`       // Dienst des Tresors auf 127.0.0.1
+	Tunnel    int  `json:"tunnel"`     // Eingang für Cloudflare auf 127.0.0.1; 0 = zu
+	FailsHour int  `json:"fails_hour"` // gescheiterte Anmeldungen der letzten Stunde
+	Outside   bool `json:"-"`          // Zugang von außen eingeschaltet (vault_cf.go)
 }
 
 // vaultPartner: der andere Server im Ausfallschutz-Verbund.
@@ -296,10 +318,11 @@ type vaultPanel struct {
 	To                              string // Vorschlag für die Testmail
 	St                              vaultStatus
 	Cert                            vaultCert
+	CF                              vaultCFView
 	Msg, Err                        string
 }
 
-func (p vaultPanel) Polling() bool { return p.St.Job.Running || p.Cert.Running }
+func (p vaultPanel) Polling() bool { return p.St.Job.Running || p.Cert.Running || p.CF.Running }
 
 // Usable: Knöpfe gibt es nur am aktiven Einzelserver mit Agent und dem Recht.
 func (p vaultPanel) Usable() bool {
@@ -402,6 +425,7 @@ func (h *Handler) vaultPanelFor(r *http.Request) vaultPanel {
 		p.Dirty = st.Installed && st.State.Rev != p.Rec.fingerprint(pwEnc)
 		h.vaultReconcile(ctx, &p.Rec, st)
 		p.Cert = h.vaultCertFor(ctx, p.Rec.Name)
+		p.CF = h.vaultCFViewFor(r, p)
 	}
 	return p
 }
@@ -464,7 +488,7 @@ func (h *Handler) VaultPanelWeb(w http.ResponseWriter, r *http.Request) {
 }
 
 // vaultActions: die Aufträge der Karte.
-var vaultActions = []string{"settings", "setup", "testmail", "cert", "enable", "disable", "update", "backup", "restore", "check", "remove"}
+var vaultActions = []string{"settings", "setup", "testmail", "cert", "enable", "disable", "update", "backup", "restore", "check", "remove", "cfopen", "cfclose", "cfcheck", "cfdone"}
 
 // VaultActionWeb: POST /admin/server-config/vault/{aktion}.
 func (h *Handler) VaultActionWeb(w http.ResponseWriter, r *http.Request) {
@@ -479,6 +503,8 @@ func (h *Handler) VaultActionWeb(w http.ResponseWriter, r *http.Request) {
 		may = may && h.hasPermEverywhere(r, permServiceUpdateRun)
 	case "cert":
 		may = may && h.certCanManage(r)
+	case "cfopen", "cfclose", "cfcheck", "cfdone":
+		may = may && h.canCloudflare(r)
 	}
 	if !may {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
@@ -501,6 +527,8 @@ func (h *Handler) VaultActionWeb(w http.ResponseWriter, r *http.Request) {
 		err = errVaultAgent
 	case act == "cert":
 		msg, err = h.vaultCertGet(r)
+	case strings.HasPrefix(act, "cf"):
+		msg, err = h.vaultCFAction(r, act)
 	default:
 		msg, err = h.vaultOrder(r, act)
 	}
@@ -523,6 +551,9 @@ func (h *Handler) vaultSettings(r *http.Request) (string, error) {
 	}
 	if slices.Contains(h.vaultTakenNames(ctx), next.Name) {
 		return "", errors.New("Unter dieser Adresse läuft schon das PDH oder Nextcloud. Der Tresor braucht eine eigene Unteradresse.")
+	}
+	if err := h.warpGuard(ctx, next.Name, ""); err != nil {
+		return "", err
 	}
 	next.Bind = vaultBind(next.Host, next.User)
 	pw := r.FormValue("password")
@@ -624,7 +655,11 @@ func (h *Handler) vaultOrder(r *http.Request, act string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		body = map[string]any{"name": rec.Name, "admin_token": token, "rev": rec.fingerprint(pwEnc), "smtp": map[string]any{"host": rec.Host, "port": rec.Port,
+		owners := []string{}
+		for _, o := range rec.Owners {
+			owners = append(owners, o.Email)
+		}
+		body = map[string]any{"name": rec.Name, "admin_token": token, "owners": owners, "rev": rec.fingerprint(pwEnc), "smtp": map[string]any{"host": rec.Host, "port": rec.Port,
 			"security": rec.Security, "user": rec.User, "password": pw, "from": rec.From, "from_name": rec.FromName}}
 	case "testmail":
 		token := h.vaultSecret(ctx, vaultSetAdmin)
@@ -647,6 +682,12 @@ func (h *Handler) vaultOrder(r *http.Request, act string) (string, error) {
 	defer cancel()
 	if err := h.agentJSON(actx, http.MethodPost, "/v1/vault/"+act, body, nil); err != nil {
 		return "", err
+	}
+	if act == "setup" || act == "enable" || act == "update" || act == "restore" {
+		h.vaultPeopleAgain.Store(true) // danach können andere Konten offen sein als vorher: gleich abgleichen
+	}
+	if act == "disable" || act == "remove" { // der Agent schließt seinen Eingang selbst; hier folgen Ziel und Name bei Cloudflare
+		h.vaultCFCloseStart(ctx, "Der Tresor wurde abgeschaltet", nil)
 	}
 	if act == "setup" { // ab jetzt sieht der Wächter hin; ob es gelang, sagt der Agent
 		if err := h.vaultMark(ctx, true, false); err != nil {

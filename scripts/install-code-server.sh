@@ -155,10 +155,26 @@ done
 
 log "Baue ${image} (dauert beim ersten Mal einige Minuten)"
 # hinter einem Proxy braucht auch der Bau die Angaben (vordefinierte Build-Argumente)
+proxy_from_server() { # Proxy der Seite „Internetzugang“ bzw. von pdh-install.sh, falls der Aufrufer keinen mitgibt. Nur gelesen, nie ausgeführt.
+    local f k v
+    [[ -z "${HTTPS_PROXY:-}${https_proxy:-}${HTTP_PROXY:-}${http_proxy:-}" ]] || return 0
+    for f in /etc/pdh-internet/env /etc/pdh/proxy.env; do
+        [[ -r "$f" ]] || continue
+        while IFS='=' read -r k v; do
+            case "$k" in
+                HTTP_PROXY|HTTPS_PROXY|NO_PROXY|http_proxy|https_proxy|no_proxy) v="${v#\"}"; export "$k=${v%\"}" ;;
+            esac
+        done < "$f"
+        return 0
+    done
+}
+proxy_from_server
 proxy_args=()
 for v in HTTP_PROXY HTTPS_PROXY NO_PROXY http_proxy https_proxy no_proxy; do
     [[ -z "${!v:-}" ]] || proxy_args+=(--build-arg "$v")
 done
+# Verbindung zum Proxy auf diesem Rechner (Dienst pdh-internet): im Bau nur über das Netz des Rechners erreichbar
+case "${HTTPS_PROXY:-${https_proxy:-}}" in http://127.0.0.1:*) proxy_args+=(--network host) ;; esac
 version_args=()
 [[ -z "$cs_version" ]] || version_args+=(--build-arg "CODESERVER_VERSION=${cs_version}")
 docker build -q ${proxy_args[@]+"${proxy_args[@]}"} ${version_args[@]+"${version_args[@]}"} --target codeserver -t "$image" "$repo_dir" >/dev/null

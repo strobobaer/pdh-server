@@ -103,6 +103,7 @@
     {{if .Life}}<div><dt>{{t "Gesamtleistung"}} ({{.Name}})</dt><dd>{{.Life}}</dd></div>{{end}}{{end}}
     {{with .Due.DueOn}}<div><dt>{{t "Nächster Wechsel"}}</dt><dd>{{.}}</dd></div>{{end}}
     <div><dt>{{t "Wechsel"}}</dt><dd>{{.Planned}} {{t "planmäßig"}} · {{.Unplanned}} {{t "außerplanmäßig"}}</dd></div>
+    {{if .Origin}}<div><dt>{{t "Aus dem Lager übernommen"}}</dt><dd><a href="{{.OriginURL}}">{{.Origin}}</a></dd></div>{{end}}
     {{with .T.Serial}}<div><dt>{{t "Seriennummer"}}</dt><dd>{{.}}</dd></div>{{end}}
     {{with .T.Department}}<div><dt>{{t "Abteilung"}}</dt><dd>{{.}}</dd></div>{{end}}
     {{with .T.Notes}}<div style="grid-column:1/-1"><dt>{{t "Notiz"}}</dt><dd style="white-space:pre-wrap">{{.}}</dd></div>{{end}}
@@ -136,8 +137,14 @@
 {{end}}
 
 {{define "tooling-form-new"}}
+<form method="get" action="/werkzeuge/neu" class="card" data-band-action>
+  {{if .Take}}<div class="tl-btns"><span style="flex:1 1 16em"><i class="ti ti-package" aria-hidden="true"></i> {{t "Aus dem Lager:"}} <b>{{.Take.Label}}</b></span><a class="btn btn-small" href="/werkzeuge/neu">{{t "Ohne Lagerbestand anlegen"}}</a></div>
+  {{else}}<details><summary>{{t "Aus dem Lager übernehmen"}}</summary><p class="rec-sub">{{t "Liegt das Werkzeug schon als Ersatzteil im Lager? Dann hier suchen: Die Angaben werden übernommen und beim Anlegen wird ein Stück ausgebucht."}}</p>{{template "tooling-part-search" (dict "Name" "teil" "Value" "" "Label" "" "Go" true)}}</details>{{end}}
+</form>
 <form method="post" action="/werkzeuge" class="tl-form" data-band-action>
   <input type="hidden" name="once" value="{{.F.Get "once"}}">
+  {{with .Take}}<input type="hidden" name="teil" value="{{.ID}}">{{$n := $.F.Get "aus_lager"}}<label class="tl-f tl-wide"><span>{{t "Ein Stück ausbuchen von"}} *</span><select class="form-input" name="aus_lager" required><option value="">{{t "– auswählen –"}}</option>{{range .From}}<option value="{{.Node}}"{{if eq .Node $n}} selected{{end}}>{{.Path}} ({{.Text}})</option>{{end}}</select>
+    {{if not .From}}<small class="tl-warn">{{t "An keinem Lagerort, an dem du buchen darfst, liegt ein scharfes Stück."}}</small>{{end}}</label>{{end}}
   {{template "tooling-master" .}}
   <label class="tl-f"><span>{{t "Eingravierte Nummer"}}</span><input class="form-input" name="engraved_no" value="{{.F.Get "engraved_no"}}" maxlength="60"></label>
   <label class="tl-f"><span>{{t "Bisherige Schärfungen"}}</span><input class="form-input" name="start_sharpenings" value="{{.F.Get "start_sharpenings"}}" inputmode="numeric" maxlength="5"></label>

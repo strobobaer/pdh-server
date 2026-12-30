@@ -446,6 +446,7 @@ func (h *Handler) SSHCloseHA(w http.ResponseWriter, r *http.Request) {
 	if why == sshnode.CloseGive { // vor der Sperre: Eine laufende Freischaltung bricht dann ab und räumt selbst auf
 		h.sshGiveUntil.Store(h.sshNow().Add(sshGiveBlock).UnixNano())
 	}
+	h.vaultCFSwap(why == sshnode.CloseGive) // nur anstoßen: Der Rollentausch wartet nie auf den Kennwort-Tresor
 	ctx, cancel := context.WithTimeout(r.Context(), sshHookBudget)
 	defer cancel()
 	locked := false

@@ -15,6 +15,11 @@ import (
 // auf die gesperrte Zeile). Das Ereignis „inventory.booked“ schickt der Aufrufer erst
 // nach dem Commit mit PublishBooked.
 func (s *Service) BookInTx(ctx context.Context, tx pgx.Tx, in *BookMovementInput, userID string) (*StockMovement, error) {
+	return BookTx(ctx, tx, in, userID)
+}
+
+// BookTx: BookInTx ohne Service (Werkzeugarchiv, internal/core/tooling).
+func BookTx(ctx context.Context, tx pgx.Tx, in *BookMovementInput, userID string) (*StockMovement, error) {
 	if strings.TrimSpace(in.StorageNodeID) == "" {
 		return nil, fmt.Errorf("Lagerort ist Pflicht")
 	}

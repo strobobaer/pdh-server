@@ -43,6 +43,7 @@ var ssoPasswordRules = map[string]bool{
 	"ki-loeschung":         true,  // Löschantrag der KI bestätigen (mcp_delete.go): Kennwort jedes Mal, bei „Nur SSO“ nur Ausnahmen
 	"cloudflare-geraete":   true,  // Zugang für Cloudflare-Geräte schalten, Personen zulassen (warp_page.go); wie „it-loeschung“
 	"it-loeschung":         true,  // IT-Assets löschen oder vormerken (it_deletion_web.go); bei „Nur SSO“ nur Ausnahmen, sonst frische Anmeldung
+	vaultMethod:            true,  // Kennwort-Tresor: Konto löschen, zweiten Faktor zurücksetzen (vault_people_web.go); bei „Nur SSO“ nur Ausnahmen, sonst frische Anmeldung
 	hostTermPasswordMethod: true,  // Terminal zum Host: Kennwort vor jedem Öffnen; bei „Nur SSO“ nur Ausnahmen, sonst SSO-Neuanmeldung
 }
 

@@ -185,14 +185,14 @@ func (p *pgCtl) status(ctx context.Context) pgStatus {
 // dahinter braucht eine Neukopie.
 const pgLostSlotsSQL = `SELECT slot_name FROM pg_replication_slots WHERE wal_status = 'lost'`
 
-// stopped: pg_lsclusters meldet den Cluster nicht als online.
+// stopped: pg_lsclusters meldet den Cluster nicht als online. Ein Spiegel heißt dort „online,recovery“ und läuft.
 func (p *pgCtl) stopped(ctx context.Context) bool {
 	out, err := p.r.Run(ctx, []string{"pg_lsclusters", "--no-header", p.c.Version, p.c.Name}, nil, nil)
 	if err != nil {
 		return false
 	}
 	f := strings.Fields(string(out))
-	return len(f) >= 4 && f[3] != "online"
+	return len(f) >= 4 && !strings.HasPrefix(f[3], "online")
 }
 
 type pgConf struct {

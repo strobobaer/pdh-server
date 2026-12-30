@@ -565,6 +565,13 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
   const clock = m => pad2(Math.floor(m / 60)) + ':' + pad2(m % 60);
   function availNow(){ clearTimeout(availTimer); availTimer = setTimeout(availCheck, 250); }
   function availHide(cur){ $('cw-avail').style.display = 'none'; $('cw-line').style.display = 'none'; if(cur) cur.availBusy = ''; }
+  // Der Tag lässt sich hier nicht zeigen (Person am Terminal nur gewählt, Server nicht erreichbar): sagen statt still weglassen
+  function availUnknown(cur){
+    availHide(cur);
+    const box = $('cw-avail');
+    box.style.display = ''; box.style.color = '';
+    box.innerHTML = '<i class="ti ti-info-circle"></i> ' + esc({{t "Ob die Zeit schon belegt ist, zeigt sich hier nicht – geprüft wird beim Speichern."}});
+  }
   function drawLine(j, sm, em){
     const ax = j.axis || [360, 1080], span = Math.max(1, ax[1] - ax[0]);
     const pct = m => Math.max(0, Math.min(100, (m - ax[0]) / span * 100));
@@ -587,11 +594,13 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
     const sm = okv ? +v.slice(11, 13) * 60 + +v.slice(14, 16) : null, em = sm == null ? null : sm + min;
     let j;
     try{
-      const r = await fetch('/time/day?d=' + encodeURIComponent(day), {credentials: 'same-origin', pdhQuiet: true});
+      // mit Token (Terminal, Leitstand): die Zeiten der Person im Token, nie die der Sitzung
+      const r = await api((cur.token ? '/complete/' + cur.type + '/' + cur.id + '/time-day' : '/time/day') + '?d=' + encodeURIComponent(day), {pdhQuiet: true});
       if(!r.ok) throw new Error('x');
       j = await r.json();
-    }catch(e){ if(my === availSeq) availHide(cur); return; }
+    }catch(e){ if(my === availSeq && S === cur) availUnknown(cur); return; }
     if(my !== availSeq || S !== cur) return;
+    if(j.hidden){ availUnknown(cur); return; }
     if(j.dst){ availHide(cur); return; } // Zeitumstellung: der Server prüft beim Speichern
     cur.dayData = j;
     $('cw-line').style.display = '';

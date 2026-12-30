@@ -76,4 +76,16 @@ ExecStart=/bin/bash -c 'install -m 755 /labor/pdh /labor/pdh-update-agent /usr/l
 [Install]
 WantedBy=multi-user.target
 E
-systemctl enable lab-route lab-bin pdh pdh-update-agent
+cat >/etc/systemd/system/lab-mount.service <<'E'
+[Unit]
+Description=Labor: Einhängepunkte teilen wie auf einem echten Server (sonst fehlen Diensten ihre Zugangsdateien)
+DefaultDependencies=no
+Before=sysinit.target
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/mount --make-rshared /
+[Install]
+WantedBy=sysinit.target
+E
+systemctl enable lab-mount lab-route lab-bin pdh pdh-update-agent

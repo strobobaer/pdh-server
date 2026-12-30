@@ -105,6 +105,13 @@
       {{range .Loans}}<div class="rec-row"><div class="grow"><a href="/bm?tab=geliehen&lot={{.Movement}}">{{.Person}}</a><div class="rec-sub">{{t "seit"}} {{.Since}}{{if .Due}} · {{t "bis"}} {{.Due}}{{end}} · {{.Stelle}}</div></div><b>{{.Qty}} {{.Unit}}</b>{{if .Overdue}} <span class="badge b-red">{{t "überfällig"}}</span>{{end}}</div>
       {{else}}<div class="rec-sub">{{t "Einzelne Leihen siehst du nur mit dem Recht an der Ausgabestelle."}}</div>{{end}}
     </div>{{end}}
+    {{- with .Tooling}}
+    <div class="card" style="margin:0">
+      <div class="card-title"><span><i class="ti ti-blade" aria-hidden="true"></i> {{t "Werkzeugarchiv"}}</span>{{with .Row}}<a class="btn btn-small" href="{{.URL}}?tab=uses">{{t "Einsätze"}}</a>{{end}}</div>
+      {{if .Row}}{{template "tooling-part-counts" .Row}}<p class="rec-sub" style="margin:var(--sp-2) 0 0"><a href="{{.Row.URL}}">{{.Row.Kind}}</a> · {{t "Wechsel gesamt"}}: <b>{{.Changes}}</b></p>
+      {{else if .CanAdd}}<p class="rec-sub">{{t "Wird dieses Teil an Maschinen gewechselt? Dann im Werkzeugarchiv als Kleinteil führen."}}</p><a class="btn btn-small" href="/werkzeuge/kleinteile?neu=1&amp;teil={{.Part}}#neu">{{t "Kleinteil aufnehmen"}}</a>{{end}}
+      {{range .Items}}<div class="rec-row"><div class="grow"><a href="{{.URL}}">{{.Number}} · {{.Name}}</a></div><span class="badge {{.StateClass}}">{{t .StateLabel}}</span></div>{{end}}
+    </div>{{end}}
   </div>
 </div>
 

@@ -507,5 +507,17 @@ func (h *Handler) warpHostTaken(ctx context.Context, host string) bool {
 			names = append(names, n)
 		}
 	}
+	// Kennwort-Tresor: sein gespeicherter Name, der am Server eingerichtete und der seines Zugangs von außen
+	c, err := h.vaultCFLoadE(ctx)
+	if err != nil { // nicht lesbar = belegt
+		return true
+	}
+	rec := h.vaultCFRecord(ctx)
+	names = append(names, rec.Name, c.Host)
+	if rec.Setup {
+		if st, err := h.vaultStatusGet(ctx); err == nil {
+			names = append(names, st.State.Name)
+		}
+	}
 	return slices.ContainsFunc(names, func(n string) bool { return n != "" && cfSameHost(n, host) })
 }

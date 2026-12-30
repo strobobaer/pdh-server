@@ -13,6 +13,7 @@ import (
 // Fake implementiert datanet.Node auf echtem Loopback.
 type Fake struct {
 	Addrs   []netip.Addr
+	UpErr   error             // Ergebnis von Up
 	BlockUp bool              // Up blockiert bis zum Ende des Kontexts
 	Routes  map[string]string // Datennetz-Adresse -> Loopback-Adresse
 	Tags    map[string][]string
@@ -27,7 +28,7 @@ func (f *Fake) Up(ctx context.Context) ([]netip.Addr, error) {
 		<-ctx.Done()
 		return nil, ctx.Err()
 	}
-	return f.Addrs, nil
+	return f.Addrs, f.UpErr
 }
 
 func (f *Fake) Listen(network, addr string) (net.Listener, error) {

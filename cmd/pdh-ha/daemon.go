@@ -143,6 +143,9 @@ type daemon struct {
 	pendingDemotes atomic.Int32  // davon: Abgaben (demote, demote_freeze, abandon)
 	pendingRejoins atomic.Int32  // davon: Wiederanbindungen (rejoin, rejoin_stranded)
 	foreignSince   time.Duration // nur unter mu: seit wann ein fremder Update-Auftrag gilt (R53, 0 = nicht)
+	rewindOpen     bool          // nur unter mu: Datei aus dem Rewind liegt da, ohne laufende Wiederanbindung
+	rewindSince    time.Duration // nur unter mu: seit wann
+	rewindPGSeq    uint64        // nur unter mu: Stand von pgSeq zu Beginn
 	foreignPGSeq   uint64        // nur unter mu: Stand von pgSeq, als der fremde Auftrag begann (R65)
 	undoRefused    bool          // nur unter mu: demote hat die Rücknahme verweigert (Partner übernommen), R32
 	// R64: Rücknahme nach aktiv (nur unter mu). unfenceWait: Rolle aktiv mit Rücknahme, ActUnfence
@@ -777,7 +780,7 @@ func (d *daemon) actionWorker(ctx context.Context) {
 				var err error
 				hand := q.a.Kind == ha.ActRejoinStranded || q.a.Kind == ha.ActRecopyUnsafe
 				if hand {
-					err = d.strandedGuard()
+					err = d.strandedGuard(q.a.Kind)
 				}
 				// R49, R56: Zwischen Einreihen und Ausführung kann ein Auftrag begonnen haben. Sein
 				// eingefrorener Rückfallstand bleibt unberührt: abschotten statt anbinden, die Marke

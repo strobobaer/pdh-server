@@ -1,6 +1,6 @@
 # Bauplan: Cloudflare WARP, Etappe 1 – Geräte über den vorhandenen Tunnel
 
-Entwurf: `docs/superpowers/specs/2026-12-30-cloudflare-warp-design.md` (Abschnitte 4, 5.1–5.3, 8–12). Zweig `cloudflare-warp`, vorläufig 0.82.517,
+Entwurf: `docs/superpowers/specs/2026-12-30-cloudflare-warp-design.md` (Abschnitte 4, 5.1–5.3, 8–12). Zweig `cloudflare-warp`, 0.82.519,
 Migrationen 650–659. Kein echtes Cloudflare-Konto: geprüft wird gegen ein nachgestelltes.
 
 ## Festlegungen beim Bau

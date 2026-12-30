@@ -507,11 +507,11 @@ func cfWildcardRule(list []cloudflare.Ingress, host string) *cloudflare.Ingress 
 	return nil
 }
 
-// cfRestoreKeepSSH: der gemerkte Stand (Full strict zurückstellen) ohne seine SSH-Ziele, dafür mit den
+// cfRestoreKeepSSH: der gemerkte Stand (Full strict zurückstellen) ohne seine SSH- und Tresor-Ziele, dafür mit den
 // jetzt vorhandenen. keepToo: weitere Ziele, für die dasselbe gilt (Zugang für Cloudflare-Geräte).
 func cfRestoreKeepSSH(before, current []cloudflare.Ingress, keepToo ...func(cloudflare.Ingress) bool) []cloudflare.Ingress {
 	ssh := func(x cloudflare.Ingress) bool {
-		return cfIsSSHService(x.Service, map[int]bool{22: true}) || slices.ContainsFunc(keepToo, func(f func(cloudflare.Ingress) bool) bool { return f(x) })
+		return cfIsSSHService(x.Service, map[int]bool{22: true}) || vaultCFService(x.Service) || slices.ContainsFunc(keepToo, func(f func(cloudflare.Ingress) bool) bool { return f(x) })
 	}
 	var keep, out []cloudflare.Ingress
 	for _, x := range current {
@@ -551,7 +551,7 @@ func (h *Handler) sshManagedHost(ctx context.Context) string {
 }
 
 // sshGuardTunnelEdit: die allgemeine Pflege der Tunnel-Ziele darf weder ein SSH-Ziel anlegen noch das
-// Ziel des SSH-Zugangs ändern, umbenennen oder entfernen.
+// Ziel des SSH-Zugangs ändern, umbenennen oder entfernen. Dasselbe gilt für den Kennwort-Tresor (vault_cf.go).
 func (h *Handler) sshGuardTunnelEdit(ctx context.Context, host, old, action, service string) error {
 	if m := h.sshManagedHost(ctx); m != "" && (cfSameHost(host, m) || (old != "" && cfSameHost(old, m))) {
 		return errors.New(tr(ctxLang(ctx), "%s gehört zum SSH-Zugang über Cloudflare und lässt sich nur dort ändern oder entfernen (Karte „SSH-Zugang über Cloudflare“, „Ausschalten“).", m))
@@ -559,7 +559,10 @@ func (h *Handler) sshGuardTunnelEdit(ctx context.Context, host, old, action, ser
 	if action != "delete" && cfIsSSHService(service, h.sshPorts(ctx)) {
 		return errors.New(tr(ctxLang(ctx), "Ein Ziel zum SSH-Dienst lässt sich hier nicht anlegen. Nutze die Karte „SSH-Zugang über Cloudflare“ – dort ist Cloudflare Access Pflicht."))
 	}
-	return h.warpGuard(ctx, host, old)
+	if err := h.warpGuard(ctx, host, old); err != nil {
+		return err
+	}
+	return h.vaultCFGuard(ctx, host, old, action, service)
 }
 
 // ── Cloudflare ──────────────────────────────────────────────────────────────

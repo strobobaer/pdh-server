@@ -148,6 +148,26 @@ func i18nKeys(t *testing.T) map[string][]string {
 			add(m[1], "inet/certs.go")
 		}
 	}
+	for _, m := range vaultNoteText { // Kennwort-Tresor (vault_people_web.go): Hinweise, Schritte, Stände, Handlungen und Meldungen, mit t im Template
+		add(m, "vaultNoteText")
+	}
+	add(vaultConsentText, "vault")
+	for _, s := range vaultSteps(vaultPerson{}) {
+		add(s.Title, "vaultSteps")
+		add(s.Text, "vaultSteps")
+	}
+	vaultRe := regexp.MustCompile(`(?:Label: |Text: +|Confirm: +|back\("[a-z]+", |bad\(http\.\w+, |errors\.New\(|msg = |return |p\.Halt, |OrgHalt = )"([A-ZÄÖÜa-zäöü][^"]* [^"]*|[A-ZÄÖÜ][^"]+|[a-zäöü]+)"`)
+	for _, f := range []string{"vault_people_web.go", "vault_people.go", filepath.Join("..", "core", "vaultpeople", "plan.go")} {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range vaultRe.FindAllStringSubmatch(string(b), -1) {
+			if !strings.HasSuffix(m[1], " ") && !strings.HasSuffix(m[1], ":") {
+				add(m[1], f)
+			}
+		}
+	}
 	for _, d := range navDefs {
 		add(d.Label, "navDefs")
 	}

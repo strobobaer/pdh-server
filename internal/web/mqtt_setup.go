@@ -318,6 +318,9 @@ func (h *Handler) mqttTunnelWrite(ctx context.Context, host, service string) (bo
 	if err := h.warpGuard(ctx, host, ""); err != nil {
 		return false, err
 	}
+	if err := h.vaultCFGuard(ctx, host, "", "save", service); err != nil {
+		return false, err
+	}
 	cfg, err := a.client.TunnelConfig(ctx, a.account, a.tunnel)
 	if err != nil {
 		return false, err
