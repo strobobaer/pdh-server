@@ -647,7 +647,7 @@ var gateRules = []gateRule{
 	gr(wPost, permToolingView, "", false, `^/werkzeuge/auftraege`+gID+`/kosten$`),            // je Werkzeug im Handler
 	gr(wPost, permToolingEdit, "", false, `^/werkzeuge(?:/reihe|/stellen(?:`+gID+`)?)?/?$`),
 	// Kleinteile: das Recht am Teil, an den Lagerorten und „Lager buchen“ prüft der Handler
-	gr(wPost, permToolingEdit, "", false, `^/werkzeuge/kleinteile(?:`+gID+`/art)?$`),
+	gr(wPost, permToolingEdit, "", false, `^/werkzeuge/kleinteile(?:`+gID+`/(?:art|bereit))?$`),
 	gr(wPost, permToolingSharpen, "", false, `^/werkzeuge/kleinteile`+gID+`/(?:versenden|geschaerft|stumpf)$`),
 	gr(wPost, permToolingRetire, "", false, `^/werkzeuge/kleinteile`+gID+`/ausmustern$`),
 	gr(wPost, permToolingView, "", false, `^/werkzeuge/kleinteile`+gID+`/zurueck$`),

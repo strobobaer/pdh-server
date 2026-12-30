@@ -52,7 +52,11 @@ func (h *Handler) toolingPartRows(ctx context.Context, seen map[string]bool, con
 	if cond != "" {
 		cond = " AND (" + cond + ")"
 	}
-	rows, err := h.db.Query(ctx, toolingPartSelect+` WHERE s.id = ANY($1::uuid[])`+cond+` ORDER BY k.sort, lower(k.name), lower(s.name), s.part_number`, append([]any{ids}, args...)...)
+	return toolingPartRowsIn(ctx, h.db, ids, cond, args...)
+}
+
+func toolingPartRowsIn(ctx context.Context, q tooling.Querier, ids []string, cond string, args ...any) ([]toolingPartRow, error) {
+	rows, err := q.Query(ctx, toolingPartSelect+` WHERE s.id = ANY($1::uuid[])`+cond+` ORDER BY k.sort, lower(k.name), lower(s.name), s.part_number`, append([]any{ids}, args...)...)
 	if err != nil {
 		return nil, err
 	}
