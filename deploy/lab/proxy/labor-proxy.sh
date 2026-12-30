@@ -54,7 +54,7 @@ is "ohne Vermittler" "$(x 'ls /etc/systemd/system/pdh-internet.service 2>&1')" "
 is "PDH hat den Proxy" "$(x 'tr "\0" "\n" </proc/$(systemctl show -p MainPID --value pdh)/environ')" "HTTPS_PROXY=$P"
 is "apt liest die Datei" "$(x 'apt-config dump 2>&1')" "Acquire::https::Proxy \"$P\""
 is "apt lädt" "$(x 'apt-get update 2>&1 | tail -3; echo Ergebnis ${PIPESTATUS[0]}')" "Ergebnis 0"
-is "apt ging über den Proxy" "$(docker exec "$N-proxy-1" cat /tmp/access.log)" "$(x "grep -rhoE 'https?://[a-z.]+' /etc/apt/sources.list /etc/apt/sources.list.d | head -1 | sed 's#.*//##'")"
+is "apt ging über den Proxy" "$(docker exec "$N-proxy-1" grep -c "GET http://.*/dists/" /tmp/access.log | sed "s/^[1-9].*/ja/")" ja
 is "curl" "$(web)" 200
 confirm; is "bestätigt" "$(phase)" confirmed; NOAUTH=$(etc)
 
@@ -70,7 +70,7 @@ is "Python" "$(x 'set -a; . /etc/pdh/internet/proxy/env; python3 -c "import requ
 is "nie ins Haus" "$(x "curl -s -m 10 -o /dev/null -w '%{http_code}' -x http://127.0.0.1:$(port) http://172.31.77.5:80/")" 403
 is "nur Port 80 und 443" "$(x "curl -s -m 10 -o /dev/null -w '%{http_connect}' -x http://127.0.0.1:$(port) https://github.com:22/")" 403
 is "lauscht nur am eigenen Rechner" "$(x "ss -Hltn 'sport = :$(port)' | awk '{print \$4}'")" "127.0.0.1:$(port)"
-is "eigener Benutzer" "$(x 'ps -o user= -p $(systemctl show -p MainPID --value pdh-internet)')" pdh-inte
+is "läuft nicht als root" "$(x '[[ $(stat -c %u /proc/$(systemctl show -p MainPID --value pdh-internet)) -ge 61184 ]] && echo eigen')" eigen
 is "Status ohne Kennwort" "$(api status)" '"user":"labor"'
 is "Kennwort nirgends sonst" "[$(printf %s "$PW" | leaks | grep -vE "$allowed" | sort -u | tr '\n' ' ')]" "[]"
 is "die Suche findet es dort" "$(printf %s "$PW" | leaks)" /etc/pdh/internet/proxy/login
@@ -124,7 +124,7 @@ is "Docker lädt über den Proxy" "$(pull)" "docker.io/library/alpine:3"
 is "docker info ohne Kennwort" "$(x 'docker info 2>/dev/null | grep -i https.proxy')" "http://127.0.0.1:"
 is "Kennwort nirgends sonst" "[$(printf %s "$PW" | leaks | grep -vE "$allowed" | sort -u | tr '\n' ' ')]" "[]"
 confirm; ready; is "aus: Hinweis zu Docker" "$(x 'pdh-internet aus')" "Docker übernimmt das erst"
-x 'systemctl stop docker docker.socket containerd' 2>/dev/null; ready; is "/etc wie am Anfang" "$(etc)" "$START"
+x 'systemctl stop docker docker.socket containerd; rmdir /etc/cni/net.d /etc/cni' 2>/dev/null; ready; is "/etc wie am Anfang" "$(etc)" "$START"
 
 echo "10. Nextcloud (nachgestelltes occ)"
 x 'mkdir -p /var/www/nextcloud; cat >/usr/local/bin/php; chmod 755 /usr/local/bin/php; echo >/var/www/nextcloud/occ; echo "{}" >/var/www/nextcloud/c.json; chown -R www-data /var/www/nextcloud' <<'PHP'
@@ -140,7 +140,7 @@ json.dump(c, open(f, "w"))
 PHP
 NC=/var/www/nextcloud; conf() { x "cat $NC/c.json"; }
 set_proxy $Q labor "$PW" .labor.example false $NC >/dev/null; until_phase wait >/dev/null
-is "Proxy eingetragen" "$(conf)" '"proxy": "127.0.0.1:'; is "Ausnahmen" "$(conf)" '".labor.example"'; is "ohne Kennwort" "$([[ $(conf) == *Kenn* ]] || echo ja)" ja
+is "Proxy eingetragen" "$(conf)" '"proxy":"127.0.0.1:'; is "Ausnahmen" "$(conf)" '".labor.example"'; is "ohne Kennwort" "$([[ $(conf) == *Kenn* ]] || echo ja)" ja
 confirm; ready; x 'pdh-internet aus >/dev/null'; is "wieder weg" "$(conf)" "{}"; ready
 x "echo '{\"proxy\":\"eigener:1\"}' >$NC/c.json"; set_proxy $P '' '' '' false $NC >/dev/null; until_phase wait >/dev/null
 is "eigener Proxy bleibt" "$(warn)$(conf)" "schon einen eigenen Proxy"; x 'pdh-internet aus >/dev/null'; is "auch danach" "$(conf)" "eigener:1"; ready

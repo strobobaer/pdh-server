@@ -439,7 +439,9 @@ check_new() { # Dateien im Auftrag noch einmal mit openssl prüfen
   done
 }
 
-job_gone() { rm -rf /run/pdh-internet/neu /run/pdh-internet/auftrag; }
+job_gone() {
+  rm -rf /run/pdh-internet/neu /run/pdh-internet/auftrag
+}
 
 declare -A J=()
 cmd_anwenden() {
