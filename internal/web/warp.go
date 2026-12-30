@@ -101,6 +101,7 @@ type warpState struct {
 	SeatAt bool        `json:"seat_told,omitempty"` // knappe Plätze sind gemeldet
 
 	OldAUD []string `json:"old_aud,omitempty"` // Kennungen früherer eigener Anwendungen
+	Look   []string `json:"look,omitempty"`    // freigegebene Namen, unter denen noch nachzusehen ist, weil Cloudflare beim Freigeben nicht eingerichtet war
 }
 
 func (c warpState) Active() bool { return c.Phase != "" }
@@ -329,6 +330,17 @@ func warpEmails(ps []warpPerson) []string {
 	}
 	slices.Sort(out)
 	return slices.Compact(out)
+}
+
+// warpWho: je wirksamer Adresse, auf welcher Zulassung sie beruht (Konto und Zeitpunkt).
+func warpWho(ps []warpPerson) map[string]string {
+	out := map[string]string{}
+	for _, p := range ps {
+		if p.OK() {
+			out[p.Email] += p.ID + " " + p.AddedAt.UTC().Format(time.RFC3339Nano) + ";"
+		}
+	}
+	return out
 }
 
 // ── Zugriffsregel ─────────────────────────────────────────────────────────

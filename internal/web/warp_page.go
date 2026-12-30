@@ -8,8 +8,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"pdh/internal/integrations/cloudflare"
 )
 
 // Seite „Cloudflare-Geräte“ (/admin/network/cloudflare-geraete). Ansehen: system.network. Schalten und Personen zulassen:
@@ -314,20 +312,20 @@ func (h *Handler) warpRelease(ctx context.Context, passwordOK func() error) erro
 		if c.Active() {
 			return warpErr(ctx, "Der Zugang ist schon eingeschaltet oder wird gerade geschlossen.")
 		}
-		a, _, recs, cfg, err := h.cfLookAround(ctx)
+		a, zone, recs, cfg, err := h.cfLookAround(ctx)
 		if err != nil {
 			return err
 		}
 		for _, n := range c.reserved() {
-			if a != nil && (slices.ContainsFunc(cfg.Ingress, func(x cloudflare.Ingress) bool { return cfSameHost(x.Hostname, n) }) ||
-				slices.ContainsFunc(recs, func(r cloudflare.Record) bool {
-					return cfSameHost(r.Name, n) && cfSameHost(r.Content, a.tunnel+cfTunnelSuffix)
-				})) {
+			if a != nil && len(warpPaths([]string{n}, zone.Name, cfg.Ingress, recs, a.tunnel)) > 0 {
 				return warpErr(ctx, "Bei Cloudflare führt %s noch zu diesem PDH. Bitte zuerst dort entfernen.", n)
 			}
 		}
 		if err := passwordOK(); err != nil {
 			return err
+		}
+		if a == nil && len(c.Rest) > 0 { // nachsehen geht gerade nicht: Der Lauf sucht später weiter unter diesen Namen
+			c.Look = uniqueStrings(append(c.Look, c.reserved()...))
 		}
 		c.Host, c.Names, c.RestAt = "", nil, time.Time{} // der Lauf sieht gleich nach, ob gemeldete Reste noch da sind
 		return h.warpSave(ctx, c)

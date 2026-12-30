@@ -20,9 +20,9 @@ import (
 
 // warpFast: kurze Fristen für offene Verbindungen.
 func warpFast(t *testing.T) {
-	a, b, c := warpHoldEvery, warpHoldGrace, warpHoldBlind
-	warpHoldEvery, warpHoldGrace, warpHoldBlind = 10*time.Millisecond, 150*time.Millisecond, 150*time.Millisecond
-	t.Cleanup(func() { warpHoldEvery, warpHoldGrace, warpHoldBlind = a, b, c })
+	a, b := warpHoldEvery, warpHoldGrace
+	warpHoldEvery, warpHoldGrace = 10*time.Millisecond, 150*time.Millisecond
+	t.Cleanup(func() { warpHoldEvery, warpHoldGrace = a, b })
 }
 
 // warpLive öffnet eine Verbindung durch den Eingang; ended schließt, wenn ihr Kontext endet.
@@ -124,7 +124,59 @@ func TestWarpLiveRoleSwap(t *testing.T) {
 	}
 }
 
-// Ein kurzer Lesefehler trennt niemanden, ein langer schon.
+// again: Personen entfernt und gleich wieder zugelassen, ohne dass den Zwischenstand jemand sieht.
+func (l *warpLab) again() {
+	l.mu.Lock()
+	for i := range l.people {
+		l.people[i].AddedAt = l.people[i].AddedAt.Add(time.Second)
+	}
+	l.mu.Unlock()
+	l.h.warpGateForget()
+}
+
+// Wird eine Person entfernt und sofort wieder zugelassen oder der Zugang aus- und wieder eingeschaltet, endet die alte Verbindung.
+func TestWarpLiveRevokedAndBack(t *testing.T) {
+	for name, act := range map[string]func(l *warpLab){
+		"Person":  (*warpLab).again,
+		"Zugang":  func(l *warpLab) { l.set(func(c *warpState) { c.At = c.At.Add(time.Second) }) },
+		"während": nil,
+	} {
+		t.Run(name, func(t *testing.T) {
+			warpFast(t)
+			l := newWarpLab(t)
+			if err := l.open(t); err != nil {
+				t.Fatal(err)
+			}
+			proof := warpSigner(t, l)("a@firma.de", nil)
+			if act != nil {
+				live := warpLive(t, l, proof, "text/event-stream")
+				if act(l); !warpEnds(live, 2*time.Second) {
+					t.Error("alte Verbindung läuft weiter")
+				}
+				return
+			}
+			// Widerruf, während der Nachweis geprüft wird: Die Seite startet gar nicht erst
+			keys := l.h.warpGate.client.Transport
+			l.h.warpGate.client.Transport = warpRT(func(r *http.Request) (*http.Response, error) { l.again(); return keys.RoundTrip(r) })
+			for _, accept := range []string{"text/event-stream", ""} {
+				l.h.warpGate.ver = nil
+				r := warpReq("intern.firma.de", proof)
+				r.Header.Set("Accept", accept)
+				w := httptest.NewRecorder()
+				l.h.WarpMiddleware(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { t.Errorf("%q: Seite gestartet", accept) })).ServeHTTP(w, r)
+				if w.Code != http.StatusForbidden {
+					t.Errorf("%q: %d", accept, w.Code)
+				}
+			}
+			w := httptest.NewRecorder() // die neue Zulassung gilt
+			if l.h.WarpMiddleware(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(204) })).ServeHTTP(w, warpReq("intern.firma.de", proof)); w.Code != 204 {
+				t.Errorf("neue Zulassung: %d", w.Code)
+			}
+		})
+	}
+}
+
+// Lässt sich der Stand nicht lesen, endet die Verbindung; niemand weiß dann, ob die Zulassung noch gilt.
 func TestWarpLiveBlind(t *testing.T) {
 	warpFast(t)
 	l := newWarpLab(t)
@@ -132,23 +184,30 @@ func TestWarpLiveBlind(t *testing.T) {
 		t.Fatal(err)
 	}
 	live := warpLive(t, l, warpSigner(t, l)("a@firma.de", nil), "text/event-stream")
-	broken := func(err error) {
-		l.mu.Lock()
-		l.fail = err
-		l.mu.Unlock()
-		l.h.warpGateForget()
-	}
-	broken(errors.New("Datenbank weg"))
-	if warpEnds(live, 60*time.Millisecond) {
-		t.Fatal("kurzer Aussetzer trennt")
-	}
-	broken(nil)
-	if warpEnds(live, 300*time.Millisecond) {
-		t.Fatal("nach dem Aussetzer getrennt")
-	}
-	broken(errors.New("Datenbank weg"))
-	if !warpEnds(live, 3*time.Second) {
+	l.mu.Lock()
+	l.fail = errors.New("Datenbank weg")
+	l.mu.Unlock()
+	l.h.warpGateForget()
+	if !warpEnds(live, 2*time.Second) {
 		t.Error("bleibt ohne lesbaren Stand offen")
+	}
+}
+
+// Hängt das Lesen gerade, endet die Verbindung trotzdem mit dem Nachweis.
+func TestWarpLiveExpiresWhileReading(t *testing.T) {
+	warpFast(t)
+	l := newWarpLab(t)
+	if err := l.open(t); err != nil {
+		t.Fatal(err)
+	}
+	proof := warpSigner(t, l)("a@firma.de", func(c jwt.MapClaims) { c["exp"] = time.Now().Add(2*time.Second - cfaccess.Leeway).Unix() })
+	live := warpLive(t, l, proof, "text/event-stream")
+	l.mu.Lock() // die Datenbank antwortet nicht
+	l.h.warpGateForget()
+	ok := warpEnds(live, 4*time.Second)
+	l.mu.Unlock()
+	if !ok {
+		t.Error("Verbindung überlebt den Nachweis")
 	}
 }
 
@@ -220,6 +279,13 @@ func TestWarpKeepsLoginBeforeForeignPath(t *testing.T) {
 		"DNS ohne Vermerk": {
 			func(f *warpFake) { f.records[1].Comment = "" },
 			func(f *warpFake) { f.records = f.records[:1] }, "DNS-Eintrag „intern.firma.de“"},
+		"Umweg und Platzhalter": {
+			func(f *warpFake) {
+				f.records = append(f.records[:1:1], cloudflare.Record{ID: "u", Type: "CNAME", Name: "intern.firma.de", Content: "alias.firma.de"},
+					cloudflare.Record{ID: "v", Type: "CNAME", Name: "alias.firma.de", Content: "tun1.cfargotunnel.com"})
+				f.ingress = append([]cloudflare.Ingress{{Hostname: "*.firma.de", Service: "http://localhost:8090"}}, f.ingress...)
+			},
+			func(f *warpFake) { f.records, f.ingress = f.records[:1], f.ingress[1:] }, "Ziel im Tunnel „*.firma.de“"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			l := newWarpLab(t)
@@ -244,6 +310,87 @@ func TestWarpKeepsLoginBeforeForeignPath(t *testing.T) {
 			}
 			l.clean(t)
 		})
+	}
+}
+
+// Umwege: Platzhalter im Tunnel und im DNS, die letzte Regel für alles, andere Namen. Es zählt nur ein Weg, der ganz offen ist.
+func TestWarpPathsRoundabout(t *testing.T) {
+	const tun = "tun1.cfargotunnel.com"
+	in := func(host, path, service string) cloudflare.Ingress {
+		return cloudflare.Ingress{Hostname: host, Path: path, Service: service}
+	}
+	cn := func(name, to string) cloudflare.Record {
+		return cloudflare.Record{Type: "CNAME", Name: name, Content: to}
+	}
+	end, wild := in("", "", "http_status:404"), in("*.firma.de", "", "http://localhost:8090")
+	for name, c := range map[string]struct {
+		in   []cloudflare.Ingress
+		recs []cloudflare.Record
+		want string
+	}{
+		"Platzhalter und Umweg":           {[]cloudflare.Ingress{wild, end}, []cloudflare.Record{cn("intern.firma.de", "alias.firma.de"), cn("alias.firma.de", tun)}, "DNS-Eintrag „intern.firma.de“|Ziel im Tunnel „*.firma.de“"},
+		"Umweg über zwei Namen":           {[]cloudflare.Ingress{wild, end}, []cloudflare.Record{cn("Intern.firma.de.", "a.firma.de."), cn("a.firma.de", "b.firma.de"), cn("b.firma.de", tun)}, "DNS-Eintrag „Intern.firma.de.“|Ziel im Tunnel „*.firma.de“"},
+		"Platzhalter an beiden Stellen":   {[]cloudflare.Ingress{wild, end}, []cloudflare.Record{cn("*.firma.de", tun)}, "Ziel im Tunnel „*.firma.de“|DNS-Eintrag „*.firma.de“"},
+		"letzte Regel für alles":          {[]cloudflare.Ingress{in("", "", "http://localhost:8090")}, []cloudflare.Record{cn("*.firma.de", tun)}, "Ziel im Tunnel „alle übrigen Namen“|DNS-Eintrag „*.firma.de“"},
+		"fremde Domain":                   {[]cloudflare.Ingress{wild, end}, []cloudflare.Record{cn("intern.firma.de", "x.anders.org")}, "Ziel im Tunnel „*.firma.de“|DNS-Eintrag „intern.firma.de“"},
+		"Kreis":                           {[]cloudflare.Ingress{wild, end}, []cloudflare.Record{cn("intern.firma.de", "a.firma.de"), cn("a.firma.de", "intern.firma.de")}, "Ziel im Tunnel „*.firma.de“|DNS-Eintrag „intern.firma.de“"},
+		"nur ein Pfad":                    {[]cloudflare.Ingress{in("intern.firma.de", "/a", "http_status:404"), wild, end}, []cloudflare.Record{cn("*.firma.de", tun)}, "Ziel im Tunnel „*.firma.de“|DNS-Eintrag „*.firma.de“"},
+		"kein DNS":                        {[]cloudflare.Ingress{wild, end}, nil, ""},
+		"DNS ohne Ziel":                   {[]cloudflare.Ingress{end}, []cloudflare.Record{cn("*.firma.de", tun)}, ""},
+		"eigener Eintrag geht vor":        {[]cloudflare.Ingress{wild, end}, []cloudflare.Record{cn("*.firma.de", tun), {Type: "A", Name: "intern.firma.de", Content: "192.0.2.1"}}, ""},
+		"anderer Tunnel":                  {[]cloudflare.Ingress{wild, end}, []cloudflare.Record{cn("*.firma.de", "tun2.cfargotunnel.com")}, ""},
+		"im Tunnel ausdrücklich gesperrt": {[]cloudflare.Ingress{in("intern.firma.de", "", "http_status:404"), wild, end}, []cloudflare.Record{cn("*.firma.de", tun)}, ""},
+	} {
+		if got := strings.Join(warpPaths([]string{"intern.firma.de"}, "firma.de", c.in, c.recs, "tun1"), "|"); got != c.want {
+			t.Errorf("%s: %q, erwartet %q", name, got, c.want)
+		}
+	}
+}
+
+// Steht so ein Umweg beim Einschalten schon da, wird nichts angelegt: Der Zugang ließe sich sonst nie ganz abbauen.
+func TestWarpOpenRefusesRoundabout(t *testing.T) {
+	l := newWarpLab(t)
+	l.f.ingress[1].Service = "http://localhost:8090"
+	l.f.records = append(l.f.records, cloudflare.Record{ID: "w", Type: "CNAME", Name: "*.firma.de", Content: "tun1.cfargotunnel.com"})
+	_ = l.open(t)
+	if c := l.now(); c.Active() || !strings.Contains(c.Err, "*.firma.de") || len(l.f.apps)+len(l.f.reusable) != 0 {
+		t.Errorf("%+v, Anwendungen %+v", c, l.f.apps)
+	}
+}
+
+// Ist Cloudflare beim Freigeben nicht eingerichtet, bleibt ein gemeldeter Rest gemeldet, auch wenn später wieder nachgesehen wird.
+func TestWarpReleaseKeepsLooking(t *testing.T) {
+	l := newWarpLab(t)
+	ctx, later := context.Background(), time.Now().Add(48*time.Hour)
+	if err := l.open(t); err != nil {
+		t.Fatal(err)
+	}
+	_ = l.h.warpCloseStart(ctx, "")
+	l.wait()
+	do := func(fn func()) { l.f.mu.Lock(); fn(); l.f.mu.Unlock() }
+	do(func() {
+		l.f.records = append(l.f.records, cloudflare.Record{ID: "x", Type: "CNAME", Name: "intern.firma.de", Content: "tun1.cfargotunnel.com"})
+	})
+	l.h.warpOnce(ctx, later)
+	const want = "DNS-Eintrag „intern.firma.de“"
+	if got := strings.Join(l.now().Rest, "|"); got != want {
+		t.Fatal(got)
+	}
+	hook := l.h.sshCFHook
+	l.h.sshCFHook = func(context.Context) (*cfAccess, error) { return nil, cfNotSetUp("API-Token fehlt") }
+	if err := l.h.warpRelease(ctx, func() error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	l.h.warpOnce(ctx, later)
+	l.h.sshCFHook = hook
+	l.h.warpOnce(ctx, later)
+	if got := strings.Join(l.now().Rest, "|"); got != want {
+		t.Errorf("Rest verschwunden: %q", got)
+	}
+	do(func() { l.f.records = l.f.records[:len(l.f.records)-1] })
+	l.h.warpOnce(ctx, later.Add(48*time.Hour))
+	if c := l.now(); len(c.Rest)+len(c.Look) != 0 {
+		t.Errorf("nach dem Entfernen: %v %v", c.Rest, c.Look)
 	}
 }
 

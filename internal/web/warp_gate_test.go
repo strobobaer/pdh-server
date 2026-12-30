@@ -395,6 +395,14 @@ func TestWarpProbeOutside(t *testing.T) {
 	}
 	for name, fn := range map[string]func(http.ResponseWriter, *http.Request){
 		"Bot-Prüfung": block("challenge", "Just a moment"), "Firewall-Regel": block("", `<div id="cf-error-details">Sorry</div>`), "kurze Sperre": block("", "error code: 1020"),
+		"Bot-Prüfung mit 200": func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("CF-Ray", "x")
+			w.Header().Set("Cf-Mitigated", "challenge")
+		},
+		"Bot-Prüfung ohne CF-Ray": func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Cf-Mitigated", "challenge")
+			w.WriteHeader(403)
+		},
 	} {
 		answer = fn
 		if g := h.warpProbe(context.Background(), c); g.Open || !strings.Contains(g.Err, "Firewall-Regel") {

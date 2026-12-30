@@ -42,9 +42,17 @@ type warpGateView struct {
 	Team   string
 	AUD    string
 	Emails []string
-	Names  []string // reserviert: nie ohne geprüften Nachweis, auch nach dem Ausschalten
-	Known  bool     // seit dem Start mindestens einmal gelesen
-	Blind  bool     // gerade nicht lesbar
+	Since  string            // welches Einschalten, im Verbund samt Amtszeit
+	Who    map[string]string // Adresse → welche Zulassung; wer entfernt und wieder zugelassen wird, hat eine neue
+	Names  []string          // reserviert: nie ohne geprüften Nachweis, auch nach dem Ausschalten
+	Known  bool              // seit dem Start mindestens einmal gelesen
+	Blind  bool              // gerade nicht lesbar
+}
+
+// still: Gilt die Zulassung noch, mit der diese Verbindung hereinkam? Entfernen und neu Zulassen, Aus- und wieder Einschalten zählen
+// auch dann, wenn den Zwischenstand niemand gelesen hat. Ein unlesbarer Stand zählt als nein.
+func (v warpGateView) still(now warpGateView, email string) bool {
+	return now.Open && !now.Blind && now.Host == v.Host && now.AUD == v.AUD && now.Since == v.Since && now.Who[email] != "" && now.Who[email] == v.Who[email]
 }
 
 type warpGateState struct {
@@ -125,7 +133,7 @@ func (h *Handler) warpGateNow(ctx context.Context) warpGateView {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	v := g.view
-	v.Open, v.Emails, v.Blind = false, nil, true
+	v.Open, v.Emails, v.Who, v.Blind = false, nil, nil, true
 	return v
 }
 
@@ -138,7 +146,10 @@ func (h *Handler) warpGateRead(ctx context.Context, old warpGateView) warpGateVi
 		if c.Open() && !c.Resting(time.Now()) && (!node.Cluster || node.Sure()) {
 			var ps []warpPerson
 			if ps, err = h.warpPeople(ctx); err == nil {
-				v.Open, v.Emails = true, warpEmails(ps)
+				v.Open, v.Emails, v.Who = true, warpEmails(ps), warpWho(ps)
+				if v.Since = c.At.UTC().Format(time.RFC3339Nano); node.Cluster {
+					v.Since += " " + node.Key()
+				}
 			}
 		}
 	}
@@ -146,7 +157,7 @@ func (h *Handler) warpGateRead(ctx context.Context, old warpGateView) warpGateVi
 		if v.Host == "" {
 			v = old
 		}
-		v.Open, v.Emails, v.Blind = false, nil, true
+		v.Open, v.Emails, v.Who, v.Blind = false, nil, nil, true
 	}
 	return v
 }
@@ -190,8 +201,12 @@ func (h *Handler) WarpMiddleware(next http.Handler) http.Handler {
 			h.warpRefuse(w, r, why)
 			return
 		}
-		ctx, done := h.warpHold(r, v, c)
+		ctx, done, ok := h.warpHold(r, v, c)
 		defer done()
+		if !ok { // während der Prüfung widerrufen
+			h.warpRefuse(w, r, warpNoProof)
+			return
+		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(ctx, warpCtxKey{}, warpVisit{Host: v.Host, Email: c.Email})))
 	})
 }
@@ -201,49 +216,53 @@ func (h *Handler) warpClosingNow() bool { return h.warpStop.Load() > 0 || h.warp
 
 // Variablen für Tests.
 var (
-	warpHoldEvery = warpGateTTL      // so oft wird eine offene Verbindung nachgesehen, auch ohne neue Anfragen
-	warpHoldGrace = time.Minute      // so lange darf eine gewöhnliche Anfrage zu Ende laufen, etwa ein Speichern
-	warpHoldBlind = 30 * time.Second // so lange bleibt eine offene Verbindung, wenn sich der Stand nicht lesen lässt
+	warpHoldEvery = warpGateTTL // so oft wird eine offene Verbindung nachgesehen, auch ohne neue Anfragen
+	warpHoldGrace = time.Minute // so lange darf eine gewöhnliche Anfrage zu Ende laufen, etwa ein Speichern
 )
 
 // warpHold: Der Kontext einer geprüften Anfrage endet, sobald sie nicht mehr hereinkäme: ausgeschaltet, ruhend, Rolle abgegeben,
-// Person entfernt, Nachweis abgelaufen. Ereignisströme und WebSockets enden damit (wie bei cutStreams). Eine gewöhnliche Anfrage
-// wird erst nach einer Minute nachgesehen.
-func (h *Handler) warpHold(r *http.Request, v warpGateView, c cfaccess.Claims) (context.Context, func()) {
-	ctx, cancel := context.WithCancel(r.Context())
-	watch := func() {
+// Person entfernt, Nachweis abgelaufen, Stand nicht lesbar. Ereignisströme und WebSockets enden damit (wie bei cutStreams). Eine
+// gewöhnliche Anfrage wird erst nach einer Minute nachgesehen. ok = false: Die Zulassung gilt schon nicht mehr, die Seite startet nicht.
+func (h *Handler) warpHold(r *http.Request, v warpGateView, c cfaccess.Claims) (_ context.Context, done func(), ok bool) {
+	live, end := isStreamRequest(r), c.Until
+	if grace := time.Now().Add(warpHoldGrace); !live && end.Before(grace) {
+		end = grace
+	}
+	ctx, cancel := context.WithDeadline(r.Context(), end) // der Ablauf wartet auf kein Lesen
+	still := func() bool {
+		return !h.warpClosingNow() && time.Now().Before(c.Until) && v.still(h.warpGateNow(ctx), c.Email) && !h.warpClosingNow()
+	}
+	wake := h.warpGate.waker() // immer vor dem Lesen: Eine Änderung danach weckt, eine davor steht im gelesenen Stand
+	if !still() {
+		return ctx, cancel, false
+	}
+	watch := func(wake <-chan struct{}) {
 		defer cancel()
-		seen := time.Now()
+		t := time.NewTicker(warpHoldEvery)
+		defer t.Stop()
 		for {
-			wake := h.warpGate.waker() // vor dem Lesen: Eine Änderung dazwischen geht nicht verloren
-			now := h.warpGateNow(ctx)
-			switch {
-			case h.warpClosingNow() || !time.Now().Before(c.Until):
-				return
-			case now.Blind && now.Host == v.Host && time.Since(seen) < warpHoldBlind:
-			case !now.Open || now.Host != v.Host || now.AUD != v.AUD || !slices.Contains(now.Emails, c.Email):
-				return
-			default:
-				seen = time.Now()
-			}
-			t := time.NewTimer(max(min(warpHoldEvery, time.Until(c.Until)), time.Millisecond))
 			select {
 			case <-ctx.Done():
+				return
 			case <-wake:
 			case <-t.C:
 			}
-			t.Stop()
-			if ctx.Err() != nil {
+			wake = h.warpGate.waker()
+			if !still() {
 				return
 			}
 		}
 	}
-	if isStreamRequest(r) {
-		go watch()
-		return ctx, cancel
+	if live {
+		go watch(wake)
+		return ctx, cancel, true
 	}
-	t := time.AfterFunc(warpHoldGrace, watch)
-	return ctx, func() { t.Stop(); cancel() }
+	t := time.AfterFunc(warpHoldGrace, func() {
+		now := make(chan struct{})
+		close(now)
+		watch(now)
+	})
+	return ctx, func() { t.Stop(); cancel() }, true
 }
 
 // warpMaybe: Der Stand war seit dem Start noch nie lesbar. Dann könnte jeder Name, der über Cloudflare kommt, der interne sein,

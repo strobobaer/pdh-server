@@ -113,11 +113,11 @@ func warpFromAccess(resp *http.Response, team string) bool {
 // warpEdgeBlock: Cloudflare hat die Anfrage selbst angehalten (Bot-Prüfung, Firewall-Regel, Sperrseite). Das sagt nichts darüber, ob
 // die Anmeldung davor steht: Die Probe ist nicht bestanden, der Zugang aber auch nicht nachweislich offen.
 func warpEdgeBlock(resp *http.Response) bool {
+	if resp.Header.Get("Cf-Mitigated") != "" { // eindeutig, gleich mit welchem Status
+		return true
+	}
 	if resp.Header.Get("CF-Ray") == "" || resp.StatusCode < 400 {
 		return false
-	}
-	if resp.Header.Get("Cf-Mitigated") != "" {
-		return true
 	}
 	b, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
 	return bytes.Contains(b, []byte("cf-error-details")) || bytes.HasPrefix(bytes.TrimSpace(b), []byte("error code: 1"))

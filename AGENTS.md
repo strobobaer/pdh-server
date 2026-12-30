@@ -735,7 +735,8 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     ist über Cloudflare alles außer `PublicURL` zu. Ausschalten gilt erst als erfolgt, wenn es gespeichert ist (`warpShut`). Anwendung nur löschen, wenn sie
     für keinen weiteren Namen gilt (`onlyOurs`) und am Namen nichts mehr hierher führt (`warpLeadsHere`), Regel nur ändern oder löschen, wenn keine andere Anwendung sie benutzt. Offene
     Verbindungen enden mit der Zulassung (`warpHold`): Neue Dauerverbindungen achten auf den Kontext der Anfrage; wer etwas ändert, das die Zulassung
-    betrifft, ruft `warpGateForget`.
+    betrifft, ruft `warpGateForget`. Eine Zulassung ist Konto samt Zeitpunkt (`warpWho`, `Since`): Wer entfernt und neu zugelassen wird, braucht eine neue Verbindung;
+    unlesbarer Stand beendet sie. Wege zum Tunnel (Platzhalter, Umwege) beurteilt nur `warpPaths`.
 
 ### Wartet auf den Anwender
 
