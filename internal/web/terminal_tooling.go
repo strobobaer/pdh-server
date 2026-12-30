@@ -7,7 +7,10 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
+
 	"pdh/internal/core/tooling"
+	"pdh/pkg/database"
 )
 
 // Terminal › Werkzeugwechsel (/terminal/werkzeug, Schalter „Werkzeugwechsel“, Vorgabe aus; Werkzeugarchiv Paket 4).
@@ -131,22 +134,49 @@ func (h *Handler) TerminalToolSave(w http.ResponseWriter, r *http.Request) {
 		infra, err = h.toolingPlaceInfra(pr.Context(), place)
 	}
 	if err == nil && !tree.ok(infra) {
-		err = errors.New("Diese Einsatzstelle gehört nicht zu diesem Terminal.")
+		err = errTerminalToolPlace
 	}
 	if err != nil {
 		h.terminalToolShow(w, pr, p, tree, "", nil, err, http.StatusForbidden)
 		return
 	}
-	in, res, err := h.toolingChangeBook(pr, f, person, terminalToolURL)
+	in, res, err := h.toolingChangeBook(pr, f, person, terminalToolURL, terminalToolWithin(uid, place))
 	switch {
 	case errors.Is(err, errBookDone): // doppelt getippt: der Wechsel steht schon
 		http.Redirect(w, r, terminalToolURL+"?fertig=1&stelle="+in.PlaceID+"&raus="+in.ExpectUse, http.StatusSeeOther)
 	case errors.Is(err, tooling.ErrStale):
 		h.terminalToolShow(w, pr, p, tree, place, nil, err, http.StatusConflict)
+	case errors.Is(err, errTerminalToolPlace): // eben umgehängt: neuer Baum, zurück zur Auswahl
+		h.terminalToolShow(w, pr, p, h.terminalPlantTree(pr, p.InfraID, p.Name), "", nil, err, http.StatusForbidden)
 	case err != nil:
 		h.terminalToolShow(w, pr, p, tree, place, f, err, http.StatusUnprocessableEntity)
 	default:
 		http.Redirect(w, r, terminalToolURL+"?fertig=1&stelle="+in.PlaceID+"&raus="+res.OutUse, http.StatusSeeOther)
+	}
+}
+
+var errTerminalToolPlace = &database.Refusal{Msg: "Diese Einsatzstelle gehört nicht zu diesem Terminal."}
+
+// terminalToolWithin prüft unter den Sperren der Buchung, ob die Einsatzstelle noch zum Terminal gehört: Ihre Anlage und alle
+// darüber sind dann gesperrt (toolingBasis.lock), die Anlage des Terminals sperrt die Abfrage selbst.
+func terminalToolWithin(term, place string) func(context.Context, pgx.Tx) error {
+	return func(ctx context.Context, tx pgx.Tx) error {
+		var root string
+		if err := tx.QueryRow(ctx, `SELECT COALESCE(terminal_infrastructure_id::text, '') FROM users WHERE id = $1::uuid FOR SHARE`, term).Scan(&root); err != nil {
+			return err
+		}
+		if root == "" {
+			return errTerminalToolPlace
+		}
+		var ok bool // Weg von der Anlage der Einsatzstelle bis zur Anlage des Terminals; darunter ist nichts stillgelegt
+		err := tx.QueryRow(ctx, `WITH RECURSIVE up AS (
+				SELECT i.id, i.parent_id, i.active AND i.hidden_at IS NULL AS shown FROM infrastructure i JOIN tooling_places p ON p.infrastructure_id = i.id WHERE p.id = $1::uuid
+				UNION SELECT i.id, i.parent_id, i.active AND i.hidden_at IS NULL FROM infrastructure i JOIN up ON i.id = up.parent_id WHERE up.id <> $2::uuid)
+			SELECT COALESCE(bool_or(id = $2::uuid) AND bool_and(shown OR id = $2::uuid), false) FROM up`, place, root).Scan(&ok)
+		if err == nil && !ok {
+			err = errTerminalToolPlace
+		}
+		return err
 	}
 }
 

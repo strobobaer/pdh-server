@@ -198,14 +198,21 @@ func (h *Handler) toolingEvents(ctx context.Context, places toolingPlaces, id st
 		}
 		out, results = append(out, e), append(results, result)
 	}
+	toolingCostTargets(out, results)
+	return out, rows.Err()
+}
+
+// toolingCostTargets: Zu welchem Ergebnis gehört ein Kostennachtrag? results[i] = Kennung des Ergebnisses oder leer.
+func toolingCostTargets(out []toolingEventRow, results []string) {
+	at := make(map[string]int, len(out))
+	for i := range out {
+		at[out[i].ID] = i
+	}
 	for i, id := range results {
-		for _, e := range out[i:] {
-			if id != "" && e.ID == id {
-				out[i].ForLabel, out[i].ForAt = e.Label, e.At
-			}
+		if j, ok := at[id]; ok && id != "" {
+			out[i].ForLabel, out[i].ForAt = out[j].Label, out[j].At
 		}
 	}
-	return out, rows.Err()
 }
 
 func (h *Handler) toolingFormOptions(r *http.Request, d *toolingDetailData, places toolingPlaces) {
@@ -551,7 +558,7 @@ func toolingMaster(v url.Values) (tooling.NewItem, error) {
 	if n.PurchasedOn, err = parseISODate(get("purchased_on")); err != nil {
 		return n, inField("purchased_on", errors.New("Das Kaufdatum ist ungültig."))
 	}
-	if n.Price, err = toolingPosNum(get("price"), "Preis"); err != nil {
+	if n.Price, err = toolingEuro(get("price"), "Preis"); err != nil {
 		return n, inField("price", err)
 	}
 	if n.MinSize, err = toolingPosNum(get("min_size"), "Kleinstes Maß"); err != nil {
@@ -1044,6 +1051,6 @@ func toolingSharpenedInput(r *http.Request, at time.Time, node, note, uid string
 	if in.Size, err = toolingPosNum(r.FormValue("size"), "Maß nach dem Schärfen"); err != nil {
 		return in, inField("size", err)
 	}
-	in.Cost, err = toolingPosNum(r.FormValue("cost"), "Kosten")
+	in.Cost, err = toolingEuro(r.FormValue("cost"), "Kosten")
 	return in, inField("cost", err)
 }

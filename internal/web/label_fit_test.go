@@ -3,6 +3,7 @@ package web
 import (
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"math"
 	"math/rand"
 	"os"
@@ -29,6 +30,37 @@ type labelFitCase struct {
 }
 
 // Go und Zeichenfläche brechen gleich um: dieselben Fälle prüft pdh-designer-label.test.mjs.
+// Die Druckseiten zeigen Etikettentext in der Schrift, mit deren Breiten label_fit.go umbricht. Mit der Schrift der Oberfläche
+// liefe er über das Feld und den Etikettenrand.
+func TestLabelPagesUseFitFont(t *testing.T) {
+	rule := regexp.MustCompile(`\.lx-f\{[^}]*font-family:Arial,Helvetica,sans-serif[;}]`)
+	pages := 0
+	err := filepath.WalkDir(filepath.Join("..", "..", "web", "templates"), func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		src, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		s := string(src)
+		if !strings.Contains(s, `class="lx-f lx-t"`) {
+			return nil
+		}
+		pages++
+		if !rule.MatchString(s) {
+			t.Errorf("%s: .lx-f ohne die Schrift der Etiketten", filepath.Base(path))
+		}
+		if m := regexp.MustCompile(`\.lx-t\{[^}]*font`).FindString(s); m != "" {
+			t.Errorf("%s: %s überschreibt die Schrift", filepath.Base(path), m)
+		}
+		return nil
+	})
+	if err != nil || pages < 2 {
+		t.Fatalf("%d Druckseiten gefunden: %v", pages, err)
+	}
+}
+
 func TestLabelFitShared(t *testing.T) {
 	raw, err := os.ReadFile("testdata/label_fit.json")
 	if err != nil {

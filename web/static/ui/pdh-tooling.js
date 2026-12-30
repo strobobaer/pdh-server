@@ -133,6 +133,11 @@
     form.addEventListener('keydown', function (e) { // Eingabetaste geht weiter, statt halb Fertiges abzusenden
       if (e.key !== 'Enter' || at === steps.length - 1 || /^(BUTTON|A|TEXTAREA)$/.test(e.target.tagName)) return;
       e.preventDefault();
+      if (e.target.matches('[data-tl-filter]') && e.target.value.trim()) { // Scan oder Suche: weiter nur mit genau einem Treffer
+        var why = filter(e.target);
+        msg.hidden = !why || why === 'none'; // ohne Treffer steht der Hinweis schon über der Liste
+        if (why) { if (why !== 'none') msg.textContent = T(why); return; }
+      }
       next.click();
     });
     ['change', 'input'].forEach(function (ev) {
@@ -148,7 +153,8 @@
   }
 
   // Suche und Scanner: Genau ein Treffer wird gewählt, Nummer und Gravur gehen vor („12“ ist die Gravur 12, nicht WZ-00112).
-  // Passt die Eingabe nicht mehr zu dieser Wahl, fällt sie wieder weg.
+  // Jede andere Wahl, die nicht zur Eingabe passt, fällt weg – auch eine angetippte oder vorgewählte: Sonst würde nach einem
+  // Scan ohne Treffer das alte Werkzeug gebucht. Liefert '' (gewählt), 'none' (kein Treffer) oder den Grund.
   var picked = null;
   function filter(input) {
     var q = input.value.trim().toLowerCase(), qr = q.match(/\/werkzeuge\/([0-9a-f-]{36})(?:[/?#]|$)/);
@@ -161,13 +167,41 @@
     list.forEach(function (l) { l.style.display = hits.indexOf(l) >= 0 ? '' : 'none'; });
     if (picked && picked.checked) picked.checked = false;
     picked = null;
+    list.forEach(function (l) { if (q && one.indexOf(l) < 0) radio(l).checked = false; });
     if (q && one.length === 1 && !radio(one[0]).disabled) {
       picked = radio(one[0]);
       picked.checked = true;
       picked.dispatchEvent(new Event('change', { bubbles: true }));
     }
     var none = document.querySelector('[data-tl-nohit]');
-    if (none) none.hidden = !!hits.length;
+    if (none) {
+      none.hidden = !!hits.length;
+      if (!hits.length) none.scrollIntoView({ block: 'nearest' });
+    }
+    return picked ? '' : !hits.length ? 'none' : one.length > 1 ? 'Mehrere Werkzeuge passen. Bitte eines antippen.'
+      : '„Nichts einbauen“ ist angekreuzt. Bitte den Haken entfernen und noch einmal scannen.';
+  }
+
+  // clock: Uhrzeit des Servers beim Öffnen (Ortszeit ohne Zone) plus die seither vergangene Zeit, minus minutes. Gerechnet wird
+  // ohne Zeitzone: Die Uhr des Geräts darf falsch gestellt sein oder in einer anderen Zone laufen.
+  var opened = Date.now();
+  function clock(server, passed, minutes) {
+    return new Date(Date.parse(server + ':00Z') + passed - minutes * 60000).toISOString().slice(0, 16);
+  }
+
+  // Terminal: ohne Netz nicht absenden – sonst ersetzt die Fehlerseite des Browsers das ausgefüllte Formular.
+  function whenOnline(form) {
+    var msg = form.querySelector('[data-tl-msg]'), busy = false;
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      if (busy) return;
+      busy = true;
+      var stop = new AbortController(), timer = setTimeout(function () { stop.abort(); }, 5000);
+      fetch(form.getAttribute('data-tl-online'), { cache: 'no-store', signal: stop.signal })
+        .then(function (r) { if (r.status >= 500) throw new Error(r.status); msg.hidden = true; form.submit(); setTimeout(function () { busy = false; }, 3000); })
+        .catch(function () { busy = false; msg.textContent = T('Keine Verbindung – bitte nochmal versuchen. Es ist nichts gebucht.'); msg.hidden = false; })
+        .then(function () { clearTimeout(timer); });
+    });
   }
 
   function addRow(table) {
@@ -201,12 +235,10 @@
       document.getElementById('tl-w-' + unit).value = take.getAttribute('data-value');
       take.form.querySelector('[name="u_' + unit + '"]').value = '1';
     }
-    var ago = e.target.closest('[data-tl-ago]'); // Terminal: Zeitpunkt mit einem Tipp – so viele Minuten vor dem Öffnen der Seite
+    var ago = e.target.closest('[data-tl-ago]'); // Terminal: Zeitpunkt mit einem Tipp – so viele Minuten vor jetzt
     if (ago) {
-      var when = ago.form.querySelector('[name=at]'), base = new Date(ago.form.querySelector('[name=at0]').value);
-      base.setMinutes(base.getMinutes() - Number(ago.getAttribute('data-tl-ago')));
-      var two = function (n) { return (n < 10 ? '0' : '') + n; };
-      when.value = base.getFullYear() + '-' + two(base.getMonth() + 1) + '-' + two(base.getDate()) + 'T' + two(base.getHours()) + ':' + two(base.getMinutes());
+      var when = ago.form.querySelector('[name=at]');
+      when.value = clock(ago.form.getAttribute('data-tl-now'), Date.now() - opened, Number(ago.getAttribute('data-tl-ago')));
       when.dispatchEvent(new Event('change', { bubbles: true }));
     }
     if (add) addRow(document.querySelector('[data-tl-rows]'));
@@ -222,5 +254,5 @@
     });
   });
   switches();
-  all('[data-tl-wizard]').forEach(function (f) { none(f); wizard(f); });
+  all('[data-tl-wizard]').forEach(function (f) { none(f); wizard(f); if (f.getAttribute('data-tl-online')) whenOnline(f); });
 })();

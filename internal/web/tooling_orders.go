@@ -771,7 +771,9 @@ func (h *Handler) toolingOrderRender(w http.ResponseWriter, r *http.Request, for
 	if costs, err := h.toolingCostIDs(r, toolingOrderIDs(*o)); err == nil {
 		d.CanSeeCosts, d.CostsPartial = len(costs) > 0, len(costs) < o.Total()
 	}
-	d.Costs = toolingCostFormFor(r, o.URL()+"/kosten", true, h.toolingOrderCostRows(r, *o))
+	if d.Costs = toolingCostFormFor(r, o.URL()+"/kosten", true, h.toolingOrderCostRows(r, *o)); d.Costs != nil {
+		d.Costs.Whole = h.toolingCostWhole(r, *o)
+	}
 	d.CanEdit = o.External && !o.Cancelled && h.toolingOrderAll(r, *o)
 	d.CanPrint = o.External && !o.Cancelled && o.Others == 0 && o.Total() > 0 && h.formsAny(r, permFormsPrint)
 	d.CanDirectory = h.canViewPartners(r)
@@ -832,7 +834,7 @@ func toolingResultForm(o toolingOrderRow, f url.Values) ([]tooling.ResultInput, 
 	if node != "" && !bareUUIDRe.MatchString(node) {
 		return nil, errors.New("Ungültige Auswahl.")
 	}
-	total, err := toolingPosNum(f.Get("gesamt"), "Kosten gesamt")
+	total, err := toolingEuro(f.Get("gesamt"), "Kosten gesamt")
 	if err != nil {
 		return nil, inField("gesamt", err)
 	}
@@ -864,7 +866,7 @@ func toolingResultForm(o toolingOrderRow, f url.Values) ([]tooling.ResultInput, 
 		if in.Size, err = toolingPosNum(get("size"), "Maß nach dem Schärfen"); err != nil {
 			return nil, inField("size_"+x.ID, fmt.Errorf("%s: %w", x.Number, err))
 		}
-		if in.Cost, err = toolingPosNum(get("cost"), "Kosten"); err != nil {
+		if in.Cost, err = toolingEuro(get("cost"), "Kosten"); err != nil {
 			return nil, inField("cost_"+x.ID, fmt.Errorf("%s: %w", x.Number, err))
 		}
 		if in.Cost != nil && total != nil {

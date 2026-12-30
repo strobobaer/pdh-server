@@ -2,6 +2,7 @@ package web
 
 import (
 	"errors"
+	"math"
 	"net/http"
 	"net/url"
 	"slices"
@@ -25,17 +26,21 @@ type toolingCostRow struct {
 	Title, Label, At    string // Werkzeug (Auftrag) oder Ergebnis (Akte)
 	Cost                string // gespeichert
 	Value               string // im Feld; nach einem Fehler die Eingabe
+	Rejected            string // abgewiesene Eingabe: Inzwischen hat jemand anderes diesen Betrag geändert
 }
 
 type toolingCostForm struct {
 	URL, Once   string
 	Rows        []toolingCostRow
 	Open        bool // nach einem Fehler oder über den Verweis
-	Order       bool // Gesamtbetrag möglich
+	Order       bool // Auftrag: je Zeile ein Werkzeug
+	Whole       bool // Gesamtbetrag möglich: Die Person darf an jedem Werkzeug des Auftrags Kosten eintragen
 	Total, Note string
 }
 
-// toolingCostFormFor: nil, wenn es nichts nachzutragen gibt. Nach einem Fehler stehen die Eingaben wieder da.
+// toolingCostFormFor: nil, wenn es nichts nachzutragen gibt. Nach einem Fehler stehen die Eingaben wieder da – außer in Zeilen,
+// die inzwischen jemand anderes geändert hat: Dort steht der neue Betrag im Feld und die eigene Eingabe daneben. Wer sie
+// trotzdem will, trägt sie ein zweites Mal ein; so überschreibt niemand eine Änderung, die er nicht gesehen hat.
 func toolingCostFormFor(r *http.Request, target string, order bool, rows []toolingCostRow) *toolingCostForm {
 	if len(rows) == 0 {
 		return nil
@@ -44,8 +49,18 @@ func toolingCostFormFor(r *http.Request, target string, order bool, rows []tooli
 	for i := range f.Rows {
 		x := &f.Rows[i]
 		x.Value = x.Cost
-		if r.Method == http.MethodPost && r.PostForm.Has("cost_"+x.Event) {
-			f.Open, x.Value = true, r.PostForm.Get("cost_"+x.Event)
+		if r.Method != http.MethodPost || !r.PostForm.Has("cost_"+x.Event) {
+			continue
+		}
+		f.Open = true
+		mine, before := strings.TrimSpace(r.PostForm.Get("cost_"+x.Event)), strings.TrimSpace(r.PostForm.Get("alt_"+x.Event))
+		switch {
+		case r.PostForm.Get("seen_"+x.Event) == x.Seen:
+			x.Value = mine
+		case mine != before && mine != x.Cost:
+			if x.Rejected = mine; mine == "" {
+				x.Rejected = "–"
+			}
 		}
 	}
 	if f.Open && r.Method == http.MethodPost {
@@ -55,9 +70,11 @@ func toolingCostFormFor(r *http.Request, target string, order bool, rows []tooli
 }
 
 // toolingCostEntries liest das Formular. Zeilen, die niemand geändert hat (alt_), bleiben weg: So stört eine fremde Änderung
-// an einer anderen Zeile nicht. Ein Gesamtbetrag verteilt sich auf die Werkzeuge ohne Betrag.
+// an einer anderen Zeile nicht. Der Gesamtbetrag ist die ganze Rechnung: Was schon an einem Werkzeug steht, wird abgezogen, der
+// Rest verteilt sich auf die Werkzeuge ohne Betrag. Dann gehen alle Zeilen samt gesehenem Stand mit – so prüft die Buchung unter
+// der Sperre auch die Beträge, mit denen hier gerechnet wurde.
 func toolingCostEntries(rows []toolingCostRow, f url.Values) ([]tooling.CostEntry, error) {
-	total, err := toolingPosNum(f.Get("cost_total"), "Rechnungsbetrag gesamt")
+	total, err := toolingEuro(f.Get("cost_total"), "Rechnungsbetrag gesamt")
 	if err != nil {
 		return nil, inField("cost_total", err)
 	}
@@ -66,8 +83,12 @@ func toolingCostEntries(rows []toolingCostRow, f url.Values) ([]tooling.CostEntr
 	}
 	var out []tooling.CostEntry
 	var empty []int
+	var booked int64 // Cent
 	for _, x := range rows {
 		if !f.Has("cost_" + x.Event) {
+			if total != nil { // eben erst zurückgekommen
+				return nil, tooling.ErrStale
+			}
 			continue
 		}
 		v := strings.TrimSpace(f.Get("cost_" + x.Event))
@@ -77,19 +98,26 @@ func toolingCostEntries(rows []toolingCostRow, f url.Values) ([]tooling.CostEntr
 			out = append(out, c)
 			continue
 		}
-		if v == strings.TrimSpace(f.Get("alt_"+x.Event)) {
+		if total == nil && v == strings.TrimSpace(f.Get("alt_"+x.Event)) {
 			continue
 		}
-		if c.Cost, err = toolingPosNum(v, "Kosten"); err != nil {
+		if c.Cost, err = toolingEuro(v, "Kosten"); err != nil {
 			return nil, inField("cost_"+x.Event, err)
+		}
+		if c.Cost != nil {
+			booked += toolingCents(*c.Cost)
 		}
 		out = append(out, c)
 	}
 	if total != nil {
-		if len(empty) == 0 {
+		rest := toolingCents(*total) - booked
+		switch {
+		case len(empty) == 0:
 			return nil, inField("cost_total", errors.New("Jedes Werkzeug hat schon einen Betrag. Bitte die Beträge einzeln ändern."))
+		case rest < 0:
+			return nil, inField("cost_total", trErrorf("Bei den Werkzeugen stehen schon %s €, das ist mehr als der Rechnungsbetrag. Bitte die Beträge einzeln prüfen.", toolingMoney(float64(booked)/100)))
 		}
-		for i, c := range tooling.Split(*total, len(empty)) {
+		for i, c := range tooling.Split(float64(rest)/100, len(empty)) {
 			out[empty[i]].Cost = &c
 		}
 	}
@@ -99,12 +127,18 @@ func toolingCostEntries(rows []toolingCostRow, f url.Values) ([]tooling.CostEntr
 	return out, nil
 }
 
-// toolingSaveCosts trägt nach: alle Beträge oder keinen.
-func (h *Handler) toolingSaveCosts(r *http.Request, target string, rows []toolingCostRow) error {
+func toolingCents(v float64) int64 { return int64(math.Round(v * 100)) }
+
+// toolingSaveCosts trägt nach: alle Beträge oder keinen. order = Auftrag, dessen Rechnungsbetrag verteilt werden darf ("" = keiner).
+func (h *Handler) toolingSaveCosts(r *http.Request, target, order string, rows []toolingCostRow) error {
 	if len(rows) == 0 {
 		return tooling.ErrStale
 	}
 	f, uid, ctx := r.PostForm, getUser(r).ID, r.Context()
+	whole := strings.TrimSpace(f.Get("cost_total")) != ""
+	if whole && order == "" {
+		return inField("cost_total", errors.New(toolingCostPartly))
+	}
 	list, err := toolingCostEntries(rows, f)
 	if err != nil {
 		return err
@@ -124,8 +158,10 @@ func (h *Handler) toolingSaveCosts(r *http.Request, target string, rows []toolin
 		return nil
 	}
 	err = h.toolingBook(ctx, toolingOnce("tooling-cost", target, uid, f.Get("once")), basis, allowed, func(tx pgx.Tx) error {
-		_, err := tooling.SetCosts(ctx, tx, list, strings.TrimSpace(f.Get("cost_note")), uid)
-		return err
+		if _, err := tooling.SetCosts(ctx, tx, list, strings.TrimSpace(f.Get("cost_note")), uid); err != nil || !whole {
+			return err
+		}
+		return tooling.CostsComplete(ctx, tx, order, list)
 	})
 	if errors.Is(err, errBookDone) {
 		return nil
@@ -147,6 +183,16 @@ func toolingItemCostRows(id string, sharp []toolingEventRow) []toolingCostRow {
 	return out
 }
 
+// toolingCostPartly verrät weder Namen noch Beträge der anderen Werkzeuge.
+const toolingCostPartly = "Den Gesamtbetrag kannst du hier nicht verteilen: Zum Auftrag gehören Werkzeuge, bei denen du keine Kosten eintragen darfst. Bitte die Beträge einzeln eintragen."
+
+// toolingCostWhole: Darf die Person an jedem Werkzeug des Auftrags Kosten eintragen?
+func (h *Handler) toolingCostWhole(r *http.Request, o toolingOrderRow) bool {
+	return o.Others == 0 && !slices.ContainsFunc(o.Items, func(x toolingOrderItem) bool {
+		return x.Result != tooling.ResUndone && !h.toolingCostCan(r, x.ID)
+	})
+}
+
 // toolingOrderCostRows: Werkzeuge des Auftrags mit Ergebnis, deren Kosten die Person eintragen darf.
 func (h *Handler) toolingOrderCostRows(r *http.Request, o toolingOrderRow) []toolingCostRow {
 	var out []toolingCostRow
@@ -157,6 +203,13 @@ func (h *Handler) toolingOrderCostRows(r *http.Request, o toolingOrderRow) []too
 		}
 	}
 	return out
+}
+
+func toolingCostStatus(err error) int {
+	if errors.Is(err, tooling.ErrStale) {
+		return http.StatusConflict
+	}
+	return http.StatusUnprocessableEntity
 }
 
 // ToolingCostWeb: POST /werkzeuge/{id}/kosten.
@@ -172,11 +225,11 @@ func (h *Handler) ToolingCostWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	events, err := h.toolingEvents(r.Context(), toolingPlaces{lang: lang}, id)
 	if err == nil {
-		err = h.toolingSaveCosts(r, toolingURL+"/"+id, toolingItemCostRows(id, toolingResultEvents(events)))
+		err = h.toolingSaveCosts(r, toolingURL+"/"+id, "", toolingItemCostRows(id, toolingResultEvents(events)))
 	}
 	if err != nil {
 		toolingFieldHead(w, lang, err)
-		h.toolingRender(w, r, id, nil, err, http.StatusUnprocessableEntity)
+		h.toolingRender(w, r, id, nil, err, toolingCostStatus(err))
 		return
 	}
 	http.Redirect(w, r, toolingURL+"/"+id+"?tab=sharpen&msg="+url.QueryEscape(tr(lang, "Kosten gespeichert.")), http.StatusSeeOther)
@@ -200,11 +253,15 @@ func (h *Handler) ToolingOrderCostWeb(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, tr(lang, "Keine Berechtigung."), http.StatusForbidden)
 			return
 		}
-		err = h.toolingSaveCosts(r, o.URL(), rows)
+		order := ""
+		if h.toolingCostWhole(r, *o) {
+			order = o.ID
+		}
+		err = h.toolingSaveCosts(r, o.URL(), order, rows)
 	}
 	if err != nil {
 		toolingFieldHead(w, lang, err)
-		h.toolingOrderRender(w, r, nil, nil, err, http.StatusUnprocessableEntity)
+		h.toolingOrderRender(w, r, nil, nil, err, toolingCostStatus(err))
 		return
 	}
 	http.Redirect(w, r, o.URL()+"?msg="+url.QueryEscape(tr(lang, "Kosten gespeichert.")), http.StatusSeeOther)

@@ -2,14 +2,17 @@ package web
 
 import (
 	"os"
+	"path/filepath"
+	"strconv"
 	"testing"
+	"time"
 
 	"pdh/internal/core/tooling"
 )
 
 // Handscanner am Terminal: nur eine schnelle Folge mit Eingabetaste ist ein Code, langsames Tippen nicht.
 func TestTerminalToolingScanKeys(t *testing.T) {
-	src, err := os.ReadFile("../../web/static/ui/pdh-tooling-touch.js")
+	src, err := os.ReadFile("../../web/static/ui/pdh-tooling-scan.js")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -25,9 +28,50 @@ run('https://pdh/werkzeuge/1', 30, 'https://pdh/werkzeuge/1', 'QR');
 run('WZ-00012', 250, '', 'von Hand');
 run('', 10, '', 'nur Eingabetaste');
 run('12', 10, '12', 'kurze Gravur');
+run('7', 10, '7', 'einstellige Gravur');
+run(' ', 10, '', 'nur Leertaste');
 toolScanKey('Shift', last + 5000); 
 if (out.length) console.log(out.join('\n'));
 `)
+}
+
+// Scan ohne Treffer, einstellige Gravur, Uhrzeit: der ganze Schritt „Rein“ mit Tastenfolgen.
+func TestToolingScanDOM(t *testing.T) {
+	ui := filepath.Join("..", "..", "web", "static", "ui")
+	wizNode(t, filepath.Join("testdata", "tooling_scan_dom.js"), filepath.Join(ui, "pdh-tooling-scan.js"), filepath.Join(ui, "pdh-tooling.js"))
+}
+
+// Der Verlauf ordnet Kostennachträge in einem Durchgang zu, auch bei sehr vielen Schritten.
+func TestToolingCostTargets(t *testing.T) {
+	const n = 40000
+	out, results := make([]toolingEventRow, n), make([]string, n)
+	for i := range out {
+		out[i].ID, out[i].Label, out[i].At = strconv.Itoa(i), "L"+strconv.Itoa(i), "A"+strconv.Itoa(i)
+	}
+	results[0], results[5] = strconv.Itoa(n-1), "fehlt"
+	start := time.Now()
+	toolingCostTargets(out, results)
+	if out[0].ForLabel != "L39999" || out[0].ForAt != "A39999" || out[1].ForLabel != "" || out[5].ForLabel != "" {
+		t.Errorf("falsch zugeordnet: %+v", out[0])
+	}
+	if d := time.Since(start); d > time.Second {
+		t.Errorf("%s für %d Schritte", d, n)
+	}
+}
+
+func TestToolingEuro(t *testing.T) {
+	for v, want := range map[string]string{"16": "16", "16,5": "16.5", "1.234,56": "1234.56", "0,29": "0.29", "1,10": "1.1", "": "nil", "0": "0", "99999999,99": "9.999999999e+07",
+		"0,004": "Fehler", "12,345": "Fehler", "1e5": "Fehler", "0x10": "Fehler", "-1": "Fehler", "abc": "Fehler"} {
+		got := "nil"
+		if n, err := toolingEuro(v, "Kosten"); err != nil {
+			got = "Fehler"
+		} else if n != nil {
+			got = strconv.FormatFloat(*n, 'g', -1, 64)
+		}
+		if got != want {
+			t.Errorf("%q: %s statt %s", v, got, want)
+		}
+	}
 }
 
 func TestToolingHits(t *testing.T) {

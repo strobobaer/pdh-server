@@ -9970,7 +9970,6 @@
  "Keine Schärfkosten offen.": "Нема трошоци за острење што недостигаат.",
  "Kosten speichern": "Зачувај трошоци",
  "Kosten gespeichert.": "Трошоците се зачувани.",
- "wird gleichmäßig auf die Werkzeuge ohne Betrag verteilt": "се распределува рамномерно на алатите без износ",
  "Nummer oder Gravur": "Број или гравура",
  "Bemerkung, z. B. Rechnungsnummer": "Забелешка, на пр. број на фактура",
  "%s liegt nicht scharf im Lager (%s).": "%s не е наострен во магацин (%s).",
@@ -9994,5 +9993,15 @@
  "Werkzeug-Etiketten": "Етикети за алати",
  "Etiketten Werkzeuge": "Етикети за алати",
  "Werkzeug-Nr.": "Алат бр.",
- "Zu diesem Schritt gibt es keine Kosten.": "Овој чекор нема трошоци."
+ "Zu diesem Schritt gibt es keine Kosten.": "Овој чекор нема трошоци.",
+ "Mehrere Werkzeuge passen. Bitte eines antippen.": "Одговараат повеќе алати. Допрете еден.",
+ "„Nichts einbauen“ ist angekreuzt. Bitte den Haken entfernen und noch einmal scannen.": "Означено е „Не вградувај ништо“. Отстранете ја ознаката и скенирајте повторно.",
+ "Das neue Werkzeug bitte erst beim Schritt „Rein“ scannen.": "Скенирајте го новиот алат дури во чекорот за вградување.",
+ "Die Angaben der letzten Reihe konnten gerade nicht geladen werden. Angelegt ist sie.": "Податоците за последната серија моментално не можат да се вчитаат. Таа е креирана.",
+ "„%s“: Bitte höchstens zwei Stellen nach dem Komma.": "„%s“: Внесете најмногу две децимали.",
+ "Bei den Werkzeugen stehen schon %s €, das ist mehr als der Rechnungsbetrag. Bitte die Beträge einzeln prüfen.": "Кај алатите веќе се внесени %s €, што е повеќе од износот на фактурата. Проверете ги износите поединечно.",
+ "Den Gesamtbetrag kannst du hier nicht verteilen: Zum Auftrag gehören Werkzeuge, bei denen du keine Kosten eintragen darfst. Bitte die Beträge einzeln eintragen.": "Овде не можете да го распределите вкупниот износ: налогот содржи алати за кои не смеете да внесувате трошоци. Внесете ги износите поединечно.",
+ "Einen Gesamtbetrag gibt es hier nicht: Zum Auftrag gehören Werkzeuge, bei denen du keine Kosten eintragen darfst.": "Овде нема вкупен износ: налогот содржи алати за кои не смеете да внесувате трошоци.",
+ "Inzwischen geändert. Im Feld steht der neue Betrag. Deine Eingabe, nicht gespeichert:": "Во меѓувреме изменето. Во полето стои новиот износ. Вашиот внес, незачуван:",
+ "die ganze Rechnung: schon eingetragene Beträge werden abgezogen, der Rest verteilt sich auf die Werkzeuge ohne Betrag": "целата фактура: веќе внесените износи се одземаат, остатокот се распределува на алатите без износ"
 }

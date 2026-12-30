@@ -66,15 +66,56 @@ func (h *Handler) ToolingRowPage(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	d := toolingRowData{}
 	d.F, d.Msg = url.Values{}, q.Get("msg")
-	if ids := q["neu"]; len(ids) > 0 && len(ids) <= toolingRowMax {
-		d.Labels = toolingLabelsURL + "?" + url.Values{"werkzeug": ids}.Encode()
-	}
-	for _, k := range toolingRowKeep {
-		if q.Get(k) != "" {
-			d.F.Set(k, q.Get(k))
+	status := http.StatusOK
+	if id := q.Get("neu"); bareUUIDRe.MatchString(id) {
+		head, err := h.toolingRowHead(r, id)
+		if err != nil {
+			componentLog("werkzeuge").Error().Err(err).Msg("angelegte reihe laden")
+			d.Err, status = tr(h.requestLang(r), "Die Angaben der letzten Reihe konnten gerade nicht geladen werden. Angelegt ist sie."), http.StatusInternalServerError
+		} else if head != nil {
+			d.F, d.Labels = head, toolingLabelsURL+"?reihe="+id
 		}
 	}
-	h.toolingRowRender(w, r, d, http.StatusOK)
+	h.toolingRowRender(w, r, d, status)
+}
+
+// toolingRowSame: Bedingung über i – alle Werkzeuge, die in einem Zug mit dem Werkzeug aus Platzhalter n angelegt wurden (eine
+// Transaktion = derselbe Zeitpunkt und dieselbe Person). So reicht in Adressen eine Kennung statt hundert: Eine lange
+// Weiterleitung nimmt ein vorgeschalteter Webserver nicht an.
+func toolingRowSame(n int) string {
+	return fmt.Sprintf(`(i.created_at, i.created_by) = (SELECT f.created_at, f.created_by FROM tooling_items f WHERE f.id = $%d::uuid)`, n)
+}
+
+// toolingRowHead: Angaben des Kopfs aus einem Werkzeug der eben angelegten Reihe. nil = nicht sichtbar oder nicht selbst angelegt.
+func (h *Handler) toolingRowHead(r *http.Request, id string) (url.Values, error) {
+	sight, err := h.toolingSight(r)
+	if err != nil || sight.None() {
+		return nil, err
+	}
+	v := make([]string, len(toolingRowKeep))
+	to := make([]any, len(v))
+	for i := range v {
+		to[i] = &v[i]
+	}
+	// Reihenfolge wie toolingRowKeep
+	err = h.db.QueryRow(r.Context(), `SELECT i.name, i.kind_id::text, COALESCE(i.manufacturer_id::text, ''), COALESCE(m.name, ''), COALESCE(i.supplier_id::text, ''), COALESCE(s.name, ''),
+			i.model_text, i.dims_text, COALESCE(i.storage_node_id::text, ''), COALESCE(i.department_id::text, ''), COALESCE(i.purchased_on::text, ''),
+			COALESCE(replace(i.price::text, '.', ','), ''), COALESCE(i.max_sharpenings::text, ''), COALESCE(replace(trim_scale(i.min_size)::text, '.', ','), ''), i.notes
+		FROM tooling_items i LEFT JOIN business_partners m ON m.id = i.manufacturer_id LEFT JOIN business_partners s ON s.id = i.supplier_id
+		WHERE i.id = $2::uuid AND i.created_by = $3::uuid AND `+toolingVisibleSQL("i", 1), sight.Arg(), id, getUser(r).ID).Scan(to...)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	f := url.Values{}
+	for i, k := range toolingRowKeep {
+		if v[i] != "" {
+			f.Set(k, v[i])
+		}
+	}
+	return f, nil
 }
 
 func toolingRowLines(f url.Values) []toolingRow {
@@ -185,8 +226,7 @@ func (h *Handler) ToolingRowWeb(w http.ResponseWriter, r *http.Request) {
 			basis.places = append(basis.places, n.PlaceID)
 		}
 	}
-	first, last := "", ""
-	var made []string
+	first, last, made := "", "", "" // made: Kennung des ersten Werkzeugs
 	sight, err := h.toolingSight(r) // fragt über h.db, deshalb vor der Transaktion
 	if err != nil {
 		fail(err)
@@ -212,9 +252,8 @@ func (h *Handler) ToolingRowWeb(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 			if first == "" {
-				first = last
+				first, made = last, id
 			}
-			made = append(made, id)
 		}
 		return nil
 	})
@@ -222,22 +261,21 @@ func (h *Handler) ToolingRowWeb(w http.ResponseWriter, r *http.Request) {
 		fail(err)
 		return
 	}
-	keep := url.Values{}
-	for _, k := range toolingRowKeep {
-		if f.Get(k) != "" {
-			keep.Set(k, f.Get(k))
-		}
-	}
 	msg := fmt.Sprintf(tr(lang, "%s Werkzeuge angelegt: %s bis %s."), strconv.Itoa(len(items)), first, last)
 	if len(items) == 1 {
 		msg = fmt.Sprintf(tr(lang, "Werkzeug %s angelegt."), first)
 	}
 	if err != nil {
 		msg = tr(lang, "Diese Reihe ist schon angelegt.")
+		// Doppelklick: Der Browser folgt dieser Antwort – auch hier Kopf und „Etiketten drucken“ zeigen
+		if err := h.db.QueryRow(ctx, `SELECT id::text FROM tooling_items WHERE created_by = $1::uuid AND name = $2 AND created_at > NOW() - INTERVAL '1 hour'
+			ORDER BY created_at DESC, id LIMIT 1`, uid, head.Name).Scan(&made); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			componentLog("werkzeuge").Warn().Err(err).Msg("schon angelegte reihe suchen")
+		}
 	}
-	keep.Set("msg", msg)
-	if err == nil {
-		keep["neu"] = made
+	keep := url.Values{"msg": {msg}} // kurz: Kopf und Etiketten holt die Seite über die Kennung
+	if made != "" {
+		keep.Set("neu", made)
 	}
 	http.Redirect(w, r, toolingURL+"/reihe?"+keep.Encode(), http.StatusSeeOther)
 }

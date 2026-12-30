@@ -59,6 +59,24 @@ func SetCosts(ctx context.Context, tx pgx.Tx, list []CostEntry, note, by string)
 	return n, nil
 }
 
+// CostsComplete: Der Rechnungsbetrag wurde auf list verteilt – fehlt dort ein Werkzeug des Auftrags, das inzwischen ein Ergebnis hat,
+// stimmt die Verteilung nicht mehr.
+func CostsComplete(ctx context.Context, tx pgx.Tx, order string, list []CostEntry) error {
+	events := make([]string, len(list))
+	for i, c := range list {
+		events[i] = c.EventID
+	}
+	var more bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM tooling_order_items WHERE order_id = $1::uuid AND result IN ($2, $3, $4)
+		AND end_event_id IS NOT NULL AND end_event_id <> ALL($5::uuid[]))`, order, ResSharpened, ResBlunt, ResRetired, events).Scan(&more); err != nil {
+		return err
+	}
+	if more {
+		return ErrStale
+	}
+	return nil
+}
+
 func (it *item) setCost(ctx context.Context, tx pgx.Tx, c CostEntry, note, by string) (bool, error) {
 	var action, partner, seen string
 	var external, ordered bool

@@ -144,7 +144,26 @@ func TestTerminalTooling(t *testing.T) {
 	if c := get("/vorschlag?stelle=" + foreign).Code; c != http.StatusForbidden {
 		t.Errorf("Vorschlag fremd: %d", c)
 	}
-	_ = second
+
+	// Die Anlage wird während der Buchung aus dem Terminal gehängt: unter der Sperre zählt der neue Baum
+	t1 := &tlEnv{srEnv: &srEnv{stockEnv: &stockEnv{atEnv: e}}}
+	three := tool("Band drei ", v.dept, "")
+	for what, hold := range map[string][2]string{
+		"Anlage umgehängt":       {`UPDATE infrastructure SET parent_id = '` + v.foreign + `' WHERE id = '` + v.sub + `'`, `UPDATE infrastructure SET parent_id = '` + v.plant + `' WHERE id = '` + v.sub + `'`},
+		"Terminal andere Anlage": {`UPDATE users SET terminal_infrastructure_id = '` + v.foreign + `' WHERE id = '` + v.term + `'`, `UPDATE users SET terminal_infrastructure_id = '` + v.plant + `' WHERE id = '` + v.term + `'`},
+	} {
+		var w *httptest.ResponseRecorder
+		t1.whileHeld(func() {
+			w = post("person", card, "stelle", second, "rein", three, "once", newBookOnce())
+		}, hold[0])
+		if w.Code != http.StatusForbidden || uses(second) != "0" || !strings.Contains(w.Body.String(), "gehört nicht zu diesem Terminal") {
+			t.Errorf("%s: %d, %s Einsätze", what, w.Code, uses(second))
+		}
+		e.exec(hold[1])
+	}
+	if w := post("person", card, "stelle", second, "rein", three, "once", newBookOnce()); w.Code != http.StatusSeeOther {
+		t.Errorf("Unteranlage: %d", w.Code)
+	}
 }
 
 func TestToolingScan(t *testing.T) {

@@ -44,6 +44,7 @@ type toolingChangeData struct {
 	CanAddReason  bool
 	F             url.Values
 	Now, Once     string
+	Clock         string // Uhrzeit des Servers beim Zeigen; Now ist nach einem Fehler die des ersten Öffnens
 	// Ergebnis
 	Done     bool
 	Removed  *toolingUseRow
@@ -166,6 +167,7 @@ func (h *Handler) toolingChangeLoad(r *http.Request, d *toolingChangeData, place
 	for i := range d.Stock {
 		places.fill(&d.Stock[i])
 	}
+	d.Clock = toolingNow()
 	d.ChangeReasons, d.RetireReasons = toolingReasonOptions(h, ctx, "change"), toolingReasonOptions(h, ctx, "retire")
 	d.Storages, d.CanAddReason = places.storages, h.toolingKindEverywhere(r)
 	d.CanRetire = d.Out != nil && h.toolingCan(r, permToolingRetire, d.Out.ID)
@@ -410,7 +412,8 @@ func (h *Handler) toolingChangeItems(ctx context.Context, in tooling.ChangeInput
 }
 
 // toolingChangeBook liest das Formular und bucht den Wechsel – Assistent und Terminal. r trägt die Person, path die Seite.
-func (h *Handler) toolingChangeBook(r *http.Request, f url.Values, uid, path string) (tooling.ChangeInput, tooling.ChangeResult, error) {
+// within prüft unter den Sperren der Buchung noch einmal, ob die Einsatzstelle zum Terminal gehört (PC: nil).
+func (h *Handler) toolingChangeBook(r *http.Request, f url.Values, uid, path string, within func(context.Context, pgx.Tx) error) (tooling.ChangeInput, tooling.ChangeResult, error) {
 	var res tooling.ChangeResult
 	ctx := r.Context()
 	in, err := toolingChangeInput(f, uid)
@@ -424,6 +427,11 @@ func (h *Handler) toolingChangeBook(r *http.Request, f url.Values, uid, path str
 	allowed := func() error { return h.toolingChangeAllowed(r, in) }
 	err = h.toolingBook(ctx, toolingOnce("tooling-change", path, uid, f.Get("once")), basis, allowed, func(tx pgx.Tx) error {
 		var err error
+		if within != nil {
+			if err = within(ctx, tx); err != nil {
+				return err
+			}
+		}
 		res, err = tooling.Change(ctx, tx, in)
 		return err
 	})
@@ -442,7 +450,7 @@ func (h *Handler) ToolingChangeWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f := r.PostForm
-	in, res, err := h.toolingChangeBook(r, f, uid, toolingChangeURL)
+	in, res, err := h.toolingChangeBook(r, f, uid, toolingChangeURL, nil)
 	switch {
 	case errors.Is(err, errBookDone): // doppelt abgesendet: der Wechsel steht schon
 		http.Redirect(w, r, toolingChangeURL+"?fertig=1&stelle="+in.PlaceID+"&raus="+in.ExpectUse, http.StatusSeeOther)

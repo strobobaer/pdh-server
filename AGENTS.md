@@ -573,6 +573,10 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     Posten eines Auftrags schließt nur in `step()` des Kerns. Aufgaben löschen für Personen nur über `tasks.Service.Delete` (`DeleteGuard`).
     Kosten nach dem Ergebnis nur über `tooling.SetCosts`; der Schritt `cost` zählt nie als letzter Schritt und in keiner Summe. Terminal und PC buchen den
     Wechsel nur über `toolingChangeBook`, das Terminal immer mit Karte und nur im eigenen Baum. Gescannte Werkzeuge erkennt nur `toolingHits`.
+    Ein Scan ohne eindeutigen Treffer löscht jede unpassende Auswahl (`filter()` in `pdh-tooling.js`, Handscanner in `pdh-tooling-scan.js`). „Rechnungsbetrag
+    gesamt“ ist die ganze Rechnung (vorläufige Festlegung, der Anwender kann widersprechen): verteilt wird nur der Rest, nur mit Recht an jedem Werkzeug des Auftrags und mit allen gesehenen Beträgen
+    (`CostsComplete`). Beträge liest nur `toolingEuro`. Weiterleitungen tragen nie Listen von Kennungen (`toolingRowSame`).
+    Etikettentext steht überall in Arial, mit deren Breiten `label_fit.go` rechnet (`TestLabelPagesUseFitFont`).
 
 24. **Antworten des Anwenders vom 28.12.2026:** KI-Zugang Wartung/Material/Zeiten bestätigt (Zweig `ki-zugang-rest`, im Bau): Material **und** Zeiten nur als
     Vorschlag mit Bestätigung im PDH, Kollegen „war dabei“ nur unbestätigt, Prüfpflichten schließt nur der Mensch ab, Schalter ab Werk aus. Rüstzeit: Beteiligte
@@ -735,7 +739,7 @@ Tailnet; TIA-Baustein in PLCSIM; SNMP an echten Geräten; Handscanner, Handy, To
 - Zwischen 0 und 1 Uhr (Ortstag gegen UTC-Tag): `TestConstructionLists`, `TestConstructionNotifyObligationsOnce`,
   `TestProtocolTimeSightAndRulesIntegration`, `TestProtocolSourceGoneIntegration`, `TestVorgaengeWartenBehaeltZuweisung`,
   `TestWaitQueriesAndCalendarMove`, `TestObligationSightLists`, `TestObligationOrderGenerator`,
-  `TestObligationOrderCompleteRecordsProof`, `TestObligationOrderClosedByDirectDone`.
+  `TestObligationOrderCompleteRecordsProof`, `TestObligationOrderClosedByDirectDone`, `TestToolingOrderOverdue`.
 - Im vollen Lauf ab und zu rot, einzeln grün: `TestITNetRecipientsFallback`, `TestBuildKeepsLastThreeAndDeleteRemoves`,
   `TestWatchGrace`, `TestAlarmRecipients`, `TestStaticIPResume`, `TestStaticIPNetplanHangs`,
   `TestMirrorTrashEmptyFromPeer`, `TestValkeyTuneRollbackStaysWithinBudget`, `TestStaticIPCommandsBounded` (Zeitgrenze),

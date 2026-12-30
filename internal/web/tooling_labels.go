@@ -5,9 +5,12 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+
+	"github.com/jackc/pgx/v5"
 )
 
-// Werkzeugarchiv: Etiketten (Paket 4). GET /werkzeuge/etiketten?werkzeug=<id> (mehrfach) oder ?liste=1 mit dem Filter der Liste
+// Werkzeugarchiv: Etiketten (Paket 4). GET /werkzeuge/etiketten?werkzeug=<id> (mehrfach), ?reihe=<id> (alle zusammen mit diesem
+// Werkzeug angelegten) oder ?liste=1 mit dem Filter der Liste
 // zeigt die gemeinsame Druckvorschau der Etiketten (labels.go), POST …/print druckt genau diese (label_send.go). Vorlagen der Art
 // „Werkzeug“ kommen aus dem Etiketten-Designer. Es erscheinen nur Werkzeuge, die die Person sehen darf.
 
@@ -18,6 +21,16 @@ func (h *Handler) toolingLabelItems(r *http.Request, q url.Values) ([]labelItem,
 	for _, id := range q["werkzeug"] {
 		if bareUUIDRe.MatchString(id) {
 			ids[strings.ToLower(id)] = true
+		}
+	}
+	if id := q.Get("reihe"); len(ids) == 0 && bareUUIDRe.MatchString(id) {
+		row, err := h.toolingRowIDs(r, id)
+		if err != nil {
+			componentLog("werkzeuge").Error().Err(err).Msg("reihe für etiketten laden")
+			return nil, errors.New("Die Werkzeuge konnten gerade nicht geladen werden.")
+		}
+		for _, x := range row {
+			ids[x] = true
 		}
 	}
 	if len(ids) == 0 && q.Get("liste") != "1" {
@@ -47,6 +60,14 @@ func (h *Handler) toolingLabelItems(r *http.Request, q url.Values) ([]labelItem,
 	return items, nil
 }
 
+func (h *Handler) toolingRowIDs(r *http.Request, id string) ([]string, error) {
+	rows, err := h.db.Query(r.Context(), `SELECT i.id::text FROM tooling_items i WHERE `+toolingRowSame(1), id)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
 // toolingLabel: ein Etikett. Die eingravierte Nummer steht unten rechts – mit ihr findet man das Werkzeug auch ohne Etikett.
 func toolingLabel(t toolingItem, base string) labelItem {
 	it := labelItem{PartID: t.ID, LocationLeaf: t.Name, Name: strings.Join(strings.Fields(t.Kind+" "+t.Model+" "+t.Dims), " "), Category: t.StoragePath,
@@ -74,7 +95,7 @@ func (h *Handler) ToolingLabelsPage(w http.ResponseWriter, r *http.Request) {
 		Logo:    h.labelLogo(),
 		Action:  toolingLabelsURL, PrintURL: toolingLabelsURL + "/print", Assets: true, DesignKind: "tool",
 	}
-	for _, k := range []string{"werkzeug", "liste", "zustand", "q", "art", "hersteller", "nach", "anlage"} {
+	for _, k := range []string{"werkzeug", "reihe", "liste", "zustand", "q", "art", "hersteller", "nach", "anlage"} {
 		for _, v := range q[k] {
 			data.Params = append(data.Params, struct{ Key, Value string }{k, v})
 		}

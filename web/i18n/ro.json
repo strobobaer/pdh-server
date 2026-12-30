@@ -9970,7 +9970,6 @@
  "Keine Schärfkosten offen.": "Niciun cost de ascuțire restant.",
  "Kosten speichern": "Salvează costurile",
  "Kosten gespeichert.": "Costurile au fost salvate.",
- "wird gleichmäßig auf die Werkzeuge ohne Betrag verteilt": "se împarte egal între sculele fără sumă",
  "Nummer oder Gravur": "Număr sau gravură",
  "Bemerkung, z. B. Rechnungsnummer": "Observație, de ex. numărul facturii",
  "%s liegt nicht scharf im Lager (%s).": "%s nu este ascuțită în depozit (%s).",
@@ -9994,5 +9993,15 @@
  "Werkzeug-Etiketten": "Etichete pentru scule",
  "Etiketten Werkzeuge": "Etichete pentru scule",
  "Werkzeug-Nr.": "Nr. sculă",
- "Zu diesem Schritt gibt es keine Kosten.": "Acest pas nu are costuri."
+ "Zu diesem Schritt gibt es keine Kosten.": "Acest pas nu are costuri.",
+ "Mehrere Werkzeuge passen. Bitte eines antippen.": "Se potrivesc mai multe scule. Atingeți una.",
+ "„Nichts einbauen“ ist angekreuzt. Bitte den Haken entfernen und noch einmal scannen.": "Este bifat „Nu monta nimic”. Debifați și scanați din nou.",
+ "Das neue Werkzeug bitte erst beim Schritt „Rein“ scannen.": "Scanați scula nouă abia la pasul de montare.",
+ "Die Angaben der letzten Reihe konnten gerade nicht geladen werden. Angelegt ist sie.": "Datele ultimei serii nu au putut fi încărcate acum. Seria a fost creată.",
+ "„%s“: Bitte höchstens zwei Stellen nach dem Komma.": "„%s”: Introduceți cel mult două zecimale.",
+ "Bei den Werkzeugen stehen schon %s €, das ist mehr als der Rechnungsbetrag. Bitte die Beträge einzeln prüfen.": "La scule sunt deja înscriși %s €, mai mult decât valoarea facturii. Verificați sumele individual.",
+ "Den Gesamtbetrag kannst du hier nicht verteilen: Zum Auftrag gehören Werkzeuge, bei denen du keine Kosten eintragen darfst. Bitte die Beträge einzeln eintragen.": "Nu puteți repartiza aici suma totală: comanda conține scule la care nu aveți voie să introduceți costuri. Introduceți sumele individual.",
+ "Einen Gesamtbetrag gibt es hier nicht: Zum Auftrag gehören Werkzeuge, bei denen du keine Kosten eintragen darfst.": "Aici nu există sumă totală: comanda conține scule la care nu aveți voie să introduceți costuri.",
+ "Inzwischen geändert. Im Feld steht der neue Betrag. Deine Eingabe, nicht gespeichert:": "Modificat între timp. În câmp este suma nouă. Ce ați introdus, nesalvat:",
+ "die ganze Rechnung: schon eingetragene Beträge werden abgezogen, der Rest verteilt sich auf die Werkzeuge ohne Betrag": "întreaga factură: sumele deja introduse se scad, restul se repartizează la sculele fără sumă"
 }

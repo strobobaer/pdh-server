@@ -16,8 +16,16 @@ im Kapitel „Versionen & Updates“ an.
 - Werkzeuge wechseln direkt an der Maschine: Am Terminal führt die Kachel „Werkzeugwechsel“ mit großen Tasten durch dieselben Schritte wie am PC. Sie wird je Terminal eingeschaltet (Funktionen am Terminal, Grundwert aus) und verlangt immer die Karte.
 - Werkzeuge scannen: Der QR-Code auf dem Etikett, die Werkzeugnummer oder die eingravierte Nummer öffnet die Akte und wählt das Werkzeug im Wechsel aus.
 - Etiketten für Werkzeuge mit QR-Code, Bezeichnung, Nummer und Gravur, einzeln aus der Akte, für die gefilterte Liste oder gleich nach „Mehrere anlegen“. Im Etiketten-Designer gibt es dafür die Art „Werkzeug“.
-- Schärfkosten nachtragen, wenn die Rechnung später kommt: je Werkzeug oder als Gesamtbetrag, an der Sendung, am Schärfauftrag und in der Akte. Im Verlauf steht, wer den Betrag wann eingetragen hat und was vorher dort stand.
+- Schärfkosten nachtragen, wenn die Rechnung später kommt: je Werkzeug oder als Rechnungsbetrag gesamt, an der Sendung, am Schärfauftrag und in der Akte. Vom Rechnungsbetrag zieht das PDH schon eingetragene Beträge ab und verteilt nur den Rest. Im Verlauf steht, wer den Betrag wann eingetragen hat und was vorher dort stand.
 - Widget „Schärfkosten fehlen“ mit den Sendungen, zu denen noch ein Betrag fehlt.
+
+### Geändert
+- Kosten von Werkzeugen nimmt das PDH nur noch auf den Cent genau an; „0,004“ zählte bisher als kostenlos.
+
+### Behoben
+- Etiketten für Teile, Lagerorte, Anlagen und IT-Geräte: Beim Druck aus dem Browser lief langer Text über sein Feld und den Rand hinaus.
+- „Mehrere Werkzeuge anlegen“ zeigte bei sehr vielen Werkzeugen eine Fehlerseite, obwohl alles angelegt war.
+- Werkzeugwechsel am PC: Passt eine Eingabe oder ein Scan zu keinem Werkzeug, bleibt das vorher gewählte nicht mehr unbemerkt ausgewählt.
 
 ### Sicherheit
 - Der Werkzeugwechsel am Terminal gilt nur für Einsatzstellen an der Anlage des Terminals und darunter; es zählen die eigenen Rechte der Person mit der Karte.

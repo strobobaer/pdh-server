@@ -1,4 +1,4 @@
-// Terminal › Werkzeugwechsel: Handscanner. Er tippt den Code sehr schnell und schließt mit der Eingabetaste ab – auch wenn kein
+// Werkzeugwechsel (Terminal und PC): Handscanner. Er tippt den Code sehr schnell und schließt mit der Eingabetaste ab – auch wenn kein
 // Feld angetippt ist. Lädt vor pdh-tooling.js (Ereignis tl:step).
 (function () {
   'use strict';
@@ -9,7 +9,7 @@
   function toolScanKey(key, now) {
     if (now - last > 100) buf = '';
     last = now;
-    if (key === 'Enter') { var code = buf; buf = ''; return code.length >= 2 ? code : ''; }
+    if (key === 'Enter') { var code = buf.trim(); buf = ''; return code; } // auch einstellige Gravuren
     if (key.length === 1) buf += key;
     return '';
   }
@@ -27,14 +27,18 @@
     e.preventDefault();
     e.stopPropagation();
     var form = document.querySelector('[data-tl-wizard]'), field = document.getElementById('tl-scan');
-    if (!form) { location.href = '/terminal/werkzeug?code=' + encodeURIComponent(code); return; }
+    if (!form) { // Auswahl der Einsatzstelle: wie im Feld „Werkzeug scannen“
+      var first = document.querySelector('[data-tl-scan-first]');
+      if (first) { first.value = code; first.form.submit(); }
+      return;
+    }
     if (step === 'rein' && field) {
       field.value = code;
       field.dispatchEvent(new Event('input', { bubbles: true }));
       return;
     }
     var msg = form.querySelector('[data-tl-msg]');
-    msg.textContent = 'Das neue Werkzeug bitte erst beim Schritt „Rein“ scannen.';
+    msg.textContent = (typeof window.pdhT === 'function' ? window.pdhT : String)('Das neue Werkzeug bitte erst beim Schritt „Rein“ scannen.');
     msg.hidden = false;
   }, true);
 })();

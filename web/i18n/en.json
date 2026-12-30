@@ -9970,7 +9970,6 @@
  "Keine Schärfkosten offen.": "No sharpening costs outstanding.",
  "Kosten speichern": "Save costs",
  "Kosten gespeichert.": "Costs saved.",
- "wird gleichmäßig auf die Werkzeuge ohne Betrag verteilt": "is split equally between the tools without an amount",
  "Nummer oder Gravur": "Number or engraving",
  "Bemerkung, z. B. Rechnungsnummer": "Note, e.g. invoice number",
  "%s liegt nicht scharf im Lager (%s).": "%s is not sharp in stock (%s).",
@@ -9994,5 +9993,15 @@
  "Werkzeug-Etiketten": "Tool labels",
  "Etiketten Werkzeuge": "Tool labels",
  "Werkzeug-Nr.": "Tool no.",
- "Zu diesem Schritt gibt es keine Kosten.": "This step has no costs."
+ "Zu diesem Schritt gibt es keine Kosten.": "This step has no costs.",
+ "Mehrere Werkzeuge passen. Bitte eines antippen.": "Several tools match. Please tap one.",
+ "„Nichts einbauen“ ist angekreuzt. Bitte den Haken entfernen und noch einmal scannen.": "“Install nothing” is ticked. Please remove the tick and scan again.",
+ "Das neue Werkzeug bitte erst beim Schritt „Rein“ scannen.": "Please scan the new tool only at the “In” step.",
+ "Die Angaben der letzten Reihe konnten gerade nicht geladen werden. Angelegt ist sie.": "The details of the last batch could not be loaded right now. It has been created.",
+ "„%s“: Bitte höchstens zwei Stellen nach dem Komma.": "“%s”: Please enter no more than two decimal places.",
+ "Bei den Werkzeugen stehen schon %s €, das ist mehr als der Rechnungsbetrag. Bitte die Beträge einzeln prüfen.": "The tools already have %s €, which is more than the invoice amount. Please check the amounts individually.",
+ "Den Gesamtbetrag kannst du hier nicht verteilen: Zum Auftrag gehören Werkzeuge, bei denen du keine Kosten eintragen darfst. Bitte die Beträge einzeln eintragen.": "You cannot distribute the total here: the order includes tools for which you may not enter costs. Please enter the amounts individually.",
+ "Einen Gesamtbetrag gibt es hier nicht: Zum Auftrag gehören Werkzeuge, bei denen du keine Kosten eintragen darfst.": "No total is available here: the order includes tools for which you may not enter costs.",
+ "Inzwischen geändert. Im Feld steht der neue Betrag. Deine Eingabe, nicht gespeichert:": "Changed in the meantime. The field shows the new amount. Your entry, not saved:",
+ "die ganze Rechnung: schon eingetragene Beträge werden abgezogen, der Rest verteilt sich auf die Werkzeuge ohne Betrag": "the whole invoice: amounts already entered are deducted, the rest is spread over the tools without an amount"
 }

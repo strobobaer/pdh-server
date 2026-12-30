@@ -22,19 +22,19 @@
 {{end}}
 {{end}}
 
-{{define "terminal-tooling-scan"}}<button type="button" class="t-btn" data-needs-camera onclick="pdhScanLive(this.nextElementSibling)"><i class="ti ti-scan" aria-hidden="true"></i> Kamera</button><input type="file" {{if .Fill}}data-scan-fill="{{.Fill}}"{{else}}data-scan-to="/terminal/werkzeug?code="{{end}} hidden>{{end}}
+{{define "terminal-tooling-scan"}}<button type="button" class="t-btn" data-needs-camera onclick="pdhScanLive(this.nextElementSibling)"><i class="ti ti-scan" aria-hidden="true"></i> Kamera</button><input type="file" data-scan-fill="{{.Fill}}" hidden>{{end}}
 
 {{define "terminal-tooling-places"}}
 <h2 class="t-rzh">Wo wird gewechselt?</h2>
 {{with .InItem}}<div class="t-picked"><span>Einbauen: <b>{{.Number}} · {{.Name}}</b></span><a class="t-btn" href="/terminal/werkzeug">Anderes</a></div>{{end}}
 {{if .Places}}<div class="t-rzgrid t-pickgrid">{{range .Places}}<a class="t-btn" href="/terminal/werkzeug?stelle={{.ID}}{{with $.In}}&amp;rein={{.}}{{end}}"><span>{{.Infra}} · {{.Name}}<small>{{if .UseID}}{{with .Item}}{{.}} · {{end}}{{.ItemName}}{{else}}leer{{end}}</small></span><i class="ti ti-chevron-right" aria-hidden="true"></i></a>{{end}}</div>
 {{else}}<div class="t-empty off"><i class="ti ti-map-pin" aria-hidden="true"></i> Hier gibt es keine passende Einsatzstelle, an der du wechseln darfst</div>{{end}}
-<form class="tlt-scan" method="get" action="/terminal/werkzeug"><label class="t-rzname">Oder Werkzeug scannen<input type="text" name="code" maxlength="300" autocomplete="off" enterkeyhint="go" placeholder="Nummer oder Gravur" required></label>
-  <button type="submit" class="t-btn"><i class="ti ti-search" aria-hidden="true"></i> Suchen</button>{{template "terminal-tooling-scan" (dict "Fill" "")}}</form>
+<form class="tlt-scan" method="get" action="/terminal/werkzeug"><label class="t-rzname">Oder Werkzeug scannen<input type="text" id="tl-code" name="code" data-tl-scan-first data-scan-go maxlength="300" autocomplete="off" enterkeyhint="go" placeholder="Nummer oder Gravur" required></label>
+  <button type="submit" class="t-btn"><i class="ti ti-search" aria-hidden="true"></i> Suchen</button>{{template "terminal-tooling-scan" (dict "Fill" "tl-code")}}</form>
 {{end}}
 
 {{define "terminal-tooling-form"}}{{$p := .Person}}{{with .D}}{{$f := .F}}{{$out := .P.UseID}}{{$to := $f.Get "ziel"}}
-<form method="post" action="/terminal/werkzeug" class="t-rzadd" autocomplete="off" data-tl-wizard data-tl-start="{{.Step}}" data-tl-suggest-url="/terminal/werkzeug/vorschlag">
+<form method="post" action="/terminal/werkzeug" class="t-rzadd" autocomplete="off" data-tl-wizard data-tl-start="{{.Step}}" data-tl-suggest-url="/terminal/werkzeug/vorschlag" data-tl-now="{{.Clock}}" data-tl-online="/health">
   <input type="hidden" name="person" value="{{$p}}"><input type="hidden" name="stelle" value="{{.P.ID}}"><input type="hidden" name="einsatz" value="{{.P.UseID}}"><input type="hidden" name="stand" value="{{.Stamp}}">
   <input type="hidden" name="once" value="{{.Once}}"><input type="hidden" name="at0" value="{{.Now}}">
   <div>{{if $out}}Im Einsatz: <b>{{with .P.Item}}{{.}} · {{end}}{{.P.ItemName}}</b> seit {{.P.SinceText}}{{else}}Die Einsatzstelle ist leer.{{end}}</div>

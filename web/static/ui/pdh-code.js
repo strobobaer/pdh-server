@@ -88,6 +88,7 @@ function pdhScanDone(input, code){
   const field = pdhScanField(input);
   if(!field){ location.href = pdhScanDest(input) + encodeURIComponent(code); return; }
   field.value = code; field.dispatchEvent(new Event('input', {bubbles: true})); field.focus();
+  if(field.hasAttribute('data-scan-go')) field.form.submit(); // Suchfeld: gleich suchen
 }
 // pdhScanInput: Foto-Feld für Aufrufe ohne eigenes Feld (Menüband)
 function pdhScanInput(){

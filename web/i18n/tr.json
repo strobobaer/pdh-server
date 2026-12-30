@@ -9970,7 +9970,6 @@
  "Keine Schärfkosten offen.": "Eksik bileme maliyeti yok.",
  "Kosten speichern": "Maliyetleri kaydet",
  "Kosten gespeichert.": "Maliyetler kaydedildi.",
- "wird gleichmäßig auf die Werkzeuge ohne Betrag verteilt": "tutarı olmayan takımlara eşit olarak dağıtılır",
  "Nummer oder Gravur": "Numara veya kazıma",
  "Bemerkung, z. B. Rechnungsnummer": "Not, örn. fatura numarası",
  "%s liegt nicht scharf im Lager (%s).": "%s depoda bilenmiş durumda değil (%s).",
@@ -9994,5 +9993,15 @@
  "Werkzeug-Etiketten": "Takım etiketleri",
  "Etiketten Werkzeuge": "Takım etiketleri",
  "Werkzeug-Nr.": "Takım no.",
- "Zu diesem Schritt gibt es keine Kosten.": "Bu adımın maliyeti yok."
+ "Zu diesem Schritt gibt es keine Kosten.": "Bu adımın maliyeti yok.",
+ "Mehrere Werkzeuge passen. Bitte eines antippen.": "Birden fazla takım uyuyor. Lütfen birine dokunun.",
+ "„Nichts einbauen“ ist angekreuzt. Bitte den Haken entfernen und noch einmal scannen.": "“Hiçbir şey takma” işaretli. Lütfen işareti kaldırıp yeniden tarayın.",
+ "Das neue Werkzeug bitte erst beim Schritt „Rein“ scannen.": "Yeni takımı lütfen ancak takma adımında tarayın.",
+ "Die Angaben der letzten Reihe konnten gerade nicht geladen werden. Angelegt ist sie.": "Son serinin bilgileri şu anda yüklenemedi. Seri oluşturuldu.",
+ "„%s“: Bitte höchstens zwei Stellen nach dem Komma.": "“%s”: Lütfen en fazla iki ondalık basamak girin.",
+ "Bei den Werkzeugen stehen schon %s €, das ist mehr als der Rechnungsbetrag. Bitte die Beträge einzeln prüfen.": "Takımlarda zaten %s € kayıtlı; bu, fatura tutarından fazla. Lütfen tutarları tek tek kontrol edin.",
+ "Den Gesamtbetrag kannst du hier nicht verteilen: Zum Auftrag gehören Werkzeuge, bei denen du keine Kosten eintragen darfst. Bitte die Beträge einzeln eintragen.": "Toplam tutarı burada dağıtamazsınız: siparişte maliyet girme yetkinizin olmadığı takımlar var. Lütfen tutarları tek tek girin.",
+ "Einen Gesamtbetrag gibt es hier nicht: Zum Auftrag gehören Werkzeuge, bei denen du keine Kosten eintragen darfst.": "Burada toplam tutar yok: siparişte maliyet girme yetkinizin olmadığı takımlar var.",
+ "Inzwischen geändert. Im Feld steht der neue Betrag. Deine Eingabe, nicht gespeichert:": "Bu arada değiştirildi. Alanda yeni tutar var. Girişiniz, kaydedilmedi:",
+ "die ganze Rechnung: schon eingetragene Beträge werden abgezogen, der Rest verteilt sich auf die Werkzeuge ohne Betrag": "faturanın tamamı: girilmiş tutarlar düşülür, kalan tutarsız takımlara dağıtılır"
 }

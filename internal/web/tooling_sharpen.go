@@ -260,7 +260,7 @@ func (h *Handler) ToolingSharpenWeb(w http.ResponseWriter, r *http.Request) {
 		in.ItemID, in.Expect = id, strings.TrimSpace(f.Get("letzter_"+id))
 		if in.Size, err = toolingPosNum(f.Get("size_"+id), "Maß nach dem Schärfen"); err != nil {
 			err = inField("size_"+id, err)
-		} else if in.Cost, err = toolingPosNum(f.Get("cost_"+id), "Kosten"); err != nil {
+		} else if in.Cost, err = toolingEuro(f.Get("cost_"+id), "Kosten"); err != nil {
 			err = inField("cost_"+id, err)
 		}
 		list = append(list, in)

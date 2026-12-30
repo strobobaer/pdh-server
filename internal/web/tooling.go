@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -30,7 +31,7 @@ import (
 //	tooling_sharpen.go   Schärfen: wartende Werkzeuge, „geschärft zurück“, Vorschläge
 //	tooling_orders.go    Schärfaufträge und Sendungen: anlegen, Ergebnis, Kosten, Buchungen (Paket 3)
 //	tooling_costs.go     Schärfkosten nachtragen (Paket 4)
-//	tooling_label.go     Etikett „Werkzeug“ (Paket 4)
+//	tooling_labels.go    Etikett „Werkzeug“ (Paket 4)
 //	tooling_scan.go      Scannen: QR-Code, Nummer, Gravur (Paket 4)
 //	terminal_tooling.go  Werkzeugwechsel am Terminal (Paket 4)
 //	tooling_settings.go  Arten, Einheiten und Gründe
@@ -806,6 +807,21 @@ func toolingPosNum(v, label string) (*float64, error) {
 		return nil, fmt.Errorf("„%s“ ist keine gültige Zahl.", label)
 	}
 	return &n, nil
+}
+
+// toolingEuro: Betrag wie toolingPosNum, aber centgenau: „0,004“ würde als 0,00 gespeichert und hieße „kostenlos“.
+func toolingEuro(v, label string) (*float64, error) {
+	n, err := toolingPosNum(v, label)
+	if err != nil || n == nil {
+		return nil, err
+	}
+	if strings.Trim(strings.TrimSpace(v), "0123456789.,") != "" { // „1e5“, „0x10“
+		return nil, fmt.Errorf("„%s“ ist keine gültige Zahl.", label)
+	}
+	if c := *n * 100; math.Abs(c-math.Round(c)) > 1e-4 {
+		return nil, fmt.Errorf("„%s“: Bitte höchstens zwei Stellen nach dem Komma.", label)
+	}
+	return n, nil
 }
 
 func toolingCount(v, label string) (*int, error) {
