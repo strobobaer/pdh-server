@@ -152,7 +152,7 @@ eq(scaled(700, 'auto'), '|false', 'passt');
 eq(scaled(910, 'hidden'), '|false', 'gekürzter Text bleibt');
 
 // Kachel mit abgeschnittenen Zeilen wächst samt Reihe des Rasters, eine andere bleibt
-function tile(need) {
+function tile(need, again) {
   const st = () => { const s = {}; return { s, setProperty: (n, v) => { s[n] = v; } }; };
   const grid = new El('DIV', {}, { style: st() }), dw = new El('DIV', {}, { style: st(), parentElement: grid }), body = new El('DIV', {}, { style: st(), parentElement: dw, clientHeight: 300, scrollHeight: 300 });
   const list = new El('DIV', {}, { style: st(), parentElement: body, clientHeight: 250, scrollHeight: need });
@@ -160,9 +160,13 @@ function tile(need) {
   dw.querySelectorAll = () => [body, list];
   const W = { location: { search: '', pathname: '/' }, addEventListener() {}, pdhT: (s) => s };
   new Function('window', 'document', 'navigator', src)(W, { readyState: 'complete', querySelector: () => null, querySelectorAll: () => [] }, { userAgent: '' });
-  W.pdhPrint.tiles({ querySelectorAll: () => [dw], defaultView: { getComputedStyle: () => ({ overflowY: 'auto' }) } });
+  const boxes = [grid, dw, body, list], doc = { querySelectorAll: (s) => (s === '.dw' ? [dw] : boxes.filter((e) => e.hasAttribute('data-pp-tile'))), defaultView: { getComputedStyle: () => ({ overflowY: 'auto' }) } };
+  list.attrs.style = 'top:1px';
+  W.pdhPrint.tiles(doc);
+  if (again) { list.attrs.style = 'geöffnet'; W.pdhPrint.untile(doc); return [list.attrs.style, 'data-pp-tile' in list.attrs].join('|'); }
   return [list.style.s.overflow, body.style.s.height, dw.style.s.overflow, grid.style.s['grid-auto-rows']].join('|');
 }
 eq(tile(900), 'visible|auto|visible|minmax(88px,auto)', 'Kachel mit mehr Zeilen als Platz');
+eq(tile(900, true), 'top:1px|false', 'Kachel vor dem nächsten Messen wieder wie am Schirm');
 eq(tile(250), '|||', 'Kachel, in der alles Platz hat');
 process.exit(fails ? 1 : 0);

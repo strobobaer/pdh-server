@@ -7,7 +7,7 @@ Grundlage: Browserprüfung des Testverbunds mit 0.82.512 (Klein 4–10, Hinweise
    unsicher“ nach der Wiederanbindung wartet auf einen frischen, sicheren Datenbankstand, höchstens eine Minute.
 2. **Datennetz:** fehlende Anmeldung als Zustand der Seite statt Meldung alle 5 Sekunden; der Anmeldelink kommt nicht ins Protokoll.
 3. **Automatische Zustellung:** sicher nicht Gedrucktes ist ein Fehler mit Wiederholung, nur Unklares bleibt „unklar“.
-4. **Druckbild:** Bedienung (Neue Messstelle, „×“, Kataloge der Anlagenliste, „Einträge heute“) weg, Filterzeile vollständig,
+4. **Druckbild:** Bedienung (Neue Messstelle, „×“, Kataloge der Anlagenliste, „Einträge heute“) weg (Filterzeile: siehe Bericht, Fund 6 war kein Fehler),
    Kacheln der Startseite in voller Länge, Zeitstrahl, Board und schmale Kacheln verkleinert, Auswahl in Tabellen als Text.
 5. **Vorschau:** Formatwahl zählt nicht als Änderung der Seite; Etiketten passen auf das Handy.
 6. **Eingaben:** „Abbrechen“ am Drucker räumt die Statusleiste auf; Laufleistung am Terminal wird bei „Weiter“ geprüft.

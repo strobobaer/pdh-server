@@ -679,7 +679,10 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     `printerFault` mit `sent`); Zahlen der Druckansicht über `printCount`, nie `clampInt`; gleicher Parameter in Spalte und Vergleich bekommt einen Typ
     (`$1::text`; Wächter `TestSQLParameterTypes`, sieht nur fest geschriebene Abfragen).
     Gespeicherte Werte zählen im Ausdruck immer als Angabe; ein bloßer Vorgabewert in einem Neu-Formular (heutiges Datum, „1“) bekommt am Feld `data-pp-default`. Nach dem Senden
-    gilt nur eine eindeutige Ablehnung als „nichts gedruckt“ (`httpRefused`, IPP `0x04xx`), sonst „unklar“.
+    gilt nur eine eindeutige Ablehnung als „nichts gedruckt“ (`httpRefused`, IPP `0x04xx`), sonst „unklar“; auch die automatische Zustellung (`delivPrintError`).
+    Kleine Funde aus 0.82.512 mit 0.82.516 behoben (keine Migration); offen Browserprüfung am Testverbund, Rollentausch ohne Fehlalarm. Dauerregeln: Was sich im Druckbild rollen
+    lässt, verkleinert `fit`, Kacheln der Startseite öffnet `tiles` (`pdh-print.js`). Verbund: `pg_lsclusters` nennt einen Spiegel `online,recovery` (läuft); „Daten unsicher“
+    meldet `rewindAlarmLocked` erst mit frischem Datenbankstand, spätestens nach einer Minute. Der Anmeldelink von tsnet gehört in kein Protokoll.
 
 32. **IP-Wechsel mit einem Skript** (Anwender 29.12.2026): `scripts/pdh-ip-wechsel.sh` mit 0.82.496 gebaut (Adresse mit Rückfallfrist,
     Firewall samt aller VLANs aus „Netzwerk“ (`net_segments`), nginx, Nextcloud; Test `TestIPWechselScript`), nur für Einzelserver; offen Probe an

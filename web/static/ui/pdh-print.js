@@ -857,9 +857,18 @@
     });
     return cut;
   }
+  // Geöffnete Kacheln wieder wie am Schirm: vor jedem neuen Messen (anderes Format, andere Fenstergröße) nötig, sonst sieht
+  // fit() nicht mehr, was sich rollen ließ.
+  function untile(doc) {
+    Array.prototype.forEach.call(doc.querySelectorAll('[data-pp-tile]'), function (el) {
+      el.setAttribute('style', el.getAttribute('data-pp-tile'));
+      el.removeAttribute('data-pp-tile');
+    });
+  }
   // Kacheln der Startseite haben eine feste Höhe. Auf dem Papier wächst eine Kachel, in der sonst Zeilen fehlten; die
   // Reihen des Rasters wachsen mit, damit nichts über der nächsten Kachel liegt.
   function tiles(doc) {
+    untile(doc);
     Array.prototype.forEach.call(doc.querySelectorAll('.dw'), function (tile) {
       var open = Array.prototype.filter.call(tile.querySelectorAll('*'), function (el) {
         return el.clientHeight >= 5 && el.scrollHeight > el.clientHeight + 1 && !/^(TEXTAREA|SELECT)$/.test(el.tagName) &&
@@ -869,6 +878,7 @@
       var boxes = [tile];
       open.forEach(function (el) { for (; el && el !== tile; el = el.parentElement) if (boxes.indexOf(el) < 0) boxes.push(el); });
       boxes.forEach(function (el) {
+        el.setAttribute('data-pp-tile', el.getAttribute('style') || '');
         [['overflow', 'visible'], ['max-height', 'none'], ['height', 'auto'], ['flex', 'none']].forEach(function (x) { if (el !== tile || x[0] !== 'flex') el.style.setProperty(x[0], x[1], 'important'); });
       });
       if (tile.parentElement) tile.parentElement.style.setProperty('grid-auto-rows', 'minmax(88px,auto)', 'important');
@@ -934,6 +944,7 @@
       paper.style.padding = EDGE + 'mm';
       frame.style.width = inner + 'px';
       rule();
+      untile(doc);
       unroll(doc);
       // Steht eine Tabelle über den Rand hinaus, alles verkleinern, statt Spalten abzuschneiden
       for (var i = 0; i < 6 && zoom > MIN && (need = doc.documentElement.scrollWidth) > Math.ceil(inner); i++) {
@@ -990,7 +1001,7 @@
     wait();
   }
 
-  W.pdhPrint = { page: page, unroll: unroll, fit: fit, tiles: tiles };
+  W.pdhPrint = { page: page, unroll: unroll, fit: fit, tiles: tiles, untile: untile };
 
   function init() {
     var bar = D.querySelector('.pp-bar[data-pp]');
