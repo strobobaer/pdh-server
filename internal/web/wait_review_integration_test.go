@@ -254,16 +254,17 @@ func TestWaitRESTKeepsMissingFields(t *testing.T) {
 			t.Fatalf("%s: %d %s", body, rec.Code, rec.Body.String())
 		}
 	}
-	send(`{"status":"pending","wait_until":"` + waitDay(2) + `","wait_reason":"Rückruf"}`)
+	day, later := waitWorkday(e, 2), waitWorkday(e, 9)
+	send(`{"status":"pending","wait_until":"` + day + `","wait_reason":"Rückruf"}`)
 	send(`{"status":"pending","wait_reason":"Angebot"}`)
-	if got := e.waitOf("tickets", tid); got != waitDay(2)+"|Angebot" {
+	if got := e.waitOf("tickets", tid); got != day+"|Angebot" {
 		t.Errorf("nur Grund: %q", got)
 	}
-	send(`{"status":"pending","wait_until":"` + waitDay(9) + `"}`)
-	if got := e.waitOf("tickets", tid); got != waitDay(9)+"|Angebot" {
+	send(`{"status":"pending","wait_until":"` + later + `"}`)
+	if got := e.waitOf("tickets", tid); got != later+"|Angebot" {
 		t.Errorf("nur Datum: %q", got)
 	}
-	send(`{"status":"pending","wait_until":"` + waitDay(9) + `"}`)
+	send(`{"status":"pending","wait_until":"` + later + `"}`)
 	if n := e.id(`SELECT count(*)::text FROM record_history WHERE ref_id = $1::uuid AND field_name = 'wait_until'`, tid); n != "3" {
 		t.Errorf("Verlauf %s Einträge, erwartet 3", n)
 	}

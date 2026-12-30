@@ -136,13 +136,13 @@ func TestMirrorSources(t *testing.T) {
 	s := DefaultSettings()
 	got := labels(MirrorSources("/opt/pdh", s))
 	// Zertifikate unter /etc/ssl/pdh gehören dazu, auch ohne „Nextcloud mitnehmen“
-	if strings.Join(got, ",") != "uploads,chat_files,etc-pdh,ssl-pdh" {
+	if strings.Join(got, ",") != "uploads,chat_files,etc-pdh,ssl-pdh,tresor,tresor-etc" {
 		t.Fatalf("ohne Nextcloud: %v", got)
 	}
 	s.MirrorNextcloud, s.NCDataDir = true, "/srv/nc-data"
 	src := MirrorSources("/opt/pdh", s)
 	got = labels(src)
-	if strings.Join(got, ",") != "uploads,chat_files,etc-pdh,nextcloud-data,nextcloud-app,nginx,ssl-pdh-nextcloud,letsencrypt,ssl-pdh" {
+	if strings.Join(got, ",") != "uploads,chat_files,etc-pdh,nextcloud-data,nextcloud-app,nginx,ssl-pdh-nextcloud,letsencrypt,ssl-pdh,tresor,tresor-etc" {
 		t.Fatalf("mit Nextcloud: %v", got)
 	}
 	// ssl-pdh: eigener Pfad, nicht sofort, und ein fehlender Ordner ist der Normalfall (Optional)
@@ -154,12 +154,13 @@ func TestMirrorSources(t *testing.T) {
 			t.Errorf("ssl-pdh (Nextcloud %v): %+v ok=%v", nc, x, ok)
 		}
 		for _, o := range MirrorSources("/opt/pdh", s2) {
-			if o.Optional != (o.Label == "ssl-pdh") {
-				t.Errorf("%s: Optional=%v", o.Label, o.Optional)
+			vault := o.Label == "tresor" || o.Label == "tresor-etc"
+			if o.Optional != (o.Label == "ssl-pdh" || vault) || o.Soft != vault { // nur der Tresor hält einen Rollentausch nie auf
+				t.Errorf("%s: Optional=%v Soft=%v", o.Label, o.Optional, o.Soft)
 			}
 		}
 	}
-	instant := map[string]bool{"uploads": true, "chat_files": true, "nextcloud-data": true}
+	instant := map[string]bool{"uploads": true, "chat_files": true, "nextcloud-data": true, "tresor": true, "tresor-etc": true}
 	for _, x := range src {
 		if x.Instant != instant[x.Label] {
 			t.Errorf("%s: Instant=%v", x.Label, x.Instant)

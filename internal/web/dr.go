@@ -55,6 +55,33 @@ type drBase struct {
 
 func (b drBase) Size() string { return humanBytes(b.Bytes) }
 
+// drGap: Zeitraum ohne Aufzeichnung der Datenbank-Änderungen (cmd/update-agent/dr_gap.go).
+type drGap struct {
+	FirstWAL   string    `json:"first_wal"`
+	Reason     string    `json:"reason"` // "voll", "aus" oder "loch"
+	SavedUntil time.Time `json:"saved_until"`
+	HaltedAt   time.Time `json:"halted_at"`
+	ResumedAt  time.Time `json:"resumed_at"`
+	ClosedAt   time.Time `json:"closed_at"`
+}
+
+// From: letzter gesicherter Stand davor; ist er unbekannt, seit wann die Lücke bekannt ist.
+func (g drGap) From() string {
+	at := g.SavedUntil
+	if at.IsZero() {
+		at = g.HaltedAt
+	}
+	return at.Local().Format("02.01.2006 15:04")
+}
+
+// To: Ende der Lücke, "" = noch offen.
+func (g drGap) To() string {
+	if g.ClosedAt.IsZero() {
+		return ""
+	}
+	return g.ClosedAt.Local().Format("02.01.2006 15:04")
+}
+
 type drStatus struct {
 	OK           bool      `json:"ok"`
 	Supported    bool      `json:"supported"`
@@ -78,6 +105,11 @@ type drStatus struct {
 	EnabledSince time.Time `json:"enabled_since"`
 	LastBaseOK   *bool     `json:"last_base_ok"`  // nil: ältere Agenten
 	LastFilesOK  *bool     `json:"last_files_ok"` // nil: ältere Agenten
+	// Schutz vor vollem Datenträger (0 bzw. leer: ältere Agenten)
+	Halted       bool    `json:"halted"`
+	FreeBytes    int64   `json:"free_bytes"`
+	ReserveBytes int64   `json:"reserve_bytes"`
+	Gaps         []drGap `json:"gaps"`
 }
 
 type drView struct {
@@ -105,7 +137,27 @@ func (drView) Ago(t time.Time) string {
 	return timeAgo(t) + " (" + t.Local().Format("02.01.2006 15:04") + ")"
 }
 
-func (v drView) SpoolSize() string { return humanBytes(v.Status.SpoolBytes) }
+func (v drView) SpoolSize() string   { return humanSize(v.Status.SpoolBytes) }
+func (v drView) FreeSize() string    { return humanSize(v.Status.FreeBytes) }
+func (v drView) ReserveSize() string { return humanSize(v.Status.ReserveBytes) }
+
+// Trouble: Die Karte darf nicht „in Ordnung“ zeigen.
+func (v drView) Trouble() bool {
+	return v.Status.Error != "" || v.Status.Halted || v.Status.openGap() != nil
+}
+
+// openGap: Lücke, die noch keine neue Grundsicherung geschlossen hat.
+func (s drStatus) openGap() *drGap {
+	for i := range s.Gaps {
+		if s.Gaps[i].ClosedAt.IsZero() {
+			return &s.Gaps[i]
+		}
+	}
+	return nil
+}
+
+// drSpaceMin: ab so viel im Zwischenspeicher zählt der freie Platz (wie im Agenten).
+const drSpaceMin = 1 << 30
 
 var drHostRe = regexp.MustCompile(`[^a-z0-9-]+`)
 
@@ -236,7 +288,15 @@ func drAlerts(st drStatus, vmLast time.Time, vmMaxDays int, now time.Time) []str
 	if st.Error != "" {
 		out = append(out, "Fehler: "+st.Error)
 	}
-	if st.SpoolBytes > 2<<30 || (st.SpoolFiles > 0 && !st.SpoolOldest.IsZero() && now.Sub(st.SpoolOldest) > time.Hour) {
+	if g := st.openGap(); g != nil && !st.Halted {
+		out = append(out, fmt.Sprintf("Seit %s fehlen Änderungen der Datenbank in der Sicherung – die neue Grundsicherung steht noch aus", g.From()))
+	}
+	if !st.Halted && st.SpoolBytes >= drSpaceMin && st.ReserveBytes > 0 && st.FreeBytes < 2*st.ReserveBytes {
+		out = append(out, fmt.Sprintf("Speicherplatz wird knapp: noch %s frei. Unter %s hält die Archivierung an, dann fehlen Änderungen in der Sicherung", humanSize(st.FreeBytes), humanSize(st.ReserveBytes)))
+	}
+	if st.Halted {
+		// steht schon als Fehler da
+	} else if st.SpoolBytes > 2<<30 || (st.SpoolFiles > 0 && !st.SpoolOldest.IsZero() && now.Sub(st.SpoolOldest) > time.Hour) {
 		out = append(out, fmt.Sprintf("WAL-Dateien stauen sich (%d Dateien) – Netzlaufwerk prüfen", st.SpoolFiles))
 	}
 	if !st.LastBase.IsZero() && now.Sub(st.LastBase) > 26*time.Hour {
@@ -309,6 +369,32 @@ func (h *Handler) drHeal(ctx context.Context, st drStatus, form, drivePath, ncDi
 	return true, nil
 }
 
+// drFollowOff: im PDH ausdrücklich ausgeschaltet, im Agenten dieses Servers
+// aber noch an – nach einem Rollentausch archivierte er sonst weiter, und ohne
+// Netzlaufwerk füllte sich der Datenträger. Gegenstück zu drHeal.
+func (h *Handler) drFollowOff(ctx context.Context, setting string) (bool, error) {
+	if setting != "" {
+		return false, nil // eingeschaltet oder nie eingestellt
+	}
+	st, err := h.drFetchStatus(ctx)
+	if err != nil || !st.Config.Enabled {
+		return false, nil
+	}
+	c := st.Config
+	c.Enabled = false
+	if err := h.drSendConfig(ctx, c); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+var drAlertNumRe = regexp.MustCompile(`[0-9A-F]{24}|\d+(,\d+)?( [KMGT]?B)?`)
+
+// drSameAlert: derselbe Zustand? Nur andere Zahlen sind keine neue Meldung.
+func drSameAlert(a, b string) bool {
+	return drAlertNumRe.ReplaceAllString(a, "#") == drAlertNumRe.ReplaceAllString(b, "#")
+}
+
 // drWatch: bald nach dem Start (im Verbund oft: nach einer Übernahme), dann
 // alle 5 Minuten prüfen und bei neuen Problemen die Admins benachrichtigen.
 func (h *Handler) drWatch(ctx context.Context) {
@@ -324,7 +410,12 @@ func (h *Handler) drWatch(ctx context.Context) {
 		if h.maintSkip("ausfallschutz-sicherung") {
 			continue
 		}
-		if h.appSetting(ctx, drSetEnabled, "") != "1" {
+		if on := h.appSetting(ctx, drSetEnabled, "nie"); on != "1" {
+			if off, err := h.drFollowOff(ctx, on); err != nil {
+				componentLog("dr").Warn().Err(err).Msg("ausfallschutz-sicherung auf diesem server nicht ausgeschaltet")
+			} else if off {
+				componentLog("dr").Info().Msg("ausfallschutz-sicherung auf diesem server ausgeschaltet, wie im pdh eingestellt")
+			}
 			continue
 		}
 		var alerts []string
@@ -348,7 +439,7 @@ func (h *Handler) drWatch(ctx context.Context) {
 				drAlerts(st, h.drVMTime(ctx, drives, h.appSetting(ctx, drSetDrive, "")), h.drVMMaxDays(ctx), time.Now())...)
 		}
 		msg := strings.Join(alerts, "\n")
-		if msg == h.appSetting(ctx, drSetAlertLast, "") {
+		if drSameAlert(msg, h.appSetting(ctx, drSetAlertLast, "")) {
 			continue
 		}
 		_ = h.setAppSetting(ctx, drSetAlertLast, msg)

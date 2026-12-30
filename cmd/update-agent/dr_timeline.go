@@ -22,8 +22,10 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -67,29 +69,35 @@ func (a *updateAgent) drTimeline(ctx context.Context) uint32 {
 	return uint32(n)
 }
 
-// drQuarantine verschiebt die Dateien in dir mit einer Zeitlinie über tli
-// nach qdir (angelegt bei Bedarf). Rückgabe: verschobene Namen.
-func drQuarantine(dir, qdir string, tli uint32) ([]string, error) {
-	entries, err := os.ReadDir(dir)
+// drQuarantine verschiebt die Dateien in root mit einer Zeitlinie über tli
+// in den Ordner qdir darin (angelegt bei Bedarf). Rückgabe: verschobene Namen.
+func drQuarantine(root *os.Root, sub, qdir string, tli uint32) ([]string, error) {
+	d, err := root.Open(sub)
 	if err != nil {
 		return nil, err
 	}
+	names, err := d.Readdirnames(-1)
+	d.Close()
+	if err != nil {
+		return nil, err
+	}
+	slices.Sort(names)
 	var moved []string
-	for _, e := range entries {
-		if !e.Type().IsRegular() {
-			continue
-		}
-		t, ok := drWALTimeline(e.Name())
+	for _, n := range names {
+		t, ok := drWALTimeline(n)
 		if !ok || t <= tli {
 			continue
 		}
-		if err := os.MkdirAll(qdir, 0o750); err != nil {
+		if fi, err := root.Lstat(path.Join(sub, n)); err != nil || !fi.Mode().IsRegular() {
+			continue
+		}
+		if err := root.MkdirAll(qdir, 0o750); err != nil {
 			return moved, err
 		}
-		if err := os.Rename(filepath.Join(dir, e.Name()), filepath.Join(qdir, e.Name())); err != nil {
-			return moved, fmt.Errorf("%s nicht beiseitegelegt: %w", e.Name(), err)
+		if err := root.Rename(path.Join(sub, n), path.Join(qdir, n)); err != nil {
+			return moved, fmt.Errorf("%s nicht beiseitegelegt: %w", n, err)
 		}
-		moved = append(moved, e.Name())
+		moved = append(moved, n)
 	}
 	return moved, nil
 }
@@ -97,8 +105,12 @@ func drQuarantine(dir, qdir string, tli uint32) ([]string, error) {
 // drQuarantineSpool: verworfene Zeitlinien im eigenen Zwischenspeicher
 // beiseitelegen, bevor sie aufs Laufwerk gehen.
 func (a *updateAgent) drQuarantineSpool(tli uint32) {
-	spool := a.hp(drSpoolDir)
-	moved, err := drQuarantine(spool, filepath.Join(spool, "quarantaene"), tli)
+	var moved []string
+	root, err := drOpenSpool(a.hp(drSpoolDir))
+	if err == nil {
+		moved, err = drQuarantine(root, ".", "quarantaene", tli)
+		root.Close()
+	}
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		log.Printf("ausfallschutz: Zwischenspeicher: %v", err)
 	}
@@ -108,11 +120,46 @@ func (a *updateAgent) drQuarantineSpool(tli uint32) {
 	}
 }
 
+// drPruneQuarantine löscht im Zwischenspeicher beiseitegelegte Dateien, wenn
+// seit der Aufbewahrungsfrist (mindestens 14 Tage) keine mehr dazukam.
+func (a *updateAgent) drPruneQuarantine(keepDays int, now time.Time) {
+	root, err := drOpenSpool(a.hp(drSpoolDir))
+	if err != nil {
+		return
+	}
+	defer root.Close()
+	fi, err := root.Lstat("quarantaene")
+	if err != nil || !fi.IsDir() || now.Sub(fi.ModTime()) <= time.Duration(max(keepDays, 14))*24*time.Hour {
+		return
+	}
+	d, err := root.Open("quarantaene")
+	if err != nil {
+		return
+	}
+	names, _ := d.Readdirnames(-1)
+	d.Close()
+	n := 0
+	for _, name := range names {
+		p := path.Join("quarantaene", name)
+		if fi, err := root.Lstat(p); err == nil && fi.Mode().IsRegular() && drWALName.MatchString(name) && root.Remove(p) == nil {
+			n++
+		}
+	}
+	if n > 0 {
+		log.Printf("ausfallschutz: %d alte Datei(en) einer verworfenen Zeitlinie im Zwischenspeicher gelöscht", n)
+	}
+}
+
 // drQuarantineDrive: verworfene Zeitlinien auf dem Laufwerk beiseitelegen und
 // eine neue Grundsicherung anstoßen. true = etwas verschoben.
 func (a *updateAgent) drQuarantineDrive(target string, tli uint32, now time.Time) bool {
-	qdir := filepath.Join(target, "wal-quarantaene", now.UTC().Format("20060102T150405Z"))
-	moved, err := drQuarantine(filepath.Join(target, "wal"), qdir, tli)
+	qdir := path.Join("wal-quarantaene", now.UTC().Format("20060102T150405Z"))
+	var moved []string
+	root, err := os.OpenRoot(target)
+	if err == nil {
+		moved, err = drQuarantine(root, "wal", qdir, tli)
+		root.Close()
+	}
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		a.drFail("wal", fmt.Errorf("Verworfene Zeitlinie nicht beiseitegelegt: %w", err))
 	}
@@ -120,10 +167,15 @@ func (a *updateAgent) drQuarantineDrive(target string, tli uint32, now time.Time
 		return false
 	}
 	a.dr.mu.Lock()
-	a.dr.BaseNeeded, a.dr.BaseTry = true, time.Time{}
+	if a.hp(a.dr.Config.Target) == target { // sonst inzwischen umgestellt
+		a.dr.BaseNeeded, a.dr.BaseTry = true, time.Time{}
+		if t, ok := drWALTimeline(a.dr.LastWALFile); ok && t > tli {
+			a.dr.LastWALFile = "" // gerade beiseitegelegt
+		}
+	}
 	a.dr.mu.Unlock()
 	log.Printf("ausfallschutz: ALARM: %d Datei(en) einer verworfenen Zeitlinie (über %d, etwa nach einem Zurücksetzen im Verbund) nach %s verschoben – neue Grundsicherung folgt: %s",
-		len(moved), tli, qdir, strings.Join(moved, ", "))
+		len(moved), tli, filepath.Join(target, qdir), strings.Join(moved, ", "))
 	return true
 }
 

@@ -41,11 +41,11 @@ import (
 	"golang.org/x/crypto/argon2"
 
 	"pdh/internal/core/vaultdist"
+	"pdh/internal/core/vaultnode"
 )
 
 const (
 	vaultUnsupportedMsg = "Den Kennwort-Tresor gibt es nur bei systemd-Installationen (Docker ist das Testsystem)"
-	vaultClusterMsg     = "Dieser Server gehört zu einem Ausfallschutz-Verbund. Dort lässt sich der Kennwort-Tresor noch nicht einschalten: Der Umzug auf den anderen Server ist noch nicht gebaut."
 
 	vaultUnitPath = "/etc/systemd/system/pdh-tresor.service"
 	vaultEnvPath  = "/etc/pdh-tresor/tresor.env"
@@ -72,7 +72,11 @@ type vaultRuntime struct {
 	latest  func(ctx context.Context) (string, error)
 	active  func(ctx context.Context) bool
 	probe   func(ctx context.Context, name string, port int) vaultGate
-	inHA    func(ctx context.Context) (bool, error)
+	role    func(ctx context.Context) (vaultRole, haVerbund)
+	db      func(ctx context.Context) (vaultnode.DB, error)
+	dbSet   func(ctx context.Context, comment string) error
+	since   atomic.Int64 // Beginn des laufenden Auftrags (Unix-Zeit)
+	pair    atomic.Bool  // im Verbund: kürzerer Takt
 	reach   func(ctx context.Context, name string) bool
 	api     func(port int) string // Basisadresse des Dienstes
 	cookie  vaultCookie
@@ -97,7 +101,17 @@ type vaultState struct {
 	NewSince  time.Time `json:"new_since"`  // seit wann eine neuere Version bekannt ist
 	BackupAt  time.Time `json:"backup_at"`
 	BackupErr string    `json:"backup_err"`
-	Note      string    `json:"note,omitempty"` // Hinweis zum Zustand selbst; weg nach der nächsten Testmail
+	Halt      bool      `json:"halt,omitempty"`     // abschalten verlangt, der Dienst läuft aber noch
+	Nr        int64     `json:"nr,omitempty"`       // Zähler des Stands in der Datenbank (vaultnode.Stand)
+	Unsent    bool      `json:"unsent,omitempty"`   // der eigene Stand ist dort noch nicht vermerkt
+	Off       bool      `json:"off,omitempty"`      // … und zwar das Abschalten
+	Env       string    `json:"env,omitempty"`      // Prüfsumme der geltenden tresor.env
+	Next      string    `json:"next,omitempty"`     // dem anderen Server angekündigte Version
+	Passive   bool      `json:"passive,omitempty"`  // war zuletzt der passive Server
+	MovedAt   time.Time `json:"moved_at,omitzero"`  // zuletzt übernommen
+	Missing   int       `json:"missing,omitempty"`  // Anhänge ohne Datei nach einem Wechsel
+	UnitRev   string    `json:"unit_rev,omitempty"` // Fassung von Einheit und Startprüfung
+	Note      string    `json:"note,omitempty"`     // Hinweis zum Zustand selbst; weg nach der nächsten Testmail
 }
 
 func (st vaultState) mailOK() bool { return st.MailRev != "" && st.MailRev == st.TestRev }
@@ -225,14 +239,6 @@ func (a *updateAgent) vaultActive(ctx context.Context) bool {
 	}
 	out, _ := a.certRun(ctx, "systemctl", "is-active", "pdh-tresor.service")
 	return strings.TrimSpace(out) == "active"
-}
-
-func (a *updateAgent) vaultInCluster(ctx context.Context) (bool, error) {
-	if a.vault.inHA != nil {
-		return a.vault.inHA(ctx)
-	}
-	_, in, err := a.haCluster(ctx)
-	return in, err
 }
 
 // ── Eingaben ──────────────────────────────────────────────────────────────
@@ -444,6 +450,10 @@ func vaultRead(w http.ResponseWriter, r *http.Request) (vaultRequest, bool) {
 
 // vaultStart: Auftrag im Hintergrund, sofort 202.
 func (a *updateAgent) vaultStart(w http.ResponseWriter, rec vaultJobRec, f func(ctx context.Context, out io.Writer) error) {
+	if err := a.vaultMay(context.Background()); err != nil && rec.Kind != "disable" { // Abschalten geht immer
+		vaultBad(w, http.StatusConflict, err.Error())
+		return
+	}
 	if err := a.vaultBegin(); err != nil {
 		vaultBad(w, http.StatusConflict, err.Error())
 		return
@@ -458,22 +468,6 @@ func (a *updateAgent) vaultStart(w http.ResponseWriter, rec vaultJobRec, f func(
 	writeMountJSON(w, http.StatusAccepted, map[string]any{"ok": true})
 }
 
-// vaultRefuseCluster: Einrichten und Einschalten nur am Einzelserver. Unklarer Zustand zählt als Verbund. Gefragt wird beim
-// Annehmen und noch einmal im Auftrag unmittelbar vor der Änderung.
-func (a *updateAgent) vaultRefuseCluster(ctx context.Context) error {
-	if a.ha.status().Running {
-		return errors.New("Auf diesem Server wird gerade der Ausfallschutz eingerichtet. Im Ausfallschutz-Verbund lässt sich der Kennwort-Tresor noch nicht einschalten.")
-	}
-	in, err := a.vaultInCluster(ctx)
-	if err != nil {
-		return errors.New("Ob dieser Server zu einem Ausfallschutz-Verbund gehört, lässt sich gerade nicht feststellen. Bitte später erneut versuchen.")
-	}
-	if in {
-		return errors.New(vaultClusterMsg)
-	}
-	return nil
-}
-
 func (a *updateAgent) vaultNeed(w http.ResponseWriter) bool {
 	if !a.vaultInstalled() {
 		vaultBad(w, http.StatusConflict, "Der Kennwort-Tresor ist auf diesem Server nicht eingerichtet")
@@ -485,10 +479,6 @@ func (a *updateAgent) vaultNeed(w http.ResponseWriter) bool {
 func (a *updateAgent) vaultSetupHandler(w http.ResponseWriter, r *http.Request) {
 	req, ok := vaultRead(w, r)
 	if !ok {
-		return
-	}
-	if err := a.vaultRefuseCluster(r.Context()); err != nil {
-		vaultBad(w, http.StatusConflict, err.Error())
 		return
 	}
 	if !certValidName(req.Name) || strings.Count(req.Name, ".") < 2 {
@@ -524,7 +514,7 @@ func (a *updateAgent) vaultSetupHandler(w http.ResponseWriter, r *http.Request) 
 				return err
 			}
 		}
-		if err := a.vaultRefuseCluster(ctx); err != nil { // das Laden kann Minuten dauern
+		if err := a.vaultMay(ctx); err != nil { // das Laden kann Minuten dauern
 			return err
 		}
 		port, err := a.vaultFreePort()
@@ -551,8 +541,10 @@ func (a *updateAgent) vaultSetupHandler(w http.ResponseWriter, r *http.Request) 
 }
 
 func (a *updateAgent) vaultSetupDone(rec vaultJobRec) error {
+	sum, rev := a.vaultEnvSum(), vaultUnitRev()
 	return a.vaultChange(func(st *vaultState) {
-		st.Name, st.Rev, st.MailRev, st.Autostart = rec.Name, rec.Rev, rec.MailRev, false
+		st.Name, st.Rev, st.MailRev, st.Autostart, st.Halt, st.Off = rec.Name, rec.Rev, rec.MailRev, false, false, false
+		st.Env, st.UnitRev, st.Passive = sum, rev, false
 		if rec.Version != "" {
 			st.Latest, st.LatestAt = rec.Version, time.Now()
 		}
@@ -582,17 +574,13 @@ func (a *updateAgent) vaultEnableHandler(w http.ResponseWriter, r *http.Request)
 	if !a.vaultNeed(w) {
 		return
 	}
-	if err := a.vaultRefuseCluster(r.Context()); err != nil {
-		vaultBad(w, http.StatusConflict, err.Error())
-		return
-	}
 	st := a.vaultLoad()
 	if st.Name == "" || !st.mailOK() {
 		vaultBad(w, http.StatusConflict, "Vor dem Einschalten muss eine Testmail mit den eingetragenen Mail-Angaben gelungen sein")
 		return
 	}
 	a.vaultStart(w, vaultJobRec{What: "Einschalten", Kind: "enable", Name: st.Name}, func(ctx context.Context, out io.Writer) error {
-		if err := a.vaultRefuseCluster(ctx); err != nil {
+		if err := a.vaultMay(ctx); err != nil {
 			return err
 		}
 		if err := a.vaultExec(ctx, vaultStartInner, nil, "", out); err != nil {
@@ -616,8 +604,11 @@ func (a *updateAgent) vaultDisable(ctx context.Context, out io.Writer) error {
 	case how == vaultShutOpen:
 		return errors.New("Der Dienst lässt sich nicht stoppen, der Tresor ist weiter erreichbar")
 	case how == vaultShutClosed:
-		return errors.New("Der Zugang ist geschlossen, der Dienst lässt sich aber nicht stoppen")
+		return errors.New("Der Zugang ist geschlossen, der Dienst lässt sich aber nicht stoppen. Das PDH versucht es weiter")
 	case err != nil:
+		return fmt.Errorf("Der Dienst ist gestoppt, niemand erreicht den Tresor mehr. Offen ist noch: %w. Das PDH versucht es weiter", err)
+	}
+	if err := a.vaultPush(ctx, true); errors.Is(err, errVaultDB) {
 		return fmt.Errorf("Der Dienst ist gestoppt, niemand erreicht den Tresor mehr. Offen ist noch: %w. Das PDH versucht es weiter", err)
 	}
 	fmt.Fprintln(out, "### Datenbank, Dateien und Sicherungen bleiben.")
@@ -648,7 +639,7 @@ func (a *updateAgent) vaultRemoveDone() error {
 	if !a.vaultExists(vaultMetaDir) {
 		return nil
 	}
-	return a.vaultChange(func(st *vaultState) { *st = vaultState{BackupAt: st.BackupAt} })
+	return a.vaultChange(func(st *vaultState) { *st = vaultState{BackupAt: st.BackupAt, Nr: st.Nr} })
 }
 
 func (a *updateAgent) vaultUpdateHandler(w http.ResponseWriter, r *http.Request) {
@@ -663,6 +654,12 @@ func (a *updateAgent) vaultUpdateHandler(w http.ResponseWriter, r *http.Request)
 	}
 	a.vaultStart(w, vaultJobRec{What: "Update auf " + req.Version, Kind: "update", Version: req.Version}, func(ctx context.Context, out io.Writer) error {
 		if err := a.vaultFetch(ctx, req.Version, out); err != nil {
+			return err
+		}
+		if err := a.vaultAnnounce(ctx, req.Version, out); err != nil {
+			return err
+		}
+		if err := a.vaultMay(ctx); err != nil {
 			return err
 		}
 		a.vault.cookie.drop()
@@ -748,6 +745,7 @@ type vaultBackupInfo struct {
 	Version string    `json:"version"`
 	Kind    string    `json:"kind"`
 	Size    int64     `json:"size"`
+	Missing int       `json:"missing,omitempty"` // so vielen Anhängen fehlt darin die Datei
 }
 
 var vaultBackupRe = regexp.MustCompile(`^(\d{8}T\d{6}Z)-(1\.\d+\.\d+)-(taeglich|hand|update|vorher)$`)
@@ -771,6 +769,9 @@ func (a *updateAgent) vaultBackups() []vaultBackupInfo {
 				b.Size += st.Size()
 			}
 		}
+		if n, err := os.ReadFile(a.vaultPath(vaultBakDir + "/" + e.Name() + "/fehlend")); err == nil {
+			b.Missing, _ = strconv.Atoi(strings.TrimSpace(string(n)))
+		}
 		out = append(out, b)
 	}
 	slices.SortFunc(out, func(x, y vaultBackupInfo) int { return y.At.Compare(x.At) })
@@ -790,14 +791,30 @@ func (a *updateAgent) vaultStatusHandler(w http.ResponseWriter, r *http.Request)
 	if inst {
 		cur = a.vaultCurrent()
 	}
-	in, cerr := a.vaultInCluster(r.Context())
+	if inst && st.Halt {
+		st.Note = "Der Dienst ließ sich nicht stoppen. Das PDH versucht es weiter."
+	}
+	role, hs := a.vaultRoleNow(r.Context())
+	var since time.Duration
+	if at := a.vault.since.Load(); at != 0 {
+		since = time.Since(time.Unix(at, 0))
+	}
+	wanted := false // am Verbund gewollt, hier aber noch nicht bereit
+	if !inst && role != vaultAlone {
+		if d, err := a.vaultDB(r.Context()); err == nil {
+			wanted = d.Soll == vaultnode.On || d.Soll == vaultnode.Off
+		}
+	}
 	writeMountJSON(w, http.StatusOK, map[string]any{
-		"ok": true, "installed": inst, "data_kept": !inst && a.vaultExists(vaultMetaDir+"/managed"),
+		"ok": true, "wanted": wanted, "here": a.vaultReadyRead(), "installed": inst, "data_kept": !inst && a.vaultExists(vaultMetaDir+"/managed"),
 		"running": inst && a.vaultActive(r.Context()), "version": cur, "port": a.vaultPort(),
 		"state":   st,
 		"mail_ok": st.mailOK(),
 		"newer":   cur != "" && vaultdist.Compare(st.Latest, cur) > 0,
-		"cluster": in, "cluster_unknown": cerr != nil,
-		"backups": a.vaultBackups(), "job": a.vault.job.status(), "pending": a.vaultPending(),
+		"cluster": role != vaultAlone, "cluster_unknown": role == vaultBetween, "standby": role == vaultThere,
+		"partner":   vaultPartnerStatus(hs),
+		"env_stale": inst && role != vaultThere && st.Env != "" && a.vaultEnvSum() != st.Env,
+		"job_min":   int(since.Minutes()),
+		"backups":   a.vaultBackups(), "job": a.vault.job.status(), "pending": a.vaultPending(),
 	})
 }

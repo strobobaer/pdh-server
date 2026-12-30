@@ -139,7 +139,7 @@ func maintDoneMessage(p *maintProtocol, taskID, pdfURL string, next *maintenance
 var protocolNameChars = regexp.MustCompile(`[^\p{L}\p{N} ._-]+`)
 
 func safeFileName(s string) string {
-	s = strings.TrimSpace(protocolNameChars.ReplaceAllString(s, " "))
+	s = strings.Join(strings.Fields(protocolNameChars.ReplaceAllString(s, " ")), " ") // „AU-0078 · Titel“ ergäbe sonst mehrere Leerzeichen
 	if r := []rune(s); len(r) > 60 {
 		s = strings.TrimSpace(string(r[:60]))
 	}
@@ -255,7 +255,7 @@ func fmtMeasure(v float64) string {
 // RegisterMaintenanceProtocol haengt das Protokoll an jeden Wartungsabschluss (main.go).
 func (h *Handler) RegisterMaintenanceProtocol() {
 	maintenance.OnTaskCompleted(h.saveMaintenanceProtocol)
-	maintenance.OnReading(h.afterReading) // Anlagenwerte: Ticket bei Grenzverletzung, Zählerpläne
+	maintenance.OnReading(h.afterReading)                  // Anlagenwerte: Ticket bei Grenzverletzung, Zählerpläne
 	maintenance.OnPlanTaskCreated(h.notifyPlanTaskCreated) // Auftrag mit dem Vorlauf entstanden
 }
 

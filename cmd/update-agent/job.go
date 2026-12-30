@@ -607,10 +607,17 @@ func (a *updateAgent) jobRollbackStep(ctx context.Context, s *singleJob) {
 			a.jobPut(*s) // der Agent startet am Ende von --rollback neu
 			if err := a.jobScript(ctx, "--rollback", old); err != nil {
 				msg := "; alter Stand nicht eingespielt: " + err.Error()
-				if a.programIs(old) {
-					// Das alte Programm ist schon zurück: Es läuft auch ohne den vollständigen Lauf.
+				held := strings.Contains(err.Error(), drRollbackHeld)
+				if held || a.programIs(old) {
+					// Das alte Programm ist schon zurück: Es läuft auch ohne den vollständigen Lauf. Angehalten
+					// (dr_rollback.go): dasselbe; war pdh nicht zu stoppen, läuft weiter die neue Version mit ihrer Datenbank.
 					if serr := a.jobHost(ctx, jobStartScript, nil); serr == nil {
-						j.Result += msg + " (das bisherige Programm läuft wieder)"
+						if a.newProgramIn(j.Target) {
+							msg += " (die neue Version läuft weiter)"
+						} else {
+							msg += " (das bisherige Programm läuft wieder)"
+						}
+						j.Result += msg
 						s.RbAt = a.now()
 						break
 					} else {

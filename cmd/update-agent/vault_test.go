@@ -15,6 +15,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"pdh/internal/core/vaultnode"
 )
 
 const vaultTestToken = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQR"
@@ -25,8 +27,11 @@ type vaultFixture struct {
 	scripts []string // welche Skripte liefen
 	stdin   string
 	gate    vaultGate
-	inHA    bool
-	haErr   error
+	role    vaultRole
+	hs      haVerbund
+	db      vaultnode.DB // Stand in der Datenbank
+	dbErr   error
+	dbSets  int
 	scrErr  error
 	srv     *httptest.Server
 	posts   []string
@@ -40,7 +45,8 @@ type vaultFixture struct {
 
 func vaultScriptName(s string) string {
 	for n, c := range map[string]string{"install": vaultInstallInner, "start": vaultStartInner, "backup": vaultBackupInner,
-		"update": vaultUpdateInner, "restore": vaultRestoreInner, "remove": vaultRemoveInner, "recover": vaultRecoverInner} {
+		"update": vaultUpdateInner, "restore": vaultRestoreInner, "remove": vaultRemoveInner, "recover": vaultRecoverInner,
+		"unit": vaultUnitInner, "standby": vaultStandbyInner, "standby-backup": vaultStandbyBackupInner, "gone": vaultStandbyGoneInner, "moved": vaultMovedInner} {
 		if c == s {
 			return n
 		}
@@ -54,7 +60,28 @@ func newVaultFixture(t *testing.T, installed bool) *vaultFixture {
 	f := &vaultFixture{certFixture: newCertFixture(t), mailRC: 200}
 	a := f.agent
 	a.vault.root = f.root
-	a.vault.inHA = func(context.Context) (bool, error) { return f.inHA, f.haErr }
+	a.vault.role = func(context.Context) (vaultRole, haVerbund) { return f.role, f.hs }
+	a.vault.db = func(context.Context) (vaultnode.DB, error) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		return f.db, f.dbErr
+	}
+	a.vault.dbSet = func(_ context.Context, c string) error {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if f.dbErr != nil {
+			return f.dbErr
+		}
+		st, err := vaultnode.Parse(c)
+		if err != nil || st.Nr <= f.db.Nr {
+			t.Errorf("Stand %q: %v (vorher %d)", c, err, f.db.Nr)
+		}
+		st.Version = f.db.Version
+		f.db.Stand, f.dbSets = st, f.dbSets+1
+		return nil
+	}
+	f.db.Role, f.db.Exists = installed, installed
+	_ = os.MkdirAll(f.real("/run"), 0o755)
 	a.vault.active = func(context.Context) bool { return !f.down }
 	a.vault.reach = func(context.Context, string) bool { return !f.down && (f.open || len(a.vaultOwnSites()) > 0) }
 	run := a.certs.run
@@ -83,8 +110,11 @@ func newVaultFixture(t *testing.T, installed bool) *vaultFixture {
 		defer f.mu.Unlock()
 		n := vaultScriptName(s)
 		f.scripts = append(f.scripts, n)
-		if n == "start" {
-			f.down = false
+		if (n == "start" || n == "install") && f.scrErr == nil {
+			f.down, f.db.Role = false, true
+			f.db.Nr++
+			f.db.Soll = vaultnode.On
+			_ = os.Remove(f.real(vaultOffFile))
 		}
 		if n == "install" {
 			f.stdin = stdin
@@ -124,6 +154,8 @@ func newVaultFixture(t *testing.T, installed bool) *vaultFixture {
 		f.write(t, vaultMetaDir+"/managed", "x")
 		f.write(t, vaultUnitPath, "x")
 		f.write(t, vaultEnvPath, "ROCKET_PORT=\"8222\"\n")
+		f.write(t, vaultStartGate, "x")
+		f.state(t, func(s *vaultState) { s.UnitRev = vaultUnitRev() })
 	}
 	return f
 }
@@ -217,16 +249,13 @@ func TestVaultSetupRefuses(t *testing.T) {
 	}
 }
 
-// Im Verbund – und wenn das nicht feststellbar ist – lässt sich der Tresor nicht einrichten oder einschalten.
-func TestVaultRefusesCluster(t *testing.T) {
-	for _, c := range []struct {
-		in  bool
-		err error
-	}{{true, nil}, {false, errors.New("x")}} {
+// Aufträge laufen nur am aktiven Server; Abschalten geht immer.
+func TestVaultRefusesOffActive(t *testing.T) {
+	for _, role := range []vaultRole{vaultThere, vaultBetween} {
 		f := newVaultFixture(t, true)
-		f.inHA, f.haErr = c.in, c.err
+		f.role = role
 		f.state(t, func(s *vaultState) { s.Name, s.MailRev, s.TestRev = "tresor.example.org", "h", "h" })
-		for _, p := range []string{"setup", "enable"} {
+		for _, p := range []string{"setup", "enable", "backup", "check", "remove"} {
 			code, m := f.call(t, "POST", "/v1/vault/"+p, vaultSetupBody("tresor.example.org"))
 			if code != 409 || !strings.Contains(m["error"].(string), "Verbund") {
 				t.Errorf("%s: %d %v", p, code, m)
@@ -235,19 +264,9 @@ func TestVaultRefusesCluster(t *testing.T) {
 		if len(f.scripts) != 0 {
 			t.Error("Skript lief")
 		}
-		// Abschalten und Entfernen gehen immer
-		if code, _ := f.call(t, "POST", "/v1/vault/disable", ""); code != 202 {
+		if code, _ := f.call(t, "POST", "/v1/vault/disable", ""); code != 202 || !f.down {
 			t.Error("Abschalten abgelehnt")
 		}
-	}
-}
-
-func TestVaultHAInstallRefusedWhileVault(t *testing.T) {
-	f := newVaultFixture(t, true)
-	w := httptest.NewRecorder()
-	f.agent.haInstallHandler(w, httptest.NewRequest("POST", "/v1/ha/install", strings.NewReader(`{"addrs":["10.0.0.1"]}`)))
-	if !strings.Contains(w.Body.String(), "Kennwort-Tresor") {
-		t.Fatal(w.Body.String())
 	}
 }
 
@@ -537,7 +556,8 @@ func TestVaultScriptsParse(t *testing.T) {
 		t.Skip("bash fehlt")
 	}
 	for n, s := range map[string]string{"install": vaultInstallInner, "start": vaultStartInner, "backup": vaultBackupInner,
-		"update": vaultUpdateInner, "restore": vaultRestoreInner, "remove": vaultRemoveInner, "recover": vaultRecoverInner, "wrapper": vaultScriptWrapper} {
+		"update": vaultUpdateInner, "restore": vaultRestoreInner, "remove": vaultRemoveInner, "recover": vaultRecoverInner, "wrapper": vaultScriptWrapper,
+		"unit": vaultUnitInner, "standby": vaultStandbyInner, "standby-backup": vaultStandbyBackupInner, "gone": vaultStandbyGoneInner, "moved": vaultMovedInner} {
 		if len(s) > 100<<10 {
 			t.Errorf("%s ist zu lang für ein Argument (%s Byte)", n, strconv.Itoa(len(s)))
 		}

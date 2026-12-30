@@ -117,6 +117,7 @@ func (a *updateAgent) drCheckActive(ctx context.Context) bool {
 	now := time.Now()
 	a.dr.mu.Lock()
 	a.dr.Paused, a.dr.Advice = paused, ""
+	a.dr.standby = err == nil && self.PG == "standby"
 	if err != nil {
 		if a.dr.UnreachSince.IsZero() {
 			a.dr.UnreachSince = now
@@ -226,9 +227,8 @@ func (a *updateAgent) haInstallHandler(w http.ResponseWriter, r *http.Request) {
 		drRefuse(w, haUnsupportedMsg)
 		return
 	}
-	if a.vaultInstalled() || a.vault.job.status().Running {
-		// Der Tresor zieht noch nicht mit um: Nach einem Rollentausch wäre er weg
-		drRefuse(w, "Auf diesem Server ist der Kennwort-Tresor eingerichtet. Er kann noch nicht in einen Ausfallschutz-Verbund umziehen – bitte zuerst entfernen (die Daten bleiben erhalten).")
+	if a.vault.job.status().Running {
+		drRefuse(w, "Am Kennwort-Tresor läuft gerade ein Auftrag. Bitte danach erneut versuchen.")
 		return
 	}
 	var req struct {

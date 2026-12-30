@@ -176,6 +176,9 @@ func (h *Handler) createLabelTemplateLegacy(ctx context.Context, kind, name stri
 	if labelKindLabel(kind) == "" {
 		return "", errLabelKind
 	}
+	if kind == "tool" { // die alte Tabelle kennt diese Art nicht
+		return "", errors.New("Etiketten für Werkzeuge gibt es nur im neuen Designer.")
+	}
 	name, err := labelName(name)
 	if err != nil {
 		return "", err

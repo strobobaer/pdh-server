@@ -133,18 +133,21 @@ func LockTasks(ctx context.Context, tx pgx.Tx, places, items []string) error {
 	_, err := tx.Exec(ctx, `SELECT 1 FROM tasks WHERE id IN (
 			SELECT change_task_id FROM tooling_uses WHERE ended_at IS NULL AND voided_at IS NULL AND (place_id::text = ANY($1) OR item_id::text = ANY($2))
 			UNION SELECT o.task_id FROM tooling_orders o JOIN tooling_order_items x ON x.order_id = o.id WHERE x.item_id::text = ANY($2)
-				AND (x.result = 'open' OR x.end_event_id IN (SELECT DISTINCT ON (item_id) id FROM tooling_events WHERE item_id::text = ANY($2) AND undone_at IS NULL ORDER BY item_id, seq DESC)))
+				AND (x.result = 'open' OR x.end_event_id IN (SELECT DISTINCT ON (item_id) id FROM tooling_events WHERE item_id::text = ANY($2) AND undone_at IS NULL AND action <> 'cost' ORDER BY item_id, seq DESC)))
 		ORDER BY id FOR UPDATE`, append([]string{}, places...), append([]string{}, items...))
 	return err
 }
 
 // closeOrderItem: Das Werkzeug ist nicht mehr beim Schärfen – sein offener Posten bekommt das Ergebnis.
-func (it *item) closeOrderItem(ctx context.Context, tx pgx.Tx, action string) error {
+func (it *item) closeOrderItem(ctx context.Context, tx pgx.Tx, action string, cost bool) error {
 	res := resultOf[action]
 	if res == "" {
 		return refuse("Das Werkzeug ist beim Schärfen. Bitte zuerst das Ergebnis buchen.")
 	}
 	_, err := tx.Exec(ctx, `UPDATE tooling_order_items SET result = $2, end_event_id = $3::uuid WHERE item_id = $1::uuid AND result = 'open'`, it.id, res, it.stepID)
+	if err == nil && cost {
+		err = lockOrdersOf(ctx, tx, it.stepID)
+	}
 	return err
 }
 

@@ -11,7 +11,7 @@
 {{end}}{{end}}
 <div class="card" id="dr-status">
   <div class="card-title"><span><i class="ti ti-shield-check"></i> Ausfallschutz – Sicherung aufs Netzlaufwerk</span>
-    {{if not .AgentErr}}<span class="vp-state {{if and .Status.Config.Enabled (not .Status.Error)}}ok{{else if .Status.Config.Enabled}}down{{else}}off{{end}}"><span class="vp-dot{{if and .Status.Config.Enabled (not .Status.Error)}} on{{end}}"></span> {{if .Status.Config.Enabled}}eingeschaltet{{else}}ausgeschaltet{{end}}</span>{{end}}</div>
+    {{if not .AgentErr}}<span class="vp-state {{if and .Status.Config.Enabled (not .Trouble)}}ok{{else if .Status.Config.Enabled}}down{{else}}off{{end}}"><span class="vp-dot{{if and .Status.Config.Enabled (not .Trouble)}} on{{end}}"></span> {{if .Status.Config.Enabled}}eingeschaltet{{else}}ausgeschaltet{{end}}</span>{{end}}</div>
   {{if .AgentErr}}
   <div class="vp-msg err"><i class="ti ti-alert-triangle"></i> {{.AgentErr}}</div>
   <p class="vp-hint">Die Sicherung läuft über den Update-Agenten des Servers (systemd-Installation). Ohne ihn ist der Ausfallschutz nicht verfügbar.</p>
@@ -23,8 +23,8 @@
   {{if .Status.Config.Enabled}}
   <table class="table" style="margin-top:8px">
     <tr><td>Sicherungsordner</td><td><code>{{.Status.Config.Target}}</code></td></tr>
-    <tr><td>Datenbank-Archivierung</td><td>{{if .Status.Archiving}}aktiv{{else}}<b>nicht aktiv</b>{{end}} · letzte Übertragung {{$v.Ago .Status.LastWALShip}}{{if .Status.LastWALFile}} (<code>{{.Status.LastWALFile}}</code>){{end}}</td></tr>
-    <tr><td>Zwischenspeicher</td><td>{{.Status.SpoolFiles}} Dateien, {{$v.SpoolSize}}</td></tr>
+    <tr><td>Datenbank-Archivierung</td><td>{{if .Status.Halted}}<b>{{t "angehalten"}}</b>{{else if .Status.Archiving}}aktiv{{else}}<b>nicht aktiv</b>{{end}} · letzte Übertragung {{$v.Ago .Status.LastWALShip}}{{if .Status.LastWALFile}} (<code>{{.Status.LastWALFile}}</code>){{end}}</td></tr>
+    <tr><td>Zwischenspeicher</td><td>{{.Status.SpoolFiles}} Dateien, {{$v.SpoolSize}}{{if .Status.ReserveBytes}}<br><span class="rec-sub">{{t "Freier Speicherplatz auf dem Server:"}} {{$v.FreeSize}} · {{t "Die Archivierung hält an unter:"}} {{$v.ReserveSize}}</span>{{end}}</td></tr>
     <tr><td>Letzte Grundsicherung</td><td>{{$v.Ago .Status.LastBase}}</td></tr>
     <tr><td>Letzter Dateiabgleich</td><td>{{$v.Ago .Status.LastFileSync}}{{if .Status.Sources}}<br><span class="rec-sub">{{range $i, $s := .Status.Sources}}{{if $i}}, {{end}}{{$s}}{{end}}</span>{{end}}{{range .Status.Missing}}<br><span class="rec-sub">{{.}}</span>{{end}}</td></tr>
     {{if .Status.Running}}<tr><td>Läuft gerade</td><td>{{if eq .Status.Running "base"}}Grundsicherung{{else}}Dateiabgleich{{end}} …</td></tr>{{end}}
@@ -37,6 +37,14 @@
   <div class="card-title" style="margin-top:14px"><span><i class="ti ti-history"></i> Grundsicherungen</span></div>
   <table class="table">{{range .Status.Bases}}<tr><td><code>{{.Name}}</code></td><td>{{.Size}}</td></tr>{{end}}</table>
   {{end}}
+  {{else if .Status.SpoolFiles}}
+  <div class="vp-msg"><i class="ti ti-database"></i> {{t "Im Zwischenspeicher des Servers liegen noch Änderungen der Datenbank. Sie gehen aufs Netzlaufwerk, sobald es erreichbar ist."}} ({{$v.SpoolSize}})</div>
+  {{end}}{{if .Status.Gaps}}
+  <div class="card-title" style="margin-top:14px" id="dr-gaps"><span><i class="ti ti-unlink"></i> {{t "Lücken in der Aufzeichnung"}}</span></div>
+  <p class="vp-hint">{{t "In diesen Zeiten wurden Änderungen der Datenbank nicht gesichert. Ein Zeitpunkt darin lässt sich nicht wiederherstellen."}}</p>
+  <table class="table">
+    {{range .Status.Gaps}}<tr><td>{{.From}} – {{with .To}}{{.}}{{else}}<b>{{t "offen bis zur nächsten Grundsicherung"}}</b>{{end}}</td><td>{{if eq .Reason "aus"}}{{t "Sicherung war ausgeschaltet"}}{{else if eq .Reason "loch"}}{{t "Dateien fehlen im Archiv"}}{{else}}{{t "Speicherplatz auf dem Server fast voll"}}{{end}}</td></tr>{{end}}
+  </table>
   {{end}}
   <div class="vp-msg"><i class="ti ti-lock"></i> Die Freigabe enthält Zugangsdaten (.env, Nextcloud-config.php) – nur für Administratoren freigeben.</div>
   {{end}}
@@ -58,7 +66,7 @@
     <div><label class="form-label">Datenbank-Änderungen spätestens alle (Minuten)</label><input class="form-input" type="number" name="wal_max_minutes" min="1" max="60" value="{{if .Status.Config.WALMaxMinutes}}{{.Status.Config.WALMaxMinutes}}{{else}}5{{end}}"></div>
     {{if not .NewFrame}}<div><button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button></div>{{end}}
   </form>
-  <p class="vp-hint">Beim ersten Einschalten startet Postgres einmal neu – das PDH ist wenige Sekunden nicht erreichbar.</p>
+  <p class="vp-hint">Beim ersten Einschalten startet Postgres einmal neu – das PDH ist wenige Sekunden nicht erreichbar.{{if .NewFrame}} {{t "Ausschalten geht ohne Neustart. Danach fehlen Änderungen in der Sicherung, bis nach dem Einschalten eine neue Grundsicherung fertig ist."}}{{end}}</p>
 </div>
 
 <div class="card" id="dr-restore">

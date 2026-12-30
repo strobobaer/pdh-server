@@ -15,8 +15,10 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
+	"pdh/internal/core/vaultnode"
 	"pdh/internal/ha"
 )
 
@@ -113,6 +115,11 @@ type mirrorWorker struct {
 	fullAt      map[string]time.Time // Beginn des letzten erfolgreichen vollen Laufs je Quelle
 	present     map[string]bool      // letzter echter Stand der Quellordner (refreshFirst)
 	onDisk      bool                 // Promoted steht so in mirror.json (nur unter mu)
+
+	// nachrangige Quellen (ha.MirrorSource.Soft), siehe mirror_soft.go
+	softCancel context.CancelFunc   // laufende Übertragung
+	softFail   map[string]time.Time // seit wann eine Quelle scheitert
+	finalWait  atomic.Int32         // ein letzter Abgleich wartet oder läuft: nichts Nachrangiges beginnen
 }
 
 func newMirrorWorker(cfg mirrorDeps) *mirrorWorker {
@@ -395,7 +402,9 @@ func (w *mirrorWorker) markPromoted() error {
 // Partner behält seine Dateien. Alarm einmal je Quelle. Gespeichert wird vor dem Lauf.
 // R63 (U3): Eine Quelle, die bei der Übernahme fehlt und keinen eigenen Beleg hat, wird vorgemerkt
 // (AbsentAtPromote) und beim Erscheinen unbelegt: Der Beleg des Partners allein gibt nie --delete.
+// Nachrangige Quellen (Kennwort-Tresor) fehlen zu Recht, solange es ihn auf keinem der beiden Server gibt.
 func (w *mirrorWorker) settlePromotion(srcs []ha.MirrorSource, present map[string]bool) {
+	noVault := w.noVault()
 	w.mu.Lock()
 	promoted := w.st.Promoted
 	changed := promoted
@@ -415,7 +424,7 @@ func (w *mirrorWorker) settlePromotion(srcs []ha.MirrorSource, present map[strin
 		case own:
 			ls.AbsentAtPromote = false
 		case !present[m.Label]:
-			ls.AbsentAtPromote = !ls.Unproven
+			ls.AbsentAtPromote = !ls.Unproven && !(m.Soft && noVault)
 		default:
 			ls.AbsentAtPromote = false
 			if !ls.Unproven {
@@ -767,7 +776,7 @@ func (w *mirrorWorker) presence(srcs []ha.MirrorSource) map[string]bool {
 func mirrorRelevant(srcs []ha.MirrorSource, present map[string]bool) []ha.MirrorSource {
 	out := make([]ha.MirrorSource, 0, len(srcs))
 	for _, m := range srcs {
-		if m.Optional && !present[m.Label] {
+		if m.Soft || m.Optional && !present[m.Label] {
 			continue
 		}
 		out = append(out, m)
@@ -779,6 +788,9 @@ func mirrorRelevant(srcs []ha.MirrorSource, present map[string]bool) []ha.Mirror
 // erst, wenn es etwas zu sagen gibt (Lauf, Fehler, unbelegt, übersprungen) – nie als leere Zeile auf
 // einem Server ohne Zertifikate.
 func mirrorQuietLabel(label string, ls mirrorLabelState) bool {
+	if label == vaultnode.DataLabel || label == vaultnode.ConfLabel {
+		return ls.LastOK.IsZero() && !ls.Unproven && ls.Err == ""
+	}
 	return label == ha.MirrorCertLabel && ls.LastOK.IsZero() && !ls.Unproven && !ls.Skipped && ls.Err == ""
 }
 
@@ -897,6 +909,11 @@ type mirrorOutcome struct {
 }
 
 func (w *mirrorWorker) runOnce(ctx context.Context, wait, final bool) error {
+	if final {
+		w.finalWait.Add(1)
+		defer w.finalWait.Add(-1)
+		w.stopSoft()
+	}
 	if wait {
 		select {
 		case w.sem <- struct{}{}:
@@ -960,6 +977,10 @@ func (w *mirrorWorker) runOnce(ctx context.Context, wait, final bool) error {
 			w.mu.Unlock()
 		}
 		srcs = finalOrder(srcs)
+	}
+	all := srcs
+	srcs, soft := splitSoft(srcs)
+	if final {
 		for _, m := range srcs { // zuerst die vorgemerkten Pfade
 			if !covered[m.Label] || rctx.Err() != nil {
 				continue
@@ -992,7 +1013,7 @@ func (w *mirrorWorker) runOnce(ctx context.Context, wait, final bool) error {
 			err := fmt.Errorf("Zu wenig Platz am Partner: nötig %s, frei %s", humanBytes(need), humanBytes(free))
 			if !dataReset {
 				w.alarm(err.Error())
-				w.finish(rctx, ctx, start, s, srcs, nil, nil, err)
+				w.finish(rctx, ctx, start, s, all, nil, nil, err)
 				return err
 			}
 			// R26: Ablage des Partners neu angelegt, seine Daten sind noch da: nur warnen
@@ -1049,7 +1070,8 @@ func (w *mirrorWorker) runOnce(ctx context.Context, wait, final bool) error {
 		}
 		out = append(out, o)
 	}
-	return w.finish(rctx, ctx, start, s, srcs, out, saw, nil)
+	w.runSoft(rctx, soft, softRun{present: present, term: term, s: s, final: final, covered: covered, mw: mw})
+	return w.finish(rctx, ctx, start, s, all, out, saw, nil)
 }
 
 // refusedEmpty: die Quelle hatte beim letzten Lauf Dateien und ist jetzt leer
@@ -1329,6 +1351,7 @@ func (w *mirrorWorker) onWatch(ctx context.Context, mw *mirrorWatch, label strin
 		w.st.WatchErr = ""
 	case errors.As(err, new(uidHoldError)):
 		w.st.WatchErr = "" // angehalten, nicht gestört: die Karte nennt es einmal (UIDWarn)
+	case errors.As(err, new(softError)): // der volle Abgleich holt es nach und meldet sich, wenn es dabei bleibt
 	case !errors.Is(err, errMirrorBusy) && !errors.Is(err, errMirrorAborted) && ctx.Err() == nil:
 		w.st.WatchErr = err.Error()
 	}
@@ -1367,6 +1390,20 @@ func (w *mirrorWorker) runPathsOpt(ctx context.Context, label string, paths []st
 	m, ok := ha.MirrorSourceByLabel(w.d.repo, s, label)
 	if !ok {
 		return fmt.Errorf("Unbekannte Quelle %s", label)
+	}
+	if m.Soft {
+		sctx, stop, ok := w.beginSoft(rctx, mirrorSoftPaths)
+		defer stop()
+		if !ok || !w.vaultReady() {
+			return errMirrorBusy
+		}
+		if h := w.uidHold(label); h != "" {
+			return uidHoldError(h)
+		}
+		if err := w.sendPaths(sctx, m, term, s, paths); err != nil {
+			return softError{err}
+		}
+		return nil
 	}
 	if h := w.uidHold(label); h != "" {
 		return uidHoldError(h)

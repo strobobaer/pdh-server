@@ -45,6 +45,7 @@ func TestUserError(t *testing.T) {
 	}
 	for _, err := range []error{pe, fmt.Errorf("Position 2: %w", pe), errors.New("Buchen: " + pe.Error()), errors.New("FEHLER: Spalte fehlt"),
 		noServer, &net.OpError{Op: "read", Net: "tcp", Err: errors.New("connection reset")}, context.DeadlineExceeded, pgx.ErrNoRows, pgx.ErrTxClosed, errors.New("conn closed"),
+		errors.New("mismatched param and argument count"), errors.New("expected 2 arguments, got 4"),
 		fmt.Errorf("lesen: %w", io.ErrUnexpectedEOF)} {
 		got := UserError(err)
 		if got.Error() != GeneralText {

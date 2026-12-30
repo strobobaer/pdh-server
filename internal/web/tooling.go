@@ -29,6 +29,10 @@ import (
 //	tooling_change.go    Assistent „Werkzeugwechsel“
 //	tooling_sharpen.go   Schärfen: wartende Werkzeuge, „geschärft zurück“, Vorschläge
 //	tooling_orders.go    Schärfaufträge und Sendungen: anlegen, Ergebnis, Kosten, Buchungen (Paket 3)
+//	tooling_costs.go     Schärfkosten nachtragen (Paket 4)
+//	tooling_labels.go    Etikett „Werkzeug“ (Paket 4)
+//	tooling_scan.go      Scannen: QR-Code, Nummer, Gravur (Paket 4)
+//	terminal_tooling.go  Werkzeugwechsel am Terminal (Paket 4)
 //	tooling_settings.go  Arten, Einheiten und Gründe
 //	tooling_usage.go     Laufleistung, Intervalle, Zähler der Anlage (Paket 2)
 //	tooling_job.go       Meldungen und Aufgaben zu fälligen Wechseln
@@ -421,6 +425,30 @@ func toolingMakerKey(t toolingItem) string {
 	return t.ManufacturerID
 }
 
+// toolingListIn: Filter der Liste aus der Adresse.
+func toolingListIn(q url.Values) toolingListData {
+	return toolingListData{State: q.Get("zustand"), Q: strings.TrimSpace(q.Get("q")), Kind: q.Get("art"), Maker: q.Get("hersteller"), By: q.Get("nach"), Infra: q.Get("anlage")}
+}
+
+// toolingPick: die Zeilen der gefilterten Liste (Liste, CSV, Etiketten).
+func (h *Handler) toolingPick(r *http.Request, d *toolingListData, all []toolingItem, places toolingPlaces) {
+	var under map[string]bool
+	if d.Infra != "" && d.Infra != toolingNoPlace {
+		if !bareUUIDRe.MatchString(d.Infra) || !places.sees(d.Infra) {
+			d.Infra = ""
+		} else {
+			under, d.InfraLabel = infraSubtreeIDs(h.infraTreeFor(r), d.Infra), places.infraName(d.Infra)
+		}
+	}
+	for _, t := range all {
+		if !toolingMatch(t, d.State, d.Q) || (d.Kind != "" && t.KindID != d.Kind) || (d.Maker != "" && toolingMakerKey(t) != d.Maker) ||
+			(under != nil && !under[t.InfraID]) || (d.Infra == toolingNoPlace && t.InfraID != "") {
+			continue
+		}
+		d.Rows = append(d.Rows, t)
+	}
+}
+
 // ToolingWeb: GET /werkzeuge.
 func (h *Handler) ToolingWeb(w http.ResponseWriter, r *http.Request) {
 	if !h.hasPerm(r, permToolingView) {
@@ -428,8 +456,8 @@ func (h *Handler) ToolingWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	d := toolingListData{BaseData: h.baseData(r, "tooling", "Werkzeuge", ""), State: q.Get("zustand"), Q: strings.TrimSpace(q.Get("q")),
-		Kind: q.Get("art"), Maker: q.Get("hersteller"), By: q.Get("nach"), Infra: q.Get("anlage"), Msg: q.Get("msg"), Err: q.Get("fehler")}
+	d := toolingListIn(q)
+	d.BaseData, d.Msg, d.Err = h.baseData(r, "tooling", "Werkzeuge", ""), q.Get("msg"), q.Get("fehler")
 	if d.By != "ort" {
 		d.By = ""
 	}
@@ -449,21 +477,7 @@ func (h *Handler) ToolingWeb(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	var under map[string]bool
-	if d.Infra != "" && d.Infra != toolingNoPlace {
-		if !bareUUIDRe.MatchString(d.Infra) || !places.sees(d.Infra) {
-			d.Infra = ""
-		} else {
-			under, d.InfraLabel = infraSubtreeIDs(h.infraTreeFor(r), d.Infra), places.infraName(d.Infra)
-		}
-	}
-	for _, t := range all {
-		if !toolingMatch(t, d.State, d.Q) || (d.Kind != "" && t.KindID != d.Kind) || (d.Maker != "" && toolingMakerKey(t) != d.Maker) ||
-			(under != nil && !under[t.InfraID]) || (d.Infra == toolingNoPlace && t.InfraID != "") {
-			continue
-		}
-		d.Rows = append(d.Rows, t)
-	}
+	h.toolingPick(r, &d, all, places)
 	if q.Get("export") == "csv" {
 		toolingCSV(w, d.Rows, d.Lang)
 		return
@@ -695,7 +709,10 @@ func (h *Handler) attachToolingFrame(r *http.Request, b *BaseData, in toolingFra
 		{Key: "tl-by-kind", Label: l("Nach Art"), Icon: "ti-category", Href: listURL(toolingURL, in.q, map[string]string{"nach": "", "anlage": ""}), Primary: in.by == ""},
 		{Key: "tl-by-place", Label: l("Nach Einsatzort"), Icon: "ti-hierarchy-2", Href: listURL(toolingURL, in.q, map[string]string{"nach": "ort", "art": "", "hersteller": ""}), Primary: in.by == "ort"},
 	}
-	f := &areaFrame{Key: "tooling", Acts: pageActs{Start: start, Band: []ribbonGroup{band, {Label: l("Ansichten"), Items: views}, listBandGroup(b, in.export)}}}
+	list := listBandGroup(b, in.export)
+	list.Items = append(list.Items, ribbonItem{Key: "tl-labels", Label: l("Etiketten"), Icon: "ti-qrcode", Blank: true, Tip: l("Etiketten für die gefilterte Liste"),
+		Href: listURL(toolingLabelsURL, in.q, map[string]string{"liste": "1", "msg": "", "fehler": "", "export": ""})})
+	f := &areaFrame{Key: "tooling", Acts: pageActs{Start: start, Band: []ribbonGroup{band, {Label: l("Ansichten"), Items: views}, list}}}
 	if areaTreeWanted(r, b) {
 		view := "tree"
 		for _, k := range []string{"art", "liste", "zustand", "anlage", "q"} {
@@ -791,6 +808,23 @@ func toolingPosNum(v, label string) (*float64, error) {
 	return &n, nil
 }
 
+// toolingEuro: Betrag wie toolingPosNum, aber centgenau: „0,004“ würde als 0,00 gespeichert und hieße „kostenlos“.
+func toolingEuro(v, label string) (*float64, error) {
+	n, err := toolingPosNum(v, label)
+	if err != nil || n == nil {
+		return nil, err
+	}
+	if strings.Trim(strings.TrimSpace(v), "0123456789.,") != "" { // „1e5“, „0x10“
+		return nil, fmt.Errorf("„%s“ ist keine gültige Zahl.", label)
+	}
+	// Stellen zählen statt rechnen: Eine Rundung ließe 0,0000001 als 0 durch
+	if i := strings.LastIndexAny(v, ",."); i >= 0 && len(strings.TrimRight(strings.TrimSpace(v[i+1:]), "0")) > 2 {
+		return nil, fmt.Errorf("„%s“: Bitte höchstens zwei Stellen nach dem Komma.", label)
+	}
+	c := float64(toolingCents(*n)) / 100
+	return &c, nil
+}
+
 func toolingCount(v, label string) (*int, error) {
 	if v = strings.TrimSpace(v); v == "" {
 		return nil, nil
@@ -847,6 +881,8 @@ func (h *Handler) toolingRoutes(r chi.Router) {
 	r.Get("/werkzeuge/wechsel", h.ToolingChangePage)
 	r.Post("/werkzeuge/wechsel", h.ToolingChangeWeb)
 	r.Get("/werkzeuge/wechsel/vorschlag", h.ToolingSuggestWeb)
+	r.Get("/werkzeuge/etiketten", h.ToolingLabelsPage)
+	r.Post("/werkzeuge/etiketten/print", h.ToolingLabelsPrintWeb)
 	r.Get("/werkzeuge/stellen", h.ToolingPlacesWeb)
 	r.Post("/werkzeuge/stellen", h.ToolingPlaceCreateWeb)
 	r.Get("/werkzeuge/stellen/{id}", h.ToolingPlaceWeb)
@@ -857,6 +893,7 @@ func (h *Handler) toolingRoutes(r chi.Router) {
 	h.printRoute(r, "/werkzeuge/auftraege/{id}/lieferschein", h.ToolingDeliveryNote)
 	r.Post("/werkzeuge/auftraege/{id}/ergebnis", h.ToolingResultWeb)
 	r.Post("/werkzeuge/auftraege/{id}/edit", h.ToolingOrderEditWeb)
+	r.Post("/werkzeuge/auftraege/{id}/kosten", h.ToolingOrderCostWeb)
 	r.Get("/werkzeuge/einstellungen", h.ToolingSettingsPage)
 	r.Post("/werkzeuge/arten", h.ToolingKindWeb)
 	r.Post("/werkzeuge/arten/{id}", h.ToolingKindWeb)
@@ -868,6 +905,7 @@ func (h *Handler) toolingRoutes(r chi.Router) {
 	r.Get("/werkzeuge/{id}", h.ToolingPage)
 	r.Post("/werkzeuge/{id}/edit", h.ToolingEditWeb)
 	r.Post("/werkzeuge/{id}/delete", h.ToolingDeleteWeb)
+	r.Post("/werkzeuge/{id}/kosten", h.ToolingCostWeb)
 	r.Post("/werkzeuge/{id}/{schritt}", h.ToolingStepWeb)
 	r.Get("/infrastructure/{id}/werkzeuge", h.InfraToolingWeb)
 }

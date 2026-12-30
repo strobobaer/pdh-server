@@ -20,6 +20,7 @@ func TestLabelFieldsPerKind(t *testing.T) {
 		"part":   {"qr", "logo", "loc", "path", "infra", "name", "cat", "pn", "mf", "mpn", "min", "ean", "text"},
 		"asset":  {"qr", "logo", "name", "type", "path", "numkey", "num", "hintkey", "hint", "text"},
 		"it":     {"qr", "logo", "name", "type", "path", "numkey", "num", "ip", "hintkey", "hint", "text"},
+		"tool":   {"qr", "logo", "name", "type", "path", "numkey", "num", "dims", "maker", "hintkey", "hint", "text"},
 		"kanban": {"qr", "logo", "no", "name", "pn", "qty", "path", "infra", "supplier", "contract", "lead", "notes", "empty", "text"},
 	}
 	if len(labelKinds) != len(want) {

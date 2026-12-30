@@ -26,11 +26,11 @@ import (
 //	POST /api/app/v1/faults             Störung an einer Anlage melden (hinter AppAuth und AppWrite)
 //
 // Die Auflösung folgt /scan (scan.go): …/a/{id}, …/e/{id} und eine nackte UUID
-// führen zur Anlage, /inventory/… und /k/… (Lager, Kanban) bleiben dem Web
+// führen zur Anlage, /inventory/…, /k/… und /werkzeuge/… (Lager, Kanban, Werkzeuge) bleiben dem Web
 // („nur mit Verbindung“), alles andere und fremde Server sind unbekannt.
 
 // appScanWebPrefixes: Pfade, die die App nicht selbst kann und im Web öffnet.
-var appScanWebPrefixes = []string{"/inventory/", "/k/"}
+var appScanWebPrefixes = []string{"/inventory/", "/k/", toolingURL + "/"}
 
 const (
 	appFaultTitleMax = 200

@@ -501,6 +501,12 @@ Object.assign(cases, {
     fire(p, 'f1', 'htmx:afterRequest', { successful: false });
     p.edit('a', '3'); p.window.pdhSettings.save(); eq('f1 wieder frei', p.sent.join(), 'f1,f1');
   },
+  // Reiter ohne Einstellformular (z. B. nur Aktionen): Speichern und Verwerfen sind grau; sonst nicht
+  'nichts zu speichern: Band grau': async () => {
+    const band = (tweak) => { const p = load({}, (s) => (tweak ? tweak(s) : s) + '<button id="weg" type="button" data-ribbon-action="settings-reset" title="Verwerfen"></button>'); return ['band', 'weg'].map((i) => p.id(i).getAttribute('aria-disabled') === 'true' ? 'grau' : 'an').join(); };
+    eq('mit Formularen', band(), 'an,an');
+    eq('nur Aktionen', band((s) => s.replace(/<form id="(f1|f2|act|w1|w2|h1)"[\s\S]*?<\/form>/g, '')), 'grau,grau');
+  },
   // F7: Ein Abruf im Takt, der schon unterwegs war, als getippt wurde, ersetzt die Eingaben nicht;
   // er tauscht wieder, sobald nichts mehr geändert ist
   'F7 Abruf ersetzt keine getippten Eingaben': async () => {

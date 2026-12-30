@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"pdh/internal/core/vaultnode"
 	"pdh/internal/ha"
 )
 
@@ -48,6 +49,8 @@ type mirrorInboxView struct {
 	Term       uint64
 	Settings   ha.Settings
 	ReturnedAt time.Time // Zeitpunkt des Wechsels von aktiv auf passiv (leer = keiner)
+	UIDs       string    // eigene Benutzernummern
+	PeerUIDs   string    // … und die des Partners ("" = nicht gemeldet)
 }
 
 type mirrorInboxDeps struct {
@@ -545,6 +548,11 @@ func (m *mirrorInbox) Accept(ctx context.Context, peerID, peerKind string, req m
 		return nil, nil, m.refuse(peerID, text)
 	}
 
+	if src.Soft { // die anderen Quellen hält der Absender an
+		if t := uidMismatch(v2.UIDs, v2.PeerUIDs, false)[vaultnode.User]; t != "" {
+			return fail(t)
+		}
+	}
 	target := path.Clean(src.Path)
 	if fi, err := os.Lstat(target); err == nil && fi.Mode()&os.ModeSymlink != 0 {
 		return fail("Zielordner ist ein Link")
@@ -576,6 +584,9 @@ func (m *mirrorInbox) Accept(ctx context.Context, peerID, peerKind string, req m
 	// sie jetzt. Ein anderer Ordner (Datenträger getauscht oder nicht eingehängt) wird abgelehnt,
 	// auch ohne --delete: Gewollter Tausch heißt Spiegelung aus und ein.
 	idPath := mirrorIDPath(src, target)
+	if _, known := readMirrorID(idPath); src.Soft && !known && mirrorTargetEmpty(target, nil) {
+		m.forgetID(label) // Tresor entfernt und neu eingerichtet: Der leere Ordner ist neu, der alte Beleg gilt nicht mehr
+	}
 	switch m.checkID(label, idPath) {
 	case idOther:
 		m.alarm("id:"+label, "Quelle "+label+": Der Zielordner ist ein anderer – die Kennung "+ha.MirrorIDName+" fehlt oder weicht ab. Spiegelung wird nicht angenommen. Nicht eingehängt: einhängen, dann läuft es von selbst weiter. Nur bei gewolltem Tausch: Spiegelung aus- und wieder einschalten")

@@ -542,11 +542,7 @@ func (h *Handler) LabelDesignerPage(w http.ResponseWriter, r *http.Request) {
 	if t.Kind == "part" {
 		h.samplePart(r, q.Get("part"), d.Sample)
 	}
-	path := map[string]string{"part": "/inventory/00000000-0000-0000-0000-000000000000/booking", "kanban": "/k/00000000-0000-0000-0000-000000000000"}[t.Kind]
-	if path == "" {
-		path = "/a/00000000-0000-0000-0000-000000000000"
-	}
-	if svg, err := qrSVG(h.publicBaseURL(r) + path); err == nil {
+	if svg, err := qrSVG(h.publicBaseURL(r) + labelSamplePath(t.Kind)); err == nil {
 		d.SampleQR = svg
 	}
 	h.render(w, "label_designer", d)

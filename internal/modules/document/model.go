@@ -31,6 +31,7 @@ const (
 	KindLabelAsset  Kind = "label.asset"
 	KindLabelIT     Kind = "label.it"
 	KindLabelKanban Kind = "label.kanban"
+	KindLabelTool   Kind = "label.tool"
 )
 
 // SlideFormat169 ist das Folienformat 16:9 (Bezugsgröße 320 × 180 mm, wird vektorbasiert skaliert).
@@ -102,10 +103,10 @@ var kinds = map[Kind]KindInfo{
 var kindOrder = []Kind{KindProtocolMaintenance, KindProtocolTime, KindScheduleShift, KindMailProtocol, KindMailGeneral, KindMailNotify, KindMailReset, KindMailTest}
 
 // LabelKinds: die Etikettenarten in der Reihenfolge der Liste im Etiketten-Designer.
-var LabelKinds = []Kind{KindLabelPart, KindLabelAsset, KindLabelIT, KindLabelKanban}
+var LabelKinds = []Kind{KindLabelPart, KindLabelAsset, KindLabelIT, KindLabelKanban, KindLabelTool}
 
 func init() {
-	for k, l := range map[Kind]string{KindLabelPart: "Etikett: Lagerplatz", KindLabelAsset: "Etikett: Anlage", KindLabelIT: "Etikett: IT", KindLabelKanban: "Etikett: Kanban-Karte"} {
+	for k, l := range map[Kind]string{KindLabelPart: "Etikett: Lagerplatz", KindLabelAsset: "Etikett: Anlage", KindLabelIT: "Etikett: IT", KindLabelKanban: "Etikett: Kanban-Karte", KindLabelTool: "Etikett: Werkzeug"} {
 		kinds[k] = KindInfo{Label: l, Outputs: []string{"pdf", "zpl", "dymo", "screen"}, Size: LabelSize}
 	}
 }
@@ -113,7 +114,7 @@ func init() {
 // IsLabel: Etikettenvorlage (Dokumentart label.*).
 func IsLabel(k Kind) bool { return strings.HasPrefix(string(k), "label.") }
 
-// LabelKindOf: die Etikettenart (part, asset, it, kanban) einer Dokumentart; leer, wenn es keine Etikettenart ist.
+// LabelKindOf: die Etikettenart (part, asset, it, kanban, tool) einer Dokumentart; leer, wenn es keine Etikettenart ist.
 func LabelKindOf(k Kind) string {
 	if !IsLabel(k) {
 		return ""

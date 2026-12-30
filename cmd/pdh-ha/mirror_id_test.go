@@ -409,3 +409,28 @@ func TestInboxWaitIsBinding(t *testing.T) {
 		t.Fatalf("--delete: %q", r)
 	}
 }
+
+// Nachrangige Quelle (Kennwort-Tresor): Ein leerer neuer Ordner ist nach „Entfernen“ und neuem Einrichten üblich und wird
+// ohne den alten Beleg aufgenommen. Liegt etwas darin, bleibt es bei der Ablehnung.
+func TestIDSoftTargetRenewed(t *testing.T) {
+	f := newInboxFix(t)
+	f.srcs[0].Soft = true
+	p := f.root + "/repo/uploads"
+	run(t, f, argvDel(false))
+	swapDir(t, p, "eigen.txt")
+	if _, _, r := f.acceptReq(argvDel(false)); !strings.Contains(r, "Kennung") {
+		t.Fatalf("Ablehnung %q", r)
+	}
+	swapDir(t, p)
+	_, d, r := f.acceptReq(argvDel(false))
+	if r != "" {
+		t.Fatal(r)
+	}
+	if ok, _ := f.in.proofOf("uploads"); ok {
+		t.Error("alter Beleg gilt weiter")
+	}
+	d(nil)
+	if ok, _ := f.in.proofOf("uploads"); !ok {
+		t.Error("kein neuer Beleg")
+	}
+}

@@ -13,7 +13,9 @@ tr{break-inside:avoid} p{margin:4px 0} ol{margin:6px 0;padding-left:20px} li{mar
 <main class="pp-doc">
 <p class="ia-pick"><a href="{{.Switch}}">{{if .All}}{{t "Nur eingeschaltete Funktionen"}}{{else}}{{t "Alle möglichen Ziele zeigen"}}{{end}}</a></p>
 <h1>{{t "Freigabeliste für die Firewall"}}</h1>
-<p>{{t "Server"}}: <b>{{.Server}}</b>{{with .Addr}} · {{t "Adresse"}}: <b>{{.}}</b>{{end}}</p>
+{{range .Servers}}<p>{{t "Server"}}: <b>{{.Name}}</b>{{with .Addr}} · {{t "Adresse"}}: <b>{{.}}</b>{{end}}</p>
+{{end}}{{if gt (len .Servers) 1}}<p><b>{{t "Die Server vertreten einander. Bitte alle Freigaben für jeden dieser Server eintragen."}}</b></p>{{end}}
+{{if .PeerMissing}}<p><b>{{t "Dieser Server gehört zu einem Verbund, die Adresse des anderen Servers ist gerade nicht bekannt. Bitte sie von Hand ergänzen: Beide brauchen dieselben Freigaben."}}</b></p>{{end}}
 <p>{{t "Stand"}}: {{.Printed}}{{with .By}} · {{.}}{{end}} · {{if .All}}{{t "alle möglichen Ziele"}}{{else}}{{t "nur eingeschaltete Funktionen"}}{{end}}</p>
 <p>{{t "Auf diesem Server läuft das PDH (Pulse Data Hub). Er braucht die folgenden Verbindungen nach außen. Von außen nach innen ist nichts zu öffnen."}}</p>
 <p class="note">{{t "Bitte diese Ziele nur freigeben, nicht aufbrechen (keine SSL-Prüfung): Darüber laufen Kennwörter, Zugangsschlüssel und Programm-Updates."}}</p>

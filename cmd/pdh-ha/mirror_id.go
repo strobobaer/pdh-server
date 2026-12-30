@@ -135,6 +135,19 @@ func (m *mirrorInbox) checkID(label, idPath string) idCheck {
 	return idOK
 }
 
+// forgetID: Kennung und Belege der Quelle vergessen; der nächste checkID nimmt den Ordner als neuen auf.
+func (m *mirrorInbox) forgetID(label string) {
+	m.mu.Lock()
+	known := m.st.ID[label] != ""
+	delete(m.st.ID, label)
+	delete(m.st.Proof, label)
+	delete(m.st.Seeded, label)
+	m.mu.Unlock()
+	if known {
+		m.save()
+	}
+}
+
 // renewID (R58): Die Bestätigung am aktiven Server schreibt eine neue Kennung in den Ordner und
 // in den Zustand; der Ordner gilt ab jetzt als der richtige.
 func (m *mirrorInbox) renewID(label, idPath string) error {

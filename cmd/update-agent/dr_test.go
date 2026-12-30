@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -100,7 +101,7 @@ func drBashSyntax(t *testing.T, name, script string) {
 }
 
 func TestDRScriptsSyntax(t *testing.T) {
-	for name, s := range map[string]string{"enable": drEnableScript, "disable": drDisableScript} {
+	for name, s := range map[string]string{"enable": drEnableScript, "disable": drDisableScript, "refresh": drRefreshScript, "guard": drGuardScript} {
 		drBashSyntax(t, name, s)
 	}
 	for _, f := range []string{"../../scripts/install-pdh-ha.sh", "../../scripts/pdh-ha-join.sh"} {
@@ -117,7 +118,7 @@ func TestDRPostgresConf(t *testing.T) {
 	for _, want := range []string{
 		"archive_mode = on",
 		"archive_timeout = 5min",
-		"archive_command = 'test ! -f /var/lib/postgresql/pdh-wal-spool/%f && cp %p /var/lib/postgresql/pdh-wal-spool/%f.part && sync /var/lib/postgresql/pdh-wal-spool/%f.part && mv /var/lib/postgresql/pdh-wal-spool/%f.part /var/lib/postgresql/pdh-wal-spool/%f'",
+		`archive_command = '/bin/sh /usr/local/lib/pdh/pdh-wal-spool.sh "%p" "%f"'`,
 	} {
 		if !strings.Contains(c, want) {
 			t.Errorf("Konfiguration ohne %q:\n%s", want, c)
@@ -131,7 +132,7 @@ func TestDREnableScriptGuards(t *testing.T) {
 			t.Errorf("Einschalt-Skript ohne %q", want)
 		}
 	}
-	if !strings.Contains(drDisableScript, "ARCHIVING=0") || !strings.Contains(drDisableScript, "systemctl restart postgresql") {
+	if !strings.Contains(drDisableScript, "ARCHIVING=0") || strings.Contains(drDisableScript, "restart") || strings.Contains(drRefreshScript, "restart") {
 		t.Error("Ausschalt-Skript unvollständig")
 	}
 }
@@ -341,8 +342,21 @@ func TestDRFileSources(t *testing.T) {
 		if s.Label == "env" && !s.File {
 			t.Error(".env muss als Datei abgeglichen werden")
 		}
-		if s.Label == "systemd" && strings.Join(s.Filter, " ") != "--exclude=pdh-ha.service --include=pdh*.service --include=gitea.service --exclude=*" {
+		if s.Label == "systemd" && strings.Join(s.Filter, " ") != "--exclude=pdh-ha.service --exclude=pdh-tresor.service --include=pdh*.service --include=gitea.service --exclude=*" {
 			t.Errorf("systemd-Filter %v", s.Filter)
+		}
+	}
+}
+
+// Kennwort-Tresor: Anhänge ja, der Schlüssel der Anmeldungen und die Einstellungen nie.
+func TestDRFileSourcesVault(t *testing.T) {
+	got := drFileSources("/opt/pdh", drFakeExists("/var/lib/pdh-tresor", "/etc/pdh-tresor"))
+	if len(got) != 1 || got[0].Label != "tresor" || got[0].Path != "/var/lib/pdh-tresor" || !slices.Contains(got[0].Filter, "--exclude=/rsa_key*") {
+		t.Fatalf("%+v", got)
+	}
+	for _, want := range []string{`restore_dir tresor /var/lib/pdh-tresor "--exclude=/rsa_key*"`, "einmal neu an"} {
+		if !strings.Contains(pdh.RestoreScript, want) {
+			t.Errorf("Wiederherstellung: %q fehlt", want)
 		}
 	}
 }
@@ -639,7 +653,7 @@ func TestDRNextcloudCerts(t *testing.T) {
 
 // Review #6/#7: WAL im Spool fsyncen; Einschalten nimmt bei jedem Fehler zurück.
 func TestDRSpoolFsyncAndRollback(t *testing.T) {
-	if !strings.Contains(drPostgresConf(5), "sync /var/lib/postgresql/pdh-wal-spool/%f.part") {
+	if !strings.Contains(drGuardScript, `sync "$spool/$name.part" && mv`) {
 		t.Error("archive_command ohne fsync")
 	}
 	for _, want := range []string{"trap", "SHOW archive_command", "pdh-wal-spool"} {

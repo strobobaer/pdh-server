@@ -10,6 +10,98 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.512] – 2026-12-30
+
+### Geändert
+
+- Ausdruck von Seiten: Ist eine Tabelle breiter als das Blatt, wird das Druckbild am PC verkleinert, statt Spalten abzuschneiden – auch bei Tabellen, die am Bildschirm in einem Kasten gerollt werden (z. B. Rollen & Berechtigungen, Messstellen). Reicht das nicht, sagt es die Vorschau.
+- Ausdruck: Filterfelder im Kalender, Reiter der Betriebsmittelausgabe, leere Auswahlfelder bei Wartung und Projekt, Kästchen der Protokollliste sowie „auf-/zuklappen“ und „Verlauf“ stehen nicht mehr auf dem Papier. Die Meldungen eines Vorgangs werden vor dem Drucken geladen; gelingt das nicht, steht es auf dem Blatt, und die Vorschau bietet „Neu laden“ an.
+- Ausdruck der IT-Liste und der KVP-Liste: Kategorie und Status, nach denen gefiltert ist, stehen oben in der Zeile „Filter“.
+- Freigabeliste für die Firewall: Im Verbund stehen beide Server darauf; ist der andere oder seine Adresse gerade nicht bekannt, steht das dabei.
+- Server-Einstellungen: „Speichern“ und „Verwerfen“ im Menüband sind grau, wenn es auf dem Reiter nichts zu speichern gibt.
+- Druckerliste: Die Symbole zum Bearbeiten und Löschen haben eine Erklärung.
+- Drucker: Nach dem Anlegen ist das Formular geschlossen, und „Abbrechen“ nimmt die rote Markierung weg (neuer Rahmen).
+- KVP: Die Buchstaben P, D, C und A sind besser lesbar.
+
+### Behoben
+
+- KVP: Vorschläge lassen sich wieder durch alle Schritte führen (Bewertung beginnen, Umsetzung starten, Check, Act, Abschließen, Zurückstellen und wieder aufnehmen).
+- Etikettenvorschau: Beim Tippen springt der Cursor nicht mehr in ein anderes Feld mit einer falschen Zahl zurück.
+- Prüfauftrag (Labor): Die Spalte „Ergebnis“ ist wieder auf dem Ausdruck.
+- Zeitbuchungen: Die Druckvorschau im Hochformat zeigt die Spalte „Dauer“.
+- Drucker anlegen: Lehnt das PDH eine Angabe ab, bleiben im neuen Rahmen alle Eingaben und die Druckerart stehen, und das Feld ist markiert.
+- Etiketten-Designer: Eine ungültige Breite oder Höhe wird am Feld gemeldet und nicht mehr still geändert.
+- Projekt: Gibt es keine freie Aufgabe zum Zuordnen, steht das jetzt da statt „Fehler beim Laden“.
+- „Endgültig löschen“ im Menüband: Der Knopf der Rückfrage heißt „Löschen“ statt „Ausführen“.
+- Dateinamen von Arbeitsscheinen enthalten keine mehrfachen Leerzeichen mehr.
+
+### Sicherheit
+
+- Drucker: Im Verbund lehnt das PDH auch die Adressen des anderen Servers als Druckerziel ab, ebenso wenn er im Ausfallschutz mit Namen eingetragen ist, und seine IPv6-Adressen.
+
+## [0.82.511] – 2026-12-30
+
+### Neu
+- Werkzeuge wechseln direkt an der Maschine: Am Terminal führt die Kachel „Werkzeugwechsel“ mit großen Tasten durch dieselben Schritte wie am PC. Sie wird je Terminal eingeschaltet (Funktionen am Terminal, Grundwert aus) und verlangt immer die Karte.
+- Werkzeuge scannen: Der QR-Code auf dem Etikett, die Werkzeugnummer oder die eingravierte Nummer öffnet die Akte und wählt das Werkzeug im Wechsel aus.
+- Etiketten für Werkzeuge mit QR-Code, Bezeichnung, Nummer und Gravur, einzeln aus der Akte, für die gefilterte Liste oder gleich nach „Mehrere anlegen“. Im Etiketten-Designer gibt es dafür die Art „Werkzeug“.
+- Schärfkosten nachtragen, wenn die Rechnung später kommt: je Werkzeug oder als Rechnungsbetrag gesamt, an der Sendung, am Schärfauftrag und in der Akte. Vom Rechnungsbetrag zieht das PDH schon eingetragene Beträge ab und verteilt nur den Rest. Im Verlauf steht, wer den Betrag wann eingetragen hat und was vorher dort stand.
+- Widget „Schärfkosten fehlen“ mit den Sendungen, zu denen noch ein Betrag fehlt.
+
+### Geändert
+- Kosten von Werkzeugen nimmt das PDH nur noch auf den Cent genau an; „0,004“ zählte bisher als kostenlos.
+- Rückkehr vom Schärfen buchen: Das Feld heißt jetzt „Kosten dieser Rückkehr“. Darunter steht, was am Auftrag schon eingetragen ist, damit eine Rechnung bei Teilrückgaben nicht doppelt zählt.
+
+### Behoben
+- Etiketten für Teile, Lagerorte, Anlagen und IT-Geräte: Beim Druck aus dem Browser lief langer Text über sein Feld und den Rand hinaus.
+- „Mehrere Werkzeuge anlegen“ zeigte bei sehr vielen Werkzeugen eine Fehlerseite, obwohl alles angelegt war. Leere Zeilen zählen jetzt nicht mehr zur Höchstzahl von 100.
+- „Mehrere Werkzeuge anlegen“: Ein erneut gesendetes altes Formular führt wieder zu den Etiketten seiner eigenen Reihe.
+- Werkzeugwechsel am PC: Passt eine Eingabe oder ein Scan zu keinem Werkzeug, oder zu mehreren mit derselben Gravur, bleibt das vorher gewählte nicht mehr unbemerkt ausgewählt. Von selbst gewählt wird nur, was genau passt (Nummer, Gravur oder QR-Code).
+
+### Sicherheit
+- Der Werkzeugwechsel am Terminal gilt nur für Einsatzstellen an der Anlage des Terminals und darunter; es zählen die eigenen Rechte der Person mit der Karte.
+
+## [0.82.510] – 2026-12-30
+
+### Neu
+- Ausfallschutz: Fehlt das Netzlaufwerk länger, hält das PDH die Sicherung der Datenbank-Änderungen an, bevor der Datenträger des Servers voll ist. PDH und Spiegelung laufen weiter; vorher kommt eine Meldung mit dem freien Platz.
+- Ausfallschutz: Ist das Netzlaufwerk wieder da, geht es von selbst weiter, und eine neue Grundsicherung beginnt sofort.
+- Ausfallschutz: Die Karte zeigt „Lücken in der Aufzeichnung“ – Zeiten, auf die sich nicht zurückgehen lässt. Bis zur neuen Grundsicherung gilt die Sicherung nicht als in Ordnung.
+
+### Geändert
+- Ausfallschutz: Ausschalten der Sicherung startet die Datenbank nicht mehr neu.
+- Ausfallschutz: Eine Meldung kommt nur noch einmal je Zustand, nicht bei jeder neuen Zahl darin.
+- Wiederaufbau: `pdh-restore.sh` lehnt einen Zeitpunkt in einer Lücke ab und nennt die Sicherung für den letzten Stand davor. Reicht die Aufzeichnung nicht bis zum Zeitpunkt, bricht es gleich ab statt nach 30 Minuten.
+- Ausfallschutz: Fehlt im Archiv eine Datei, bemerkt das PDH das selbst, zeigt es als Lücke und beginnt eine neue Grundsicherung.
+- Ausfallschutz: Ausschalten geht auch, wenn das Netzlaufwerk gerade hängt.
+- Ausfallschutz: Setzt sich ein Update selbst zurück, läuft die Sicherung der Datenbank-Änderungen auch mit der älteren Version weiter; war sie unterbrochen, zeigt die Karte es. Lässt sich das nicht sicherstellen, hält das Zurücksetzen mit einer Meldung an.
+- Wiederaufbau: `pdh-restore.sh` nennt am Ende die Zeit der letzten Änderung in der Datenbank und warnt, wenn das Ende der Aufzeichnung fehlt.
+
+### Behoben
+- Ausfallschutz: Nach dem Aus- und wieder Einschalten beginnt sofort eine neue Grundsicherung; bisher fehlten bis zur Nacht unbemerkt Änderungen.
+- Ausfallschutz: Bricht das Aus- oder Einschalten mittendrin ab oder ändert jemand die Datenbank-Einstellung, stellt das PDH sie selbst wieder her und meldet die Lücke.
+- Wiederaufbau: `pdh-restore.sh` meldet nur noch Erfolg, wenn wirklich die wiederhergestellte Datenbank antwortet.
+- Ausfallschutz mit zwei Servern: Eine ausgeschaltete Sicherung lief nach einem Rollentausch auf dem anderen Server weiter.
+
+### Sicherheit
+- Ausfallschutz: Der Update-Agent überträgt und löscht im Zwischenspeicher nur noch echte Datenbank-Dateien und folgt keinen Verknüpfungen.
+
+## [0.82.509] – 2026-12-30
+
+### Neu
+- Kennwort-Tresor im Ausfallschutz-Verbund: Der Tresor läuft nur auf dem aktiven Server und zieht beim Wechsel mit um. Der andere Server lädt Programm, Einstellungen und Dateien vorher und meldet auf der Karte, ob er bereit ist.
+- Kennwort-Tresor: Beide Server sichern jede Nacht für sich. Mit der Sicherung aufs Netzlaufwerk gehen auch die Dateien des Tresors außer Haus, und der Wiederaufbau eines Servers bringt sie zurück. Danach melden sich alle am Tresor einmal neu an.
+- Kennwort-Tresor: Fehlt in einer Sicherung zu Anhängen die Datei, steht in der Auswahl „unvollständig“.
+- Kennwort-Tresor: Nach einem Serverwechsel prüft das PDH, ob Einstellungen und Anhänge vollständig sind, und meldet, was fehlt.
+
+### Geändert
+- Der Ausfallschutz lässt sich jetzt auch einrichten, wenn auf dem ersten Server schon ein Kennwort-Tresor läuft. Ein zweiter Server mit eigenem Tresor wird weiter abgelehnt.
+- Kennwort-Tresor: Eine neue Version wird im Verbund erst eingespielt, wenn sie auch auf dem anderen Server bereitliegt.
+- Kennwort-Tresor: Lässt sich der Dienst beim Abschalten nicht stoppen, versucht es das PDH von selbst weiter; ein hängender Auftrag wird gemeldet.
+
+### Behoben
+- Kennwort-Tresor: Ein beim Zurückspielen weggestellter Stand wird gesichert, bevor ihn ein neuer Versuch ersetzt.
+
 ## [0.82.508] – 2026-12-29
 
 ### Geändert

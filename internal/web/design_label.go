@@ -1,7 +1,7 @@
 package web
 
 // Profil Etikett des gemeinsamen Designers (Paket 3, 0.82.353; Entwurf docs/superpowers/specs/2026-12-22-folien-designer-design.md).
-// Etikettenvorlagen sind Dokumente der Arten label.part, label.asset, label.it und label.kanban (label_docs.go). Die Seite
+// Etikettenvorlagen sind Dokumente der Arten label.part, label.asset, label.it, label.kanban und label.tool (label_docs.go). Die Seite
 // /design/d/{id}/edit gestaltet sie auf der Zeichenfläche des Kerns: Felder der Art mit Beispielwerten, Freitext, Linie, Kasten,
 // Barcode (Code 128), QR-Code und Logo, Drehung in 90°-Schritten, Größe frei oder aus der Liste, Vorschau je Drucker (Zebra
 // 203/300 dpi, DYMO, PDF) mit Hinweisen. Gespeichert wird wie im alten Editor über saveLabelTemplate (Prüfung, neue Revision, Stand
@@ -131,6 +131,8 @@ func labelSamplePath(kind string) string {
 		return "/inventory/00000000-0000-0000-0000-000000000000/booking"
 	case "kanban":
 		return "/k/00000000-0000-0000-0000-000000000000"
+	case "tool":
+		return toolingURL + "/00000000-0000-0000-0000-000000000000"
 	}
 	return "/a/00000000-0000-0000-0000-000000000000"
 }

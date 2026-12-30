@@ -3,6 +3,7 @@
 {{/* Werkzeugarchiv: schnelle Reihenerfassung (tooling_row.go). */}}
 <div class="lb-page" style="display:flex;flex-direction:column;gap:var(--sp-3);max-width:1200px">
   {{template "tooling-msgs" .}}
+  {{with .Labels}}<div class="tl-btns"><a class="btn" href="{{.}}" target="_blank" rel="noopener"><i class="ti ti-qrcode" aria-hidden="true"></i> {{t "Etiketten drucken"}}</a></div>{{end}}
   <p class="rec-sub">{{t "Oben steht, was für alle gilt. Darunter bekommt jedes Werkzeug eine Zeile. Leere Zeilen zählen nicht. Nach dem Speichern bleibt der obere Teil stehen."}}</p>
   <form method="post" action="/werkzeuge/reihe" style="display:flex;flex-direction:column;gap:var(--sp-3)" data-band-action>
     <input type="hidden" name="once" value="{{.Once}}">
