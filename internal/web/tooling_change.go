@@ -193,6 +193,11 @@ func (h *Handler) toolingChangeLoad(r *http.Request, d *toolingChangeData, place
 	d.Clock = toolingNow()
 	d.ChangeReasons, d.RetireReasons = toolingReasonOptions(h, ctx, "change"), toolingReasonOptions(h, ctx, "retire")
 	d.Storages, d.CanAddReason = places.storages, h.toolingKindEverywhere(r)
+	if d.OutPart != nil { // unbenutzte Teile gehen nur an Orte für scharfe
+		if d.Storages, err = h.toolingSharpStorages(ctx, places.storages); err != nil {
+			return status, err
+		}
+	}
 	d.CanRetire = d.Out != nil && h.toolingCan(r, permToolingRetire, d.Out.ID)
 	d.Faults = h.toolingFaults(r, d.P.InfraID)
 	if d.F == nil {
@@ -368,7 +373,7 @@ func toolingChangeInput(f url.Values, uid string) (tooling.ChangeInput, error) {
 			field, label string
 			to           *float64
 		}{{"qty_blunt", "stumpf", &in.OutBlunt}, {"qty_back", "unbenutzt zurück", &in.OutBack}, {"qty_gone", "ausgemustert", &in.OutGone}} {
-			v, err := toolingPosNum(get(q.field), q.label)
+			v, err := toolingStockQty(get(q.field), q.label)
 			if err != nil && qtyErr == nil {
 				qtyErr = tooling.At(tooling.StepOut, inField(q.field, err))
 			} else if v != nil {
@@ -413,7 +418,7 @@ func toolingChangeInput(f url.Values, uid string) (tooling.ChangeInput, error) {
 	if get("nichts") == "1" {
 		in.In, in.InPart, in.InNode = "", "", ""
 	} else if in.InPart != "" {
-		n, err := toolingPosNum(get("in_qty"), "Stückzahl")
+		n, err := toolingStockQty(get("in_qty"), "Stückzahl")
 		if err == nil && (n == nil || *n == 0) {
 			err = errors.New("Bitte angeben, wie viele Stück eingebaut werden.")
 		}

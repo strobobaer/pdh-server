@@ -398,3 +398,26 @@ func TestToolingPartKindOffWhileUnmount(t *testing.T) {
 	}
 	e.stock("Ausbau", "45", "0", "5", "0")
 }
+
+// Mengen haben höchstens drei Nachkommastellen; für unbenutzte Teile stehen nur Lagerorte für scharfe zur Wahl.
+func TestToolingPartQtyDecimalsAndStorages(t *testing.T) {
+	e := newTLParts(t)
+	wantCode(t, "Einbau", e.mount(e.full, newBookOnce(), "24"), 303)
+	w := e.change(e.full, e.place, e.openUse(e.place), "", newBookOnce(), url.Values{"nichts": {"1"}, "qty_blunt": {"23,6665"}, "qty_back": {"0,3335"}, "storage_node_id": {e.sharp}})
+	wantCode(t, "vier Nachkommastellen", w, 422)
+	wantBody(t, "Meldung", w.Body.String(), []string{"höchstens drei Nachkommastellen"}, nil)
+	page := e.get(e.full, "/werkzeuge/wechsel?stelle="+e.place)
+	i := strings.Index(page, `name="storage_node_id"`)
+	if i < 0 {
+		t.Fatal("Auswahl fehlt")
+	}
+	list := page[i : i+strings.Index(page[i:], "</select>")]
+	if !strings.Contains(list, e.sharp) {
+		t.Error("scharf fehlt")
+	}
+	for _, n := range []string{e.inUse, e.blunt, e.away} {
+		if strings.Contains(list, n) {
+			t.Errorf("Lagerort mit Aufgabe %s steht zur Wahl", n)
+		}
+	}
+}

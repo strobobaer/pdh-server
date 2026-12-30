@@ -423,16 +423,24 @@ func (h *Handler) toolingPartForm(r *http.Request, places toolingPlaces, d *tool
 	if d.Action != "geschaerft" {
 		return nil
 	}
-	roles, err := h.toolingNodeRoles(r.Context())
+	var err error
+	d.Storages, err = h.toolingSharpStorages(r.Context(), places.storages)
+	return err
+}
+
+// toolingSharpStorages: nur Lagerorte für scharfe Teile.
+func (h *Handler) toolingSharpStorages(ctx context.Context, all []partnerOption) ([]partnerOption, error) {
+	roles, err := h.toolingNodeRoles(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	for _, o := range places.storages { // nur Orte für scharfe Teile
+	var out []partnerOption
+	for _, o := range all {
 		if roles[o.Value] == "" {
-			d.Storages = append(d.Storages, o)
+			out = append(out, o)
 		}
 	}
-	return nil
+	return out, nil
 }
 
 func (h *Handler) toolingNodeRoles(ctx context.Context) (map[string]string, error) {
@@ -651,7 +659,7 @@ func (h *Handler) toolingPartStep(r *http.Request, once func(context.Context, pg
 	if action == tooling.PartRetire && in.ReasonID == "" {
 		return inField("reason_id", errors.New("Bitte einen Grund wählen."))
 	}
-	qty, err := toolingPosNum(get("qty"), "Stückzahl")
+	qty, err := toolingStockQty(get("qty"), "Stückzahl")
 	if err == nil && qty == nil {
 		err = errors.New("Bitte eine Menge größer als 0 angeben.")
 	}
