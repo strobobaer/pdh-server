@@ -817,11 +817,11 @@ type NewItem struct {
 	Price, MinSize, LastSize                                                *float64
 	StartSharpenings                                                        int
 	MaxSharpenings                                                          *int
-	Status                                                                  string    // Stock (Vorgabe) oder Waiting
-	PlaceID                                                                 string    // schon eingebaut
-	Since                                                                   time.Time // eingebaut seit
-	StartValue                                                              *float64  // bisherige Laufleistung in der Haupteinheit der Art
-	PartID, PartNode                                                        string    // „Aus dem Lager übernehmen“: Teil und Lagerort
+	Status                                                                  string                            // Stock (Vorgabe) oder Waiting
+	PlaceID                                                                 string                            // schon eingebaut
+	Since                                                                   time.Time                         // eingebaut seit
+	StartValue                                                              *float64                          // bisherige Laufleistung in der Haupteinheit der Art
+	PartID, PartNode                                                        string                            // „Aus dem Lager übernehmen“: Teil und Lagerort
 	Moved                                                                   func(...*inventory.StockMovement) // bekommt die Ausbuchung (Meldung nach dem Commit)
 }
 

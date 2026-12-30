@@ -91,14 +91,14 @@ func (u UnitState) Likely() (float64, bool) {
 // UseState: ein laufender Einsatz mit Laufleistung und Frist.
 type UseState struct {
 	UseID, ItemID, PartID, PlaceID, InfraID string // ItemID oder PartID (Kleinteil als Menge)
-	StartedAt                       time.Time
-	Units                           []UnitState
-	EveryDays                       *int
-	DaysUsed                        int        // Einsatztage seit dem letzten Schärfen
-	DueOn                           *time.Time // Arbeitstag, an dem gewechselt werden soll
-	Warn                            int
-	MakeTask                        bool
-	TaskID, Resp, Group             string // Zuständige der Einsatzstelle, sonst die der Art
+	StartedAt                               time.Time
+	Units                                   []UnitState
+	EveryDays                               *int
+	DaysUsed                                int        // Einsatztage seit dem letzten Schärfen
+	DueOn                                   *time.Time // Arbeitstag, an dem gewechselt werden soll
+	Warn                                    int
+	MakeTask                                bool
+	TaskID, Resp, Group                     string // Zuständige der Einsatzstelle, sonst die der Art
 }
 
 // LikelyDue: Nach den eingetragenen Werten noch nicht fällig, aber laut Zähler ist ein Intervall schon erreicht.
