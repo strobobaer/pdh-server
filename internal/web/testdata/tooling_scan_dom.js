@@ -104,10 +104,10 @@ for (const focus of [true, false]) {
   p.tap('c'); p.q('[data-tl-next]').click();
   eq(w + 'danach angetippt', [p.picked(), p.step()], 'c,3 Prüfen');
 }
-let p = open(page().replace('value="d"', 'value="d" data-tl-blunt').replace('data-tl-eng="9"', 'data-tl-eng="8"'));
-eq('Kopf mit stumpfen Messern gesperrt', p.q('[value="d"]').disabled, true);
+let p = open(page().replace('value="d"', 'value="d" data-tl-blocked').replace('data-tl-eng="9"', 'data-tl-eng="8"'));
+eq('gesperrter Kopf', p.q('[value="d"]').disabled, true);
 p.scan(p.q('#tl-scan'), 'WZ-00004');
-eq('Kopf mit stumpfen Messern gescannt', [p.picked(), p.step(), p.nohit()], ',2 Rein,In diesem Kopf stecken stumpfe Messer. Bitte sie zuerst tauschen.');
+eq('gesperrter Kopf gescannt', [p.picked(), p.step(), p.nohit()], ',2 Rein,Die Messer in diesem Kopf sind noch nicht als scharf gemeldet.');
 p = open(page()); // Taste aus der Liste heraus, kein Scanner
 p.scan(p.tap('a'), '');
 eq('Eingabetaste ohne Code', [p.picked(), p.step()], 'a,3 Prüfen');

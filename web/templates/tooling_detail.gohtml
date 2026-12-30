@@ -7,7 +7,7 @@
     <h2 class="wt-dtitle">{{.T.Number}}{{with .T.Engraved}} ({{.}}){{end}} · {{.T.Name}}</h2>
     <span class="badge {{.T.StateClass}}">{{t .T.StateLabel}}</span>
     {{if .T.AtLimit}}<span class="badge b-red">{{t "Schärfgrenze erreicht"}}</span>{{end}}
-    {{template "tooling-badges" .Due}}{{if .T.Inside}}{{if .T.Inside.Blunt}}<span class="badge b-amber">{{t "Messer stumpf"}}</span>{{end}}{{end}}{{if .T.Parent}}<a class="badge b-gray" href="/werkzeuge/{{.T.Parent}}">{{.T.ParentNo}}</a>{{end}}
+    {{template "tooling-badges" .Due}}{{if .T.KnivesOpen}}<span class="badge b-amber">{{t "Messer nicht gemeldet"}}</span>{{end}}{{if .T.Parent}}<a class="badge b-gray" href="/werkzeuge/{{.T.Parent}}">{{.T.ParentNo}}</a>{{end}}
     {{if .Can.Admin}}<form method="post" action="{{.T.URL}}/delete" style="margin-left:auto" data-band-action data-pdh-confirm="{{askNamed (t "Werkzeug endgültig löschen? Das geht nur ohne Einsatz und ohne Schärfung.") (printf "%s · %s" .T.Number .T.Name)}}"><button class="btn" type="submit" title="{{t "Endgültig löschen"}}" aria-label="{{t "Endgültig löschen"}}"><i class="ti ti-trash" aria-hidden="true"></i></button></form>{{end}}
   </div>{{end}}
   {{template "tooling-msgs" .}}
@@ -124,13 +124,14 @@
 
 {{define "tooling-action"}}
 {{$a := .Action}}{{$c := .Can}}
-{{$ok := or (and $c.Sharpen (or (eq $a "geschaerft") (eq $a "lager") (eq $a "stumpf"))) (and $c.Retire (or (eq $a "ausmustern") (eq $a "ablehnen"))) (and $c.Change (eq $a "vorschlag")) (and .CanUndo (eq $a "zurueck"))}}
+{{$ok := or (and $c.Sharpen (or (eq $a "geschaerft") (eq $a "lager") (eq $a "stumpf"))) (and $c.Retire (or (eq $a "ausmustern") (eq $a "ablehnen"))) (and $c.Change (eq $a "vorschlag")) (and .CanUndo (eq $a "zurueck")) (and $c.Knives .T.KnivesOpen (eq $a "scharf"))}}
 {{if $ok}}<form method="post" action="{{.T.URL}}/{{$a}}" class="card tl-form" data-band-action data-refuse-stay>
   <input type="hidden" name="once" value="{{.Once}}"><input type="hidden" name="at0" value="{{.Now}}"><input type="hidden" name="letzter" value="{{.Last.ID}}">
-  <div class="card-title tl-wide"><span>{{if eq $a "geschaerft"}}{{t "Geschärft zurück"}}{{else if eq $a "lager"}}{{t "Ohne Schärfen ins Lager"}}{{else if eq $a "stumpf"}}{{t "Zum Schärfen legen"}}{{else if eq $a "ausmustern"}}{{t "Ausmustern"}}{{else if eq $a "ablehnen"}}{{t "Vorschlag ablehnen"}}{{else if eq $a "vorschlag"}}{{t "Ausmustern vorschlagen"}}{{else}}{{t "Letzten Schritt zurücknehmen"}}{{end}}</span></div>
+  <div class="card-title tl-wide"><span>{{if eq $a "geschaerft"}}{{t "Geschärft zurück"}}{{else if eq $a "lager"}}{{t "Ohne Schärfen ins Lager"}}{{else if eq $a "stumpf"}}{{t "Zum Schärfen legen"}}{{else if eq $a "ausmustern"}}{{t "Ausmustern"}}{{else if eq $a "ablehnen"}}{{t "Vorschlag ablehnen"}}{{else if eq $a "vorschlag"}}{{t "Ausmustern vorschlagen"}}{{else if eq $a "scharf"}}{{t "Messer scharf melden"}}{{else}}{{t "Letzten Schritt zurücknehmen"}}{{end}}</span></div>
   {{if eq $a "zurueck"}}<input type="hidden" name="event" value="{{.Last.ID}}">
     <p class="tl-wide" style="margin:0"><b>{{t .Last.Label}}</b> · {{.Last.At}} · {{.Last.By}}<br><span class="rec-sub">{{t "Der Schritt bleibt durchgestrichen im Verlauf stehen."}}{{if .T.IsHead}} {{t "Was mit den Messern geschah, wird mit zurückgenommen."}}{{end}}</span></p>
   {{else if ne $a "ablehnen"}}<label class="tl-f"><span>{{t "Zeitpunkt"}}</span><input class="form-input" type="datetime-local" name="at" value="{{.Now}}" data-pp-default max="{{.Now}}"></label>{{end}}
+  {{if eq $a "scharf"}}<p class="tl-wide" style="margin:0">{{with .T.Inside}}<b>{{.Label}}</b><br>{{end}}<span class="rec-sub">{{t "Damit bestätigst du: Die Messer in diesem Kopf sind scharf. Danach lässt er sich einbauen."}}</span></p>{{end}}
   {{if or (eq $a "ausmustern") (eq $a "vorschlag")}}<div class="tl-f"><span>{{t "Grund"}} *</span>{{template "tooling-select" (dict "ID" "tooling-retire" "Name" "reason_id" "Label" "Grund" "Options" .RetireReasons "Value" "" "Required" true "CanAdd" .CanAddReason "URL" "/werkzeuge/gruende?use=retire")}}</div>{{end}}
   {{if or (eq $a "geschaerft") (eq $a "lager") (eq $a "stumpf")}}<div class="tl-f"><span>{{t "Lagerort"}}</span>{{template "tooling-storage" (dict "Options" .Storages "Value" .T.StorageID "Empty" "– unverändert –")}}</div>{{end}}
   {{if eq $a "geschaerft"}}{{template "tooling-sharp-where" .}}

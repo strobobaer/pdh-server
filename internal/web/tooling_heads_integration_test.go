@@ -120,7 +120,13 @@ func TestToolingHeadSetWeb(t *testing.T) {
 	answer(t, "Satz im Kopf ausmustern", e.step(e.full, e.set, "vorschlag", url.Values{"once": {newBookOnce()}, "reason_id": {e.reason("retire")}}), false)
 
 	page := e.get(e.full, "/werkzeuge/wechsel?stelle="+e.station)
-	wantBody(t, "Kopf zum Einbau", page, []string{`value="` + e.head + `"`, setNo}, []string{`value="` + e.set + `"`, "data-tl-blunt"})
+	wantBody(t, "Kopf zum Einbau", page, []string{`value="` + e.head + `"`, setNo, "data-tl-blocked", "nicht als scharf gemeldet", head + "?aktion=scharf#aktion"}, []string{`value="` + e.set + `"`})
+	wantCode(t, "Einbau ohne Meldung", e.swap(e.head, nil), 422)
+	wantBody(t, "Formular", e.get(e.full, head+"?aktion=scharf"), []string{`action="` + head + `/scharf"`, "Messer nicht gemeldet", setNo}, nil)
+	answer(t, "melden", e.report(e.full), true)
+	answer(t, "noch einmal melden", e.report(e.full), false)
+	wantBody(t, "gemeldet", e.get(e.full, head), []string{"Messer als scharf gemeldet", "scharf gemeldet</span>"}, []string{"Messer nicht gemeldet", "?aktion=scharf"})
+	wantBody(t, "Kopf frei", e.get(e.full, "/werkzeuge/wechsel?stelle="+e.station), []string{`value="` + e.head + `"`}, []string{"data-tl-blocked"})
 	wantCode(t, "Einbau", e.swap(e.head, nil), 303)
 	wantBody(t, "Einsatzstelle", e.get(e.full, "/werkzeuge/stellen/"+e.station), []string{headNo, setNo, "Laufleistung der Messer"}, nil)
 	wantBody(t, "Einsatzstellen", e.get(e.full, "/werkzeuge/stellen"), []string{setNo}, nil)
@@ -129,7 +135,7 @@ func TestToolingHeadSetWeb(t *testing.T) {
 		t.Fatalf("Einsätze: %s", n)
 	}
 	page = e.get(e.full, "/werkzeuge/wechsel?stelle="+e.station)
-	wantBody(t, "Ausbau", page, []string{`name="messer_einsatz"`, `name="messer_scharf"`, `name="w_` + unit + `"`, `name="w_m_` + unit + `"`, `data-tl-suggest="m_` + unit + `"`}, []string{`value="propose"`, `value="retire"`})
+	wantBody(t, "Ausbau", page, []string{`name="messer_einsatz"`, "laufen nach dem nächsten Einbau weiter", `name="w_` + unit + `"`, `name="w_m_` + unit + `"`, `data-tl-suggest="m_` + unit + `"`}, []string{`value="propose"`, `value="retire"`, "messer_scharf"})
 	w := e.do("GET", "/werkzeuge/wechsel/vorschlag?stelle="+e.station, e.full, nil)
 	wantBody(t, "Vorschlag", w.Body.String(), []string{`"m_` + unit + `"`, `"` + unit + `"`}, nil)
 
@@ -147,6 +153,7 @@ func TestToolingHeadSetWeb(t *testing.T) {
 		t.Fatalf("Tausch: Satz %s h (%s), Kopf %s h (%s)", run(e.set), e.status(e.set), run(e.head), e.status(e.head))
 	}
 	answer(t, "alter Stand", e.knives(e.full, old), false)
+	wantBody(t, "eingebaut, nicht gemeldet", e.get(e.full, "/werkzeuge/stellen"), []string{"nicht als scharf gemeldet"}, nil)
 	hist := e.get(e.full, head)
 	wantBody(t, "Verlauf", hist, []string{"Messer getauscht", "heraus: " + setNo, "hinein: ", "Messertausche: <b>1</b>"}, nil)
 	wantBody(t, "Einsätze des Kopfs", e.get(e.full, head+"?tab=uses"), []string{"Messer in diesem Kopf", "Zweitsatz ", "Messertausche"}, nil)
@@ -163,32 +170,59 @@ func TestToolingHeadSetWeb(t *testing.T) {
 	wantCode(t, "Ausbau ohne Stand der Messer", e.swap("", url.Values{"ziel": {"stock"}, "messer_einsatz": {""}}), 409)
 	w = e.swap("", url.Values{"ziel": {"stock"}, "w_" + unit: {"30"}, "w_m_" + unit: {"25"}})
 	wantCode(t, "Ausbau", w, 303)
-	if run(e.set) != "25" || run(e.head) != "30" || e.status(e.head) != "stock" || e.status(e.set) != "waiting" {
+	if run(e.set) != "25" || run(e.head) != "30" || e.status(e.head) != "stock" || e.status(e.set) != "stock" {
 		t.Fatalf("Ausbau: Satz %s (%s), Kopf %s (%s)", run(e.set), e.status(e.set), run(e.head), e.status(e.head))
 	}
 	wantBody(t, "Ergebnis", e.get(e.full, w.Header().Get("Location")), []string{"Messer im ausgebauten Kopf", setNo}, nil)
-	wantBody(t, "stumpf", e.get(e.full, "/werkzeuge/wechsel?stelle="+e.station), []string{"data-tl-blunt", "stumpf, bitte erst tauschen"}, nil)
-	wantCode(t, "mit stumpfen Messern einbauen", e.swap(e.head, nil), 422)
+	// Der Ausbau sperrt nichts: Der Kopf lässt sich mit denselben Messern wieder einbauen, ihre Laufleistung läuft weiter
+	wantBody(t, "Satz im ausgebauten Kopf", e.get(e.full, set), []string{`<span class="badge b-gray">Im Kopf</span>`}, []string{"Wartet auf Schärfen</span>"})
+	badge := func(want string) {
+		t.Helper()
+		list, err := loadListToolingHeads(e.h, e.req("GET", "/", e.full, nil).Context(), e.full, WidgetInstance{}, nil)
+		e.must(err)
+		if l := list.([]listItem); len(l) != 1 || l[0].Badge != want {
+			t.Errorf("Widget: %+v, erwartet %s", l, want)
+		}
+	}
+	badge("scharf gemeldet")
+	wantCode(t, "wieder einbauen", e.swap(e.head, nil), 303)
+	wantCode(t, "wieder ausbauen", e.swap("", url.Values{"ziel": {"stock"}}), 303)
+	// Messertausch am ausgebauten Kopf: gesperrt bis zur Meldung
+	answer(t, "Tausch im Lager", e.knives(e.full, url.Values{"rein": {second}, "ziel": {"waiting"}, "warum": {"plan"}}), true)
+	badge("Messer nicht gemeldet")
+	wantCode(t, "getauscht, nicht gemeldet", e.swap(e.head, nil), 422)
+	noSharp := e.newFrameUser("ktnosh", "tooling.view@"+e.dA, "tooling.change@"+e.dA, "infrastructure.view@"+e.dA, "inventory.view@"+e.dA)
+	wantCode(t, "melden ohne Recht", e.report(noSharp), 403)
+	wantBody(t, "Akte ohne Recht", e.get(noSharp, head+"?aktion=scharf"), []string{"Messer nicht gemeldet"}, []string{`action="` + head + `/scharf"`})
 	list, err := loadListToolingHeads(e.h, e.req("GET", "/", e.full, nil).Context(), e.full, WidgetInstance{}, nil)
 	e.must(err)
-	if l := list.([]listItem); len(l) != 1 || l[0].Badge != "Messer stumpf" {
-		t.Errorf("Widget: %+v", l)
-	}
 	if list, err = loadListToolingHeads(e.h, e.req("GET", "/", e.foreignUser, nil).Context(), e.foreignUser, WidgetInstance{}, nil); err != nil || len(list.([]listItem)) != 0 {
 		t.Errorf("Widget fremd: %+v %v", list, err)
 	}
-	// Schärfen-Seite: der wartende Satz steht mit seinem Kopf da und geht nicht in einen Auftrag oder Versand
-	wantBody(t, "Schärfen", e.get(e.full, toolingSharpenURL), []string{setNo, "im Kopf " + headNo, "gehen nicht in einen Auftrag oder Versand"}, nil)
-	w = e.do("POST", toolingSharpenURL, e.full, url.Values{"once": {newBookOnce()}, "aktion": {"auftrag"}, "ids": {e.set}, "letzter_" + e.set: {e.last(e.set)}})
+	// Schärfen-Seite: Der gesperrte Kopf steht dort zum Melden, der getauschte Satz wartet; der neue steckt im Kopf und geht nicht in einen Auftrag
+	wantBody(t, "Schärfen", e.get(e.full, toolingSharpenURL), []string{setNo, headNo, "Messer noch nicht als scharf gemeldet", head + "?aktion=scharf#aktion"}, nil)
+	wantBody(t, "Schärfen ohne Recht", e.get(noSharp, toolingSharpenURL), []string{headNo}, []string{head + "?aktion=scharf#aktion"})
+	w = e.do("POST", toolingSharpenURL, e.full, url.Values{"once": {newBookOnce()}, "aktion": {"auftrag"}, "ids": {second}, "letzter_" + second: {e.last(second)}})
 	if w.Code != 422 || !strings.Contains(w.Body.String(), "Die Messer stecken in einem Kopf.") {
 		t.Errorf("Satz im Kopf im Schärfauftrag: %d", w.Code)
 	}
 	// Etikett von Kopf und Satz
 	wantBody(t, "Etiketten", e.get(e.full, toolingLabelsURL+"?werkzeug="+e.head+"&werkzeug="+e.set), []string{headNo, setNo}, nil)
-	// im Kopf geschärft: Er lässt sich wieder einbauen
-	answer(t, "im Kopf geschärft", e.step(e.full, e.set, "geschaerft", url.Values{"once": {newBookOnce()}}), true)
+	// im Kopf geschärft: zählt die Schärfung, ersetzt aber die Meldung am Kopf nicht
+	answer(t, "im Kopf geschärft", e.step(e.full, second, "geschaerft", url.Values{"once": {newBookOnce()}}), true)
+	wantCode(t, "geschärft, nicht gemeldet", e.swap(e.head, nil), 422)
+	answer(t, "melden", e.report(e.full), true)
+	answer(t, "Meldung ohne Recht zurücknehmen", e.step(noSharp, e.head, "zurueck", url.Values{"event": {e.last(e.head)}, "note": {"x"}}), false)
+	answer(t, "Meldung zurücknehmen", e.step(e.full, e.head, "zurueck", url.Values{"event": {e.last(e.head)}, "note": {"x"}}), true)
+	wantCode(t, "Meldung zurückgenommen", e.swap(e.head, nil), 422)
+	answer(t, "wieder melden", e.report(e.full), true)
 	wantCode(t, "wieder einbauen", e.swap(e.head, nil), 303)
 	answer(t, "Kopf mit Messern löschen", e.do("POST", head+"/delete", e.newFrameUser("ktadm", "tooling.view@"+e.dA, "tooling.admin@"+e.dA), url.Values{}), false)
+}
+
+// report meldet die Messer im Kopf als scharf.
+func (e *tlHeads) report(uid string) *httptest.ResponseRecorder {
+	return e.step(uid, e.head, "scharf", url.Values{"once": {newBookOnce()}})
 }
 
 func (e *tlHeads) reason(use string) string {
@@ -207,6 +241,7 @@ func TestToolingHeadLooseWeb(t *testing.T) {
 	wantBody(t, "Kopf", e.get(e.full, head), []string{"4 Stk KT-Messer-A", toolingPartsURL + "/" + e.partA}, nil)
 	wantBody(t, "Kleinteil", e.get(e.full, toolingPartsURL+"/"+e.partA+"?tab=history"), []string{`href="` + head + `"`}, []string{"aktion=zurueck&amp;schritt="})
 	wantBody(t, "kein falscher Hinweis", e.get(e.full, toolingPartsURL+"/"+e.partA), nil, []string{"An den Einsatzstellen sind eingebaut"})
+	answer(t, "melden", e.report(e.full), true)
 	wantCode(t, "Einbau", e.swap(e.head, nil), 303)
 	e.stock("eingebaut", "46", "4", "0", "0")
 
@@ -336,6 +371,7 @@ func TestToolingHeadForeignInside(t *testing.T) {
 		}
 	}
 	answer(t, "einsetzen", e.knives(e.full, url.Values{"rein": {e.pick(e.partA, e.sharp)}, "in_qty": {"4"}}), true)
+	answer(t, "melden", e.report(e.full), true)
 	wantCode(t, "Einbau", e.swap(e.head, nil), 303)
 	page("nur die Messer haben Einheiten", true)
 	e.exec(`INSERT INTO tooling_kind_units (kind_id, unit_id, main) VALUES ($1::uuid, $2::uuid, true)`, e.headKind, unit)
@@ -458,7 +494,7 @@ func TestToolingPartLockOrder(t *testing.T) {
 func TestToolingHeadForeignSet(t *testing.T) {
 	e := newTLHeads(t)
 	unit := e.hours(100)
-	both := e.newFrameUser("ktboth", "tooling.view", "tooling.change", "infrastructure.view", "inventory.view", "inventory.book")
+	both := e.newFrameUser("ktboth", "tooling.view", "tooling.change", "tooling.sharpen", "infrastructure.view", "inventory.view", "inventory.book")
 	e.exec(`UPDATE tooling_items SET department_id = $2::uuid, storage_node_id = $3::uuid WHERE id = $1::uuid`, e.set, e.dB, e.foreign)
 	e.exec(`UPDATE tooling_items SET department_id = $2::uuid WHERE id = $1::uuid`, e.head, e.dA)
 	e.warm()
@@ -473,18 +509,23 @@ func TestToolingHeadForeignSet(t *testing.T) {
 		t.Fatal("Satz trotz Ablehnung heraus")
 	}
 	wantBody(t, "kein Formular", e.get(e.full, toolingURL+"/"+e.head+"?aktion=zurueck"), nil, []string{`name="event" value="` + e.last(e.head) + `"`})
+	onlyA := e.newFrameUser("ktshA", "tooling.view", "tooling.sharpen@"+e.dA)
+	if q := answer(t, "melden ohne Recht am Satz", e.report(onlyA), false); !strings.Contains(q.Get("fehler"), "nicht als scharf melden") {
+		t.Errorf("Meldung: %v", q)
+	}
+	wantBody(t, "Akte ohne Recht am Satz", e.get(onlyA, toolingURL+"/"+e.head+"?aktion=scharf"), nil, []string{"/scharf\""})
+	answer(t, "melden", e.report(both), true)
+	answer(t, "Meldung zurücknehmen ohne Recht am Satz", e.step(onlyA, e.head, "zurueck", undo()), false)
 	wantCode(t, "Einbau", e.swap(e.head, nil), 303)
 	wantCode(t, "Laufleistung am fremden Satz", e.swap("", url.Values{"ziel": {"stock"}, "w_m_" + unit: {"77"}}), 422)
-	// Ob die fremden Messer noch scharf sind, entscheidet nicht, wer nur den Kopf wechseln darf: ohne Angabe gelten sie als stumpf
 	change := "/werkzeuge/wechsel?stelle=" + e.station
-	wantBody(t, "Ausbau ohne Recht am Satz", e.get(e.full, change), []string{`name="messer_einsatz"`, "gelten nach dem Ausbau als stumpf"}, []string{`name="messer_scharf"`})
-	wantBody(t, "Ausbau mit Recht am Satz", e.get(both, change), []string{`name="messer_scharf"`}, []string{"gelten nach dem Ausbau als stumpf"})
-	wantCode(t, "fremder Satz noch scharf", e.swap("", url.Values{"ziel": {"stock"}, "messer_scharf": {"1"}}), 422)
+	wantBody(t, "Ausbau ohne Recht am Satz", e.get(e.full, change), []string{`name="messer_einsatz"`, "Du darfst die Messer im Kopf nicht ändern."}, nil)
+	wantBody(t, "Ausbau mit Recht am Satz", e.get(both, change), []string{`name="w_m_` + unit}, []string{"Du darfst die Messer im Kopf nicht ändern."})
 	if e.status(e.head) != "in_use" || e.status(e.set) != "in_use" {
 		t.Fatal("trotz Ablehnung gebucht")
 	}
 	wantCode(t, "Ausbau", e.swap("", url.Values{"ziel": {"stock"}}), 303)
-	if a, b := e.status(e.head), e.status(e.set); a != "stock" || b != "waiting" {
+	if a, b := e.status(e.head), e.status(e.set); a != "stock" || b != "stock" {
 		t.Fatalf("nach dem Ausbau: Kopf %s, Satz %s", a, b)
 	}
 	answer(t, "Ausbau zurücknehmen", e.step(e.full, e.head, "zurueck", undo()), true)
@@ -501,8 +542,9 @@ func TestToolingHeadForeignSet(t *testing.T) {
 func TestToolingBasisSeesMount(t *testing.T) {
 	e := newTLHeads(t)
 	answer(t, "einsetzen", e.knives(e.full, url.Values{"rein": {e.set}}), true)
+	answer(t, "melden", e.report(e.full), true)
 	wantCode(t, "Einbau", e.swap(e.head, nil), 303)
-	wantCode(t, "Ausbau", e.swap("", url.Values{"ziel": {"stock"}, "messer_scharf": {"1"}}), 303)
+	wantCode(t, "Ausbau", e.swap("", url.Values{"ziel": {"stock"}}), 303)
 	ran := false
 	err := e.h.toolingBook(context.Background(), nil, toolingBasis{items: []string{e.head}}, func() error {
 		wantCode(t, "Einbau dazwischen", e.swap(e.head, nil), 303)
@@ -538,6 +580,7 @@ func TestToolingHeadNumbers(t *testing.T) {
 		t.Errorf("Kachel zählt den Satz im Kopf mit: %s", s)
 	}
 	answer(t, "lose Messer", e.knives(e.full, url.Values{"warum": {"plan"}, "ziel": {"stock"}, "storage_node_id": {e.sharp}, "rein": {e.pick(e.partA, e.sharp)}, "in_qty": {"4"}}), true)
+	answer(t, "melden", e.report(e.full), true)
 	wantCode(t, "Einbau", e.swap(e.head, nil), 303)
 	e.exec(`UPDATE tooling_kinds SET every_days = 20 WHERE id = $1::uuid`, e.kind)
 	e.must(pgx.BeginFunc(context.Background(), e.pool, func(tx pgx.Tx) error {
@@ -553,16 +596,19 @@ func TestToolingHeadNumbers(t *testing.T) {
 	}
 }
 
-// Ein stumpfer Satz ohne Schärfen gilt im Kopf als stumpf, wartet aber nirgends auf Schärfen; seine Art bleibt änderbar.
+// Messer, die nicht geschärft werden: Auch sie sperren den Kopf erst nach einem Tausch; der Satz im Kopf wartet nirgends auf Schärfen.
 func TestToolingHeadBluntNotSharpenable(t *testing.T) {
 	e := newTLHeads(t)
 	e.exec(`UPDATE tooling_kinds SET sharpenable = false WHERE id = $1::uuid`, e.kind)
 	answer(t, "einsetzen", e.knives(e.full, url.Values{"rein": {e.set}}), true)
-	wantCode(t, "Einbau", e.swap(e.head, nil), 303)
-	wantCode(t, "Ausbau", e.swap("", url.Values{"ziel": {"stock"}}), 303)
-	wantCode(t, "mit stumpfen Messern", e.swap(e.head, nil), 422)
+	wantCode(t, "nicht gemeldet", e.swap(e.head, nil), 422)
+	answer(t, "melden", e.report(e.full), true)
+	for range 2 { // der Ausbau sperrt nichts
+		wantCode(t, "Einbau", e.swap(e.head, nil), 303)
+		wantCode(t, "Ausbau", e.swap("", url.Values{"ziel": {"stock"}}), 303)
+	}
 	setNo := e.str(`SELECT number FROM tooling_items WHERE id = $1::uuid`, e.set)
-	wantBody(t, "Akte", e.get(e.full, toolingURL+"/"+e.set), []string{`<span class="badge b-amber">Stumpf</span>`}, []string{"Wartet auf Schärfen</span>"})
+	wantBody(t, "Akte", e.get(e.full, toolingURL+"/"+e.set), []string{`<span class="badge b-gray">Im Kopf</span>`}, []string{"Wartet auf Schärfen</span>"})
 	wantBody(t, "Schärfen", e.get(e.full, toolingSharpenURL), nil, []string{setNo})
 	d, err := loadStatTooling(e.h, e.req("GET", "/", e.full, nil).Context(), e.full, WidgetInstance{}, nil)
 	e.must(err)
@@ -582,17 +628,19 @@ func TestToolingHeadBluntNotSharpenable(t *testing.T) {
 	}
 }
 
-// Lose Messer der Abteilung B im Kopf der Abteilung A: Sehen allein genügt nicht, um Schärfe und Laufleistung einzutragen – es braucht das Recht
+// Lose Messer der Abteilung B im Kopf der Abteilung A: Sehen allein genügt nicht, um Laufleistung einzutragen – es braucht das Recht
 // „Werkzeuge wechseln“ auch an ihnen, beim Wechsel wie beim Nachtragen. Der Kopf selbst lässt sich weiter wechseln.
 func TestToolingHeadForeignLoose(t *testing.T) {
 	e := newTLHeads(t)
 	unit := e.hours(100)
-	both := e.newFrameUser("kllboth", "tooling.view", "tooling.change", "infrastructure.view", "inventory.view", "inventory.book")
+	both := e.newFrameUser("kllboth", "tooling.view", "tooling.change", "tooling.sharpen", "infrastructure.view", "inventory.view", "inventory.book")
 	sees := e.newFrameUser("kllsees", "tooling.view", "tooling.change@"+e.dA, "infrastructure.view", "inventory.view", "inventory.book")
 	answer(t, "lose Messer einsetzen", e.knives(both, url.Values{"rein": {e.pick(e.partA, e.sharp)}, "in_qty": {"4"}}), true)
 	e.exec(`UPDATE storage_nodes SET department_id = $2::uuid WHERE id = ANY($1::uuid[])`, []string{e.sharp, e.inUse}, e.dB)
 	e.exec(`UPDATE tooling_items SET department_id = $2::uuid, storage_node_id = NULL WHERE id = $1::uuid`, e.head, e.dA)
 	e.warm()
+	answer(t, "melden, Messer nur sehen", e.report(e.newFrameUser("kllsh", "tooling.view", "tooling.sharpen@"+e.dA, "inventory.view")), false)
+	answer(t, "melden", e.report(both), true)
 	wantCode(t, "Einbau", e.change(sees, e.station, "", e.head, newBookOnce(), nil), 303)
 	swap := func(uid string, more url.Values) *httptest.ResponseRecorder {
 		f := e.inside(e.head)
@@ -603,16 +651,16 @@ func TestToolingHeadForeignLoose(t *testing.T) {
 		return e.change(uid, e.station, e.openUse(e.station), "", newBookOnce(), f)
 	}
 	change, hint := "/werkzeuge/wechsel?stelle="+e.station, "Du darfst die Messer im Kopf nicht ändern."
-	fields := []string{`name="messer_scharf"`, `name="w_m_` + unit + `"`}
+	fields := []string{`name="w_m_` + unit + `"`}
 	wantBody(t, "Ausbau, Messer nur sehen", e.get(sees, change), []string{`name="messer_einsatz"`, "Messer-A", hint}, append([]string{"gehören zu einer anderen Abteilung"}, fields...))
 	wantBody(t, "Ausbau mit Recht", e.get(both, change), fields, []string{hint})
-	wantBody(t, "Tausch, Messer nur sehen", e.get(sees, toolingURL+"/"+e.head+"?aktion=messer"), []string{`name="qty_blunt"`}, fields[1:])
+	wantBody(t, "Tausch, Messer nur sehen", e.get(sees, toolingURL+"/"+e.head+"?aktion=messer"), []string{`name="qty_blunt"`}, fields)
 	suggest := func(uid string) string {
 		return e.do("GET", "/werkzeuge/wechsel/vorschlag?stelle="+e.station, uid, nil).Body.String()
 	}
 	wantBody(t, "Vorschlag, Messer nur sehen", suggest(sees), nil, []string{"m_" + unit})
 	wantBody(t, "Vorschlag mit Recht", suggest(both), []string{"m_" + unit}, nil)
-	for what, more := range map[string]url.Values{"Schärfe": {"ziel": {"waiting"}, "messer_scharf": {"1"}}, "Laufleistung": {"ziel": {"waiting"}, "w_m_" + unit: {"7"}}} {
+	for what, more := range map[string]url.Values{"Laufleistung": {"ziel": {"waiting"}, "w_m_" + unit: {"7"}}} {
 		w := swap(sees, more)
 		wantCode(t, what, w, 422)
 		wantBody(t, what, w.Body.String(), []string{hint}, []string{"gehören zu einer anderen Abteilung"})
@@ -627,9 +675,6 @@ func TestToolingHeadForeignLoose(t *testing.T) {
 	wantCode(t, "Nachtrag, nur sehen", note(sees), 403)
 	wantCode(t, "Nachtrag mit Recht", note(both), 303)
 	wantCode(t, "Ausbau ohne Angabe", swap(sees, url.Values{"ziel": {"waiting"}}), 303)
-	if v := e.str(`SELECT worn::text FROM tooling_head_parts WHERE head_id = $1::uuid`, e.head); v != "true" {
-		t.Errorf("ohne Angabe gelten die Messer als stumpf: worn=%s", v)
-	}
 }
 
 // Lose Messer in Stück gibt es auch im Kopf nur ganz.

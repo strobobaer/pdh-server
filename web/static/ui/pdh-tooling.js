@@ -23,7 +23,7 @@
 
   function none(form) { // „Nichts einbauen“ sperrt die Auswahl
     var n = form.querySelector('[data-tl-none]');
-    all('[name=rein]', form).forEach(function (r) { r.disabled = !!(n && n.checked) || r.getAttribute('data-tl-blunt') !== null; });
+    all('[name=rein]', form).forEach(function (r) { r.disabled = !!(n && n.checked) || r.getAttribute('data-tl-blocked') !== null; });
   }
 
   // Vorschläge des Zählers zum gewählten Zeitpunkt. Übernommen wird nie von selbst; ein schon übernommener, jetzt
@@ -85,7 +85,7 @@
       var rows = [];
       var split = all('[data-tl-part]', form).filter(function (x) { return amount(x) > 0; }).map(function (x) { return x.value.trim() + ' ' + x.getAttribute('data-tl-part'); }).join(', ');
       if (split) rows.push([T('Raus'), join(text('warum'), text('reason_id'), split, text('retire_reason_id'))]);
-      if (form.querySelector('[name=ziel]')) rows.push([T('Raus'), join(text('warum'), text('reason_id'), text('ziel'), text('retire_reason_id'), text('messer_scharf'))]);
+      if (form.querySelector('[name=ziel]')) rows.push([T('Raus'), join(text('warum'), text('reason_id'), text('ziel'), text('retire_reason_id'))]);
       rows.push([T('Wann'), text('at')]);
       var run = all('[data-tl-unit]', form).filter(function (x) { return x.value; });
       if (run.length) rows.push([T('Laufleistung'), run.map(function (x) { return x.value + ' ' + x.getAttribute('data-tl-unit'); }).join(', ')]);
@@ -229,7 +229,7 @@
     }
     switches();
     return picked ? '' : !hits.length ? 'none' : !one.length ? 'Nummer und Gravur passen nicht genau. Bitte das richtige Werkzeug antippen.'
-      : one.length === 1 && radio(one[0]).getAttribute('data-tl-blunt') !== null ? 'In diesem Kopf stecken stumpfe Messer. Bitte sie zuerst tauschen.'
+      : one.length === 1 && radio(one[0]).getAttribute('data-tl-blocked') !== null ? 'Die Messer in diesem Kopf sind noch nicht als scharf gemeldet.'
       : one.length > 1 ? 'Mehrere Werkzeuge passen. Bitte eines antippen.'
       : '„Nichts einbauen“ ist angekreuzt. Bitte den Haken entfernen und noch einmal scannen.';
   }

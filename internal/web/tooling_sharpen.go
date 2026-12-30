@@ -28,6 +28,8 @@ const toolingOrdersDone = 100 // Reiter „Erledigt“
 type toolingSharpenData struct {
 	BaseData
 	Waiting, Proposed []toolingItem
+	Heads             []toolingItem   // Köpfe, deren Messer noch nicht als scharf gemeldet sind
+	HeadMay           map[string]bool // davon: darf die Person das melden?
 	Parts             []toolingPartRow // Kleinteile, die stumpf oder außer Haus sind
 	Picked            map[string]bool
 	Tab, Action       string // Reiter; auftrag, versand oder zurueck
@@ -57,7 +59,7 @@ func (h *Handler) toolingSharpenRender(w http.ResponseWriter, r *http.Request, f
 		return
 	}
 	d := toolingSharpenData{BaseData: h.baseData(r, "tooling-sharpen", "Schärfen", tr(lang, "Werkzeuge")), F: form, Msg: r.URL.Query().Get("msg"),
-		Picked: map[string]bool{}, Count: map[string]int{}, CanSharpen: h.toolingMay(r, permToolingSharpen), CanRetire: h.toolingMay(r, permToolingRetire), Now: toolingNow(), Once: newBookOnce()}
+		Picked: map[string]bool{}, HeadMay: map[string]bool{}, Count: map[string]int{}, CanSharpen: h.toolingMay(r, permToolingSharpen), CanRetire: h.toolingMay(r, permToolingRetire), Now: toolingNow(), Once: newBookOnce()}
 	if bad != nil {
 		d.Err, d.ErrField = toolingErr(lang, bad), errField(bad)
 	}
@@ -81,6 +83,10 @@ func (h *Handler) toolingSharpenRender(w http.ResponseWriter, r *http.Request, f
 		}
 	}
 	for _, t := range all {
+		if x := t.Inside; x != nil && t.KnivesOpen {
+			d.Heads = append(d.Heads, t)
+			d.HeadMay[t.ID] = h.toolingSharpMay(r, t.ID, x.setID, x.partID)
+		}
 		switch t.Status {
 		case tooling.Waiting:
 			if t.ToSharpen() {

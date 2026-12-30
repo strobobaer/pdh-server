@@ -27,13 +27,15 @@ const (
 	toolingForeignItem = "Werkzeug einer anderen Abteilung"
 	toolingInHeadWhy   = "Die Messer stecken in einem Kopf. Bitte sie dort herausnehmen."
 	toolingKnivesInWhy = "In diesem Kopf stecken noch Messer. Bitte sie zuerst herausnehmen."
+
+	toolingKnivesOpenWhy = "Die Messer in diesem Kopf sind noch nicht als scharf gemeldet. Bitte sie zuerst in der Akte des Kopfs als scharf melden."
 )
 
 // toolingInside: was in einem Kopf steckt – ein Satz (ItemID) oder lose Messer (PartID); beides leer = einer anderen Abteilung.
 type toolingInside struct {
 	Item, Name            string // Nummer oder Menge, Bezeichnung
 	ItemID, PartID        string
-	Blunt                 bool
+	Open                  bool   // eingesetzt, aber noch nicht als scharf gemeldet: sperrt den Kopf
 	State, Class          string
 	Sharpenable           bool
 	Unit, From            string // lose Messer: Einheit und Lagerort, von dem sie kamen
@@ -42,7 +44,7 @@ type toolingInside struct {
 	Since                 *time.Time
 	Due                   toolingDue
 	Units                 []toolingUnitView
-	May                   bool   // Laufleistung und Schärfe eintragen (toolingInsideMay); nur beim Wechsel gesetzt
+	May                   bool   // Laufleistung eintragen (toolingInsideMay); nur beim Wechsel gesetzt
 	setID, partID, status string // auch bei fremden
 }
 
@@ -62,7 +64,7 @@ func (h *Handler) toolingInsides(ctx context.Context, places toolingPlaces, head
 		return out, nil
 	}
 	rows, err := h.db.Query(ctx, `SELECT h.id::text, COALESCE(s.id::text, ''), COALESCE(s.number, ''), COALESCE(s.name, ''), COALESCE(s.status, ''), COALESCE(`+toolingVisibleSQL("s", 2)+`, false),
-			COALESCE(hp.part_id::text, ''), COALESCE(sp.part_number, ''), COALESCE(sp.name, ''), COALESCE(sp.unit, ''), COALESCE(hp.qty, 0)::float8, COALESCE(hp.worn, false),
+			COALESCE(hp.part_id::text, ''), COALESCE(sp.part_number, ''), COALESCE(sp.name, ''), COALESCE(sp.unit, ''), COALESCE(hp.qty, 0)::float8, h.knives_open,
 			COALESCE(hp.from_node_id::text, ''), COALESCE(k.sharpenable, false), COALESCE(cu.id::text, ''), COALESCE(cu.started_at, hp.loaded_at)
 		FROM tooling_items h LEFT JOIN tooling_items s ON s.parent_id = h.id
 		LEFT JOIN tooling_head_parts hp ON hp.head_id = h.id LEFT JOIN spare_parts sp ON sp.id = hp.part_id LEFT JOIN tooling_parts tp ON tp.part_id = hp.part_id
@@ -77,12 +79,11 @@ func (h *Handler) toolingInsides(ctx context.Context, places toolingPlaces, head
 	for rows.Next() {
 		var x toolingInside
 		var head, number, part string
-		var visible, worn bool
-		if err := rows.Scan(&head, &x.setID, &x.Item, &x.Name, &x.status, &visible, &x.partID, &number, &part, &x.Unit, &x.Qty, &worn, &x.From, &x.Sharpenable, &x.UseID, &x.Since); err != nil {
+		var visible bool
+		if err := rows.Scan(&head, &x.setID, &x.Item, &x.Name, &x.status, &visible, &x.partID, &number, &part, &x.Unit, &x.Qty, &x.Open, &x.From, &x.Sharpenable, &x.UseID, &x.Since); err != nil {
 			return nil, err
 		}
-		if x.Blunt = worn; x.setID != "" {
-			x.Blunt = x.status != tooling.Stock && x.status != tooling.InUse
+		if x.setID != "" {
 			if x.ItemID = x.setID; !visible {
 				x.ItemID, x.Item, x.Name = "", "", tr(places.lang, toolingForeignItem)
 			}
@@ -92,9 +93,9 @@ func (h *Handler) toolingInsides(ctx context.Context, places toolingPlaces, head
 				x.PartID, x.Item, x.Name, x.From, x.Qty = "", "", tr(places.lang, toolingPartForeign), "", 0
 			}
 		}
-		x.State, x.Class = "scharf", "b-green"
-		if x.Blunt {
-			x.State, x.Class = "stumpf", "b-amber"
+		x.State, x.Class = "scharf gemeldet", "b-green"
+		if x.Open {
+			x.State, x.Class = "nicht als scharf gemeldet", "b-amber"
 		}
 		out[head] = &x
 	}
@@ -156,16 +157,16 @@ func (h *Handler) toolingInsideUse(ctx context.Context, lang string, x *toolingI
 	return err
 }
 
-// toolingInsideMay: Laufleistung an den Messern eintragen und sagen, ob sie noch scharf sind – beim Wechsel, beim Tausch und beim Nachtragen.
+// toolingInsideMay: Laufleistung an den Messern eintragen – beim Wechsel, beim Tausch und beim Nachtragen.
 // Sehen genügt nicht: Es braucht „Werkzeuge wechseln“ am Satz bzw. am Kleinteil.
 func (h *Handler) toolingInsideMay(r *http.Request, set, part string) bool {
 	return (set != "" && h.toolingCan(r, permToolingChange, set)) || (part != "" && h.toolingPartCan(r, permToolingChange, part))
 }
 
-// toolingInsideAllowed: Beim Ausbau gehen die Messer mit dem Kopf mit; Werte dazu und „noch scharf“
-// nimmt der Server nur von Personen an, die das dort eintragen dürfen. Ohne Angabe gilt für jeden dasselbe: Die Messer sind stumpf.
+// toolingInsideAllowed: Beim Ausbau gehen die Messer mit dem Kopf mit; Werte dazu nimmt der Server nur von Personen an, die sie dort
+// eintragen dürfen.
 func (h *Handler) toolingInsideAllowed(r *http.Request, in tooling.InsideInput) error {
-	if in.Use == "" || (!in.Sharp && len(in.Values)+len(in.Taken) == 0) {
+	if in.Use == "" || len(in.Values)+len(in.Taken) == 0 {
 		return nil
 	}
 	var set, part string
@@ -174,16 +175,14 @@ func (h *Handler) toolingInsideAllowed(r *http.Request, in tooling.InsideInput) 
 		return tooling.ErrStale
 	}
 	if err == nil && !h.toolingInsideMay(r, set, part) {
-		if err = errors.New("Du darfst die Messer im Kopf nicht ändern. Bitte ihre Laufleistung leer lassen."); in.Sharp {
-			err = errors.New("Du darfst die Messer im Kopf nicht ändern. Bitte sie nicht als noch scharf ankreuzen.")
-		}
+		err = errors.New("Du darfst die Messer im Kopf nicht ändern. Bitte ihre Laufleistung leer lassen.")
 	}
 	return err
 }
 
 // toolingInsideInput liest die Felder zum Inhalt des Kopfs (Wechsel und Messertausch).
 func toolingInsideInput(f url.Values) (tooling.InsideInput, error) {
-	in := tooling.InsideInput{Use: strings.TrimSpace(f.Get("messer_einsatz")), Stamp: strings.TrimSpace(f.Get("messer_stand")), Sharp: f.Get("messer_scharf") == "1"}
+	in := tooling.InsideInput{Use: strings.TrimSpace(f.Get("messer_einsatz")), Stamp: strings.TrimSpace(f.Get("messer_stand"))}
 	if in.Use == "" {
 		return in, nil
 	}
@@ -220,12 +219,51 @@ func toolingBuildLabel(key string) string {
 func (t toolingItem) BuildLabel() string { return toolingBuildLabel(t.Build) }
 func (t toolingItem) IsHead() bool       { return t.Build == tooling.BuildHead }
 
-// Blunt: Kopf mit stumpfen Messern – so lässt er sich nicht einbauen.
-func (t toolingItem) Blunt() bool { return t.Inside != nil && t.Inside.Blunt }
-func (t toolingItem) IsSet() bool { return t.Build == tooling.BuildSet }
+func (t toolingItem) IsSet() bool        { return t.Build == tooling.BuildSet }
 
 // PiecesText: „6“ oder leer.
 func (t toolingItem) PiecesText() string { return toolingInt(t.Pieces) }
+
+// ── Messer scharf melden ──
+
+// toolingSharpMay: „Messer scharf melden“ und zurücknehmen darf, wer am Kopf und an seinen Messern Schärfungen bucht.
+func (h *Handler) toolingSharpMay(r *http.Request, head, set, part string) bool {
+	return h.toolingCan(r, permToolingSharpen, head) &&
+		((set != "" && h.toolingCan(r, permToolingSharpen, set)) || (part != "" && h.toolingPartCan(r, permToolingSharpen, part)))
+}
+
+// toolingSharpNow: dasselbe für den heutigen Inhalt des Kopfs.
+func (h *Handler) toolingSharpNow(r *http.Request, head string) (tooling.Content, error) {
+	c, err := tooling.ContentOf(r.Context(), h.db, head)
+	if err == nil && !c.Empty() && !h.toolingSharpMay(r, head, c.Set, c.Loose.Part) {
+		err = errors.New("Diese Messer darfst du nicht als scharf melden.")
+	}
+	return c, err
+}
+
+// toolingReportSharp bucht „Messer scharf melden“ (POST /werkzeuge/{id}/scharf): Erst danach lässt sich der Kopf wieder einbauen.
+func (h *Handler) toolingReportSharp(r *http.Request, id, uid string) error {
+	f := r.PostForm
+	in := tooling.SharpInput{HeadID: id, Expect: strings.TrimSpace(f.Get("letzter")), Note: strings.TrimSpace(f.Get("note")), By: uid}
+	if len([]rune(in.Note)) > 2000 {
+		return inField("note", errors.New("Ein Text ist zu lang."))
+	}
+	var err error
+	if in.At, err = toolingWhen(f.Get("at"), f.Get("at0")); err != nil {
+		return err
+	}
+	if in.Seen, err = tooling.ContentOf(r.Context(), h.db, id); err != nil {
+		return err
+	}
+	b := toolingBasis{items: toolingFilled(id, in.Seen.Set), parts: toolingFilled(in.Seen.Loose.Part)}
+	allowed := func() error {
+		_, err := h.toolingSharpNow(r, id)
+		return err
+	}
+	return h.toolingBook(r.Context(), toolingOnce("tooling-step", toolingURL+"/"+id, uid, f.Get("once")), b, allowed, func(tx pgx.Tx) error {
+		return tooling.ReportSharp(r.Context(), tx, in)
+	})
+}
 
 // ── Messertausch ──
 
@@ -565,6 +603,9 @@ func (h *Handler) toolingHeadLoad(r *http.Request, d *toolingDetailData, places 
 	var err error
 	switch {
 	case t.IsHead():
+		if x := t.Inside; x != nil {
+			d.Can.Knives = h.toolingSharpMay(r, t.ID, x.setID, x.partID)
+		}
 		texts, err := h.toolingKnifeTexts(ctx, places, t.ID)
 		if err != nil {
 			return err

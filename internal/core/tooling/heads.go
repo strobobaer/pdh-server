@@ -17,7 +17,9 @@ import (
 // (tooling_head_parts) auf. Gewechselt wird an der Maschine der Kopf; sein Inhalt geht immer mit und hat dabei einen eigenen Einsatz
 // (tooling_uses.parent_use_id) mit eigener Laufleistung. Messer tauschen (HeadChange) geht am eingebauten Kopf und in der Werkstatt.
 // Jeder Schritt am Kopf ist die Hauptbuchung; was dabei mit dem Inhalt geschah, hängt über main_event_id daran und wird nur mit ihm
-// zurückgenommen. Lose Messer liegen im Lager die ganze Zeit an einem Ort „im Einsatz“ – auch, wenn der Kopf in der Werkstatt steht.
+// zurückgenommen. Der Ausbau sagt nichts über die Schärfe: Die Messer bleiben im Kopf und laufen beim nächsten Einbau weiter. Mit dem
+// Einsetzen neuer Messer ist der Kopf gesperrt (KnivesOpen, Migration 643), bis die Person, die schärft, sie als scharf meldet
+// (ReportSharp). Lose Messer liegen im Lager die ganze Zeit an einem Ort „im Einsatz“ – auch, wenn der Kopf in der Werkstatt steht.
 
 // Ausführungen eines Werkzeugs.
 const (
@@ -27,7 +29,7 @@ const (
 )
 
 const (
-	knivesBlunt = "Die Messer in diesem Kopf sind stumpf. Bitte zuerst die Messer tauschen oder schärfen."
+	knivesOpen  = "Die Messer in diesem Kopf sind noch nicht als scharf gemeldet. Bitte sie zuerst in der Akte des Kopfs als scharf melden."
 	inHead      = "Die Messer stecken in einem Kopf. Bitte sie dort herausnehmen."
 	knivesIn    = "In diesem Kopf stecken noch Messer. Bitte sie zuerst herausnehmen."
 )
@@ -35,7 +37,6 @@ const (
 // looseUse: Laufleistung loser Messer vor und nach dem Ausbau des Kopfs – der Merker für das Zurücknehmen.
 type looseUse struct {
 	Use    string       `json:"use"`
-	Worn   bool         `json:"worn"`
 	Values []savedValue `json:"values,omitempty"`
 	Ended  []savedValue `json:"ended,omitempty"`
 }
@@ -46,7 +47,6 @@ type looseLoad struct {
 	Qty  float64   `json:"qty"`
 	Node string    `json:"node"` // „im Einsatz“
 	From string    `json:"from"`
-	Worn bool      `json:"worn"`
 	At   time.Time `json:"at"`
 }
 
@@ -72,8 +72,8 @@ func ContentOf(ctx context.Context, q Querier, head string) (Content, error) {
 	if err := q.QueryRow(ctx, `SELECT COALESCE((SELECT id::text FROM tooling_items WHERE parent_id = $1::uuid), '')`, head).Scan(&c.Set); err != nil {
 		return c, err
 	}
-	err := q.QueryRow(ctx, `SELECT part_id::text, qty::float8, COALESCE(node_id::text, ''), COALESCE(from_node_id::text, ''), worn, loaded_at
-		FROM tooling_head_parts WHERE head_id = $1::uuid`, head).Scan(&c.Loose.Part, &c.Loose.Qty, &c.Loose.Node, &c.Loose.From, &c.Loose.Worn, &c.Loose.At)
+	err := q.QueryRow(ctx, `SELECT part_id::text, qty::float8, COALESCE(node_id::text, ''), COALESCE(from_node_id::text, ''), loaded_at
+		FROM tooling_head_parts WHERE head_id = $1::uuid`, head).Scan(&c.Loose.Part, &c.Loose.Qty, &c.Loose.Node, &c.Loose.From, &c.Loose.At)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = nil
 	}
@@ -132,7 +132,6 @@ func lockWithContent(ctx context.Context, tx pgx.Tx, heads []string, more ...str
 // InsideInput: der Inhalt eines Kopfs beim Ausbau – mit eigener Laufleistung.
 type InsideInput struct {
 	Use, Stamp string // laufender Einsatz, den die Person gesehen hat; leer = keiner
-	Sharp      bool   // Die Messer sind noch scharf
 	Values     Values
 	Taken      Taken
 }
@@ -223,9 +222,8 @@ func (head *item) unmountLoose(ctx context.Context, tx pgx.Tx, c Content, in Cha
 	if err := endUse(ctx, tx, in.Inside.Use, at, in.By, "", in.Unplanned, reason, ""); err != nil {
 		return err
 	}
-	head.Loose = &looseUse{Use: in.Inside.Use, Worn: c.Loose.Worn, Values: saved, Ended: ended}
-	_, err = tx.Exec(ctx, `UPDATE tooling_head_parts SET worn = $2 WHERE head_id = $1::uuid`, head.id, !in.Inside.Sharp)
-	return err
+	head.Loose = &looseUse{Use: in.Inside.Use, Values: saved, Ended: ended}
+	return nil
 }
 
 func (set *item) unmountSet(ctx context.Context, tx pgx.Tx, head *item, in ChangeInput, at time.Time, saved []savedValue) error {
@@ -243,9 +241,7 @@ func (set *item) unmountSet(ctx context.Context, tx pgx.Tx, head *item, in Chang
 	}
 	before := *set
 	set.Values, set.Ended = nil, nil
-	if set.Status = Stock; !in.Inside.Sharp { // auch ohne Schärfen: Stumpfe Messer sperren den Kopf, bis sie getauscht sind
-		set.Status = Waiting
-	}
+	set.Status = Stock // ausgebaut, nicht geschärft: Seine Laufleistung seit dem Schärfen zählt weiter
 	if err := endUse(ctx, tx, in.Inside.Use, at, in.By, "", in.Unplanned, reason, ""); err != nil {
 		return err
 	}
@@ -412,6 +408,7 @@ func HeadChange(ctx context.Context, tx pgx.Tx, in HeadInput) ([]*inventory.Stoc
 		}
 	}
 	before := *head
+	head.KnivesOpen = mounting // ein eingebauter Kopf bleibt eingebaut; nach dem Ausbau gilt die Sperre
 	if err := head.step(ctx, tx, before, event{action: "knives", use: use, reason: reason, at: at, by: in.By, note: in.Note}); err != nil {
 		return nil, err
 	}
@@ -449,6 +446,42 @@ func HeadChange(ctx context.Context, tx pgx.Tx, in HeadInput) ([]*inventory.Stoc
 		}
 	}
 	return h.moves, nil
+}
+
+// SharpInput: „Messer scharf melden“ am Kopf.
+type SharpInput struct {
+	HeadID, Expect string  // letzter Schritt des Kopfs, den die Person gesehen hat
+	Seen           Content // Messer, an denen das Recht geprüft wurde
+	At             time.Time
+	By, Note       string
+}
+
+// ReportSharp hebt die Sperre nach einem Messertausch auf. Am Satz und an der Zahl seiner Schärfungen ändert das nichts.
+func ReportSharp(ctx context.Context, tx pgx.Tx, in SharpInput) error {
+	items, all, err := lockWithContent(ctx, tx, []string{in.HeadID})
+	if err != nil {
+		return err
+	}
+	head, c := items[in.HeadID], all[in.HeadID]
+	if !c.same(in.Seen) {
+		return ErrStale
+	}
+	if err := seenLast(ctx, tx, in.HeadID, in.Expect); err != nil {
+		return err
+	}
+	switch {
+	case head.build != BuildHead || c.Empty():
+		return refuse("In diesem Kopf stecken keine Messer.")
+	case !head.KnivesOpen:
+		return refuse("Die Messer in diesem Kopf sind schon als scharf gemeldet.")
+	}
+	at, err := itemTime(ctx, tx, head.id, in.At)
+	if err != nil {
+		return err
+	}
+	before := *head
+	head.KnivesOpen = false
+	return head.step(ctx, tx, before, event{action: "knives_sharp", at: at, by: in.By, note: in.Note})
 }
 
 func headUse(ctx context.Context, q Querier, head string) (string, error) {
@@ -601,9 +634,9 @@ func (h *headStep) loadLoose(ctx context.Context, tx pgx.Tx, use, place string) 
 }
 
 func putLoose(ctx context.Context, tx pgx.Tx, head string, l looseLoad) error {
-	_, err := tx.Exec(ctx, `INSERT INTO tooling_head_parts (head_id, part_id, qty, node_id, from_node_id, worn, loaded_at)
-		VALUES ($1::uuid, $2::uuid, $3, (SELECT id FROM storage_nodes WHERE id::text = $4), (SELECT id FROM storage_nodes WHERE id::text = $5), $6, $7)`,
-		head, l.Part, l.Qty, l.Node, l.From, l.Worn, l.At)
+	_, err := tx.Exec(ctx, `INSERT INTO tooling_head_parts (head_id, part_id, qty, node_id, from_node_id, loaded_at)
+		VALUES ($1::uuid, $2::uuid, $3, (SELECT id FROM storage_nodes WHERE id::text = $4), (SELECT id FROM storage_nodes WHERE id::text = $5), $6)`,
+		head, l.Part, l.Qty, l.Node, l.From, l.At)
 	return err
 }
 

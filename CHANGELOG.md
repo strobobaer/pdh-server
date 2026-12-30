@@ -34,7 +34,7 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Sicherheit
 
-- Lose Messer im Kopf: Ob sie noch scharf sind und wie lange sie liefen, trägt nur noch ein, wer sie auch wechseln darf; Sehen allein genügt nicht.
+- Lose Messer im Kopf: Wie lange sie liefen, trägt nur noch ein, wer sie auch wechseln darf; Sehen allein genügt nicht.
 
 ## [0.82.520] – 2026-12-30
 
@@ -45,11 +45,13 @@ im Kapitel „Versionen & Updates“ an.
 - „Messer tauschen“ am Kopf: Der Kopf darf dabei eingebaut bleiben. Alte Messer gehen ins Lager oder warten auf Schärfen, der Tausch steht im Verlauf von Kopf und Messern.
 - Messersätze haben eine eigene Akte. Mit „Messer ersetzen“ hältst du fest, wenn einzelne Messer erneuert wurden, auf Wunsch mit Entnahme aus dem Lager.
 - Beim Anlegen eines Werkzeugs wählst du die Ausführung: Werkzeug, Messersatz oder Kopf für Messer. Die Vorgabe dafür steht bei der Art.
-- Neues Widget „Köpfe und Messer“: Köpfe mit stumpfen, fälligen oder fehlenden Messern stehen oben.
+- Neues Widget „Köpfe und Messer“: Köpfe, deren Messer nicht als scharf gemeldet, fällig oder nicht vorhanden sind, stehen oben.
 
 ### Geändert
 
-- Ein Kopf mit stumpfen Messern lässt sich nicht einbauen; das PDH sagt, dass die Messer zuerst getauscht oder geschärft werden müssen.
+- Nach einem Messertausch ist der Kopf gesperrt, bis die Person, die schärft, „Messer scharf melden“ bucht; erst dann lässt er sich wieder einbauen. Ein eingebauter Kopf läuft weiter.
+- Der Ausbau eines Kopfs sperrt nichts: Die Messer bleiben darin, und ihre Laufleistung zählt nach dem nächsten Einbau weiter.
+- Die Seite „Schärfen“ zeigt die Köpfe, deren Messer noch nicht als scharf gemeldet sind.
 
 ## [0.82.519] – 2026-12-30
 

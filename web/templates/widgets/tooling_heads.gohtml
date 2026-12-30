@@ -1,7 +1,7 @@
 {{/* Werkzeugarchiv: Kopf und Messer (tooling_heads.go). Punkt = *toolingInside, wo nichts anderes steht. */}}
 
 {{/* eine Zeile zum Inhalt eines Kopfs; leer ohne Messer */}}
-{{define "tooling-inside"}}{{with .}}<div><small class="rec-sub">{{t "Messer"}}: {{if .URL}}<a href="{{.URL}}">{{.Label}}</a>{{else}}{{.Label}}{{end}}</small>{{if .Blunt}} <span class="badge {{.Class}}">{{t .State}}</span>{{end}}</div>{{end}}{{end}}
+{{define "tooling-inside"}}{{with .}}<div><small class="rec-sub">{{t "Messer"}}: {{if .URL}}<a href="{{.URL}}">{{.Label}}</a>{{else}}{{.Label}}{{end}}</small>{{if .Open}} <span class="badge {{.Class}}">{{t .State}}</span>{{end}}</div>{{end}}{{end}}
 
 {{/* Laufleistung der Messer beim Ausbau oder Tausch: X, F. Für Messer einer anderen Abteilung gibt es keine Felder. */}}
 {{define "tooling-inside-values"}}{{with .X}}<input type="hidden" name="messer_einsatz" value="{{.UseID}}"><input type="hidden" name="messer_stand" value="{{.Stamp}}">
@@ -14,10 +14,12 @@
     <dl class="tl-facts" style="margin-top:var(--sp-2)">{{with .SinceText}}<div><dt>{{t "Im Kopf seit"}}</dt><dd>{{.}}</dd></div>{{end}}
       {{range .Units}}{{if .Text}}<div><dt>{{t "Laufleistung"}} ({{.Name}})</dt><dd>{{.Text}}{{with .Meter}}<br><small class="rec-sub">{{.}}</small>{{end}}</dd></div>{{end}}{{end}}
       {{with .Due.DueOn}}<div><dt>{{t "Nächster Wechsel"}}</dt><dd>{{.}}</dd></div>{{end}}</dl>
-    {{if .Blunt}}<p class="tl-warn" style="margin:var(--sp-2) 0 0">{{t "Mit stumpfen Messern lässt sich der Kopf nicht einbauen."}}</p>{{end}}
+    {{if .Open}}<p class="tl-warn" style="margin:var(--sp-2) 0 0">{{t "Die Messer sind noch nicht als scharf gemeldet. Bis dahin lässt sich der Kopf nicht einbauen; ein eingebauter Kopf läuft weiter."}}</p>{{end}}
   {{else}}<p style="margin:0">{{t "Der Kopf ist leer."}}</p>{{end}}
   <p class="rec-sub" style="margin:var(--sp-2) 0 0">{{t "Messertausche"}}: <b>{{or .KnifeCount "0"}}</b>{{with .T.PiecesText}} · {{t "Plätze im Kopf"}}: {{.}}{{end}}</p>
-  {{if and .Can.Change (or (eq .T.Status "in_use") (eq .T.Status "stock") (eq .T.Status "waiting"))}}<div class="tl-btns" style="margin-top:var(--sp-2)"><a class="btn btn-primary" href="{{$u}}?aktion=messer#aktion"><i class="ti ti-slice" aria-hidden="true"></i> {{if .T.Inside}}{{t "Messer tauschen"}}{{else}}{{t "Messer einsetzen"}}{{end}}</a></div>{{end}}
+  {{$sharp := and .Can.Knives .T.KnivesOpen}}{{$swap := and .Can.Change (or (eq .T.Status "in_use") (eq .T.Status "stock") (eq .T.Status "waiting"))}}
+  {{if or $sharp $swap}}<div class="tl-btns" style="margin-top:var(--sp-2)">{{if $sharp}}<a class="btn btn-primary" href="{{$u}}?aktion=scharf#aktion"><i class="ti ti-checks" aria-hidden="true"></i> {{t "Messer scharf melden"}}</a>{{end}}
+    {{if $swap}}<a class="btn{{if not $sharp}} btn-primary{{end}}" href="{{$u}}?aktion=messer#aktion"><i class="ti ti-slice" aria-hidden="true"></i> {{if .T.Inside}}{{t "Messer tauschen"}}{{else}}{{t "Messer einsetzen"}}{{end}}</a>{{end}}</div>{{end}}
 </div>{{end}}
 
 {{/* gemeinsamer Kopf der beiden Formulare: Punkt = toolingDetailData */}}

@@ -13,6 +13,11 @@
     {{if eq .Tab "fertig"}}<p class="rec-sub">{{t "Die letzten 100 erledigten oder aufgehobenen Aufträge und Sendungen."}}</p>
     {{else if eq .Tab "fehlt"}}<p class="rec-sub">{{t "Die Aufgabe ist abgeschlossen, aber nicht jedes Werkzeug hat ein Ergebnis. Bitte den Auftrag öffnen und nachtragen."}}</p>{{end}}
   {{else}}
+  {{if .Heads}}<div class="card"><div class="card-title"><span><i class="ti ti-slice" aria-hidden="true"></i> {{t "Köpfe: Messer noch nicht als scharf gemeldet"}} ({{len .Heads}})</span></div>
+    <p class="rec-sub" style="margin:0 0 var(--sp-2)">{{t "Nach einem Messertausch lässt sich ein Kopf erst wieder einbauen, wenn seine Messer als scharf gemeldet sind."}}</p>
+    <div class="lb-scroll"><table class="lb-table tl-row"><thead><tr><th>{{t "Kopf mit Messern"}}</th><th>{{t "Messer"}}</th><th>{{t "Wo"}}</th><th></th></tr></thead>
+    <tbody>{{range .Heads}}<tr><td class="lb-wrap" data-label="{{t "Kopf mit Messern"}}"><a href="{{.URL}}">{{.Number}} · {{.Name}}</a></td><td class="lb-wrap" data-label="{{t "Messer"}}">{{.Inside.Label}}</td><td class="lb-wrap" data-label="{{t "Wo"}}">{{or .Where "–"}}</td>
+      <td>{{if index $.HeadMay .ID}}<a class="btn btn-small" href="{{.URL}}?aktion=scharf#aktion">{{t "Messer scharf melden"}}</a>{{end}}</td></tr>{{end}}</tbody></table></div></div>{{end}}
   {{if .Parts}}<div class="card"><div class="card-title"><span><i class="ti ti-components" aria-hidden="true"></i> {{t "Kleinteile zum Schärfen"}} ({{len .Parts}})</span></div>
     <p class="rec-sub" style="margin:0 0 var(--sp-2)">{{t "Kleinteile werden als Menge gebucht, ohne Schärfauftrag."}}</p>
     <div class="lb-scroll"><table class="lb-table tl-row"><thead><tr><th>{{t "Teil"}}</th><th class="lb-num">{{t "stumpf"}}</th><th class="lb-num">{{t "außer Haus"}}</th><th></th></tr></thead>

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -42,6 +43,32 @@ func newHeadEnv(t *testing.T) *headEnv {
 
 func (e *headEnv) newSet(n int) string {
 	return e.item(NewItem{Name: "Messersatz", Build: BuildSet, Pieces: &n})
+}
+
+// report meldet die Messer im Kopf als scharf.
+func (e *headEnv) report(head string, at time.Time) error {
+	return e.tx(func(tx pgx.Tx) error {
+		c, err := ContentOf(context.Background(), tx, head)
+		if err != nil {
+			return err
+		}
+		return ReportSharp(context.Background(), tx, SharpInput{HeadID: head, Expect: e.last(head), Seen: c, At: at, By: e.user})
+	})
+}
+
+// ready setzt Messer ein und meldet sie im selben Augenblick als scharf.
+func (e *headEnv) ready(in HeadInput) {
+	e.t.Helper()
+	e.mustKnives(in)
+	if in.HeadID == "" {
+		in.HeadID = e.head
+	}
+	if in.At.IsZero() {
+		in.At = ago(0)
+	}
+	if err := e.report(in.HeadID, in.At); err != nil {
+		e.t.Fatal(err)
+	}
 }
 
 func (e *headEnv) knives(in HeadInput) error {
@@ -126,7 +153,7 @@ func (e *headEnv) sum(item string) float64 {
 // Satz einsetzen, Kopf ein- und ausbauen: Der Satz geht mit, jede Laufleistung an das richtige Stück; alles lässt sich am Kopf zurücknehmen.
 func TestHeadWithSet(t *testing.T) {
 	e := newHeadEnv(t)
-	e.mustKnives(HeadInput{InSet: e.set, At: ago(20)})
+	e.ready(HeadInput{InSet: e.set, At: ago(20)})
 	if e.parent(e.set) != e.head || e.status(e.set) != Stock {
 		t.Fatal("Satz steckt nicht im Kopf")
 	}
@@ -146,7 +173,7 @@ func TestHeadWithSet(t *testing.T) {
 	wantRefused(t, err, "Kopf mit Messern ausmustern")
 	e.mustSwap(ChangeInput{PlaceID: e.spindle, ExpectUse: r.InUse, OutTo: ToStock, At: ago(10), Unplanned: true, ReasonID: e.change,
 		Inside: InsideInput{Use: use, Stamp: stamp, Values: Values{e.unit: num(80)}}})
-	if e.status(e.head) != Stock || e.status(e.set) != Waiting || e.parent(e.set) != e.head {
+	if e.status(e.head) != Stock || e.status(e.set) != Stock || e.parent(e.set) != e.head {
 		t.Fatalf("Kopf %s, Satz %s", e.status(e.head), e.status(e.set))
 	}
 	if e.sum(e.set) != 80 {
@@ -155,8 +182,12 @@ func TestHeadWithSet(t *testing.T) {
 	if e.id(`SELECT (unplanned AND reason_id = $2)::text FROM tooling_uses WHERE id = $1`, use, e.change) != "true" {
 		t.Fatal("Grund fehlt am Einsatz der Messer")
 	}
-	_, err = e.swap(ChangeInput{PlaceID: e.spindle, In: e.head, At: ago(9)})
-	wantRefused(t, err, "Kopf mit stumpfen Messern")
+	// Der Ausbau sperrt nichts: wieder einbauen, der Satz läuft weiter
+	e.mustSwap(ChangeInput{PlaceID: e.spindle, In: e.head, At: ago(9)})
+	if s := e.open(e.use(e.set)); len(s.Units) != 1 || s.Units[0].Prior != 80 {
+		t.Fatalf("Laufleistung läuft nicht weiter: %+v", s.Units)
+	}
+	e.mustUndo(e.head)
 	wantRefused(t, e.undoItem(e.set), "Schritt des Satzes für sich")
 	// Zurücknehmen des Ausbaus: beide laufen wieder, die Laufleistung des Ausbaus ist weg
 	e.mustUndo(e.head)
@@ -167,6 +198,7 @@ func TestHeadWithSet(t *testing.T) {
 	if e.use(e.set) != "" || e.use(e.head) != "" || e.status(e.set) != Stock || e.parent(e.set) != e.head {
 		t.Fatal("Einbau nicht ganz zurückgenommen")
 	}
+	e.mustUndo(e.head) // Meldung
 	e.mustUndo(e.head) // Einsetzen
 	if e.parent(e.set) != "" || e.last(e.set) != "" {
 		t.Fatal("Satz steckt noch im Kopf")
@@ -177,7 +209,7 @@ func TestHeadWithSet(t *testing.T) {
 func TestHeadKnivesMounted(t *testing.T) {
 	e := newHeadEnv(t)
 	second := e.newSet(6)
-	e.mustKnives(HeadInput{InSet: e.set, At: ago(20)})
+	e.ready(HeadInput{InSet: e.set, At: ago(20)})
 	r := e.mustSwap(ChangeInput{PlaceID: e.spindle, In: e.head, At: ago(18)})
 	use, stamp := e.inside(e.head)
 	err := e.knives(HeadInput{InSet: second, At: ago(10), Inside: InsideInput{Use: use, Stamp: stamp}})
@@ -187,7 +219,7 @@ func TestHeadKnivesMounted(t *testing.T) {
 		t.Fatal("Tausch falsch gebucht")
 	}
 	use2, stamp2 := e.inside(e.head)
-	e.mustSwap(ChangeInput{PlaceID: e.spindle, ExpectUse: r.InUse, OutTo: ToStock, At: ago(5), Inside: InsideInput{Use: use2, Stamp: stamp2, Sharp: true, Values: Values{e.unit: num(25)}}})
+	e.mustSwap(ChangeInput{PlaceID: e.spindle, ExpectUse: r.InUse, OutTo: ToStock, At: ago(5), Inside: InsideInput{Use: use2, Stamp: stamp2, Values: Values{e.unit: num(25)}}})
 	if e.sum(e.set) != 60 || e.sum(second) != 25 || e.status(second) != Stock {
 		t.Fatalf("Laufleistung %v und %v, Satz %s", e.sum(e.set), e.sum(second), e.status(second))
 	}
@@ -210,7 +242,7 @@ func TestHeadKnivesMounted(t *testing.T) {
 func TestHeadLoose(t *testing.T) {
 	e := newHeadEnv(t)
 	wantField(t, e.knives(HeadInput{InPart: e.part, InNode: e.sharp, InQty: 7}), "in_qty")
-	e.mustKnives(HeadInput{InPart: e.part, InNode: e.sharp, InQty: 6, At: ago(20)})
+	e.ready(HeadInput{InPart: e.part, InNode: e.sharp, InQty: 6, At: ago(20)})
 	e.wantStock(44, 6, 0, 0)
 	e.wantInUse(6)
 	r := e.mustSwap(ChangeInput{PlaceID: e.spindle, In: e.head, At: ago(18)})
@@ -222,20 +254,17 @@ func TestHeadLoose(t *testing.T) {
 	}
 	e.mustSwap(ChangeInput{PlaceID: e.spindle, ExpectUse: r.InUse, OutTo: ToStock, At: ago(10), Inside: InsideInput{Use: use, Stamp: stamp, Values: Values{e.unit: num(40)}}})
 	e.wantStock(44, 6, 0, 0)
-	_, err := e.swap(ChangeInput{PlaceID: e.spindle, In: e.head, At: ago(9)})
-	wantRefused(t, err, "Kopf mit stumpfen losen Messern")
+	e.mustSwap(ChangeInput{PlaceID: e.spindle, In: e.head, At: ago(9)}) // der Ausbau sperrt nichts
+	e.mustUndo(e.head)
 	wantField(t, e.knives(HeadInput{OutBlunt: 5, At: ago(8)}), "qty_back")
 	e.mustKnives(HeadInput{OutBlunt: 5, OutBack: 1, InPart: e.part, InNode: e.sharp, InQty: 6, At: ago(8)})
 	e.wantStock(39, 6, 5, 0)
 	wantRefused(t, e.undoLast(true), "Schritt des Kleinteils für sich")
 	e.mustUndo(e.head)
 	e.wantStock(44, 6, 0, 0)
-	e.mustUndo(e.head) // Ausbau: Messer laufen wieder und gelten nicht mehr als stumpf
+	e.mustUndo(e.head) // Ausbau: Messer laufen wieder
 	if now, _ := e.inside(e.head); now != use {
 		t.Fatal("Messer laufen nicht wieder")
-	}
-	if e.id(`SELECT worn::text FROM tooling_head_parts WHERE head_id = $1`, e.head) != "false" {
-		t.Fatal("Messer gelten noch als stumpf")
 	}
 	// am eingebauten Kopf gegen einen Satz tauschen
 	e.mustKnives(HeadInput{OutBlunt: 6, InSet: e.set, At: ago(4)})
@@ -246,7 +275,8 @@ func TestHeadLoose(t *testing.T) {
 	}
 	e.mustUndo(e.head)
 	e.wantStock(44, 6, 0, 0)
-	e.mustUndo(e.head)
+	e.mustUndo(e.head) // Einbau
+	e.mustUndo(e.head) // Meldung
 	e.mustUndo(e.head)
 	e.wantStock(50, 0, 0, 0)
 	if e.id(`SELECT COUNT(*)::text FROM tooling_uses WHERE part_id = $1 AND voided_at IS NULL`, e.part) != "0" {
@@ -293,10 +323,15 @@ func TestHeadGuards(t *testing.T) {
 	if err := e.tx(func(tx pgx.Tx) error { return SetBuild(ctx, tx, e.set, BuildSet, &six) }); err != nil {
 		t.Fatal(err)
 	}
-	// Im Kopf schärfen geht: danach ist er wieder einbaubar
+	// Im Kopf schärfen geht, ersetzt aber die Meldung am Kopf nicht
 	if err := e.tx(func(tx pgx.Tx) error {
 		return Sharpened(ctx, tx, SharpenedInput{ItemID: e.set, Expect: e.last(e.set), By: e.user, At: ago(1)})
 	}); err != nil {
+		t.Fatal(err)
+	}
+	_, err := e.swap(ChangeInput{PlaceID: e.spindle, In: e.head})
+	wantRefused(t, err, "geschärft, aber am Kopf nicht gemeldet")
+	if err := e.report(e.head, ago(0)); err != nil {
 		t.Fatal(err)
 	}
 	e.mustSwap(ChangeInput{PlaceID: e.spindle, In: e.head})
@@ -318,7 +353,7 @@ func TestSetReplace(t *testing.T) {
 	}
 	wantField(t, replace(ReplaceInput{Qty: 7}), "qty")
 	wantField(t, replace(ReplaceInput{}), "qty")
-	e.mustKnives(HeadInput{InSet: e.set, At: ago(5)})
+	e.ready(HeadInput{InSet: e.set, At: ago(5)})
 	e.mustSwap(ChangeInput{PlaceID: e.spindle, In: e.head, At: ago(4)})
 	use := e.use(e.set)
 	if err := replace(ReplaceInput{Qty: 2, PartID: e.part, PartNode: e.sharp}); err != nil {
@@ -463,12 +498,12 @@ func TestHeadSharpKeepsRunning(t *testing.T) {
 		}
 		day := func(n int) int { return 24 * n }
 		in.At = ago(day(12))
-		e.mustKnives(in)
+		e.ready(in)
 		run := func(from, to int, h float64) {
 			t.Helper()
 			r := e.mustSwap(ChangeInput{PlaceID: e.spindle, In: e.head, At: ago(day(from))})
 			use, stamp := e.inside(e.head)
-			e.mustSwap(ChangeInput{PlaceID: e.spindle, ExpectUse: r.InUse, OutTo: ToStock, At: ago(day(to)), Inside: InsideInput{Use: use, Stamp: stamp, Sharp: true, Values: Values{e.unit: num(h)}}})
+			e.mustSwap(ChangeInput{PlaceID: e.spindle, ExpectUse: r.InUse, OutTo: ToStock, At: ago(day(to)), Inside: InsideInput{Use: use, Stamp: stamp, Values: Values{e.unit: num(h)}}})
 		}
 		run(11, 9, 50)
 		run(8, 7, 30)
@@ -495,35 +530,5 @@ func TestHeadSharpKeepsRunning(t *testing.T) {
 		e.mustUndo(e.head)
 		e.mustUndo(e.head)
 		check("Tausch zurückgenommen", 80, 2, 7, 27)
-	}
-}
-
-// Messer, die nicht geschärft werden: Ein stumpfer Satz sperrt den Kopf genauso wie stumpfe lose Messer, bis die Messer getauscht sind.
-func TestHeadBluntNotSharpenable(t *testing.T) {
-	for _, loose := range []bool{false, true} {
-		e := newHeadEnv(t)
-		e.exec(`UPDATE tooling_kinds SET sharpenable = false WHERE id = $1`, e.kind)
-		in, out := HeadInput{InSet: e.set, At: ago(20)}, HeadInput{OutTo: ToStock, StorageID: e.sharp, At: ago(6)}
-		if loose {
-			in, out = HeadInput{InPart: e.part, InNode: e.sharp, InQty: 6, At: ago(20)}, HeadInput{OutGone: 6, At: ago(6)}
-		}
-		e.mustKnives(in)
-		run := func(from, to int, sharp bool) {
-			t.Helper()
-			r := e.mustSwap(ChangeInput{PlaceID: e.spindle, In: e.head, At: ago(from)})
-			use, stamp := e.inside(e.head)
-			e.mustSwap(ChangeInput{PlaceID: e.spindle, ExpectUse: r.InUse, OutTo: ToStock, At: ago(to), Inside: InsideInput{Use: use, Stamp: stamp, Sharp: sharp}})
-		}
-		run(18, 16, true)
-		run(14, 12, false)
-		_, err := e.swap(ChangeInput{PlaceID: e.spindle, In: e.head, At: ago(8)})
-		wantRefused(t, err, "stumpfe Messer ohne Schärfen")
-		e.mustKnives(out)
-		in.At = ago(4)
-		if !loose {
-			in.InSet = e.newSet(6)
-		}
-		e.mustKnives(in)
-		e.mustSwap(ChangeInput{PlaceID: e.spindle, In: e.head, At: ago(2)})
 	}
 }

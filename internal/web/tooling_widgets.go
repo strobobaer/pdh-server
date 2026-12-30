@@ -34,8 +34,8 @@ func loadStatTooling(h *Handler, ctx context.Context, uid string, _ WidgetInstan
 	}
 	n := map[string]int{}
 	for _, t := range all {
-		if (t.Status == tooling.Stock && t.Parent != "") || (t.Status == tooling.Waiting && !t.ToSharpen()) {
-			continue // Messer in einem Kopf liegen nicht im Lager; was nicht geschärft wird, wartet nicht darauf
+		if t.Status == tooling.Stock && t.Parent != "" {
+			continue // Messer in einem Kopf liegen nicht im Lager
 		}
 		n[t.Status]++
 	}
@@ -135,7 +135,7 @@ func loadListToolingWaiting(h *Handler, ctx context.Context, uid string, _ Widge
 	return out, err
 }
 
-// loadListToolingHeads: Köpfe mit ihren Messern. Oben steht, was Arbeit macht: stumpfe Messer, fällige Messer, leere Köpfe.
+// loadListToolingHeads: Köpfe mit ihren Messern. Oben steht, was Arbeit macht: nicht als scharf gemeldete Messer, fällige Messer, leere Köpfe.
 func loadListToolingHeads(h *Handler, ctx context.Context, uid string, _ WidgetInstance, _ func(string) bool) (any, error) {
 	r, all, places, err := h.toolingWidgetAll(ctx, uid)
 	if r == nil || err != nil {
@@ -161,13 +161,13 @@ func loadListToolingHeads(h *Handler, ctx context.Context, uid string, _ WidgetI
 		if !t.IsHead() || t.Status == tooling.Retired {
 			continue
 		}
-		x := row{listItem{Icon: "ti-slice", Title: joinSub(t.Number, t.Name), URL: t.URL(), Badge: tr(lang, "scharf"), BadgeClass: "b-green"}, 3}
+		x := row{listItem{Icon: "ti-slice", Title: joinSub(t.Number, t.Name), URL: t.URL(), Badge: tr(lang, "scharf gemeldet"), BadgeClass: "b-green"}, 3}
 		d := due[t.ID]
 		switch {
 		case t.Inside == nil:
 			x.it.Badge, x.it.BadgeClass, x.rank = tr(lang, "ohne Messer"), "b-gray", 2
-		case t.Inside.Blunt:
-			x.it.Badge, x.it.BadgeClass, x.rank = tr(lang, "Messer stumpf"), "b-amber", 0
+		case t.KnivesOpen:
+			x.it.Badge, x.it.BadgeClass, x.rank = tr(lang, "Messer nicht gemeldet"), "b-amber", 0
 		case d.Open():
 			x.it.Badge, _, _ = strings.Cut(d.Summary(lang), " · ")
 			x.it.BadgeClass, x.rank = d.Class(), 1
