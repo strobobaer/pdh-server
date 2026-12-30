@@ -231,9 +231,9 @@ func toolingCostTargets(out []toolingEventRow, results []string) {
 
 func (h *Handler) toolingFormOptions(r *http.Request, d *toolingDetailData, places toolingPlaces) {
 	ctx := r.Context()
-	d.Kinds = h.simpleOptions(ctx, `SELECT id::text, name FROM tooling_kinds WHERE active OR id::text = $1 ORDER BY sort, lower(name)`, d.F.Get("kind_id"))
+	d.Kinds = h.simpleOptions(ctx, `SELECT id::text, name FROM tooling_kinds WHERE (active AND tracking <> 'quantity') OR (id::text = $1 AND (tracking <> 'quantity' OR id::text = $2)) ORDER BY sort, lower(name)`, d.F.Get("kind_id"), d.T.KindID)
 	d.Depts = h.simpleOptions(ctx, `SELECT id::text, name FROM departments WHERE active ORDER BY lower(name), id`)
-	d.Storages = places.storages
+	d.Storages = h.toolingHomeStorages(ctx, places.storages, d.T.Status, d.T.StorageID)
 	d.CanAddKind, d.CanAddStorage = h.toolingKindEverywhere(r), h.stockPermAll(r, "inventory.create")
 	for _, k := range []string{"manufacturer", "supplier"} { // Namen der Auswahl für die Anzeige
 		if id := d.F.Get(k + "_id"); id != "" && d.F.Get(k+"_label") == "" {
@@ -408,7 +408,11 @@ func (h *Handler) toolingRender(w http.ResponseWriter, r *http.Request, id strin
 		h.toolingFormOptions(r, &d, places)
 	}
 	if d.Tab == "overview" {
-		d.Storages = places.storages
+		to := tooling.Stock
+		if d.Action == "stumpf" {
+			to = tooling.Waiting
+		}
+		d.Storages = h.toolingHomeStorages(ctx, places.storages, to, "")
 		d.RetireReasons = toolingReasonOptions(h, ctx, "retire")
 		d.CanAddReason = h.toolingKindEverywhere(r)
 		var part, label string
@@ -810,6 +814,11 @@ func (h *Handler) ToolingEditWeb(w http.ResponseWriter, r *http.Request) {
 			if n.StorageID == "" && old.Status != tooling.InUse && old.StorageID != "" {
 				return inField("storage_node_id", errors.New("Bitte einen Lagerort wählen."))
 			}
+			if n.StorageID != old.StorageID {
+				if err := tooling.CheckHome(ctx, tx, n.StorageID, old.Status); err != nil {
+					return err
+				}
+			}
 			if n.KindID != old.KindID {
 				if err := toolingKindChange(ctx, tx, old, n.KindID); err != nil {
 					return err
@@ -847,12 +856,15 @@ func (h *Handler) ToolingEditWeb(w http.ResponseWriter, r *http.Request) {
 // neuen Art passt.
 func toolingKindChange(ctx context.Context, tx pgx.Tx, old toolingItem, kind string) error {
 	var sharpenable bool
-	err := tx.QueryRow(ctx, `SELECT sharpenable FROM tooling_kinds WHERE id = $1::uuid`, kind).Scan(&sharpenable)
+	var tracking string
+	err := tx.QueryRow(ctx, `SELECT sharpenable, tracking FROM tooling_kinds WHERE id = $1::uuid FOR SHARE`, kind).Scan(&sharpenable, &tracking)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return inField("kind_id", errors.New("Diese Art gibt es nicht mehr."))
 	case err != nil:
 		return err
+	case tracking == tooling.TrackQuantity:
+		return inField("kind_id", errors.New("Diese Art wird nur als Menge geführt. Bitte eine andere wählen oder bei der Art „beides“ einstellen."))
 	case old.Status == tooling.InUse:
 		return inField("kind_id", errors.New("Die Art lässt sich nicht ändern, solange das Werkzeug eingebaut ist."))
 	case !sharpenable && (old.Status == tooling.Waiting || old.Status == tooling.SharpInt || old.Status == tooling.SharpExt):

@@ -6,29 +6,29 @@
   {{template "tooling-msgs" .}}
   {{if not $edit}}<div class="rec-msg warn" role="note">{{t "Arten und Gründe gelten für alle Abteilungen. Ändern kann sie nur, wer Werkzeuge überall bearbeiten darf."}}</div>{{end}}
   <section id="arten" style="display:flex;flex-direction:column;gap:var(--sp-2)"><h3 style="font-size:var(--fs-md);margin:0">{{t "Arten"}}</h3>
-    {{range .Kinds}}<details class="card"><summary><b>{{.Name}}</b> <span class="rec-sub">{{.Items}} {{t "Werkzeuge"}}{{if ne .Tracking "single"}} · {{t "auch als Menge"}}{{end}}{{if not .Sharpenable}} · {{t "wird nicht geschärft"}}{{end}}{{if not .Active}} · {{t "ausgeblendet"}}{{end}}</span></summary>
+    {{range .Kinds}}<details class="card"><summary><b>{{.Name}}</b> <span class="rec-sub">{{if eq .Tracking "quantity"}}{{t "nur als Menge"}}{{else}}{{.Items}} {{if eq .Items 1}}{{t "Werkzeug"}}{{else}}{{t "Werkzeuge"}}{{end}}{{if eq .Tracking "both"}} · {{t "auch als Menge"}}{{end}}{{end}}{{if not .Sharpenable}} · {{t "wird nicht geschärft"}}{{end}}{{if not .Active}} · {{t "ausgeblendet"}}{{end}}</span></summary>
       {{template "tooling-kind-form" (dict "K" . "Edit" $edit "New" false "D" $)}}</details>{{end}}
     {{if $edit}}<details class="card"><summary><i class="ti ti-plus" aria-hidden="true"></i> {{t "Neue Art"}}</summary>{{template "tooling-kind-form" (dict "K" nil "Edit" true "New" true "D" .)}}</details>{{end}}
   </section>
   <section id="einheiten" style="display:flex;flex-direction:column;gap:var(--sp-2)"><h3 style="font-size:var(--fs-md);margin:0">{{t "Einheiten der Laufleistung"}}</h3>
     <div class="card" style="display:flex;flex-direction:column;gap:var(--sp-2)">
-    {{range .Units}}<form method="post" action="/werkzeuge/einheiten/{{.ID}}" class="tl-btns" data-band-action>
+    {{range .Units}}<form method="post" action="/werkzeuge/einheiten/{{.ID}}" class="tl-btns" data-band-action data-refuse-stay>
       <input type="hidden" name="sort" value="{{.Sort}}"><input class="form-input" name="name" value="{{.Name}}" maxlength="60" required style="flex:1 1 9em;width:auto" aria-label="{{t "Name"}}"{{if not $edit}} disabled{{end}}>
       <input class="form-input" name="short" value="{{.Short}}" maxlength="12" required style="width:6em" aria-label="{{t "Kürzel"}}"{{if not $edit}} disabled{{end}}>
       <select class="form-input" name="active" style="width:auto" aria-label="{{t "Auswahl"}}"{{if not $edit}} disabled{{end}}><option value="1">{{t "sichtbar"}}</option><option value="0"{{if not .Active}} selected{{end}}>{{t "ausgeblendet"}}</option></select>
       {{if $edit}}<button type="submit" class="btn btn-small" title="{{t "Speichern"}}" aria-label="{{t "Speichern"}}"><i class="ti ti-check" aria-hidden="true"></i></button>{{end}}</form>{{end}}
-    {{if $edit}}<form method="post" action="/werkzeuge/einheiten" class="tl-btns" data-band-action><input class="form-input" name="name" maxlength="60" required placeholder="{{t "Neue Einheit"}}" aria-label="{{t "Neue Einheit"}}" style="flex:1 1 9em;width:auto">
+    {{if $edit}}<form method="post" action="/werkzeuge/einheiten" class="tl-btns" data-band-action data-refuse-stay><input class="form-input" name="name" maxlength="60" required placeholder="{{t "Neue Einheit"}}" aria-label="{{t "Neue Einheit"}}" style="flex:1 1 9em;width:auto">
       <input class="form-input" name="short" maxlength="12" placeholder="{{t "Kürzel"}}" aria-label="{{t "Kürzel"}}" style="width:6em"><button type="submit" class="btn btn-small"><i class="ti ti-plus" aria-hidden="true"></i> {{t "Anlegen"}}</button></form>{{end}}
     </div>
   </section>
   <section id="lagerorte" style="display:flex;flex-direction:column;gap:var(--sp-2)"><h3 style="font-size:var(--fs-md);margin:0">{{t "Lagerorte für Kleinteile"}}</h3>
     <p class="rec-sub" style="margin:0">{{t "Kleinteile bleiben im Lager. Wo sie liegen, sagt ihren Zustand: An den Orten hier sind sie im Einsatz, stumpf oder außer Haus, überall sonst scharf. Gibt es für eine Abteilung keinen eigenen Ort, gilt der der übergeordneten Abteilung, dann der für alle."}}</p>
     <div class="card" style="display:flex;flex-direction:column;gap:var(--sp-3)">
-    {{range .Roles}}{{$x := .}}<div class="tl-btns"><form method="post" action="/werkzeuge/lagerorte/{{.ID}}" class="tl-btns" style="flex:1 1 20em" data-band-action><b style="flex:1 1 12em">{{t .Label}} <span class="rec-sub">· {{if .Department}}{{.Department}}{{else}}{{t "für alle Abteilungen"}}{{end}}</span></b>
+    {{range .Roles}}{{$x := .}}<div class="tl-btns"><form method="post" action="/werkzeuge/lagerorte/{{.ID}}" class="tl-btns" style="flex:1 1 20em" data-band-action data-refuse-stay><b style="flex:1 1 12em">{{t .Label}} <span class="rec-sub">· {{if .Department}}{{.Department}}{{else}}{{t "für alle Abteilungen"}}{{end}}</span></b>
       {{if $edit}}<select class="form-input" name="storage_node_id" required style="flex:1 1 14em;width:auto" aria-label="{{t "Lagerort"}}"><option value="{{.Node}}">{{.Path}}</option>{{range $.Storages}}{{if ne .Value $x.Node}}<option value="{{.Value}}">{{.Label}}</option>{{end}}{{end}}</select><button type="submit" class="btn btn-small" title="{{t "Speichern"}}" aria-label="{{t "Speichern"}}"><i class="ti ti-check" aria-hidden="true"></i></button>{{else}}<span>{{.Path}}</span>{{end}}</form>
       {{if $edit}}<form method="post" action="/werkzeuge/lagerorte/{{.ID}}/delete" data-band-action data-pdh-confirm="{{t "Diesen Eintrag entfernen? Der Lagerort selbst bleibt im Lager."}}"><button type="submit" class="btn btn-small" title="{{t "Eintrag entfernen"}}" aria-label="{{t "Eintrag entfernen"}}"><i class="ti ti-x" aria-hidden="true"></i></button></form>{{end}}</div>
     {{else}}<p class="rec-sub" style="margin:0">{{t "Noch kein Lagerort festgelegt. Ohne „im Einsatz“ lassen sich keine Kleinteile einbauen."}}</p>{{end}}
-    {{if $edit}}<form method="post" action="/werkzeuge/lagerorte" class="tl-form" data-band-action>
+    {{if $edit}}<form method="post" action="/werkzeuge/lagerorte" class="tl-form" data-band-action data-refuse-stay>
       <label class="tl-f"><span>{{t "Zustand"}} *</span><select class="form-input" name="role" required><option value="">{{t "– auswählen –"}}</option><option value="in_use">{{t "im Einsatz"}}</option><option value="blunt">{{t "stumpf"}}</option><option value="away">{{t "außer Haus"}}</option></select></label>
       <label class="tl-f"><span>{{t "Abteilung"}}</span><select class="form-input" name="department_id"><option value="">{{t "für alle Abteilungen"}}</option>{{range .Depts}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select></label>
       <div class="tl-f"><span>{{t "Lagerort"}} *</span>{{template "tooling-storage" (dict "Options" .Storages "Value" "" "Empty" "– auswählen –" "CanAdd" .CanAddStorage)}}</div>
@@ -42,7 +42,7 @@
 {{end}}
 
 {{define "tooling-kind-form"}}
-<form method="post" action="/werkzeuge/arten{{if not .New}}/{{.K.ID}}{{end}}" class="tl-form" style="margin-top:var(--sp-3)" data-band-action>
+<form method="post" action="/werkzeuge/arten{{if not .New}}/{{.K.ID}}{{end}}" class="tl-form" style="margin-top:var(--sp-3)" data-band-action data-refuse-stay>
   <fieldset class="tl-form tl-wide" style="border:0;padding:0;margin:0"{{if not .Edit}} disabled{{end}}>
   <label class="tl-f"><span>{{t "Name"}} *</span><input class="form-input" name="name" maxlength="80" required value="{{if .K}}{{.K.Name}}{{end}}"></label>
   <label class="tl-f"><span>{{t "Schärfen"}}</span><select class="form-input" name="sharpenable"><option value="1">{{t "wird geschärft"}}</option><option value="0"{{if .K}}{{if not .K.Sharpenable}} selected{{end}}{{end}}>{{t "wird nicht geschärft"}}</option></select></label>
@@ -76,11 +76,11 @@
 {{$use := .Use}}{{$edit := .Edit}}
 <div class="card"><div class="card-title"><span>{{t .Title}}</span></div>
   <div style="display:flex;flex-direction:column;gap:var(--sp-2)">
-  {{range .Reasons}}{{if eq .Use $use}}<form method="post" action="/werkzeuge/gruende/{{.ID}}" class="tl-btns" data-band-action>
+  {{range .Reasons}}{{if eq .Use $use}}<form method="post" action="/werkzeuge/gruende/{{.ID}}" class="tl-btns" data-band-action data-refuse-stay>
     <input type="hidden" name="sort" value="{{.Sort}}"><input class="form-input" name="name" value="{{.Name}}" maxlength="80" required style="flex:1 1 9em;width:auto" aria-label="{{t "Name"}}"{{if not $edit}} disabled{{end}}>
     <select class="form-input" name="active" style="width:auto" aria-label="{{t "Auswahl"}}"{{if not $edit}} disabled{{end}}><option value="1">{{t "sichtbar"}}</option><option value="0"{{if not .Active}} selected{{end}}>{{t "ausgeblendet"}}</option></select>
     {{if $edit}}<button type="submit" class="btn btn-small" title="{{t "Speichern"}}" aria-label="{{t "Speichern"}}"><i class="ti ti-check" aria-hidden="true"></i></button>{{end}}</form>{{end}}{{end}}
-  {{if $edit}}<form method="post" action="/werkzeuge/gruende" class="tl-btns" data-band-action><input type="hidden" name="use" value="{{$use}}">
+  {{if $edit}}<form method="post" action="/werkzeuge/gruende" class="tl-btns" data-band-action data-refuse-stay><input type="hidden" name="use" value="{{$use}}">
     <input class="form-input" name="name" maxlength="80" required placeholder="{{t "Neuer Grund"}}" aria-label="{{t "Neuer Grund"}}" style="flex:1 1 9em;width:auto"><button type="submit" class="btn btn-small"><i class="ti ti-plus" aria-hidden="true"></i> {{t "Anlegen"}}</button></form>{{end}}
   </div></div>
 {{end}}

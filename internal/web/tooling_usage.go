@@ -729,7 +729,7 @@ func toolingKindDueForm(f url.Values) (d toolingKindDue, err error) {
 		seen[id] = true
 		every, err := toolingPosNum(f.Get("every_"+id), "Wechsel nach")
 		if err != nil {
-			return d, err
+			return d, inField("every_"+id, err)
 		}
 		if every != nil && *every == 0 {
 			every = nil
@@ -740,29 +740,29 @@ func toolingKindDueForm(f url.Values) (d toolingKindDue, err error) {
 		d.units[0].Main = true
 	}
 	if d.days, err = toolingDays(f.Get("every_days")); err != nil {
-		return d, err
+		return d, inField("every_days", err)
 	}
 	d.warn = 90
 	if n, err := toolingCount(f.Get("warn_percent"), "Vorwarnung"); err != nil || (n != nil && (*n < 1 || *n > 100)) {
-		return d, errors.New("Die Vorwarnung muss zwischen 1 und 100 Prozent liegen.")
+		return d, inField("warn_percent", errors.New("Die Vorwarnung muss zwischen 1 und 100 Prozent liegen."))
 	} else if n != nil {
 		d.warn = *n
 	}
 	if d.auto, err = toolingCount(f.Get("auto_order_from"), "Schärfauftrag von selbst"); err != nil || (d.auto != nil && *d.auto > 500) {
-		return d, errors.New("Der Schärfauftrag von selbst braucht eine Zahl zwischen 1 und 500.")
+		return d, inField("auto_order_from", errors.New("Der Schärfauftrag von selbst braucht eine Zahl zwischen 1 und 500."))
 	}
 	if d.auto != nil && *d.auto == 0 {
 		d.auto = nil
 	}
 	d.ready = f.Get("ready_warn") == "1"
 	if d.readyMin, err = toolingStockQty(f.Get("ready_min"), "Mindestens einsatzbereit"); err != nil {
-		return d, err
+		return d, inField("ready_min", err)
 	}
 	if d.readyMin != nil && *d.readyMin == 0 {
 		d.readyMin = nil
 	}
 	if d.ready && d.readyMin == nil {
-		return d, errors.New("Für die Warnung „zu wenig einsatzbereit“ fehlt die Mindestzahl.")
+		return d, inField("ready_min", errors.New("Für die Warnung „zu wenig einsatzbereit“ fehlt die Mindestzahl."))
 	}
 	d.task, d.resp, d.group = f.Get("make_task") == "1", strings.TrimSpace(f.Get("responsible_to")), strings.TrimSpace(f.Get("responsible_group_id"))
 	for _, id := range []string{d.resp, d.group} {
@@ -802,7 +802,7 @@ func (h *Handler) ToolingUnitWeb(w http.ResponseWriter, r *http.Request) {
 		short = name
 	}
 	if err == nil && (len([]rune(name)) > 60 || len([]rune(short)) > 12) {
-		err = errors.New("Bitte ein Kürzel mit höchstens 12 Zeichen angeben.")
+		err = inField("short", errors.New("Bitte ein Kürzel mit höchstens 12 Zeichen angeben."))
 	}
 	var order int
 	if err == nil {

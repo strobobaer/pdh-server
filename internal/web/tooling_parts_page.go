@@ -448,6 +448,19 @@ func (h *Handler) toolingSharpStorages(ctx context.Context, all []partnerOption)
 	return out, nil
 }
 
+// toolingHomeStorages: Lagerorte für ein Einzelwerkzeug in diesem Zustand (tooling.CheckHome); keep, der gespeicherte, bleibt in der Auswahl.
+func (h *Handler) toolingHomeStorages(ctx context.Context, all []partnerOption, status, keep string) []partnerOption {
+	roles, err := h.toolingNodeRoles(ctx)
+	if err != nil { // die Buchung prüft es noch einmal
+		componentLog("werkzeuge").Error().Err(err).Msg("aufgaben der lagerorte laden")
+		return all
+	}
+	return slices.DeleteFunc(slices.Clone(all), func(o partnerOption) bool {
+		role := roles[o.Value]
+		return o.Value != keep && (role == tooling.RoleInUse || (status == tooling.Stock && role != tooling.RoleSharp))
+	})
+}
+
 func (h *Handler) toolingNodeRoles(ctx context.Context) (map[string]string, error) {
 	rows, err := h.db.Query(ctx, `SELECT storage_node_id::text, role FROM tooling_node_roles`)
 	if err != nil {

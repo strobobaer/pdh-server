@@ -2,7 +2,7 @@
      (tooling_change.gohtml, pdh-tooling.js), nur mit großen Tasten; Aussehen in pdh-tooling-touch.css. */}}
 {{define "terminal-tooling"}}{{$x := .Tool}}{{$d := .Tool.D}}
 <div class="t-head">
-  <a class="t-btn" href="{{if and $d $d.P (not $d.Done) (gt (len $d.Places) 1)}}/terminal/werkzeug{{else}}/terminal/neu{{end}}"><i class="ti ti-arrow-left" aria-hidden="true"></i> Zurück</a>
+  <a class="t-btn" href="{{if and $d $d.P (not $d.Done) (or $d.PCPlaces (gt (len $d.Places) 1))}}/terminal/werkzeug{{else}}/terminal/neu{{end}}"><i class="ti ti-arrow-left" aria-hidden="true"></i> Zurück</a>
   <div class="t-path" data-erf-hide><b>{{if and $d $d.P}}{{$d.P.Infra}} · {{$d.P.Name}}{{else}}Werkzeugwechsel{{end}}</b>{{with $x.Person}}<span> · {{.}}</span>{{end}}</div>
   <div class="t-clock" data-clock>&nbsp;</div>
 </div>
@@ -28,7 +28,8 @@
 <h2 class="t-rzh">Wo wird gewechselt?</h2>
 {{with .InItem}}<div class="t-picked"><span>Einbauen: <b>{{.Number}} · {{.Name}}</b></span><a class="t-btn" href="/terminal/werkzeug">Anderes</a></div>{{end}}
 {{if .Places}}<div class="t-rzgrid t-pickgrid">{{range .Places}}<a class="t-btn" href="/terminal/werkzeug?stelle={{.ID}}{{with $.In}}&amp;rein={{.}}{{end}}"><span>{{.Infra}} · {{.Name}}<small>{{if .UseID}}{{with .Item}}{{.}} · {{end}}{{.ItemName}}{{else}}leer{{end}}</small></span><i class="ti ti-chevron-right" aria-hidden="true"></i></a>{{end}}</div>
-{{else}}<div class="t-empty off"><i class="ti ti-map-pin" aria-hidden="true"></i> Hier gibt es keine passende Einsatzstelle, an der du wechseln darfst</div>{{end}}
+{{else if not .PCPlaces}}<div class="t-empty off"><i class="ti ti-map-pin" aria-hidden="true"></i> Hier gibt es keine passende Einsatzstelle, an der du wechseln darfst</div>{{end}}
+{{with .PCPlaces}}<div class="t-rznote" role="note"><b>Hier nicht wählbar:</b> {{range $i, $p := .}}{{if $i}}; {{end}}{{$p.Infra}} · {{$p.Name}}{{end}}. Kleinteile werden als Menge gewechselt. Bitte am PC wechseln.</div>{{end}}
 <form class="tlt-scan" method="get" action="/terminal/werkzeug"><label class="t-rzname">Oder Werkzeug scannen<input type="text" id="tl-code" name="code" data-tl-scan-first data-scan-go maxlength="300" autocomplete="off" enterkeyhint="go" placeholder="Nummer oder Gravur" required></label>
   <button type="submit" class="t-btn"><i class="ti ti-search" aria-hidden="true"></i> Suchen</button>{{template "terminal-tooling-scan" (dict "Fill" "tl-code")}}</form>
 {{end}}

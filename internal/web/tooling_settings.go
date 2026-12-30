@@ -67,6 +67,9 @@ func (h *Handler) ToolingSettingsPage(w http.ResponseWriter, r *http.Request) {
 	}
 	q := r.URL.Query()
 	d := toolingSettingsData{BaseData: h.baseData(r, "tooling-settings", "Arten und Gründe", tr(lang, "Werkzeuge")), CanEdit: h.toolingKindEverywhere(r), Msg: q.Get("msg"), Err: q.Get("fehler")}
+	if d.Err != "" && toolingFieldRe.MatchString(q.Get("feld")) {
+		d.ErrField = q.Get("feld")
+	}
 	if err := h.toolingSettingsLoad(r, &d); err != nil {
 		componentLog("werkzeuge").Error().Err(err).Msg("einstellungen laden")
 		d.Err = tr(lang, "Die Einstellungen konnten gerade nicht geladen werden.")
@@ -181,9 +184,9 @@ func toolingListName(v string) (string, error) {
 	v = strings.Join(strings.Fields(v), " ")
 	switch {
 	case v == "":
-		return "", errors.New("Bitte einen Namen eingeben")
+		return "", inField("name", errors.New("Bitte einen Namen eingeben"))
 	case len([]rune(v)) > 80:
-		return "", errors.New("Der Name ist zu lang (höchstens 80 Zeichen)")
+		return "", inField("name", errors.New("Der Name ist zu lang (höchstens 80 Zeichen)"))
 	}
 	return v, nil
 }
@@ -191,7 +194,7 @@ func toolingListName(v string) (string, error) {
 func toolingListErr(err error) error {
 	var pe *pgconn.PgError
 	if errors.As(err, &pe) && pe.Code == "23505" {
-		return errors.New("Diesen Eintrag gibt es schon")
+		return inField("name", errors.New("Diesen Eintrag gibt es schon"))
 	}
 	return err
 }
@@ -208,11 +211,11 @@ func (h *Handler) toolingListDone(w http.ResponseWriter, r *http.Request, id, na
 		writeJSON(w, http.StatusOK, map[string]string{"key": id, "value": name})
 		return
 	}
-	key, text := "msg", tr(lang, "Gespeichert.")
+	q := url.Values{"msg": {tr(lang, "Gespeichert.")}}
 	if err != nil {
-		key, text = "fehler", toolingErr(lang, err)
+		q = toolingFail(lang, err, "")
 	}
-	http.Redirect(w, r, toolingSettingsURL+"?"+key+"="+url.QueryEscape(text), http.StatusSeeOther)
+	http.Redirect(w, r, toolingSettingsURL+"?"+q.Encode(), http.StatusSeeOther)
 }
 
 func (h *Handler) toolingListGate(w http.ResponseWriter, r *http.Request) (id string, ok bool) {
@@ -239,7 +242,7 @@ func toolingSort(v string) (int, error) {
 	}
 	n, err := strconv.Atoi(strings.TrimSpace(v))
 	if err != nil || n < 0 || n > 100000 {
-		return 0, errors.New("Die Reihenfolge ist keine gültige Zahl.")
+		return 0, inField("sort", errors.New("Die Reihenfolge ist keine gültige Zahl."))
 	}
 	return n, nil
 }
@@ -271,16 +274,18 @@ func (h *Handler) ToolingKindWeb(w http.ResponseWriter, r *http.Request) {
 	var order int
 	if err == nil {
 		most, err = toolingCount(f.Get("max_sharpenings"), "Höchstzahl der Schärfungen")
+		err = inField("max_sharpenings", err)
 	}
 	if err == nil {
 		least, err = toolingPosNum(f.Get("min_size"), "Kleinstes Maß")
+		err = inField("min_size", err)
 	}
 	if err == nil {
 		order, err = toolingSort(f.Get("sort"))
 	}
 	label := strings.TrimSpace(f.Get("min_size_label"))
 	if err == nil && len([]rune(label)) > 80 {
-		err = errors.New("Ein Text ist zu lang.")
+		err = inField("min_size_label", errors.New("Ein Text ist zu lang."))
 	}
 	if most != nil && *most == 0 {
 		most = nil

@@ -462,6 +462,9 @@ func unmount(ctx context.Context, tx pgx.Tx, it *item, use string, at time.Time,
 	default:
 		return refuse("Bitte wählen, wohin das ausgebaute Werkzeug kommt.")
 	}
+	if err := it.newHome(ctx, tx, before); err != nil {
+		return err
+	}
 	if _, err := tx.Exec(ctx, `UPDATE tooling_uses SET ended_at = $2, ended_by = NULLIF($3, '')::uuid, end_note = $4, unplanned = $5,
 			reason_id = NULLIF($6, '')::uuid, fault_id = NULLIF($7, '')::uuid WHERE id = $1::uuid`,
 		use, at, in.By, in.Note, in.Unplanned, reason, in.FaultID); err != nil {
@@ -639,6 +642,9 @@ func Sharpened(ctx context.Context, tx pgx.Tx, in SharpenedInput) error {
 		return refuseAt("storage_node_id", "Bitte einen Lagerort wählen.")
 	}
 	it.Status, it.SharpSince = Stock, &at
+	if err := it.newHome(ctx, tx, before); err != nil {
+		return err
+	}
 	it.Sharpenings++
 	if in.Size != nil {
 		it.LastSize = in.Size
@@ -676,6 +682,9 @@ func Move(ctx context.Context, tx pgx.Tx, itemID, expect, to, storageID, note, b
 		return refuse("Dieser Schritt geht im jetzigen Zustand nicht.")
 	}
 	it.Status = to
+	if err := it.newHome(ctx, tx, before); err != nil {
+		return err
+	}
 	return it.step(ctx, tx, before, event{action: action, storage: it.Storage, at: at, by: by, note: note})
 }
 
@@ -853,6 +862,9 @@ func Create(ctx context.Context, tx pgx.Tx, in NewItem) (string, error) {
 	}
 	if in.Status != Stock && (in.Status != Waiting || !sharpenable || in.PlaceID != "") {
 		return "", refuse("Dieser Anfangszustand passt nicht zum Werkzeug.")
+	}
+	if err := CheckHome(ctx, tx, in.StorageID, in.Status); err != nil {
+		return "", err
 	}
 	var id string
 	if err := tx.QueryRow(ctx, `INSERT INTO tooling_items (name, kind_id, build, engraved_no, manufacturer_id, model_text, supplier_id, purchased_on, price,

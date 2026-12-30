@@ -215,6 +215,9 @@ func Result(ctx context.Context, tx pgx.Tx, in ResultInput) error {
 		it.Storage = in.StorageID
 	}
 	it.Status = Waiting
+	if err := it.newHome(ctx, tx, before); err != nil {
+		return err
+	}
 	if err := it.step(ctx, tx, before, event{action: "back_blunt", partner: partner, storage: it.Storage, external: external, cost: in.Cost, at: in.At, by: in.By, note: in.Note}); err != nil {
 		return err
 	}

@@ -264,6 +264,9 @@ func UnitFits(meter, name, short string) bool {
 	return m != "" && (m == norm(name) || m == norm(short))
 }
 
+// Pieces: Zählt die Einheit Stück? Dann gibt es nur ganze Zahlen.
+func Pieces(unit string) bool { return UnitFits(unit, "stk", "") }
+
 // Values: Laufleistung je Einheit aus dem Formular; nil = leer (unbekannt). Einheiten, die fehlen, bleiben unverändert.
 type Values map[string]*float64
 

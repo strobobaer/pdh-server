@@ -179,6 +179,7 @@ func (h *Handler) toolingSharpenStorages(r *http.Request, list []partnerOption) 
 		return nil
 	}
 	_, ok, _ := h.stockVisiblePaths(r.Context(), sight)
+	list = h.toolingHomeStorages(r.Context(), list, tooling.Stock, "") // geschärft heißt scharf
 	return slices.DeleteFunc(slices.Clone(list), func(o partnerOption) bool { _, in := ok[o.Value]; return !in })
 }
 

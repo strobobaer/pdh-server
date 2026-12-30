@@ -10,6 +10,27 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.521] – 2026-12-30
+
+### Geändert
+
+- Kleinteile, die in Stück geführt werden, lassen sich beim Werkzeugwechsel, Versenden, Schärfen und Ausmustern nur noch in ganzen Zahlen buchen; ein krummer Altbestand geht weiter als Ganzes.
+- Neues Werkzeug: Zur Wahl stehen nur Arten, die auch als Einzelstücke geführt werden.
+- Als Lagerort eines Einzelwerkzeugs lässt sich „im Einsatz“ nicht mehr wählen, bei scharfen Werkzeugen auch nicht „stumpf“ und „außer Haus“; bisherige Lagerorte bleiben.
+- Terminal, Werkzeugwechsel: Einsatzstellen mit Kleinteilen werden genannt, mit dem Hinweis „Bitte am PC wechseln“.
+
+### Behoben
+
+- Startseite: Listen-Kacheln verdecken keine Zeilen mehr; am Bildschirm rollt die Kachel, im Ausdruck wächst sie.
+- Arten und Gründe: Nach einer Ablehnung bleiben alle Eingaben stehen, und das beanstandete Feld ist markiert.
+- Arten und Gründe: Arten nur für Mengen heißen jetzt „nur als Menge“, und bei einem Werkzeug steht „1 Werkzeug“.
+- Werkzeugwechsel mit Kleinteilen: „Weiter“ prüft die Menge gleich, die Meldung nennt das Feld beim Namen, und die Zusammenfassung zeigt die Einheit des Teils.
+- Kleinteil: Nach einer ungültigen Mindestzahl steht deine Eingabe noch da, nicht der alte Wert.
+- Kleinteil: Lässt es sich nicht mehr aus dem Werkzeugarchiv nehmen, sagt die Meldung das auch so.
+- Kleinteil: Die Karten zum Einstellen der Warnung und der Werkzeugart fehlen jetzt im Ausdruck.
+- Kennwörter: Ist der Kennwort-Tresor nicht eingerichtet, erklärt das eine lesbare Seite statt „404 page not found“.
+- Server-Einstellungen: Die Marken „Datenbank“, „Umgebung“ und „Datei“ sind in allen Designs gut lesbar.
+
 ## [0.82.518] – 2026-12-30
 
 ### Neu
