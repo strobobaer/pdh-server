@@ -427,7 +427,7 @@ func TestTwoFactorBeforePasswordChange(t *testing.T) {
 	state := func() bool {
 		r := httptest.NewRequest(http.MethodPost, "/login/change", nil)
 		r.AddCookie(change)
-		_, mfa := f.h.pwChangeState(r)
+		_, mfa, _ := f.h.pwChangeState(r)
 		return mfa
 	}
 	if !state() {

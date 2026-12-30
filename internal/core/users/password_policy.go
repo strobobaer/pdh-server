@@ -23,6 +23,7 @@ const (
 	MinPasswordFloor = 8
 	MaxPasswordBytes = 72
 	MaxHistory       = 24
+	MaxLater         = 10 // so oft laesst sich ein Wechsel hoechstens verschieben
 )
 
 type PasswordPolicy struct {
@@ -36,11 +37,14 @@ type PasswordPolicy struct {
 	// Wechsel erzwingen ...
 	ChangeOnFirstLogin    bool `json:"change_on_first_login"`    // ... bei neu angelegten Konten
 	ChangeAfterAdminReset bool `json:"change_after_admin_reset"` // ... wenn ein Administrator das Passwort setzt
+	// LaterMax: so oft darf „Später“ gedrueckt werden (abgelaufen oder verlangt, nie bei einem vergebenen
+	// Passwort); 0 = sofort. Gespeicherte Richtlinien ohne diesen Wert bekommen die Vorgabe.
+	LaterMax int `json:"later_max"`
 }
 
-// DefaultPolicy: bisheriges Verhalten (8 Zeichen) plus Wechselzwang.
+// DefaultPolicy: bisheriges Verhalten (8 Zeichen) plus Wechselzwang, dreimal verschiebbar.
 func DefaultPolicy() PasswordPolicy {
-	return PasswordPolicy{MinLength: MinPasswordFloor, ChangeOnFirstLogin: true, ChangeAfterAdminReset: true}
+	return PasswordPolicy{MinLength: MinPasswordFloor, ChangeOnFirstLogin: true, ChangeAfterAdminReset: true, LaterMax: 3}
 }
 
 // Normalize haelt die Werte in sinnvollen Grenzen.
@@ -48,6 +52,7 @@ func (p PasswordPolicy) Normalize() PasswordPolicy {
 	p.MinLength = min(max(p.MinLength, MinPasswordFloor), MaxPasswordBytes)
 	p.MaxAgeDays = min(max(p.MaxAgeDays, 0), 3650)
 	p.History = min(max(p.History, 0), MaxHistory)
+	p.LaterMax = min(max(p.LaterMax, 0), MaxLater)
 	return p
 }
 
@@ -134,9 +139,12 @@ func (r *Repository) SavePolicy(ctx context.Context, p PasswordPolicy) error {
 	return err
 }
 
-// storePassword setzt Hash, Wechselzwang und Zeitpunkt und merkt sich den Hash.
+// storePassword setzt Hash, Wechselzwang und Zeitpunkt und merkt sich den Hash. mustChange heisst: Ein Administrator
+// hat dieses Passwort vergeben – der Wechsel laesst sich dann nicht verschieben (password_assigned), auch nicht, wenn
+// er spaeter noch einmal verlangt wird. „Später“ zaehlt mit jedem neuen Passwort wieder von vorn.
 func (r *Repository) storePassword(ctx context.Context, id, hash string, mustChange bool) error {
-	tag, err := r.db.Exec(ctx, `UPDATE users SET password_hash = $2, must_change_password = $3, password_changed_at = NOW(), updated_at = NOW()
+	tag, err := r.db.Exec(ctx, `UPDATE users SET password_hash = $2, must_change_password = $3, password_assigned = $3,
+		password_later_used = 0, password_changed_at = NOW(), updated_at = NOW()
 		WHERE id = $1`, id, hash, mustChange)
 	if err != nil {
 		return err
@@ -169,10 +177,31 @@ func (r *Repository) reusedPassword(ctx context.Context, id, pw string, n int) b
 	return false
 }
 
-// SetMustChange verlangt (oder erlaesst) den Wechsel bei der naechsten Anmeldung.
+// SetMustChange verlangt (oder erlaesst) den Wechsel bei der naechsten Anmeldung. Eine neue Aufforderung zaehlt „Später“
+// von vorn; ob das Passwort vergeben ist (password_assigned), aendert sie nie.
 func (r *Repository) SetMustChange(ctx context.Context, id string, on bool) error {
-	_, err := r.db.Exec(ctx, `UPDATE users SET must_change_password = $2, updated_at = NOW() WHERE id = $1`, id, on)
+	_, err := r.db.Exec(ctx, `UPDATE users SET must_change_password = $2,
+		password_later_used = CASE WHEN $2 THEN 0 ELSE password_later_used END, updated_at = NOW() WHERE id = $1`, id, on)
 	return err
+}
+
+// RequireChangeAll: Aufforderung an alle aktiven Konten mit Passwort (ausser Systemnutzern).
+func (r *Repository) RequireChangeAll(ctx context.Context) error {
+	_, err := r.db.Exec(ctx, `UPDATE users SET must_change_password = true, password_later_used = 0
+		WHERE active AND NOT is_system_user AND COALESCE(password_hash, '') <> ''`)
+	return err
+}
+
+// UseLater zaehlt ein „Später“. seen: Stand des Zaehlers bei der Anmeldung (steht im Wechsel-Token) – jede Anmeldung
+// zaehlt so genau einmal, auch bei gleichzeitigem oder wiederholtem Absenden. false = verbraucht, inzwischen nicht mehr
+// erlaubt oder kein Wechsel faellig. Alle Bedingungen stehen in der einen Anweisung; das Passwortalter bleibt.
+func (r *Repository) UseLater(ctx context.Context, id string, seen int, p PasswordPolicy) (bool, error) {
+	tag, err := r.db.Exec(ctx, `UPDATE users SET password_later_used = password_later_used + 1
+		WHERE id = $1 AND active AND password_later_used = $2 AND password_later_used < $3
+		  AND CASE WHEN must_change_password THEN NOT password_assigned
+		           ELSE $4::int > 0 AND password_changed_at < NOW() - make_interval(hours => 24 * $4::int) END`,
+		id, seen, p.LaterMax, p.MaxAgeDays)
+	return err == nil && tag.RowsAffected() == 1, err
 }
 
 // PasswordState: ob beim Anmelden mit Passwort ein Wechsel faellig ist.
@@ -180,15 +209,27 @@ type PasswordState struct {
 	MustChange bool       // Erstanmeldung / vom Administrator gesetzt / verlangt
 	Expired    bool       // aelter als das Hoechstalter
 	ChangedAt  *time.Time // zuletzt geaendert
+	LaterUsed  int        // so oft schon verschoben
+	LaterLeft  int        // so oft noch verschiebbar (0 = jetzt wechseln oder kein Wechsel faellig)
 }
 
 func (s PasswordState) Required() bool { return s.MustChange || s.Expired }
 
 func (r *Repository) PasswordState(ctx context.Context, id string, p PasswordPolicy) PasswordState {
 	var st PasswordState
-	_ = r.db.QueryRow(ctx, `SELECT must_change_password, password_changed_at FROM users WHERE id = $1`, id).Scan(&st.MustChange, &st.ChangedAt)
+	var assigned bool
+	err := r.db.QueryRow(ctx, `SELECT must_change_password, password_changed_at, password_assigned, password_later_used FROM users WHERE id = $1`, id).
+		Scan(&st.MustChange, &st.ChangedAt, &assigned, &st.LaterUsed)
+	if err != nil {
+		// Verbund-Update: Der wartende Server hat das neue Programm schon, die Datenbank die Spalten aus Migration 670
+		// noch nicht – der Zwang gilt trotzdem, nur ohne „Später“.
+		_ = r.db.QueryRow(ctx, `SELECT must_change_password, password_changed_at FROM users WHERE id = $1`, id).Scan(&st.MustChange, &st.ChangedAt)
+	}
 	if p.MaxAgeDays > 0 && st.ChangedAt != nil && time.Since(*st.ChangedAt) > time.Duration(p.MaxAgeDays)*24*time.Hour {
 		st.Expired = true
+	}
+	if err == nil && st.Required() && !(st.MustChange && assigned) {
+		st.LaterLeft = max(p.LaterMax-st.LaterUsed, 0)
 	}
 	return st
 }

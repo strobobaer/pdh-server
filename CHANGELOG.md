@@ -10,6 +10,19 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.524] – 2026-12-30
+
+### Neu
+
+- Passwort ändern: Ist dein Passwort abgelaufen oder wurde der Wechsel verlangt, kannst du ihn bei der Anmeldung mit „Später“ verschieben; der Knopf zeigt, wie oft es noch geht, danach ist der Wechsel Pflicht.
+- Server-Einstellungen → Passwörter: „Wechsel verschieben“ legt fest, wie oft „Später“ geht (0 bis 10, Vorgabe 3; 0 = sofort wechseln wie bisher).
+- Benutzerstamm: Neben „Wechsel bei nächster Anmeldung“ und „Passwort abgelaufen“ steht, wie oft die Person noch verschieben kann.
+
+### Sicherheit
+
+- Ein vom Administrator vergebenes Passwort (neues Konto oder zurückgesetzt) muss weiterhin sofort geändert werden, auch wenn der Wechsel danach noch einmal verlangt wird. Das gilt auch für alle beim Update offenen Wechsel, deren Grund nicht feststeht.
+- Schnittstelle, Override am Terminal, Bildschirmschoner und KI-Zugang kennen kein „Später“: Mit fälligem Wechsel bleiben sie bis zum neuen Passwort gesperrt.
+
 ## [0.82.518] – 2026-12-30
 
 ### Neu

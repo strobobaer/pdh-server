@@ -511,6 +511,8 @@ type LoginData struct {
 	Rules  []string // Passwort-Richtlinie ("reset", "change")
 	// Self: "change" aus dem Benutzermenü (angemeldet): fragt das aktuelle Passwort, Abbrechen führt zu Next.
 	Self bool
+	// Later: Beschriftung von „Später“ auf der Wechselseite ("change"); "" = nicht (mehr) verschiebbar.
+	Later string
 	// Spiegel: Anmeldung abgewiesen (?spiegel=1, mirror.go)
 	Mirror    bool
 	MirrorURL string // aktiver Server; "" = unbekannt

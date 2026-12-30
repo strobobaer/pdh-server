@@ -764,6 +764,11 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     (10 s); ein Tunnel ohne Daten endet nach 10 Minuten. Nextcloud ändert das Skript nur, wenn es den jetzigen Stand lesen kann (`nc_get`).
     `ALL_PROXY` wird nie gesetzt, `pdh-ha` bekommt keinen Proxy.
 
+36. **Passwortwechsel „Später“** mit 0.82.524 gebaut (Migration 670, `password_policy.go`, Anzahl `later_max` in der Richtlinie, Vorgabe 3); offen
+    Browserprüfung. Dauerregeln: `password_assigned` (vom Administrator vergeben, sofort wechseln) setzt nur `storePassword`, eine Aufforderung ändert es nie;
+    gezählt wird nur über `users.UseLater` mit dem Stand aus dem Wechsel-Token; „Später“ gibt es nur auf der Wechselseite, alle anderen Wege prüfen weiter
+    `passwordChangeDue`. Offen (bestand schon vorher): Die Terminal-Anmeldung mit Kennwort (`terminal_login.go`) prüft den fälligen Wechsel nicht.
+
 ### Wartet auf den Anwender
 
 1. Alte Editoren und `label_templates`: Claude testet (automatisch und im Browser an lokaler Testinstanz) und legt eine

@@ -254,6 +254,10 @@ func (s *Service) PasswordState(ctx context.Context, id string) PasswordState {
 func (s *Service) SetMustChange(ctx context.Context, id string, on bool) error {
 	return s.repo.SetMustChange(ctx, id, on)
 }
+func (s *Service) RequireChangeAll(ctx context.Context) error { return s.repo.RequireChangeAll(ctx) }
+func (s *Service) UseLater(ctx context.Context, id string, seen int) (bool, error) {
+	return s.repo.UseLater(ctx, id, seen, s.repo.LoadPolicy(ctx))
+}
 
 // ErrWrongPassword: aktuelles Passwort stimmt nicht (Passwort aendern).
 var ErrWrongPassword = fmt.Errorf("Das aktuelle Passwort stimmt nicht.")
