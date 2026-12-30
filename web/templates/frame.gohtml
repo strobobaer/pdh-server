@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="{{uiURL "pdh-feed.css"}}">{{/* Meldungen des Vorgangs: nur im neuen Rahmen */}}
 <link rel="stylesheet" href="{{uiURL "frame.css"}}">
 <link rel="stylesheet" href="{{uiURL "time-manual.css"}}">
+<link rel="stylesheet" href="{{uiURL "pdh-tables.css"}}">{{/* geteilte Tabellen, wenn sie nicht in die Breite passen */}}
 {{if .TerminalInfraID}}<link rel="stylesheet" href="{{uiURL "pdh-siteplan-touch.css"}}">{{end}}{{/* Lageplan für Finger: Seiten am Terminal */}}
 {{with .SideTree}}<link rel="stylesheet" href="{{uiURL "worktree.css"}}">{{with $.Brand.WorkImage}}<style>.wt-bg{--wt-bg:url("{{.}}");--wt-bg-t:{{$.Brand.WorkBGTransp}}%}</style>{{end}}{{end}}
 {{template "head" .}}
@@ -65,6 +66,7 @@
 <script src="{{uiURL "pdh-siteplan.js"}}"></script>{{/* Ansicht „Lageplan“ der Anlagen-Auswahl und Widget */}}
 <script src="{{uiURL "pdh-stay.js"}}"></script>{{/* nach dem Speichern an derselben Stelle bleiben */}}
 <script src="{{uiURL "pdh-frame.js"}}"></script>
+<script src="{{uiURL "pdh-tables.js"}}"></script>{{/* Tabellen teilen sich, wenn sie nicht in die Breite passen */}}
 <script src="{{uiURL "pdh-time-manual.js"}}"></script>{{/* Fenster „Zeit manuell erfassen“ (Band Start) */}}
 <script src="{{uiURL "pdh-drop.js"}}"></script>{{/* Dateien auf Zeile, Kachel oder Karte ziehen; Büroklammer im Menüband */}}
 <script src="{{uiURL "pdh-feed.js"}}"></script>{{/* Meldungen des Vorgangs: Lesebereich der Listen und des Boards */}}

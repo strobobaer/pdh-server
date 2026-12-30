@@ -44,10 +44,10 @@ func TestAppearanceEffective(t *testing.T) {
 	if !strings.Contains(string(a.CSS()), "--row-scale:0.80") {
 		t.Errorf("Zeilenhöhe: %s", a.CSS())
 	}
-	if validRow(60) || validRow(160) || !validRow(70) || !validRow(150) {
+	if validRow(60) || validRow(201) || !validRow(70) || !validRow(200) {
 		t.Error("Grenzen der Zeilenhöhe")
 	}
-	if validScale(50) || validScale(200) || !validScale(70) || !validScale(160) {
+	if validScale(50) || validScale(201) || !validScale(70) || !validScale(200) {
 		t.Error("Grenzen der Größe")
 	}
 }
@@ -61,7 +61,7 @@ func TestGalleryOnServerConfig(t *testing.T) {
 	d.Look = d.Brand.DefaultLook()
 	out := renderPage(t, tmpl, "server_config", d)
 	for _, want := range []string{"Theme-Galerie aus Home Assistant", "Metro &amp; Fluent", "Bas Nijholt", `action="/admin/branding/gallery/ha-metro-blue"`,
-		"--da:#8fbcbb", `name="font"`, `<option value="atkinson" selected>`, `<option value="120" selected>`, "--ui-scale:1.20", "/fonts/atkinson.css", "übernommen"} {
+		"--da:#8fbcbb", `name="font"`, `<option value="atkinson" selected>`, `max="200" step="1" required value="120">`, "--ui-scale:1.20", "/fonts/atkinson.css", "übernommen"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("Seite enthält %q nicht", want)
 		}

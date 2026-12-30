@@ -785,6 +785,12 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     betrifft, ruft `warpGateForget`. Eine Zulassung ist Konto samt Zeitpunkt (`warpWho`, `Since`): Wer entfernt und neu zugelassen wird, braucht eine neue Verbindung;
     unlesbarer Stand beendet sie. Ob sonst noch ein Weg hierher führt, beurteilt das PDH nie (`warpPaths` nennt Einträge genau unter dem Namen, `warpWild` beim Freigeben auch passende Platzhalter); den Rest sieht der Mensch nach. `warpUnguard` liest erst alles, nimmt der Anwendung dann die Regeln und löscht sie zuletzt.
 
+38. **Größe 70–200 % und geteilte Tabellen** (Anwender 30.12.2026): mit 0.82.522 gebaut, keine Migration (`pdh-tables.js`/`.css`, `pdh-hold.js`);
+    offen Browserprüfung am Testverbund und echte Handys. Dauerregeln: Listen brauchen nichts Eigenes, sie teilen sich von selbst nach gemessener Breite; ein neues Raster
+    (Kalender, Matrix) kommt in `OFF` oder bekommt `data-split="off"`, was in der Seite sonst übersteht, bricht über `data-fit` (`fitBox`) um, keine eigenen Regeln je Seite; eine falsch gewählte Titelspalte `data-split-title` an der Überschrift. Neue
+    −/+-Knöpfe bekommen `data-hold`. Ganze Tabellen misst `pdh-tables.js` nur bei geänderter Breite, Größe oder Spaltenzahl, eine geänderte
+    Zeile trägt nur `markRow` neu ein; solange gehalten wird (`PDH_HOLDING`), misst nichts. `display` geteilter Tabellen steht nur in `:where()`, ohne `!important`. Unter 240 px wirksamer Breite gilt `html.ui-tiny`: Uhr und Benutzerknopf bleiben ganz sichtbar.
+
 ### Wartet auf den Anwender
 
 1. Alte Editoren und `label_templates`: Claude testet (automatisch und im Browser an lokaler Testinstanz) und legt eine

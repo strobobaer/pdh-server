@@ -54,14 +54,14 @@
             <div class="pal-menu-t"><i class="ti ti-palette"></i>Darstellung</div>
             
             <div class="look-row"><i class="ti ti-text-size" title="Größe"></i>
-              <button type="button" class="look-step" onclick="lookStep(-10)" aria-label="Kleiner">−</button>
+              <button type="button" class="look-step" data-hold onclick="lookStep(-1)" aria-label="Kleiner">−</button>
               <span class="look-pct" id="look-pct">100 %</span>
-              <button type="button" class="look-step" onclick="lookStep(10)" aria-label="Größer">+</button>
+              <button type="button" class="look-step" data-hold onclick="lookStep(1)" aria-label="Größer">+</button>
             </div>
             <div class="look-row" title="Zeilenhöhe in Tabellen und Listen – die Schrift passt sich an"><i class="ti ti-line-height"></i>
-              <button type="button" class="look-step" onclick="lookRowStep(-10)" aria-label="Zeilen niedriger">−</button>
+              <button type="button" class="look-step" data-hold onclick="lookRowStep(-1)" aria-label="Zeilen niedriger">−</button>
               <span class="look-pct" id="look-row">100 %</span>
-              <button type="button" class="look-step" onclick="lookRowStep(10)" aria-label="Zeilen höher">+</button>
+              <button type="button" class="look-step" data-hold onclick="lookRowStep(1)" aria-label="Zeilen höher">+</button>
             </div>
             <div class="look-actions">
               <button type="button" onclick="lookReset()" title="Firmenstandard verwenden">Standard</button>
