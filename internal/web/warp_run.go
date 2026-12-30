@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -84,10 +85,14 @@ func (h *Handler) warpOpenStart(ctx context.Context, by, hostIn string, password
 	c = warpState{Phase: warpOpening, Host: host, Zone: a.zone, Account: a.account, Tunnel: a.tunnel, Mark: hex.EncodeToString(mark), By: by, At: time.Now(),
 		Rev: c.Rev, Names: warpFormer(c, host), Step: "Prüfen", List: c.List, ListAt: c.ListAt, Seats: c.Seats, OldAUD: c.OldAUD, Kept: slices.Clone(c.Kept)}
 	// Vom letzten Mal stehen noch Anwendung und Regel vor dem Namen: weiterbenutzen
-	if i := slices.IndexFunc(c.Kept, func(k warpState) bool { return cfSameHost(k.Host, host) && k.Account == c.Account }); i >= 0 {
+	if i := slices.IndexFunc(c.Kept, func(k warpState) bool { return k.Mark != "" && cfSameHost(k.Host, host) && k.Account == c.Account }); i >= 0 {
 		k := c.Kept[i]
 		c.Mark, c.AppID, c.AUD, c.PolicyID, c.PostureID, c.App, c.Policy, c.Posture = k.Mark, k.AppID, k.AUD, k.PolicyID, k.PostureID, k.App, k.Policy, k.Posture
 		c.Kept = slices.Delete(c.Kept, i, i+1)
+		was := k.place()
+		if (was.Tunnel != c.Tunnel || !cfSameHost(was.Zone, c.Zone)) && !slices.ContainsFunc(c.Kept, func(k warpState) bool { return reflect.DeepEqual(k, was) }) {
+			c.Kept = append(c.Kept, was) // dort beim Freigeben auch nachsehen
+		}
 	}
 	if node.Cluster {
 		c.Binding = node.Key()
@@ -632,46 +637,90 @@ func (h *Handler) warpDrop(ctx context.Context, a *cfAccess, c *warpState, add f
 	}
 }
 
+// warpGuards: was von ausgeschalteten Zugängen bei Cloudflare steht.
+type warpGuards struct {
+	apps  []cloudflare.AccessApp
+	rules []cloudflare.ReusablePolicy
+	posts []cloudflare.PostureRule
+}
+
+func warpAnyKept(kept []warpState, is func(k warpState) bool) bool {
+	return slices.ContainsFunc(kept, is)
+}
+
+func (h *Handler) warpGuardsRead(ctx context.Context, a *cfAccess, kept []warpState) (g warpGuards, err error) {
+	if g.apps, err = a.client.AccessApps(ctx, a.account); err != nil {
+		return g, warpRights(err, warpRightApps)
+	}
+	if g.rules, err = a.client.ReusablePolicies(ctx, a.account); err != nil {
+		return g, warpRights(err, warpRightApps)
+	}
+	if warpAnyKept(kept, func(k warpState) bool { return k.Posture }) {
+		if g.posts, err = a.client.PostureRules(ctx, a.account); err != nil {
+			return g, warpRights(err, warpRightDevices)
+		}
+	}
+	return g, nil
+}
+
+// names nennt, was davon zu den ausgeschalteten Zugängen gehört.
+func (g warpGuards) names(kept []warpState) (out []string) {
+	for _, x := range g.apps {
+		if warpAnyKept(kept, func(k warpState) bool { return k.ownApp(x) || k.AppID != "" && x.ID == k.AppID }) {
+			out = append(out, "Anwendung „"+x.Name+"“")
+		}
+	}
+	for _, p := range g.rules {
+		if warpAnyKept(kept, func(k warpState) bool { return k.ownPolicy(p) || k.PolicyID != "" && p.ID == k.PolicyID }) {
+			out = append(out, "Zugriffsregel „"+p.Name+"“")
+		}
+	}
+	for _, p := range g.posts {
+		if warpAnyKept(kept, func(k warpState) bool {
+			return k.Posture && (k.ownPosture(p) || k.PostureID != "" && p.ID == k.PostureID)
+		}) {
+			out = append(out, "Geräteprüfung „"+p.Name+"“")
+		}
+	}
+	return out
+}
+
 // warpUnguard (nur aus warpRelease) entfernt Anwendungen, Regeln und Geräteprüfungen ausgeschalteter Zugänge, soweit belegt eigen und
-// von nichts anderem benutzt. rest: was deshalb stehen bleibt.
-func (h *Handler) warpUnguard(ctx context.Context, a *cfAccess, kept []warpState) (rest []string, err error) {
+// von nichts anderem benutzt. Zuerst wird alles gelesen; begin läuft vor der ersten Änderung. Die Anwendung verliert zuerst ihre
+// Regeln (dann lässt sie niemanden herein) und geht als Letzte: Scheitert vorher etwas, steht die Sperre noch. rest: was stehen bleibt,
+// weil es nicht eindeutig oder noch benutzt ist.
+func (h *Handler) warpUnguard(ctx context.Context, a *cfAccess, kept []warpState, begin func() error) (rest []string, err error) {
 	gone := func(err error, right string) error {
 		if err == nil || errors.Is(err, cloudflare.ErrNotFound) {
 			return nil
 		}
 		return warpRights(err, right)
 	}
-	any := func(is func(k warpState) bool) bool { return slices.ContainsFunc(kept, is) }
-	apps, err := a.client.AccessApps(ctx, a.account)
+	any := func(is func(k warpState) bool) bool { return warpAnyKept(kept, is) }
+	ours := func(x cloudflare.AccessApp) bool { return any(func(k warpState) bool { return k.onlyOurs(x) }) }
+	g, err := h.warpGuardsRead(ctx, a, kept)
 	if err != nil {
-		return nil, warpRights(err, warpRightApps)
+		return nil, err
 	}
 	if err := h.warpMine(ctx); err != nil {
 		return nil, err
 	}
+	if err := begin(); err != nil {
+		return nil, err
+	}
+	apps := slices.DeleteFunc(slices.Clone(g.apps), func(x cloudflare.AccessApp) bool { return !ours(x) })
 	for _, x := range apps {
-		switch {
-		case any(func(k warpState) bool { return k.onlyOurs(x) }):
-			if err := gone(a.client.DeleteAccessApp(ctx, a.account, x.ID), warpRightApps); err != nil {
-				return nil, err
-			}
-		case any(func(k warpState) bool { return k.ownApp(x) || k.AppID != "" && x.ID == k.AppID }): // gilt auch für anderes oder ist nicht eindeutig
-			rest = append(rest, "Anwendung „"+x.Name+"“")
+		if err := gone(a.client.DetachAccessApp(ctx, a.account, x), warpRightApps); err != nil {
+			return nil, err
 		}
 	}
-	if apps, err = a.client.AccessApps(ctx, a.account); err != nil { // nach dem Löschen neu: Wer benutzt Regel und Geräteprüfung noch?
-		return nil, warpRights(err, warpRightApps)
-	}
-	used := func(uses func(cloudflare.AccessPolicy) bool) bool {
-		return slices.ContainsFunc(apps, func(x cloudflare.AccessApp) bool { return slices.ContainsFunc(x.Policies, uses) })
-	}
-	ownPolicy := func(p cloudflare.ReusablePolicy) bool { return any(func(k warpState) bool { return k.ownPolicy(p) }) }
-	var ps []cloudflare.ReusablePolicy
-	for n := range 3 { // die Zahl der Anwendungen kann bei Cloudflare kurz nachhinken
-		if ps, err = a.client.ReusablePolicies(ctx, a.account); err != nil {
-			return nil, warpRights(err, warpRightApps)
+	for n := range 3 { // Wer benutzt die Regel jetzt noch? Die Zahl der Anwendungen kann bei Cloudflare kurz nachhinken
+		if g, err = h.warpGuardsRead(ctx, a, kept); err != nil {
+			return nil, err
 		}
-		if n == 2 || !slices.ContainsFunc(ps, func(p cloudflare.ReusablePolicy) bool { return ownPolicy(p) && p.AppCount > 0 }) {
+		if n == 2 || !slices.ContainsFunc(g.rules, func(p cloudflare.ReusablePolicy) bool {
+			return p.AppCount > 0 && any(func(k warpState) bool { return k.ownPolicy(p) })
+		}) {
 			break
 		}
 		select {
@@ -682,50 +731,84 @@ func (h *Handler) warpUnguard(ctx context.Context, a *cfAccess, kept []warpState
 	if err := h.warpMine(ctx); err != nil {
 		return nil, err
 	}
+	used := func(uses func(cloudflare.AccessPolicy) bool) bool {
+		return slices.ContainsFunc(g.apps, func(x cloudflare.AccessApp) bool { return !ours(x) && slices.ContainsFunc(x.Policies, uses) })
+	}
 	stay := map[string]bool{} // Regeln, die stehen bleiben
-	for _, p := range ps {
-		sure := any(func(k warpState) bool { return k.ownPolicy(p) && (k.PolicyID == "" || p.ID == k.PolicyID) })
-		switch {
-		case sure && p.AppCount == 0 && !used(func(x cloudflare.AccessPolicy) bool { return x.ID == p.ID }):
+	for _, p := range g.rules {
+		if any(func(k warpState) bool { return k.ownPolicy(p) && (k.PolicyID == "" || p.ID == k.PolicyID) }) &&
+			p.AppCount == 0 && !used(func(x cloudflare.AccessPolicy) bool { return x.ID == p.ID }) {
 			if err := gone(a.client.DeleteReusablePolicy(ctx, a.account, p.ID), warpRightApps); err != nil {
 				return nil, err
 			}
 			continue
-		case ownPolicy(p) || any(func(k warpState) bool { return k.PolicyID != "" && p.ID == k.PolicyID }):
-			rest = append(rest, "Zugriffsregel „"+p.Name+"“")
 		}
 		stay[p.ID] = true
 	}
-	if !any(func(k warpState) bool { return k.Posture }) {
-		return rest, nil
-	}
-	rules, err := a.client.PostureRules(ctx, a.account)
-	if err != nil {
-		return nil, warpRights(err, warpRightDevices)
-	}
-	for _, p := range rules {
-		if !any(func(k warpState) bool { return k.Posture && k.ownPosture(p) }) {
-			if any(func(k warpState) bool { return k.Posture && k.PostureID != "" && p.ID == k.PostureID }) {
-				rest = append(rest, "Geräteprüfung „"+p.Name+"“")
-			}
-			continue
-		}
+	posts := map[string]bool{}
+	for _, p := range g.posts {
 		uses := func(x cloudflare.AccessPolicy) bool {
 			return slices.ContainsFunc(slices.Concat(x.Include, x.Require, x.Exclude), func(r cloudflare.AccessRule) bool { return r.PostureOf() == p.ID })
 		}
-		if used(uses) || slices.ContainsFunc(ps, func(x cloudflare.ReusablePolicy) bool { return stay[x.ID] && uses(x.AccessPolicy) }) {
-			rest = append(rest, "Geräteprüfung „"+p.Name+"“")
+		if any(func(k warpState) bool { return k.Posture && k.ownPosture(p) }) && !used(uses) &&
+			!slices.ContainsFunc(g.rules, func(x cloudflare.ReusablePolicy) bool { return stay[x.ID] && uses(x.AccessPolicy) }) {
+			if err := gone(a.client.DeletePostureRule(ctx, a.account, p.ID), warpRightDevices); err != nil {
+				return nil, err
+			}
 			continue
 		}
-		if err := gone(a.client.DeletePostureRule(ctx, a.account, p.ID), warpRightDevices); err != nil {
+		posts[p.ID] = true
+	}
+	for _, x := range apps {
+		if err := h.warpMine(ctx); err != nil {
+			return nil, err
+		}
+		if err := gone(a.client.DeleteAccessApp(ctx, a.account, x.ID), warpRightApps); err != nil {
 			return nil, err
 		}
 	}
-	return rest, nil
+	g.apps = slices.DeleteFunc(g.apps, ours)
+	g.rules = slices.DeleteFunc(g.rules, func(p cloudflare.ReusablePolicy) bool { return !stay[p.ID] })
+	g.posts = slices.DeleteFunc(g.posts, func(p cloudflare.PostureRule) bool { return !posts[p.ID] })
+	return g.names(kept), nil
 }
 
-// warpPaths nennt Ziele im Tunnel und DNS-Einträge genau für einen der Namen, gleich wohin sie führen. Platzhalter, Umwege, Worker und
-// weitere Tunnel sieht das PDH hier nicht; darauf weist die Seite beim Freigeben hin.
+// warpUnguardErr: Das Freigeben ist nicht fertig geworden. Genannt wird nur, was nach erneutem Nachsehen wirklich noch steht.
+func (h *Handler) warpUnguardErr(ctx context.Context, a *cfAccess, kept []warpState, err error) error {
+	lang := ctxLang(ctx)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	defer cancel()
+	left := tr(lang, "Was bei Cloudflare davon noch steht, ließ sich nicht nachsehen.")
+	if g, rerr := h.warpGuardsRead(ctx, a, kept); rerr == nil {
+		if left = tr(lang, "Bei Cloudflare steht davon nichts mehr."); len(g.names(kept)) > 0 {
+			left = tr(lang, "Bei Cloudflare steht davon noch: %s.", strings.Join(g.names(kept), ", "))
+		}
+	}
+	return errors.New(tr(lang, "Das Freigeben ist nicht fertig geworden. Die Namen bleiben im PDH reserviert und gesperrt; bitte noch einmal freigeben.") + " " + left + " " + plainErr(err))
+}
+
+// warpWild nennt Platzhalter, die auch einen der Namen treffen: Ziele im Tunnel (außer festen Antworten) und CNAME-Einträge auf einen
+// Tunnel. Sie sind erlaubt, solange der Name reserviert ist; erst beim Freigeben stünde der Weg offen.
+func warpWild(names []string, in []cloudflare.Ingress, recs []cloudflare.Record) (out []string) {
+	hits := func(host string) bool {
+		tail, ok := strings.CutPrefix(strings.ToLower(strings.TrimSuffix(host, ".")), "*")
+		return ok && slices.ContainsFunc(names, func(n string) bool { return strings.HasSuffix(strings.ToLower(n), tail) })
+	}
+	for _, x := range in {
+		if hits(x.Hostname) && !strings.HasPrefix(x.Service, "http_status:") {
+			out = append(out, "Ziel im Tunnel „"+x.Hostname+x.Path+"“")
+		}
+	}
+	for _, r := range recs {
+		if hits(r.Name) && r.Type == "CNAME" && strings.HasSuffix(strings.ToLower(strings.TrimSuffix(r.Content, ".")), cfTunnelSuffix) {
+			out = append(out, "DNS-Eintrag „"+r.Name+"“")
+		}
+	}
+	return out
+}
+
+// warpPaths nennt Ziele im Tunnel und DNS-Einträge genau für einen der Namen, gleich wohin sie führen. Umwege, Worker und weitere
+// Tunnel sieht das PDH nicht; darauf weist die Seite beim Freigeben hin.
 func warpPaths(names []string, in []cloudflare.Ingress, recs []cloudflare.Record) (out []string) {
 	ours := func(host string) bool {
 		return slices.ContainsFunc(names, func(n string) bool { return cfSameHost(n, host) })

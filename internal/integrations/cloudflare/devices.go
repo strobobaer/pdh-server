@@ -151,6 +151,17 @@ func (c *Client) CreateAccessAppWith(ctx context.Context, account string, app Ac
 	return &out, nil
 }
 
+// DetachAccessApp nimmt einer eigenen Anwendung alle Regeln ab. Ohne Regel lässt Access niemanden herein; so bleibt sie als Sperre
+// stehen, während ihre Regeln gelöscht werden.
+func (c *Client) DetachAccessApp(ctx context.Context, account string, app AccessApp) error {
+	body := map[string]any{"name": app.Name, "domain": app.Domain, "type": app.Type, "policies": []string{}, "app_launcher_visible": false}
+	if app.SessionDuration != "" {
+		body["session_duration"] = app.SessionDuration
+	}
+	_, err := c.do(ctx, http.MethodPut, acc(account)+"/access/apps/"+url.PathEscape(app.ID), body, nil)
+	return err
+}
+
 // IdentityProvider: ein Anmeldeverfahren der Organisation.
 type IdentityProvider struct {
 	ID   string `json:"id"`
