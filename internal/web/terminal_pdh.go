@@ -262,9 +262,9 @@ func (h *Handler) TerminalPDHStart(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("Referrer-Policy", "same-origin")
 	_, _ = w.Write([]byte(`<!DOCTYPE html><html lang="de"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">` +
-		`<meta name="referrer" content="no-referrer"><title>PDH öffnen</title></head><body style="background:#0f1117;color:#f1f3fb;font-family:system-ui,sans-serif">` +
+		`<meta name="referrer" content="same-origin"><title>PDH öffnen</title></head><body style="background:#0f1117;color:#f1f3fb;font-family:system-ui,sans-serif">` +
 		`<form method="post" action="/terminal/pdh/open"><input type="hidden" name="ticket" value="` + html.EscapeString(ticket) + `">` +
 		`<noscript><button type="submit" style="font-size:2em;padding:1em">PDH öffnen</button></noscript></form>` +
 		`<script>document.forms[0].submit()</script></body></html>`))
