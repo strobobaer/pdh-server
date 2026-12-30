@@ -1,0 +1,120 @@
+package tooling
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"math"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+)
+
+// Kosten nachtragen: Die Rechnung des Schärfdienstes kommt oft erst nach dem Werkzeug. Der Betrag steht immer am Ergebnis
+// (tooling_events.cost); so stimmen alle Summen. Jede Änderung ist ein eigener Schritt „cost“ mit Person, Zeit und altem
+// Betrag. Er ändert den Zustand des Werkzeugs nicht und ist deshalb nie der letzte Schritt (LastStep): Er macht kein
+// offenes Formular ungültig und steht dem Zurücknehmen nicht im Weg.
+
+// CostEntry: Kosten eines Ergebnisses. Seen = letzter gesehener Nachtrag dazu (leer = noch keiner).
+type CostEntry struct {
+	ItemID, EventID, Seen string
+	Cost                  *float64 // nil = unbekannt
+}
+
+// costBefore: Merker im Schritt „cost“.
+type costBefore struct {
+	Cost *float64 `json:"cost"`
+}
+
+// SetCosts trägt Kosten zu gebuchten Ergebnissen nach oder ändert sie: alle oder keine. Unveränderte Beträge schreiben
+// keinen Schritt; n = geänderte Ergebnisse.
+func SetCosts(ctx context.Context, tx pgx.Tx, list []CostEntry, note, by string) (n int, err error) {
+	if len(list) == 0 {
+		return 0, refuse("Bitte mindestens einen Betrag eintragen.")
+	}
+	ids := make([]string, 0, len(list))
+	for _, c := range list {
+		ids = append(ids, c.ItemID)
+	}
+	items, err := lockItems(ctx, tx, ids...)
+	if err != nil {
+		return 0, err
+	}
+	for _, c := range list {
+		if c.Cost != nil {
+			v := math.Round(*c.Cost*100) / 100
+			if v < 0 {
+				return n, refuseAt("cost", "Die Kosten dürfen nicht negativ sein.")
+			}
+			c.Cost = &v
+		}
+		changed, err := items[c.ItemID].setCost(ctx, tx, c, note, by)
+		if err != nil {
+			return n, err
+		}
+		if changed {
+			n++
+		}
+	}
+	return n, nil
+}
+
+// CostsComplete: Der Rechnungsbetrag wurde auf list verteilt – fehlt dort ein Werkzeug des Auftrags, das inzwischen ein Ergebnis hat,
+// stimmt die Verteilung nicht mehr.
+func CostsComplete(ctx context.Context, tx pgx.Tx, order string, list []CostEntry) error {
+	events := make([]string, len(list))
+	for i, c := range list {
+		events[i] = c.EventID
+	}
+	var more bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM tooling_order_items WHERE order_id = $1::uuid AND result IN ($2, $3, $4)
+		AND end_event_id IS NOT NULL AND end_event_id <> ALL($5::uuid[]))`, order, ResSharpened, ResBlunt, ResRetired, events).Scan(&more); err != nil {
+		return err
+	}
+	if more {
+		return ErrStale
+	}
+	return nil
+}
+
+func (it *item) setCost(ctx context.Context, tx pgx.Tx, c CostEntry, note, by string) (bool, error) {
+	var action, partner, seen string
+	var external, ordered bool
+	var undone *time.Time
+	var old *float64
+	err := tx.QueryRow(ctx, `SELECT e.action, COALESCE(e.partner_id::text, ''), e.external, e.undone_at, e.cost::float8,
+			EXISTS (SELECT 1 FROM tooling_order_items x WHERE x.end_event_id = e.id),
+			COALESCE((SELECT c.id::text FROM tooling_events c WHERE c.cost_for = e.id ORDER BY c.seq DESC LIMIT 1), '')
+		FROM tooling_events e WHERE e.id = $1::uuid AND e.item_id = $2::uuid FOR UPDATE OF e`, c.EventID, it.id).
+		Scan(&action, &partner, &external, &undone, &old, &ordered, &seen)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, ErrStale
+	}
+	if err != nil {
+		return false, err
+	}
+	switch {
+	case undone != nil || seen != c.Seen:
+		return false, ErrStale
+	case !CostAction(action, external || ordered || old != nil):
+		return false, refuse("Zu diesem Schritt gibt es keine Kosten.")
+	case sameValue(old, c.Cost):
+		return false, nil
+	}
+	raw, err := json.Marshal(costBefore{old})
+	if err != nil {
+		return false, err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE tooling_events SET cost = $2 WHERE id = $1::uuid`, c.EventID, c.Cost); err != nil {
+		return false, err
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO tooling_events (item_id, action, happened_at, recorded_by, status_before, status_after, partner_id, external, cost, note, before, cost_for)
+		VALUES ($1::uuid, 'cost', NOW(), NULLIF($2, '')::uuid, $3, $3, NULLIF($4, '')::uuid, $5, $6, $7, $8::jsonb, $9::uuid)`,
+		it.id, by, it.Status, partner, external, c.Cost, note, string(raw), c.EventID)
+	return err == nil, err
+}
+
+// CostAction: Hat dieser Schritt Kosten? Ein Ausmustern nur, wenn es ein Ergebnis beim Schärfen war (sharpening).
+func CostAction(action string, sharpening bool) bool {
+	return action == "sharpened" || action == "back_blunt" || (action == "retire" && sharpening)
+}

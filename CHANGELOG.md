@@ -10,6 +10,28 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.511] – 2026-12-30
+
+### Neu
+- Werkzeuge wechseln direkt an der Maschine: Am Terminal führt die Kachel „Werkzeugwechsel“ mit großen Tasten durch dieselben Schritte wie am PC. Sie wird je Terminal eingeschaltet (Funktionen am Terminal, Grundwert aus) und verlangt immer die Karte.
+- Werkzeuge scannen: Der QR-Code auf dem Etikett, die Werkzeugnummer oder die eingravierte Nummer öffnet die Akte und wählt das Werkzeug im Wechsel aus.
+- Etiketten für Werkzeuge mit QR-Code, Bezeichnung, Nummer und Gravur, einzeln aus der Akte, für die gefilterte Liste oder gleich nach „Mehrere anlegen“. Im Etiketten-Designer gibt es dafür die Art „Werkzeug“.
+- Schärfkosten nachtragen, wenn die Rechnung später kommt: je Werkzeug oder als Rechnungsbetrag gesamt, an der Sendung, am Schärfauftrag und in der Akte. Vom Rechnungsbetrag zieht das PDH schon eingetragene Beträge ab und verteilt nur den Rest. Im Verlauf steht, wer den Betrag wann eingetragen hat und was vorher dort stand.
+- Widget „Schärfkosten fehlen“ mit den Sendungen, zu denen noch ein Betrag fehlt.
+
+### Geändert
+- Kosten von Werkzeugen nimmt das PDH nur noch auf den Cent genau an; „0,004“ zählte bisher als kostenlos.
+- Rückkehr vom Schärfen buchen: Das Feld heißt jetzt „Kosten dieser Rückkehr“. Darunter steht, was am Auftrag schon eingetragen ist, damit eine Rechnung bei Teilrückgaben nicht doppelt zählt.
+
+### Behoben
+- Etiketten für Teile, Lagerorte, Anlagen und IT-Geräte: Beim Druck aus dem Browser lief langer Text über sein Feld und den Rand hinaus.
+- „Mehrere Werkzeuge anlegen“ zeigte bei sehr vielen Werkzeugen eine Fehlerseite, obwohl alles angelegt war. Leere Zeilen zählen jetzt nicht mehr zur Höchstzahl von 100.
+- „Mehrere Werkzeuge anlegen“: Ein erneut gesendetes altes Formular führt wieder zu den Etiketten seiner eigenen Reihe.
+- Werkzeugwechsel am PC: Passt eine Eingabe oder ein Scan zu keinem Werkzeug, oder zu mehreren mit derselben Gravur, bleibt das vorher gewählte nicht mehr unbemerkt ausgewählt. Von selbst gewählt wird nur, was genau passt (Nummer, Gravur oder QR-Code).
+
+### Sicherheit
+- Der Werkzeugwechsel am Terminal gilt nur für Einsatzstellen an der Anlage des Terminals und darunter; es zählen die eigenen Rechte der Person mit der Karte.
+
 ## [0.82.510] – 2026-12-30
 
 ### Neu

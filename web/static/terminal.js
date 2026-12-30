@@ -407,13 +407,13 @@
       out: function () { if (pending) reload(!!now); }
     };
   }
-  if (mode === 'erfassen') {
+  if (mode === 'erfassen' || mode === 'werkzeug') { // Werkzeugwechsel: terminal_tooling.go
     var erfName = document.querySelector('[data-card-name]');
     var erf = erfCardWatch(body.dataset.erfCard, function () {
       document.querySelectorAll('[data-erf-hide]').forEach(function (el) { el.style.display = 'none'; });
     }, function (login) { // immer neu abrufen, nie das abgesendete Formular wiederholen
       var dev = login && body.dataset.erfDevice;
-      location.replace('/terminal/erfassen' + (dev ? '?geraet=' + encodeURIComponent(dev) : ''));
+      location.replace('/terminal/' + mode + (dev ? '?geraet=' + encodeURIComponent(dev) : ''));
     });
     document.addEventListener('pdh-card-login', function (e) {
       erf.login(e.detail && erfName ? erfName.textContent || '' : '', body.dataset.cardLeaving === '1');

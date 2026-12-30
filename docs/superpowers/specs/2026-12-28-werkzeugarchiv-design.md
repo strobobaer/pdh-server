@@ -299,4 +299,17 @@ Sie gehen den Abschnitten 7, 9 und 12 vor.
 - **Lieferschein** nur, wenn die Person alle Werkzeuge der Sendung sieht; ohne Kosten, Anlagen und Lagerorte.
 - **Aufgabe gelöscht:** Der Schritt „Schärfauftrag gelöscht“ lässt sich nicht zurücknehmen. Löschen darf die Aufgabe nur, wer an allen Werkzeugen ohne Ergebnis schärfen darf (`tasks.Service.DeleteGuard`, Löschantrag der KI in `mcpDeleteMay`); Läufe ohne Person bleiben frei. Geht die Aufgabe nur ins Archiv, behält der Auftrag den Verweis.
 - **Zeitanteil:** gleichmäßig; übrige Minuten bekommen die ersten Werkzeuge nach Kennung. Die Summe stimmt immer, auch mit nicht sichtbaren Werkzeugen.
-- **Kosten nachtragen** (Rechnung kommt später): für Paket 4 vorgemerkt. Der Eintrag im Verlauf (wer, wann) braucht einen neuen Schritt in `tooling_events` und damit eine Migration.
+- **Kosten nachtragen** (Rechnung kommt später): für Paket 4 vorgemerkt, siehe Abschnitt 20. Der Eintrag im Verlauf (wer, wann) braucht einen neuen Schritt in `tooling_events` und damit eine Migration.
+
+## 20. Festlegungen aus Paket 4 (29.12.2026)
+- **Terminal:** Schalter „Werkzeugwechsel“ je Terminal, Grundwert aus, nur im PDH einstellbar. Gebucht wird nur mit Karte und mit den Rechten der Person; ein eigenes Recht gibt es nicht. Zur Wahl stehen Einsatzstellen an der Anlage des Terminals und darunter. Wechselt die Karte beim Ausfüllen, wird nichts gebucht. **[F]**
+- **Nur am PC:** neue Gründe, Zurücknehmen, Fotos. **[F]**
+- **Eine Buchung für beide:** PC und Terminal nutzen dieselben Schritte, Feldnamen, Prüfungen und denselben gesehenen Stand (`toolingChangeBook`).
+- **Scannen:** Erkannt werden der QR-Code (Adresse der Akte), die Werkzeugnummer und die Gravur, ohne Groß- und Kleinschreibung. Die Werkzeugnummer geht vor. Haben mehrere dieselbe Gravur, wählt die Person. Hat ein Ersatzteil dieselbe Nummer wie eine Gravur, öffnet das allgemeine Scannen das Ersatzteil; im Wechsel zählen nur Werkzeuge. **[F]**
+- **Etikett:** eigene Art „Werkzeug“ im Etiketten-Designer mit QR-Code, Bezeichnung, Art und Maßen, Nummer und Gravur. Drucken darf, wer Werkzeuge ansehen darf. Im Rückfall auf die alten Etikettenvorlagen gibt es nur die mitgelieferte Gestaltung.
+- **Kosten nachtragen:** Der Betrag steht weiter am Ergebnis und wird dort geändert. Ein eigener Schritt `cost` hält fest, wer ihn wann geändert hat und was vorher dort stand. Er ändert keinen Zustand, zählt nie als letzter Schritt und in keiner Summe. Wird das Ergebnis zurückgenommen, gilt auch der Nachtrag nicht mehr. Eintragen darf, wer die Kosten sieht. **[F]**
+- **Gesamtbetrag** ist die ganze Rechnung: Schon eingetragene Beträge werden abgezogen, der Rest verteilt sich centgenau auf die Werkzeuge ohne Betrag. Ist der Rest kleiner als 0, hat jedes Werkzeug schon einen Betrag oder darf die Person nicht bei allen Werkzeugen des Auftrags Kosten eintragen, wird abgelehnt. Bliebe für ein Werkzeug 0,00, ebenso: 0 trägt nur die Person ein. Leer heißt unbekannt, 0 heißt kostenlos. **[F]**
+- **Fremde Änderung an einem Betrag:** Der neue Betrag steht im Feld, die abgewiesene Eingabe darunter. Ist ein gezeigtes Ergebnis weggefallen, wird nichts gebucht. Wer sie trotzdem will, trägt sie noch einmal ein.
+- **Kosten beim Buchen der Rückkehr** gelten nur für diese Rückkehr und kommen zu schon eingetragenen dazu; der Hinweis am Feld nennt die Summe nur, wer alle Kosten des Auftrags sieht. **[F]**
+- **Scan ohne eindeutigen Treffer:** Jede bisherige Auswahl fällt weg, auch ein angetipptes Werkzeug mit derselben Gravur, und der Assistent bleibt beim Schritt „Rein“.
+- **Widget „Schärfkosten fehlen“:** Sendungen mit Rückkehr in den letzten zwölf Monaten; Schärfen im Haus zählt nicht als fehlend. **[F]**

@@ -35,6 +35,7 @@ type toolingOrderItem struct {
 	Result, At, By, Size, Cost, Reason, Note       string
 	Last                                           string // letzter Schritt (für das Formular)
 	Can, Retire                                    bool   // Ergebnis buchen, ausmustern
+	Event, CostSeen                                string // gebuchtes Ergebnis und letzter Nachtrag seiner Kosten
 	cost                                           float64
 }
 
@@ -197,7 +198,8 @@ func (h *Handler) toolingOrders(r *http.Request, sight stockScope, places toolin
 			to_char(o.updated_at AT TIME ZONE 'UTC', 'YYYYMMDDHH24MISSUS'), o.external, o.auto, o.cancelled_at IS NOT NULL,
 			COALESCE(t.status::text IN ('resolved', 'closed') OR t.archived_at IS NOT NULL, false), o.sent_at, o.expected_on,
 			`+see+`, i.id::text, i.number, i.name, k.name, COALESCE(i.storage_node_id::text, ''), x.result, e.happened_at,
-			COALESCE(TRIM(eu.first_name || ' ' || eu.last_name), ''), e.size::float8, e.cost::float8, COALESCE(rs.name, ''), COALESCE(e.note, '')
+			COALESCE(TRIM(eu.first_name || ' ' || eu.last_name), ''), e.size::float8, e.cost::float8, COALESCE(rs.name, ''), COALESCE(e.note, ''),
+			COALESCE(e.id::text, ''), COALESCE((SELECT c.id::text FROM tooling_events c WHERE c.cost_for = e.id ORDER BY c.seq DESC LIMIT 1), '')
 		FROM tooling_orders o JOIN tooling_order_items x ON x.order_id = o.id JOIN tooling_items i ON i.id = x.item_id JOIN tooling_kinds k ON k.id = i.kind_id
 		LEFT JOIN tasks t ON t.id = o.task_id LEFT JOIN business_partners bp ON bp.id = o.partner_id LEFT JOIN users cu ON cu.id = o.created_by
 		LEFT JOIN tooling_events e ON e.id = x.end_event_id LEFT JOIN users eu ON eu.id = e.recorded_by LEFT JOIN tooling_reasons rs ON rs.id = e.reason_id
@@ -218,7 +220,7 @@ func (h *Handler) toolingOrders(r *http.Request, sight stockScope, places toolin
 		var size, cost *float64
 		if err := rows.Scan(&o.ID, &o.Number, &o.TaskID, &o.TaskDue, &o.PartnerID, &o.Partner, &o.Tracking, &o.Note, &o.ByID, &o.By, &o.Stand,
 			&o.External, &o.Auto, &o.Cancelled, &o.TaskClosed, &o.SentAt, &o.ExpectedOn, &seen, &x.ID, &x.Number, &x.Name, &x.Kind, &x.StorageID, &x.Result, &at,
-			&x.By, &size, &cost, &x.Reason, &x.Note); err != nil {
+			&x.By, &size, &cost, &x.Reason, &x.Note, &x.Event, &x.CostSeen); err != nil {
 			return nil, err
 		}
 		if len(out) == 0 || out[len(out)-1].ID != o.ID {
@@ -670,6 +672,7 @@ type toolingOrderData struct {
 	Now, Once     string
 	CanSeeCosts   bool
 	CostsPartial  bool // nicht alle Werkzeuge sichtbar oder nicht von allen die Kosten
+	Costs         *toolingCostForm // Kosten nachtragen
 	Msg, Err      string
 }
 
@@ -768,6 +771,9 @@ func (h *Handler) toolingOrderRender(w http.ResponseWriter, r *http.Request, for
 	if costs, err := h.toolingCostIDs(r, toolingOrderIDs(*o)); err == nil {
 		d.CanSeeCosts, d.CostsPartial = len(costs) > 0, len(costs) < o.Total()
 	}
+	if d.Costs = toolingCostFormFor(r, o.URL()+"/kosten", true, h.toolingOrderCostRows(r, *o)); d.Costs != nil {
+		d.Costs.Whole, d.Costs.Away = h.toolingCostWhole(r, *o), o.Open()
+	}
 	d.CanEdit = o.External && !o.Cancelled && h.toolingOrderAll(r, *o)
 	d.CanPrint = o.External && !o.Cancelled && o.Others == 0 && o.Total() > 0 && h.formsAny(r, permFormsPrint)
 	d.CanDirectory = h.canViewPartners(r)
@@ -798,6 +804,9 @@ func (h *Handler) toolingOrderBand(d *toolingOrderData) []ribbonGroup {
 		}
 		items = append(items, it)
 	}
+	if d.Costs != nil {
+		items = append(items, ribbonItem{Key: "tl-cost", Label: l("Kosten nachtragen"), Icon: "ti-receipt", Href: d.O.URL() + "?kosten#kosten"})
+	}
 	if len(items) == 0 {
 		return nil
 	}
@@ -825,7 +834,7 @@ func toolingResultForm(o toolingOrderRow, f url.Values) ([]tooling.ResultInput, 
 	if node != "" && !bareUUIDRe.MatchString(node) {
 		return nil, errors.New("Ungültige Auswahl.")
 	}
-	total, err := toolingPosNum(f.Get("gesamt"), "Kosten gesamt")
+	total, err := toolingEuro(f.Get("gesamt"), "Kosten dieser Rückkehr")
 	if err != nil {
 		return nil, inField("gesamt", err)
 	}
@@ -857,7 +866,7 @@ func toolingResultForm(o toolingOrderRow, f url.Values) ([]tooling.ResultInput, 
 		if in.Size, err = toolingPosNum(get("size"), "Maß nach dem Schärfen"); err != nil {
 			return nil, inField("size_"+x.ID, fmt.Errorf("%s: %w", x.Number, err))
 		}
-		if in.Cost, err = toolingPosNum(get("cost"), "Kosten"); err != nil {
+		if in.Cost, err = toolingEuro(get("cost"), "Kosten"); err != nil {
 			return nil, inField("cost_"+x.ID, fmt.Errorf("%s: %w", x.Number, err))
 		}
 		if in.Cost != nil && total != nil {
@@ -869,6 +878,9 @@ func toolingResultForm(o toolingOrderRow, f url.Values) ([]tooling.ResultInput, 
 		return nil, inField(first, errors.New("Bitte für mindestens ein Werkzeug ein Ergebnis wählen."))
 	}
 	if total != nil {
+		if c := toolingCents(*total); c > 0 && c < int64(len(out)) {
+			return nil, inField("gesamt", errors.New(toolingCostTooSmall))
+		}
 		for i, c := range tooling.Split(*total, len(out)) {
 			out[i].Cost = &c
 		}
