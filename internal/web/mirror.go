@@ -357,17 +357,38 @@ func peerAddr(n haNode, own *hostnet.Summary) string {
 	return ""
 }
 
-// peerPathAddrs: Adressen aus den Wegen ohne die eigene, lebende zuerst.
+// peerPathAddrs: Adressen aus den Wegen ohne die eigenen, lebende zuerst.
 func peerPathAddrs(n haNode, own *hostnet.Summary) []string {
+	mine := ownAddrSet(own)
 	var out []string
 	for _, alive := range []bool{true, false} {
 		for _, pa := range n.Paths {
-			if a := hostOnly(pa.Addr); pa.Alive == alive && a != "" && a != netHost(own) && !slices.Contains(out, a) {
+			if a := hostOnly(pa.Addr); pa.Alive == alive && a != "" && !mine[addrKey(a)] && !slices.Contains(out, a) {
 				out = append(out, a)
 			}
 		}
 	}
 	return out
+}
+
+// ownAddrSet: alle Adressen dieses Servers – Karten und was er selbst meldet.
+func ownAddrSet(own *hostnet.Summary) map[string]bool {
+	out := map[string]bool{addrKey(netHost(own)): true}
+	addrs, _ := ifaceAddrs()
+	for _, a := range addrs {
+		if n, ok := a.(*net.IPNet); ok {
+			out[n.IP.String()] = true
+		}
+	}
+	return out
+}
+
+// addrKey: IP in einheitlicher Schreibweise, Namen klein.
+func addrKey(a string) string {
+	if ip := net.ParseIP(a); ip != nil {
+		return ip.String()
+	}
+	return strings.ToLower(a)
 }
 
 // netHost: Adresse ohne Präfix, "" wenn nicht gemeldet.

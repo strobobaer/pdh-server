@@ -632,9 +632,9 @@ type inetSheetServer struct{ Name, Addr string }
 func inetSheetServers(self inetSheetServer, peers []haNode) []inetSheetServer {
 	out := []inetSheetServer{self}
 	for _, n := range peers {
-		addrs := []string{netHost(n.Net)}
-		if addrs[0] == "" {
-			addrs = peerPathAddrs(n, &hostnet.Summary{Addr: self.Addr})
+		addrs := peerPathAddrs(n, &hostnet.Summary{Addr: self.Addr})
+		if a := netHost(n.Net); a != "" && !slices.Contains(addrs, a) {
+			addrs = append([]string{a}, addrs...)
 		}
 		out = append(out, inetSheetServer{n.ID, strings.Join(addrs, ", ")})
 	}
