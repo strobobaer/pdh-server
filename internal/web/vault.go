@@ -186,6 +186,7 @@ type vaultBackupRow struct {
 	Version string    `json:"version"`
 	Kind    string    `json:"kind"`
 	Size    int64     `json:"size"`
+	Missing int       `json:"missing"` // so vielen Anhängen fehlt darin die Datei
 }
 
 // Label: eine Sicherung in der Auswahl.
@@ -194,8 +195,12 @@ func (b vaultBackupRow) Label() string {
 	if kind == "" {
 		kind = b.Kind
 	}
+	gap := ""
+	if b.Missing > 0 {
+		gap = fmt.Sprintf(" · unvollständig, %d Dateien fehlen", b.Missing)
+	}
 	return fmt.Sprintf("%s · %s · Version %s · %s MB", b.At.Local().Format("02.01.2006 15:04"), kind, b.Version,
-		strings.Replace(fmt.Sprintf("%.1f", float64(b.Size)/(1<<20)), ".", ",", 1))
+		strings.Replace(fmt.Sprintf("%.1f", float64(b.Size)/(1<<20)), ".", ",", 1)) + gap
 }
 
 type vaultStatus struct {

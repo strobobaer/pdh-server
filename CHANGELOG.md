@@ -14,7 +14,8 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Neu
 - Kennwort-Tresor im Ausfallschutz-Verbund: Der Tresor läuft nur auf dem aktiven Server und zieht beim Wechsel mit um. Der andere Server lädt Programm, Einstellungen und Dateien vorher und meldet auf der Karte, ob er bereit ist.
-- Kennwort-Tresor: Beide Server sichern jede Nacht für sich. Mit der Sicherung aufs Netzlaufwerk gehen auch die Dateien des Tresors außer Haus, und der Wiederaufbau eines Servers bringt sie zurück.
+- Kennwort-Tresor: Beide Server sichern jede Nacht für sich. Mit der Sicherung aufs Netzlaufwerk gehen auch die Dateien des Tresors außer Haus, und der Wiederaufbau eines Servers bringt sie zurück. Danach melden sich alle am Tresor einmal neu an.
+- Kennwort-Tresor: Fehlt in einer Sicherung zu Anhängen die Datei, steht in der Auswahl „unvollständig“.
 - Kennwort-Tresor: Nach einem Serverwechsel prüft das PDH, ob Einstellungen und Anhänge vollständig sind, und meldet, was fehlt.
 
 ### Geändert

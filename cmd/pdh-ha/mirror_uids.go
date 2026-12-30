@@ -159,6 +159,17 @@ func (w *mirrorWorker) uidHold(label string) string {
 	return ""
 }
 
+// noVault: Beide Server sind bekannt, und keiner hat den Benutzer des Kennwort-Tresors.
+func (w *mirrorWorker) noVault() bool {
+	if w.d.uids == nil {
+		return false
+	}
+	own, partner := w.d.uids()
+	_, a := parseUIDs(own)[vaultnode.User]
+	_, b := parseUIDs(partner)[vaultnode.User]
+	return own != "" && partner != "" && !a && !b
+}
+
 // vaultReady: Auf beiden Servern gibt es den Benutzer des Kennwort-Tresors. Vorher ruhen seine Quellen
 // ohne Meldung: Der Update-Agent des Partners ist mit dem Bereitstellen noch nicht fertig.
 func (w *mirrorWorker) vaultReady() bool {

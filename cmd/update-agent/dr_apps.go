@@ -42,9 +42,9 @@ func drFileSources(repoDir string, exists func(string) bool) []drSource {
 		{Label: "ssl-pdh", Path: "/etc/ssl/pdh"},
 		// Gitea: Repositories, Einstellungen (custom/conf/app.ini), Daten; die Datenbank steckt in der Grundsicherung
 		{Label: "gitea", Path: "/var/lib/gitea", Filter: []string{"--exclude=/log/"}},
-		// Kennwort-Tresor: Schlüssel der Anmeldungen und Anhänge (verschlüsselt); die Datenbank steckt in der Grundsicherung. Seine
-		// Einstellungen schreibt „Tresor wieder einrichten“ neu – das Kennwort des Postfachs gehört nicht aufs Laufwerk
-		{Label: vaultnode.DataLabel, Path: vaultnode.DataDir, Filter: []string{"--exclude=/icon_cache/", "--exclude=/tmp/"}},
+		// Kennwort-Tresor: Anhänge (verschlüsselt); die Datenbank steckt in der Grundsicherung. Seine Einstellungen schreibt
+		// „Tresor wieder einrichten“ neu, den Schlüssel der Anmeldungen legt der Tresor beim Start neu an – beides ist geheim
+		{Label: vaultnode.DataLabel, Path: vaultnode.DataDir, Filter: []string{"--exclude=/icon_cache/", "--exclude=/tmp/", "--exclude=/rsa_key*"}},
 	}
 	var out []drSource
 	for _, s := range all {

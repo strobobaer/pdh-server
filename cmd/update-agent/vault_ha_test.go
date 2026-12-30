@@ -126,6 +126,38 @@ func TestVaultStandbyPreparesAndReports(t *testing.T) {
 	}
 }
 
+// Wechselt während des Ladens die Rolle oder der Stand, wird nichts mehr mit dem alten Stand bereitgestellt.
+func TestVaultStandbyChangedWhileLoading(t *testing.T) {
+	for name, change := range map[string]func(*vaultFixture){
+		"aktiv":   func(f *vaultFixture) { f.db.Standby, f.db.ReadOnly = false, false },
+		"Version": func(f *vaultFixture) { f.db.Version = "1.39.0" },
+	} {
+		f := vaultPassive(t)
+		load := f.agent.vault.fetch
+		once := false
+		f.agent.vault.fetch = func(ctx context.Context, v string, out io.Writer) error {
+			err := load(ctx, v, out)
+			if !once {
+				once = true
+				change(f)
+			}
+			return err
+		}
+		now, try := time.Now(), map[string]time.Time{}
+		f.agent.vaultTick(context.Background(), now, try)
+		if len(f.scripts) != 0 || len(f.agent.vaultOwnSites()) != 0 {
+			t.Errorf("%s: %v", name, f.scripts)
+		}
+		if name == "Version" {
+			f.mirrored(t)
+			f.agent.vaultTick(context.Background(), now.Add(time.Minute), try)
+			if f.agent.vaultCurrent() != "1.39.0" {
+				t.Error("nicht nachgeholt: ", f.scripts)
+			}
+		}
+	}
+}
+
 func TestVaultStandbyWithoutProgram(t *testing.T) {
 	f := vaultPassive(t)
 	n := 0

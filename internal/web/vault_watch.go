@@ -54,7 +54,7 @@ func vaultAlarm(st vaultStatus, now time.Time) string {
 	case st.EnvStale:
 		return "Nach dem Serverwechsel gelten im Tresor ältere Einstellungen. Bitte auf der Karte „Angaben übernehmen“ drücken."
 	case s.Missing > 0 && now.Sub(s.MovedAt) < vaultMissingFor:
-		return fmt.Sprintf("Nach dem Serverwechsel fehlt zu %d Anhängen im Tresor die Datei. Der andere Server oder eine Sicherung hat sie vielleicht noch.", s.Missing)
+		return fmt.Sprintf("Nach dem Serverwechsel fehlt zu %d Anhängen im Tresor die Datei. Sie liegt vielleicht noch auf dem anderen Server im Papierkorb der Spiegelung (/var/lib/.pdh-papierkorb/JJJJ-MM-TT/tresor/attachments) oder in einer Sicherung.", s.Missing)
 	case s.Live && s.GateErr != "":
 		return "Die tägliche Sperrprüfung des Tresors ist nicht gelungen: " + s.GateErr
 	case s.Note != "":

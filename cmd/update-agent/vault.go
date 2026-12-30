@@ -745,6 +745,7 @@ type vaultBackupInfo struct {
 	Version string    `json:"version"`
 	Kind    string    `json:"kind"`
 	Size    int64     `json:"size"`
+	Missing int       `json:"missing,omitempty"` // so vielen Anhängen fehlt darin die Datei
 }
 
 var vaultBackupRe = regexp.MustCompile(`^(\d{8}T\d{6}Z)-(1\.\d+\.\d+)-(taeglich|hand|update|vorher)$`)
@@ -767,6 +768,9 @@ func (a *updateAgent) vaultBackups() []vaultBackupInfo {
 			if st, err := os.Stat(a.vaultPath(vaultBakDir + "/" + e.Name() + "/" + f)); err == nil {
 				b.Size += st.Size()
 			}
+		}
+		if n, err := os.ReadFile(a.vaultPath(vaultBakDir + "/" + e.Name() + "/fehlend")); err == nil {
+			b.Missing, _ = strconv.Atoi(strings.TrimSpace(string(n)))
 		}
 		out = append(out, b)
 	}

@@ -138,12 +138,26 @@ use_version() { # aktuelles Programm umstellen (atomar)
     ln -sfn -- "$1" "$OPT/.current.neu"
     mv -fT -- "$OPT/.current.neu" "$OPT/current"
 }
-# Sichern: erst vollständig in einen Zwischenordner, dann umbenennen. Setzt BACKUP.
+# Anhänge, die laut Datenbank da sein müssen, sortiert
+anhaenge() { # Datenbank
+    local da
+    da="$(runuser -u postgres -- psql -X -q -At -v ON_ERROR_STOP=1 -d "$1" -c "SELECT to_regclass('public.attachments') IS NOT NULL")" || return 1
+    [[ "$da" == t ]] || return 0 # vor dem ersten Start gibt es noch keine Tabellen
+    runuser -u postgres -- psql -X -q -At -v ON_ERROR_STOP=1 -d "$1" -c "SELECT cipher_uuid || '/' || id FROM attachments" | LC_ALL=C sort
+}
+fehlen_hier() { # Anzahl der Anhänge, zu denen in $VAR die Datei fehlt
+    local soll
+    soll="$(anhaenge "$NAME")" || return 1
+    LC_ALL=C comm -23 <([[ -z "$soll" ]] || printf '%s\n' "$soll") <(find "$VAR/attachments" -mindepth 2 -maxdepth 2 -type f -printf '%P\n' 2>/dev/null | LC_ALL=C sort) | wc -l
+}
+# Sichern: erst vollständig in einen Zwischenordner, dann umbenennen. Setzt BACKUP. Fehlt zu Anhängen die Datei, steht die Anzahl
+# in „fehlend“: Die Karte nennt die Sicherung unvollständig, und sie verdrängt keine vollständige.
 BACKUP=""
 backup() { # Art (taeglich, hand, update, vorher) [weggestellte Datenbank]
-    local art="$1" need free t name db="$NAME" v
+    local art="$1" need free t name db="$NAME" v dir="$VAR" n
     if (( $# > 1 )); then
         db="$2"
+        if [[ -d "$VAR.alt" ]]; then dir="$VAR.alt"; fi # die Dateien, die zu dieser Datenbank gehören
         v="$(db_stand "$db")" || return 1
         # Ohne Vermerk das neueste Programm: Eine ältere Version darf nie auf neueren Tabellen starten
         [[ -n "$v" ]] || v="$(find "$OPT" -mindepth 1 -maxdepth 1 -type d -name '1.*' -printf '%f\n' | sort -V | tail -n1)"
@@ -151,17 +165,26 @@ backup() { # Art (taeglich, hand, update, vorher) [weggestellte Datenbank]
         v="$(db_version)" || return 1
     fi
     version_ok "$v" || return 1
-    need=$(( $(sql "SELECT pg_database_size('$db')") / 1024 + $(du -sk -- "$VAR" | cut -f1) + 102400 ))
+    need=$(( $(sql "SELECT pg_database_size('$db')") / 1024 + $(du -sk -- "$dir" | cut -f1) + 102400 ))
     free="$(df -Pk -- "$BAK" | awk 'NR==2 {print $4}')"
     (( free > need )) || { echo "FEHLER: Für die Sicherung ist zu wenig Platz frei ($(( free / 1024 )) MB, gebraucht werden rund $(( need / 1024 )) MB)." >&2; return 1; }
     find "$BAK" -mindepth 1 -maxdepth 1 -name '.neu-*' -exec rm -rf -- {} + || return 1
     t="$(mktemp -d "$BAK/.neu-XXXXXX")" || return 1
+    anhaenge "$db" > "$t/.vorher" || return 1
     runuser -u postgres -- pg_dump -Fc -d "$db" > "$t/db.dump" || return 1
     runuser -u postgres -- pg_restore --list < "$t/db.dump" > /dev/null || return 1
     # tar meldet 1, wenn sich eine Datei beim Lesen ändert – das ist hier kein Fehler
-    tar -C "$VAR" --exclude=./icon_cache --exclude=./tmp --exclude=./.pdh-mirror-id --exclude=.pdh-teil -czf "$t/daten.tar.gz" . || (( $? == 1 )) || return 1
+    tar -C "$dir" --exclude=./icon_cache --exclude=./tmp --exclude=./.pdh-mirror-id --exclude=.pdh-teil -czvf "$t/daten.tar.gz" . > "$t/.liste" || (( $? == 1 )) || return 1
     printf '%s\n' "$v" > "$t/version"
-    ( cd "$t" && sha256sum db.dump daten.tar.gz version > SHA256SUMS ) || return 1
+    # Es fehlt nur, was vor und nach dem Sichern in der Datenbank stand: Inzwischen Gelöschtes oder Neues zählt nicht
+    anhaenge "$db" > "$t/.nachher" || return 1
+    n="$(LC_ALL=C comm -12 "$t/.vorher" "$t/.nachher" | LC_ALL=C comm -23 - <(sed -n 's#^\./attachments/##p' "$t/.liste" | LC_ALL=C sort) | wc -l)" || return 1
+    rm -f -- "$t/.vorher" "$t/.nachher" "$t/.liste"
+    if (( n > 0 )); then
+        printf '%s\n' "$n" > "$t/fehlend"
+        echo "HINWEIS: Die Sicherung ist unvollständig, zu $n Anhängen fehlt die Datei."
+    fi
+    ( cd "$t" && sha256sum db.dump daten.tar.gz version > SHA256SUMS && { [[ ! -e fehlend ]] || sha256sum fehlend >> SHA256SUMS; } ) || return 1
     sync -f "$t" || return 1
     name="$(date -u +%Y%m%dT%H%M%SZ)-$(cat "$t/version")-$art"
     [[ ! -e "$BAK/$name" ]] || return 1
@@ -175,12 +198,14 @@ KEEP=""
 prune_all() { # ein Fehler hier macht den gelungenen Auftrag nicht ungültig
     { prune_backups taeglich 14 && prune_backups hand 5 && prune_backups update 3 && prune_backups vorher 3; } || echo "HINWEIS: Alte Sicherungen ließen sich nicht aufräumen."
 }
-prune_backups() { # Art Anzahl
-    local d n="$2"
-    case "$BACKUP" in *-"$1") n=$(( n - 1 )) ;; esac
+prune_backups() { # Art Anzahl; unvollständige zählen für sich
+    local d n="$2" m="$2"
+    case "$BACKUP" in *-"$1") if [[ -e "$BAK/$BACKUP/fehlend" ]]; then m=$(( m - 1 )); else n=$(( n - 1 )); fi ;; esac
     find "$BAK" -mindepth 1 -maxdepth 1 -type d -name "[0-9]*-$1" -printf '%f\n' | sort -r | while read -r d; do
         if [[ "$d" == "$BACKUP" || "$d" == "$KEEP" ]]; then continue; fi
-        if (( n > 0 )); then n=$(( n - 1 )); continue; fi
+        if [[ -e "$BAK/$d/fehlend" ]]; then
+            if (( m > 0 )); then m=$(( m - 1 )); continue; fi
+        elif (( n > 0 )); then n=$(( n - 1 )); continue; fi
         rm -rf -- "$BAK/$d"
     done
 }
@@ -200,6 +225,7 @@ end_sessions() { # in pdh_tresor_neu: Geräte abmelden – sonst zeigten sie wei
     runuser -u postgres -- psql -X -q -v ON_ERROR_STOP=1 -1 -d "$NAME"_neu -c "DELETE FROM devices" -c "UPDATE users SET security_stamp = gen_random_uuid()::text" || return 1
 }
 # Die weggestellte Datenbank kann Eingaben enthalten, die es sonst nirgends gibt: Sie geht erst, wenn sie gesichert ist.
+ALT_HINWEIS=""
 alt_weg() {
     db_has "$NAME"_alt || return 0
     local b="$BACKUP" ok=1
@@ -209,7 +235,7 @@ alt_weg() {
         echo "HINWEIS: Der weggestellte Stand ließ sich nicht sichern und bleibt als Datenbank $NAME"_"alt liegen."
         return 1
     fi
-    [[ -z "${ALT_HINWEIS:-}" ]] || echo "### Ein Rückspielen war beim Wechsel mitten im Tauschen: Es gilt der zurückgespielte Stand. Der Stand davor liegt bei den Sicherungen, „vor dem Zurückspielen“."
+    [[ -z "$ALT_HINWEIS" ]] || echo "### Ein Rückspielen war beim Wechsel mitten im Tauschen: Es gilt der zurückgespielte Stand. Der Stand davor liegt bei den Sicherungen, „vor dem Zurückspielen“."
     db_drop "$NAME"_alt
 }
 db_swap() { # von nach: laufende Datenbank wegstellen, vorbereitete einsetzen – beides in einem Schritt
@@ -223,7 +249,13 @@ set_db_version() {
     sql "COMMENT ON DATABASE $NAME IS 'pdh-tresor stand=$1'" || return 1
     printf '%s\n' "$1" | put_file "$META/db-version" root:root 0600
 }
-journal() { printf '%s\n' "$2" | put_file "$META/$1.pending" root:root 0600; sync -f "$META"; }
+# Die Zeitlinie der Datenbank steigt mit jeder Übernahme: Ein Vermerk gilt nur in der Zeit, in der er entstand.
+zeitlinie() { sql "SELECT left(pg_walfile_name(pg_current_wal_lsn()), 8)"; }
+journal() {
+    local z
+    if z="$(zeitlinie)"; then printf '%s\n' "$z" | put_file "$META/zeitlinie" root:root 0600; else [[ -s "$META/zeitlinie" ]] || return 1; fi
+    printf '%s\n' "$2" | put_file "$META/$1.pending" root:root 0600; sync -f "$META"
+}
 journal_end() { sync -f "$META"; rm -f -- "$META/$1.pending"; sync -f "$META"; }
 prune_programs() { # nur das laufende und das vorige Programm behalten
     local d
@@ -277,9 +309,35 @@ restore_clean() {
     db_drop "$NAME"_alt || true
     rm -rf -- "$VAR.neu" "$VAR.alt"
 }
+pending_weg() { rm -f -- "$META/update.pending" "$META/rueckspielen.pending" "$META/einstellen.pending" "$META/tresor.env.alt" "$META/zeitlinie"; }
+# War seit dem Vermerk der andere Server aktiv, gelten Datenbank und Dateien von dort: Ein halber Auftrag wird dann weder zu Ende
+# geführt noch zurückgenommen. Anhänge aus seinen Ordnern kommen dazu, überschrieben wird nichts.
+recover_stale() {
+    local z have d
+    compgen -G "$META/*.pending" >/dev/null || return 0
+    have="$(cat -- "$META/zeitlinie" 2>/dev/null)" || have=""
+    [[ -n "$have" ]] || return 0
+    z="$(zeitlinie)" || return 1
+    [[ "$z" != "$have" ]] || return 0
+    stop_service
+    for d in "$VAR.alt" "$VAR.neu"; do
+        if [[ ! -d "$VAR" && -d "$d" ]]; then mv -T -- "$d" "$VAR" || return 1; fi
+        if [[ -d "$d/attachments" ]]; then
+            tar -C "$d" -cf - attachments | tar -C "$VAR" --skip-old-files -xpf - || return 1
+        fi
+    done
+    db_drop "$NAME"_neu || true
+    alt_weg || true
+    rm -rf -- "$VAR.neu" "$VAR.alt"
+    pending_weg
+    sync -f "$META"
+    if want_run; then start_service; fi
+    echo "### Ein unterbrochener Auftrag stammt aus der Zeit vor einem Serverwechsel und wurde verworfen. Es gilt der jetzige Stand."
+}
 # ── Nach einem Abbruch (Neustart, Stromausfall, Kill) aufräumen ──
 recover() {
     local phase a b c
+    recover_stale || return 1
     if [[ -f "$META/update.pending" ]]; then
         read -r phase a b c < "$META/update.pending" || return 1   # Phase von nach Sicherung
         version_ok "$a" && version_ok "$b" || return 1
@@ -649,7 +707,7 @@ if [[ -e "$UNIT" ]]; then
     prune_all
     if [[ "$leave" == 1 ]]; then
         if [[ -f "$META/rueckspielen.pending" ]]; then restore_clean; fi
-        rm -f -- "$META/update.pending" "$META/rueckspielen.pending" "$META/einstellen.pending" "$META/tresor.env.alt"
+        pending_weg
         sync -f "$META"
     fi
     systemctl disable pdh-tresor.service >/dev/null 2>&1 || true
@@ -712,7 +770,7 @@ install -d -o "$NAME" -g "$NAME" -m 0700 "$VAR"
 install -d -o root -g root -m 0700 "$BAK"
 install -d -o root -g root -m 0711 "$CONF"
 # Halbe Aufträge aus der Zeit als aktiver Server: Die Datenbank folgt jetzt dem anderen
-rm -f -- "$META/update.pending" "$META/rueckspielen.pending" "$META/einstellen.pending" "$META/tresor.env.alt"
+pending_weg
 rm -rf -- "$VAR.neu" "$VAR.alt"
 sync -f "$META"
 unit_write
@@ -725,9 +783,24 @@ echo "### Version $V liegt bereit"
 `
 
 // vaultStandbyBackupInner: tägliche Sicherung am passiven Server, gelesen aus der mitlaufenden Kopie der Datenbank.
+// Fehlen hier noch Dateien, wartet sie; gibt es seit einem Tag gar keine, entsteht eine als unvollständig gekennzeichnete.
+// Hält sie das Einspielen der Datenbank auf, bricht sie ab: Ein Rollentausch darf nie auf sie warten.
 const vaultStandbyBackupInner = vaultHelpers + `need_own
-backup taeglich || fail "Die Sicherung ist fehlgeschlagen."
+n="$(fehlen_hier)" || fail "Die Liste der Anhänge ist nicht lesbar."
+if (( n > 0 )) && [[ -n "$(find "$BAK" -mindepth 1 -maxdepth 1 -type d -name '[0-9]*-taeglich' -mmin -1380 -print -quit)" ]]; then
+    fail "Zu $n Anhängen fehlt auf diesem Server noch die Datei. Die Sicherung wird nachgeholt."
+fi
+( trap - EXIT
+  while sleep 1; do
+    sql "SELECT count(pg_terminate_backend(d.pid)) FROM pg_stat_activity d WHERE d.datname = '$NAME' AND d.application_name = 'pg_dump' AND EXISTS (SELECT 1 FROM pg_stat_activity s WHERE s.backend_type = 'startup' AND (s.wait_event_type IN ('Lock', 'BufferPin') OR s.wait_event LIKE 'RecoveryConflict%'))" || true
+  done ) >/dev/null 2>&1 8>&- 9>&- &
+wache=$!
+ok=1
+backup taeglich || ok=0
+kill "$wache" 2>/dev/null || true
+[[ "$ok" == 1 ]] || fail "Die Sicherung ist fehlgeschlagen."
 prune_all
+[[ ! -e "$BAK/$BACKUP/fehlend" ]] || fail "Die Sicherung ist unvollständig: Zu $(cat -- "$BAK/$BACKUP/fehlend") Anhängen fehlt auf diesem Server die Datei."
 `
 
 // vaultStandbyGoneInner: Am aktiven Server wurde der Dienst entfernt. Dateien und Sicherungen bleiben auch hier.
@@ -756,11 +829,7 @@ fi
 # Reste eines Auftrags, der am anderen Server abgebrochen ist
 db_drop "$NAME"_neu || true
 ALT_HINWEIS=1 alt_weg || true
-rows="$(runuser -u postgres -- psql -X -q -At -v ON_ERROR_STOP=1 -d "$NAME" -c "SELECT cipher_uuid || '/' || id FROM attachments")" || fail "Die Liste der Anhänge ist nicht lesbar."
-n=0
-while read -r f; do
-    if [[ -n "$f" && ! -f "$VAR/attachments/$f" ]]; then n=$(( n + 1 )); fi
-done <<<"$rows"
+n="$(fehlen_hier)" || fail "Die Liste der Anhänge ist nicht lesbar."
 printf '%s\n' "$n" | put_file "$META/fehlende-dateien" root:root 0600
 if (( n > 0 )); then echo "### Zu $n Anhängen fehlt die Datei"; else echo "### Alle Dateien sind da"; fi
 `

@@ -260,7 +260,7 @@ func TestVaultMirrorNeverHoldsSwap(t *testing.T) {
 	if err := <-done; err != nil {
 		t.Error(err)
 	}
-	if w := strings.Join(f.texts("warn"), "\n"); !strings.Contains(w, "beim Rollentausch nicht vollständig") {
+	if w := strings.Join(f.texts("warn"), "\n"); !strings.Contains(w, "beim Rollentausch nicht vollständig") || !strings.Contains(w, "/var/lib/.pdh-papierkorb/JJJJ-MM-TT/tresor") {
 		t.Error(w)
 	}
 }
@@ -291,9 +291,80 @@ func TestVaultMirrorUIDs(t *testing.T) {
 	if n := run(); n != 0 || len(f.texts("alarm")) != 1 || f.w.snapshot().Err != "" {
 		t.Error(n, f.texts("alarm"), f.w.snapshot().Err)
 	}
+	// Auch die Sofort-Übertragung hält an, ohne als gestört zu gelten
+	f.w.d.lexists = func(string) bool { return true }
+	n := f.rs.count()
+	for _, l := range []string{vaultnode.DataLabel, vaultnode.ConfLabel} {
+		if err := f.w.runPaths(context.Background(), l, []string{"a"}); !errors.As(err, new(uidHoldError)) {
+			t.Errorf("%s: %v", l, err)
+		}
+	}
+	f.w.onWatch(context.Background(), newMirrorWatch(nil, time.Hour, func(string, []string) {}, func() {}), vaultnode.DataLabel, []string{"a"})
+	if f.rs.count() != n || f.w.snapshot().WatchErr != "" {
+		t.Error("Sofort-Übertragung: ", f.rs.count()-n, f.w.snapshot().WatchErr)
+	}
 	partner = "pdh=1:1,pdh_tresor=990:990"
 	if n := run(); n != 2 {
 		t.Error(n)
+	}
+	if err := f.w.runPaths(context.Background(), vaultnode.DataLabel, []string{"a"}); err != nil {
+		t.Error(err)
+	}
+}
+
+// Auch der Empfänger nimmt die Dateien bei abweichender Nummer nicht an und rührt den Ordner nicht an.
+func TestVaultMirrorRecvUIDs(t *testing.T) {
+	dir := filepath.ToSlash(t.TempDir())
+	on := mirrorSettings
+	on.MirrorOn = true
+	v := mirrorInboxView{Role: ha.Passive, Term: 1, Settings: on, UIDs: "pdh=1:1,pdh_tresor=970:970", PeerUIDs: "pdh=2:2,pdh_tresor=949:970"}
+	in := newMirrorInbox(mirrorInboxDeps{ev: testEvents(t), repo: dir, statePath: filepath.Join(dir, mirrorInboxFile), view: func() mirrorInboxView { return v },
+		sources: func(ha.Settings) []ha.MirrorSource {
+			return []ha.MirrorSource{{Label: vaultnode.DataLabel, Path: dir + "/tresor", Soft: true}}
+		}})
+	_, _, r := in.Accept(context.Background(), "a", "node", mirrorRequest{Label: vaultnode.DataLabel, Term: 1})
+	if !strings.Contains(r, "Benutzerkennung pdh_tresor: hier 970, Partner 949") {
+		t.Error(r)
+	}
+	if _, err := os.Stat(dir + "/tresor"); err == nil {
+		t.Error("Zielordner angelegt")
+	}
+	v.PeerUIDs = "pdh=2:2,pdh_tresor=970:970"
+	if _, _, r = in.Accept(context.Background(), "a", "node", mirrorRequest{Label: vaultnode.DataLabel, Term: 1}); strings.Contains(r, "Benutzerkennung") {
+		t.Error(r)
+	}
+}
+
+// Übernahme ohne Tresor, danach eingerichtet: kein Alarm, und Gelöschtes verschwindet auch am Partner. Gab es ihn am Partner
+// schon, bleibt es bei der Bestätigung.
+func TestVaultMirrorSetupAfterPromote(t *testing.T) {
+	for _, known := range []bool{false, true} {
+		f := vaultMirrorFix(t)
+		own, partner := "pdh=1:1", "pdh=1:1"
+		if known {
+			partner = "pdh=1:1,pdh_tresor=990:990"
+		}
+		f.w.d.proof = func(l string) (bool, bool) { return l != vaultnode.DataLabel && l != vaultnode.ConfLabel, false }
+		f.w.d.uids = func() (string, string) { return own, partner }
+		for _, p := range []string{vaultnode.DataDir, vaultnode.ConfDir} {
+			f.files[p], f.full[p] = false, false
+		}
+		f.w.set(true, ha.Passive, 1, mirrorSettings)
+		f.w.set(true, ha.Active, 2, mirrorSettings)
+		if err := f.w.runAll(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		own, partner = "pdh=1:1,pdh_tresor=990:990", "pdh=1:1,pdh_tresor=990:990"
+		for _, p := range []string{vaultnode.DataDir, vaultnode.ConfDir} {
+			f.files[p], f.full[p] = true, true
+		}
+		f.advance(time.Minute)
+		if err := f.w.runAll(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		if n := len(f.texts("alarm")); (n != 0) != known || f.w.unproven(vaultnode.DataLabel) != known {
+			t.Errorf("Tresor am Partner %v: %v", known, f.texts("alarm"))
+		}
 	}
 }
 

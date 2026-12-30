@@ -402,7 +402,9 @@ func (w *mirrorWorker) markPromoted() error {
 // Partner behält seine Dateien. Alarm einmal je Quelle. Gespeichert wird vor dem Lauf.
 // R63 (U3): Eine Quelle, die bei der Übernahme fehlt und keinen eigenen Beleg hat, wird vorgemerkt
 // (AbsentAtPromote) und beim Erscheinen unbelegt: Der Beleg des Partners allein gibt nie --delete.
+// Nachrangige Quellen (Kennwort-Tresor) fehlen zu Recht, solange es ihn auf keinem der beiden Server gibt.
 func (w *mirrorWorker) settlePromotion(srcs []ha.MirrorSource, present map[string]bool) {
+	noVault := w.noVault()
 	w.mu.Lock()
 	promoted := w.st.Promoted
 	changed := promoted
@@ -422,7 +424,7 @@ func (w *mirrorWorker) settlePromotion(srcs []ha.MirrorSource, present map[strin
 		case own:
 			ls.AbsentAtPromote = false
 		case !present[m.Label]:
-			ls.AbsentAtPromote = !ls.Unproven
+			ls.AbsentAtPromote = !ls.Unproven && !(m.Soft && noVault)
 		default:
 			ls.AbsentAtPromote = false
 			if !ls.Unproven {
@@ -1394,6 +1396,9 @@ func (w *mirrorWorker) runPathsOpt(ctx context.Context, label string, paths []st
 		defer stop()
 		if !ok || !w.vaultReady() {
 			return errMirrorBusy
+		}
+		if h := w.uidHold(label); h != "" {
+			return uidHoldError(h)
 		}
 		if err := w.sendPaths(sctx, m, term, s, paths); err != nil {
 			return softError{err}

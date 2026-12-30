@@ -357,6 +357,14 @@ func (a *updateAgent) vaultLoadProgram(ctx context.Context, v string, now time.T
 	return fmt.Errorf("Das Programm %s ist noch nicht geladen", v)
 }
 
+var errVaultChanged = errors.New("Der Stand hat sich inzwischen geändert, das PDH beginnt neu")
+
+// vaultSame: Gilt der gelesene Stand noch, und hat dieser Server noch dieselbe Aufgabe?
+func (a *updateAgent) vaultSame(ctx context.Context, d vaultnode.DB) bool {
+	n, err := a.vaultDB(ctx)
+	return err == nil && n.Standby == d.Standby && n.Version == d.Version && n.UID == d.UID && n.GID == d.GID && n.Soll == d.Soll
+}
+
 // vaultPrepare stellt den Tresor hier bereit, ohne ihn zu starten.
 func (a *updateAgent) vaultPrepare(ctx context.Context, d vaultnode.DB, now time.Time, try map[string]time.Time) error {
 	if d.Version == "" || d.UID == 0 || d.GID == 0 {
@@ -364,6 +372,10 @@ func (a *updateAgent) vaultPrepare(ctx context.Context, d vaultnode.DB, now time
 	}
 	if err := a.vaultLoadProgram(ctx, d.Version, now, try); err != nil {
 		return err
+	}
+	// Das Laden kann lange dauern: Inzwischen kann dieser Server aktiv oder die Datenbank auf einem anderen Stand sein
+	if !a.vaultSame(ctx, d) {
+		return errVaultChanged
 	}
 	uid, gid := a.vaultIDs()
 	rev := vaultUnitRev()
@@ -375,6 +387,9 @@ func (a *updateAgent) vaultPrepare(ctx context.Context, d vaultnode.DB, now time
 		return errors.New("Das Bereitstellen ist noch nicht gelungen, das PDH versucht es weiter")
 	}
 	ran, err := a.vaultRunNow(vaultJobRec{What: "Bereitstellen für den Verbund", Kind: "standby"}, func(ctx context.Context, out io.Writer) error {
+		if !a.vaultSame(ctx, d) {
+			return errVaultChanged
+		}
 		if err := a.vaultExec(ctx, vaultStandbyInner, map[string]string{"PDH_TRESOR_VERSION": d.Version, "PDH_TRESOR_ARG": strconv.Itoa(d.UID) + ":" + strconv.Itoa(d.GID)}, "", out); err != nil {
 			return err
 		}
@@ -382,6 +397,9 @@ func (a *updateAgent) vaultPrepare(ctx context.Context, d vaultnode.DB, now time
 	})
 	if !ran {
 		return errors.New("Das Bereitstellen wartet auf einen anderen Vorgang")
+	}
+	if errors.Is(err, errVaultChanged) {
+		return err
 	}
 	try["bereitstellen"] = now
 	if err != nil {
@@ -447,6 +465,9 @@ func (a *updateAgent) vaultStandbyTick(ctx context.Context, now time.Time, try m
 		}
 	}
 	add(a.vaultPrepare(ctx, d, now, try))
+	if d, err = a.vaultDB(ctx); err != nil || !d.Standby || !d.Role || d.Soll != vaultnode.On && d.Soll != vaultnode.Off {
+		return // inzwischen aktiv oder entfernt: Der nächste Durchgang beginnt mit dem neuen Stand
+	}
 	if a.vaultInstalled() {
 		if st := a.vaultLoad(); !st.Passive || st.Nr != d.Nr {
 			_ = a.vaultAdopt(d, false)
@@ -465,6 +486,9 @@ func (a *updateAgent) vaultStandbyTick(ctx context.Context, now time.Time, try m
 	}
 	if d.Next != "" { // Update am aktiven Server angekündigt
 		_ = a.vaultLoadProgram(ctx, d.Next, now, try)
+		if n, err := a.vaultDB(ctx); err != nil || !n.Standby {
+			return
+		}
 	}
 	a.vaultReadyWrite(vaultnode.NodeInfo{At: time.Now(), Ready: len(problems) == 0, Problem: strings.Join(problems, ". "), Programs: a.vaultPrograms()})
 

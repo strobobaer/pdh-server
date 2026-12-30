@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -343,6 +344,19 @@ func TestDRFileSources(t *testing.T) {
 		}
 		if s.Label == "systemd" && strings.Join(s.Filter, " ") != "--exclude=pdh-ha.service --exclude=pdh-tresor.service --include=pdh*.service --include=gitea.service --exclude=*" {
 			t.Errorf("systemd-Filter %v", s.Filter)
+		}
+	}
+}
+
+// Kennwort-Tresor: Anhänge ja, der Schlüssel der Anmeldungen und die Einstellungen nie.
+func TestDRFileSourcesVault(t *testing.T) {
+	got := drFileSources("/opt/pdh", drFakeExists("/var/lib/pdh-tresor", "/etc/pdh-tresor"))
+	if len(got) != 1 || got[0].Label != "tresor" || got[0].Path != "/var/lib/pdh-tresor" || !slices.Contains(got[0].Filter, "--exclude=/rsa_key*") {
+		t.Fatalf("%+v", got)
+	}
+	for _, want := range []string{`restore_dir tresor /var/lib/pdh-tresor "--exclude=/rsa_key*"`, "einmal neu an"} {
+		if !strings.Contains(pdh.RestoreScript, want) {
+			t.Errorf("Wiederherstellung: %q fehlt", want)
 		}
 	}
 }
@@ -681,13 +695,5 @@ func TestRootScriptsGitSafeDirectory(t *testing.T) {
 				t.Errorf("%s:%d git ohne safe.directory: %s", f, i+1, l)
 			}
 		}
-	}
-}
-
-// Kennwort-Tresor: nur Schlüssel und Anhänge, nie die Einstellungen mit dem Kennwort des Postfachs.
-func TestDRFileSourcesVault(t *testing.T) {
-	got := drFileSources("/opt/pdh", drFakeExists("/var/lib/pdh-tresor", "/etc/pdh-tresor"))
-	if len(got) != 1 || got[0].Label != "tresor" || got[0].Path != "/var/lib/pdh-tresor" {
-		t.Fatalf("%+v", got)
 	}
 }

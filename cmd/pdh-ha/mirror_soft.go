@@ -7,8 +7,10 @@ package main
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
+	"pdh/internal/core/vaultnode"
 	"pdh/internal/ha"
 )
 
@@ -74,7 +76,7 @@ func (w *mirrorWorker) runSoft(ctx context.Context, srcs []ha.MirrorSource, r so
 			max = min(max, time.Until(end)-time.Second)
 		}
 		if max <= 0 {
-			w.d.ev.add(ha.Event{Kind: "warn", Text: "Dateien des Kennwort-Tresors beim Rollentausch nicht mehr abgeglichen: keine Zeit mehr"})
+			w.d.ev.add(ha.Event{Kind: "warn", Text: "Dateien des Kennwort-Tresors beim Rollentausch nicht mehr abgeglichen: keine Zeit mehr. " + w.softWhere(r.s)})
 			return
 		}
 		fctx, cancel := context.WithTimeout(ctx, max)
@@ -110,10 +112,16 @@ func (w *mirrorWorker) runSoft(ctx context.Context, srcs []ha.MirrorSource, r so
 			}
 		}
 		if err != nil && r.final {
-			w.d.ev.add(ha.Event{Kind: "warn", Text: "Dateien des Kennwort-Tresors beim Rollentausch nicht vollständig abgeglichen: " + err.Error()})
+			w.d.ev.add(ha.Event{Kind: "warn", Text: "Dateien des Kennwort-Tresors beim Rollentausch nicht vollständig abgeglichen: " + strings.TrimRight(err.Error(), ": .") + ". " + w.softWhere(r.s)})
 		}
 		w.noteSoft(m.Label, err, saw, r.s)
 	}
+}
+
+// softWhere: wo eine nicht mehr übertragene Datei zu finden ist.
+func (w *mirrorWorker) softWhere(s ha.Settings) string {
+	return fmt.Sprintf("Fehlt danach ein Anhang, liegt er noch auf dem bisher aktiven Server: unter %s oder nach dem nächsten Abgleich %d Tage lang unter %s",
+		vaultnode.DataDir, s.MirrorTrashDays, ha.MirrorTrashDir(vaultnode.DataDir, "JJJJ-MM-TT", vaultnode.DataLabel))
 }
 
 func (w *mirrorWorker) softFull(ctx context.Context, m ha.MirrorSource, r softRun) error {

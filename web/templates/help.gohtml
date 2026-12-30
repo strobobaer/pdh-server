@@ -7827,7 +7827,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Neue Version:</b> Zuerst lädt der andere Server sie, erst dann wird getauscht. Ist er nicht erreichbar, wartet das Update: Er könnte den Tresor danach sonst nicht übernehmen.</li>
       <li><b>Sicherungen:</b> Beide Server sichern jede Nacht für sich. Zurückspielen geht am aktiven Server mit dessen Sicherungen.</li>
       <li><b>Zweiter Server mit eigenem Tresor:</b> Er lässt sich dem Verbund nicht hinzufügen, denn seine Datenbank würde ersetzt. Zuerst dort sichern und den Dienst entfernen.</li>
-      <li><b>Nach einem Ausfall</b> prüft das PDH, ob Einstellungen und Anhänge vollständig angekommen sind, und meldet, was fehlt.</li>
+      <li><b>Nach einem Ausfall</b> prüft das PDH, ob Einstellungen und Anhänge vollständig angekommen sind, und meldet, was fehlt. Ein großer Anhang, der kurz vor dem Wechsel hochgeladen wurde, liegt noch auf dem anderen Server: 14 Tage lang im Papierkorb der Spiegelung unter <code>/var/lib/.pdh-papierkorb/JJJJ-MM-TT/tresor/attachments</code>.</li>
     </ul></div>
   <div class="hb-howto"><b><i class="ti ti-refresh"></i> So spielst du eine neue Version ein</b>
     <ol class="hb-steps">
@@ -7842,7 +7842,8 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Danach melden sich alle Personen neu an. War der Tresor abgeschaltet, bleibt er es.</li>
     </ol>
     <p><b>Achtung, nur auf demselben Server:</b> Die Sicherungen des Tresors liegen allein auf diesem Server unter <code>/var/lib/pdh-tresor-sicherung</code>. Sie gehören <b>nicht</b> zur Datensicherung des PDH. Fällt der Server oder sein Datenträger ganz aus, sind sie mit weg. Kopiere den Ordner deshalb regelmäßig an einen sicheren Ort.</p>
-    <p><b>Wiederaufbau vom Netzlaufwerk:</b> Ist die Sicherung aufs Netzlaufwerk eingeschaltet (Server-Einstellungen → Ausfallschutz), liegen dort auch Datenbank, Schlüssel und Anhänge des Tresors. Nach dem Wiederaufbau eines Servers drückst du auf der Karte <b>Tresor wieder einrichten</b> und dann <b>Einschalten</b>. Von selbst startet er nicht.</p>
+    <p><b>Wiederaufbau vom Netzlaufwerk:</b> Ist die Sicherung aufs Netzlaufwerk eingeschaltet (Server-Einstellungen → Ausfallschutz), liegen dort auch Datenbank und Anhänge des Tresors. Nach dem Wiederaufbau eines Servers drückst du auf der Karte <b>Tresor wieder einrichten</b> und dann <b>Einschalten</b>. Von selbst startet er nicht. Der Schlüssel der Anmeldungen kommt aus Sicherheitsgründen nicht auf das Laufwerk; der Tresor legt einen neuen an, und alle Personen melden sich einmal neu an.</p>
+    <p><b>„Unvollständig“ in der Auswahl:</b> In dieser Sicherung fehlt zu einigen Anhängen die Datei. Das kommt am zweiten Server vor, wenn dort noch nicht alles angekommen ist. Nimm zum Zurückspielen möglichst eine Sicherung ohne diesen Zusatz.</p>
     <p><b>Nicht verschlüsselt:</b> Die Sicherungsdateien selbst sind nicht verschlüsselt; auf dem Server kann sie nur root lesen. Die Kennwörter darin bleiben verschlüsselt, Namen und E-Mail-Adressen sind lesbar. Behandle jede Kopie vertraulich.</p></div>
   <div class="hb-howto"><b><i class="ti ti-power"></i> So schaltest du ihn ab oder entfernst ihn</b>
     <ol class="hb-steps">

@@ -154,8 +154,9 @@ func TestVaultPanelStates(t *testing.T) {
 	p.St.MailOK = true
 	has("Testmail", p, []string{"vault/enable"}, []string{"Zuerst muss eine Testmail gelingen"})
 	p.St.State.Live, p.St.State.Name, p.St.State.Latest, p.St.Newer = true, "tresor.example.org", "1.38.0", true
-	p.St.Backups = []vaultBackupRow{{ID: "20261229-020000-taeglich", At: time.Now(), Version: "1.37.5", Kind: "taeglich", Size: 1 << 20}}
-	has("läuft", p, []string{"Zustand: läuft", "https://tresor.example.org", "vault/disable", "vault/update", `name="version" value="1.38.0"`, "täglich · Version 1.37.5 · 1,0 MB"}, []string{"vault/enable"})
+	p.St.Backups = []vaultBackupRow{{ID: "20261229-020000-taeglich", At: time.Now(), Version: "1.37.5", Kind: "taeglich", Size: 1 << 20},
+		{ID: "20261228-020000-taeglich", At: time.Now(), Version: "1.37.5", Kind: "taeglich", Size: 1 << 20, Missing: 3}}
+	has("läuft", p, []string{"Zustand: läuft", "https://tresor.example.org", "vault/disable", "vault/update", `name="version" value="1.38.0"`, "täglich · Version 1.37.5 · 1,0 MB<", "1,0 MB · unvollständig, 3 Dateien fehlen"}, []string{"vault/enable"})
 	// „Speichern“ im Menüband sendet nur die Angaben, nie „Zurückspielen“ oder „Entfernen“
 	out := renderSNMPTemplate(t, "vault-panel", p)
 	if a, b := strings.Count(out, "<form"), strings.Count(out, "<form data-band-action"); a != b+1 {

@@ -309,7 +309,7 @@ func (rt *mirrorRT) view() mirrorInboxView {
 	if w == nil {
 		return mirrorInboxView{}
 	}
-	v := mirrorInboxView{Role: w.Role, Term: w.Term, Settings: w.Settings}
+	v := mirrorInboxView{Role: w.Role, Term: w.Term, Settings: w.Settings, UIDs: rt.ownUIDsNow(), PeerUIDs: w.PartnerUIDs}
 	rt.rmu.Lock()
 	v.ReturnedAt = rt.retAt
 	rt.rmu.Unlock()
