@@ -94,4 +94,27 @@ func TestToolingPartReady(t *testing.T) {
 	if told(resp) != 1 || told(buyer) != 1 {
 		t.Errorf("neues Unterschreiten: Zuständige %d, Einkäufer %d", told(resp), told(buyer))
 	}
+
+	// Entschieden wird mit dem Stand unter der Sperre, nicht mit dem vom Beginn des Laufs
+	stand := func() toolingPartRow {
+		t.Helper()
+		list, err := e.h.toolingPartRows(e.ctx, map[string]bool{e.partA: true}, "")
+		e.must(err)
+		return list[0]
+	}
+	low := stand()
+	book(inventory.MovementIn, 40)
+	run()
+	enough := stand()
+	e.must(e.h.toolingReady(e.ctx, low))
+	if told(resp) != 1 {
+		t.Error("überholter Stand meldet, obwohl inzwischen genug da ist")
+	}
+	book(inventory.MovementOut, 40)
+	run()
+	e.must(e.h.toolingReady(e.ctx, enough))
+	run()
+	if told(resp) != 2 {
+		t.Errorf("überholter Stand „genug“ gibt den Merker frei: %d", told(resp))
+	}
 }

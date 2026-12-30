@@ -45,6 +45,7 @@ type toolingDue struct {
 	Units   []toolingUnitView
 	DueOn   string // spätestens an diesem Arbeitstag (Intervall in Tagen)
 	Limits  bool   // es gibt ein Intervall
+	Of      string // gehört nicht zum Kopf selbst, sondern zu seinen Messern
 }
 
 const toolingLikely = "laut Zähler voraussichtlich fällig"
@@ -94,7 +95,10 @@ func (d toolingDue) Text() string {
 			break
 		}
 	}
-	return joinSub(s, d.Likely, d.DueOn)
+	if s = joinSub(s, d.Likely, d.DueOn); d.Of != "" && s != "" {
+		s = d.Of + ": " + s
+	}
+	return s
 }
 
 // toolingAmount: „142 von 200 h“; atLeast = es fehlen Werte früherer Einsätze.
@@ -168,23 +172,47 @@ func (h *Handler) toolingDues(ctx context.Context, lang string, to time.Time, co
 
 // toolingPlaceDues ergänzt die Einsatzstellen um den Stand ihres Werkzeugs – nicht bei einem Werkzeug einer anderen
 // Abteilung (ItemID leer) und ohne Fälligkeit an einer stillgelegten Anlage.
-func (h *Handler) toolingPlaceDues(ctx context.Context, lang string, list []toolingPlaceRow) error {
-	var ids []string
+// Bei einem Kopf gehört der Stand seiner Messer dazu; ist er dringender, gilt er für die Einsatzstelle (OwnDue bleibt der des Kopfs).
+func (h *Handler) toolingPlaceDues(ctx context.Context, places toolingPlaces, list []toolingPlaceRow) error {
+	var ids, heads []string
 	for _, p := range list {
 		if p.UseID != "" && (p.ItemID != "" || p.PartID != "") {
 			ids = append(ids, p.UseID)
+			if p.ItemID != "" {
+				heads = append(heads, p.ItemID)
+			}
 		}
 	}
 	if len(ids) == 0 {
 		return nil
 	}
+	inside, err := h.toolingInsides(ctx, places, heads)
+	if err != nil {
+		return err
+	}
+	for _, x := range inside {
+		if x.UseID != "" && !x.Foreign() {
+			ids = append(ids, x.UseID)
+		}
+	}
+	lang := places.lang
 	dues, err := h.toolingDues(ctx, lang, time.Now(), `u.id = ANY($2::uuid[])`, ids)
 	for i := range list {
-		d := dues[list[i].UseID]
-		if list[i].Gone {
-			d.Level, d.Likely, d.Missing, d.DueOn = tooling.LevelNone, "", false, ""
+		calm := func(d toolingDue) toolingDue {
+			if list[i].Gone {
+				d.Level, d.Likely, d.Missing, d.DueOn = tooling.LevelNone, "", false, ""
+			}
+			return d
 		}
-		list[i].Due = d
+		list[i].Due = calm(dues[list[i].UseID])
+		list[i].OwnDue = list[i].Due
+		if x := inside[list[i].ItemID]; x != nil {
+			x.Due = calm(dues[x.UseID])
+			if list[i].Inside = x; toolingDueLess(x.Due, list[i].Due) {
+				list[i].Due = x.Due
+				list[i].Due.Of = tr(lang, "Messer")
+			}
+		}
 	}
 	return err
 }
@@ -304,11 +332,12 @@ func (h *Handler) toolingUsedBefore(ctx context.Context, t toolingItem) (bool, e
 
 // toolingValues liest die Felder w_<Einheit>. keepEmpty: leere Felder löschen den Wert (Nachtrag); beim Ausbau bleibt
 // ein leeres Feld „unbekannt“ und ein vorhandener Zwischenstand stehen.
-func toolingValues(f url.Values, keepEmpty bool) (tooling.Values, error) {
+// pre: toolingInsidePre für die Messer im Kopf, sonst leer.
+func toolingValues(f url.Values, pre string, keepEmpty bool) (tooling.Values, error) {
 	out := tooling.Values{}
 	for k := range f {
-		id, ok := strings.CutPrefix(k, "w_")
-		if !ok {
+		id, ok := strings.CutPrefix(k, "w_"+pre)
+		if !ok || (pre == "" && strings.HasPrefix(id, toolingInsidePre)) {
 			continue
 		}
 		if !bareUUIDRe.MatchString(id) || len(out) > 50 {
@@ -326,10 +355,10 @@ func toolingValues(f url.Values, keepEmpty bool) (tooling.Values, error) {
 }
 
 // toolingTaken: Einheiten, deren Vorschlag ausdrücklich übernommen wurde (u_<Einheit>=1, setzt „Übernehmen“).
-func toolingTaken(f url.Values) tooling.Taken {
+func toolingTaken(f url.Values, pre string) tooling.Taken {
 	out := tooling.Taken{}
 	for k := range f {
-		if id, ok := strings.CutPrefix(k, "u_"); ok && f.Get(k) == "1" {
+		if id, ok := strings.CutPrefix(k, "u_"+pre); ok && bareUUIDRe.MatchString(id) && f.Get(k) == "1" {
 			out[id] = true
 		}
 	}
@@ -361,8 +390,8 @@ func (h *Handler) ToolingValuesWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, tr(lang, "Keine Berechtigung."), http.StatusForbidden)
 		return
 	}
-	in := tooling.NoteInput{UseID: id, Stamp: r.PostForm.Get("stand"), By: getUser(r).ID, Taken: toolingTaken(r.PostForm)}
-	in.Values, err = toolingValues(r.PostForm, true)
+	in := tooling.NoteInput{UseID: id, Stamp: r.PostForm.Get("stand"), By: getUser(r).ID, Taken: toolingTaken(r.PostForm, "")}
+	in.Values, err = toolingValues(r.PostForm, "", true)
 	if err == nil {
 		allowed := func() error {
 			if !may() || !h.toolingAtInfra(r, permToolingChange, infra) {
@@ -782,7 +811,7 @@ func (d toolingKindDue) save(ctx context.Context, tx pgx.Tx, kind string) error 
 	if err := tooling.SetKindUnits(ctx, tx, kind, d.units); err != nil {
 		return err
 	}
-	return tooling.RefreshDue(ctx, tx, `i.kind_id = $1::uuid`, kind)
+	return tooling.RefreshDue(ctx, tx, `k.id = $1::uuid`, kind)
 }
 
 // toolingFirstUnit: Eine neue Art ohne eigene Angabe zählt in der ersten Einheit der Liste.

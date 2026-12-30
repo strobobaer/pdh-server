@@ -23,7 +23,35 @@
 
   function none(form) { // „Nichts einbauen“ sperrt die Auswahl
     var n = form.querySelector('[data-tl-none]');
-    all('[name=rein]', form).forEach(function (r) { r.disabled = !!(n && n.checked); });
+    all('[name=rein]', form).forEach(function (r) { r.disabled = !!(n && n.checked) || r.getAttribute('data-tl-blunt') !== null; });
+  }
+
+  // Vorschläge des Zählers zum gewählten Zeitpunkt. Übernommen wird nie von selbst; ein schon übernommener, jetzt
+  // anderer Vorschlag wird wieder geleert.
+  function suggests(form, done) {
+    var when = form.querySelector('[name=at]'), place = form.querySelector('[name=stelle]'), boxes = all('[data-tl-suggest]', form);
+    if (!boxes.length || !when || !place) return;
+    var asked = when.value;
+    when.addEventListener('change', function () {
+      if (when.value === asked) return;
+      var mine = asked = when.value;
+      fetch((form.getAttribute('data-tl-suggest-url') || '/werkzeuge/wechsel/vorschlag') + '?stelle=' + encodeURIComponent(place.value) + '&at=' + encodeURIComponent(mine), { credentials: 'same-origin' })
+        .then(function (r) { return r.ok ? r.json() : []; })
+        .catch(function () { return []; })
+        .then(function (list) {
+          if (mine !== asked) return;
+          boxes.forEach(function (box) {
+            var id = box.getAttribute('data-tl-suggest'), u = list.filter(function (x) { return x.id === id; })[0] || { value: '', text: '' };
+            var field = form.querySelector('[name="w_' + id + '"]'), took = form.querySelector('[name="u_' + id + '"]');
+            box.querySelector('small').textContent = u.text;
+            box.querySelector('[data-tl-take]').setAttribute('data-value', u.value);
+            box.hidden = !u.value;
+            box.style.display = u.value ? '' : 'none';
+            if (took.value && field.value !== u.value) field.value = took.value = '';
+          });
+          done();
+        });
+    });
   }
 
   function wizard(form) {
@@ -50,37 +78,14 @@
     }
     function join() { return Array.prototype.filter.call(arguments, Boolean).join(' · '); }
 
-    // Vorschläge des Zählers zum gewählten Zeitpunkt. Übernommen wird nie von selbst; ein schon übernommener, jetzt
-    // anderer Vorschlag wird wieder geleert.
-    var asked = '';
-    function suggest() {
-      var when = form.querySelector('[name=at]'), place = form.querySelector('[name=stelle]'), boxes = all('[data-tl-suggest]', form);
-      if (!boxes.length || !when || when.value === asked) return;
-      var mine = asked = when.value;
-      fetch((form.getAttribute('data-tl-suggest-url') || '/werkzeuge/wechsel/vorschlag') + '?stelle=' + encodeURIComponent(place.value) + '&at=' + encodeURIComponent(mine), { credentials: 'same-origin' })
-        .then(function (r) { return r.ok ? r.json() : []; })
-        .catch(function () { return []; })
-        .then(function (list) {
-          if (mine !== asked) return;
-          boxes.forEach(function (box) {
-            var id = box.getAttribute('data-tl-suggest'), u = list.filter(function (x) { return x.id === id; })[0] || { value: '', text: '' };
-            var field = form.querySelector('[name="w_' + id + '"]'), took = form.querySelector('[name="u_' + id + '"]');
-            box.querySelector('small').textContent = u.text;
-            box.querySelector('[data-tl-take]').setAttribute('data-value', u.value);
-            box.hidden = !u.value;
-            box.style.display = u.value ? '' : 'none';
-            if (took.value && field.value !== u.value) field.value = took.value = '';
-          });
-          if (at === steps.length - 1) summary();
-        });
-    }
+    suggests(form, function () { if (at === steps.length - 1) summary(); });
 
     function summary() {
       sum.textContent = '';
       var rows = [];
       var split = all('[data-tl-part]', form).filter(function (x) { return amount(x) > 0; }).map(function (x) { return x.value.trim() + ' ' + x.getAttribute('data-tl-part'); }).join(', ');
       if (split) rows.push([T('Raus'), join(text('warum'), text('reason_id'), split, text('retire_reason_id'))]);
-      if (form.querySelector('[name=ziel]')) rows.push([T('Raus'), join(text('warum'), text('reason_id'), text('ziel'), text('retire_reason_id'))]);
+      if (form.querySelector('[name=ziel]')) rows.push([T('Raus'), join(text('warum'), text('reason_id'), text('ziel'), text('retire_reason_id'), text('messer_scharf'))]);
       rows.push([T('Wann'), text('at')]);
       var run = all('[data-tl-unit]', form).filter(function (x) { return x.value; });
       if (run.length) rows.push([T('Laufleistung'), run.map(function (x) { return x.value + ' ' + x.getAttribute('data-tl-unit'); }).join(', ')]);
@@ -174,11 +179,8 @@
     ['change', 'input'].forEach(function (ev) {
       form.addEventListener(ev, function (e) {
         if (!msg.hidden && !missing(steps[at])) msg.hidden = true; // der Hinweis hat sich erledigt
-        if (ev === 'change' && e.target.name === 'at') suggest();
       });
     });
-    var when = form.querySelector('[name=at]');
-    if (when) asked = when.value;
     var start = steps.findIndex(function (s) { return s.getAttribute('data-tl-key') === form.getAttribute('data-tl-start'); });
     show(start < 0 ? 0 : start);
   }
@@ -216,6 +218,7 @@
     }
     switches();
     return picked ? '' : !hits.length ? 'none' : !one.length ? 'Nummer und Gravur passen nicht genau. Bitte das richtige Werkzeug antippen.'
+      : one.length === 1 && radio(one[0]).getAttribute('data-tl-blunt') !== null ? 'In diesem Kopf stecken stumpfe Messer. Bitte sie zuerst tauschen.'
       : one.length > 1 ? 'Mehrere Werkzeuge passen. Bitte eines antippen.'
       : '„Nichts einbauen“ ist angekreuzt. Bitte den Haken entfernen und noch einmal scannen.';
   }
@@ -294,6 +297,7 @@
     });
   });
   all('[data-tl-wizard]').forEach(none);
+  all('[data-tl-ask]').forEach(function (f) { suggests(f, function () {}); });
   switches();
   all('[data-tl-wizard]').forEach(function (f) { wizard(f); if (f.getAttribute('data-tl-online')) whenOnline(f); });
 })();

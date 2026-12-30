@@ -87,6 +87,9 @@ func CreateOrder(ctx context.Context, tx pgx.Tx, in OrderInput) (id, number stri
 		case it.Status != Waiting && it.Status != Stock:
 			return "", "", refuse("Zum Schärfen geben lässt sich nur ein Werkzeug, das im Lager liegt oder auf Schärfen wartet.")
 		}
+		if err := items[x.ID].apart(ctx, tx); err != nil {
+			return "", "", err
+		}
 	}
 	if in.ExpectedOn != nil && in.ExpectedOn.Format(isoDay) < orderDay(at) {
 		return "", "", refuseAt("expected_on", "Die erwartete Rückkehr liegt vor dem Versand.")

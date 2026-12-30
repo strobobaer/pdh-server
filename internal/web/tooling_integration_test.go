@@ -126,7 +126,7 @@ func (e *tlEnv) status(id string) string {
 }
 
 func (e *tlEnv) openUse(place string) string {
-	return e.str(`SELECT COALESCE((SELECT id::text FROM tooling_uses WHERE place_id = $1::uuid AND ended_at IS NULL AND voided_at IS NULL), '')`, place)
+	return e.str(`SELECT COALESCE((SELECT id::text FROM tooling_uses WHERE place_id = $1::uuid AND ended_at IS NULL AND voided_at IS NULL AND parent_use_id IS NULL), '')`, place)
 }
 
 func (e *tlEnv) change(uid, place, use, in, once string, more url.Values) *httptest.ResponseRecorder {
@@ -239,7 +239,7 @@ func TestToolingSightPerDepartment(t *testing.T) {
 		t.Errorf("Zustand %s", s)
 	}
 	// dieselben Wege im zentralen Netz (perm_gate.go)
-	for path, want := range map[string]string{"/stumpf": permToolingSharpen, "/edit": permToolingEdit, "/delete": permToolingAdmin, "/ausmustern": permToolingRetire, "/vorschlag": permToolingChange} {
+	for path, want := range map[string]string{"/stumpf": permToolingSharpen, "/edit": permToolingEdit, "/delete": permToolingAdmin, "/ausmustern": permToolingRetire, "/vorschlag": permToolingChange, "/messer": permToolingChange, "/ersetzen": permToolingChange} {
 		if _, perm, ref, id, hit := matchGate("POST", "/werkzeuge/"+tA+path); !hit || perm != want || ref != toolingRef || id != tA {
 			t.Errorf("Netz %s: %s %s %s", path, perm, ref, id)
 		}

@@ -566,14 +566,16 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     mit 0.82.497 gebaut; offen Browserprüfung am Testverbund. Paket 4 (Terminal, Scannen,
     Etikett „Werkzeug“, Kosten nachtragen; Migrationen 630/631, `terminal_tooling.go`, `tooling_scan.go`, `tooling_labels.go`, `tooling_costs.go`) mit
     0.82.511 gebaut; offen Browserprüfung am Testverbund und Probe am echten Terminal samt Etikettendrucker. Paket 5a (Kleinteile als Menge,
-    „Aus dem Lager übernehmen“; Migration 640, `core/tooling/parts.go`, `part_roles.go`, `tooling_parts*.go`) mit 0.82.516 gebaut; offen Browserprüfung am Testverbund. Es fehlen
-    5b (Zerspaner mit Kopf/Messer/Satz) und Paket 6 (Auswertungen). Dauerregeln: Der Mindestbestand zählt jedes Stück im Besitz (scharf, eingebaut,
+    „Aus dem Lager übernehmen“; Migration 640, `core/tooling/parts.go`, `part_roles.go`, `tooling_parts*.go`) mit 0.82.516 gebaut; Paket 5b (Kopf, Messersatz, lose Messer im Kopf;
+    Migration 642, `core/tooling/heads.go`, `tooling_heads.go`) mit 0.82.520; offen Browserprüfung beider am Testverbund. Es fehlt Paket 6 (Auswertungen). Dauerregeln: Was in einem Kopf steckt, bewegt nur
+    `Change` mit dem Kopf oder `HeadChange`; der Inhalt hat einen eigenen Einsatz (`parent_use_id`), seine Schritte tragen `main_event_id`, zurückgenommen wird nur am Kopf. Wer Werkzeuge sperrt, nimmt den
+    Inhalt mit (`lockWithContent`); wer neu etwas aus dem Haus oder aus dem Bestand gibt, prüft `apart`. Offene Einsätze zählt man je Einsatzstelle ohne die mit `parent_use_id`. Lose Messer laufen im selben Kopf seit dem Einsetzen weiter (`sinceSharp`); „wartet auf Schärfen“ zeigt nur `ToSharpen()`, ohne Schärfen heißt es „Stumpf“. Laufleistung und „noch scharf“ für den Inhalt nimmt der Server nur mit Recht an den Messern (`toolingInsideAllowed`), sonst gelten sie als stumpf. Der Mindestbestand zählt jedes Stück im Besitz (scharf, eingebaut,
     stumpf, außer Haus; Anwender 30.12.2026). Die Warnung „zu wenig einsatzbereit“ (`tooling_ready.go`, Migration 641) ist davon getrennt: je Art an und mit Zahl, je Teil änderbar (0 = aus), gezählt wird
     nur Scharfes, gemeldet einmal je Unterschreiten (`ready_alerted_at`); ob sie gilt, sagt nur `ReadyMin()`. Kleinteile haben keinen zweiten Bestand: ihr Zustand ist der Lagerort (`tooling_node_roles`), gebucht wird nur über
     `Change`, `PartStep`, `UndoPart` und `takeFromStock` des Kerns, der über `inventory` bucht; jede Bewegung steht in `tooling_stock_moves` und lässt sich im Lager nicht stornieren.
     Am Ort „im Einsatz“ weist `bookTx` fremde Buchungen ab (`checkToolingInUse`; Inventuren und Berichtigungen zur eingebauten Menge hin sind frei); zurückgenommen wird nur an einen Ort mit derselben Aufgabe wie beim Buchen (`FromRole`).
     Sperrreihenfolge mit Lager: Inventursperre (geteilt, `LockStockFirst`), Anlagen und Lagerorte, Einsatzstellen, Aufgaben, Werkzeuge, Einsätze, Schärfaufträge, Gravur, zuletzt Ersatzteile
-    (`inventory.LockStock`) und Bestand; Meldungen des Lagers (`PublishBooked`) erst nach dem Commit. Buchen verlangt zusätzlich `inventory.book` an jedem Lagerort (`toolingPartNodesAllowed`). Weiter: Einsätze und Zustände nur über `internal/core/tooling` buchen (Sperre
+    (`inventory.LockStock`), Kleinteile (`tooling_parts`, `lockPartKind`) und Bestand; Meldungen des Lagers (`PublishBooked`) erst nach dem Commit. Buchen verlangt zusätzlich `inventory.book` an jedem Lagerort (`toolingPartNodesAllowed`). Weiter: Einsätze und Zustände nur über `internal/core/tooling` buchen (Sperre
     Einsatzstelle, dann Aufgaben, dann Werkzeuge nach ID), aus der Oberfläche nur über `toolingBook` (Rechte vor der Transaktion, Grundlage darin
     neu gelesen) und mit gesehenem Stand (`UseStamp`, `letzter`); der Zähler der Anlage ist nur ein Vorschlag und macht nie
     „fällig“; Einsatzstellen werden stillgelegt, nicht gelöscht; Kosten zeigen nur über `toolingCostSQL`/`toolingCostIDs`; der

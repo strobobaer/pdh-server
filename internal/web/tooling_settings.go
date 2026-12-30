@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/url"
@@ -27,6 +28,7 @@ type toolingKindRow struct {
 	Warn                          int
 	Task                          bool
 	Tracking                      string // Führung: single, quantity, both
+	Build, Insert                 string // Vorgabe der Ausführung; bei Köpfen Art der passenden Messer
 	Auto                          string // Schärfauftrag von selbst ab so vielen wartenden Werkzeugen
 	ReadyWarn                     bool   // Kleinteile: Warnung „zu wenig einsatzbereit“
 	ReadyMin                      string
@@ -51,6 +53,7 @@ type toolingSettingsData struct {
 	Users         []UserOption
 	Groups        []partnerOption
 	Roles         []toolingRoleRow
+	Builds        []partnerOption
 	Depts         []partnerOption
 	Storages      []partnerOption
 	CanEdit       bool
@@ -66,7 +69,7 @@ func (h *Handler) ToolingSettingsPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	d := toolingSettingsData{BaseData: h.baseData(r, "tooling-settings", "Arten und Gründe", tr(lang, "Werkzeuge")), CanEdit: h.toolingKindEverywhere(r), Msg: q.Get("msg"), Err: q.Get("fehler")}
+	d := toolingSettingsData{BaseData: h.baseData(r, "tooling-settings", "Arten und Gründe", tr(lang, "Werkzeuge")), CanEdit: h.toolingKindEverywhere(r), Builds: toolingBuilds, Msg: q.Get("msg"), Err: q.Get("fehler")}
 	if err := h.toolingSettingsLoad(r, &d); err != nil {
 		componentLog("werkzeuge").Error().Err(err).Msg("einstellungen laden")
 		d.Err = tr(lang, "Die Einstellungen konnten gerade nicht geladen werden.")
@@ -83,7 +86,7 @@ func (h *Handler) toolingSettingsLoad(r *http.Request, d *toolingSettingsData) e
 		return err
 	}
 	rows, err := h.db.Query(ctx, `SELECT k.id::text, k.name, k.sharpenable, k.max_sharpenings, k.min_size::float8, k.min_size_label, k.active, k.sort,
-			k.tracking, k.every_days, k.warn_percent, k.make_task, k.auto_order_from, k.ready_warn, k.ready_min::float8, COALESCE(k.responsible_to::text, ''), COALESCE(k.responsible_group_id::text, ''),
+			k.tracking, k.every_days, k.warn_percent, k.make_task, k.auto_order_from, k.ready_warn, k.ready_min::float8, COALESCE(k.responsible_to::text, ''), COALESCE(k.responsible_group_id::text, ''), k.build, COALESCE(k.insert_kind_id::text, ''),
 			(SELECT COUNT(*) FROM tooling_items i WHERE i.kind_id = k.id AND `+toolingVisibleSQL("i", 1)+`) FROM tooling_kinds k ORDER BY k.active DESC, k.sort, lower(k.name)`, sight.Arg())
 	if err != nil {
 		return err
@@ -94,7 +97,7 @@ func (h *Handler) toolingSettingsLoad(r *http.Request, d *toolingSettingsData) e
 		var most, days, auto *int
 		var least, ready *float64
 		if err := rows.Scan(&k.ID, &k.Name, &k.Sharpenable, &most, &least, &k.SizeLabel, &k.Active, &k.Sort,
-			&k.Tracking, &days, &k.Warn, &k.Task, &auto, &k.ReadyWarn, &ready, &k.Resp, &k.Group, &k.Items); err != nil {
+			&k.Tracking, &days, &k.Warn, &k.Task, &auto, &k.ReadyWarn, &ready, &k.Resp, &k.Group, &k.Build, &k.Insert, &k.Items); err != nil {
 			return err
 		}
 		if k.Min = toolingNum(least); most != nil {
@@ -293,7 +296,11 @@ func (h *Handler) ToolingKindWeb(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		due, err = toolingKindDueForm(f)
 	}
-	track := f.Get("tracking")  // leer = unverändert
+	track := f.Get("tracking")                                                  // leer = unverändert
+	build, insert := f.Get("build"), strings.TrimSpace(f.Get("insert_kind_id")) // ebenso
+	if err == nil && ((build != "" && toolingBuildLabel(build) == "") || (insert != "" && !bareUUIDRe.MatchString(insert))) {
+		err = errors.New("Ungültige Auswahl.")
+	}
 	units := f.Has("einheiten") // ohne diesen Teil des Formulars bleiben Einheiten und Intervalle, wie sie sind
 	if err == nil {
 		err = h.toolingTx(ctx, nil, func(tx pgx.Tx) error {
@@ -307,6 +314,9 @@ func (h *Handler) ToolingKindWeb(w http.ResponseWriter, r *http.Request) {
 						return err
 					}
 				}
+				if err := toolingKindBuild(ctx, tx, id, build, insert); err != nil {
+					return err
+				}
 				if units {
 					return due.save(ctx, tx, id)
 				}
@@ -318,7 +328,7 @@ func (h *Handler) ToolingKindWeb(w http.ResponseWriter, r *http.Request) {
 				if _, err := tx.Exec(ctx, `SELECT 1 FROM tooling_kinds WHERE id = $1::uuid FOR UPDATE`, id); err != nil {
 					return err
 				}
-				if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM tooling_items WHERE kind_id = $1::uuid AND status IN ('waiting', 'sharpening_int', 'sharpening_ext'))`, id).Scan(&waiting); err != nil {
+				if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM tooling_items WHERE kind_id = $1::uuid AND (status IN ('sharpening_int', 'sharpening_ext') OR (status = 'waiting' AND parent_id IS NULL)))`, id).Scan(&waiting); err != nil {
 					return err
 				}
 				if waiting {
@@ -340,6 +350,9 @@ func (h *Handler) ToolingKindWeb(w http.ResponseWriter, r *http.Request) {
 					return err
 				}
 			}
+			if err == nil {
+				err = toolingKindBuild(ctx, tx, id, build, insert)
+			}
 			if err == nil && units {
 				return due.save(ctx, tx, id)
 			}
@@ -347,6 +360,20 @@ func (h *Handler) ToolingKindWeb(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	h.toolingListDone(w, r, id, name, "arten", err)
+}
+
+// toolingKindBuild: Vorgabe der Ausführung; nur Köpfe nennen die Art ihrer Messer.
+func toolingKindBuild(ctx context.Context, tx pgx.Tx, id, build, insert string) error {
+	switch {
+	case build == "":
+		return nil
+	case build != tooling.BuildHead:
+		insert = ""
+	case insert == id:
+		return errors.New("Die Messer brauchen eine eigene Art.")
+	}
+	_, err := tx.Exec(ctx, `UPDATE tooling_kinds SET build = $2, insert_kind_id = NULLIF($3, '')::uuid WHERE id = $1::uuid`, id, build, insert)
+	return err
 }
 
 // ToolingReasonWeb: POST /werkzeuge/gruende und /werkzeuge/gruende/{id}; use=change|retire beim Anlegen (auch in der Adresse).

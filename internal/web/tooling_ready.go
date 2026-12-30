@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"pdh/internal/core/tooling"
+	"pdh/internal/modules/inventory"
 )
 
 // Werkzeugarchiv: Warnung „zu wenig einsatzbereit“ für Kleinteile. Eingeschaltet je Art (tooling_kinds.ready_warn, ready_min), je Teil
@@ -61,13 +62,14 @@ func (h *Handler) ToolingPartReadyWeb(w http.ResponseWriter, r *http.Request) {
 
 // runToolingReady meldet neue Unterschreitungen und gibt den Merker frei, sobald wieder genug da oder die Warnung aus ist.
 func (h *Handler) runToolingReady(ctx context.Context) error {
-	rows, err := h.db.Query(ctx, `SELECT t.part_id::text FROM tooling_parts t JOIN tooling_kinds k ON k.id = t.kind_id WHERE k.ready_warn OR t.ready_alerted_at IS NOT NULL`)
+	rows, err := h.db.Query(ctx, `SELECT t.part_id::text, t.ready_alerted_at IS NOT NULL FROM tooling_parts t JOIN tooling_kinds k ON k.id = t.kind_id WHERE k.ready_warn OR t.ready_alerted_at IS NOT NULL`)
 	if err != nil {
 		return err
 	}
-	ids := map[string]bool{}
+	ids, told := map[string]bool{}, map[string]bool{}
 	var id string
-	if _, err := pgx.ForEachRow(rows, []any{&id}, func() error { ids[id] = true; return nil }); err != nil {
+	var done bool
+	if _, err := pgx.ForEachRow(rows, []any{&id, &done}, func() error { ids[id], told[id] = true, done; return nil }); err != nil {
 		return err
 	}
 	list, err := h.toolingPartRows(ctx, ids, "")
@@ -75,6 +77,9 @@ func (h *Handler) runToolingReady(ctx context.Context) error {
 		return err
 	}
 	for _, p := range list {
+		if p.ReadyShort() == told[p.ID] {
+			continue // nichts Neues
+		}
 		if err := h.toolingReady(ctx, p); err != nil {
 			componentLog("werkzeuge").Error().Err(err).Str("teil", p.ID).Msg("einsatzbereite kleinteile prüfen")
 		}
@@ -82,11 +87,34 @@ func (h *Handler) runToolingReady(ctx context.Context) error {
 	return nil
 }
 
+// toolingReadyLocked liest ein Teil unter Sperre neu: Bis zum Commit ändern sich weder Bestand noch Merker. Reihenfolge wie beim Buchen
+// (Inventursperre, Ersatzteil, Kleinteil). ok = false: Das Teil gehört nicht mehr zum Werkzeugarchiv.
+func toolingReadyLocked(ctx context.Context, tx pgx.Tx, id string) (p toolingPartRow, ok bool, err error) {
+	if err = inventory.LockStock(ctx, tx, []string{id}); err != nil {
+		return p, false, err
+	}
+	if _, err = tx.Exec(ctx, `SELECT 1 FROM tooling_parts WHERE part_id = $1::uuid FOR UPDATE`, id); err != nil {
+		return p, false, err
+	}
+	list, err := toolingPartRowsIn(ctx, tx, []string{id}, "")
+	if err != nil || len(list) == 0 {
+		return p, false, err
+	}
+	return list[0], true, nil
+}
+
 // toolingReady meldet an die Zuständigen der Art, sonst an den Einkäufer des Teils – und nur an Personen, die das Kleinteil sehen.
+// p ist der Stand vom Beginn des Laufs und nur ein Anlass: Entschieden wird mit dem Stand unter der Sperre.
 func (h *Handler) toolingReady(ctx context.Context, p toolingPartRow) error {
 	if !p.ReadyShort() {
-		_, err := h.db.Exec(ctx, `UPDATE tooling_parts SET ready_alerted_at = NULL WHERE part_id = $1::uuid AND ready_alerted_at IS NOT NULL`, p.ID)
-		return err
+		return h.toolingTx(ctx, nil, func(tx pgx.Tx) error {
+			now, ok, err := toolingReadyLocked(ctx, tx, p.ID)
+			if err != nil || !ok || now.ReadyShort() {
+				return err
+			}
+			_, err = tx.Exec(ctx, `UPDATE tooling_parts SET ready_alerted_at = NULL WHERE part_id = $1::uuid AND ready_alerted_at IS NOT NULL`, p.ID)
+			return err
+		})
 	}
 	var resp, group, buyer string
 	err := h.db.QueryRow(ctx, `SELECT COALESCE(k.responsible_to::text, ''), COALESCE(k.responsible_group_id::text, ''), COALESCE(s.buyer_id::text, '')
@@ -105,10 +133,15 @@ func (h *Handler) toolingReady(ctx context.Context, p toolingPartRow) error {
 	if err != nil || len(people) == 0 {
 		return err // niemand da: Der Merker bleibt frei, bis es Zuständige gibt
 	}
-	body := "Zu wenig einsatzbereit: " + p.Number + " " + p.Name + " – scharf " + p.QtyU(p.Sharp) + ", mindestens " + p.QtyU(*p.ReadyMin()) + "\n" + p.URL()
+	var body string
 	type mail struct{ conv, msg, uid string }
 	var sent []mail
 	err = h.toolingTx(ctx, nil, func(tx pgx.Tx) error {
+		p, ok, err := toolingReadyLocked(ctx, tx, p.ID)
+		if err != nil || !ok || !p.ReadyShort() {
+			return err
+		}
+		body = "Zu wenig einsatzbereit: " + p.Number + " " + p.Name + " – scharf " + p.QtyU(p.Sharp) + ", mindestens " + p.QtyU(*p.ReadyMin()) + "\n" + p.URL()
 		tag, err := tx.Exec(ctx, `UPDATE tooling_parts SET ready_alerted_at = now() WHERE part_id = $1::uuid AND ready_alerted_at IS NULL`, p.ID)
 		if err != nil || tag.RowsAffected() == 0 {
 			return err

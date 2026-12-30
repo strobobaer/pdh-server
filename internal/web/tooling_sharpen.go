@@ -83,7 +83,9 @@ func (h *Handler) toolingSharpenRender(w http.ResponseWriter, r *http.Request, f
 	for _, t := range all {
 		switch t.Status {
 		case tooling.Waiting:
-			d.Waiting = append(d.Waiting, t)
+			if t.ToSharpen() {
+				d.Waiting = append(d.Waiting, t)
+			}
 		case tooling.Stock: // aus der Akte heraus angekreuzt
 			if d.Picked[t.ID] && t.Sharpenable {
 				d.Waiting = append(d.Waiting, t)
@@ -122,6 +124,11 @@ func (h *Handler) toolingSharpenRender(w http.ResponseWriter, r *http.Request, f
 }
 
 func (toolingSharpenData) Tabs() []workTab { return toolingSharpenTabs }
+
+// InHead: Wartet ein Messersatz, der noch in einem Kopf steckt?
+func (d toolingSharpenData) InHead() bool {
+	return slices.ContainsFunc(d.Waiting, func(t toolingItem) bool { return t.Parent != "" })
+}
 
 // toolingSharpenOrders lädt die offenen Aufträge, zählt sie je Reiter und behält die des gewählten.
 func (h *Handler) toolingSharpenOrders(r *http.Request, d *toolingSharpenData, places toolingPlaces) error {

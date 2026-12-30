@@ -20,7 +20,8 @@ type toolingBasis struct {
 	stock                        bool     // ändert das Lager: geteilte Inventursperre zuerst (parts ≠ leer genügt)
 }
 
-// read: Prüfwert über Anlage und Abteilungen der Einsatzstellen, Werkzeuge, Lagerorte und Anlagen.
+// read: Prüfwert über Anlage und Abteilungen der Einsatzstellen, Werkzeuge, Lagerorte und Anlagen; dazu der laufende Einsatz: Wurde ein
+// Werkzeug vor den Sperren eingebaut, fehlt die Sperre seiner Einsatzstelle, und die Buchung muss neu beginnen.
 func (b toolingBasis) read(ctx context.Context, q tooling.Querier) (string, error) {
 	var s string
 	err := q.QueryRow(ctx, `WITH p AS (SELECT id, infrastructure_id FROM tooling_places WHERE id::text = ANY($1)),
@@ -28,6 +29,8 @@ func (b toolingBasis) read(ctx context.Context, q tooling.Querier) (string, erro
 			AND u.ended_at IS NULL AND u.voided_at IS NULL), i.last_infrastructure_id) AS infra FROM tooling_items i WHERE i.id::text = ANY($2)),
 		x AS (SELECT 'p' || id || ' ' || infrastructure_id AS t FROM p
 			UNION ALL SELECT 'i' || id || ' ' || COALESCE(department_id::text, '-') || ' ' || COALESCE(storage_node_id::text, '-') || ' ' || COALESCE(infra::text, '-') FROM i
+			UNION ALL SELECT 'k' || id || ' ' || parent_id FROM tooling_items WHERE parent_id IN (SELECT id FROM i) OR (parent_id IS NOT NULL AND id IN (SELECT id FROM i))
+			UNION ALL SELECT 'u' || id || ' ' || place_id FROM tooling_uses WHERE item_id IN (SELECT id FROM i) AND ended_at IS NULL AND voided_at IS NULL
 			UNION ALL SELECT 'd' || item_id || ' ' || COALESCE(department_id::text, '-') FROM tooling_department WHERE item_id IN (SELECT id FROM i)
 			UNION ALL SELECT 's' || storage_node_id || ' ' || COALESCE(department_id::text, '-') FROM storage_department WHERE storage_node_id::text = ANY($3)
 			UNION ALL SELECT 'f' || infrastructure_id || ' ' || COALESCE(department_id::text, '-') FROM infrastructure_department

@@ -83,6 +83,8 @@ type item struct {
 	id, kind    string
 	sharpenable bool
 	stepID      string // zuletzt geschriebener Schritt
+	build       string // Ausführung (heads.go)
+	number      string
 
 	Status      string     `json:"status"`
 	Storage     string     `json:"storage"`
@@ -94,9 +96,11 @@ type item struct {
 	PropNote    string     `json:"prop_note"`
 	PropBy      string     `json:"prop_by"`
 	PropAt      *time.Time `json:"prop_at"`
+	Parent      string     `json:"parent"` // Kopf, in dem der Satz steckt
 
 	Values []savedValue `json:"values,omitempty"` // nur beim Ausbau: die Zwischenstände davor
 	Ended  []savedValue `json:"ended,omitempty"`  // und die Laufleistung, wie sie der Ausbau hinterlassen hat
+	Loose  *looseUse    `json:"loose,omitempty"`  // dasselbe für lose Messer im ausgebauten Kopf
 }
 
 // lockItems sperrt die Werkzeuge in der Reihenfolge ihrer Kennung.
@@ -111,10 +115,10 @@ func lockItems(ctx context.Context, tx pgx.Tx, ids ...string) (map[string]*item,
 		it := &item{id: id}
 		err := tx.QueryRow(ctx, `SELECT i.kind_id::text, k.sharpenable, i.status, COALESCE(i.storage_node_id::text, ''),
 				COALESCE(i.last_infrastructure_id::text, ''), i.sharpen_count, i.sharp_since, i.last_size::float8,
-				COALESCE(i.proposed_reason_id::text, ''), i.proposed_note, COALESCE(i.proposed_by::text, ''), i.proposed_at
+				COALESCE(i.proposed_reason_id::text, ''), i.proposed_note, COALESCE(i.proposed_by::text, ''), i.proposed_at, i.build, i.number, COALESCE(i.parent_id::text, '')
 			FROM tooling_items i JOIN tooling_kinds k ON k.id = i.kind_id WHERE i.id = $1::uuid FOR UPDATE OF i FOR SHARE OF k`, id).
 			Scan(&it.kind, &it.sharpenable, &it.Status, &it.Storage, &it.LastInfra, &it.Sharpenings, &it.SharpSince, &it.LastSize,
-				&it.PropReason, &it.PropNote, &it.PropBy, &it.PropAt)
+				&it.PropReason, &it.PropNote, &it.PropBy, &it.PropAt, &it.build, &it.number, &it.Parent)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, refuse("Dieses Werkzeug gibt es nicht mehr.")
 		}
@@ -129,9 +133,9 @@ func lockItems(ctx context.Context, tx pgx.Tx, ids ...string) (map[string]*item,
 func (it *item) save(ctx context.Context, tx pgx.Tx, by string) error {
 	_, err := tx.Exec(ctx, `UPDATE tooling_items SET status = $2, storage_node_id = NULLIF($3, '')::uuid, last_infrastructure_id = NULLIF($4, '')::uuid,
 			sharpen_count = $5, sharp_since = $6, last_size = $7, proposed_reason_id = NULLIF($8, '')::uuid, proposed_note = $9,
-			proposed_by = NULLIF($10, '')::uuid, proposed_at = $11, updated_at = NOW(), updated_by = NULLIF($12, '')::uuid
+			proposed_by = NULLIF($10, '')::uuid, proposed_at = $11, updated_at = NOW(), updated_by = NULLIF($12, '')::uuid, parent_id = NULLIF($13, '')::uuid
 		WHERE id = $1::uuid`, it.id, it.Status, it.Storage, it.LastInfra, it.Sharpenings, it.SharpSince, it.LastSize,
-		it.PropReason, it.PropNote, it.PropBy, it.PropAt, by)
+		it.PropReason, it.PropNote, it.PropBy, it.PropAt, by, it.Parent)
 	return err
 }
 
@@ -145,6 +149,8 @@ type event struct {
 	at                                              time.Time
 	external                                        bool
 	size, cost                                      *float64
+	main, other                                     string // Schritt am Kopf, zu dem dieser gehört, und der Kopf
+	qty                                             int    // ersetzte Messer
 }
 
 // step schreibt den neuen Stand und den Verlaufseintrag samt dem Stand davor.
@@ -157,10 +163,10 @@ func (it *item) step(ctx context.Context, tx pgx.Tx, before item, ev event) erro
 		return err
 	}
 	if err := tx.QueryRow(ctx, `INSERT INTO tooling_events (item_id, action, happened_at, recorded_by, status_before, status_after, use_id,
-			reason_id, partner_id, storage_node_id, external, size, cost, note, before)
+			reason_id, partner_id, storage_node_id, external, size, cost, note, before, main_event_id, other_id, qty)
 		VALUES ($1::uuid, $2, $3, NULLIF($4, '')::uuid, $5, $6, NULLIF($7, '')::uuid, NULLIF($8, '')::uuid, NULLIF($9, '')::uuid,
-			NULLIF($10, '')::uuid, $11, $12, $13, $14, $15::jsonb) RETURNING id::text`,
-		it.id, ev.action, ev.at, ev.by, before.Status, it.Status, ev.use, ev.reason, ev.partner, ev.storage, ev.external, ev.size, ev.cost, ev.note, string(raw)).Scan(&it.stepID); err != nil {
+			NULLIF($10, '')::uuid, $11, $12, $13, $14, $15::jsonb, NULLIF($16, '')::uuid, NULLIF($17, '')::uuid, NULLIF($18::int, 0)) RETURNING id::text`,
+		it.id, ev.action, ev.at, ev.by, before.Status, it.Status, ev.use, ev.reason, ev.partner, ev.storage, ev.external, ev.size, ev.cost, ev.note, string(raw), ev.main, ev.other, ev.qty).Scan(&it.stepID); err != nil {
 		return err
 	}
 	if away(before.Status) && !away(it.Status) {
@@ -174,14 +180,15 @@ type Step struct {
 	ID, Action, UseID string
 	At                time.Time
 	before            []byte
+	main              string // Schritt am Kopf, zu dem er gehört
 }
 
 // LastStep: der letzte gültige Schritt nach dem Anlegen; ohne Schritt ist ID leer. Nachgetragene Kosten (cost) sind keiner.
 func LastStep(ctx context.Context, tx pgx.Tx, itemID string) (Step, error) {
 	var s Step
-	err := tx.QueryRow(ctx, `SELECT id::text, action, COALESCE(use_id::text, ''), happened_at, before FROM tooling_events
+	err := tx.QueryRow(ctx, `SELECT id::text, action, COALESCE(use_id::text, ''), happened_at, before, COALESCE(main_event_id::text, '') FROM tooling_events
 		WHERE item_id = $1::uuid AND undone_at IS NULL AND action NOT IN ('create', 'cost') ORDER BY seq DESC LIMIT 1`, itemID).
-		Scan(&s.ID, &s.Action, &s.UseID, &s.At, &s.before)
+		Scan(&s.ID, &s.Action, &s.UseID, &s.At, &s.before, &s.main)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Step{}, nil
 	}
@@ -253,8 +260,9 @@ type ChangeInput struct {
 	StorageID      string // Lagerort des ausgebauten Werkzeugs; leer = sein bisheriger
 	FaultID        string
 	Note           string
-	Values         Values // Laufleistung des ausgebauten Werkzeugs (usage.go)
-	Taken          Taken  // Einheiten, deren Wert die Person vom Zähler übernommen hat
+	Values         Values      // Laufleistung des ausgebauten Werkzeugs (usage.go)
+	Taken          Taken       // Einheiten, deren Wert die Person vom Zähler übernommen hat
+	Inside         InsideInput // Messer im ausgebauten Kopf (heads.go)
 
 	// Kleinteile als Menge (parts.go)
 	InPart, InNode             string     // einzubauendes Teil und sein Lagerort (statt In)
@@ -306,17 +314,20 @@ func Change(ctx context.Context, tx pgx.Tx, in ChangeInput) (ChangeResult, error
 	case mounts && !running:
 		return res, At(StepIn, refuse(infraGone))
 	}
-	items, err := lockItems(ctx, tx, res.OutItem, in.In)
+	items, inside, err := lockWithContent(ctx, tx, []string{res.OutItem, in.In})
 	if err != nil {
 		return res, err
 	}
-	var saved []savedValue
+	var saved, insideSaved []savedValue
 	if res.OutUse != "" { // Laufleistung erst unter der Sperre lesen: NoteValues sperrt denselben Einsatz
 		if err := lockUse(ctx, tx, res.OutUse, in.Stamp); err != nil {
 			return ChangeResult{}, err
 		}
 		if saved, err = useValues(ctx, tx, res.OutUse); err != nil {
 			return res, err
+		}
+		if insideSaved, err = lockInside(ctx, tx, res.OutUse, in.Inside); err != nil {
+			return ChangeResult{}, err
 		}
 	}
 	var lastHere *time.Time
@@ -364,11 +375,26 @@ func Change(ctx context.Context, tx pgx.Tx, in ChangeInput) (ChangeResult, error
 		if err := endValues(ctx, tx, res.OutUse, at, in.Values, in.Taken, in.By); err != nil {
 			return res, At(StepRun, err)
 		}
+		content := inside[res.OutItem]
+		if !content.Empty() && (in.OutTo == ToRetire || in.OutTo == ToPropose) {
+			return res, At(StepOut, refuse("In diesem Kopf stecken noch Messer. Bitte ihn ins Lager legen, die Messer herausnehmen und ihn dann ausmustern."))
+		}
+		if in.Inside.Use != "" {
+			if err := closeTask(ctx, tx, in.Inside.Use, "Werkzeug gewechselt."); err != nil {
+				return res, err
+			}
+		}
+		if err := out.unmountLoose(ctx, tx, content, in, at, insideSaved); err != nil {
+			return res, At(StepOut, err)
+		}
 		out.Values = saved
 		if out.Ended, err = useValues(ctx, tx, res.OutUse); err != nil {
 			return res, err
 		}
-		if err := unmount(ctx, tx, out, res.OutUse, at, in); err != nil {
+		if err := unmount(ctx, tx, out, res.OutUse, at, in, event{action: "unmount"}); err != nil {
+			return res, At(StepOut, err)
+		}
+		if err := items[content.Set].unmountSet(ctx, tx, out, in, at, insideSaved); err != nil {
 			return res, At(StepOut, err)
 		}
 		if err := closeTask(ctx, tx, res.OutUse, "Werkzeug gewechselt."); err != nil {
@@ -382,6 +408,13 @@ func Change(ctx context.Context, tx pgx.Tx, in ChangeInput) (ChangeResult, error
 		if it.kind != kind {
 			return res, At(StepIn, refuse("Dieses Werkzeug passt nicht zur Art der Einsatzstelle."))
 		}
+		if it.Parent != "" {
+			return res, At(StepIn, refuse(inHead))
+		}
+		content := inside[in.In]
+		if set := items[content.Set]; (set != nil && set.Status != Stock) || content.Loose.Worn {
+			return res, At(StepIn, refuse(knivesBlunt))
+		}
 		if err := tx.QueryRow(ctx, `INSERT INTO tooling_uses (item_id, place_id, infrastructure_id, started_at, started_by, start_note)
 			VALUES ($1::uuid, $2::uuid, $3::uuid, $4, NULLIF($5, '')::uuid, $6) RETURNING id::text`,
 			it.id, in.PlaceID, res.InfraID, at, in.By, noteIn(res.OutUse, in.Note)).Scan(&res.InUse); err != nil {
@@ -394,6 +427,9 @@ func Change(ctx context.Context, tx pgx.Tx, in ChangeInput) (ChangeResult, error
 		}
 		if err := RefreshDue(ctx, tx, `u.id = $1::uuid`, res.InUse); err != nil {
 			return res, err
+		}
+		if err := mountInside(ctx, tx, it, items[content.Set], content, res.InUse, in.PlaceID, res.InfraID, at, in.By); err != nil {
+			return res, At(StepIn, err)
 		}
 	}
 	if in.InPart != "" {
@@ -425,16 +461,31 @@ func taken(err error) error {
 	return err
 }
 
-func unmount(ctx context.Context, tx pgx.Tx, it *item, use string, at time.Time, in ChangeInput) error {
-	reason := ""
-	if in.Unplanned {
-		if err := checkReason(ctx, tx, "change", in.ReasonID); err != nil {
-			return err
-		}
-		reason = in.ReasonID
+// changeReason: Grund eines außerplanmäßigen Wechsels; planmäßig leer.
+func changeReason(ctx context.Context, tx pgx.Tx, unplanned bool, id string) (string, error) {
+	if !unplanned {
+		return "", nil
+	}
+	return id, checkReason(ctx, tx, "change", id)
+}
+
+func endUse(ctx context.Context, tx pgx.Tx, use string, at time.Time, by, note string, unplanned bool, reason, fault string) error {
+	_, err := tx.Exec(ctx, `UPDATE tooling_uses SET ended_at = $2, ended_by = NULLIF($3, '')::uuid, end_note = $4, unplanned = $5,
+			reason_id = NULLIF($6, '')::uuid, fault_id = NULLIF($7, '')::uuid WHERE id = $1::uuid`, use, at, by, note, unplanned, reason, fault)
+	return err
+}
+
+// unmount: Ausbau (unmount) oder Herausnehmen aus dem Kopf (unload; ohne Einsatz, wenn er in der Werkstatt steht). ev nennt den Schritt.
+func unmount(ctx context.Context, tx pgx.Tx, it *item, use string, at time.Time, in ChangeInput, ev event) error {
+	reason, err := changeReason(ctx, tx, in.Unplanned, in.ReasonID)
+	if err != nil {
+		return err
 	}
 	before := *it
-	it.Values, it.Ended = nil, nil
+	it.Values, it.Ended, it.Loose = nil, nil, nil
+	if ev.action == "unload" {
+		it.Parent = ""
+	}
 	if in.StorageID != "" {
 		it.Storage = in.StorageID
 	}
@@ -462,12 +513,13 @@ func unmount(ctx context.Context, tx pgx.Tx, it *item, use string, at time.Time,
 	default:
 		return refuse("Bitte wählen, wohin das ausgebaute Werkzeug kommt.")
 	}
-	if _, err := tx.Exec(ctx, `UPDATE tooling_uses SET ended_at = $2, ended_by = NULLIF($3, '')::uuid, end_note = $4, unplanned = $5,
-			reason_id = NULLIF($6, '')::uuid, fault_id = NULLIF($7, '')::uuid WHERE id = $1::uuid`,
-		use, at, in.By, in.Note, in.Unplanned, reason, in.FaultID); err != nil {
-		return err
+	if use != "" {
+		if err := endUse(ctx, tx, use, at, in.By, in.Note, in.Unplanned, reason, in.FaultID); err != nil {
+			return err
+		}
 	}
-	if err := it.step(ctx, tx, before, event{action: "unmount", use: use, reason: reason, storage: it.Storage, at: at, by: in.By, note: in.Note}); err != nil {
+	ev.use, ev.reason, ev.storage, ev.at, ev.by, ev.note = use, reason, it.Storage, at, in.By, in.Note
+	if err := it.step(ctx, tx, before, ev); err != nil {
 		return err
 	}
 	switch in.OutTo {
@@ -503,6 +555,9 @@ func prepareRetire(ctx context.Context, tx pgx.Tx, in *RetireInput) (*item, erro
 	it, err := lockOne(ctx, tx, in.ItemID)
 	if err == nil {
 		err = seenLast(ctx, tx, in.ItemID, in.Expect)
+	}
+	if err == nil && it.Status != Retired {
+		err = it.apart(ctx, tx)
 	}
 	if err != nil {
 		return nil, err
@@ -632,10 +687,10 @@ func Sharpened(ctx context.Context, tx pgx.Tx, in SharpenedInput) error {
 		}
 	}
 	before := *it
-	if in.StorageID != "" {
+	if in.StorageID != "" && it.Parent == "" { // im Kopf geschärft: Der Satz bleibt, wo er ist
 		it.Storage = in.StorageID
 	}
-	if it.Storage == "" {
+	if it.Storage == "" && it.Parent == "" {
 		return refuseAt("storage_node_id", "Bitte einen Lagerort wählen.")
 	}
 	it.Status, it.SharpSince = Stock, &at
@@ -655,6 +710,9 @@ func Move(ctx context.Context, tx pgx.Tx, itemID, expect, to, storageID, note, b
 	}
 	if err != nil {
 		return err
+	}
+	if it.Parent != "" {
+		return refuse(inHead)
 	}
 	if at, err = itemTime(ctx, tx, it.id, at); err != nil {
 		return err
@@ -685,41 +743,102 @@ type UndoInput struct {
 	Admin                     bool // Bereichsadministrator: darf auch eine Ausmusterung zurücknehmen
 }
 
-// Undo nimmt den letzten Schritt zurück. Er bleibt mit Grund im Verlauf stehen.
-func Undo(ctx context.Context, tx pgx.Tx, in UndoInput) error {
+// Undo nimmt den letzten Schritt zurück. Er bleibt mit Grund im Verlauf stehen. An einem Kopf gehört dazu, was dabei mit den Messern
+// geschah; die Lagerbuchungen dazu stehen im Ergebnis.
+func Undo(ctx context.Context, tx pgx.Tx, in UndoInput) ([]*inventory.StockMovement, error) {
 	if in.Note == "" {
-		return refuseAt("note", "Bitte einen Grund angeben.")
+		return nil, refuseAt("note", "Bitte einen Grund angeben.")
 	}
 	// Die Einsatzstelle zuerst sperren (Sperrreihenfolge), danach den Schritt noch einmal lesen.
 	if _, err := tx.Exec(ctx, `SELECT 1 FROM tooling_places WHERE id = (SELECT u.place_id FROM tooling_events e JOIN tooling_uses u ON u.id = e.use_id
 		WHERE e.id = $1::uuid) FOR UPDATE`, in.EventID); err != nil {
-		return err
+		return nil, err
 	}
-	it, err := lockOne(ctx, tx, in.ItemID)
+	linked, err := LinkedItems(ctx, tx, in.EventID)
 	if err != nil {
-		return err
+		return nil, err
+	}
+	items, err := lockItems(ctx, tx, append(linked, in.ItemID)...)
+	if err != nil {
+		return nil, err
+	}
+	it := items[in.ItemID]
+	if it == nil {
+		return nil, refuse("Dieses Werkzeug gibt es nicht mehr.")
 	}
 	last, err := LastStep(ctx, tx, in.ItemID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if last.ID == "" {
-		return refuse("Es gibt keinen Schritt zum Zurücknehmen.")
+		return nil, refuse("Es gibt keinen Schritt zum Zurücknehmen.")
 	}
 	if last.ID != in.EventID {
-		return ErrStale
+		return nil, ErrStale
 	}
-	if last.Action == "retire" && !in.Admin {
-		return refuse("Eine Ausmusterung nimmt nur der Bereichsadministrator zurück.")
+	if last.main != "" {
+		return nil, refuse("Dieser Schritt gehört zu einem Kopf. Bitte ihn dort zurücknehmen.")
 	}
+	if !in.Admin {
+		gone, err := UndoGone(ctx, tx, last.ID)
+		if err != nil {
+			return nil, err
+		}
+		if gone != "" || last.Action == "retire" {
+			return nil, refuse("Eine Ausmusterung nimmt nur der Bereichsadministrator zurück.")
+		}
+	}
+	child := "" // Messer ohne eigenen Schritt: der Einsatz loser Messer hängt nur am Einsatz des Kopfs
+	if last.Action == "mount" {
+		if child, err = childUse(ctx, tx, last.UseID); err != nil {
+			return nil, err
+		}
+	}
+	if err := it.undoStep(ctx, tx, last, in); err != nil {
+		return nil, err
+	}
+	nodes, err := UndoTouch(ctx, tx, last.ID)
+	if err != nil {
+		return nil, err
+	}
+	if len(nodes) > 0 {
+		var parts []string
+		for _, n := range nodes {
+			parts = append(parts, n.Part)
+		}
+		if err := inventory.LockStock(ctx, tx, parts); err != nil {
+			return nil, err
+		}
+	}
+	moves, err := undoLinked(ctx, tx, items, last, in)
+	if err != nil {
+		return nil, err
+	}
+	switch {
+	case last.Action == "replace":
+		moves, err = undoReplace(ctx, tx, last.ID, in)
+	case child != "" && len(linked) == 0:
+		err = voidUse(ctx, tx, child, "Einbau zurückgenommen.")
+	case last.Action == "unmount" && it.Loose != nil:
+		if err = reopenUse(ctx, tx, it.Loose.Use, it.Loose.Values, it.Loose.Ended); err == nil {
+			_, err = tx.Exec(ctx, `UPDATE tooling_head_parts SET worn = $2 WHERE head_id = $1::uuid`, it.id, it.Loose.Worn)
+		}
+	}
+	return moves, err
+}
+
+// undoStep nimmt den letzten Schritt eines Werkzeugs zurück: Einsatz, Auftrag, Stand und Verlauf.
+func (it *item) undoStep(ctx context.Context, tx pgx.Tx, last Step, in UndoInput) (err error) {
 	var ended *time.Time // Ende des Einsatzes vor dem Zurücknehmen
 	switch last.Action {
-	case "mount":
-		_, err = tx.Exec(ctx, `UPDATE tooling_uses SET voided_at = NOW() WHERE id = $1::uuid`, last.UseID)
-		if err == nil {
-			err = closeTask(ctx, tx, last.UseID, "Einbau zurückgenommen.")
+	case "mount", "load":
+		if last.UseID != "" {
+			err = voidUse(ctx, tx, last.UseID, "Einbau zurückgenommen.")
 		}
-	case "unmount":
+	case "unmount", "unload":
+		if last.UseID == "" {
+			break
+		}
 		if err := mayReopen(ctx, tx, last.UseID); err != nil {
 			return err
 		}
@@ -750,7 +869,8 @@ func Undo(ctx context.Context, tx pgx.Tx, in UndoInput) error {
 	if err := it.dropGone(ctx, tx); err != nil {
 		return err
 	}
-	if last.Action == "unmount" { // ein Nachtrag seit dem Ausbau ginge sonst ohne Spur verloren
+	ran := last.UseID != "" && (last.Action == "unmount" || last.Action == "unload")
+	if ran { // ein Nachtrag seit dem Ausbau ginge sonst ohne Spur verloren
 		now, err := useValues(ctx, tx, last.UseID)
 		if err != nil {
 			return err
@@ -759,7 +879,7 @@ func Undo(ctx context.Context, tx pgx.Tx, in UndoInput) error {
 			return refuse(valuesChanged)
 		}
 	}
-	if last.Action == "unmount" { // der Zwischenstand vor dem Ausbau gilt wieder, samt Zeitpunkt und Herkunft
+	if ran { // der Zwischenstand vor dem Ausbau gilt wieder, samt Zeitpunkt und Herkunft
 		if err := restoreValues(ctx, tx, last.UseID, it.Values); err != nil {
 			return err
 		}
@@ -777,6 +897,45 @@ func Undo(ctx context.Context, tx pgx.Tx, in UndoInput) error {
 }
 
 const valuesChanged = "Die Laufleistung dieses Einsatzes wurde nach dem Ausbau geändert. Bitte dort zuerst wieder die Angabe vom Ausbau eintragen (ohne Angabe oder nur mit Zwischenstand: Feld leeren)."
+
+func voidUse(ctx context.Context, tx pgx.Tx, use, text string) error {
+	if _, err := tx.Exec(ctx, `UPDATE tooling_uses SET voided_at = NOW() WHERE id = $1::uuid`, use); err != nil {
+		return err
+	}
+	return closeTask(ctx, tx, use, text)
+}
+
+// reopenUse lässt einen beendeten Einsatz mit seiner Laufleistung davor weiterlaufen; left ist der Stand, den der Ausbau hinterließ.
+func reopenUse(ctx context.Context, tx pgx.Tx, use string, before, left []savedValue) error {
+	if err := mayReopen(ctx, tx, use); err != nil {
+		return err
+	}
+	var ended *time.Time
+	if err := tx.QueryRow(ctx, `SELECT ended_at FROM tooling_uses WHERE id = $1::uuid`, use).Scan(&ended); err != nil {
+		return err
+	}
+	now, err := useValues(ctx, tx, use)
+	if err != nil {
+		return err
+	}
+	if ended == nil || !untouched(now, left, *ended) {
+		return refuse(valuesChanged)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE tooling_uses SET ended_at = NULL, ended_by = NULL, end_note = '', unplanned = false, reason_id = NULL, fault_id = NULL
+		WHERE id = $1::uuid`, use); err != nil {
+		if errors.Is(taken(err), ErrStale) {
+			return refuse("An der Einsatzstelle ist inzwischen ein anderes Werkzeug eingebaut. Bitte zuerst dessen Einbau zurücknehmen.")
+		}
+		return err
+	}
+	if err := restoreValues(ctx, tx, use, before); err != nil {
+		return err
+	}
+	if err := reopenTask(ctx, tx, use); err != nil {
+		return err
+	}
+	return RefreshDue(ctx, tx, `u.id = $1::uuid`, use)
+}
 
 // dropGone leert Bezüge, die es seit der Buchung nicht mehr gibt – wie ON DELETE SET NULL am Werkzeug selbst.
 func (it *item) dropGone(ctx context.Context, tx pgx.Tx) error {
@@ -817,6 +976,8 @@ type NewItem struct {
 	Price, MinSize, LastSize                                                *float64
 	StartSharpenings                                                        int
 	MaxSharpenings                                                          *int
+	Build                                                                   string                            // Ausführung; leer = die der Art
+	Pieces                                                                  *int                              // Messer im Satz bzw. Plätze im Kopf
 	Status                                                                  string                            // Stock (Vorgabe) oder Waiting
 	PlaceID                                                                 string                            // schon eingebaut
 	Since                                                                   time.Time                         // eingebaut seit
@@ -848,6 +1009,12 @@ func Create(ctx context.Context, tx pgx.Tx, in NewItem) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if in.Build != "" {
+		build = in.Build
+	}
+	if err := checkBuild(build, in.Pieces); err != nil {
+		return "", err
+	}
 	if tracking == TrackQuantity {
 		return "", refuseAt("kind_id", "Diese Art wird nur als Menge geführt. Bitte unter „Kleinteile“ buchen oder bei der Art „beides“ einstellen.")
 	}
@@ -856,11 +1023,11 @@ func Create(ctx context.Context, tx pgx.Tx, in NewItem) (string, error) {
 	}
 	var id string
 	if err := tx.QueryRow(ctx, `INSERT INTO tooling_items (name, kind_id, build, engraved_no, manufacturer_id, model_text, supplier_id, purchased_on, price,
-			serial_no, dims_text, storage_node_id, department_id, status, start_sharpenings, last_size, max_sharpenings, min_size, notes, created_by, updated_by, part_id)
+			serial_no, dims_text, storage_node_id, department_id, status, start_sharpenings, last_size, max_sharpenings, min_size, notes, created_by, updated_by, part_id, pieces)
 		VALUES ($1, $2::uuid, $3, $4, NULLIF($5, '')::uuid, $6, NULLIF($7, '')::uuid, $8, $9, $10, $11, NULLIF($12, '')::uuid, NULLIF($13, '')::uuid,
-			$14, $15, $16, $17, $18, $19, NULLIF($20, '')::uuid, NULLIF($20, '')::uuid, NULLIF($21, '')::uuid) RETURNING id::text`,
+			$14, $15, $16, $17, $18, $19, NULLIF($20, '')::uuid, NULLIF($20, '')::uuid, NULLIF($21, '')::uuid, $22) RETURNING id::text`,
 		in.Name, in.KindID, build, in.Engraved, in.ManufacturerID, in.Model, in.SupplierID, in.PurchasedOn, in.Price, in.Serial, in.Dims,
-		in.StorageID, in.DepartmentID, in.Status, in.StartSharpenings, in.LastSize, in.MaxSharpenings, in.MinSize, in.Notes, in.By, in.PartID).Scan(&id); err != nil {
+		in.StorageID, in.DepartmentID, in.Status, in.StartSharpenings, in.LastSize, in.MaxSharpenings, in.MinSize, in.Notes, in.By, in.PartID, in.Pieces).Scan(&id); err != nil {
 		return "", err
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO tooling_events (item_id, action, happened_at, recorded_by, status_after, storage_node_id)
@@ -901,17 +1068,21 @@ func Create(ctx context.Context, tx pgx.Tx, in NewItem) (string, error) {
 // Delete löscht ein Werkzeug endgültig – nur ohne Einsatz und ohne Schärfung. Anhänge und
 // Feldwerte räumt der Aufrufer in derselben Transaktion ab. Kam es aus dem Lager, geht das Stück dorthin zurück (Bewegungen im Ergebnis).
 func Delete(ctx context.Context, tx pgx.Tx, id, by string) ([]*inventory.StockMovement, error) {
-	if _, err := lockOne(ctx, tx, id); err != nil {
+	it, err := lockOne(ctx, tx, id)
+	if err != nil {
+		return nil, err
+	}
+	if err := it.apart(ctx, tx); err != nil {
 		return nil, err
 	}
 	var used bool
 	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM tooling_uses WHERE item_id = $1::uuid AND voided_at IS NULL)
-		OR EXISTS (SELECT 1 FROM tooling_events WHERE item_id = $1::uuid AND action = 'sharpened' AND undone_at IS NULL)
+		OR EXISTS (SELECT 1 FROM tooling_events WHERE item_id = $1::uuid AND action IN ('sharpened', 'load', 'unload', 'knives', 'replace') AND undone_at IS NULL)
 		OR EXISTS (SELECT 1 FROM tooling_order_items WHERE item_id = $1::uuid AND result NOT IN ('undone', 'cancelled'))`, id).Scan(&used); err != nil {
 		return nil, err
 	}
 	if used {
-		return nil, refuse("Das Werkzeug hatte schon einen Einsatz, eine Schärfung oder einen Schärfauftrag. Bitte ausmustern statt löschen.")
+		return nil, refuse("Das Werkzeug hatte schon einen Einsatz, eine Schärfung, einen Messertausch oder einen Schärfauftrag. Bitte ausmustern statt löschen.")
 	}
 	var other bool // Das Stück lag scharf im Lager und muss dort wieder als scharf zählen
 	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM tooling_stock_moves t JOIN stock_movements m ON m.id = t.movement_id

@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"pdh/internal/modules/inventory"
 	"pdh/pkg/database"
 )
 
@@ -327,7 +328,7 @@ func (e *env) undo(item string, admin bool) error {
 		if err != nil {
 			return err
 		}
-		return Undo(context.Background(), tx, UndoInput{ItemID: item, EventID: last.ID, By: e.user, Note: "vertippt", Admin: admin})
+		return undoErr(Undo(context.Background(), tx, UndoInput{ItemID: item, EventID: last.ID, By: e.user, Note: "vertippt", Admin: admin}))
 	})
 }
 
@@ -392,7 +393,7 @@ func TestUndoStale(t *testing.T) {
 	_ = e.tx(func(tx pgx.Tx) (err error) { seen, err = LastStep(context.Background(), tx, a); return })
 	e.mustChange(ChangeInput{ExpectUse: r.InUse, At: ago(5), OutTo: ToWaiting})
 	err := e.tx(func(tx pgx.Tx) error {
-		return Undo(context.Background(), tx, UndoInput{ItemID: a, EventID: seen.ID, By: e.user, Note: "x"})
+		return undoErr(Undo(context.Background(), tx, UndoInput{ItemID: a, EventID: seen.ID, By: e.user, Note: "x"}))
 	})
 	if !errors.Is(err, ErrStale) {
 		t.Fatal(err)
@@ -571,3 +572,5 @@ func TestDepartmentFallsBackToLastPlace(t *testing.T) {
 		t.Fatalf("Abteilung %q, erwartet %q", got, want)
 	}
 }
+
+func undoErr(_ []*inventory.StockMovement, err error) error { return err }
