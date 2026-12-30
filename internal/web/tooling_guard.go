@@ -16,6 +16,8 @@ import (
 // toolingBasis: wovon die Rechte einer Buchung abhängen.
 type toolingBasis struct {
 	places, items, nodes, infras []string
+	parts                        []string // Kleinteile, deren Bestand sich mitändert
+	stock                        bool     // ändert das Lager: geteilte Inventursperre zuerst (parts ≠ leer genügt)
 }
 
 // read: Prüfwert über Anlage und Abteilungen der Einsatzstellen, Werkzeuge, Lagerorte und Anlagen.
@@ -30,21 +32,27 @@ func (b toolingBasis) read(ctx context.Context, q tooling.Querier) (string, erro
 			UNION ALL SELECT 's' || storage_node_id || ' ' || COALESCE(department_id::text, '-') FROM storage_department WHERE storage_node_id::text = ANY($3)
 			UNION ALL SELECT 'f' || infrastructure_id || ' ' || COALESCE(department_id::text, '-') FROM infrastructure_department
 				WHERE infrastructure_id::text = ANY($4) OR infrastructure_id IN (SELECT infrastructure_id FROM p) OR infrastructure_id IN (SELECT infra FROM i)
+			UNION ALL SELECT 't' || part_id || ' ' || COALESCE(department_id::text, '-') FROM spare_part_department WHERE part_id::text = ANY($5)
 			UNION ALL SELECT 'o' || o.id || ' ' || x.item_id || ' ' || COALESCE(o.task_id::text, '-') FROM tooling_order_items x JOIN tooling_orders o ON o.id = x.order_id
 				WHERE x.item_id IN (SELECT id FROM i) AND x.result = 'open')
 		SELECT COALESCE(md5(string_agg(t, '|' ORDER BY t)), '') FROM x`,
-		toolingIDs(b.places), toolingIDs(b.items), toolingIDs(b.nodes), toolingIDs(b.infras)).Scan(&s)
+		toolingIDs(b.places), toolingIDs(b.items), toolingIDs(b.nodes), toolingIDs(b.infras), toolingIDs(b.parts)).Scan(&s)
 	return s, err
 }
 
 // toolingIDs: nie nil – ANY(NULL) träfe nichts, würde aber auch nichts vergleichen.
 func toolingIDs(list []string) []string { return append([]string{}, list...) }
 
-// lock sperrt in der Reihenfolge von internal/core/tooling: Anlagen und Lagerorte samt übergeordneten (FOR SHARE: bis zum Ende
+// lock sperrt in der Reihenfolge von internal/core/tooling: die geteilte Inventursperre (nur wenn das Lager mitbucht), Anlagen und Lagerorte samt übergeordneten (FOR SHARE: bis zum Ende
 // der Buchung kein Umhängen und kein Stilllegen), dann Einsatzstellen, die Aufgaben dazu (tooling.LockTasks) und Werkzeuge, jeweils nach Kennung. Auch die Anlage der
 // Einsatzstelle und Einsatzort und Lagerort der Werkzeuge gehören dazu; wechseln sie beim Warten, fällt das beim erneuten
 // Lesen der Grundlage auf.
 func (b toolingBasis) lock(ctx context.Context, tx pgx.Tx) error {
+	if b.stock || len(b.parts) > 0 {
+		if err := tooling.LockStockFirst(ctx, tx); err != nil {
+			return err
+		}
+	}
 	const up = `WITH RECURSIVE up AS (SELECT x.id, x.parent_id FROM %[1]s x WHERE x.id::text = ANY($1) OR %[2]s
 		UNION SELECT p.id, p.parent_id FROM %[1]s p JOIN up ON p.id = up.parent_id)
 		SELECT 1 FROM %[1]s WHERE id IN (SELECT id FROM up) ORDER BY id FOR SHARE`

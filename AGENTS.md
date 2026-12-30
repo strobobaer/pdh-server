@@ -565,8 +565,15 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     Testverbund. Paket 3 (Schärfauftrag, Versand, Lieferschein, Kosten; Migration 551, `tooling_orders*.go`, `completion_tooling.go`)
     mit 0.82.497 gebaut; offen Browserprüfung am Testverbund. Paket 4 (Terminal, Scannen,
     Etikett „Werkzeug“, Kosten nachtragen; Migrationen 630/631, `terminal_tooling.go`, `tooling_scan.go`, `tooling_labels.go`, `tooling_costs.go`) mit
-    0.82.511 gebaut; offen Browserprüfung am Testverbund und Probe am echten Terminal samt Etikettendrucker. Es fehlen Paket 5 und 6: Kleinteile als Menge samt „Aus dem Lager übernehmen“,
-    Zerspaner mit Kopf/Messer/Satz, Auswertungen. Dauerregeln: Einsätze und Zustände nur über `internal/core/tooling` buchen (Sperre
+    0.82.511 gebaut; offen Browserprüfung am Testverbund und Probe am echten Terminal samt Etikettendrucker. Paket 5a (Kleinteile als Menge,
+    „Aus dem Lager übernehmen“; Migration 640, `core/tooling/parts.go`, `part_roles.go`, `tooling_parts*.go`) mit 0.82.516 gebaut; offen Browserprüfung am Testverbund. Es fehlen
+    5b (Zerspaner mit Kopf/Messer/Satz) und Paket 6 (Auswertungen). Dauerregeln: Der Mindestbestand zählt jedes Stück im Besitz (scharf, eingebaut,
+    stumpf, außer Haus; Anwender 30.12.2026). Die Warnung „zu wenig einsatzbereit“ (`tooling_ready.go`, Migration 641) ist davon getrennt: je Art an und mit Zahl, je Teil änderbar (0 = aus), gezählt wird
+    nur Scharfes, gemeldet einmal je Unterschreiten (`ready_alerted_at`); ob sie gilt, sagt nur `ReadyMin()`. Kleinteile haben keinen zweiten Bestand: ihr Zustand ist der Lagerort (`tooling_node_roles`), gebucht wird nur über
+    `Change`, `PartStep`, `UndoPart` und `takeFromStock` des Kerns, der über `inventory` bucht; jede Bewegung steht in `tooling_stock_moves` und lässt sich im Lager nicht stornieren.
+    Am Ort „im Einsatz“ weist `bookTx` fremde Buchungen ab (`checkToolingInUse`; Inventuren und Berichtigungen zur eingebauten Menge hin sind frei); zurückgenommen wird nur an einen Ort mit derselben Aufgabe wie beim Buchen (`FromRole`).
+    Sperrreihenfolge mit Lager: Inventursperre (geteilt, `LockStockFirst`), Anlagen und Lagerorte, Einsatzstellen, Aufgaben, Werkzeuge, Einsätze, Schärfaufträge, Gravur, zuletzt Ersatzteile
+    (`inventory.LockStock`) und Bestand; Meldungen des Lagers (`PublishBooked`) erst nach dem Commit. Buchen verlangt zusätzlich `inventory.book` an jedem Lagerort (`toolingPartNodesAllowed`). Weiter: Einsätze und Zustände nur über `internal/core/tooling` buchen (Sperre
     Einsatzstelle, dann Aufgaben, dann Werkzeuge nach ID), aus der Oberfläche nur über `toolingBook` (Rechte vor der Transaktion, Grundlage darin
     neu gelesen) und mit gesehenem Stand (`UseStamp`, `letzter`); der Zähler der Anlage ist nur ein Vorschlag und macht nie
     „fällig“; Einsatzstellen werden stillgelegt, nicht gelöscht; Kosten zeigen nur über `toolingCostSQL`/`toolingCostIDs`; der
@@ -680,7 +687,7 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     (`$1::text`; Wächter `TestSQLParameterTypes`, sieht nur fest geschriebene Abfragen).
     Gespeicherte Werte zählen im Ausdruck immer als Angabe; ein bloßer Vorgabewert in einem Neu-Formular (heutiges Datum, „1“) bekommt am Feld `data-pp-default`. Nach dem Senden
     gilt nur eine eindeutige Ablehnung als „nichts gedruckt“ (`httpRefused`, IPP `0x04xx`), sonst „unklar“; auch die automatische Zustellung (`delivPrintError`).
-    Kleine Funde aus 0.82.512 mit 0.82.516 behoben (keine Migration); offen Browserprüfung am Testverbund, Rollentausch ohne Fehlalarm. Dauerregeln: Was sich im Druckbild rollen
+    Kleine Funde aus 0.82.512 mit 0.82.515 behoben (keine Migration); offen Browserprüfung am Testverbund, Rollentausch ohne Fehlalarm. Dauerregeln: Was sich im Druckbild rollen
     lässt, verkleinert `fit`, Kacheln der Startseite öffnet `tiles` (`pdh-print.js`). Verbund: `pg_lsclusters` nennt einen Spiegel `online,recovery` (läuft); „Daten unsicher“
     meldet `rewindAlarmLocked` erst mit frischem Datenbankstand, spätestens nach einer Minute. Der Anmeldelink von tsnet gehört in kein Protokoll,
     auch nicht mit Debug (`logLine`). `promote` prüft nach jedem Warten Rolle und Datenstand neu; `recopyUnsafe` stoppt einen hängenden Spiegel nur mit Rewind-Datei und

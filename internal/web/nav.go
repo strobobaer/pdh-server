@@ -123,6 +123,7 @@ var navDefs = []navDef{
 	{navItem{"tooling", toolingURL, "ti-blade", "Werkzeuge", "tooling", false}, "material", newFrameOnly(needs(permToolingView))},
 	{navItem{"tooling-change", toolingChangeURL, "ti-replace", "Werkzeugwechsel", "tooling-change", false}, "material", newFrameOnly(needs(permToolingChange))},
 	{navItem{"tooling-places", toolingPlacesURL, "ti-map-pin", "Einsatzstellen", "tooling-places", false}, "material", newFrameOnly(needs(permToolingView))},
+	{navItem{"tooling-parts", toolingPartsURL, "ti-components", "Kleinteile", "tooling-parts", false}, "material", newFrameOnly(needs(permToolingView))},
 	{navItem{"tooling-sharpen", toolingSharpenURL, "ti-diamond", "Schärfen", "tooling-sharpen", false}, "material", newFrameOnly(needs(permToolingView))},
 	{navItem{"tooling-settings", toolingSettingsURL, "ti-adjustments", "Arten und Gründe", "tooling-settings", false}, "material", newFrameOnly(needs(permToolingEdit))},
 	{navItem{"equipment-deadlines", equipmentDeadlinesURL, "ti-clipboard-check", "Prüffristen", "equipment-deadlines", false}, "material", newFrameOnly(needsEquipment)},

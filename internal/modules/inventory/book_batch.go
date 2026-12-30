@@ -96,7 +96,7 @@ func moveOf(in *BookMovementInput, userID string) *StockMovement {
 		PartID: in.PartID, Type: in.Type, Qty: in.Qty, StorageNodeID: in.StorageNodeID,
 		Reference: in.Reference, Notes: in.Notes, Reason: in.Reason, FaultID: in.FaultID, TicketID: in.TicketID,
 		MaintenanceTaskID: in.MaintenanceTaskID, TaskID: in.TaskID, InfrastructureID: in.InfrastructureID,
-		NoNegative: in.NoNegative, CreatedBy: userID,
+		NoNegative: in.NoNegative, CreatedBy: userID, tooling: in.Tooling,
 	}
 }
 

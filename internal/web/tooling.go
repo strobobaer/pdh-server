@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -33,7 +34,9 @@ import (
 //	tooling_labels.go    Etikett „Werkzeug“ (Paket 4)
 //	tooling_scan.go      Scannen: QR-Code, Nummer, Gravur (Paket 4)
 //	terminal_tooling.go  Werkzeugwechsel am Terminal (Paket 4)
-//	tooling_settings.go  Arten, Einheiten und Gründe
+//	tooling_parts.go     Kleinteile als Menge: Rechte, Auswahl im Assistenten, „Aus dem Lager übernehmen“ (Paket 5)
+//	tooling_parts_page.go  Seiten „Kleinteile“ und „Kleinteil“ mit ihren Schritten
+//	tooling_settings.go  Arten, Einheiten, Gründe und Lagerorte für Kleinteile
 //	tooling_usage.go     Laufleistung, Intervalle, Zähler der Anlage (Paket 2)
 //	tooling_job.go       Meldungen und Aufgaben zu fälligen Wechseln
 //	tooling_widgets.go   Startseite des Bereichs, Widgets, Strg+K
@@ -55,6 +58,7 @@ const (
 	toolingChangeURL   = "/werkzeuge/wechsel"
 	toolingPlacesURL   = "/werkzeuge/stellen"
 	toolingSharpenURL  = "/werkzeuge/schaerfen"
+	toolingPartsURL    = "/werkzeuge/kleinteile"
 	toolingSettingsURL = "/werkzeuge/einstellungen"
 	overviewToolingURL = "/uebersicht/werkzeuge"
 
@@ -305,7 +309,8 @@ type toolingPlaces struct {
 	storageHidden map[string]bool
 	gone          map[string]bool // stillgelegte Anlagen mit Einsatzstellen
 	lang          string
-	cut           bool // toolingSome: es gibt mehr Werkzeuge als geladen
+	cut           bool            // toolingSome: es gibt mehr Werkzeuge als geladen
+	parts         map[string]bool // Kleinteile, die die Person sieht (tooling.view und ein Lagerrecht am Teil)
 }
 
 func (h *Handler) toolingPlacesFor(r *http.Request, sight stockScope) toolingPlaces {
@@ -314,6 +319,10 @@ func (h *Handler) toolingPlacesFor(r *http.Request, sight stockScope) toolingPla
 	p.storages, p.storagePath, p.storageHidden = h.stockVisiblePaths(r.Context(), sight)
 	if err := h.toolingGonePlaces(r, sight, &p); err != nil {
 		componentLog("werkzeuge").Error().Err(err).Msg("stillgelegte anlagen laden")
+	}
+	var err error
+	if p.parts, err = h.toolingPartsSeen(r); err != nil {
+		componentLog("werkzeuge").Error().Err(err).Msg("sichtbare kleinteile laden")
 	}
 	return p
 }
@@ -526,13 +535,14 @@ func (h *Handler) toolingLoad(r *http.Request, limit int) ([]toolingItem, toolin
 type toolingTabData struct {
 	Show   bool
 	Rows   []toolingItem
-	Orders []toolingOrderRow // Sendungen (nur am Partner)
-	Hint   string // was mitzählt
+	Orders []toolingOrderRow  // Sendungen (nur am Partner)
+	Parts  []toolingPartPlace // Kleinteile (nur am Lagerort)
+	Hint   string             // was mitzählt
 	Err    string
 }
 
 // Count: Zahl am Reiter – alles, was darin steht.
-func (d toolingTabData) Count() int { return len(d.Rows) + len(d.Orders) }
+func (d toolingTabData) Count() int { return len(d.Rows) + len(d.Orders) + len(d.Parts) }
 
 const (
 	toolingByPartner = `i.manufacturer_id = $2::uuid OR i.supplier_id = $2::uuid`
@@ -553,8 +563,14 @@ func (h *Handler) toolingTab(r *http.Request, newFrame bool, cond, id string) (d
 		d.Err = tr(h.requestLang(r), "Die Werkzeuge konnten gerade nicht geladen werden.")
 		return d
 	}
-	if len(d.Rows) > 0 {
+	if len(d.Rows) > 0 || cond == toolingByStorage {
 		places := h.toolingPlacesFor(r, sight)
+		if cond == toolingByStorage {
+			if d.Parts, err = h.toolingPartsAt(r, places, id); err != nil {
+				componentLog("werkzeuge").Error().Err(err).Msg("kleinteile am lagerort laden")
+				d.Err = tr(h.requestLang(r), "Die Kleinteile konnten gerade nicht geladen werden.")
+			}
+		}
 		for i := range d.Rows {
 			places.fill(&d.Rows[i])
 		}
@@ -808,6 +824,15 @@ func toolingPosNum(v, label string) (*float64, error) {
 	return &n, nil
 }
 
+// toolingStockQty: Menge wie toolingPosNum; das Lager führt höchstens drei Nachkommastellen.
+func toolingStockQty(v, label string) (*float64, error) {
+	n, err := toolingPosNum(v, label)
+	if err == nil && n != nil && math.Abs(*n*1000-math.Round(*n*1000)) > 1e-4 {
+		return nil, fmt.Errorf("„%s“: Bitte höchstens drei Nachkommastellen angeben.", label)
+	}
+	return n, err
+}
+
 // toolingEuro: Betrag wie toolingPosNum, aber centgenau: „0,004“ würde als 0,00 gespeichert und hieße „kostenlos“.
 func toolingEuro(v, label string) (*float64, error) {
 	n, err := toolingPosNum(v, label)
@@ -894,6 +919,16 @@ func (h *Handler) toolingRoutes(r chi.Router) {
 	r.Post("/werkzeuge/auftraege/{id}/ergebnis", h.ToolingResultWeb)
 	r.Post("/werkzeuge/auftraege/{id}/edit", h.ToolingOrderEditWeb)
 	r.Post("/werkzeuge/auftraege/{id}/kosten", h.ToolingOrderCostWeb)
+	r.Get("/werkzeuge/kleinteile", h.ToolingPartsPage)
+	r.Post("/werkzeuge/kleinteile", h.ToolingPartAddWeb)
+	r.Get("/werkzeuge/kleinteile/suche", h.ToolingPartSearchWeb)
+	r.Get("/werkzeuge/kleinteile/{id}", h.ToolingPartPage)
+	r.Post("/werkzeuge/kleinteile/{id}/art", h.ToolingPartKindWeb)
+	r.Post("/werkzeuge/kleinteile/{id}/bereit", h.ToolingPartReadyWeb)
+	r.Post("/werkzeuge/kleinteile/{id}/{schritt}", h.ToolingPartStepWeb)
+	r.Post("/werkzeuge/lagerorte", h.ToolingRoleWeb)
+	r.Post("/werkzeuge/lagerorte/{id}", h.ToolingRoleWeb)
+	r.Post("/werkzeuge/lagerorte/{id}/delete", h.ToolingRoleDropWeb)
 	r.Get("/werkzeuge/einstellungen", h.ToolingSettingsPage)
 	r.Post("/werkzeuge/arten", h.ToolingKindWeb)
 	r.Post("/werkzeuge/arten/{id}", h.ToolingKindWeb)

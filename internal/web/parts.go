@@ -581,6 +581,7 @@ type PartDetailData struct {
 	// Betriebsmittel: Art pflegen; offene Leihen (Summe für alle, Zeilen nach bm_loan.go)
 	CanBMKind bool
 	LoanSum   string
+	Tooling   *toolingPartCard // Karte „Werkzeugarchiv“ (nur neuer Rahmen)
 	Loans     []bmLoanRow
 }
 
@@ -682,6 +683,9 @@ func (h *Handler) PartDetailPage(w http.ResponseWriter, r *http.Request) {
 	data.CanPurchasing = data.CanEdit || data.CanPartners
 	data.CanBMKind = h.hasPermRec(r, "bm.admin", "part", id)
 	data.LoanSum, data.Loans = h.bmLoanCard(r, inventory.BMLoanFilter{Part: id})
+	if data.NewFrame {
+		data.Tooling = h.toolingPartCardFor(r, id)
+	}
 	if data.Tab == "" {
 		data.Tab = "overview"
 	}

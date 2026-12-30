@@ -28,11 +28,12 @@ const toolingOrdersDone = 100 // Reiter „Erledigt“
 type toolingSharpenData struct {
 	BaseData
 	Waiting, Proposed []toolingItem
+	Parts             []toolingPartRow // Kleinteile, die stumpf oder außer Haus sind
 	Picked            map[string]bool
 	Tab, Action       string // Reiter; auftrag, versand oder zurueck
 	Orders            []toolingOrderRow
 	Count             map[string]int // offene Aufträge je Reiter
-	Users, Selected   []UserOption // Auswahl der Zuständigen; nach einem Fehler die gewählten
+	Users, Selected   []UserOption   // Auswahl der Zuständigen; nach einem Fehler die gewählten
 	Groups            []partnerOption
 	Services          []partnerOption
 	Last              map[string]string // letzter Schritt je wartendem Werkzeug
@@ -94,6 +95,10 @@ func (h *Handler) toolingSharpenRender(w http.ResponseWriter, r *http.Request, f
 	if d.Last, err = h.toolingLastSteps(r.Context(), d.Waiting); err != nil {
 		componentLog("werkzeuge").Error().Err(err).Msg("schärfen laden")
 		d.Err = tr(lang, "Die Werkzeuge konnten gerade nicht geladen werden.")
+	}
+	if d.Parts, err = h.toolingPartRows(r.Context(), places.parts, `COALESCE(q.blunt, 0) + COALESCE(q.away, 0) > 0`); err != nil {
+		componentLog("werkzeuge").Error().Err(err).Msg("stumpfe kleinteile laden")
+		d.Err = tr(lang, "Die Kleinteile konnten gerade nicht geladen werden.")
 	}
 	d.Storages = h.toolingSharpenStorages(r, places.storages)
 	if form == nil && slices.ContainsFunc(toolingSharpenTabs, func(t workTab) bool { return t.Key == q.Get("tab") }) {

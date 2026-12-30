@@ -82,7 +82,7 @@ func pageTemplateLabel(t pageTemplate) string {
 var pageTemplateOf = map[string]pageTemplate{
 	// Cockpit
 	"dashboard": tplCockpit, "leitstand": tplCockpit, "plantwatch": tplCockpit, "chamberstats": tplCockpit, "equipment": tplBaum, "equipment-deadlines": tplListe, "equipment-capture": tplAktion, "equipment-readings": tplListe, "statistics": tplCockpit,
-	"tooling": tplBaum, "tooling-change": tplAktion, "tooling-places": tplListe, "tooling-sharpen": tplListe, "tooling-settings": tplListe,
+	"tooling": tplBaum, "tooling-change": tplAktion, "tooling-places": tplListe, "tooling-parts": tplListe, "tooling-sharpen": tplListe, "tooling-settings": tplListe,
 	// Liste
 	"assignments": tplListe, "chat": tplListe, "tickets": tplListe, "faults": tplListe, "maintenance": tplListe,
 	"tasks": tplListe, "projects": tplListe, "kvp": tplListe, "setup": tplListe, "downtime": tplListe, "duedates": tplListe, "time": tplListe,
@@ -157,6 +157,7 @@ var pageExtraUses = []pageUse{
 	{"tooling-detail", "Werkzeug", "tooling", "/werkzeuge/{id}", "tooling", tplDetail},
 	{"tooling-new", "Werkzeug anlegen", "tooling", "/werkzeuge/neu", "tooling", tplDetail},
 	{"tooling-place", "Einsatzstelle", "tooling-places", "/werkzeuge/stellen/{id}", "tooling-places", tplDetail},
+	{"tooling-part", "Kleinteil", "tooling-parts", "/werkzeuge/kleinteile/{id}", "tooling-parts", tplDetail},
 	{"tooling-order", "Schärfauftrag", "tooling-sharpen", "/werkzeuge/auftraege/{id}", "tooling-sharpen", tplDetail},
 	{"tooling-row", "Mehrere Werkzeuge anlegen", "tooling", "/werkzeuge/reihe", "tooling", tplAktion},
 	{"lab-detail", "Prüfauftrag", "lab", "/lab/{id}", "lab", tplDetail},

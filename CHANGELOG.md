@@ -10,6 +10,24 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.516] – 2026-12-30
+
+### Neu
+
+- Werkzeuge: **Kleinteile als Menge**. Zerspanermesser und andere Kleinteile bleiben Ersatzteile im Lager und lassen sich trotzdem an der Einsatzstelle wechseln. Die neue Seite „Kleinteile“ zeigt je Teil, wie viele scharf, im Einsatz, stumpf und außer Haus sind (nur neuer Rahmen).
+- Werkzeugwechsel mit Kleinteilen: Beim Einbau trägst du die Stückzahl ein, beim Ausbau, wie viele stumpf, unbenutzt zurück oder ausgemustert sind. Das Lager bucht dabei von selbst mit.
+- Kleinteile versenden, geschärft oder ungeschärft zurücknehmen und ausmustern; jeder Schritt steht im Verlauf und lässt sich mit Grund zurücknehmen.
+- Neues Werkzeug „Aus dem Lager übernehmen“: Liegt es schon als Ersatzteil im Lager, kommen die Angaben von dort, und ein Stück wird ausgebucht.
+- Arten und Gründe: Je Art ist wählbar, ob sie als Einzelstück, als Menge oder beides geführt wird. Dazu legst du die Lagerorte für „im Einsatz“, „stumpf“ und „außer Haus“ fest.
+- Am Ersatzteil, am Lagerort und an der Anlage steht, welche Kleinteile im Einsatz sind. Neues Widget „Kleinteile nach Zustand“; Strg+K findet Kleinteile.
+- Warnung „zu wenig einsatzbereit“: Je Werkzeugart schaltest du sie ein und legst fest, wie viele scharfe Stück von jedem Teil da sein sollen; am einzelnen Teil lässt sich die Zahl ändern. Sie steht in der Liste, am Teil, im Lager und im Widget, und die Zuständigen bekommen eine Nachricht. Ab Werk ist sie aus, der Mindestbestand zählt unverändert alle Teile.
+
+### Geändert
+
+- Lagerbewegungen aus dem Werkzeugarchiv lassen sich nicht im Lager stornieren, sondern nur am Werkzeug oder Kleinteil zurücknehmen. So bleiben Einsatz und Bestand gleich.
+- Am Lagerort „im Einsatz“ bucht nur noch der Werkzeugwechsel. Weicht der Bestand dort nach einer Inventur ab, sagt ein Hinweis am Kleinteil, wie du ihn berichtigst.
+- Am Terminal lassen sich Kleinteile nicht wechseln; dort steht ein Hinweis, das am PC zu tun.
+
 ## [0.82.515] – 2026-12-30
 
 ### Geändert

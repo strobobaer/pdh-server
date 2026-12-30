@@ -5,11 +5,14 @@
   var T = function (s) { return typeof window.pdhT === 'function' ? window.pdhT(s) : s; };
   var all = function (sel, el) { return Array.prototype.slice.call((el || document).querySelectorAll(sel)); };
 
+  function amount(el) { return Number(el.value.trim().replace(',', '.')) || 0; }
+
   // Feld [data-tl-when="name=a,b"] zeigen, wenn der Schalter [data-tl-switch=name] a oder b hat
   function switches() {
     var now = {};
     all('[data-tl-switch]').forEach(function (s) {
-      if (s.type !== 'radio' || s.checked) now[s.getAttribute('data-tl-switch')] = s.value;
+      if (s.type === 'radio' && (!s.checked || s.disabled)) return;
+      now[s.getAttribute('data-tl-switch')] = s.hasAttribute('data-tl-positive') ? (amount(s) > 0 ? '1' : '0') : s.getAttribute('data-tl-value') || s.value;
     });
     all('[data-tl-when]').forEach(function (el) {
       var p = el.getAttribute('data-tl-when').split('=');
@@ -75,11 +78,14 @@
     function summary() {
       sum.textContent = '';
       var rows = [];
+      var split = all('[data-tl-part]', form).filter(function (x) { return amount(x) > 0; }).map(function (x) { return x.value.trim() + ' ' + x.getAttribute('data-tl-part'); }).join(', ');
+      if (split) rows.push([T('Raus'), join(text('warum'), text('reason_id'), split, text('retire_reason_id'))]);
       if (form.querySelector('[name=ziel]')) rows.push([T('Raus'), join(text('warum'), text('reason_id'), text('ziel'), text('retire_reason_id'))]);
       rows.push([T('Wann'), text('at')]);
       var run = all('[data-tl-unit]', form).filter(function (x) { return x.value; });
       if (run.length) rows.push([T('Laufleistung'), run.map(function (x) { return x.value + ' ' + x.getAttribute('data-tl-unit'); }).join(', ')]);
-      rows.push([T('Rein'), text('nichts') || text('rein') || '–']);
+      var inQty = form.querySelector('[name=in_qty]'), count = inQty && !inQty.closest('[data-tl-when]').hidden && inQty.value ? inQty.value.trim() + ' ' + T('Stück') : '';
+      rows.push([T('Rein'), text('nichts') || join(count, text('rein')) || '–']);
       if (text('note')) rows.push([T('Bemerkung'), text('note')]);
       rows.forEach(function (r) {
         var d = document.createElement('div'), a = document.createElement('dt'), b = document.createElement('dd');
@@ -102,16 +108,21 @@
       var need = function (name, text) {
         var el = step.querySelector('[name="' + name + '"]');
         var set = el && (el.type === 'radio' ? step.querySelector('[name="' + name + '"]:checked') : el.value);
-        return el && !set && !el.closest('[data-tl-when]').hidden ? [el, text] : null;
+        return el && !set && !(el.closest('[data-tl-when]') || {}).hidden ? [el, text] : null;
       };
       var bad = all('[data-tl-unit]', step).filter(function (x) { return !number(x.value); })[0];
       if (bad) return [bad, 'Bitte eine Zahl eintragen, z. B. 1200 oder 0,5 – ohne Tausenderpunkt.'];
       var m = need('reason_id', 'Bitte einen Grund wählen.') || need('retire_reason_id', 'Bitte einen Grund wählen.');
       if (m) return m;
+      var split = step.querySelector('[data-tl-split]');
+      if (split) { // die ganze ausgebaute Menge muss verteilt sein
+        var parts = all('[data-tl-part]', split), sum = parts.reduce(function (n, x) { return n + amount(x); }, 0);
+        if (Math.abs(sum - Number(split.getAttribute('data-tl-split'))) > 0.0005) return [parts[0], 'Bitte die ganze ausgebaute Menge aufteilen.'];
+      }
       if (step.querySelector('[data-tl-list],[data-tl-none]') && !step.querySelector('[name=rein]:checked:not(:disabled)') && !step.querySelector('[data-tl-none]:checked')) {
         return [step.querySelector('[name=rein],[data-tl-none]'), 'Bitte ein Werkzeug wählen.'];
       }
-      return null;
+      return need('in_qty', 'Bitte angeben, wie viele Stück eingebaut werden.');
     }
 
     function show(i, focus) {
@@ -203,6 +214,7 @@
       none.hidden = !!hits.length;
       if (!hits.length) none.scrollIntoView({ block: 'nearest' });
     }
+    switches();
     return picked ? '' : !hits.length ? 'none' : !one.length ? 'Nummer und Gravur passen nicht genau. Bitte das richtige Werkzeug antippen.'
       : one.length > 1 ? 'Mehrere Werkzeuge passen. Bitte eines antippen.'
       : '„Nichts einbauen“ ist angekreuzt. Bitte den Haken entfernen und noch einmal scannen.';
@@ -243,11 +255,12 @@
     if (e.target.matches('[data-tl-switch]')) switches();
     if (e.target.name === 'rein' && e.target !== picked) picked = null; // von Hand gewählt: bleibt
     if (e.target.name === 'rein' && document.querySelector('[data-tl-nohit]')) document.querySelector('[data-tl-nohit]').hidden = true;
-    if (e.target.matches('[data-tl-none]')) none(e.target.form);
+    if (e.target.matches('[data-tl-none]')) { none(e.target.form); switches(); }
     if (e.target.matches('[data-tl-all]')) all('[data-tl-one]').forEach(function (c) { c.checked = e.target.checked; });
   });
   document.addEventListener('input', function (e) {
     if (e.target.matches('[data-tl-filter]')) filter(e.target);
+    if (e.target.matches('[data-tl-positive]')) switches();
     if (e.target.matches('[data-tl-unit]')) e.target.form.querySelector('[name="u_' + e.target.name.slice(2) + '"]').value = ''; // von Hand geändert
   });
   document.addEventListener('click', function (e) {
@@ -280,6 +293,7 @@
       all('td', tr).forEach(function (td, i) { if (head[i]) td.setAttribute('data-label', head[i]); });
     });
   });
+  all('[data-tl-wizard]').forEach(none);
   switches();
-  all('[data-tl-wizard]').forEach(function (f) { none(f); wizard(f); if (f.getAttribute('data-tl-online')) whenOnline(f); });
+  all('[data-tl-wizard]').forEach(function (f) { wizard(f); if (f.getAttribute('data-tl-online')) whenOnline(f); });
 })();

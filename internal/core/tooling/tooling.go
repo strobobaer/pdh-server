@@ -2,8 +2,9 @@
 // (Entwurf docs/superpowers/specs/2026-12-28-werkzeugarchiv-design.md, Migration 548).
 //
 // Alles läuft in der Transaktion des Aufrufers. Sperrreihenfolge, jeweils nach Kennung: Anlagen und Lagerorte (FOR SHARE,
-// nimmt der Aufrufer: toolingBasis.lock), Einsatzstellen, Aufgaben (LockTasks), Werkzeuge samt ihrer Art (FOR SHARE), Einsätze, Schärfaufträge, zuletzt eingravierte Nummern (Advisory-Lock) –
-// so können sich gegenläufige Buchungen nicht verklemmen.
+// nimmt der Aufrufer: toolingBasis.lock), Einsatzstellen, Aufgaben (LockTasks), Werkzeuge samt ihrer Art (FOR SHARE), Einsätze, Schärfaufträge, eingravierte Nummern (Advisory-Lock) –
+// so können sich gegenläufige Buchungen nicht verklemmen. Ändert ein Schritt auch das Lager (parts.go), kommt die geteilte Inventursperre
+// vor allen anderen (LockStockFirst) und die Ersatzteile kommen ganz zuletzt (inventory.LockStock).
 // Rechte prüft der Aufrufer. Meldungen für Anwender sind *database.Refusal.
 package tooling
 
@@ -17,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"pdh/internal/modules/inventory"
 	"pdh/pkg/database"
 )
 
@@ -253,11 +255,19 @@ type ChangeInput struct {
 	Note           string
 	Values         Values // Laufleistung des ausgebauten Werkzeugs (usage.go)
 	Taken          Taken  // Einheiten, deren Wert die Person vom Zähler übernommen hat
+
+	// Kleinteile als Menge (parts.go)
+	InPart, InNode             string     // einzubauendes Teil und sein Lagerort (statt In)
+	InQty                      float64    // Stückzahl
+	OutBlunt, OutBack, OutGone float64    // Aufteilung der ausgebauten Menge: stumpf, unbenutzt zurück (nach StorageID), ausgemustert
+	Nodes                      []PartNode // geprüfte Lagerorte (ResolveParts)
 }
 
 // ChangeResult: was gebucht wurde.
 type ChangeResult struct {
 	InfraID, OutUse, OutItem, InUse, InItem string
+	OutPart                                 string
+	Moves                                   []*inventory.StockMovement // nach dem Commit melden (inventory.PublishBooked)
 }
 
 // Change bucht einen Wechsel ganz oder gar nicht.
@@ -274,8 +284,8 @@ func Change(ctx context.Context, tx pgx.Tx, in ChangeInput) (ChangeResult, error
 		return res, err
 	}
 	var started time.Time
-	err = tx.QueryRow(ctx, `SELECT id::text, COALESCE(item_id::text, ''), started_at FROM tooling_uses
-		WHERE place_id = $1::uuid AND ended_at IS NULL AND voided_at IS NULL AND parent_use_id IS NULL`, in.PlaceID).Scan(&res.OutUse, &res.OutItem, &started)
+	err = tx.QueryRow(ctx, `SELECT id::text, COALESCE(item_id::text, ''), COALESCE(part_id::text, ''), started_at FROM tooling_uses
+		WHERE place_id = $1::uuid AND ended_at IS NULL AND voided_at IS NULL AND parent_use_id IS NULL`, in.PlaceID).Scan(&res.OutUse, &res.OutItem, &res.OutPart, &started)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return res, err
 	}
@@ -283,14 +293,17 @@ func Change(ctx context.Context, tx pgx.Tx, in ChangeInput) (ChangeResult, error
 		return ChangeResult{}, ErrStale
 	}
 	res.InItem = in.In
+	mounts := in.In != "" || in.InPart != ""
 	switch {
-	case res.OutUse == "" && in.In == "":
+	case in.In != "" && in.InPart != "":
+		return res, At(StepIn, refuse("Bitte entweder ein Werkzeug oder Kleinteile einbauen."))
+	case res.OutUse == "" && !mounts:
 		return res, At(StepIn, refuse("Die Einsatzstelle ist leer. Bitte ein Werkzeug zum Einbauen wählen."))
 	case res.OutItem != "" && res.OutItem == in.In:
 		return res, At(StepIn, refuse("Dieses Werkzeug ist hier schon eingebaut."))
-	case in.In != "" && !active:
+	case mounts && !active:
 		return res, At(StepIn, refuse("Diese Einsatzstelle ist stillgelegt."))
-	case in.In != "" && !running:
+	case mounts && !running:
 		return res, At(StepIn, refuse(infraGone))
 	}
 	items, err := lockItems(ctx, tx, res.OutItem, in.In)
@@ -320,6 +333,28 @@ func Change(ctx context.Context, tx pgx.Tx, in ChangeInput) (ChangeResult, error
 	for id := range items {
 		if at, err = itemTime(ctx, tx, id, at); err != nil {
 			return res, At(StepWhen, err)
+		}
+	}
+	plan, err := planParts(ctx, tx, in) // sperrt die Teile: ab hier ändert sich ihr Bestand nur noch durch diesen Wechsel
+	if err != nil {
+		return res, err
+	}
+	if res.OutPart != "" {
+		if err := laterValues(ctx, tx, res.OutUse, at, in.Values); err != nil {
+			return res, At(StepRun, err)
+		}
+		if err := endValues(ctx, tx, res.OutUse, at, in.Values, in.Taken, in.By); err != nil {
+			return res, At(StepRun, err)
+		}
+		ended, err := useValues(ctx, tx, res.OutUse)
+		if err != nil {
+			return res, err
+		}
+		if res.Moves, err = unmountPart(ctx, tx, plan, res.InfraID, at, partBefore{Values: saved, Ended: ended}); err != nil {
+			return res, At(StepOut, err)
+		}
+		if err := closeTask(ctx, tx, res.OutUse, "Werkzeug gewechselt."); err != nil {
+			return res, err
 		}
 	}
 	if out := items[res.OutItem]; out != nil {
@@ -360,6 +395,13 @@ func Change(ctx context.Context, tx pgx.Tx, in ChangeInput) (ChangeResult, error
 		if err := RefreshDue(ctx, tx, `u.id = $1::uuid`, res.InUse); err != nil {
 			return res, err
 		}
+	}
+	if in.InPart != "" {
+		use, moves, err := mountPart(ctx, tx, plan, res.InfraID, kind, at, noteIn(res.OutUse, in.Note))
+		if err != nil {
+			return res, At(StepIn, err)
+		}
+		res.InUse, res.Moves = use, append(res.Moves, moves...)
 	}
 	return res, nil
 }
@@ -714,7 +756,7 @@ func Undo(ctx context.Context, tx pgx.Tx, in UndoInput) error {
 			return err
 		}
 		if ended == nil || !untouched(now, it.Ended, *ended) {
-			return refuse("Die Laufleistung dieses Einsatzes wurde nach dem Ausbau geändert. Bitte dort zuerst wieder die Angabe vom Ausbau eintragen (ohne Angabe oder nur mit Zwischenstand: Feld leeren).")
+			return refuse(valuesChanged)
 		}
 	}
 	if last.Action == "unmount" { // der Zwischenstand vor dem Ausbau gilt wieder, samt Zeitpunkt und Herkunft
@@ -733,6 +775,8 @@ func Undo(ctx context.Context, tx pgx.Tx, in UndoInput) error {
 		last.ID, in.By, in.Note)
 	return err
 }
+
+const valuesChanged = "Die Laufleistung dieses Einsatzes wurde nach dem Ausbau geändert. Bitte dort zuerst wieder die Angabe vom Ausbau eintragen (ohne Angabe oder nur mit Zwischenstand: Feld leeren)."
 
 // dropGone leert Bezüge, die es seit der Buchung nicht mehr gibt – wie ON DELETE SET NULL am Werkzeug selbst.
 func (it *item) dropGone(ctx context.Context, tx pgx.Tx) error {
@@ -773,10 +817,12 @@ type NewItem struct {
 	Price, MinSize, LastSize                                                *float64
 	StartSharpenings                                                        int
 	MaxSharpenings                                                          *int
-	Status                                                                  string    // Stock (Vorgabe) oder Waiting
-	PlaceID                                                                 string    // schon eingebaut
-	Since                                                                   time.Time // eingebaut seit
-	StartValue                                                              *float64  // bisherige Laufleistung in der Haupteinheit der Art
+	Status                                                                  string                            // Stock (Vorgabe) oder Waiting
+	PlaceID                                                                 string                            // schon eingebaut
+	Since                                                                   time.Time                         // eingebaut seit
+	StartValue                                                              *float64                          // bisherige Laufleistung in der Haupteinheit der Art
+	PartID, PartNode                                                        string                            // „Aus dem Lager übernehmen“: Teil und Lagerort
+	Moved                                                                   func(...*inventory.StockMovement) // bekommt die Ausbuchung (Meldung nach dem Commit)
 }
 
 // Create legt ein Werkzeug an; mit PlaceID ist es schon eingebaut.
@@ -794,24 +840,27 @@ func Create(ctx context.Context, tx pgx.Tx, in NewItem) (string, error) {
 		in.Status = Stock
 	}
 	var sharpenable bool
-	var build string
-	err := tx.QueryRow(ctx, `SELECT sharpenable, build FROM tooling_kinds WHERE id = $1::uuid`, in.KindID).Scan(&sharpenable, &build)
+	var build, tracking string
+	err := tx.QueryRow(ctx, `SELECT sharpenable, build, tracking FROM tooling_kinds WHERE id = $1::uuid FOR SHARE`, in.KindID).Scan(&sharpenable, &build, &tracking)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", refuseAt("kind_id", "Diese Art gibt es nicht mehr.")
 	}
 	if err != nil {
 		return "", err
 	}
+	if tracking == TrackQuantity {
+		return "", refuseAt("kind_id", "Diese Art wird nur als Menge geführt. Bitte unter „Kleinteile“ buchen oder bei der Art „beides“ einstellen.")
+	}
 	if in.Status != Stock && (in.Status != Waiting || !sharpenable || in.PlaceID != "") {
 		return "", refuse("Dieser Anfangszustand passt nicht zum Werkzeug.")
 	}
 	var id string
 	if err := tx.QueryRow(ctx, `INSERT INTO tooling_items (name, kind_id, build, engraved_no, manufacturer_id, model_text, supplier_id, purchased_on, price,
-			serial_no, dims_text, storage_node_id, department_id, status, start_sharpenings, last_size, max_sharpenings, min_size, notes, created_by, updated_by)
+			serial_no, dims_text, storage_node_id, department_id, status, start_sharpenings, last_size, max_sharpenings, min_size, notes, created_by, updated_by, part_id)
 		VALUES ($1, $2::uuid, $3, $4, NULLIF($5, '')::uuid, $6, NULLIF($7, '')::uuid, $8, $9, $10, $11, NULLIF($12, '')::uuid, NULLIF($13, '')::uuid,
-			$14, $15, $16, $17, $18, $19, NULLIF($20, '')::uuid, NULLIF($20, '')::uuid) RETURNING id::text`,
+			$14, $15, $16, $17, $18, $19, NULLIF($20, '')::uuid, NULLIF($20, '')::uuid, NULLIF($21, '')::uuid) RETURNING id::text`,
 		in.Name, in.KindID, build, in.Engraved, in.ManufacturerID, in.Model, in.SupplierID, in.PurchasedOn, in.Price, in.Serial, in.Dims,
-		in.StorageID, in.DepartmentID, in.Status, in.StartSharpenings, in.LastSize, in.MaxSharpenings, in.MinSize, in.Notes, in.By).Scan(&id); err != nil {
+		in.StorageID, in.DepartmentID, in.Status, in.StartSharpenings, in.LastSize, in.MaxSharpenings, in.MinSize, in.Notes, in.By, in.PartID).Scan(&id); err != nil {
 		return "", err
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO tooling_events (item_id, action, happened_at, recorded_by, status_after, storage_node_id)
@@ -833,30 +882,54 @@ func Create(ctx context.Context, tx pgx.Tx, in NewItem) (string, error) {
 		if errors.Is(err, ErrStale) {
 			err = refuse("An dieser Einsatzstelle ist schon ein Werkzeug eingebaut.")
 		}
+		if err != nil {
+			return id, err
+		}
 	}
-	return id, err
+	if in.PartID != "" { // zuletzt: Die Ersatzteile stehen am Ende der Sperrreihenfolge
+		m, err := takeFromStock(ctx, tx, id, in)
+		if err != nil {
+			return id, err
+		}
+		if in.Moved != nil {
+			in.Moved(m)
+		}
+	}
+	return id, nil
 }
 
 // Delete löscht ein Werkzeug endgültig – nur ohne Einsatz und ohne Schärfung. Anhänge und
-// Feldwerte räumt der Aufrufer in derselben Transaktion ab.
-func Delete(ctx context.Context, tx pgx.Tx, id string) error {
+// Feldwerte räumt der Aufrufer in derselben Transaktion ab. Kam es aus dem Lager, geht das Stück dorthin zurück (Bewegungen im Ergebnis).
+func Delete(ctx context.Context, tx pgx.Tx, id, by string) ([]*inventory.StockMovement, error) {
 	if _, err := lockOne(ctx, tx, id); err != nil {
-		return err
+		return nil, err
 	}
 	var used bool
 	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM tooling_uses WHERE item_id = $1::uuid AND voided_at IS NULL)
 		OR EXISTS (SELECT 1 FROM tooling_events WHERE item_id = $1::uuid AND action = 'sharpened' AND undone_at IS NULL)
 		OR EXISTS (SELECT 1 FROM tooling_order_items WHERE item_id = $1::uuid AND result NOT IN ('undone', 'cancelled'))`, id).Scan(&used); err != nil {
-		return err
+		return nil, err
 	}
 	if used {
-		return refuse("Das Werkzeug hatte schon einen Einsatz, eine Schärfung oder einen Schärfauftrag. Bitte ausmustern statt löschen.")
+		return nil, refuse("Das Werkzeug hatte schon einen Einsatz, eine Schärfung oder einen Schärfauftrag. Bitte ausmustern statt löschen.")
+	}
+	var other bool // Das Stück lag scharf im Lager und muss dort wieder als scharf zählen
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM tooling_stock_moves t JOIN stock_movements m ON m.id = t.movement_id
+		JOIN tooling_node_roles r ON r.storage_node_id = m.storage_node_id WHERE t.item_id = $1::uuid)`, id).Scan(&other); err != nil {
+		return nil, err
+	}
+	if other {
+		return nil, refuse("Der Lagerort, aus dem dieses Werkzeug kam, ist inzwischen kein Lagerort für scharfe Teile mehr. Bitte ausmustern statt löschen.")
+	}
+	moves, err := reverseMoves(ctx, tx, "item_id", id, "Werkzeug gelöscht", by)
+	if err != nil {
+		return nil, err
 	}
 	for _, q := range []string{`DELETE FROM tooling_order_items WHERE item_id = $1::uuid`, `DELETE FROM tooling_events WHERE item_id = $1::uuid`, `DELETE FROM tooling_uses WHERE item_id = $1::uuid`,
 		`DELETE FROM tooling_items WHERE id = $1::uuid`} {
 		if _, err := tx.Exec(ctx, q, id); err != nil {
-			return err
+			return nil, err
 		}
 	}
-	return nil
+	return moves, nil
 }
