@@ -1,6 +1,6 @@
 # Cloudflare WARP im PDH – Entwurf
 
-Stand: 30.12.2026 · Zweig `cloudflare-warp` · Status: **wartet auf Bestätigung und die Antworten in Abschnitt 14** · nur Entwurf, kein Programmcode
+Stand: 30.12.2026 · Zweig `cloudflare-warp` · Status: **bestätigt am 30.12.2026, „Probe zuerst“** · Ergebnis der Probe in Abschnitt 17
 
 **Wunsch des Anwenders:** WARP für alle drei Zwecke, neben Tailscale nutzbar, gleich bauen.
 
@@ -86,7 +86,7 @@ Gerät mit Cloudflare-App
 | Ziel im vorhandenen Tunnel | Gateway-Proxy |
 | DNS-Eintrag | Zahl der belegten Plätze |
 
-Die rechte Spalte gilt für das ganze Cloudflare-Konto und damit auch für Dinge außerhalb des PDH. Das PDH ändert sie nicht (Frage 5).
+Die rechte Spalte gilt für das ganze Cloudflare-Konto und damit auch für Dinge außerhalb des PDH. Das PDH ändert sie nicht (Abschnitt 14).
 Zugriffsregeln werden als wiederverwendbare Regeln angelegt, wie Cloudflare es heute vorsieht; die heutige Funktion im PDH legt noch
 app-gebundene an und wird dafür ergänzt.
 
@@ -124,6 +124,8 @@ Neue Herkunft **„Cloudflare-Gerät“** neben direkt, Tailnet, Cloudflare und 
 - immer als **außerhalb**, nie als Betriebsnetz und nie als Kartennetz,
 - **nie als Tailnet**, auch wenn die Adresse im gemeinsamen Bereich liegt.
 
+Einzige Ausnahme beim Kartenleser: ein gekoppeltes Terminal nach Abschnitt 5.4. Auch dort bleibt die Herkunft „außerhalb“.
+
 Verkehr aus dem Container (ab Etappe 3) kommt über einen eigenen Eingang ins PDH (Unix-Socket), nicht über den normalen Port. Der Eingang selbst
 bestimmt die Herkunft. Aus dem Netz des Containers sperrt die Firewall des Servers alle übrigen Ports.
 
@@ -135,9 +137,44 @@ bestimmt die Herkunft. Aus dem Netz des Containers sperrt die Firewall des Serve
 | Passkeys | gelten je Name. Für den internen Namen muss jede Person einen eigenen anlegen; die Seite weist darauf hin |
 | Anmeldung über Microsoft o. Ä. am PDH | der interne Name muss beim Anbieter als weitere Adresse eingetragen sein |
 | Terminal ohne Person | eigenes Dienst-Token je Terminal (Etappe 2) |
-| „Karten nur über das Tailnet“ | WARP zählt **nicht**, bis Frage 3 beantwortet ist |
+| „Karten nur über das Tailnet“ | bleibt die Vorgabe; zusätzlich wählbar: gekoppelte Terminals über Cloudflare (Abschnitt 5.4) |
 | PDH-App | bleibt am bisherigen Namen; ob sie mit der vorgeschalteten Anmeldung zurechtkommt, ist nicht erprobt |
 | Gesperrte Person | Sperre im PDH wirkt sofort. Das PDH nimmt sie auch aus der eigenen Zugriffsregel; ihr Gerät und ihren Platz trägt der Verwalter bei Cloudflare aus |
+
+### 5.4 Karten am Terminal über Cloudflare (Etappe 2)
+
+**Entschieden:** Karten gehen auch über Cloudflare, aber nur an Terminals, die im PDH gekoppelt sind und einen eigenen Cloudflare-Zugang haben.
+Betriebszeiten spielen keine Rolle.
+
+Aus dem Schalter „Karten nur über das Tailnet“ werden zwei Stufen:
+
+- **Nur Tailnet** (Vorgabe, wie heute),
+- **Tailnet oder gekoppeltes Terminal über Cloudflare**.
+
+Wer den Schalter heute an hat, bleibt auf „Nur Tailnet“, bis ein Verwalter umstellt. Handys, PCs und Terminals ohne eigenen Cloudflare-Zugang sind
+in beiden Stufen ausgeschlossen.
+
+**Als sicherer Weg zählt Cloudflare nur, wenn alle fünf Punkte zugleich stimmen:**
+
+| Nr. | Punkt | Woran das PDH es erkennt |
+|---|---|---|
+| 1 | Anfrage kam durch den eigenen Tunnel | Verbindung vom lokalen cloudflared, eigener Name nur für Terminals, z. B. `terminal.firma.example` |
+| 2 | Cloudflare hat sie an genau dieser Anwendung zugelassen | signierter Nachweis nach 5.1 mit der Kennung der Terminal-Anwendung; sie kennt nur die Regel „Service Auth“ mit den angelegten Token |
+| 3 | Es ist dieses Terminal | im Nachweis steht die Kennung des Dienst-Tokens (`common_name`) und keine Person (`sub` leer) [Q29]; genau diese Kennung ist beim Terminal eingetragen |
+| 4 | Es ist im PDH gekoppelt | gültige Gerätesitzung **desselben** Terminals, nicht gesperrt |
+| 5 | Die Regel bei Cloudflare ist unverändert | letzte erfolgreiche Prüfung höchstens 15 Minuten alt |
+
+Fehlt ein Punkt, wird die Karte abgelehnt, mit Grund am Bildschirm und Eintrag im Protokoll. Passen Token und Gerätesitzung zu **verschiedenen**
+Terminals, wird zusätzlich ein Verwalter benachrichtigt. Adresse und einfache Kopfzeilen spielen nie eine Rolle, weil jeder sie schreiben könnte.
+
+- **Ein Token je Terminal**, nie gemeinsam. Laufzeit 90 Tage, das PDH erneuert vorher; den Überlapp beider Geheimnisse erlaubt Cloudflare [Q30].
+- **Sperren** im PDH wirkt sofort, ohne auf Cloudflare zu warten. Danach löscht das PDH das Token auch dort.
+- **Koppeln** geht wie heute nur mit Verwalter. Der Cloudflare-Zugang wird beim Koppeln übergeben und am Terminal nur für den Terminaldienst lesbar
+  abgelegt.
+- **Was der Nachweis nicht sagt:** Er belegt den Besitz des Zugangs, nicht das Gerät selbst. Greift in der Probe auch die Prüfung „Gateway“ zusammen
+  mit einem Dienst-Token, kommt sie als sechster Punkt dazu.
+- **Einschalten** der zweiten Stufe geht erst, wenn ein gekoppeltes Terminal in den letzten 10 Minuten so angekommen ist, wie heute beim Tailnet.
+- Beim Bau von Etappe 2 werden Handbuch und `AGENTS.md` an die neue Regel angepasst.
 
 ## 6. Zweck 2 und 3: Mesh-Node im Container
 
@@ -152,9 +189,15 @@ Server (Wege, DNS, Firewall, Tailscale unverändert)
 ```
 
 - Das offizielle Abbild gibt es für amd64 und arm64. Es braucht `NET_ADMIN`, `NET_RAW`, `/dev/net/tun`, zwei Weiterleitungs-Schalter und einen
-  Datenordner [Q20]. Alles gilt nur im Netz des Containers; **nie** `--network host`, nie `--privileged`.
+  Datenordner [Q20]. In der Probe lief der Dienst auch mit weggenommenen übrigen Rechten (Abschnitt 17.4). Alles gilt nur im Netz des Containers; **nie** `--network host`, nie `--privileged`.
 - Der **Weiterleiter** ist ein kleines Programm des PDH im selben Netz. Er verbindet nur zu Zielen, die im PDH eingetragen sind (Adresse und Port),
   und lehnt alles andere ab. PDH und Weiterleiter sprechen über einen Unix-Socket, deshalb braucht es keine Wege und keinen offenen Port am Server.
+- **Eigener Riegel** in einer eigenen nft-Tabelle: aus dem Container geht nichts zum Server, ins Betriebsnetz oder ins Tailnet, nur ins Internet.
+  Ohne ihn erreicht ein Container ab Werk alles, was der Server erreicht. Regeln in den Ketten von Docker genügen nicht (Abschnitt 17.3).
+- **Start nur über eine Einheit des PDH**, nicht über die Neustart-Regel von Docker: erst Riegel, dann Node, dann Weiterleiter. Startet der Node neu,
+  startet der Weiterleiter mit.
+- Eigener DNS-Eintrag für den Container, sonst übernimmt er den des Servers samt Tailnet-Namen.
+- Der Schlüssel des Node liegt in einer Datei, die nur der Container liest, nie in den Docker-Einstellungen.
 - Feste Version mit Prüfsumme, nie `latest`. Bedarf laut Cloudflare: mindestens 3 Prozessorkerne und 1 GB RAM [Q21]. Darunter warnt das PDH.
 - Durchsatz laut Cloudflare 350 bis 750 Mbit/s je Node [Q21]. Für Datenbankabfragen genügt das.
 
@@ -188,8 +231,8 @@ Sperrregel „alles verbieten, einzelnes erlauben“ Pflichtpunkt der Prüfliste
 
 ### 6.5 Netz des Servers freigeben (Zweck 2)
 
-Andere Standorte erreichen über den Node einzelne Ziele im Betriebsnetz. Freigegeben wird je Ziel (Adresse und Port). Ein ganzes Netz geht nur mit
-Frage 4, eigenem Warnhinweis und Kennwort. Nie freigebbar sind die Server des Verbunds selbst, die gemeinsame Adresse, der Zeuge, SSH und die
+Andere Standorte erreichen über den Node einzelne Ziele im Betriebsnetz. Freigegeben wird je Ziel (Adresse und Port). Ganze Netze gibt
+es nicht (entschieden). Nie freigebbar sind die Server des Verbunds selbst, die gemeinsame Adresse, der Zeuge, SSH und die
 PDH-Datenbank. Überschneiden sich Netze zweier Standorte, lehnt das PDH ab; getrennte virtuelle Netze sind nicht Teil dieses Entwurfs.
 
 ## 7. Verbund
@@ -280,13 +323,13 @@ Jede Etappe ist eine eigene Version mit eigener Prüfung. Labor heißt: ohne Clo
 | Etappe | Umfang | Prüfung im Labor | Nur mit echtem Konto |
 |---|---|---|---|
 | **1 Geräte über den vorhandenen Tunnel** | interner Name, Access-Anwendung und Regel, Nachweis prüfen, Herkunft „Cloudflare-Gerät“, Prüfliste, Seite, Widget, Recht, Handbuch, Ausschalten | nachgebaute Cloudflare-Schnittstelle samt Fehlern mitten im Ablauf; Nachweise mit falscher Signatur, falschem Empfänger, abgelaufen, mit Schlüsselwechsel; Herkunft nie Tailnet oder innen; Fremdes bleibt unberührt | Handy (iOS, Android), PC, Gerät ohne App und mit privater App (beide abgewiesen), ausgetragenes Gerät, Rollentausch |
-| **2 Terminals ohne Person** | Dienst-Token je Terminal, Koppeln, Erneuern, Sperren, Ablaufwarnung; Kartenregel nach Frage 3 | Zuordnung Token zu Terminal, Sperre wirkt sofort, vertauschte Token, Ablauf | Raspberry Pi mit Client; ob „Gateway“ zusammen mit einem Dienst-Token greift |
-| **3 Mesh-Node am Einzelserver** | zuerst Machbarkeitsprobe, dann Container, Wecker, Messung, Bestätigen, Ausschalten, Update, Anzeige; noch keine Ziele | Ersatz-Abbild: Wege, DNS und Firewall vorher und nachher gleich; Ausfall in jedem Schritt; Neustart während der Frist; Tailscale läuft weiter | echter Node neben Tailscale über mehrere Tage, Neustart, Update |
+| **2 Terminals ohne Person** | Dienst-Token je Terminal, Koppeln, Erneuern, Sperren, Ablaufwarnung; Karten nach 5.4 | Zuordnung Token zu Terminal, Sperre wirkt sofort, vertauschte Token, Ablauf | Raspberry Pi mit Client; ob „Gateway“ zusammen mit einem Dienst-Token greift |
+| **3 Mesh-Node am Einzelserver** | Machbarkeitsprobe (Laborteil erledigt, Kontoteil offen, Abschnitt 17), dann Container, Riegel, Wecker, Messung, Bestätigen, Ausschalten, Update, Anzeige; noch keine Ziele | Ersatz-Abbild: Wege, DNS und Firewall vorher und nachher gleich; Ausfall in jedem Schritt; Neustart während der Frist; Tailscale läuft weiter | echter Node neben Tailscale über mehrere Tage, Neustart, Update |
 | **4 Datennetz über Cloudflare** | Weiterleiter, feste Ziele, Weg je Verbindung, Test-Knopf | PostgreSQL, SQL Server und MariaDB über den Weiterleiter; nicht eingetragene Ziele abgelehnt; Abriss mitten in der Abfrage; TLS-Name | Gegenstelle in einem zweiten Netz, Tempo |
 | **5 Verbund** | Node je Server, Start und Stopp mit der Rolle, Update passiv zuerst | Rollentausch, harter Ausfall, hängendes Docker: Übernahme bleibt gleich schnell; nie zwei Nodes | Testverbund mit Konto, Rollentausch unter Last |
-| **6 Netz des Servers freigeben** | einzelne Ziele, Sperrliste, Wege umhängen beim Rollentausch; Umfang nach Frage 4 | verbotene Ziele, überschneidende Netze, Aufräumen nach Abbruch | zweiter Standort |
+| **6 Netz des Servers freigeben** | einzelne Ziele, Sperrliste, Wege umhängen beim Rollentausch | verbotene Ziele, überschneidende Netze, Aufräumen nach Abbruch | zweiter Standort |
 
-**Abbruchpunkt:** Zeigt die Probe zu Beginn von Etappe 3 Störungen an Tailscale, DNS oder Tunnel, wird nicht weitergebaut. Zweck 1 bleibt davon
+**Abbruchpunkt:** Zeigt der Kontoteil der Probe Störungen an Tailscale, DNS oder Tunnel, wird nicht weitergebaut. Zweck 1 bleibt davon
 unberührt; für Zweck 3 bleibt Tailscale der Weg.
 
 **Reihenfolge der Einführung:** Testverbund, dann der eigene Server. Da Mesh noch Beta ist, Etappe 3 bis 6 auf dem eigenen Server erst nach mindestens
@@ -303,37 +346,25 @@ zwei Wochen ohne Störung im Testverbund bzw. im Labor.
 | Personen verwechseln die beiden Namen oder Apps | ein Name je Zweck, QR-Code, Umschalt-Anleitung |
 | Ausfall bei Cloudflare | Betriebsnetz und Tailscale bleiben unabhängige Wege |
 
-## 14. Offene Fragen (höchstens fünf)
+## 14. Entscheidungen des Anwenders (30.12.2026)
 
-**1. Was passiert mit dem bisherigen öffentlichen Namen?**
-a) Er bleibt, wie er ist; der interne Name kommt dazu. **(Empfehlung für den Anfang)**
-b) Er bleibt nur für KI-Zugang, PDH-App und Mitteilungen; Menschen kommen von außen nur noch mit der Cloudflare-App oder Tailscale hinein.
-c) Ich entscheide nach einigen Wochen Probe.
+| Thema | Festlegung |
+|---|---|
+| Reihenfolge | erst die Probe im Labor, danach Etappe 1 |
+| Anmeldung in der Cloudflare-App | Code per E-Mail |
+| Karten am Terminal über Cloudflare | ja, nur an gekoppelten Terminals mit eigenem Cloudflare-Zugang; Betriebszeiten nicht verlangt |
+| Andere Standorte | das PDH und einzeln freigegebene Ziele, keine ganzen Netze |
 
-**2. Wie melden sich Personen in der Cloudflare-App an?**
-a) Code per E-Mail, ohne weitere Einrichtung. **(Empfehlung für die Probe)**
-b) Microsoft-Konto der Firma (empfohlen auf Dauer, wenn alle eines haben).
-c) Beides.
+Nicht gefragt, es gilt die Empfehlung:
 
-**3. Dürfen sich Personen an einem Terminal mit Karte anmelden, wenn es über Cloudflare verbunden ist?**
-a) Nein, Karten weiter nur über das Tailnet. **(Empfehlung, bis Etappe 2 erprobt ist)**
-b) Ja, aber nur an gekoppelten Terminals mit eigenem Dienst-Token.
-c) Ja, und zusätzlich nur zu Betriebszeiten.
-
-**4. Was sollen andere Standorte über den Server erreichen?**
-a) Nur das PDH und einzelne eingetragene Ziele. **(Empfehlung)**
-b) Auch ganze Netze, mit Warnung und Kennwort.
-c) Vorerst nichts; Etappe 6 zurückstellen.
-
-**5. Wer stellt die Dinge ein, die für das ganze Cloudflare-Konto gelten?**
-a) Das PDH prüft und zeigt die Schritte, eingestellt wird bei Cloudflare von Hand. **(Empfehlung)**
-b) Das PDH stellt sie auf Knopfdruck ein, zeigt vorher alt und neu. Sein Schlüssel braucht dafür deutlich mehr Rechte.
-
-Ohne Antwort wird jeweils a) gebaut.
+| Thema | Festlegung |
+|---|---|
+| Bisheriger öffentlicher Name | bleibt, wie er ist; der interne kommt dazu |
+| Einstellungen für das ganze Cloudflare-Konto | das PDH prüft und erklärt nur, eingestellt wird von Hand |
 
 ## 15. Nicht belegt (vor dem Bau der jeweiligen Etappe klären)
 
-- Freigabe von Cloudflare für Tailscale am Server und Mesh-Node im Container (Etappe 3)
+- Freigabe von Cloudflare für Tailscale am Server und Mesh-Node im Container (Etappe 3); im Labor ohne Konto keine Störung, mit Konto offen
 - Mindestversion des Linux-Kernels für den Client (3)
 - Prüfung „Gateway“ zusammen mit einem Dienst-Token (2)
 - Betrieb des Clients über einen HTTP-Proxy (3)
@@ -378,3 +409,74 @@ Abgerufen am 30.12.2026, in Klammern der Stand der Seite, soweit angegeben. `D` 
 | Q26 | D/cloudflare-one/networks/connectors/cloudflare-tunnel/configure-tunnels/tunnel-with-firewall/ (17.12.2026) |
 | Q27 | C/deployment/firewall/ (28.10.2026) |
 | Q28 | D/fundamentals/api/reference/permissions/ (18.12.2026) |
+| Q29 | D/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/application-token/ |
+| Q30 | D/cloudflare-one/access-controls/service-credentials/service-tokens/ |
+
+## 17. Probe „Mesh-Node im Container neben Tailscale“ (30.12.2026)
+
+### 17.1 Urteil
+
+**Der Aufbau trägt. Ob der verbundene Node sich ebenso verhält, ist erst mit Konto entscheidbar.** Ohne Anmeldung baut der Client keine Verbindung auf
+und ändert deshalb auch im eigenen Netz noch nichts. Bewiesen ist die Abschottung: Selbst eine absichtlich grobe Umlenkung im Container kam beim Server
+nicht an. Etappe 1 hängt von alldem nicht ab und kann beginnen.
+
+### 17.2 Aufbau
+
+Nur im Docker-Labor auf dem Entwicklungsrechner, höchstens drei eigene Container zugleich: ein „Server“ (Ubuntu 24.04 mit systemd, Tailscale 1.106.6,
+systemd-resolved, nginx, SSH, Docker, Ersatz für das PDH), ein eigenes Headscale 0.29.9 statt eines echten Tailnets und eine Gegenstelle darin.
+Der Node lief im Docker des „Servers“: `cloudflare/mesh:2026.10.0`, Prüfsumme `sha256:19d8a76ab667…`. Darin steckt der Client 2026.8.2115, die
+Linux-Pakete sind schon bei 2026.9.3927. Der Kern war der von WSL2 (6.18), nicht der eines echten Servers.
+
+### 17.3 Gemessen, ohne Konto
+
+| Prüfung | Ergebnis |
+|---|---|
+| Originalstart ohne Schlüssel | endet sofort mit Fehler, keine Endlosschleife |
+| Client-Dienst ohne Anmeldung | läuft, rund 63 MB Speicher, 1 bis 3 % eines Kerns |
+| Änderung im Netz des Containers | nur die mitgelieferte nft-Tabelle `mesh`; Routen, `ip rule` und DNS unverändert |
+| Änderung am Server | nur Brücke, Route und Docker-Regeln des eigenen Netzes; Standardweg, `ip rule`, DNS und Tailscale gleich |
+| **Nachbau** einer groben Umlenkung im Container (alles in den Tunnel, DNS verbogen, Rest gesperrt) | Server Zeichen für Zeichen gleich; Weiterleiter ging weiter |
+| **Nachbau** einer Mesh-Leitung mit `100.96.0.0/12` neben Tailscale mit `100.64.0.0/10` | kein Konflikt; hinaus über Socket und herein über den eigenen Eingang gingen |
+| Gleichzeitige Dauerprobe (Webseite, DNS, Tailnet, Internet) bei Start, Absturz, Docker-Neustart, Entfernen | 264 Runden, keine Störung; aus dem Tailnet 239 Abrufe, keiner gescheitert |
+| Harter Absturz des Node | mit Docker-Neustartregel nach wenigen Sekunden wieder da, **aber in einem neuen Netz**; der Weiterleiter hängt dann am alten |
+| Entfernen | alles Eigene weg, es bleibt eine leere `raw`-Tabelle von Docker |
+| Wecker ohne Bestätigung | baut nach der Frist ab |
+| Stromausfall während der Frist | nach dem Start holt der Wecker den Abbau nach, Stand wie vorher |
+
+**Was daraus für den Bau folgt** (in 6.1 übernommen):
+
+1. Ohne Riegel erreichte der Container PDH, SSH, Betriebsnetz und Tailnet. Das ist normales Docker-Verhalten.
+2. Ein Riegel in `DOCKER-USER` hielt das Tailnet nicht zurück: Je nachdem, ob zuletzt Docker oder Tailscale gestartet ist, stehen die Regeln von Tailscale
+   davor. Eine eigene nft-Tabelle, die früher greift, hielt in beiden Reihenfolgen.
+3. Startet Docker den Node nach einem Neustart des Servers von selbst, läuft er **vor** dem Riegel. Deshalb startet ihn eine Einheit des PDH.
+4. Das Abbild stimmt den Bedingungen von Cloudflare beim Anmelden selbst zu (`--accept-tos`). Das PDH holt die Zustimmung deshalb vor dem Start ein.
+   In der Probe wurde nichts zugestimmt.
+
+**Linux-Paket direkt am Server, nur zum Vergleich:** `cloudflare-mesh` 2026.9.3927.0 ließ sich auf Ubuntu 24.04, Ubuntu 26.04 und Debian 13
+installieren (rund 190 bis 210 MB). Der Dienst startet automatisch mit dem Server, stand nach einem Absturz von selbst wieder auf und änderte
+**ohne Anmeldung** am Netz nichts. Nach dem Entfernen war das Netz wie vorher. Wie es sich verbunden verhält, wurde nicht gemessen; es bleibt beim Nein aus 6.1.
+
+### 17.4 Rechte des Containers
+
+Der Dienst startete mit `cap-drop ALL` plus `NET_ADMIN`, `NET_RAW`, `SETUID`, `SETGID`, dazu `/dev/net/tun`, `no-new-privileges` und
+schreibgeschütztem Abbild. Ohne `SETUID` und `SETGID` fehlt der mitgelieferte Nachrichtendienst (dbus). Ob das auch für die Verbindung reicht, zeigt erst
+der Kontoteil; er versucht es eng und nimmt sonst die Rechte aus der Anleitung von Cloudflare [Q20].
+
+### 17.5 Nur mit Konto messbar
+
+- Anmelden, Verbinden, Zeit bis „verbunden“, Rückkehr nach Absturz mit derselben Adresse
+- welche Routen, Regeln, nft-Tabellen und DNS-Einträge der verbundene Client im Container setzt
+- ob der Weiterleiter neben den Firewall-Regeln des Clients arbeitet, hinaus und herein
+- Tempo und große Pakete über Cloudflare
+- Verhalten über Stunden neben Tailscale
+
+Dafür liegt ein fertiges Skript außerhalb des Repositorys bereit, samt Anleitung. Es liest zwei Schlüssel aus einer Datei im Benutzerordner, misst,
+schwärzt die Ausgabe und räumt auf. Ein Durchlauf ohne Konto mit nachgebauter Leitung war fehlerfrei, die Gegenprobe (fremde Route am Server) schlug an.
+Der Weg mit echtem Schlüssel ist noch nicht gelaufen.
+
+**Entscheidung danach:** Alles in Ordnung, dann Etappe 3 planen und den Node einige Tage im Labor laufen lassen. Störungen am „Server“ oder ein Weiterleiter,
+der nicht durchkommt: Etappe 3 bis 6 entfallen.
+
+### 17.6 Grenzen der Probe
+
+Kein echter Server-Kern, kein cloudflared, kein Verbund, kein Raspberry Pi (nur amd64), IPv6 nur nebenbei. Diese Punkte gehören zur Prüfung von Etappe 3 und 5.
