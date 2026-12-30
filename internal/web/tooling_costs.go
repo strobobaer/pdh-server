@@ -124,8 +124,7 @@ func toolingCostEntries(rows []toolingCostRow, f url.Values) ([]tooling.CostEntr
 			return nil, inField("cost_total", errors.New("Jedes Werkzeug hat schon einen Betrag. Bitte die Beträge einzeln ändern."))
 		case rest < 0:
 			return nil, inField("cost_total", trErrorf("Bei den Werkzeugen stehen schon %s €, das ist mehr als der Rechnungsbetrag. Bitte die Beträge einzeln prüfen.", toolingMoney(float64(booked)/100)))
-		case toolingCents(*total) == 0: // ausdrücklich kostenlos
-		case rest == 0:
+		case rest == 0 && booked > 0:
 			return nil, inField("cost_total", errors.New("Die Rechnung ist schon ganz verteilt. Bitte die fehlenden Beträge einzeln eintragen (0 heißt kostenlos)."))
 		case rest < int64(len(empty)):
 			return nil, inField("cost_total", errors.New(toolingCostTooSmall))

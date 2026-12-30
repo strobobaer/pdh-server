@@ -164,7 +164,7 @@ func (h *Handler) completionToolingBook(r *http.Request, lang string, list []too
 		return ""
 	}
 	r = r.WithContext(context.WithoutCancel(r.Context())) // die Aufgabe ist schon abgeschlossen
-	if err := h.toolingBookResults(r, nil, list); err != nil {
+	if err := h.toolingBookResults(r, nil, list, nil); err != nil {
 		return tr(lang, "Abgeschlossen, aber die Ergebnisse der Werkzeuge wurden nicht gebucht: %s Bitte im Schärfauftrag nachtragen.", toolingErr(lang, err))
 	}
 	return ""

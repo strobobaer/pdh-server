@@ -2,7 +2,7 @@
 // (Entwurf docs/superpowers/specs/2026-12-28-werkzeugarchiv-design.md, Migration 548).
 //
 // Alles läuft in der Transaktion des Aufrufers. Sperrreihenfolge, jeweils nach Kennung: Anlagen und Lagerorte (FOR SHARE,
-// nimmt der Aufrufer: toolingBasis.lock), Einsatzstellen, Aufgaben (LockTasks), Werkzeuge samt ihrer Art (FOR SHARE), Einsätze, zuletzt eingravierte Nummern (Advisory-Lock) –
+// nimmt der Aufrufer: toolingBasis.lock), Einsatzstellen, Aufgaben (LockTasks), Werkzeuge samt ihrer Art (FOR SHARE), Einsätze, Schärfaufträge, zuletzt eingravierte Nummern (Advisory-Lock) –
 // so können sich gegenläufige Buchungen nicht verklemmen.
 // Rechte prüft der Aufrufer. Meldungen für Anwender sind *database.Refusal.
 package tooling
@@ -162,7 +162,7 @@ func (it *item) step(ctx context.Context, tx pgx.Tx, before item, ev event) erro
 		return err
 	}
 	if away(before.Status) && !away(it.Status) {
-		return it.closeOrderItem(ctx, tx, ev.action)
+		return it.closeOrderItem(ctx, tx, ev.action, ev.cost != nil)
 	}
 	return nil
 }

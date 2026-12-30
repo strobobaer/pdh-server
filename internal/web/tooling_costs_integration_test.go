@@ -170,6 +170,98 @@ func TestToolingCostsWholeInvoice(t *testing.T) {
 	}
 }
 
+// Auch ein Rechnungsbetrag 0 macht aus unbekannten Kosten keine kostenlosen; 0 je Werkzeug bleibt möglich.
+func TestToolingCostsWholeZero(t *testing.T) {
+	e := newTLEnv(t)
+	t1, t2 := e.tool("Band a ", e.dA, ""), e.tool("Band b ", e.dA, "")
+	svc, uid := e.service("Schärferei "), e.sharpener("tlzero")
+	o := e.orderOK(uid, "versand", "z1", url.Values{"service_id": {svc}}, t1, t2)
+	wantCode(t, "Rückkehr", e.result(uid, o, "z2", url.Values{"erg_" + t1: {"sharpened"}, "erg_" + t2: {"sharpened"}}, t1, t2), 303)
+	e1, e2, page := e.last(t1), e.last(t2), toolingOrdersURL+"/"+o
+	f := e.costPage(e.get(uid, page))
+	f.Set("cost_total", "0")
+	w := e.do("POST", page+"/kosten", uid, f)
+	wantCode(t, "Rechnung 0", w, 422)
+	wantBody(t, "Rechnung 0", w.Body.String(), []string{"0 heißt kostenlos", `data-field="cost_total"`}, nil)
+	if got := e.costsOf(e1, e2); got != "- -" {
+		t.Fatalf("mit 0 gefüllt: %s", got)
+	}
+	f = e.costPage(e.get(uid, page))
+	f.Set("cost_"+e1, "0")
+	wantCode(t, "0 am Werkzeug", e.do("POST", page+"/kosten", uid, f), 303)
+	if got := e.costsOf(e1, e2); got != "0.00 -" {
+		t.Fatalf("0 am Werkzeug: %s", got)
+	}
+}
+
+// costStamp: Kostenstand aus dem gezeigten Rückkehrformular.
+func costStamp(body string) string {
+	if m := regexp.MustCompile(`name="kostenstand" value="([^"]*)"`).FindStringSubmatch(body); m != nil {
+		return m[1]
+	}
+	return ""
+}
+
+// Zwei offene Rückkehrformulare, eine Rechnung: Der zweite Betrag wird erst gebucht, wenn die Person den ersten gesehen hat.
+func TestToolingReturnCostStale(t *testing.T) {
+	e := newTLEnv(t)
+	t1, t2, t3, t4, t5 := e.tool("Band a ", e.dA, ""), e.tool("Band b ", e.dA, ""), e.tool("Band c ", e.dA, ""), e.tool("Band d ", e.dA, ""), e.tool("Band e ", e.dA, "")
+	hidden := e.tool("Band geheim ", e.dB, "")
+	svc, uid, other, boss := e.service("Schärferei "), e.sharpener("tlstale"), e.sharpener("tlstale2"), e.newFrameUser("tlstaleboss", "tooling.view", "tooling.sharpen")
+	o := e.orderOK(uid, "versand", "s1", url.Values{"service_id": {svc}}, t1, t2, t3, t4, t5)
+	page := toolingOrdersURL + "/" + o
+	send := func(who, order, once, tool, stamp, total string) *httptest.ResponseRecorder {
+		return e.result(who, order, once, url.Values{"erg_" + tool: {"sharpened"}, "note_" + tool: {"Notiz bleibt"}, "gesamt": {total}, "kostenstand": {stamp}}, tool)
+	}
+	old := costStamp(e.get(uid, page))
+	wantCode(t, "erste Rückkehr", send(other, o, "s2", t1, costStamp(e.get(other, page)), "90"), 303)
+	w := send(uid, o, "s3", t2, old, "90")
+	wantCode(t, "alter Kostenstand", w, 409)
+	wantBody(t, "alter Kostenstand", w.Body.String(), []string{"inzwischen Kosten eingetragen oder geändert", `data-field="gesamt"`, "Schon eingetragen: 90,00 €",
+		`name="gesamt" value="90"`, "Notiz bleibt"}, nil)
+	if e.status(t2) != "sharpening_ext" {
+		t.Fatal("abgelehnt, trotzdem gebucht")
+	}
+	seen := costStamp(w.Body.String())
+	wantCode(t, "ohne Kosten nie ablehnen", send(uid, o, "s4", t3, old, ""), 303)
+
+	// Ein anderer Fehler dazwischen gilt nicht als gesehen
+	bad := e.result(uid, o, "s5", url.Values{"erg_" + t2: {"sharpened"}, "size_" + t2: {"abc"}, "gesamt": {"90"}, "kostenstand": {old}}, t2)
+	wantCode(t, "Tippfehler", bad, 422)
+	wantCode(t, "nach dem Tippfehler", send(uid, o, "s6", t2, costStamp(bad.Body.String()), "90"), 409)
+
+	// Nachtrag und gleichzeitige Rückkehr zählen auch
+	wantCode(t, "Hinweis gesehen", send(uid, o, "s7", t2, seen, "10"), 303)
+	seen = costStamp(e.get(uid, page))
+	e1 := e.last(t1)
+	wantCode(t, "Nachtrag", e.do("POST", page+"/kosten", other, e.costForm(url.Values{"cost_" + e1: {"80"}}, e1)), 303)
+	wantCode(t, "nach dem Nachtrag", send(uid, o, "s8", t4, seen, "5"), 409)
+	seen = costStamp(e.get(uid, page))
+	last, shelf, cost := e.last(t5), e.ownShelf(), 7.0
+	e.whileHeldTx(func() { w = send(uid, o, "s9", t4, seen, "5") }, func(tx pgx.Tx) error {
+		return tooling.Result(e.ctx, tx, tooling.ResultInput{OrderID: o, ItemID: t5, Expect: last, Result: tooling.ResSharpened, StorageID: shelf, Cost: &cost, At: time.Now(), By: other})
+	})
+	wantCode(t, "gleichzeitig", w, 409)
+	seen = costStamp(w.Body.String())
+	e.whileHeldTx(func() { w = send(uid, o, "s10", t4, seen, "5") }, func(tx pgx.Tx) error {
+		_, err := tooling.SetCosts(e.ctx, tx, []tooling.CostEntry{{ItemID: t1, EventID: e1, Seen: e.costSeen(e1), Cost: &cost}}, "", other)
+		return err
+	})
+	wantCode(t, "gleichzeitiger Nachtrag", w, 409)
+
+	// Teilsicht: neutraler Hinweis, der Stand verrät nichts
+	t6 := e.tool("Band f ", e.dA, "")
+	p := e.orderOK(boss, "versand", "s11", url.Values{"service_id": {svc}}, t6, hidden)
+	page = toolingOrdersURL + "/" + p
+	old = costStamp(e.get(uid, page))
+	wantCode(t, "geheimes zurück", e.result(boss, p, "s12", url.Values{"erg_" + hidden: {"sharpened"}, "cost_" + hidden: {"77,77"}}, hidden), 303)
+	w = send(uid, p, "s13", t6, old, "90")
+	wantCode(t, "Teilsicht", w, 409)
+	wantBody(t, "Teilsicht", w.Body.String(), []string{"inzwischen Kosten eingetragen oder geändert", "Schon eingetragene Kosten bleiben, dieser Betrag kommt dazu."},
+		[]string{"77,77", "Band geheim", "Schon eingetragen:", e.last(hidden)})
+	wantCode(t, "Teilsicht, Hinweis gesehen", send(uid, p, "s14", t6, costStamp(w.Body.String()), "90"), 303)
+}
+
 // Das gezeigte Ergebnis ist weggefallen oder ein weiteres Werkzeug kommt genau beim Buchen zurück: Die Verteilung gilt nicht mehr.
 func TestToolingCostsWholeRace(t *testing.T) {
 	e := newTLEnv(t)

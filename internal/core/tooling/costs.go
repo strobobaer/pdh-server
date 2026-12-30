@@ -2,12 +2,17 @@ package tooling
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"math"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"pdh/pkg/database"
 )
 
 // Kosten nachtragen: Die Rechnung des Schärfdienstes kommt oft erst nach dem Werkzeug. Der Betrag steht immer am Ergebnis
@@ -40,6 +45,13 @@ func SetCosts(ctx context.Context, tx pgx.Tx, list []CostEntry, note, by string)
 	if err != nil {
 		return 0, err
 	}
+	events := make([]string, len(list))
+	for i, c := range list {
+		events[i] = c.EventID
+	}
+	if err := lockOrdersOf(ctx, tx, events...); err != nil {
+		return 0, err
+	}
 	for _, c := range list {
 		if c.Cost != nil {
 			v := math.Round(*c.Cost*100) / 100
@@ -57,6 +69,50 @@ func SetCosts(ctx context.Context, tx pgx.Tx, list []CostEntry, note, by string)
 		}
 	}
 	return n, nil
+}
+
+// lockOrdersOf sperrt die Aufträge zu diesen Ergebnissen, nach den Werkzeugen und nach Kennung: Wer Kosten am Auftrag schreibt,
+// hält ihn bis zum Ende der Buchung. Nur so sieht CheckCosts auch Beträge anderer Werkzeuge, die gerade gebucht werden.
+func lockOrdersOf(ctx context.Context, tx pgx.Tx, events ...string) error {
+	_, err := tx.Exec(ctx, `SELECT 1 FROM tooling_orders WHERE id IN (SELECT order_id FROM tooling_order_items WHERE end_event_id = ANY($1::uuid[]))
+		ORDER BY id FOR UPDATE`, events)
+	return err
+}
+
+// ErrCostsMoved: Am Auftrag stehen andere Kosten als gezeigt.
+var ErrCostsMoved = &database.Refusal{Msg: "Am Auftrag wurden inzwischen Kosten eingetragen oder geändert. Bitte den Hinweis am Feld prüfen und dann noch einmal buchen."}
+
+type querier interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+}
+
+// CostStamp: Prüfwert über die eingetragenen Kosten des Auftrags. Er enthält nur Kennungen der Schritte, nie Beträge: Auch wer nicht
+// alle Werkzeuge sieht, bekommt ihn.
+func CostStamp(ctx context.Context, q querier, order string) (string, error) {
+	rows, err := q.Query(ctx, `SELECT e.id::text || ' ' || COALESCE((SELECT c.id::text FROM tooling_events c WHERE c.cost_for = e.id ORDER BY c.seq DESC LIMIT 1), '-')
+		FROM tooling_order_items x JOIN tooling_events e ON e.id = x.end_event_id
+		WHERE x.order_id = $1::uuid AND e.cost IS NOT NULL AND e.undone_at IS NULL ORDER BY e.id`, order)
+	if err != nil {
+		return "", err
+	}
+	list, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256([]byte(strings.Join(list, "|")))
+	return hex.EncodeToString(sum[:]), nil
+}
+
+// CheckCosts sperrt den Auftrag (nach den Werkzeugen) und vergleicht den gesehenen Kostenstand.
+func CheckCosts(ctx context.Context, tx pgx.Tx, order, seen string) error {
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM tooling_orders WHERE id = $1::uuid FOR UPDATE`, order); err != nil {
+		return err
+	}
+	now, err := CostStamp(ctx, tx, order)
+	if err == nil && now != seen {
+		return ErrCostsMoved
+	}
+	return err
 }
 
 // CostsComplete: Der Rechnungsbetrag wurde auf list verteilt – fehlt dort ein Werkzeug des Auftrags, das inzwischen ein Ergebnis hat,
