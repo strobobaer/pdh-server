@@ -6,7 +6,7 @@
   {{if .NoRoles}}<div class="alert alert-warning" role="note">{{t "Noch ist kein Lagerort für „im Einsatz“ festgelegt. Ohne ihn lassen sich keine Kleinteile einbauen."}} <a href="/werkzeuge/einstellungen#lagerorte">{{t "Lagerorte für Kleinteile"}}</a></div>{{end}}
   {{if and .CanEdit .ShowNew}}<form id="neu" method="post" action="/werkzeuge/kleinteile" class="card" data-band-action>
     <div class="card-title"><span><i class="ti ti-components" aria-hidden="true"></i> {{t "Kleinteil aufnehmen"}}</span></div>
-    <p class="rec-sub">{{t "Das Teil bleibt im Lager und bekommt eine Werkzeugart. Danach lässt es sich an den Einsatzstellen dieser Art wechseln."}}</p>
+    <p class="rec-sub" style="margin:0 0 var(--sp-2)">{{t "Das Teil bleibt im Lager und bekommt eine Werkzeugart. Danach lässt es sich an den Einsatzstellen dieser Art wechseln."}}</p>
     <div class="tl-form">
       <div class="tl-f"><span>{{t "Ersatzteil"}} *</span>{{template "tooling-part-search" (dict "Name" "part_id" "Value" (.F.Get "part_id") "Label" .PickLabel "Go" false)}}</div>
       <label class="tl-f"><span>{{t "Art"}} *</span><select class="form-input" name="kind_id" required><option value="">{{t "– auswählen –"}}</option>{{$k := .F.Get "kind_id"}}{{range .AddKinds}}<option value="{{.Value}}"{{if eq .Value $k}} selected{{end}}>{{.Label}}</option>{{end}}</select>

@@ -248,7 +248,7 @@ func TestToolingPartStammAndWidget(t *testing.T) {
 	url1 := toolingPartsURL + "/" + e.partA
 	wantBody(t, "Ersatzteil", page(e.full, "/inventory/{id}", "/inventory/"+e.partA, e.h.PartDetailPage), []string{"Werkzeugarchiv", url1}, nil)
 	wantBody(t, "Lagerort", page(e.full, "/storage/{id}", "/storage/"+e.inUse, e.h.StorageDetailPage), []string{url1, "20 Stk"}, nil)
-	wantBody(t, "Anlage", e.get(e.full, "/infrastructure/"+e.infra+"/tooling"), []string{url1, "20 Stk"}, nil)
+	wantBody(t, "Anlage", e.get(e.full, "/infrastructure/"+e.infra+"/werkzeuge"), []string{url1, "20 Stk"}, nil)
 	stat := func(uid string) statData {
 		v, err := loadStatToolingParts(e.h, e.req("GET", "/", uid, nil).Context(), uid, WidgetInstance{}, nil)
 		e.must(err)
