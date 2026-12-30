@@ -327,4 +327,6 @@ Sie gehen den Abschnitten 7, 9 und 12 vor.
 - **Kosten** des Schärfens stehen am Kleinteil, nicht in der Summe der Anlage: Dort ist nicht bekannt, welche Stücke geschärft wurden. **[F]**
 - **Rechte:** kein neues. Kleinteile sieht, wer Werkzeuge ansehen und das Ersatzteil im Lager sehen darf; Buchen braucht zusätzlich „Lager buchen“ an jedem beteiligten Ort. **[F]**
 - **Aus dem Lager übernehmen:** nur von Orten für scharfe Teile, ein Stück je Werkzeug, nicht in der Reihenerfassung. Löschen des Werkzeugs bucht das Stück zurück und braucht dafür das Lagerrecht. **[F]**
+- **Mindestbestand** zählt jedes Stück im Besitz, auch eingebaute, stumpfe und versendete (Anwender 30.12.2026).
+- **Warnung „zu wenig einsatzbereit“** (Anwender 30.12.2026): je Art einschaltbar mit Mindestzahl, ab Werk aus; sie gilt für jedes Teil einzeln. Am Teil: leer = Zahl der Art, 0 = keine Warnung. Ist die Art aus, warnt auch eine Zahl am Teil nicht. Gezählt wird der scharfe Bestand aller Lagerorte, Reserviertes ist dort schon abgebucht; gewarnt wird, wenn weniger da ist als die Zahl. Die Nachricht geht an die Zuständigen der Art, sonst an den Einkäufer des Teils, einmal je Unterschreiten. **[F]** für Empfänger und Zählweise.
 - **Offen (5b):** Kopf, Messersatz und einzelne Messer im Kopf (`parent_use_id`), Ausführung beim Anlegen.

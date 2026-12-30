@@ -20,7 +20,8 @@
   <div data-up="hits" role="list"></div><input type="hidden" name="{{.Name}}" data-up="id" value="{{.Value}}"><div data-up="sel" aria-live="polite">{{.Label}}</div></div>{{end}}
 
 {{/* Vier Bestände eines Kleinteils: Punkt = toolingPartRow */}}
-{{define "tooling-part-counts"}}<dl class="tl-facts"><div><dt>{{t "scharf"}}</dt><dd><b>{{.QtyU .Sharp}}</b></dd></div><div><dt>{{t "im Einsatz"}}</dt><dd><b>{{.QtyU .InUse}}</b></dd></div><div><dt>{{t "stumpf"}}</dt><dd><b>{{.QtyU .Blunt}}</b></dd></div><div><dt>{{t "außer Haus"}}</dt><dd><b>{{.QtyU .Away}}</b></dd></div></dl>{{end}}
+{{define "tooling-part-counts"}}<dl class="tl-facts"><div><dt>{{t "scharf"}}</dt><dd><b>{{.QtyU .Sharp}}</b></dd></div><div><dt>{{t "im Einsatz"}}</dt><dd><b>{{.QtyU .InUse}}</b></dd></div><div><dt>{{t "stumpf"}}</dt><dd><b>{{.QtyU .Blunt}}</b></dd></div><div><dt>{{t "außer Haus"}}</dt><dd><b>{{.QtyU .Away}}</b></dd></div>{{with .ReadyMinQ}}<div><dt>{{t "Mindestens einsatzbereit"}}</dt><dd>{{.}} {{$.Unit}}{{template "tooling-part-ready" $}}</dd></div>{{end}}</dl>{{end}}
+{{define "tooling-part-ready"}}{{if .ReadyShort}} <span class="badge b-red">{{t "zu wenig einsatzbereit"}}</span>{{end}}{{end}}
 
 {{define "tooling-msgs"}}
   {{with .Msg}}<div data-answer="ok" class="alert alert-success" role="status">{{.}}</div>{{end}}

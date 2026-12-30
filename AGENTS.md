@@ -567,7 +567,9 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     Etikett „Werkzeug“, Kosten nachtragen; Migrationen 630/631, `terminal_tooling.go`, `tooling_scan.go`, `tooling_labels.go`, `tooling_costs.go`) mit
     0.82.511 gebaut; offen Browserprüfung am Testverbund und Probe am echten Terminal samt Etikettendrucker. Paket 5a (Kleinteile als Menge,
     „Aus dem Lager übernehmen“; Migration 640, `core/tooling/parts.go`, `part_roles.go`, `tooling_parts*.go`) mit 0.82.515 gebaut; offen Browserprüfung am Testverbund. Es fehlen
-    5b (Zerspaner mit Kopf/Messer/Satz) und Paket 6 (Auswertungen). Dauerregeln: Kleinteile haben keinen zweiten Bestand: ihr Zustand ist der Lagerort (`tooling_node_roles`), gebucht wird nur über
+    5b (Zerspaner mit Kopf/Messer/Satz) und Paket 6 (Auswertungen). Dauerregeln: Der Mindestbestand zählt jedes Stück im Besitz (scharf, eingebaut,
+    stumpf, außer Haus; Anwender 30.12.2026). Die Warnung „zu wenig einsatzbereit“ (`tooling_ready.go`, Migration 641) ist davon getrennt: je Art an und mit Zahl, je Teil änderbar (0 = aus), gezählt wird
+    nur Scharfes, gemeldet einmal je Unterschreiten (`ready_alerted_at`); ob sie gilt, sagt nur `ReadyMin()`. Kleinteile haben keinen zweiten Bestand: ihr Zustand ist der Lagerort (`tooling_node_roles`), gebucht wird nur über
     `Change`, `PartStep`, `UndoPart` und `takeFromStock` des Kerns, der über `inventory` bucht; jede Bewegung steht in `tooling_stock_moves` und lässt sich im Lager nicht stornieren.
     Am Ort „im Einsatz“ weist `bookTx` fremde Buchungen ab (`checkToolingInUse`; Inventuren und Berichtigungen zur eingebauten Menge hin sind frei); zurückgenommen wird nur an einen Ort mit derselben Aufgabe wie beim Buchen (`FromRole`).
     Sperrreihenfolge mit Lager: Inventursperre (geteilt, `LockStockFirst`), Anlagen und Lagerorte, Einsatzstellen, Aufgaben, Werkzeuge, Einsätze, Schärfaufträge, Gravur, zuletzt Ersatzteile

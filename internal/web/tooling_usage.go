@@ -712,6 +712,8 @@ type toolingKindDue struct {
 	task        bool
 	resp, group string
 	auto        *int // Schärfauftrag ab n wartenden Werkzeugen
+	ready       bool // Kleinteile: warnen, wenn weniger als readyMin einsatzbereit sind
+	readyMin    *float64
 }
 
 func toolingKindDueForm(f url.Values) (d toolingKindDue, err error) {
@@ -752,6 +754,16 @@ func toolingKindDueForm(f url.Values) (d toolingKindDue, err error) {
 	if d.auto != nil && *d.auto == 0 {
 		d.auto = nil
 	}
+	d.ready = f.Get("ready_warn") == "1"
+	if d.readyMin, err = toolingStockQty(f.Get("ready_min"), "Mindestens einsatzbereit"); err != nil {
+		return d, err
+	}
+	if d.readyMin != nil && *d.readyMin == 0 {
+		d.readyMin = nil
+	}
+	if d.ready && d.readyMin == nil {
+		return d, errors.New("Für die Warnung „zu wenig einsatzbereit“ fehlt die Mindestzahl.")
+	}
 	d.task, d.resp, d.group = f.Get("make_task") == "1", strings.TrimSpace(f.Get("responsible_to")), strings.TrimSpace(f.Get("responsible_group_id"))
 	for _, id := range []string{d.resp, d.group} {
 		if id != "" && !bareUUIDRe.MatchString(id) {
@@ -763,7 +775,8 @@ func toolingKindDueForm(f url.Values) (d toolingKindDue, err error) {
 
 func (d toolingKindDue) save(ctx context.Context, tx pgx.Tx, kind string) error {
 	if _, err := tx.Exec(ctx, `UPDATE tooling_kinds SET every_days = $2, warn_percent = $3, make_task = $4, responsible_to = NULLIF($5, '')::uuid,
-			responsible_group_id = NULLIF($6, '')::uuid, auto_order_from = $7 WHERE id = $1::uuid`, kind, d.days, d.warn, d.task, d.resp, d.group, d.auto); err != nil {
+			responsible_group_id = NULLIF($6, '')::uuid, auto_order_from = $7, ready_warn = $8, ready_min = $9::numeric WHERE id = $1::uuid`,
+		kind, d.days, d.warn, d.task, d.resp, d.group, d.auto, d.ready, d.readyMin); err != nil {
 		return err
 	}
 	if err := tooling.SetKindUnits(ctx, tx, kind, d.units); err != nil {

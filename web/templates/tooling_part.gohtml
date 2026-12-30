@@ -21,7 +21,10 @@
     {{else}}<p class="rec-sub">{{t "Kein Bestand an einem Lagerort."}}</p>{{end}}</div>
   {{if .Items}}<div class="card"><div class="card-title"><span><i class="ti ti-blade" aria-hidden="true"></i> {{t "Daraus entstandene Einzelwerkzeuge"}}</span></div>
     <ul style="margin:0;padding-left:1.2em">{{range .Items}}<li><a href="{{.URL}}">{{.Number}} · {{.Name}}</a> <span class="badge {{.StateClass}}">{{t .StateLabel}}</span></li>{{end}}</ul></div>{{end}}
-  {{if .Can.Edit}}<div class="card"><div class="card-title"><span>{{t "Werkzeugart"}}</span></div>
+  {{if .Can.Edit}}<div class="card"><div class="card-title"><span>{{t "Warnung „zu wenig einsatzbereit“"}}</span></div>
+    <form method="post" action="{{$u}}/bereit" class="tl-btns" data-band-action><input class="form-input" name="ready_min" value="{{.P.ReadyOwnQ}}" inputmode="decimal" maxlength="12" autocomplete="off" style="max-width:10em" aria-label="{{t "Mindestens einsatzbereit"}}"{{with .P.ReadyKindQ}} placeholder="{{.}}"{{end}}><span>{{.P.Unit}}</span><button type="submit" class="btn">{{t "Speichern"}}</button></form>
+    <p class="rec-sub" style="margin:var(--sp-2) 0 0">{{if not .P.ReadyWarn}}<b>{{t "Bei der Art dieses Teils ist die Warnung ausgeschaltet."}}</b> {{end}}{{t "Leer heißt: Zahl der Art. 0 heißt: für dieses Teil keine Warnung. Gezählt werden nur scharfe Teile im Lager; der Mindestbestand am Ersatzteil zählt dagegen alle, auch eingebaute, stumpfe und versendete."}}</p></div>
+  <div class="card"><div class="card-title"><span>{{t "Werkzeugart"}}</span></div>
     <div class="tl-btns"><form method="post" action="{{$u}}/art" class="tl-btns" data-band-action><select class="form-input" name="kind_id" required style="width:auto;max-width:100%" aria-label="{{t "Werkzeugart"}}">{{range .Kinds}}<option value="{{.Value}}"{{if eq .Value $.P.KindID}} selected{{end}}>{{.Label}}</option>{{end}}</select><button type="submit" class="btn">{{t "Art ändern"}}</button></form>
     <form method="post" action="{{$u}}/art" data-band-action data-pdh-confirm="{{t "Dieses Teil aus dem Werkzeugarchiv nehmen? Im Lager bleibt es unverändert."}}"><button type="submit" class="btn"><i class="ti ti-x" aria-hidden="true"></i> {{t "Aus dem Werkzeugarchiv nehmen"}}</button></form></div></div>{{end}}
   {{else if eq .Tab "uses"}}

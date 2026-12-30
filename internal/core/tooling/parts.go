@@ -810,6 +810,15 @@ func SetPartKind(ctx context.Context, tx pgx.Tx, part, kind, by string) error {
 	return err
 }
 
+// SetPartReadyMin: eigene Mindestzahl eines Teils für „zu wenig einsatzbereit“ (nil = Zahl der Art, 0 = keine Warnung).
+func SetPartReadyMin(ctx context.Context, tx pgx.Tx, part string, min *float64) error {
+	tag, err := tx.Exec(ctx, `UPDATE tooling_parts SET ready_min = $2::numeric WHERE part_id = $1::uuid`, part, min)
+	if err == nil && tag.RowsAffected() == 0 {
+		return refuse("Dieses Teil gehört nicht mehr zum Werkzeugarchiv.")
+	}
+	return err
+}
+
 // SetTracking ändert die Führung einer Art. Was schon anders geführt wird, darf nicht heimatlos werden.
 func SetTracking(ctx context.Context, tx pgx.Tx, kind, tracking string) error {
 	if tracking != TrackSingle && tracking != TrackQuantity && tracking != TrackBoth {
