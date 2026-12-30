@@ -42,6 +42,7 @@ import (
 
 	"pdh/internal/core/vaultdist"
 	"pdh/internal/core/vaultnode"
+	"pdh/internal/core/vaultpeople"
 )
 
 const (
@@ -80,6 +81,8 @@ type vaultRuntime struct {
 	reach   func(ctx context.Context, name string) bool
 	api     func(port int) string // Basisadresse des Dienstes
 	cookie  vaultCookie
+	org     vaultOrgLogin
+	people  sync.Mutex // Wege aus vault_people.go: immer nur einer
 }
 
 // vaultState liegt in zustand.json neben dem Besitznachweis (nur root lesbar, keine Geheimnisse).
@@ -319,7 +322,11 @@ func vaultPHC(token string) string {
 }
 
 // vaultEnvFile: feste Einstellungen (Entwurf Abschnitt 4). DATABASE_URL ergänzt das Skript auf dem Host.
-func vaultEnvFile(name string, port int, token string, m vaultSMTP) string {
+func vaultEnvFile(name string, port int, token string, m vaultSMTP, owners []string) string {
+	creators := "none"
+	if len(owners) > 0 {
+		creators = strings.Join(owners, ",")
+	}
 	fromName := m.FromName
 	if fromName == "" {
 		fromName = "Kennwort-Tresor"
@@ -335,7 +342,8 @@ func vaultEnvFile(name string, port int, token string, m vaultSMTP) string {
 		{"ADMIN_TOKEN", vaultPHC(token)},
 		{"SIGNUPS_ALLOWED", "false"}, // Konten nur auf Einladung
 		{"INVITATIONS_ALLOWED", "true"},
-		{"ORG_CREATION_USERS", "none"}, // bis Etappe 3
+		{"ORG_CREATION_USERS", creators}, // die Organisation legen nur Hauptverwalter an
+		{"ORG_GROUPS_ENABLED", "true"}, // je Abteilung eine Gruppe
 		{"SHOW_PASSWORD_HINT", "false"},
 		{"PASSWORD_HINTS_ALLOWED", "false"},
 		{"ICON_SERVICE", "internal"},
@@ -423,6 +431,7 @@ func (a *updateAgent) vaultRoutes(mux *http.ServeMux) {
 	h("POST /v1/vault/restore", a.vaultRestoreHandler)
 	h("POST /v1/vault/check", a.vaultCheckHandler)
 	h("POST /v1/vault/remove", a.vaultRemoveHandler)
+	a.vaultPeopleRoutes(h)
 }
 
 type vaultRequest struct {
@@ -433,6 +442,7 @@ type vaultRequest struct {
 	To         string    `json:"to"`
 	Version    string    `json:"version"`
 	Backup     string    `json:"backup"`
+	Owners     []string  `json:"owners"` // Adressen der Hauptverwalter
 }
 
 func vaultBad(w http.ResponseWriter, code int, msg string) {
@@ -493,6 +503,10 @@ func (a *updateAgent) vaultSetupHandler(w http.ResponseWriter, r *http.Request) 
 		vaultBad(w, http.StatusBadRequest, "ungültige Kennung der Angaben")
 		return
 	}
+	if len(req.Owners) > 20 || slices.ContainsFunc(req.Owners, func(e string) bool { return e == "" || vaultpeople.Email(e) != e }) {
+		vaultBad(w, http.StatusBadRequest, "Die Adresse eines Hauptverwalters ist ungültig")
+		return
+	}
 	if err := req.SMTP.check(); err != nil {
 		vaultBad(w, http.StatusBadRequest, err.Error())
 		return
@@ -521,7 +535,7 @@ func (a *updateAgent) vaultSetupHandler(w http.ResponseWriter, r *http.Request) 
 		if err != nil {
 			return err
 		}
-		env := vaultEnvFile(req.Name, port, req.AdminToken, req.SMTP)
+		env := vaultEnvFile(req.Name, port, req.AdminToken, req.SMTP, req.Owners)
 		rec := &a.vault.rec
 		if old, err := os.ReadFile(a.vaultPath(vaultEnvPath)); err == nil && vaultMailLines(string(old)) == vaultMailLines(env) {
 			rec.MailRev = a.vaultLoad().MailRev
@@ -533,6 +547,8 @@ func (a *updateAgent) vaultSetupHandler(w http.ResponseWriter, r *http.Request) 
 			rec.Version = v
 		}
 		a.vault.cookie.drop()
+		a.vault.people.Lock() // nicht mitten in eine Einladung hinein
+		defer a.vault.people.Unlock()
 		if err := a.vaultExec(ctx, vaultInstallInner, map[string]string{"PDH_TRESOR_VERSION": v, "PDH_TRESOR_PORT": strconv.Itoa(port)}, env, out); err != nil {
 			return err
 		}
