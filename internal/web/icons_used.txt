@@ -450,6 +450,7 @@ ti-shopping-cart
 ti-shopping-cart-check
 ti-signature
 ti-sitemap
+ti-slice
 ti-slideshow
 ti-sparkles
 ti-spiral
