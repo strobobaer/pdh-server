@@ -785,13 +785,13 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     betrifft, ruft `warpGateForget`. Eine Zulassung ist Konto samt Zeitpunkt (`warpWho`, `Since`): Wer entfernt und neu zugelassen wird, braucht eine neue Verbindung;
     unlesbarer Stand beendet sie. Ob sonst noch ein Weg hierher führt, beurteilt das PDH nie (`warpPaths` nennt Einträge genau unter dem Namen, `warpWild` beim Freigeben auch passende Platzhalter); den Rest sieht der Mensch nach. `warpUnguard` liest erst alles, nimmt der Anwendung dann die Regeln und löscht sie zuletzt.
 
-38. **Größe 70–200 % und geteilte Tabellen** (Anwender 30.12.2026): mit 0.82.522 gebaut, keine Migration (`pdh-tables.js`/`.css`, `pdh-hold.js`);
+37. **Größe 70–200 % und geteilte Tabellen** (Anwender 30.12.2026): mit 0.82.522 gebaut, keine Migration (`pdh-tables.js`/`.css`, `pdh-hold.js`);
     offen Browserprüfung am Testverbund und echte Handys. Dauerregeln: Listen brauchen nichts Eigenes, sie teilen sich von selbst nach gemessener Breite; ein neues Raster
     (Kalender, Matrix) kommt in `OFF` oder bekommt `data-split="off"`, was in der Seite sonst übersteht, bricht über `data-fit` (`fitBox`) um, keine eigenen Regeln je Seite; eine falsch gewählte Titelspalte `data-split-title` an der Überschrift. Neue
     −/+-Knöpfe bekommen `data-hold`. Ganze Tabellen misst `pdh-tables.js` nur bei geänderter Breite, Größe oder Spaltenzahl, eine geänderte
     Zeile trägt nur `markRow` neu ein; solange gehalten wird (`PDH_HOLDING`), misst nichts. `display` geteilter Tabellen steht nur in `:where()`, ohne `!important`. Unter 240 px wirksamer Breite gilt `html.ui-tiny`: Uhr und Benutzerknopf bleiben ganz sichtbar.
 
-36. **Aushang für Anlagen-QR in A5, A4 und A3** (Anwender 30.12.2026): mit 0.82.523 gebaut (keine Migration, `label_poster.go`, mitgelieferte
+38. **Aushang für Anlagen-QR in A5, A4 und A3** (Anwender 30.12.2026): mit 0.82.523 gebaut (keine Migration, `label_poster.go`, mitgelieferte
     Vorlage „Aushang A4 mit Bild“); offen Browserprüfung am Testverbund und Probe an echten Druckern (A3). Dauerregeln: Bilder des Anwenders kommen
     nie ins Repository, in Tests oder in mitgelieferte Vorlagen; Anlage, Linie und Gerät bestimmt nur `assetLevels`; Bilder tragen nur Etiketten
     der Arten Anlage und IT (`labelImages`); ganze Blätter stehen in `posterSizes`, nicht in `labelSizes`. Bilder dekodiert `imaging` nur über
@@ -801,7 +801,7 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     Etiketten nur über `labelOutput.render` (`printSlot`). Der Freitext hat je Art einen Parameter (`labelTextParam`).
     Hintergrundbilder von Anmeldung und Arbeitsfläche: Darstellung nur über `Branding.LoginBGFit`/`WorkFit()`.
 
-36. **Passwortwechsel „Später“** mit 0.82.524 gebaut (Migration 670, `password_policy.go`, Anzahl `later_max` in der Richtlinie, Vorgabe 3); offen
+39. **Passwortwechsel „Später“** mit 0.82.524 gebaut (Migration 670, `password_policy.go`, Anzahl `later_max` in der Richtlinie, Vorgabe 3); offen
     Browserprüfung. Dauerregeln: `password_assigned` (vom Administrator vergeben, sofort wechseln) setzt nur `storePassword`, eine Aufforderung ändert es nie;
     es gilt bei jedem fälligen Wechsel, bis die Person selbst ein Passwort wählt; gezählt wird nur über `users.UseLater` mit `password_later_seq` aus dem
     Wechsel-Token (steigt nur, nie zurücksetzen); der Zähler beginnt nur nach einem echten Passwortwechsel von vorn, nie durch Verlangen oder Erlassen. „Später“ gibt es nur auf der
