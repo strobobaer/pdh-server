@@ -64,7 +64,7 @@ proxy_hide_header X-Frame-Options;
 proxy_hide_header Content-Security-Policy;
 add_header Content-Security-Policy "frame-ancestors 'self' ${NEXTCLOUD_ORIGIN} ${PDH_ORIGIN}" always;
 add_header X-Content-Type-Options "nosniff" always;
-add_header Referrer-Policy "no-referrer" always;
+add_header Referrer-Policy "same-origin" always;
 NGINX
 
 if ! grep -q "include ${NGINX_SNIPPET};" "${PDH_SITE}"; then
