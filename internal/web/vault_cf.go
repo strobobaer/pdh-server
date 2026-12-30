@@ -234,6 +234,14 @@ func vaultCFPast(foreign []string) string {
 	return "Im Cloudflare-Tunnel führt ein Ziel an der Sperre vorbei zum Tresor: " + strings.Join(foreign, ", ")
 }
 
+// Brief: ein Grund auf der Karte. Das Ziel am Tresor vorbei nennt dort schon der eigene Hinweis, samt Rat.
+func (c vaultCF) Brief(why string) string {
+	if len(c.Foreign) > 0 && strings.HasPrefix(why, vaultCFPast(nil)) {
+		return "ein anderes Ziel im Tunnel, siehe unten"
+	}
+	return why
+}
+
 // vaultCFForeign: solche Ziele, auch die Auffangregel ohne Namen.
 func vaultCFForeign(list []cloudflare.Ingress, c vaultCF, ports []int) (out []string) {
 	for _, x := range list {
@@ -254,6 +262,8 @@ func vaultCFPeopleBad(p vaultPeopleState) string {
 		return ""
 	case len(p.PolMiss) > 0:
 		return "Diese Richtlinien wirken im Tresor nicht: " + strings.Join(p.PolMiss, ", ")
+	case p.Kept > 0: // wer ausgeschieden ist, zählt nicht als Hauptverwalter und käme von außen weiter hinein
+		return "Der letzte Hauptverwalter mit der Rolle „Besitzer“ ist ausgeschieden und noch nicht gesperrt"
 	case p.Owners == 0:
 		return "Im Tresor gibt es keinen bestätigten Hauptverwalter"
 	case p.OwnersOpen > 0:
@@ -274,7 +284,7 @@ func (h *Handler) vaultCFBlock(ctx context.Context, st vaultStatus, node sshHA, 
 	add(node.Sure() && c.Swept != node.Key(), "Nach dem Serverwechsel sieht das PDH bei Cloudflare noch nach. Das dauert etwa eine Minute.")
 	add(h.sshGiving(), "Der Server gibt gerade die Rolle ab.")
 	add(len(c.Rest) > 0, "Bei Cloudflare steht noch etwas, das sich nicht eindeutig zuordnen lässt: "+c.RestText()+". Bitte dort prüfen und entfernen.")
-	add(len(c.Foreign) > 0, vaultCFPast(c.Foreign)+". Bitte dort zuerst entfernen (Karte „Cloudflare-Tunnel“).")
+	add(len(c.Foreign) > 0, "Im Cloudflare-Tunnel steht noch ein anderes Ziel zum Tresor. Bitte zuerst entfernen.")
 	if !st.Installed || !st.Running || !st.State.Live || st.State.GateOpen {
 		return append(out, "Der Tresor ist noch nicht eingeschaltet (Schritt 5).")
 	}

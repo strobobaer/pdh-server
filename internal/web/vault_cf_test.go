@@ -301,7 +301,7 @@ func TestVaultCFWatch(t *testing.T) {
 	if vaultCFPeopleBad(good) != "" || vaultCFPeopleBad(vaultPeopleState{}) != "" {
 		t.Error("Personen in Ordnung, aber beanstandet")
 	}
-	for _, f := range []func(*vaultPeopleState){func(p *vaultPeopleState) { p.Owners = 0 }, func(p *vaultPeopleState) { p.OwnersOpen = 1 }, func(p *vaultPeopleState) { p.PolMiss = []string{"x"} }} {
+	for _, f := range []func(*vaultPeopleState){func(p *vaultPeopleState) { p.Owners = 0 }, func(p *vaultPeopleState) { p.OwnersOpen = 1 }, func(p *vaultPeopleState) { p.PolMiss = []string{"x"} }, func(p *vaultPeopleState) { p.Kept = 1 }} {
 		p := good
 		if f(&p); vaultCFPeopleBad(p) == "" {
 			t.Errorf("nicht beanstandet: %+v", p)
@@ -378,7 +378,7 @@ func TestVaultCFPast(t *testing.T) {
 		if s.Active() || !strings.Contains(s.Err, "vorbei") || len(s.Foreign) != 1 || slices.Contains(e.order, "Agent auf") || len(e.f.ingress) != len(bad) {
 			t.Errorf("%s: %+v %v", name, s, e.order)
 		}
-		if w := e.h.vaultCFBlock(context.Background(), e.st, sshHA{}, s, vaultPeopleState{OKAt: e.now, Org: "o", Owners: 1}, e.now); len(w) != 1 || !strings.Contains(w[0], "vorbei") {
+		if w := e.h.vaultCFBlock(context.Background(), e.st, sshHA{}, s, vaultPeopleState{OKAt: e.now, Org: "o", Owners: 1}, e.now); len(w) != 1 || !strings.Contains(w[0], "anderes Ziel zum Tresor") {
 			t.Errorf("%s: Voraussetzungen %v", name, w)
 		}
 		e.f.ingress = good
@@ -549,6 +549,11 @@ func TestVaultCFPeopleStale(t *testing.T) {
 	if w := vaultCFMustClose(vaultRecord{Setup: true}, st, p, c, now); w != "" {
 		t.Errorf("zu früh: %s", w)
 	}
+	p.Kept = 1
+	if w := vaultCFMustClose(vaultRecord{Setup: true}, st, p, c, now); !strings.Contains(w, "ausgeschieden") {
+		t.Errorf("letzter Besitzer ausgeschieden: %q", w)
+	}
+	p.Kept = 0
 	if w := vaultCFMustClose(vaultRecord{Setup: true}, st, p, c, now.Add(2*time.Hour)); !strings.Contains(w, "Abgleich") {
 		t.Errorf("nicht geschlossen: %q", w)
 	}
@@ -723,6 +728,8 @@ func TestVaultCFBlock(t *testing.T) {
 		"alt":               func(_ *vaultStatus, _ *sshHA, _ *vaultCF, p *vaultPeopleState) { p.OKAt = p.OKAt.Add(-time.Hour) },
 		"angehalten":        func(_ *vaultStatus, _ *sshHA, _ *vaultCF, p *vaultPeopleState) { p.Halt = []string{"x"} },
 		"ohne Organisation": func(_ *vaultStatus, _ *sshHA, _ *vaultCF, p *vaultPeopleState) { p.Org = "" },
+		"Besitzer weg":      func(_ *vaultStatus, _ *sshHA, _ *vaultCF, p *vaultPeopleState) { p.Kept = 1 },
+		"fremdes Ziel":      func(_ *vaultStatus, _ *sshHA, c *vaultCF, _ *vaultPeopleState) { c.Foreign = []string{"x"} },
 		"ohne 2FA":          func(_ *vaultStatus, _ *sshHA, _ *vaultCF, p *vaultPeopleState) { p.OwnersOpen = 1 },
 	} {
 		st, n, c, q := e.st, sshHA{}, vaultCF{}, p
@@ -864,6 +871,17 @@ func TestVaultCFPanel(t *testing.T) {
 	has("öffnet", []string{"every 2s", "DNS-Name", "Abbrechen"}, []string{"vault/cfopen"})
 	p.CF.C = vaultCF{Phase: vaultCFClosing, Why: "Test", CloseErr: "DNS", Foreign: []string{"f (x)"}, Rest: []string{"r"}}
 	has("schließt", []string{"Wird geschlossen", "Noch offen: DNS", "vorbei zum Tresor: f (x)", "steht für r noch", "vault/cfdone"}, []string{"vault/cfopen", "vault/cfclose"})
+	for name, c := range map[string]vaultCF{
+		"zu wegen Ziel":        {Phase: vaultCFClosing, Why: vaultCFPast([]string{"f (x)"})},
+		"geschlossen, Ziel":    {ClosedWhy: vaultCFPast([]string{"f (x)"}), ClosedAt: time.Now()},
+		"nicht geöffnet, Ziel": {Err: vaultCFPast([]string{"f (x)"})},
+	} {
+		c.Foreign = []string{"f (x)"}
+		p.CF.C = c
+		if out := renderSNMPTemplate(t, "vault-panel", p); strings.Count(out, "f (x)") != 1 || !strings.Contains(out, "siehe unten") {
+			t.Errorf("%s: %d-mal genannt", name, strings.Count(out, "f (x)"))
+		}
+	}
 	p.CF.C = vaultCF{Phase: vaultCFClosing, Why: "Test"}
 	has("schließt noch", []string{"Wird geschlossen"}, []string{"vault/cf"})
 	p.CF.C = vaultCF{Left: &vaultCF{Host: "alt.firma.de"}}

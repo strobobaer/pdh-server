@@ -74,6 +74,7 @@ type vaultPeopleState struct {
 	NoShare    []string                    `json:"no_share,omitempty"`    // Gruppen ohne Sammlung
 	Owners     int                         `json:"owners,omitempty"`      // „Owner“ in der Organisation
 	OwnersOpen int                         `json:"owners_open,omitempty"` // … ohne zweiten Faktor
+	Kept       int                         `json:"kept,omitempty"`        // … ausgeschieden, aber der letzte und deshalb nicht gesperrt (Plan.Keep)
 	Orgs       int                         `json:"orgs,omitempty"`
 	PolMiss    []string                    `json:"pol_miss,omitempty"` // Richtlinien, die im Tresor nicht wirken
 	Told       map[string]time.Time        `json:"told,omitempty"`
@@ -441,7 +442,7 @@ func (h *Handler) vaultMeasured(ctx context.Context, st *vaultPeopleState, ps []
 	for _, a := range snap.Accounts {
 		acc[a.ID] = a
 	}
-	st.Owners, st.OwnersOpen, st.Orgs = 0, 0, len(snap.Orgs)
+	st.Owners, st.OwnersOpen, st.Kept, st.Orgs = 0, 0, len(plan.Keep), len(snap.Orgs)
 	for _, m := range snap.Members {
 		mem[m.Account] = m
 		if m.Role == vaultpeople.RoleOwner && m.Status == vaultpeople.StatusConfirmed && acc[m.Account].Enabled { // ein gesperrter hilft niemandem

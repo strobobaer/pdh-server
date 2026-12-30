@@ -69,6 +69,13 @@ func TestVaultActs(t *testing.T) {
 			}
 		}
 	}
+	for _, status := range []*int{nil, vpInt(0)} { // ein ausgegrauter Knopf verspricht nichts
+		for _, a := range vaultActs(with(func(p *vaultPerson) { p.Registered, p.TwoFA, p.Status, p.Origin = false, false, status, "eingeladen" }), true, true) {
+			if a.Key == "erneut" && ((a.Text == "") != (status != nil) || (a.Why != "") != (status != nil)) {
+				t.Errorf("erneut einladen, Stand %v: %+v", status, a)
+			}
+		}
+	}
 	for n := range vaultNoteText {
 		if len((vaultPerson{Notes: []string{string(n)}}).NoteTexts()) != 1 {
 			t.Errorf("%s ohne Text", n)
@@ -132,6 +139,12 @@ func TestVaultPeopleDue(t *testing.T) {
 	}
 	p := vaultPerson{RowID: "r", Name: "Erika", May: true, ConsentAt: vpTime(time.Hour), Account: "a"}
 	with := func(f func(*vaultPerson)) vaultPerson { q := p; f(&q); return q }
+	last := with(func(p *vaultPerson) {
+		p.Gone, p.LockSince, p.Notes = "weg", vpTime(time.Hour), []string{string(vaultpeople.NoteLastOwner)}
+	})
+	if a := vaultPeopleAlarm(vaultPeopleState{HeldLock: 7}, []vaultPerson{last}, now); !strings.Contains(a, "7 Personen") || !strings.Contains(a, "nur er selbst") {
+		t.Errorf("Statusleiste: %q", a)
+	}
 	for _, c := range []struct {
 		want string
 		st   vaultPeopleState
@@ -148,6 +161,8 @@ func TestVaultPeopleDue(t *testing.T) {
 		{"halt", vaultPeopleState{Org: "o", Owners: 2, Halt: []string{"x"}}, with(func(p *vaultPerson) { p.Account = "" })},
 		{"faktor", vaultPeopleState{Org: "o", Owners: 2, OwnersOpen: 1}, p},
 		{"einer", vaultPeopleState{Org: "o", Owners: 1}, p},
+		{"besitzer", vaultPeopleState{Org: "o", Owners: 1, Kept: 1}, last},
+		{"alarm besitzer", vaultPeopleState{Org: "o", Owners: 1, Kept: 1, HeldLock: 7}, last},
 		{"keiner", vaultPeopleState{Org: "o", OrgName: "Betrieb"}, p},
 		{"", vaultPeopleState{Org: "o"}, p}, // gerade erst verbunden, noch nicht gemessen
 		{"alarm", vaultPeopleState{}, with(func(p *vaultPerson) { p.Account, p.Gone, p.Notes = "", "weg", []string{string(vaultpeople.NoteLoose)} })},

@@ -61,7 +61,7 @@ var vaultNoteText = map[vaultpeople.Note]string{
 	vaultpeople.NoteLoose:     "Ausgeschieden, das Konto im Tresor ist aber nicht zugeordnet und deshalb noch offen. Bitte prüfen und zuordnen, dann sperrt das PDH es.",
 	vaultpeople.NoteOld:       "Zu dieser Adresse gibt es im Tresor das Konto einer ausgeschiedenen Person.",
 	vaultpeople.NoteOther:     "Das Konto dieser Adresse gehört im Tresor einer anderen Person. Bitte die Adressen im PDH und im Tresor prüfen.",
-	vaultpeople.NoteLastOwner: "Ausgeschieden, aber der letzte Hauptverwalter mit der Rolle „Besitzer“, der noch Zugang hat. Das PDH sperrt dieses Konto nicht von selbst. Bitte im Tresor jemand anderen zum Besitzer machen, dann sperrt es das PDH, oder das Konto hier sperren.",
+	vaultpeople.NoteLastOwner: "Ausgeschieden, aber der letzte Hauptverwalter mit der Rolle „Besitzer“, der noch Zugang hat. Das PDH sperrt dieses Konto nicht von selbst. Einen neuen Besitzer kann im Tresor nur diese Person selbst ernennen; danach sperrt das PDH ihr Konto. Geht das nicht mehr, das Konto hier sperren: Dann kann niemand mehr Personen bestätigen oder Konten wiederherstellen.",
 	vaultpeople.NoteMail:      "Im PDH und im Tresor stehen verschiedene E-Mail-Adressen. Einladen und Zurückgeben warten, bis sie gleich sind.",
 }
 
@@ -494,7 +494,7 @@ func vaultActs(p vaultPerson, manage, admin bool) (out []vaultAct) {
 	if p.Gone == "" && p.May && (p.has(vaultpeople.NoteMissing) || p.has(vaultpeople.NoteLeft) || open && !p.Registered && p.Origin == "eingeladen") {
 		again := vaultAct{Key: "erneut", Label: "Erneut einladen", Icon: "ti-mail-forward", Why: m, Text: "Verschickt die Einladung noch einmal."}
 		if open && !p.Registered && p.Status != nil && !p.has(vaultpeople.NoteLeft) { // die Einladung in die Organisation kann nur der Tresor erneuern
-			again.Why = "Das geht nur im Tresor: Ein Hauptverwalter wählt dort bei der Organisation unter Mitglieder „Einladung erneut senden“."
+			again.Text, again.Why = "", "Das geht nur im Tresor: Ein Hauptverwalter wählt dort bei der Organisation unter Mitglieder „Einladung erneut senden“."
 		}
 		out = append(out, again)
 	}

@@ -676,7 +676,15 @@ func TestVaultPeopleLastOwner(t *testing.T) {
 	if w, _ := e.h.vaultPeopleWarn.Load().(string); !strings.Contains(w, "letzte Hauptverwalter") || strings.Contains(w, "versucht es weiter") {
 		t.Errorf("Warnung: %q", w)
 	}
+	st := e.h.vaultPeopleLoad(e.ctx)
+	if _, told := st.Told["besitzer"]; st.Kept != 1 || !told || !strings.Contains(vaultCFPeopleBad(st), "ausgeschieden") {
+		t.Errorf("Zugang von außen bliebe offen: %+v", st)
+	}
 	if code, s := e.act(admin, a, "sperren", nil); code != http.StatusSeeOther || e.enabled(a) {
 		t.Errorf("von Hand: %d %s", code, s)
+	}
+	e.run()
+	if st := e.h.vaultPeopleLoad(e.ctx); st.Kept != 0 || st.Owners != 0 || vaultCFPeopleBad(st) == "" {
+		t.Errorf("nach dem Sperren: %+v", st)
 	}
 }

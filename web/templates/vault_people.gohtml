@@ -29,7 +29,7 @@
   {{with .St.GroupBad}}<div class="vp-warn">{{t "Diese Gruppen gleicht das PDH nicht ab, weil im Tresor jemand Unbekanntes darin steht:"}} {{range $i, $g := .}}{{if $i}}, {{end}}{{$g}}{{end}}</div>{{end}}
   {{with .St.NoShare}}<div class="vp-warn">{{t "Diese Gruppen haben im Tresor noch keine Sammlung, ihre Mitglieder sehen also keine gemeinsamen Kennwörter:"}} {{range $i, $g := .}}{{if $i}}, {{end}}{{$g}}{{end}}</div>{{end}}
   {{if and .St.Org .St.OwnersOpen}}<div class="vp-warn">{{t "Mindestens ein Besitzer im Tresor hat keinen zweiten Faktor. Der Tresor verlangt ihn von Hauptverwaltern nicht von selbst."}}</div>{{end}}
-  {{if and .St.Org (eq .St.Owners 1)}}<div class="vp-warn">{{t "Es gibt nur einen Besitzer. Fällt er aus, kann niemand Konten wiederherstellen. Bitte im Tresor einen zweiten ernennen."}}</div>{{end}}
+  {{if and .St.Org (eq .St.Owners 1) (not .St.Kept)}}<div class="vp-warn">{{t "Es gibt nur einen Besitzer. Fällt er aus, kann niemand Konten wiederherstellen. Bitte im Tresor einen zweiten ernennen."}}</div>{{end}}
   {{if and .St.Org .St.OrgName (eq .St.Owners 0)}}<div class="vp-err" role="alert">{{t "Kein Besitzer hat noch Zugang. Niemand kann Personen bestätigen oder Konten wiederherstellen. Bitte ein gesperrtes Konto entsperren."}}</div>{{end}}
   {{end}}
   <section class="card">

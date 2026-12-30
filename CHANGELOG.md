@@ -24,7 +24,7 @@ im Kapitel „Versionen & Updates“ an.
 ### Sicherheit
 - Kennwort-Tresor: Scheidet jemand aus, sperrt das PDH das Konto im Tresor von selbst und legt eine Aufgabe „Gemeinsame Kennwörter ändern“ an. Nach 90 Tagen fragt es, ob das Konto gelöscht werden soll; von selbst löscht es nichts.
 - Kennwort-Tresor: Konten, die nicht das PDH eingeladen hat, rührt es nicht an. Verlören auf einmal viele Personen den Zugang, hält es an, nennt die Namen und fragt den Bereichsadministrator.
-- Kennwort-Tresor: Lässt sich das Konto eines Ausgeschiedenen nicht sicher zuordnen, meldet es das PDH, statt zu raten. Auch wenn nur noch ein oder kein Hauptverwalter Zugang hat, kommt gleich eine Meldung; den letzten Besitzer sperrt das PDH nie von selbst.
+- Kennwort-Tresor: Lässt sich das Konto eines Ausgeschiedenen nicht sicher zuordnen, meldet es das PDH, statt zu raten. Auch wenn nur noch ein oder kein Hauptverwalter Zugang hat, kommt gleich eine Meldung; den letzten Besitzer sperrt das PDH nie von selbst, es meldet ihn aber täglich und hält den Zugang von außen so lange zu.
 - Kennwort-Tresor: Ist der Zugang von außen eingeschaltet, prüft das PDH alle sechs Stunden von außen, dass die Verwaltungsseite gesperrt ist, und schließt ihn sonst sofort; gelingt die Prüfung 24 Stunden lang nicht, schließt es ihn auch. Führt im Tunnel ein anderes Ziel zum Tresor, bleibt er zu. Nach einem Wechsel des aktiven Servers bleibt er zu, bis ihn jemand wieder einschaltet.
 - Kennwort-Tresor: Eingeladen wird erst, wenn die Aufklärung bestätigt ist und die vier Richtlinien im Tresor eingeschaltet sind, darunter zweiter Faktor und Kontowiederherstellung.
 

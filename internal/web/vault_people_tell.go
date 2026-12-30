@@ -36,14 +36,27 @@ func vaultCount(n int, one, many string) string {
 
 // vaultPeopleAlarm: was sofort jemand sehen muss (auch in der Statusleiste); "" = nichts.
 func vaultPeopleAlarm(st vaultPeopleState, ps []vaultPerson, now time.Time) string {
+	return strings.TrimSpace(vaultPeopleOpen(st, ps, now) + " " + vaultPeopleKept(ps))
+}
+
+// vaultPeopleKept: Der letzte Besitzer ist ausgeschieden. Hat eine eigene Meldung, damit kein anderer Alarm sie verdrängt.
+func vaultPeopleKept(ps []vaultPerson) string {
+	if !slices.ContainsFunc(ps, func(p vaultPerson) bool { return p.has(vaultpeople.NoteLastOwner) && p.LockPending() }) {
+		return ""
+	}
+	return "Der letzte Hauptverwalter mit der Rolle „Besitzer“ ist ausgeschieden und hat noch Zugang. Das PDH sperrt sein Konto nicht von selbst, weil danach niemand mehr Personen bestätigen oder Konten wiederherstellen kann. " +
+		"Einen neuen Besitzer kann im Tresor nur er selbst ernennen. Bitte das mit ihm klären, dann sperrt ihn das PDH. Geht das nicht, das Konto auf der Seite der Person sperren. Ohne einen anderen Besitzer bleibt der Zugang von außen zu."
+}
+
+// vaultPeopleOpen: Konten, die noch offen sind, obwohl sie es nicht sein sollten.
+func vaultPeopleOpen(st vaultPeopleState, ps []vaultPerson, now time.Time) string {
 	if st.HeldLock > 0 {
 		return fmt.Sprintf("Auf einmal würden %d Personen den Zugang verlieren. Das PDH hält deshalb an. Bitte unter „Tresor verwalten“ prüfen und bestätigen.", st.HeldLock)
 	}
-	n, loose, keep := 0, 0, false
+	n, loose := 0, 0
 	for _, p := range ps {
 		if p.has(vaultpeople.NoteLastOwner) {
-			keep = keep || p.LockPending()
-			continue
+			continue // vaultPeopleKept
 		}
 		if p.Gone != "" && (p.has(vaultpeople.NoteLoose) || p.has(vaultpeople.NoteExtTwice)) {
 			loose++
@@ -66,9 +79,6 @@ func vaultPeopleAlarm(st vaultPeopleState, ps []vaultPerson, now time.Time) stri
 		out = append(out, vaultCount(loose, "Ein Konto im Tresor gehört vermutlich zu einer ausgeschiedenen Person, ist aber nicht zugeordnet.",
 			"%d Konten im Tresor gehören vermutlich zu ausgeschiedenen Personen, sind aber nicht zugeordnet.")+" Das PDH sperrt sie erst danach. Bitte unter „Tresor verwalten“ prüfen und zuordnen.")
 	}
-	if keep {
-		out = append(out, "Der letzte Hauptverwalter mit der Rolle „Besitzer“ ist ausgeschieden. Das PDH sperrt sein Konto nicht von selbst, weil danach niemand mehr Personen bestätigen oder Konten wiederherstellen kann. Bitte im Tresor jemand anderen zum Besitzer machen oder das Konto auf der Seite der Person sperren.")
-	}
 	return strings.Join(out, " ")
 }
 
@@ -77,8 +87,11 @@ func vaultPeopleDue(st vaultPeopleState, ps []vaultPerson, now time.Time) (out [
 	add := func(key string, owners bool, every time.Duration, text string) {
 		out = append(out, vaultPeopleMsg{key, owners, text, every})
 	}
-	if a := vaultPeopleAlarm(st, ps, now); a != "" {
+	if a := vaultPeopleOpen(st, ps, now); a != "" {
 		add("alarm", false, vaultTellDay, a)
+	}
+	if a := vaultPeopleKept(ps); a != "" {
+		add("besitzer", false, vaultTellDay, a)
 	}
 	if st.Err != "" && !st.ErrSince.IsZero() && now.Sub(st.ErrSince) >= vaultErrAfter {
 		add("fehler", false, vaultTellDay, "Der Abgleich der Personen steht: "+st.Err)
@@ -108,7 +121,7 @@ func vaultPeopleDue(st vaultPeopleState, ps []vaultPerson, now time.Time) (out [
 	if st.Org != "" && st.OwnersOpen > 0 {
 		add("faktor", true, vaultTellWeek, "Mindestens ein Hauptverwalter hat keinen zweiten Faktor. Der Tresor verlangt ihn von Hauptverwaltern nicht von selbst. Bitte einrichten.")
 	}
-	if st.Org != "" && st.Err == "" && st.Owners == 1 {
+	if st.Org != "" && st.Err == "" && st.Owners == 1 && st.Kept == 0 {
 		add("einer", false, vaultTellWeek, "Es gibt nur einen Hauptverwalter mit der Rolle „Besitzer“, der nicht gesperrt ist. Fällt er aus, kann niemand Konten wiederherstellen. Bitte im Tresor einen zweiten ernennen.")
 	}
 	if st.Org != "" && st.OrgName != "" && st.Err == "" && st.Owners == 0 {
