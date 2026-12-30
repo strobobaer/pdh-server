@@ -29,7 +29,7 @@ func TestWorkBGIntegration(t *testing.T) {
 		return r.WithContext(context.WithValue(r.Context(), "user", u))
 	}
 	old := map[string]string{}
-	for _, k := range []string{keyWorkBG, keyWorkBGTransp, keyLoginBG} {
+	for _, k := range []string{keyWorkBG, keyWorkBGTransp, keyWorkBGFit, keyLoginBG, keyLoginBGDim, keyLoginBGFit} {
 		old[k] = e.h.appSetting(context.Background(), k, "")
 		_ = e.h.setAppSetting(context.Background(), k, "")
 	}
@@ -68,11 +68,35 @@ func TestWorkBGIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	tr := httptest.NewRequest("POST", "/admin/branding/work-bg/transparency", strings.NewReader(url.Values{"transp": {"40"}}.Encode()))
+	tr := httptest.NewRequest("POST", "/admin/branding/work-bg/transparency", strings.NewReader(url.Values{"transp": {"40"}, "fit": {"contain"}}.Encode()))
 	tr.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	post("transparenz", e.h.BrandingWorkBGTranspWeb, "/admin/branding/work-bg/transparency", tr)
-	if n := e.h.branding().WorkBGTransp; n != 40 {
-		t.Errorf("Transparenz: %d", n)
+	if b := e.h.branding(); b.WorkBGTransp != 40 || !b.WorkBGFit || b.LoginBGFit {
+		t.Errorf("Transparenz %d, Darstellung %v/%v", b.WorkBGTransp, b.WorkBGFit, b.LoginBGFit)
+	}
+	send := func(fn http.HandlerFunc, form url.Values) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("POST", "/x", strings.NewReader(form.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		w := httptest.NewRecorder()
+		fn(w, admin(r))
+		return w
+	}
+	// ohne Angabe (alte Seite noch offen) bleibt die Darstellung; Unbekanntes wird abgelehnt und ändert nichts
+	send(e.h.BrandingWorkBGTranspWeb, url.Values{"transp": {"50"}})
+	if b := e.h.branding(); b.WorkBGTransp != 50 || !b.WorkBGFit {
+		t.Errorf("ohne Angabe: %d %v", b.WorkBGTransp, b.WorkBGFit)
+	}
+	send(e.h.BrandingWorkBGTranspWeb, url.Values{"transp": {"60"}, "fit": {"quer"}})
+	if b := e.h.branding(); b.WorkBGTransp != 50 || !b.WorkBGFit {
+		t.Errorf("ungültige Darstellung: %d %v", b.WorkBGTransp, b.WorkBGFit)
+	}
+	send(e.h.BrandingLoginBGDimWeb, url.Values{"dim": {"20"}, "fit": {"contain"}})
+	if b := e.h.branding(); b.LoginBGDim != 20 || !b.LoginBGFit {
+		t.Errorf("Anmeldung: %d %v", b.LoginBGDim, b.LoginBGFit)
+	}
+	send(e.h.BrandingLoginBGDimWeb, url.Values{"dim": {"20"}, "fit": {"cover"}})
+	if e.h.branding().LoginBGFit {
+		t.Error("Anmeldung: zurück auf „Fläche ausfüllen“ geht nicht")
 	}
 
 	post("entfernen", e.h.BrandingWorkBGDeleteWeb, "/admin/branding/work-bg/delete", httptest.NewRequest("POST", "/admin/branding/work-bg/delete", nil))

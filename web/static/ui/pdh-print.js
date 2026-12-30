@@ -112,7 +112,7 @@
     var place = 'pdh-druck:' + where.pathname + '?' + what;
     var main = bar.querySelector('[data-pp-print]');
     var acts = '[data-pp-print],[data-pp-save],[data-pp-deposit] button';
-    var controls = Array.prototype.filter.call(bar.querySelectorAll('select,input:not([type=hidden]),button'), function (el) { return !el.hasAttribute('data-pp-cancel'); });
+    var controls = Array.prototype.filter.call(bar.querySelectorAll('select,input:not([type=hidden]),textarea,button'), function (el) { return !el.hasAttribute('data-pp-cancel'); });
     var fixed = controls.filter(function (el) { return el.disabled && !(pdf && el.matches(acts)); }); // nichts zu drucken
     var jobs = {}, open = null, busy = false, hold = false, seen = !pdf, stop = false, warned = false;
 
@@ -548,7 +548,12 @@
     bar.addEventListener('submit', function (e) { e.preventDefault(); reload(); });
     bar.addEventListener('change', function (e) {
       if (!e.target.closest('[data-pp-auto]')) return;
-      if (e.target.hasAttribute('data-pp-tpl') && bar.elements.size) bar.elements.size.value = '';
+      if (e.target.hasAttribute('data-pp-tpl')) {
+        if (bar.elements.size) bar.elements.size.value = '';
+        // Der Freitext der bisherigen Vorlage gilt für die neue nicht; ein selbst geschriebener bleibt.
+        var note = bar.querySelector('[data-pp-note="' + e.target.name + '"]');
+        if (note && note.value === note.dataset.def) note.disabled = true;
+      }
       reload(true);
     });
     bar.querySelector('[data-pp-print]').addEventListener('click', function () {

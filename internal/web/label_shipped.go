@@ -29,7 +29,7 @@ func (h *Handler) shippedLabels(ctx context.Context) []document.Shipped {
 
 // labelShippedRev: Stand der Gestaltung. Bei einer neuen Gestaltung hochzählen und die Prüfsummen der bisherigen in labelShippedOld
 // ergänzen – unveränderte Vorlagen ziehen dann beim Update nach (document.EnsureShipped).
-const labelShippedRev = 3
+const labelShippedRev = 4
 
 // labelShippedOld: Prüfsummen (document.Fingerprint) früherer Auslieferungen je Art, hoch (0.82.467–487 und 488–496, Teile auch 499–506) und quer.
 var labelShippedOld = map[string][]string{
@@ -43,6 +43,8 @@ var labelShippedOld = map[string][]string{
 		"c81c456f8f140ce6011feea03f49188814f8f30a526894499437708e63e30e4f",
 		"72a31de148800b124a3bc465323e13492091f63ab9f08e07cb3dfeea2d6cd650",
 		"1d15f974580eae01b16db4e8d5a054d0e931ebaf01fb45bd8c99990b6e861862",
+		"aa08e86c96dfdad248e5e35440f8e743ceab95a55c4a7419a52650ed2c2c5174", // 0.82.499–522 hoch
+		"1b7c5b050e338a6f25e19bb4300a1280b9dfb93228eb97be140fd037ddac36af", // 0.82.499–522 quer
 	},
 	"it": {
 		"0b2afd95c0537ec6aa8eacc18108ae5f8f6790ef63b09ddd6dbe7365b7deee7e",
@@ -71,5 +73,9 @@ func labelShippedList() []document.Shipped {
 				Rev: labelShippedRev, Old: labelShippedOld[k.Key]})
 		}
 	}
-	return out
+	// Der Aushang steht hinten; er wird in A4 geliefert und beim Drucken auf A5 oder A3 umgerechnet.
+	a4 := labelSizeByKey("a4")
+	l := defaultKindLayout("asset", a4)
+	l.sanitizeFor("asset", a4)
+	return append(out, document.Shipped{Kind: labelDocKind("asset"), Variant: "aushang", Name: "Aushang A4 mit Bild", Def: labelDocDefinition(a4, l.Elements), SizeKey: a4.Key, Rev: labelShippedRev})
 }

@@ -395,18 +395,27 @@ func pdfLatin1(s string) string {
 	}, s)
 }
 
-func pdfQR(p *fpdf.Fpdf, text string, x, y, size float64) {
+func pdfQR(p *fpdf.Fpdf, text string, x, y, size float64) { pdfQRMargin(p, text, x, y, size, 1) }
+
+// pdfQRQuiet: wie die Browser-Ansicht (qrSVG) auf weißem Grund mit Ruhezone, für einen QR-Code über einem Bild.
+func pdfQRQuiet(p *fpdf.Fpdf, text string, x, y, size float64, quiet int) {
+	p.SetFillColor(255, 255, 255)
+	p.Rect(x, y, size, size, "F")
+	pdfQRMargin(p, text, x, y, size, quiet)
+}
+
+func pdfQRMargin(p *fpdf.Fpdf, text string, x, y, size float64, margin int) {
 	code, err := qr.Encode(text, qr.M)
 	if err != nil {
 		return
 	}
-	n := float64(code.Size + 2)
+	n := float64(code.Size + 2*margin)
 	mod := size / n
 	p.SetFillColor(0, 0, 0)
 	for yy := 0; yy < code.Size; yy++ {
 		for xx := 0; xx < code.Size; xx++ {
 			if code.Black(xx, yy) {
-				p.Rect(x+float64(xx+1)*mod, y+float64(yy+1)*mod, mod, mod, "F")
+				p.Rect(x+float64(xx+margin)*mod, y+float64(yy+margin)*mod, mod, mod, "F")
 			}
 		}
 	}

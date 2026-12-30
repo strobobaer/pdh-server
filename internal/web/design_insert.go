@@ -391,15 +391,12 @@ func (h *Handler) DesignBrandImage(w http.ResponseWriter, r *http.Request) {
 		fail(http.StatusInternalServerError, "Das Bild lässt sich nicht lesen.")
 		return
 	}
-	a, err := h.docStore().SaveAsset(r.Context(), h.db, id, name, data, formsUserID(r))
-	switch {
-	case errors.Is(err, document.ErrAssetType):
-		fail(http.StatusUnsupportedMediaType, "Erlaubt sind PNG, JPEG, GIF und WebP.")
+	a, err := h.saveDesignImage(r.Context(), doc, name, data, formsUserID(r))
+	if status, msg := designImageRefused(err); status != 0 {
+		fail(status, msg)
 		return
-	case errors.Is(err, document.ErrAssetSize):
-		fail(http.StatusRequestEntityTooLarge, "Das Bild ist leer oder größer als 10 MB.")
-		return
-	case err != nil:
+	}
+	if err != nil {
 		fail(http.StatusInternalServerError, h.errText(r, err))
 		return
 	}

@@ -15,7 +15,6 @@ package web
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -376,15 +375,12 @@ func (h *Handler) DesignImageUse(w http.ResponseWriter, r *http.Request) {
 		fail(status, msg)
 		return
 	}
-	a, err := h.docStore().SaveAsset(r.Context(), h.db, doc.ID, name, data, formsUserID(r))
-	switch {
-	case errors.Is(err, document.ErrAssetType):
-		fail(http.StatusUnsupportedMediaType, "Erlaubt sind PNG, JPEG, GIF und WebP.")
+	a, err := h.saveDesignImage(r.Context(), doc, name, data, formsUserID(r))
+	if status, msg := designImageRefused(err); status != 0 {
+		fail(status, msg)
 		return
-	case errors.Is(err, document.ErrAssetSize):
-		fail(http.StatusRequestEntityTooLarge, "Das Bild ist leer oder größer als 10 MB.")
-		return
-	case err != nil:
+	}
+	if err != nil {
 		fail(http.StatusInternalServerError, h.errText(r, err))
 		return
 	}

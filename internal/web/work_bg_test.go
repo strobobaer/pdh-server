@@ -72,7 +72,7 @@ func TestWorkBGStyles(t *testing.T) {
 	mustContain(t, "worktree.css", css,
 		`.wt.wt-bg[data-wt-view="tree"]>.wt-main`,
 		`.wt.wt-bg:not([data-wt-view="detail"])>.wt-main:has(.lb-empty,.mt-empty)`,
-		"var(--wt-bg-t", "var(--wt-bg) center/cover no-repeat",
+		"var(--wt-bg-t", "var(--wt-bg) center/var(--wt-bg-s,cover) no-repeat",
 		"@media print{.wt.wt-bg>.wt-main{background:none!important}}")
 }
 

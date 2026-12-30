@@ -5,7 +5,6 @@ package web
 // Inhalt (document.AssetMime), nie am Namen oder an der Angabe des Browsers.
 
 import (
-	"errors"
 	"io"
 	"net/http"
 	"strconv"
@@ -48,15 +47,12 @@ func (h *Handler) DesignAssetUpload(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, tr(lang, "Das Bild lässt sich nicht lesen."), http.StatusBadRequest)
 		return
 	}
-	a, err := h.docStore().SaveAsset(r.Context(), h.db, id, hdr.Filename, data, formsUserID(r))
-	switch {
-	case errors.Is(err, document.ErrAssetType):
-		http.Error(w, tr(lang, "Erlaubt sind PNG, JPEG, GIF und WebP."), http.StatusUnsupportedMediaType)
+	a, err := h.saveDesignImage(r.Context(), doc, hdr.Filename, data, formsUserID(r))
+	if status, msg := designImageRefused(err); status != 0 {
+		http.Error(w, tr(lang, msg), status)
 		return
-	case errors.Is(err, document.ErrAssetSize):
-		http.Error(w, tr(lang, "Das Bild ist leer oder größer als 10 MB."), http.StatusRequestEntityTooLarge)
-		return
-	case err != nil:
+	}
+	if err != nil {
 		http.Error(w, h.errText(r, err), http.StatusInternalServerError)
 		return
 	}
@@ -87,12 +83,5 @@ func (h *Handler) DesignAssetFile(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, tr(lang, "Das Bild gibt es nicht."), http.StatusNotFound) // nicht verraten, ob es existiert
 		return
 	}
-	hd := w.Header()
-	hd.Set("Content-Type", a.Mime)
-	hd.Set("Content-Length", strconv.Itoa(len(a.Data)))
-	hd.Set("X-Content-Type-Options", "nosniff")
-	hd.Set("Content-Security-Policy", "default-src 'none'; sandbox")
-	hd.Set("Content-Disposition", "inline")
-	hd.Set("Cache-Control", "private, max-age=3600")
-	_, _ = w.Write(a.Data)
+	writeDocAsset(w, a)
 }

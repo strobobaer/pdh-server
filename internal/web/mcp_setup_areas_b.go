@@ -123,6 +123,8 @@ var setupLabelElementFields = []setupField{
 	{Key: "th", Label: "Strichstärke", Type: "number"},
 	{Key: "src", Label: "Barcode-Feld", Type: "text", Max: 40},
 	{Key: "hri", Label: "Klartext", Type: "bool"},
+	{Key: "asset", Label: "Bild der Vorlage (Kennung)", Type: "text", Max: 40},
+	{Key: "fit", Label: "Darstellung des Bilds", Type: "enum", Options: labelImageFits},
 }
 
 func (h *Handler) setupCanLabels(r *http.Request) bool {
@@ -131,7 +133,7 @@ func (h *Handler) setupCanLabels(r *http.Request) bool {
 
 func setupLabelSizeKeys() []string {
 	out := []string{""}
-	for _, s := range labelSizes {
+	for _, s := range allLabelSizes() {
 		out = append(out, s.Key)
 	}
 	return out

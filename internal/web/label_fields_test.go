@@ -18,7 +18,7 @@ func elementByKey(l labelLayout, key string) (labelElement, bool) {
 func TestLabelFieldsPerKind(t *testing.T) {
 	want := map[string][]string{
 		"part":   {"qr", "logo", "loc", "path", "infra", "name", "cat", "pn", "mf", "mpn", "min", "ean", "text"},
-		"asset":  {"qr", "logo", "name", "type", "path", "numkey", "num", "hintkey", "hint", "text"},
+		"asset":  {"qr", "logo", "name", "type", "path", "anlage", "linie", "geraet", "numkey", "num", "hintkey", "hint", "text"},
 		"it":     {"qr", "logo", "name", "type", "path", "numkey", "num", "ip", "hintkey", "hint", "text"},
 		"tool":   {"qr", "logo", "name", "type", "path", "numkey", "num", "dims", "maker", "hintkey", "hint", "text"},
 		"kanban": {"qr", "logo", "no", "name", "pn", "qty", "path", "infra", "supplier", "contract", "lead", "notes", "empty", "text"},
@@ -189,7 +189,7 @@ func TestLabelSizeFor(t *testing.T) {
 	for _, c := range []struct {
 		key  string
 		w, h float64
-	}{{"quatsch", 50, 30}, {"", 19.9, 30}, {"", 50, 9}, {"", 211, 30}, {"", 50, 298}, {"", math.NaN(), 30}, {"", 50, math.Inf(1)}} {
+	}{{"quatsch", 50, 30}, {"", 19.9, 30}, {"", 50, 9}, {"", 297.1, 30}, {"", 50, 420.1}, {"", math.NaN(), 30}, {"", 50, math.Inf(1)}} {
 		if _, ok := labelSizeFor(c.key, c.w, c.h); ok {
 			t.Errorf("%+v angenommen", c)
 		}

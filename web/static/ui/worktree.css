@@ -13,7 +13,7 @@
 /* Bild im Bearbeitungsbereich (Erscheinungsbild): nichts gewählt bzw. Liste ohne Inhalt. Als Hintergrund
    liegt es hinter allem und fängt keine Klicks; die Seitenfarbe darüber ergibt die Transparenz (hell/dunkel). */
 .wt.wt-bg[data-wt-view="tree"]>.wt-main,
-.wt.wt-bg:not([data-wt-view="detail"])>.wt-main:has(.lb-empty,.mt-empty){background:linear-gradient(color-mix(in srgb,var(--bg) var(--wt-bg-t,85%),transparent),color-mix(in srgb,var(--bg) var(--wt-bg-t,85%),transparent)),var(--wt-bg) center/cover no-repeat}
+.wt.wt-bg:not([data-wt-view="detail"])>.wt-main:has(.lb-empty,.mt-empty){background:linear-gradient(color-mix(in srgb,var(--bg) var(--wt-bg-t,85%),transparent),color-mix(in srgb,var(--bg) var(--wt-bg-t,85%),transparent)),var(--wt-bg) center/var(--wt-bg-s,cover) no-repeat}
 @media print{.wt.wt-bg>.wt-main{background:none!important}}
 
 /* Kopf des Baums: Ansicht-Auswahl, Zusammenfassung, Suche, Hinweis */

@@ -62,7 +62,7 @@ func (h *Handler) helpData(r *http.Request) HelpPageData {
 	d := HelpPageData{
 		BaseData:       h.baseData(r, "help", "Handbuch", "Kapitel"),
 		FieldModules:   fieldModules,
-		LabelSizes:     labelSizes,
+		LabelSizes:     allLabelSizes(),
 		Version:        versionLabel(h.buildCommit),
 		CurrentVersion: pdh.Version(),
 		Releases:       installedChangelog(),

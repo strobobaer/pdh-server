@@ -330,7 +330,7 @@ func (h *Handler) DesignWorkplace(w http.ResponseWriter, r *http.Request) {
 			d.Sel = &c
 		}
 	}
-	d.LabelSizes, d.Message, d.Error = labelSizes, q.Get("msg"), q.Get("err")
+	d.LabelSizes, d.Message, d.Error = allLabelSizes(), q.Get("msg"), q.Get("err")
 	if d.NewFrame && d.Sel == nil && q.Get("neu") == "1" {
 		n := &designNewDoc{Art: d.Kind}
 		n.Kinds, n.Depts, n.CompanyOK, n.OK = h.docCreateChoices(r)

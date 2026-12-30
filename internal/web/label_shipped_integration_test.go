@@ -67,7 +67,7 @@ func TestShippedLabelsIntegration(t *testing.T) {
 	for _, err := range errs {
 		e.must(err)
 	}
-	want := 2 * len(labelKinds)
+	want := 2*len(labelKinds) + 1 // dazu der Aushang für Anlagen
 	if n := count(); n != want {
 		t.Fatalf("%d Vorlagen statt %d", n, want)
 	}
@@ -80,7 +80,11 @@ func TestShippedLabelsIntegration(t *testing.T) {
 	for _, k := range labelKinds {
 		l, err := h.listLabelTemplates(e.ctx, k.Key)
 		e.must(err)
-		if len(l) != 2 {
+		n := 2
+		if k.Key == "asset" {
+			n = 3
+		}
+		if len(l) != n {
 			t.Errorf("%s: %d Vorlagen in der Auswahl", k.Key, len(l))
 		}
 		tpls[k.Key] = l

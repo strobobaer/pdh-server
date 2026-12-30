@@ -1537,6 +1537,7 @@ func (h *Handler) Routes() chi.Router {
 	// QR-Infoseiten fuer Anlagen und IT-Assets (asset_info.go)
 	r.Get("/a/labels", h.AssetLabelsPage)
 	r.Post("/a/labels/print", h.AssetLabelsPrintWeb)
+	r.Get("/a/labels/bild/{id}", h.AssetLabelImageWeb)
 	r.Get("/a/{id}", h.AssetInfoPage)
 	r.Post("/a/{id}/report", h.AssetReportWeb) // kurze Meldung im eigenen Namen nach „Scannen“ (scan_widget.go)
 	r.Get("/e/{id}", h.EasyPage)               // Easy-Mode: öffentlich (authMiddleware)

@@ -9,6 +9,7 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -50,6 +51,13 @@ type labelElement struct {
 	Src  string  `json:"src,omitempty"`  // Barcode: Feld, dessen Wert kodiert wird (leer = Text)
 	Hri  bool    `json:"hri,omitempty"`  // Barcode: Klartext darunter
 
+	// Bild (label_poster.go): Kennung eines Bilds der Vorlage und Anpassung ("" = einpassen, cover, fill). img ist nur beim Zeichnen
+	// der PDF geladen, quiet gibt dem QR-Code Weiß und Ruhezone.
+	Asset string `json:"asset,omitempty"`
+	Fit   string `json:"fit,omitempty"`
+	img   *labelImage
+	quiet bool
+
 	// Kleinste Schrift in pt (0 = aus): Der Text bricht um und wird bis dahin kleiner, erst dann mit „…“ gekürzt (label_fit.go).
 	Min float64 `json:"minsize,omitempty"`
 }
@@ -63,7 +71,7 @@ const (
 )
 
 func isLabelExtraKey(k string) bool {
-	return k == labelKeyXText || k == labelKeyLine || k == labelKeyBox || k == labelKeyBarcode
+	return k == labelKeyXText || k == labelKeyLine || k == labelKeyBox || k == labelKeyBarcode || k == labelKeyImage
 }
 
 type labelLayout struct {
@@ -280,7 +288,9 @@ func (l *labelLayout) parts(it labelItem, logo string) []labelPart {
 // ── PDF (Netzwerkdrucker) ─────────────────────────────────────
 
 func drawLayoutPDF(p *fpdf.Fpdf, l *labelLayout, it labelItem, x0, y0 float64) {
+	image := slices.ContainsFunc(l.Elements, func(e labelElement) bool { return e.Key == labelKeyImage && e.Visible })
 	for _, e := range l.Elements {
+		e.quiet = image // der QR-Code kann auf dem Bild liegen
 		if !e.Visible {
 			continue
 		}
@@ -305,7 +315,11 @@ func drawElementPDF(p *fpdf.Fpdf, e labelElement, it labelItem, x0, y0 float64) 
 		switch e.Key {
 		case "qr":
 			if it.URL != "" {
-				pdfQR(p, it.URL, x, y, math.Min(e.W, e.H))
+				if e.quiet {
+					pdfQRQuiet(p, it.URL, x, y, math.Min(e.W, e.H), 4)
+				} else {
+					pdfQR(p, it.URL, x, y, math.Min(e.W, e.H))
+				}
 			}
 			return
 		case "logo":
@@ -531,7 +545,7 @@ func (h *Handler) LabelDesignerPage(w http.ResponseWriter, r *http.Request) {
 	d := LabelDesignerData{
 		BaseData: h.baseData(r, "labels-designer", "Etiketten-Designer", "Verwaltung"),
 		ID:       t.ID, Kind: t.Kind, KindLabel: labelKindLabel(t.Kind), Name: t.Name, Version: labelVersion(t.UpdatedAt),
-		Size: t.Size(), Sizes: labelSizes, Layout: t.Layout(), Logo: h.labelLogo(), CanDelete: h.canLabelDelete(r, t.Kind),
+		Size: t.Size(), Sizes: oldEditorSizes(t.Size()), Layout: t.Layout(), Logo: h.labelLogo(), CanDelete: h.canLabelDelete(r, t.Kind),
 		Message: q.Get("msg"), Error: q.Get("err"), Sample: map[string]string{},
 	}
 	lang := h.requestLang(r)
@@ -546,6 +560,11 @@ func (h *Handler) LabelDesignerPage(w http.ResponseWriter, r *http.Request) {
 		d.SampleQR = svg
 	}
 	h.render(w, "label_designer", d)
+}
+
+// oldEditorSizes: Der alte Editor gestaltet bis A4; A3 steht nur da, wenn die Vorlage es schon hat.
+func oldEditorSizes(own labelSize) []labelSize {
+	return slices.DeleteFunc(allLabelSizes(), func(s labelSize) bool { return (s.W > 210 || s.H > 297) && s.Key != own.Key })
 }
 
 // samplePart: echtes Teil als Beispiel (gewähltes oder eines mit Lagerplatz), nur sichtbare.

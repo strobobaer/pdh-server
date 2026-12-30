@@ -791,6 +791,16 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     −/+-Knöpfe bekommen `data-hold`. Ganze Tabellen misst `pdh-tables.js` nur bei geänderter Breite, Größe oder Spaltenzahl, eine geänderte
     Zeile trägt nur `markRow` neu ein; solange gehalten wird (`PDH_HOLDING`), misst nichts. `display` geteilter Tabellen steht nur in `:where()`, ohne `!important`. Unter 240 px wirksamer Breite gilt `html.ui-tiny`: Uhr und Benutzerknopf bleiben ganz sichtbar.
 
+36. **Aushang für Anlagen-QR in A5, A4 und A3** (Anwender 30.12.2026): mit 0.82.523 gebaut (keine Migration, `label_poster.go`, mitgelieferte
+    Vorlage „Aushang A4 mit Bild“); offen Browserprüfung am Testverbund und Probe an echten Druckern (A3). Dauerregeln: Bilder des Anwenders kommen
+    nie ins Repository, in Tests oder in mitgelieferte Vorlagen; Anlage, Linie und Gerät bestimmt nur `assetLevels`; Bilder tragen nur Etiketten
+    der Arten Anlage und IT (`labelImages`); ganze Blätter stehen in `posterSizes`, nicht in `labelSizes`. Bilder dekodiert `imaging` nur über
+    `decode` (Farbumfang von WebP). Was auf einem Bild liegt (QR-Code, Kasten), folgt dem
+    sichtbaren Bild (`imageUnder`, `scaleLayout`, `followImage`; Go und Zeichenfläche rechnen gleich: `testdata/label_image_scale.json`).
+    Bilder für Etiketten legt nur `saveDesignImage` ab, einmal druckfertig gemacht (`imaging.Printable`); beim Drucken wird nichts dekodiert. PDF von
+    Etiketten nur über `labelOutput.render` (`printSlot`). Der Freitext hat je Art einen Parameter (`labelTextParam`).
+    Hintergrundbilder von Anmeldung und Arbeitsfläche: Darstellung nur über `Branding.LoginBGFit`/`WorkFit()`.
+
 ### Wartet auf den Anwender
 
 1. Alte Editoren und `label_templates`: Claude testet (automatisch und im Browser an lokaler Testinstanz) und legt eine

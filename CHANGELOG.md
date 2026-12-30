@@ -10,6 +10,24 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.523] – 2026-12-30
+
+### Neu
+
+- QR-Codes für Anlagen als Aushang in A5, A4 und A3: Die mitgelieferte Vorlage „Aushang A4 mit Bild“ hat eine Fläche für dein eigenes Bild (PNG, JPEG, WebP), den QR-Code auf einem Schild und darunter Freitext, Anlagenname, Linienname und Gerätename.
+- Etiketten-Designer: Vorlagen für Anlagen und IT-Geräte können eigene Bilder tragen; Blätter bis A3 sind als Größe wählbar.
+- Anmelde-Hintergrund und Arbeitsflächen-Hintergrund: Unter „Darstellung“ wählst du, ob das Bild die Fläche ausfüllt (wie bisher) oder immer ganz sichtbar ist.
+- QR-Etiketten: Zeigt die Vorlage einen Freitext, lässt er sich in der Druckvorschau für diesen Ausdruck ändern.
+
+### Geändert
+
+- Designer: „Einpassen“ heißt bei Bildern jetzt „Einpassen (ganz sichtbar)“. Auf Etiketten bleibt der QR-Code an derselben Stelle des Bilds, auch bei anderem Blatt oder anderem Bild.
+- Etikettenvorlagen für Anlagen kennen zusätzlich die Felder Anlagenname, Linienname und Gerätename aus dem Anlagenbaum.
+
+### Behoben
+
+- Bilder im Format WebP wirkten in PDF-Dateien blass, Weiß war leicht grau; jetzt stimmen die Farben.
+
 ## [0.82.522] – 2026-12-30
 
 ### Neu
