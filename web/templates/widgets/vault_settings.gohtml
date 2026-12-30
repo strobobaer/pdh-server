@@ -1,0 +1,124 @@
+{{/* Kennwort-Tresor (internal/web/vault.go): Karte in den Server-Einstellungen, nur mit „Zustand ansehen“ (vault.view).
+     Daten: vaultPanel. Ab Werk aus; einrichten lässt er sich nur am Einzelserver. Solange der Update-Agent arbeitet oder das
+     Zertifikat geholt wird, fragt die Karte alle 2 s nach (GET). Geheimnisse stehen nie in dieser Vorlage. */}}
+{{define "vault-panel"}}
+<div id="vault-panel" class="card"{{if .Polling}} hx-get="/admin/server-config/vault" hx-trigger="every 2s" hx-swap="outerHTML"{{end}}>
+  <style>
+  .vault-state{border:1px solid var(--border);border-radius:var(--r-m);padding:var(--sp-2) var(--sp-3);margin:0 0 10px;font-size:13px;background:var(--bg2);color:var(--text);overflow-wrap:anywhere}
+  .vault-state pre{margin:6px 0 0;padding:8px;max-height:260px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;border:1px solid var(--border);border-radius:var(--r-s);background:var(--bg);color:var(--text)}
+  .vault-row{display:flex;gap:8px 12px;align-items:center;flex-wrap:wrap;margin:8px 0 0;font-size:13px}
+  .vault-row form{margin:0;display:flex;gap:8px;align-items:center;flex-wrap:wrap;max-width:100%}
+  .vault-row .btn{white-space:normal;text-align:center;line-height:1.3;max-width:100%}
+  .vault-row input,.vault-row select{min-width:0;max-width:100%;width:20rem}
+  .vault-form{display:grid;grid-template-columns:minmax(0,12rem) minmax(0,1fr);gap:6px 10px;align-items:center;max-width:40rem;margin:0}
+  .vault-form label{font-size:13px}
+  .vault-form input,.vault-form select{width:100%;min-width:0}
+  @media (max-width:520px){.vault-form{grid-template-columns:1fr}}
+  </style>
+  <div class="card-title"><span><i class="ti ti-lock-password"></i> Kennwort-Tresor</span><span class="sc-sub">Zusatz – ohne läuft alles wie bisher</span></div>
+  {{if .Msg}}<div class="sc-sub" role="status" style="margin-bottom:8px;color:var(--ok)"><i class="ti ti-check"></i> {{.Msg}}</div>{{end}}
+  {{if .Err}}<div class="sc-sub" role="alert" style="margin-bottom:8px;color:var(--err);white-space:pre-line"><i class="ti ti-alert-circle"></i> {{.Err}}</div>{{end}}
+  <p class="sc-sub" style="margin:0 0 10px">Ein eigener Dienst auf diesem Server, in dem Personen ihre Kennwörter verschlüsselt ablegen, mit App und Browser-Erweiterung. Das PDH kann die Kennwörter nie lesen. Der Dienst ist Vaultwarden (freie Software, Lizenz AGPL-3.0, <a href="https://github.com/dani-garcia/vaultwarden" target="_blank" rel="noopener">Quelltext</a>); er gehört nicht zu Bitwarden Inc. <a href="/help#kennwort-tresor">Handbuch</a></p>
+
+  {{if .Docker}}<div class="vault-state"><i class="ti ti-info-circle"></i> Im Docker-Betrieb (Testsystem) gibt es den Kennwort-Tresor nicht. Er braucht einen Server mit systemd.</div>
+  {{else if not .AgentReady}}<div class="vault-state"><i class="ti ti-info-circle"></i> Der Update-Agent ist nicht eingerichtet. Ohne ihn lässt sich der Kennwort-Tresor nicht einrichten.</div>
+  {{else if .AgentErr}}<div class="vault-state" role="alert"><i class="ti ti-alert-circle" style="color:var(--warn)"></i> Der Stand ist gerade nicht bekannt: {{.AgentErr}}</div>
+  {{else}}
+  <div class="vault-state" role="status">
+    <i class="ti {{if and .St.Running .St.State.Live}}ti-circle-check{{else}}ti-circle-dashed{{end}}"{{if and .St.Running .St.State.Live}} style="color:var(--ok)"{{end}}></i> <b>Zustand: {{.StateWord}}.</b>
+    {{with .St.Version}}Version {{.}}.{{end}}
+    {{if .St.State.Live}}Adresse: <a href="{{.URL}}" target="_blank" rel="noopener">{{.URL}}</a>{{end}}
+    {{if .St.Installed}}<div class="sc-sub" style="margin-top:4px">Letzte Sicherung: {{.BackupText}} · Sperrprüfung: {{.GateText}} · Testmail: {{if .St.MailOK}}{{.TestText}}{{else}}für die jetzigen Angaben noch nicht gelungen{{end}} · Neue Versionen gesucht: {{.LatestText}}</div>{{end}}
+    {{if .St.State.GateOpen}}<div role="alert" style="margin-top:6px;color:var(--err)"><i class="ti ti-shield-x"></i> Die Verwaltungsseite des Tresors war von außen erreichbar. {{.St.GateResult}}{{with .St.State.GateErr}} Befund: {{.}}.{{end}} Nach der Klärung wieder „Einschalten“.</div>
+    {{else}}{{with .St.State.GateErr}}<div role="alert" style="margin-top:6px;color:var(--err)">Sperrprüfung nicht gelungen: {{.}}</div>{{end}}{{end}}
+    {{with .St.State.Note}}<div role="alert" style="margin-top:6px;color:var(--warn)">{{.}}</div>{{end}}
+    {{with .St.State.BackupErr}}<div role="alert" style="margin-top:6px;color:var(--err)">Sicherung fehlgeschlagen: {{.}}</div>{{end}}
+    {{with .St.State.LatestErr}}<div style="margin-top:6px;color:var(--warn)">Neue Versionen ließen sich nicht abfragen: {{.}}</div>{{end}}
+  </div>
+  {{if .Cluster}}<div class="vault-state" role="alert"><i class="ti ti-shield-exclamation" style="color:var(--warn)"></i> {{if .St.ClusterUnknown}}Ob dieser Server zu einem Ausfallschutz-Verbund gehört, lässt sich gerade nicht feststellen. Bis dahin lässt sich der Tresor nicht einschalten.{{else}}Im Ausfallschutz-Verbund lässt sich der Kennwort-Tresor noch nicht einschalten: Er zieht beim Wechsel des aktiven Servers noch nicht mit um. Das kommt mit der nächsten Ausbaustufe.{{end}}</div>{{end}}
+  {{if .Mirror}}<div class="vault-state"><i class="ti ti-server-2"></i> Dies ist der Spiegelserver. Den Kennwort-Tresor verwaltet nur der aktive Server.</div>{{end}}
+
+  {{if .St.Job.Running}}<div class="vault-state" role="status"><i class="ti ti-loader-2"></i> Der Auftrag läuft …{{with .St.Job.Log}}<pre>{{.}}</pre>{{end}}</div>
+  {{else if .St.Job.Error}}<div class="vault-state" role="alert"><i class="ti ti-alert-circle" style="color:var(--err)"></i> {{.St.Job.Error}}{{with .St.Job.Log}}<details><summary>Ausgabe anzeigen</summary><pre>{{.}}</pre></details>{{end}}</div>
+  {{else if .St.Job.Done}}<div class="vault-state" role="status"><i class="ti ti-check" style="color:var(--ok)"></i> Der letzte Auftrag ist fertig.{{with .St.Job.Log}}<details><summary>Ausgabe anzeigen</summary><pre>{{.}}</pre></details>{{end}}</div>{{end}}
+
+  {{if and .Usable (not .St.Job.Running) (or (not .Cluster) .St.Installed)}}
+  {{if not .Cluster}}
+  <div class="vault-state">
+    <b>1. Adresse und Postfach</b>
+    <p class="sc-sub" style="margin:4px 0 8px">Der Tresor braucht eine eigene Unteradresse und ein eigenes Postfach. Darüber verschickt er Einladungen und Codes; die Mails des PDH laufen weiter wie bisher. Gespeichert wird mit „Speichern“ im Menüband.</p>
+    <form class="vault-form" hx-post="/admin/server-config/vault/settings" hx-target="#vault-panel" hx-swap="outerHTML" data-settings-form="Kennwort-Tresor" autocomplete="off">
+      <label for="vault-name">Adresse des Tresors</label><input class="form-input" id="vault-name" type="text" name="name" value="{{.Rec.Name}}" placeholder="tresor.example.org" maxlength="253" required>
+      <label for="vault-host">Mail-Server (SMTP)</label><input class="form-input" id="vault-host" type="text" name="host" value="{{.Rec.Host}}" placeholder="smtp.example.org" maxlength="253" required>
+      <label for="vault-port">Port</label><input class="form-input" id="vault-port" type="number" name="port" value="{{.PortText}}" min="1" max="65535" required>
+      <label for="vault-sec">Verschlüsselung</label><select class="form-input" id="vault-sec" name="security"><option value="starttls">STARTTLS (meist Port 587)</option><option value="force_tls"{{if eq .Rec.Security "force_tls"}} selected{{end}}>TLS (meist Port 465)</option></select>
+      <label for="vault-user">Benutzer des Postfachs</label><input class="form-input" id="vault-user" type="text" name="user" value="{{.Rec.User}}" maxlength="254" autocomplete="off" required>
+      <label for="vault-pw">Kennwort des Postfachs</label><input class="form-input" id="vault-pw" type="password" name="password" value="" maxlength="512" autocomplete="new-password" placeholder="{{if .HasPassword}}gespeichert – leer = unverändert{{end}}">
+      <label for="vault-from">Absenderadresse</label><input class="form-input" id="vault-from" type="email" name="from" value="{{.Rec.From}}" maxlength="254" required>
+      <label for="vault-fname">Absendername</label><input class="form-input" id="vault-fname" type="text" name="from_name" value="{{.Rec.FromName}}" placeholder="Kennwort-Tresor" maxlength="80">
+    </form>
+  </div>
+  <div class="vault-state">
+    <b>2. Dienst</b>
+    <div class="sc-sub" style="margin-top:4px">{{if not .St.Installed}}Lädt die neueste Version vom Hersteller, prüft Herkunft und Prüfsummen und richtet den Dienst ein. Er ist danach nur auf diesem Server erreichbar.{{else if .Dirty}}<span style="color:var(--warn)">Die gespeicherten Angaben gelten im Tresor noch nicht.</span>{{else}}Der Dienst ist eingerichtet.{{end}}</div>
+    <div class="vault-row"><form data-band-action hx-post="/admin/server-config/vault/setup" hx-target="#vault-panel" hx-swap="outerHTML" hx-disabled-elt="find button">
+      <button class="btn btn-small{{if or (not .St.Installed) .Dirty}} btn-primary{{end}}" type="submit"{{if not .Configured}} disabled title="Zuerst Adresse und Postfach speichern"{{end}}><i class="ti ti-download"></i> {{if .St.Installed}}Angaben übernehmen{{else if .St.DataKept}}Tresor wieder einrichten{{else}}Tresor einrichten{{end}}</button>
+    </form></div>
+  </div>
+  {{if .St.Installed}}
+  <div class="vault-state">
+    <b>3. Testmail</b>
+    <div class="sc-sub" style="margin-top:4px">{{if .St.MailOK}}Gelungen am {{.TestText}}.{{else}}Ohne gelungene Testmail lässt sich der Tresor nicht einschalten: Einladungen und Codes kämen sonst nie an.{{end}}</div>
+    <div class="vault-row"><form data-band-action hx-post="/admin/server-config/vault/testmail" hx-target="#vault-panel" hx-swap="outerHTML" hx-disabled-elt="find button">
+      <input class="form-input" type="email" name="to" value="{{.To}}" aria-label="Empfänger der Testmail" placeholder="Empfänger" required>
+      <button class="btn btn-small{{if not .St.MailOK}} btn-primary{{end}}" type="submit"><i class="ti ti-mail-forward"></i> Testmail senden</button>
+    </form></div>
+  </div>
+  <div class="vault-state">
+    <b>4. Zertifikat</b>
+    <div class="sc-sub" style="margin-top:4px">{{if .Cert.Running}}<i class="ti ti-loader-2"></i> Das Zertifikat wird geholt …{{else if .Cert.OK}}Gültig bis {{.Cert.Until}}. Es wird von selbst erneuert.{{else}}Für {{.Rec.Name}} gibt es noch kein Zertifikat vom PDH. Liegt auf dem Server schon eines, erkennt „Einschalten“ es.{{end}}{{with .Cert.Error}}<div role="alert" style="color:var(--err)">{{.}}</div>{{end}}</div>
+    {{if not .Cert.Running}}<div class="vault-row">{{if .CanCert}}<form data-band-action hx-post="/admin/server-config/vault/cert" hx-target="#vault-panel" hx-swap="outerHTML" hx-disabled-elt="find button">
+      <button class="btn btn-small" type="submit"><i class="ti ti-certificate"></i> {{if .Cert.OK}}Zertifikat neu holen{{else}}Zertifikat holen{{end}}</button>
+    </form>{{else}}<span class="sc-sub">Holen kann es, wer „Zertifikate verwalten“ darf.</span>{{end}}</div>{{end}}
+  </div>
+  {{end}}
+  {{end}}
+
+  {{if .St.Installed}}
+  <div class="vault-state">
+    <b>{{if .Cluster}}Tresor{{else}}5. Einschalten{{end}}</b>
+    <div class="sc-sub" style="margin-top:4px">{{if .St.State.Live}}Der Tresor ist erreichbar. Die Verwaltungsseite des Dienstes bleibt von außen gesperrt; das PDH prüft das täglich.{{else}}Macht den Tresor unter seiner Adresse erreichbar. Vorher prüft das PDH, dass die Verwaltungsseite des Dienstes von außen gesperrt ist.{{end}}</div>
+    <div class="vault-row">
+      {{if .St.State.Live}}<form data-band-action hx-post="/admin/server-config/vault/disable" hx-target="#vault-panel" hx-swap="outerHTML" hx-disabled-elt="find button" hx-confirm="Kennwort-Tresor abschalten? Niemand erreicht ihn dann mehr; Apps zeigen nur noch, was auf dem Gerät gespeichert ist. Alle Daten bleiben erhalten.">
+        <button class="btn btn-small" type="submit"><i class="ti ti-power"></i> Abschalten</button></form>
+      {{else if not .Cluster}}<form data-band-action hx-post="/admin/server-config/vault/enable" hx-target="#vault-panel" hx-swap="outerHTML" hx-disabled-elt="find button">
+        <button class="btn btn-small{{if .St.MailOK}} btn-primary{{end}}" type="submit"{{if not .St.MailOK}} disabled title="Zuerst muss eine Testmail gelingen"{{end}}><i class="ti ti-player-play"></i> Einschalten</button></form>{{end}}
+      <form data-band-action hx-post="/admin/server-config/vault/check" hx-target="#vault-panel" hx-swap="outerHTML" hx-disabled-elt="find button">
+        <button class="btn btn-small" type="submit"><i class="ti ti-stethoscope"></i> Jetzt prüfen</button></form>
+      <form data-band-action hx-post="/admin/server-config/vault/remove" hx-target="#vault-panel" hx-swap="outerHTML" hx-disabled-elt="find button" hx-confirm="Dienst entfernen? Vorher wird gesichert. Datenbank, Dateien und Sicherungen bleiben auf dem Server; mit „Tresor wieder einrichten“ ist alles wieder da.">
+        <button class="btn btn-small" type="submit"><i class="ti ti-trash"></i> Dienst entfernen</button></form>
+    </div>
+  </div>
+  {{if .St.Newer}}<div class="vault-state">
+    <b>Update</b>
+    <div class="sc-sub" style="margin-top:4px">Version {{.St.State.Latest}} ist da, eingespielt ist {{.St.Version}}. Vor dem Update wird gesichert; startet die neue Version nicht, setzt der Server von selbst zurück.</div>
+    <div class="vault-row">{{if .CanUpdate}}<form data-band-action hx-post="/admin/server-config/vault/update" hx-target="#vault-panel" hx-swap="outerHTML" hx-disabled-elt="find button" hx-confirm="Auf Version {{.St.State.Latest}} aktualisieren? Der Tresor ist dabei etwa eine Minute nicht erreichbar.">
+      <input type="hidden" name="version" value="{{.St.State.Latest}}"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-refresh"></i> Aktualisieren</button>
+    </form>{{else}}<span class="sc-sub">Einspielen kann es, wer Zusatzdienste aktualisieren darf.</span>{{end}}</div>
+  </div>{{end}}
+  <div class="vault-state">
+    <b>Sicherungen</b>
+    <div class="sc-sub" style="margin-top:4px">Das PDH sichert den Tresor jede Nacht. <b>Diese Sicherungen liegen nur auf diesem Server und gehören nicht zur Datensicherung des PDH.</b> Die Dateien selbst sind nicht verschlüsselt, nur root kann sie lesen. Die Kennwörter darin bleiben verschlüsselt; Namen und E-Mail-Adressen der Personen sind lesbar.</div>
+    <div class="vault-row">
+      <form data-band-action hx-post="/admin/server-config/vault/backup" hx-target="#vault-panel" hx-swap="outerHTML" hx-disabled-elt="find button"><button class="btn btn-small" type="submit"><i class="ti ti-database-export"></i> Jetzt sichern</button></form>
+      {{if .St.Backups}}<form data-band-action hx-post="/admin/server-config/vault/restore" hx-target="#vault-panel" hx-swap="outerHTML" hx-disabled-elt="find button" hx-confirm="Diese Sicherung zurückspielen? Alles, was seitdem im Tresor geändert wurde, geht für alle Personen verloren. Der jetzige Stand wird vorher gesichert. Danach melden sich alle neu an.">
+        <select class="form-input" name="backup" aria-label="Sicherung">{{range .St.Backups}}<option value="{{.ID}}">{{.Label}}</option>{{end}}</select>
+        <button class="btn btn-small" type="submit"><i class="ti ti-database-import"></i> Zurückspielen</button>
+      </form>{{end}}
+    </div>
+  </div>
+  {{end}}
+  {{else if and .Can (not .CanAct)}}<p class="sc-sub" style="margin:0">Einrichten und ändern kann nur der Bereichsadministrator des Kennwort-Tresors (<code>vault.admin</code>).</p>{{end}}
+  {{end}}
+</div>
+{{end}}

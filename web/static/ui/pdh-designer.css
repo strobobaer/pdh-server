@@ -34,6 +34,7 @@
 .pdh-d-guide-y,.pdh-d-snap-y{left:0;right:0;height:0;border-top:1px solid var(--info)}
 .pdh-d-snap-x,.pdh-d-snap-y{border-color:var(--err)}
 .pdh-d-marquee{position:absolute;box-sizing:border-box;border:1px dashed var(--accent);background:var(--accent-soft,transparent);pointer-events:none}
+.pdh-d-bad{display:block;margin:var(--sp-1) 0 var(--sp-2);color:var(--err-text);font-size:var(--fs-xs)}
 .pdh-d-live{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 
 /* Menü- und Knopfleiste der Designer (pdh-designer-insert.js, 0.82.361) */

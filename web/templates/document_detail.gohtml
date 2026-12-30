@@ -5,7 +5,7 @@
   <h1>{{.Number}} {{.Name}}</h1>
   <div class="proto-actions">
     <a class="btn btn-small" href="/documents"><i class="ti ti-arrow-left"></i> {{t "Formulare"}}</a>
-    {{if .CanDelete}}<form method="POST" action="/documents/{{.ID}}/delete" data-pdh-confirm="{{t "Dieses Dokument wirklich löschen?"}}"><button class="btn btn-small" type="submit"><i class="ti ti-trash"></i> {{t "Löschen"}}</button></form>{{end}}
+    {{if .CanDelete}}<form method="POST" action="/documents/{{.ID}}/delete" data-pdh-confirm-ok="{{t "Löschen"}}" data-pdh-confirm="{{askNamed (t "Dieses Dokument wirklich löschen?") .Name}}"><button class="btn btn-small" type="submit"><i class="ti ti-trash"></i> {{t "Löschen"}}</button></form>{{end}}
   </div>
 </div>
 {{end}}
@@ -85,7 +85,7 @@
     <fieldset><legend>{{t "Befristete Ausnahme beantragen"}}</legend>
     {{range .TokenOpts}}<label><input type="checkbox" name="teil" value="{{.Key}}"> {{.Label}}</label> {{end}}
     <label>{{t "Begründung"}}<input type="text" name="grund" class="form-input" required maxlength="500"></label>
-    <label>{{t "Tage"}}<input type="number" name="tage" class="form-input" min="1" max="365" value="30"></label>
+    <label>{{t "Tage"}}<input type="number" name="tage" class="form-input" min="1" max="365" value="30" data-pp-default></label>
     <button class="btn btn-small" type="submit">{{t "Ausnahme beantragen"}}</button></fieldset>
   </form>
   {{end}}

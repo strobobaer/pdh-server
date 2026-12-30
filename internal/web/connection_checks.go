@@ -133,29 +133,64 @@ func netTarget(kind string, config map[string]string) (host, port string, useTLS
 	return "", "", false, false
 }
 
-func checkNetwork(ctx context.Context, rep *checkReport, host, port string, useTLS bool) bool {
+// tlsConnect: verschlüsselte Verbindung mit geprüftem Zertifikat.
+func tlsConnect(ctx context.Context, connect func() (net.Conn, error), host string) (*tls.Conn, error) {
+	conn, err := connect()
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	t := tls.Client(conn, &tls.Config{ServerName: host})
+	if err := t.HandshakeContext(ctx); err != nil {
+		conn.Close()
+		return nil, err
+	}
+	return t, nil
+}
+
+// checkNetwork prüft Name, Port und Zertifikat; only begrenzt die Ziele (nil = alle).
+func checkNetwork(ctx context.Context, rep *checkReport, host, port string, useTLS bool, only *outboundPolicy) bool {
+	lookup := net.DefaultResolver.LookupHost
+	dial := (&net.Dialer{Timeout: 5 * time.Second}).DialContext
+	if only != nil { // nur an erlaubte Adressen (Drucker)
+		dial = outboundDial(*only)
+		lookup = func(ctx context.Context, host string) ([]string, error) {
+			ips, err := outboundResolve(ctx, host, *only)
+			out := make([]string, len(ips))
+			for i, ip := range ips {
+				out[i] = ip.String()
+			}
+			return out, err
+		}
+	}
+	connect := func() (net.Conn, error) {
+		dctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		return dial(dctx, "tcp", net.JoinHostPort(host, port))
+	}
 	start := time.Now()
 	dctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	addrs, err := net.DefaultResolver.LookupHost(dctx, host)
+	addrs, err := lookup(dctx, host)
 	cancel()
 	if err != nil {
-		rep.add("Erreichbarkeit", "Name auflösen ("+host+")", "fail", "DNS: "+err.Error()+" – Schreibweise prüfen oder IP-Adresse eintragen.", time.Since(start).Milliseconds())
+		rep.add("Erreichbarkeit", "Name auflösen ("+host+")", "fail", upperFirst(netErrText(err))+" – Schreibweise prüfen oder IP-Adresse eintragen.", time.Since(start).Milliseconds())
 		return false
 	}
 	rep.add("Erreichbarkeit", "Name auflösen ("+host+")", "ok", strings.Join(addrs, ", "), time.Since(start).Milliseconds())
 	start = time.Now()
-	conn, err := (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, "tcp", net.JoinHostPort(host, port))
+	conn, err := connect()
 	if err != nil {
-		rep.add("Erreichbarkeit", "Port "+port+" erreichbar", "fail", err.Error()+" – läuft der Dienst, ist der Port richtig, lässt die Firewall die Verbindung vom PDH-Server zu?", time.Since(start).Milliseconds())
+		rep.add("Erreichbarkeit", "Port "+port+" erreichbar", "fail", upperFirst(netErrText(err))+" – läuft der Dienst, ist der Port richtig, lässt die Firewall die Verbindung vom PDH-Server zu?", time.Since(start).Milliseconds())
 		return false
 	}
 	conn.Close()
 	rep.add("Erreichbarkeit", "Port "+port+" erreichbar", "ok", "TCP-Verbindung in "+strconv.FormatInt(time.Since(start).Milliseconds(), 10)+" ms", time.Since(start).Milliseconds())
 	if useTLS {
 		start = time.Now()
-		tconn, err := tls.DialWithDialer(&net.Dialer{Timeout: 5 * time.Second}, "tcp", net.JoinHostPort(host, port), &tls.Config{ServerName: host})
+		tconn, err := tlsConnect(ctx, connect, host)
 		if err != nil {
-			rep.add("Erreichbarkeit", "TLS-Zertifikat", "warn", err.Error()+" – mit selbst signierten Zertifikaten kann die Verbindung trotzdem klappen; sonst Zertifikat prüfen.", time.Since(start).Milliseconds())
+			rep.add("Erreichbarkeit", "TLS-Zertifikat", "warn", upperFirst(netErrText(err))+" – mit selbst signierten Zertifikaten kann die Verbindung trotzdem klappen; sonst Zertifikat prüfen.", time.Since(start).Milliseconds())
 			return true
 		}
 		cert := tconn.ConnectionState().PeerCertificates[0]
@@ -309,7 +344,7 @@ func (h *Handler) runConnectionChecks(ctx context.Context, id, direction string)
 		if kind == "mysql" && parseConnRoute(config).ViaNet {
 			reachable = h.checkNetRoute(ctx, rep, kind, config, port, useTLS)
 		} else {
-			reachable = checkNetwork(ctx, rep, host, port, useTLS)
+			reachable = checkNetwork(ctx, rep, host, port, useTLS, nil)
 		}
 	}
 	switch {
@@ -679,7 +714,7 @@ func (h *Handler) checkMssqlNetwork(ctx context.Context, rep *checkReport, confi
 	addrs, err := net.DefaultResolver.LookupHost(dctx, host)
 	cancel()
 	if err != nil {
-		rep.add("Erreichbarkeit", "Adresse ("+host+")", "fail", "DNS: "+err.Error()+" – Schreibweise prüfen oder IP-Adresse eintragen.", time.Since(start).Milliseconds())
+		rep.add("Erreichbarkeit", "Adresse ("+host+")", "fail", upperFirst(netErrText(err))+" – Schreibweise prüfen oder IP-Adresse eintragen.", time.Since(start).Milliseconds())
 		return false
 	}
 	detail := strings.Join(addrs, ", ")

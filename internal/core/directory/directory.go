@@ -129,25 +129,25 @@ func (f *Fields) Normalize() error {
 		&f.IBAN, &f.BIC, &f.BankName, &f.PaymentTerms, &f.DeliveryTerms, &f.Currency,
 		&f.ContractNo, &f.ContractValidUntil, &f.Certificates, &f.LastEvaluationAt, &f.Notes)
 	if f.Name == "" {
-		return errors.New("name ist pflicht")
+		return &response.FieldError{Field: "name", Text: "Bitte einen Namen angeben"}
 	}
 	switch f.Kind {
 	case KindManufacturer, KindSupplier, KindBoth:
 	case "":
 		f.Kind = KindManufacturer
 	default:
-		return errors.New("ungültige art")
+		return &response.FieldError{Field: "kind", Text: "Diese Art gibt es nicht"}
 	}
 	switch f.ApprovalStatus {
 	case StatusApproved, StatusConditional, StatusNew, StatusBlocked:
 	case "":
 		f.ApprovalStatus = StatusApproved
 	default:
-		return errors.New("ungültiger freigabestatus")
+		return &response.FieldError{Field: "approval_status", Text: "Diesen Freigabestatus gibt es nicht"}
 	}
 	f.Rating = strings.ToUpper(f.Rating)
 	if f.Rating != "" && f.Rating != "A" && f.Rating != "B" && f.Rating != "C" {
-		return errors.New("bewertung muss A, B oder C sein")
+		return &response.FieldError{Field: "rating", Text: "Bewertung: A, B oder C"}
 	}
 	f.Website = normalizeURL(f.Website)
 	f.PortalURL = normalizeURL(f.PortalURL)
@@ -159,13 +159,13 @@ func (f *Fields) Normalize() error {
 		f.Currency = "EUR"
 	}
 	if len(f.Currency) != 3 {
-		return errors.New("währung muss ein 3-stelliger ISO-Code sein")
+		return &response.FieldError{Field: "currency", Text: "Währung: drei Buchstaben, zum Beispiel EUR"}
 	}
 	if f.LeadTimeDays != nil && *f.LeadTimeDays < 0 {
-		return errors.New("lieferzeit darf nicht negativ sein")
+		return &response.FieldError{Field: "lead_time_days", Text: "Die Lieferzeit darf nicht negativ sein"}
 	}
 	if f.MinOrderValue != nil && *f.MinOrderValue < 0 {
-		return errors.New("mindestbestellwert darf nicht negativ sein")
+		return &response.FieldError{Field: "min_order_value", Text: "Der Mindestbestellwert darf nicht negativ sein"}
 	}
 	return nil
 }
@@ -391,7 +391,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	kind := Kind(r.URL.Query().Get("kind"))
 	items, err := h.svc.List(r.Context(), includeInactive, kind)
 	if err != nil {
-		response.Error(w, 500, err.Error())
+		response.Fail(w, 500, err)
 		return
 	}
 	response.JSON(w, 200, items)
@@ -406,7 +406,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	userID, _ := r.Context().Value(middleware.UserIDKey).(string)
 	p, err := h.svc.Create(r.Context(), &in, userID)
 	if err != nil {
-		response.Error(w, 400, err.Error())
+		response.Fail(w, 400, err)
 		return
 	}
 	response.JSON(w, 201, p)
@@ -436,7 +436,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.svc.Update(r.Context(), id, &in); err != nil {
-		response.Error(w, 400, err.Error())
+		response.Fail(w, 400, err)
 		return
 	}
 	response.JSON(w, 200, map[string]string{"status": "aktualisiert"})
@@ -444,7 +444,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) Deactivate(w http.ResponseWriter, r *http.Request) {
 	if err := h.svc.Deactivate(r.Context(), chi.URLParam(r, "id")); err != nil {
-		response.Error(w, 500, err.Error())
+		response.Fail(w, 500, err)
 		return
 	}
 	response.JSON(w, 200, map[string]string{"status": "deaktiviert"})

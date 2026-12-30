@@ -183,11 +183,17 @@ func cockpitLoadVersion(h *Handler, ctx context.Context, _ string, _ func(string
 	var c CoreSettingsPageData
 	c.applyUpdateCheck(h.loadUpdateCheck(ctx), h.buildCommit, updateBranch())
 	installed := pdh.Version()
+	c.CurrentVersion = installed
+	if c.UpdateAvailable {
+		c.LatestVersion, _ = h.availableReleases(ctx)
+	}
 	if cm := shortCommit(h.buildCommit); cm != "" && cm != "unknown" {
 		installed += " (" + cm + ")"
 	}
 	d := cockpitData{Lines: []cockpitLine{{Label: tr(lang, "Installiert"), Value: installed}}}
 	switch {
+	case c.NoNewVersion():
+		d.Lines = append(d.Lines, cockpitLine{Label: tr(lang, "Update"), Value: tr(lang, "Keine neue Version, nur ein neuerer Zwischenstand")})
 	case c.UpdateAvailable:
 		d.Lines = append(d.Lines, cockpitLine{Label: tr(lang, "Update"), Value: tr(lang, "Neuer Stand verfügbar"), Tone: "warn"})
 		d.Warnings = append(d.Warnings, cockpitWarn{Text: tr(lang, "Ein PDH-Update ist verfügbar."), Tone: "warn"})

@@ -34,7 +34,8 @@ var itDelStates = map[string][2]string{
 
 var itDelAssetStates = map[string][2]string{
 	"geloescht": {"gelöscht", "b-green"}, "teilweise": {"teilweise", "b-amber"}, "bleibt": {"bleibt", "b-gray"}, "vorgemerkt": {"vorgemerkt", "b-amber"},
-	"offen": {"nicht bearbeitet", "b-gray"},
+	"offen": {"nicht bearbeitet", "b-gray"}, "aufgehoben": {"aufgehoben", "b-gray"}, "neu_vorgemerkt": {"neu vorgemerkt", "b-gray"},
+	"spaeter_geloescht": {"inzwischen gelöscht", "b-gray"},
 }
 
 var itDelKinds = map[string]string{"ticket": "Ticket", "fault": "Störung", "task": "Aufgabe", "maintenance_task": "Wartung"}
@@ -49,7 +50,8 @@ type itDelHead struct {
 	At                                string
 	Created, Expires                  time.Time
 	Finished                          *time.Time
-	Total, Done                       int // Geräte; Done = gelöscht (im Recht der Person)
+	Total, Done                       int  // Geräte; Done = gelöscht (im Recht der Person)
+	Ended                             bool // vorgemerkt gewesen, die Vormerkung gilt nicht mehr (settle)
 }
 
 type itDelItemView struct {
@@ -63,7 +65,7 @@ type itDelGroup struct {
 }
 
 type itDelAssetView struct {
-	ID, Name, Serial, Why         string
+	ID, Name, Serial, Why, Note   string // Note: die Vormerkung gilt nicht mehr
 	State, StateLabel, StateClass string
 	FromNet, Exists               bool
 	Groups                        []itDelGroup
@@ -118,44 +120,52 @@ func (h *Handler) itDelLoad(r *http.Request, id string) (*ITDeletionData, error)
 	}
 	d.Reason = d.D.Reason
 	may := func(depts []string) bool { return h.hasPermIn(r, itNetPermAdmin, depts) }
-	rows, err := h.db.Query(ctx, `SELECT a.id::text, a.asset_id::text, a.name, a.serial_no, a.from_net, a.department_ids::text[], a.state, a.why,
+	rows, err := h.db.Query(ctx, `SELECT a.id::text, a.asset_id::text, a.name, a.serial_no, a.from_net, a.department_ids::text[], a.state, `+itDelAssetNow+`, a.why,
 		a.foreign_count, a.times, a.minutes, a.files, EXISTS (SELECT 1 FROM it_assets x WHERE x.id = a.asset_id)
-		FROM it_deletion_assets a WHERE a.deletion_id = $1::uuid ORDER BY a.position`, id)
+		FROM it_deletion_assets a JOIN it_deletions d ON d.id = a.deletion_id WHERE a.deletion_id = $1::uuid ORDER BY a.position`, id)
 	if err != nil {
 		return nil, err
 	}
 	type key struct{ row, outcome string }
 	after := d.D.State != "vorschau" && d.D.State != "vorgemerkt" // danach zählt nur, was wirklich erledigt ist
 	at, minutes, groups := map[string]int{}, map[string]int{}, map[key][]itDelItemView{}
-	for rows.Next() {
-		var a itDelAssetView
-		var row string
-		var depts []string
-		var min int
-		if err := rows.Scan(&row, &a.ID, &a.Name, &a.Serial, &a.FromNet, &depts, &a.State, &a.Why, &a.Foreign, &a.Times, &min, &a.Files, &a.Exists); err != nil {
-			rows.Close()
-			return nil, err
-		}
+	var states []string
+	type line struct {
+		a        itDelAssetView
+		row, now string
+		depts    []string
+		min      int
+	}
+	lines, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (l line, err error) { // erst lesen, dann prüfen: Rechte fragen selbst nach
+		err = row.Scan(&l.row, &l.a.ID, &l.a.Name, &l.a.Serial, &l.a.FromNet, &l.depts, &l.a.State, &l.now, &l.a.Why, &l.a.Foreign, &l.a.Times, &l.min, &l.a.Files, &l.a.Exists)
+		return l, err
+	})
+	if err != nil {
+		return nil, err
+	}
+	today := h.itDelToday(r)
+	for _, l := range lines {
+		a, row, min := l.a, l.row, l.min
 		d.D.Total++
 		if a.State == "geloescht" {
 			d.D.Done++
 		}
-		if !may(depts) {
+		if !may(l.depts) {
 			d.Hidden++
 			continue
 		}
+		a.State = today.state(a.ID, a.State, l.now)
+		states = append(states, a.State)
 		s := itDelAssetStates[a.State]
-		a.StateLabel, a.StateClass, a.Why = tr(lang, s[0]), s[1], tr(lang, a.Why)
-		if after && a.State != "geloescht" { // was direkt am Gerät hängt, geht erst mit dem Gerät
+		a.StateLabel, a.StateClass, a.Why, a.Note = tr(lang, s[0]), s[1], tr(lang, a.Why), tr(lang, itDelNotes[a.State])
+		if after && a.State != "geloescht" || a.Note != "" { // was direkt am Gerät hängt, geht erst mit dem Gerät
 			a.Times, a.Files, min = 0, 0, 0
 		}
 		minutes[row] = min
 		at[row] = len(d.Assets)
 		d.Assets = append(d.Assets, a)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
+	d.D.settle(lang, states)
 	rows, err = h.db.Query(ctx, `SELECT i.deletion_asset_id::text, i.kind, i.number, i.title, i.department_ids::text[], i.outcome, i.why, i.times, i.minutes, i.files, i.done
 		FROM it_deletion_items i JOIN it_deletion_assets a ON a.id = i.deletion_asset_id WHERE a.deletion_id = $1::uuid ORDER BY i.id`, id)
 	if err != nil {
@@ -176,6 +186,9 @@ func (h *Handler) itDelLoad(r *http.Request, id string) (*ITDeletionData, error)
 			continue
 		}
 		a := &d.Assets[i]
+		if a.Note != "" {
+			continue // die Vorschau von damals gilt nicht mehr
+		}
 		if !may(depts) {
 			a.Hidden++
 			continue
@@ -221,7 +234,7 @@ func (h *Handler) itDelLoad(r *http.Request, id string) (*ITDeletionData, error)
 			}
 		}
 		a.Duration = workDuration(minutes[row])
-		if a.Why == "" && (!after || a.State == "geloescht") {
+		if a.Why == "" && a.Note == "" && (!after || a.State == "geloescht") {
 			d.Sum.Ready++
 		}
 		if after || a.Why == "" { // danach auch, was an einem stehen gebliebenen Gerät schon erledigt ist
@@ -229,7 +242,7 @@ func (h *Handler) itDelLoad(r *http.Request, id string) (*ITDeletionData, error)
 			d.Sum.Files += a.Files
 			total += minutes[row]
 		}
-		if a.Exists && a.State != "geloescht" && a.State != "vorgemerkt" {
+		if a.Exists && a.State != "geloescht" && a.State != "vorgemerkt" && a.Note == "" {
 			d.Rest = append(d.Rest, a.ID)
 		}
 	}
@@ -540,23 +553,35 @@ func (h *Handler) ITDeletionsPage(w http.ResponseWriter, r *http.Request) {
 // itDelLog: die letzten Aufträge mit mindestens einem Gerät im Recht der Person. Übersichten ohne Start sind kein Protokoll.
 func (h *Handler) itDelLog(r *http.Request, limit int) ([]itDelHead, error) {
 	rows, err := h.db.Query(r.Context(), `SELECT `+itDelHeadCols+`,
-			ARRAY(SELECT a.state || ' ' || array_to_string(a.department_ids, ',') FROM it_deletion_assets a WHERE a.deletion_id = d.id)
+			ARRAY(SELECT a.asset_id || ' ' || a.state || ' ' || `+itDelAssetNow+` || ' ' || array_to_string(a.department_ids, ',') FROM it_deletion_assets a WHERE a.deletion_id = d.id)
 		FROM it_deletions d WHERE d.state <> 'vorschau' ORDER BY d.created_at DESC LIMIT 500`)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	lang := h.requestLang(r)
+	type order struct {
+		head   itDelHead
+		assets []string
+	}
+	orders, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (o order, err error) { // erst lesen, dann prüfen: Rechte fragen selbst nach
+		o.head, err = scanITDelHead(row, lang, &o.assets)
+		return o, err
+	})
+	if err != nil {
+		return nil, err
+	}
+	today := h.itDelToday(r)
 	known := map[string]bool{} // je Abteilungsliste einmal fragen
 	var out []itDelHead
-	for rows.Next() && len(out) < limit {
-		var assets []string
-		d, err := scanITDelHead(rows, lang, &assets)
-		if err != nil {
-			return nil, err
+	for _, o := range orders {
+		if len(out) >= limit {
+			break
 		}
-		for _, a := range assets {
-			state, depts, _ := strings.Cut(a, " ")
+		d := o.head
+		var states []string
+		for _, a := range o.assets {
+			f := strings.SplitN(a, " ", 4) // Gerät, Zustand damals, Zustand heute, Abteilungen
+			depts := f[3]
 			may, ok := known[depts]
 			if !ok {
 				var list []string
@@ -568,16 +593,19 @@ func (h *Handler) itDelLog(r *http.Request, limit int) ([]itDelHead, error) {
 			}
 			if may {
 				d.Total++
+				state := today.state(f[0], f[1], f[2])
+				states = append(states, state)
 				if state == "geloescht" {
 					d.Done++
 				}
 			}
 		}
 		if d.Total > 0 {
+			d.settle(lang, states)
 			out = append(out, d)
 		}
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 // itFiltered: die Geräte der Liste mit Filter – dieselbe Auswahl zeigt die Seite und nimmt „Alle gefilterten“.

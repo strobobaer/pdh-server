@@ -547,6 +547,8 @@ a.wa-grp-n:hover{color:var(--accent);border-color:var(--accent)}
 .w11-row-ctl .form-label{font-size:12px;margin-bottom:4px}
 .w11-actions{display:flex;gap:8px;align-items:center;justify-content:flex-end;flex-wrap:wrap;margin-top:12px}
 .w11-actions .w11-infobar{flex:1;margin:0}
+/* Abgelehnt: Grund und „Schon gespeichert“ bleiben unten im Bild, auch wenn die Seite zum Feld springt */
+.w11-actions:has(>.w11-infobar.error){position:sticky;bottom:0;z-index:5;background:var(--bg2);padding:var(--sp-2) 0}
 .w11-actions .btn{min-width:120px;justify-content:center}
 .w11-infobar{display:flex;gap:10px;align-items:flex-start;padding:10px 14px;border-radius:4px;border:1px solid var(--stroke);font-size:13px;line-height:1.4;margin-bottom:10px;
   background:color-mix(in srgb,var(--text) 4%,var(--bg2))}
@@ -666,9 +668,12 @@ a.wa-grp-n:hover{color:var(--accent);border-color:var(--accent)}
       setTimeout(() => location.reload(), 500);
     }catch(e){
       const kept = done.filter(Boolean).join(', ');
-      show('Nicht gespeichert – ' + e.message + (kept ? (/[.!?]$/.test(e.message) ? ' ' : '. ') + window.pdhT('Schon gespeichert: %s').replace('%s', kept) : ''), 'error');
+      const why = e.message + (kept ? (/[.!?]$/.test(e.message) ? ' ' : '. ') + window.pdhT('Schon gespeichert: %s').replace('%s', kept) : '');
+      show('Nicht gespeichert – ' + why, 'error');
+      if(window.setGlobalStatus) window.setGlobalStatus('error', window.pdhT('Nicht gespeichert'), 0, why); // mit Abschnitt, statt nur dem Grund
       btn.disabled = false;
       if(e.field) jump(e.field);
+      else msg.scrollIntoView({block: 'nearest'});
     }
   };
 })();

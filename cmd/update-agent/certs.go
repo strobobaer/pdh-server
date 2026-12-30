@@ -654,6 +654,7 @@ func (a *updateAgent) certApplyNginxFallback(ctx context.Context, rollback func(
 		}
 		return fmt.Errorf("nginx lässt sich nicht neu laden, %s: %s", certRollbackText(failed), text)
 	}
+	a.vault.recheck.Store(true) // die Sperre des Kennwort-Tresors nach jeder Änderung an nginx nachprüfen
 	return nil
 }
 
@@ -950,6 +951,7 @@ func (a *updateAgent) certInstallHandler(w http.ResponseWriter, r *http.Request)
 			if bad && siteV4 != "" && !usedV4 && a.certWriteAtomic(sitePath, []byte(siteV4), 0o644, "") == nil {
 				if _, err := a.certRun(ctx, "nginx", "-t"); err == nil {
 					if _, err := a.certRun(ctx, "systemctl", "reload", "nginx"); err == nil {
+						a.vault.recheck.Store(true)
 						k2, bad2 := certDisturbed(guardBefore, certProbeSettled(ctx, guardNames, certHasIPv6()), guardOwn)
 						if !bad2 {
 							_, name := certProbeKey(key)

@@ -484,6 +484,11 @@ func (h *Handler) printConfirm(inner http.HandlerFunc) http.HandlerFunc {
 			h.printDeliver(w, r, run, asPreview, inner, body)
 			return
 		}
+		copies, err := printCount(r.PostForm, "anzahl", "Anzahl", 1, 1, 50)
+		if err != nil {
+			printRefuse(w, lang, err)
+			return
+		}
 		h.printOnce(w, r, target, func(ctx context.Context, _ bool) (printOut, error) {
 			if !h.hasPerm(r, permPrintersPages) {
 				return printOut{}, printReject{http.StatusForbidden, "Dir fehlt das Recht, Unterlagen an Netzwerkdrucker zu senden.", ""}
@@ -492,7 +497,6 @@ func (h *Handler) printConfirm(inner http.HandlerFunc) http.HandlerFunc {
 			if err != nil || !p.Enabled || p.Kind != "network" {
 				return printOut{}, printReject{http.StatusBadRequest, "Bitte einen aktiven Netzwerkdrucker wählen.", ""}
 			}
-			copies := clampInt(r.PostFormValue("anzahl"), 1, 1, 50)
 			done, err := printerSlot(ctx, lang, p)
 			if err != nil {
 				return printOut{}, err
@@ -503,26 +507,32 @@ func (h *Handler) printConfirm(inner http.HandlerFunc) http.HandlerFunc {
 				return printOut{}, printReject{http.StatusServiceUnavailable, msgPrintBusy, ""}
 			}
 			defer free()
-			b := newPrintBuffer(func(b *printBuffer) error {
+			checkCopies := false
+			b := newPrintBuffer(func(b *printBuffer) (err error) {
 				if run.single {
 					copies = 1
 				}
 				pdf := body(b)
 				free() // ein Drucker, der nicht antwortet, hält nur sich selbst auf
-				return sendToNetworkPrinter(ctx, p.Config, "PDH "+printFileName(b.hd), pdf, copies)
+				checkCopies, err = sendToNetworkPrinter(ctx, p.Config, "PDH "+printFileName(b.hd), pdf, copies)
+				return err
 			})
 			inner(b, asPreview(ctx))
 			err = b.FlushError()
 			switch {
 			case err != nil:
-				return printOut{}, errors.New(tr(lang, "Druck auf „%s“ fehlgeschlagen: %s.", p.Name, strings.TrimSuffix(err.Error(), ".")))
+				return printOut{}, printerFailed(lang, p.Name, err)
 			case b.status != http.StatusOK || !b.sent:
 				code, msg := b.failure(lang)
 				return printOut{}, printReject{code, msg, ""}
 			}
 			run.finish()
 			h.printTouch(ctx, p.ID)
-			return printOut{msg: tr(lang, "%d× an „%s“ gesendet", copies, p.Name)}, nil
+			msg := tr(lang, "%d× an „%s“ gesendet", copies, p.Name)
+			if checkCopies {
+				msg += ". " + tr(lang, msgPrinterCopies)
+			}
+			return printOut{msg: msg}, nil
 		})
 	}
 }

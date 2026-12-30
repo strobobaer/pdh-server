@@ -54,6 +54,11 @@ fi
 
 (( EUID == 0 )) || fail "Bitte als root ausführen: sudo bash $0 …"
 
+# Der Kennwort-Tresor zieht noch nicht mit um, und --voll ersetzt die Datenbanken dieses Servers.
+if [[ -z "$UPDATE" && $WITNESS == 0 && -e "${PDH_TRESOR_UNIT_FILE:-/etc/systemd/system/pdh-tresor.service}" ]]; then
+  fail "Auf diesem Server ist der Kennwort-Tresor eingerichtet. Bitte zuerst sichern und den Dienst entfernen (Server-Einstellungen → Kennwort-Tresor); die Daten bleiben auf diesem Server liegen. Achtung: --voll ersetzt danach alle Datenbanken hier, auch die des Tresors. Wer sie noch braucht, kopiert vorher /var/lib/pdh-tresor-sicherung auf einen anderen Rechner. Es wurde nichts verändert."
+fi
+
 . /etc/os-release
 [[ "${ID:-}" == ubuntu ]] || fail "Dieses Skript ist für Ubuntu (gefunden: ${PRETTY_NAME:-?})."
 case "$(uname -m)" in x86_64|aarch64) ;; *) warn "Getestet mit amd64/arm64, hier $(uname -m)." ;; esac
@@ -158,6 +163,7 @@ full_node() {
   if [[ -n "${dbs// /}" ]]; then
     warn "Auf diesem Server liegen schon Datenbanken: $dbs"
     warn "Sie werden gesichert (/var/lib/pdh-ha/vorher) und durch die Kopie des aktiven Servers ersetzt."
+    if [[ " $dbs" == *" pdh_tresor "* ]]; then warn "Darunter ist die Datenbank des Kennwort-Tresors (pdh_tresor): Auch sie steht danach nicht mehr zur Verfügung, nur noch in den Sicherungen."; fi
     read -r -p "Zum Bestätigen den Hostnamen dieses Servers ($(hostname)) eintippen: " confirm || true
   fi
   /usr/local/bin/pdh-ha replica-init --confirm-host "$confirm" || fail "Datenbank-Spiegel nicht eingerichtet (siehe oben)."

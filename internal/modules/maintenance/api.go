@@ -114,6 +114,11 @@ func fail(w http.ResponseWriter, err error) {
 		response.Error(w, http.StatusConflict, err.Error())
 		return
 	}
+	var field *response.FieldError
+	if errors.As(err, &field) && IsInputError(err) {
+		response.Refused(w, field)
+		return
+	}
 	if IsInputError(err) {
 		response.Error(w, http.StatusBadRequest, InputMessage(err))
 		return

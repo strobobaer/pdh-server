@@ -464,6 +464,12 @@ func (a *updateAgent) drStartRun(what string) error {
 	}
 	a.dr.Running = what
 	a.dr.mu.Unlock()
+	if msg := a.inetBlocks(); msg != "" {
+		a.dr.mu.Lock()
+		a.dr.Running = ""
+		a.dr.mu.Unlock()
+		return errors.New(msg)
+	}
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Hour)
 		defer cancel()

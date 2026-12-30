@@ -59,6 +59,8 @@ func TestZebraStatusParsing(t *testing.T) {
 
 // Ein Schein-Zebra auf 127.0.0.1: beantwortet ~HI und ~HS und nimmt ZPL an.
 func TestZebraQueryAndChecks(t *testing.T) {
+	printerAllowLoopback = true
+	defer func() { printerAllowLoopback = false }()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Skip("kein lokaler Port:", err)
@@ -182,7 +184,7 @@ func TestIPPRoundTrip(t *testing.T) {
 	if err != nil || !bytes.HasPrefix(pdf, []byte("%PDF-")) {
 		t.Fatalf("Testseite: %v", err)
 	}
-	if err := sendToNetworkPrinter(context.Background(), cfg, "PDH Testseite", pdf, 2); err != nil {
+	if _, err := sendToNetworkPrinter(context.Background(), cfg, "PDH Testseite", pdf, 2); err != nil {
 		t.Fatal(err)
 	}
 	if lastOp != ippOpPrintJob || !bytes.Equal(gotPDF, pdf) {

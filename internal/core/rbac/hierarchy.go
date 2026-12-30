@@ -115,6 +115,7 @@ var permImplies = map[string][]string{
 	"system.service_update_run":     {"system.service_update"}, // Zusatzdienste aktualisieren schließt das Sehen der Updates ein
 	"system.load_manage":            {"system.load_view"},      // Warnungen einstellen schließt das Ansehen der Auslastung ein
 	// Messenger: Einrichten und Sperren schließen das Ansehen der Kopplungen ein (messenger.use ist eigenständig)
+	"vault.manage":    {"vault.view"}, // Zugänge verwalten schließt das Ansehen des Zustands ein
 	"messenger.setup": {"messenger.view"}, "messenger.block": {"messenger.view"},
 	// per Chat melden und kommentieren setzt die eigene Kopplung voraus (am Datensatz zählt zusätzlich das Recht des Vorgangs)
 	"messenger.report": {"messenger.use"},
@@ -149,6 +150,7 @@ var permStandalone = map[string]string{
 	"mcp.time":                    "KI-Zugang: Außenwirkung, bewusst vergeben",
 	"mcp.setup":                   "KI-Zugang: Außenwirkung, bewusst vergeben",
 	"mcp.read_external":           "KI-Zugang: Daten gehen an den KI-Anbieter, nur ausdrücklich",
+	"vault.use":                   "eigener Zugang zum Kennwort-Tresor: betrifft nur die eigene Person, bewusst vergeben, schließt kein Ansehen fremder Zugänge ein",
 	"vpn.use":                     "Eigene Zugänge ins Maschinennetz: bewusst vergeben",
 	"vpn.manage":                  "Eigene Zugänge ins Maschinennetz: bewusst vergeben",
 	"hmi.kiosk":                   "Kennzeichen von Geräten, keine Lesestufe",

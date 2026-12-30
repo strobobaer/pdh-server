@@ -1023,6 +1023,9 @@ func (h *Handler) TimeTracking(w http.ResponseWriter, r *http.Request) {
 		d.Running.ActivityID, d.Running.ActivityName = acts[d.Running.ID][0], acts[d.Running.ID][1]
 	}
 	h.attachTimeTree(r, &d.BaseData, f, d.Tabs)
+	if v := d.PlanTree; v != nil && v.View == "tree" && r.URL.Query().Get("baum") != "1" && len(d.PendingEntries)+len(d.TextOpen) > 0 {
+		v.View = "list" // Handy: Was zu bestätigen oder nachzutragen ist, steht über der Liste und läge sonst hinter dem Baum
+	}
 	h.render(w, "timetracking", d)
 }
 

@@ -588,10 +588,14 @@ func (h *Handler) KanbanPrintPage(w http.ResponseWriter, r *http.Request) {
 	}
 	printers := h.printersFor(r, true)
 	p := h.labelTarget(r, printers, r.URL.Query().Get("mode") != "single")
+	copies, bad := printCount(r.URL.Query(), "copies", "Anzahl", 1, 1, 50)
 	d := kanbanPrintData{printView: h.printViewFor(r), Loop: k, Card: r.URL.Query().Get("card"), Logo: h.labelLogo(),
-		Copies: clampInt(r.URL.Query().Get("copies"), 1, 1, 50), Design: h.kanbanPrintOptionsFor(r.Context(), r, k, r.URL.Query(), p)}
+		Copies: copies, Design: h.kanbanPrintOptionsFor(r.Context(), r, k, r.URL.Query(), p)}
 	if p != nil {
 		d.Printer = p.ID
+	}
+	if bad != nil {
+		d.Error, d.BadCopies = trErr(h.requestLang(r), bad), badCount(r.URL.Query(), "copies", bad)
 	}
 	d.Design.Sheets = slices.Repeat(d.Design.Sheets, d.Copies)
 	for _, it := range d.Design.Items {
@@ -611,6 +615,8 @@ type kanbanPrintData struct {
 	Printer    string
 	Stand      string // Prüfsumme der gezeigten Daten
 	LogoOnly   bool
+	Error      string
+	BadCopies  string
 }
 
 // renderPlain: Seite ohne PDH-Rahmen (Druckansichten), define = Name des
@@ -625,6 +631,7 @@ func (h *Handler) renderPlain(w http.ResponseWriter, tmpl, define string, data a
 		err = bindLang(t, langOf(data)).ExecuteTemplate(w, define, data)
 	}
 	if err != nil {
-		http.Error(w, "Template-Fehler: "+err.Error(), http.StatusInternalServerError)
+		componentLog("kanban").Error().Err(err).Msg("seite rendern")
+		http.Error(w, "Die Seite konnte nicht angezeigt werden.", http.StatusInternalServerError)
 	}
 }

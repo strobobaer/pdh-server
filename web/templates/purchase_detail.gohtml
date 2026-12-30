@@ -42,7 +42,7 @@
   </div>
   <a class="btn btn-small" href="/purchases"><i class="ti ti-arrow-left"></i> Alle Bestellvorgänge</a>
   {{if and $ed (ne $p.Status "cancelled")}}<form method="post" action="/purchases/{{$p.ID}}" data-pdh-confirm="Bestellvorgang stornieren?"><input type="hidden" name="action" value="cancel"><button class="btn btn-small" type="submit"><i class="ti ti-ban"></i> Stornieren</button></form>{{end}}
-  {{if .CanDelete}}<form method="post" action="/purchases/{{$p.ID}}/delete" data-pdh-confirm="Bestellvorgang endgültig löschen? Gebuchte Lagerbewegungen bleiben bestehen."><button class="btn btn-small btn-danger" type="submit" title="Nur Bereichsadministrator Beschaffung"><i class="ti ti-trash"></i> Löschen</button></form>{{end}}
+  {{if .CanDelete}}<form method="post" action="/purchases/{{$p.ID}}/delete" data-pdh-confirm="{{askNamed "Bestellvorgang endgültig löschen? Gebuchte Lagerbewegungen bleiben bestehen." $p.Number}}"><button class="btn btn-small btn-danger" type="submit" title="Nur Bereichsadministrator Beschaffung"><i class="ti ti-trash"></i> Löschen</button></form>{{end}}
 </div>
 {{if .Message}}<div data-answer="ok" class="rec-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
 {{if .Error}}<div data-answer="err" class="rec-msg err"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
@@ -135,7 +135,7 @@
   <form method="post" action="/purchases/{{$p.ID}}/delivery" style="margin-top:10px">
     <div class="pd-grid">
       <div class="form-group"><label class="form-label" for="pd-ls">Lieferschein-Nr.</label><input class="form-input" id="pd-ls" name="delivery_note_no" maxlength="80"></div>
-      <div class="form-group"><label class="form-label" for="pd-lon">Geliefert am</label><input class="form-input" type="date" id="pd-lon" name="delivered_on" value="{{.Today}}"></div>
+      <div class="form-group"><label class="form-label" for="pd-lon">Geliefert am</label><input class="form-input" type="date" id="pd-lon" name="delivered_on" value="{{.Today}}" data-pp-default></div>
       <div class="form-group"><label class="form-label" for="pd-ln">Bemerkung</label><input class="form-input" id="pd-ln" name="notes" maxlength="500"></div>
     </div>
     <div style="overflow-x:auto"><table class="pd-items">

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptrace"
 	"strconv"
 	"strings"
 	"time"
@@ -153,18 +154,15 @@ func ippTargetFrom(config map[string]string) ippTarget {
 	return ippTarget{"http://" + hp + path, "ipp://" + hp + path, false}
 }
 
-// printerAllowLoopback: nur Tests (Testserver auf 127.0.0.1) setzen es.
-var printerAllowLoopback = false
-
 func ippDo(ctx context.Context, t ippTarget, body io.Reader) (uint16, map[string][]ippValue, error) {
+	connected := false // erst danach geht etwas an den Drucker
+	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{GotConn: func(httptrace.GotConnInfo) { connected = true }})
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, t.HTTPURL, body)
 	if err != nil {
-		return 0, nil, err
+		return 0, nil, printerFault{msg: "Die Druckeradresse ist ungültig"}
 	}
 	req.Header.Set("Content-Type", "application/ipp")
-	// Geschützter Client: Firmennetz ja; Loopback, link-local, Multicast und Metadaten-Adressen
-	// nie (die Adresse trägt ein Administrator ein, sie darf nicht den Server selbst treffen).
-	client := NewFirmennetzClient(60*time.Second, printerAllowLoopback)
+	client := firmennetzClient(printerPolicy(), 60*time.Second)
 	if t.Insecure {
 		// Drucker haben fast immer selbst signierte Zertifikate
 		if tr, ok := client.Transport.(*http.Transport); ok {
@@ -173,20 +171,37 @@ func ippDo(ctx context.Context, t ippTarget, body io.Reader) (uint16, map[string
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		if strings.Contains(err.Error(), "nicht erlaubt") {
-			return 0, nil, errors.New("Die Druckeradresse ist nicht erlaubt (Firmennetz ja; der Server selbst, link-local und Metadaten-Adressen nie)")
+		if !connected {
+			return 0, nil, printerUnreached(err)
 		}
-		return 0, nil, errors.New("Drucker nicht erreichbar")
+		componentLog("druck").Warn().Err(err).Msg("ipp-anfrage")
+		return 0, nil, printerFault{msg: msgPrinterBroken, sent: true}
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return 0, nil, fmt.Errorf("Drucker antwortet mit HTTP %d – IPP-Pfad prüfen (meist /ipp/print)", resp.StatusCode)
+		return 0, nil, printerFault{"Der Drucker antwortet mit HTTP %d – IPP-Pfad prüfen (meist /ipp/print)", []any{resp.StatusCode}, !httpRefused(resp.StatusCode)}
 	}
 	b, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
-		return 0, nil, err
+		componentLog("druck").Warn().Err(err).Msg("ipp-antwort")
+		return 0, nil, printerFault{msg: msgPrinterBroken, sent: true}
 	}
-	return parseIPPResponse(b)
+	status, attrs, err := parseIPPResponse(b)
+	if err != nil {
+		componentLog("druck").Warn().Err(err).Msg("ipp-antwort")
+		return 0, nil, printerFault{msg: msgPrinterAnswer, sent: true}
+	}
+	return status, attrs, nil
+}
+
+// httpRefused: Antworten, mit denen der Drucker die Anfrage eindeutig ablehnt, ohne sie anzusehen. Bei jeder anderen kann der
+// Auftrag schon weitergegeben sein (Proxy davor, Fehler mittendrin).
+func httpRefused(code int) bool {
+	switch code {
+	case http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusMethodNotAllowed, http.StatusRequestEntityTooLarge, http.StatusUpgradeRequired:
+		return true
+	}
+	return false
 }
 
 type ippPrinterInfo struct {
@@ -215,7 +230,7 @@ func ippGetPrinter(ctx context.Context, t ippTarget) (ippPrinterInfo, error) {
 		return ippPrinterInfo{}, err
 	}
 	if status > 0x00FF {
-		return ippPrinterInfo{}, fmt.Errorf("IPP-Status 0x%04X", status)
+		return ippPrinterInfo{}, ippFault(status, attrs)
 	}
 	info := ippPrinterInfo{Accepting: true}
 	if v := attrs["printer-state"]; len(v) > 0 {
@@ -272,7 +287,32 @@ func ippReasonText(r string) string {
 	return r
 }
 
-func ippPrintPDF(ctx context.Context, t ippTarget, jobName string, pdf []byte, copies int) error {
+// ippStatusDE: häufige Ablehnungen; der Wortlaut des Druckers (meist englisch) steht nur im Protokoll.
+var ippStatusDE = map[uint16]string{
+	0x0401: "Der Drucker verlangt eine Anmeldung oder erlaubt dem PDH das Drucken nicht", 0x0402: "Der Drucker verlangt eine Anmeldung oder erlaubt dem PDH das Drucken nicht",
+	0x0403: "Der Drucker verlangt eine Anmeldung oder erlaubt dem PDH das Drucken nicht", 0x0406: "Der Drucker kennt den IPP-Pfad nicht (meist /ipp/print)",
+	0x0408: "Der Auftrag ist dem Drucker zu groß", 0x040A: "Der Drucker kann kein PDF direkt drucken",
+	0x0502: "Der Drucker ist gerade nicht bereit", 0x0506: "Der Drucker nimmt gerade keine Aufträge an", 0x0507: "Der Drucker ist beschäftigt",
+}
+
+// ippFault: Status ab 0x0100. Nur „client-error“ (0x04xx) ist eine eindeutige Ablehnung; bei allem anderen kann schon Papier
+// gelaufen sein. Ausnahme: „kann ich nicht“ und „nehme keine Aufträge an“ (0x0501, 0x0503, 0x0506).
+func ippFault(status uint16, attrs map[string][]ippValue) error {
+	why := ""
+	if v := attrs["status-message"]; len(v) > 0 {
+		why = v[0].String()
+	}
+	componentLog("druck").Warn().Str("status", fmt.Sprintf("0x%04X", status)).Str("meldung", why).Msg("ipp abgelehnt")
+	sent := status>>8 != 0x04 && status != 0x0501 && status != 0x0503 && status != 0x0506
+	if m := ippStatusDE[status]; m != "" {
+		return printerFault{msg: m, sent: sent}
+	}
+	return printerFault{"Der Drucker hat den Auftrag abgelehnt (IPP-Status %s)", []any{fmt.Sprintf("0x%04X", status)}, sent}
+}
+
+// ippPrintPDF: checkCopies = angenommen, aber der Drucker hat Angaben des Auftrags ignoriert oder ersetzt (Status 1 und 2)
+// und es ging um mehrere Exemplare.
+func ippPrintPDF(ctx context.Context, t ippTarget, jobName string, pdf []byte, copies int) (checkCopies bool, err error) {
 	w := ippHeader(ippOpPrintJob, 2, t.PrinterURI, "pdh")
 	w.str(ippTagName, "job-name", jobName)
 	w.str(ippTagMimeMediaType, "document-format", "application/pdf")
@@ -283,28 +323,34 @@ func ippPrintPDF(ctx context.Context, t ippTarget, jobName string, pdf []byte, c
 	w.WriteByte(ippTagEnd)
 	status, attrs, err := ippDo(ctx, t, io.MultiReader(bytes.NewReader(w.Bytes()), bytes.NewReader(pdf)))
 	if err != nil {
-		return err
+		return false, err
 	}
 	if status > 0x00FF {
-		msg := ""
-		if v := attrs["status-message"]; len(v) > 0 {
-			msg = " – " + v[0].String()
-		}
-		return fmt.Errorf("Druckauftrag abgelehnt (IPP-Status 0x%04X%s)", status, msg)
+		return false, ippFault(status, attrs)
 	}
-	return nil
+	if checkCopies = copies > 1 && (status == 0x0001 || status == 0x0002); checkCopies {
+		componentLog("druck").Warn().Str("status", fmt.Sprintf("0x%04X", status)).Int("anzahl", copies).Msg("ipp: angaben des auftrags nicht übernommen")
+	}
+	return checkCopies, nil
 }
 
-// sendToNetworkPrinter: PDF per IPP oder RAW 9100.
-func sendToNetworkPrinter(ctx context.Context, config map[string]string, jobName string, pdf []byte, copies int) error {
+const msgPrinterCopies = "Der Drucker hat Angaben des Auftrags nicht übernommen. Bitte am Drucker prüfen, ob die Anzahl stimmt."
+
+// sendToNetworkPrinter: PDF per IPP oder RAW 9100. checkCopies: siehe ippPrintPDF.
+func sendToNetworkPrinter(ctx context.Context, config map[string]string, jobName string, pdf []byte, copies int) (checkCopies bool, err error) {
 	if config["protocol"] == "raw" {
 		port := firstNonEmpty(strings.TrimSpace(config["port"]), "9100")
 		for i := 0; i < max(1, copies); i++ {
 			if err := rawSend(ctx, strings.TrimSpace(config["host"]), port, pdf); err != nil {
-				return err
+				var f printerFault
+				if errors.As(err, &f) && i > 0 { // die ersten Exemplare sind schon beim Drucker
+					f.sent = true
+					return false, f
+				}
+				return false, err
 			}
 		}
-		return nil
+		return false, nil
 	}
 	return ippPrintPDF(ctx, ippTargetFrom(config), jobName, pdf, copies)
 }

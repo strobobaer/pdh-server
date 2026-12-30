@@ -210,7 +210,7 @@
     <div class="card" style="margin-top:var(--sp-3, 12px)">
       <div class="card-title">Endgültig löschen</div>
       <p class="bl-sub">Löscht die Stückliste mit allen Positionen. Nur der Bereichsadministrator Lager darf das. Wer die Liste nur nicht mehr braucht, setzt sie oben auf „inaktiv“.</p>
-      <form method="post" action="/inventory/boms/{{.ID}}/delete" data-pdh-confirm="Diese Stückliste endgültig löschen?"><button class="btn" type="submit" style="color:var(--err)"><i class="ti ti-trash"></i> Stückliste löschen</button></form>
+      <form method="post" action="/inventory/boms/{{.ID}}/delete" data-pdh-confirm="{{askNamed "Diese Stückliste endgültig löschen?" .Name}}"><button class="btn" type="submit" style="color:var(--err)"><i class="ti ti-trash"></i> Stückliste löschen</button></form>
     </div>
     {{end}}
     {{end}}

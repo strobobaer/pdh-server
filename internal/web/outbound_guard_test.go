@@ -226,6 +226,8 @@ var outboundCallSites = map[string]string{
 	"internal/integrations/nextcloud/serverinfo.go":  "Nextcloud-Adresse vom Administrator",
 	"internal/integrations/nextcloud/users.go":       "Nextcloud-Adresse vom Administrator",
 	"internal/integrations/nextcloud/webdav.go":      "Nextcloud-Adresse vom Administrator",
+	"internal/inet/probe.go":                         "Verbindungsprüfung: nur feste Ziele aus inet.Targets und die Paketserver des Betriebssystems, nie eine Adresse aus einer Anfrage; nur HEAD, ohne Weiterleitungen",
+	"internal/core/vaultdist/dist.go":                "feste Hosts (GitHub, ghcr.io); der Update-Agent übergibt den geschützten Client (svcGuardedClient)",
 	"internal/integrations/omada/omada.go":           "Controller-Adresse vom Administrator",
 	"internal/integrations/unifi/unifi.go":           "Controller-Adresse vom Administrator",
 	"internal/modules/faults/copilot.go":             "KI-Dienst: Ollama-Adresse aus der Konfiguration über den geschützten Client (TestServerWiresGuardedClients), Claude fest api.anthropic.com",
@@ -342,7 +344,7 @@ func TestUserTargetCallsUseGuard(t *testing.T) {
 		"web_preview.go":        "importClient()",
 		"connection_queries.go": "importClient()",
 		"part_images.go":        "newOutboundClient(",
-		"printer_network.go":    "NewFirmennetzClient(",
+		"printer_network.go":    "firmennetzClient(printerPolicy(), ",
 	} {
 		b, err := os.ReadFile(file)
 		if err != nil {

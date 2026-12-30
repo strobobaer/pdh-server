@@ -148,6 +148,7 @@ type recordMetaData struct {
 	CanEdit    bool
 	CanDelete  bool // Bereichsadministrator: endgültig löschen
 	Master     bool
+	Name       string // Name des Datensatzes für die Rückfrage beim Löschen
 	NewFrame   bool // neuer Rahmen: der Knopf „Status“ steht im Menüband (record_status_ribbon.go), hier nur das Kennzeichen
 	State      recordState
 	Categories []categoryChip
@@ -173,6 +174,7 @@ func (h *Handler) renderRecordMeta(w http.ResponseWriter, r *http.Request, m fie
 	d.Categories = h.recordCategoryChips(ctx, m.Key, id)
 	if d.Master {
 		d.State, _ = h.loadRecordState(ctx, m.Key, id)
+		d.Name = h.recordTitle(ctx, m.Key, id)
 	}
 	h.renderFragment(w, "record-meta", d)
 }

@@ -1,0 +1,35 @@
+{{/* Freigabeliste für den Betreuer der Firewall (InternetSheetPage), mit der gemeinsamen Leiste der Druckvorschau (print_bar.gohtml). */}}
+{{define "internet-print"}}<!DOCTYPE html>
+<html lang="{{.Lang}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{t "Freigabeliste für die Firewall"}}</title>
+{{template "print-head" .Print}}
+<style>
+.pp-doc{font-size:12px;line-height:1.4}
+h1{font-size:20px;margin:0 0 4px} h2{font-size:15px;margin:18px 0 4px;border-bottom:1px solid}
+table{border-collapse:collapse;width:100%;margin:6px 0} th,td{border:1px solid;padding:4px 6px;text-align:left;vertical-align:top;overflow-wrap:anywhere}
+tr{break-inside:avoid} p{margin:4px 0} ol{margin:6px 0;padding-left:20px} li{margin:0 0 14px} .note{border:2px solid;padding:8px 10px;margin:10px 0;font-weight:bold}
+.ia-pick a{color:inherit} @media print{.ia-pick{display:none}}
+</style></head><body class="pp-page">
+{{template "print-sheet-bar" .Print}}
+<main class="pp-doc">
+<p class="ia-pick"><a href="{{.Switch}}">{{if .All}}{{t "Nur eingeschaltete Funktionen"}}{{else}}{{t "Alle möglichen Ziele zeigen"}}{{end}}</a></p>
+<h1>{{t "Freigabeliste für die Firewall"}}</h1>
+<p>{{t "Server"}}: <b>{{.Server}}</b>{{with .Addr}} · {{t "Adresse"}}: <b>{{.}}</b>{{end}}</p>
+<p>{{t "Stand"}}: {{.Printed}}{{with .By}} · {{.}}{{end}} · {{if .All}}{{t "alle möglichen Ziele"}}{{else}}{{t "nur eingeschaltete Funktionen"}}{{end}}</p>
+<p>{{t "Auf diesem Server läuft das PDH (Pulse Data Hub). Er braucht die folgenden Verbindungen nach außen. Von außen nach innen ist nichts zu öffnen."}}</p>
+<p class="note">{{t "Bitte diese Ziele nur freigeben, nicht aufbrechen (keine SSL-Prüfung): Darüber laufen Kennwörter, Zugangsschlüssel und Programm-Updates."}}</p>
+<h2>{{t "Ziele im Internet"}}</h2>
+{{if .AptMissing}}<p><b>{{t "Die Paketserver des Betriebssystems fehlen auf dieser Liste, weil der Update-Agent gerade nicht antwortet."}}</b></p>{{end}}
+<table><thead><tr><th>{{t "Wofür"}}</th><th>{{t "Ziel"}}</th><th>{{t "Port"}}</th></tr></thead><tbody>
+{{range .Rows}}<tr><td>{{.Purpose}}</td><td>{{range $i, $h := .Hosts}}{{if $i}}<br>{{end}}{{$h}}{{end}}</td><td>{{.Port}}</td></tr>{{end}}</tbody></table>
+<h2>{{t "Verbindungen, die nicht über einen Proxy gehen"}}</h2>
+<p>{{t "Diese Dienste sprechen kein HTTP. Sie brauchen eine direkte Freigabe und vertragen kein Aufbrechen."}}</p>
+<table><thead><tr><th>{{t "Wofür"}}</th><th>{{t "Ziel"}}</th><th>{{t "Port"}}</th></tr></thead><tbody>
+{{range .Direct}}<tr><td>{{.Purpose}}</td><td>{{range $i, $h := .Hosts}}{{if $i}}<br>{{end}}{{$h}}{{end}}</td><td>{{.Port}}</td></tr>{{end}}</tbody></table>
+<h2>{{t "Fragen an den Betreuer"}}</h2>
+<ol>
+<li>{{t "Woran erkennt die Firewall diesen Server: an seiner Adresse, an Benutzer und Kennwort oder an einem eigenen Zertifikat?"}}</li>
+<li>{{t "Gibt es eine Proxy-Adresse mit Port? Beginnt sie mit http:// oder https://? Welche Anmeldeart gilt?"}}</li>
+<li>{{t "Bricht die Firewall verschlüsselte Verbindungen auf? Lassen sich die Ziele oben davon ausnehmen?"}}</li>
+<li>{{t "Falls nicht: Bitte das Stammzertifikat als Datei (.crt oder .pem, ohne Schlüssel) geben und den SHA-256-Fingerabdruck getrennt davon, zum Beispiel am Telefon. Wann läuft es ab?"}}</li>
+</ol>
+</main></body></html>{{end}}

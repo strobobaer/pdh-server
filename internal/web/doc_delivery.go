@@ -433,7 +433,7 @@ func (h *Handler) deliverPrint(ctx context.Context, owner *http.Request, p *prot
 		return errProtoPaused
 	}
 	// ein Druckauftrag mit allen Kopien; ein unklarer Ausgang wird nie wiederholt
-	if err := sendToNetworkPrinter(ctx, pr.Config, p.Kind.Label()+" "+p.Number, pdf, tg.Copies); err != nil {
+	if _, err := sendToNetworkPrinter(ctx, pr.Config, p.Kind.Label()+" "+p.Number, pdf, tg.Copies); err != nil {
 		componentLog("protokolle").Warn().Err(err).Msg("druck gescheitert")
 		return delivUnclear("Druck unklar: Der Auftrag ist vielleicht angekommen (" + plainErr(err) + "). Vor einem neuen Versuch am Drucker nachsehen.")
 	}

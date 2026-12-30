@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -54,8 +55,13 @@ var labelNumberRe = regexp.MustCompile(`(?m)(?:^|[ \x{A0}\x{202F}(:=<>])[+−±�
 func numbersWhole(f labelFit, t string) bool {
 	plain := func(t string) string { // nur Grundzeichen: „ ́-2“ hat ein Leerzeichen vor dem Minus
 		var b strings.Builder
-		for _, g := range labelGlyphs(t) {
-			b.WriteRune(g[0])
+		for i, ln := range strings.Split(t, "\n") { // je Zeile: ein Verbinder am Zeilenanfang klebt sonst das Vorzeichen an den Umbruch
+			if i > 0 {
+				b.WriteByte('\n')
+			}
+			for _, g := range labelGlyphs(ln) {
+				b.WriteRune(g[0])
+			}
 		}
 		return b.String()
 	}
@@ -91,6 +97,10 @@ func TestLabelFitFuzzJS(t *testing.T) {
 		}
 		var b strings.Builder
 		for range n {
+			if r.Intn(12) == 0 { // Gruppen, die zusammenbleiben, kämen zufällig kaum vor
+				b.WriteString(labelGroups[r.Intn(len(labelGroups))])
+				continue
+			}
 			b.WriteRune(alpha[r.Intn(len(alpha))])
 		}
 		var x fuzz
@@ -138,6 +148,47 @@ for (const c of JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8')))
 if (bad) { console.log(bad + ' Abweichungen'); process.exit(1); }`, js, file).CombinedOutput()
 	if err != nil {
 		t.Errorf("%v\n%s", err, out)
+	}
+}
+
+var labelGroups = []string{"sch", "ch", "ck", "SCH", "CH", "CK", "Sch", "Ch", "scH", "cK"}
+
+// Trennstelle: immer hinter dem Zeilenanfang und nie weiter, als die Zeile reicht; „sch“, „ch“ und „ck“ nur dann geteilt, wenn die
+// Zeile mit ihnen beginnt und sie allein schon zu breit sind.
+func TestLabelSyllableKeepsGroups(t *testing.T) {
+	r := rand.New(rand.NewSource(11))
+	letters := []rune("aeiouäAEIOUhksctplmnrwHKSCTPLMNRW")
+	for range 200000 {
+		var b strings.Builder
+		for range 2 + r.Intn(12) {
+			if r.Intn(3) == 0 {
+				b.WriteString(labelGroups[r.Intn(len(labelGroups))])
+			} else {
+				b.WriteRune(letters[r.Intn(len(letters))])
+			}
+		}
+		w := []rune(b.String())
+		if len(w) < 3 {
+			continue
+		}
+		from := r.Intn(len(w) - 2)
+		most := from + 1 + r.Intn(len(w)-from-1)
+		at := from + 1 + r.Intn(most-from)
+		to := labelSyllable(w, from, at, most)
+		if to <= from || to > most {
+			t.Fatalf("%q ab %d bis %d (%d): %d", string(w), from, at, most, to)
+		}
+		if a, e := labelGroupAt(w, to); a >= 0 && (a > from || e <= most) {
+			t.Fatalf("%q ab %d bis %d (%d): „%s“ geteilt", string(w), from, at, most, string(w[a:e]))
+		}
+	}
+	for in, want := range map[string]string{"WASCHANLAGE/4": "WA-SCHANLAGE", "WASCHANLAGE/5": "WASCH-ANLAGE", "Waschanlage/4": "Wa-schanlage", "TASCHENLAMPE/4": "TA-SCHENLAMPE", "SCHACHT/2": "SCH-ACHT", "DRUCKER/4": "DRU-CKER"} {
+		word, n, _ := strings.Cut(in, "/")
+		at, _ := strconv.Atoi(n)
+		w := []rune(word)
+		if to := labelSyllable(w, 0, at, len(w)-1); string(w[:to])+"-"+string(w[to:]) != want {
+			t.Errorf("%s: %s-%s, nicht %s", in, string(w[:to]), string(w[to:]), want)
+		}
 	}
 }
 

@@ -71,7 +71,7 @@ var testCopyStatements = []string{
 	// Zugänge und Schalter in app_settings
 	`DELETE FROM app_settings WHERE key IN ('unifi.url', 'unifi.key', 'unifi.pin', 'unifi.site', 'dr.enabled', 'dr.form', 'dr.drive',
 		'mail_bridge.attached', 'mail_bridge.attached_at', 'datanet.cloud.apitoken', 'cache.config')
-		OR key LIKE 'datanet.cloud.authkey.%' OR key LIKE 'datanet.cloud.node.%'`,
+		OR key LIKE 'vault.%' OR key LIKE 'datanet.cloud.authkey.%' OR key LIKE 'datanet.cloud.node.%'`,
 	`INSERT INTO app_settings (key, value)
 		SELECT k, '0' FROM unnest(ARRAY['push_enabled', 'nextcloud.sync', 'nextcloud.service_account', 'it.net.unifi.enabled',
 			'it.net.omada.enabled', 'it.net.snmp.enabled', 'vpn.enabled', 'esppdh.enabled', 'esppdh.autoupdate',

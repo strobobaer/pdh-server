@@ -147,7 +147,7 @@ func (h *Handler) PrintersPage(w http.ResponseWriter, r *http.Request) {
 		Notice: r.URL.Query().Get("notice"), Err: r.URL.Query().Get("err"), PublicURL: h.publicBaseURL(r),
 	}
 	if err != nil {
-		d.Err = "Drucker konnten nicht geladen werden: " + err.Error()
+		d.Err = "Drucker konnten nicht geladen werden: " + plainErr(err)
 	}
 	for _, p := range list {
 		switch p.Kind {
@@ -184,6 +184,11 @@ func validatePrinterConfig(kind string, c map[string]string) error {
 			return errors.New("Bitte die IP-Adresse oder den Namen des Druckers eintragen")
 		}
 		if strings.ContainsAny(c["host"], "/ @") {
+			return errors.New("Host nur als Name oder IP-Adresse, ohne http:// und Pfad")
+		}
+		if err := outboundHostOK(c["host"], printerPolicy()); errors.Is(err, errOutboundBlocked) {
+			return errors.New(msgPrinterAddr)
+		} else if err != nil {
 			return errors.New("Host nur als Name oder IP-Adresse, ohne http:// und Pfad")
 		}
 		if c["port"] != "" && parsePort(c["port"], "") == "" {
@@ -229,7 +234,7 @@ func (h *Handler) PrinterSaveWeb(w http.ResponseWriter, r *http.Request) {
 	if id != "" {
 		p, err := h.loadPrinter(ctx, id)
 		if err != nil {
-			printersBack(w, r, "", err.Error())
+			printersBack(w, r, "", plainErr(err))
 			return
 		}
 		kind = p.Kind
@@ -261,14 +266,20 @@ func (h *Handler) PrinterSaveWeb(w http.ResponseWriter, r *http.Request) {
 		printersBack(w, r, "", err.Error())
 		return
 	}
+	if kind != "dymo" {
+		if err := printerHostOK(ctx, cfg["host"]); err != nil {
+			printersBack(w, r, "", err.Error())
+			return
+		}
+	}
 	b, _ := json.Marshal(cfg)
 	enabled := r.FormValue("enabled") == "on"
 	if id == "" {
 		err := h.db.QueryRow(ctx, `INSERT INTO printers (kind, name, location, config, enabled, is_default, created_by)
-			VALUES ($1, $2, $3, $4, $5, NOT EXISTS (SELECT 1 FROM printers WHERE kind = $1), $6) RETURNING id::text`,
+			VALUES ($1::text, $2, $3, $4, $5, NOT EXISTS (SELECT 1 FROM printers WHERE kind = $1::text), $6) RETURNING id::text`,
 			kind, name, location, b, enabled, nullID(getUser(r).ID)).Scan(&id)
 		if err != nil {
-			printersBack(w, r, "", "Drucker konnte nicht angelegt werden: "+err.Error())
+			printersBack(w, r, "", "Drucker konnte nicht angelegt werden: "+plainErr(err))
 			return
 		}
 		r.Form.Set("anchor", "p-"+id)
@@ -301,6 +312,7 @@ func (h *Handler) PrinterDefaultWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
+	_ = r.ParseForm()
 	id := chi.URLParam(r, "id")
 	_, err := h.db.Exec(r.Context(), `UPDATE printers SET is_default = (id::text = $1) WHERE kind = (SELECT kind FROM printers WHERE id::text = $1)`, id)
 	if err != nil {
@@ -333,7 +345,8 @@ func runPrinterChecks(ctx context.Context, p printerView) *checkReport {
 	}
 	host := c["host"]
 	port := parsePort(c["port"], map[bool]string{true: "9100", false: "631"}[p.Kind == "zebra" || c["protocol"] == "raw"])
-	if !checkNetwork(ctx, rep, host, port, p.Kind == "network" && c["protocol"] == "ipps" && c["tls_insecure"] != "true") {
+	pol := printerPolicy()
+	if !checkNetwork(ctx, rep, host, port, p.Kind == "network" && c["protocol"] == "ipps" && c["tls_insecure"] != "true", &pol) {
 		if p.Kind == "zebra" {
 			rep.add("Drucker", "Tipp", "info", "Am Drucker: Menü → Netzwerk → IP-Adresse ablesen; Drucker und PDH-Server müssen sich im Netz erreichen (Port 9100).", 0)
 		}
@@ -454,7 +467,7 @@ func (h *Handler) PrinterCheckWeb(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	p, err := h.loadPrinter(ctx, id)
 	if err != nil {
-		printersBack(w, r, "", err.Error())
+		printersBack(w, r, "", plainErr(err))
 		return
 	}
 	r.Form = url.Values{"anchor": {"p-" + id}}
@@ -515,7 +528,7 @@ func (h *Handler) PrinterTestWeb(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	p, err := h.loadPrinter(ctx, id)
 	if err != nil {
-		printersBack(w, r, "", err.Error())
+		printersBack(w, r, "", plainErr(err))
 		return
 	}
 	r.Form = url.Values{"anchor": {"p-" + id}}
@@ -526,13 +539,13 @@ func (h *Handler) PrinterTestWeb(w http.ResponseWriter, r *http.Request) {
 	case "network":
 		var pdf []byte
 		if pdf, err = networkTestPDF(p.Name, p.Location, link, p.Config); err == nil {
-			err = sendToNetworkPrinter(ctx, p.Config, "PDH Testseite", pdf, 1)
+			_, err = sendToNetworkPrinter(ctx, p.Config, "PDH Testseite", pdf, 1)
 		}
 	default:
-		err = errors.New("Dymo-Testdruck läuft über den Browser am PC (DYMO Connect)")
+		err = printerFault{msg: "Dymo-Testdruck läuft über den Browser am PC (DYMO Connect)"}
 	}
 	if err != nil {
-		printersBack(w, r, "", "Testdruck auf „"+p.Name+"“ fehlgeschlagen: "+err.Error())
+		printersBack(w, r, "", "Testdruck auf „"+p.Name+"“ fehlgeschlagen: "+printerErrText("", err))
 		return
 	}
 	_, _ = h.db.Exec(ctx, `UPDATE printers SET last_print_at = NOW() WHERE id::text = $1`, id)
@@ -592,7 +605,7 @@ func (h *Handler) PartLabelsPrintWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	items, err := h.loadLabelItems(r.Context(), r.Form, sc)
 	if err != nil {
-		writeGlobalBoardError(w, http.StatusBadRequest, err.Error())
+		writeGlobalBoardError(w, http.StatusBadRequest, plainErr(err))
 		return
 	}
 	if len(items) == 0 {

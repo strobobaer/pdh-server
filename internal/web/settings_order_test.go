@@ -52,7 +52,7 @@ func TestTreeOrderDefaultAndUpdates(t *testing.T) {
 	if g[0] != "g:server" || g[1] != "g:allgemein" || len(g) != len(g0) {
 		t.Errorf("Gruppen: %v", g)
 	}
-	want := append([]string{"srv:mail", "srv:database"}, "srv:server", "nav:security", "srv:logging", "srv:dr", "srv:cache")
+	want := append([]string{"srv:mail", "srv:database"}, "srv:server", "nav:security", "srv:logging", "srv:dr", "srv:cache", "srv:vault")
 	if !reflect.DeepEqual(l["g:server"], want) {
 		t.Errorf("g:server: %v", l["g:server"])
 	}

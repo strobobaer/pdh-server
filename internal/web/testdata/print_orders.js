@@ -31,7 +31,7 @@ function open(store, answers, states, dymo, part, env) {
   const bar = el();
   bar.dataset = { pp: 'label', post: '/karten/print', stand: 's1', back: '/' };
   bar.querySelector = (s) => ({ '.pp-msg': msg, '[data-pp-print]': main, '[data-pp-cancel]': cancel, '[name="printer"],[data-pp-target]': target, '[name="printer"]': target })[s] || null;
-  bar.querySelectorAll = () => [target, main, cancel];
+  bar.querySelectorAll = (s) => (s === 'input[type=number]' ? env.numbers || [] : [target, main, cancel]);
   Object.defineProperty(msg, 'textContent', { get() { return this.t || ''; }, set(v) { this.t = v; this.kids = []; } });
   const posts = [];
   const res = (a) => ({ ok: a.status === 200, status: a.status, redirected: !!a.redirected, headers: { get: () => 'application/json' }, text: () => Promise.resolve(a.body), json: () => Promise.resolve(JSON.parse(a.body)) });
@@ -60,7 +60,7 @@ function open(store, answers, states, dymo, part, env) {
   };
   new Function('window', 'document', 'navigator', 'fetch', 'FormData', 'Date', src)(W, D, { userAgent: '' }, fetch, function () { return [['printer', target.value], ['part', part || 'p1'], ['copies', '1'], ['zurueck_zu', env.back || '/']]; }, { now });
   const button = (t) => msg.kids.find((k) => k.textContent === t);
-  return { W, main, cancel, msg, posts, button };
+  return { W, bar, main, cancel, msg, posts, button };
 }
 // server spielt print_hand.go: ein Auftrag je Kennung, ein Fenster, der Zähler nur aufwärts
 function server(labels, clock) {
@@ -106,6 +106,27 @@ const json = (status, o) => ({ status, body: JSON.stringify(o) });
   eq(p.posts.length, 1, 'Doppelklick: ein Auftrag');
   eq(p.msg.textContent, 'gesendet', 'Meldung');
   eq(Object.keys(store).length, 0, 'nichts offen');
+
+  // Anzahl ungültig: Hinweis am Feld, gesendet wird nichts; nach der Korrektur geht es weiter
+  for (const v of ['', '0']) {
+    const n = el({}); n.value = v; n.min = '1'; n.max = '50'; n.focus = () => {}; n.checkValidity = () => n.value !== '0';
+    const hints = []; n.parentNode = { querySelector: () => hints[0] || null, appendChild: (k) => { k.remove = () => hints.pop(); hints.push(k); } };
+    p = open({}, [json(200, { state: 'ok', message: 'gesendet' })], [], null, null, { numbers: [n] });
+    p.main.click();
+    await wait(40);
+    eq(p.posts.length, 0, 'Anzahl „' + v + '“: nicht gesendet');
+    eq((hints[0] || {}).textContent, 'Bitte eine ganze Zahl eingeben: 1–50', 'Anzahl „' + v + '“: Hinweis');
+    eq(p.main.disabled, true, 'Anzahl „' + v + '“: Drucken gesperrt');
+    n.value = '3'; n.on.input(); p.bar.on.input({ target: { matches: () => true } });
+    eq(p.main.disabled, false, 'Anzahl berichtigt: Drucken frei');
+    n.attrs['data-pp-bad'] = ''; p.bar.on.input({ target: { matches: () => true } }); // vom Server abgelehnt: erst neu laden
+    eq(p.main.disabled, true, 'Anzahl vom Server abgelehnt: gesperrt');
+    delete n.attrs['data-pp-bad']; p.bar.on.input({ target: { matches: () => true } });
+    eq(hints.length, 0, 'Anzahl berichtigt: Hinweis weg');
+    p.main.click();
+    await wait(40);
+    eq(p.posts.length, 1, 'Anzahl berichtigt: gesendet');
+  }
 
   // 504 eines Proxys: nachfragen statt noch einmal senden
   p = open(store, [{ status: 504, body: '<html>Gateway</html>' }], [{ state: 'lauf' }, { state: 'ok', message: 'gesendet' }]);

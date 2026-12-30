@@ -361,7 +361,7 @@ func TestITDeletionMarks(t *testing.T) {
 	status := func() string { return f.id(`SELECT status::text FROM it_assets WHERE id = $1::uuid`, f.asset) }
 
 	mark()
-	if status() != "retired" || got("due_on") != itDelDay(at(30)) {
+	if status() != "retired" || got("due_on") != itDelDay(now.AddDate(0, 0, 30)) {
 		t.Fatalf("Status %s, fällig %s", status(), got("due_on"))
 	}
 	if body := f.call(f.boss, "GET", "/it/"+f.asset, nil).Body.String(); !strings.Contains(body, "Wird frühestens am "+itDelDue(now).Format("02.01.2006")+" gelöscht; Nachweise werden archiviert, gemeinsame Vorgänge bleiben.") {
