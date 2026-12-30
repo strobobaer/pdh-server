@@ -403,7 +403,7 @@ func (a *updateAgent) inetProxyTrouble(ctx context.Context) string {
 		return "Der Proxy " + addr + " lehnt github.com ab."
 	case inet.StateDown:
 		if res[0].Proxy {
-			return "GitHub antwortet über den Proxy " + addr + " nicht. Der Grund kann auch der Proxy selbst sein."
+			return "Der Proxy " + addr + " kann der Grund sein: GitHub antwortet über ihn nicht."
 		}
 	}
 	return ""
