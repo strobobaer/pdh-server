@@ -341,7 +341,7 @@ Sie gehen den Abschnitten 7, 9 und 12 vor.
 - **Melden** braucht „Schärfen buchen“ am Kopf und an seinen Messern und lässt sich wie jeder letzte Schritt zurücknehmen. „Geschärft zurück“ am Satz im Kopf zählt die Schärfung, ersetzt die Meldung aber nicht. Werden alle Messer herausgenommen, ist der leere Kopf nicht gesperrt.
 - **Messertausch** nur am PC. Das Terminal wechselt den Kopf samt Inhalt. **[F]**
 - **Satz im Kopf** lässt sich dort schärfen, sonst nicht einzeln bewegen, beauftragen, versenden, ausmustern oder löschen. Sein Lagerort bleibt der Stammplatz. **[F]**
-- **Einzelne Messer ersetzen:** Der Satz behält Laufleistung und Zahl der Schärfungen. **[F]**
+- **Einzelne Messer ersetzen:** Der Satz behält Laufleistung und Zahl der Schärfungen. **[F]** Steckt er in einem Kopf, ist dieser danach gesperrt wie nach einem Messertausch, bei jeder Anzahl. Der Schritt steht auch im Verlauf des Kopfs, hängt an dem des Satzes und geht nur dort zurück; nötig ist das Wechselrecht auch am Kopf.
 - **Rechte:** kein neues. Für mitgehende Messer genügt das Wechselrecht am Kopf; Herausnehmen und Einsetzen verlangt es auch an den Messern, bei losen Messern dazu „Lager buchen“. **[F]**
 - **Zurücknehmen** nur am Kopf, immer Kopf und Messer zusammen. Wurden dabei lose Messer ausgemustert, nur der Bereichsadministrator (ein ausgemusterter Satz: zuerst in seiner Akte). Die Messer müssen nach Art und Plätzen noch in den Kopf passen.
 - **Laufleistung mitgehender Messer** trägt nur ein, wer sie an diesen Messern auch nachtragen dürfte; ausbauen lässt sich der Kopf ohne diese Angabe.

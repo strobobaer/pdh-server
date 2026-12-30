@@ -644,6 +644,12 @@ func Decline(ctx context.Context, tx pgx.Tx, itemID, expect, by, note string) er
 	before := *it
 	it.Status = old.Status
 	it.clearProposal()
+	if err := CheckHome(ctx, tx, it.Storage, it.Status); err != nil { // der Lagerort kann inzwischen geändert sein
+		if !database.IsRefusal(err) {
+			return err
+		}
+		return refuse("An seinem Lagerort darf dieses Werkzeug dann nicht liegen. Bitte zuerst in den Stammdaten einen anderen Lagerort wählen.")
+	}
 	at := time.Now()
 	if at.Before(last.At) {
 		at = last.At
@@ -787,6 +793,9 @@ func Undo(ctx context.Context, tx pgx.Tx, in UndoInput) ([]*inventory.StockMovem
 	}
 	if last.ID != in.EventID {
 		return nil, ErrStale
+	}
+	if last.main != "" && it.build == BuildHead {
+		return nil, refuse("Dieser Schritt gehört zum Messersatz im Kopf. Bitte ihn in der Akte des Satzes zurücknehmen.")
 	}
 	if last.main != "" {
 		return nil, refuse("Dieser Schritt gehört zu einem Kopf. Bitte ihn dort zurücknehmen.")

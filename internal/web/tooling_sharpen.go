@@ -28,8 +28,8 @@ const toolingOrdersDone = 100 // Reiter „Erledigt“
 type toolingSharpenData struct {
 	BaseData
 	Waiting, Proposed []toolingItem
-	Heads             []toolingItem   // Köpfe, deren Messer noch nicht als scharf gemeldet sind
-	HeadMay           map[string]bool // davon: darf die Person das melden?
+	Heads             []toolingItem    // Köpfe, deren Messer noch nicht als scharf gemeldet sind
+	HeadMay           map[string]bool  // davon: darf die Person das melden?
 	Parts             []toolingPartRow // Kleinteile, die stumpf oder außer Haus sind
 	Picked            map[string]bool
 	Tab, Action       string // Reiter; auftrag, versand oder zurueck

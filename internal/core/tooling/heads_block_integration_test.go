@@ -3,8 +3,11 @@
 package tooling
 
 import (
+	"context"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // Gesperrt wird der Kopf mit dem Messertausch, nicht mit dem Ausbau; erst die Meldung „Messer scharf“ gibt ihn frei (Anwender 30.12.2026).
@@ -22,7 +25,10 @@ func TestHeadBlockedFromChange(t *testing.T) {
 			_, err := e.swap(ChangeInput{PlaceID: e.spindle, In: e.head, At: at})
 			wantRefused(t, err, what)
 		}
-		mount := func(at time.Time) string { t.Helper(); return e.mustSwap(ChangeInput{PlaceID: e.spindle, In: e.head, At: at}).InUse }
+		mount := func(at time.Time) string {
+			t.Helper()
+			return e.mustSwap(ChangeInput{PlaceID: e.spindle, In: e.head, At: at}).InUse
+		}
 		unmount := func(use string, at time.Time) {
 			t.Helper()
 			child, stamp := e.inside(e.head)
@@ -68,5 +74,52 @@ func TestHeadBlockedFromChange(t *testing.T) {
 		e.mustUndo(e.head)
 		e.mustUndo(e.head)
 		blocked("Herausnehmen zurückgenommen", ago(4))
+	}
+}
+
+// Auch ersetzte Messer eines Satzes im Kopf sind neue Messer: Ohne Meldung lässt er sich nicht einbauen, egal wie viele ersetzt wurden.
+func TestHeadBlockedFromReplace(t *testing.T) {
+	for _, n := range []int{1, 6} {
+		e := newHeadEnv(t)
+		replace := func(at time.Time) {
+			t.Helper()
+			if err := e.tx(func(tx pgx.Tx) error {
+				_, err := Replace(context.Background(), tx, ReplaceInput{ItemID: e.set, Expect: e.last(e.set), ReasonID: e.change, By: e.user, Qty: n, At: at})
+				return err
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		mount := func(at time.Time) error {
+			_, err := e.swap(ChangeInput{PlaceID: e.spindle, In: e.head, At: at})
+			return err
+		}
+		e.ready(HeadInput{InSet: e.set, At: ago(30)})
+		replace(ago(28))
+		wantRefused(t, mount(ago(27)), "ersetzt, nicht gemeldet")
+		wantRefused(t, e.undoItem(e.head), "am Kopf zurücknehmen, was am Satz gebucht wurde")
+		e.mustUndo(e.set) // der alte Stand des Kopfs gilt wieder
+		if err := mount(ago(26)); err != nil {
+			t.Fatal(err)
+		}
+		use := e.use(e.head)
+		replace(ago(24))
+		if e.use(e.head) != use || e.use(e.set) == "" {
+			t.Fatal("Kopf läuft nach dem Ersetzen nicht weiter")
+		}
+		if err := e.report(e.head, ago(22)); err != nil {
+			t.Fatal(err)
+		}
+		wantRefused(t, e.undoItem(e.set), "Ersetzen nach der Meldung zurückgenommen")
+		e.mustUndo(e.head) // Meldung: wieder gesperrt
+		child, stamp := e.inside(e.head)
+		e.mustSwap(ChangeInput{PlaceID: e.spindle, ExpectUse: use, OutTo: ToStock, At: ago(20), Inside: InsideInput{Use: child, Stamp: stamp}})
+		wantRefused(t, mount(ago(18)), "ausgebaut, nicht gemeldet")
+		if err := e.report(e.head, ago(16)); err != nil {
+			t.Fatal(err)
+		}
+		if err := mount(ago(14)); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

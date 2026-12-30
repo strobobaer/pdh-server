@@ -689,3 +689,40 @@ func TestToolingHeadLooseWhole(t *testing.T) {
 	}
 	e.stock("nichts gebucht", "46", "4", "0", "0")
 }
+
+// Ersetzte Messer im Kopf sperren ihn; dafür braucht es das Wechselrecht auch am Kopf, beim Zurücknehmen ebenso.
+func TestToolingHeadReplaceBlocks(t *testing.T) {
+	e := newTLHeads(t)
+	answer(t, "Satz einsetzen", e.knives(e.full, url.Values{"rein": {e.set}}), true)
+	answer(t, "melden", e.report(e.full), true)
+	f := func() url.Values {
+		return url.Values{"once": {newBookOnce()}, "qty": {"4"}, "reason_id": {e.reason("change")}}
+	}
+	if q := answer(t, "ersetzen", e.step(e.full, e.set, "ersetzen", f()), true); !strings.Contains(q.Get("msg"), "als scharf gemeldet werden") {
+		t.Errorf("Meldung nennt die Sperre nicht: %v", q)
+	}
+	head, set := toolingURL+"/"+e.head, toolingURL+"/"+e.set
+	wantBody(t, "Kopf", e.get(e.full, head), []string{"nicht als scharf gemeldet", "Messer ersetzt", toolingUndoAtSet}, []string{`href="` + head + `?aktion=zurueck`})
+	e.exec(`UPDATE tooling_items SET department_id = $2::uuid WHERE id = $1::uuid`, e.head, e.dB)
+	e.exec(`UPDATE tooling_items SET department_id = $2::uuid WHERE id = $1::uuid`, e.set, e.dA)
+	onlyA := e.newFrameUser("ktrepl", "tooling.view@"+e.dA, "tooling.change@"+e.dA)
+	e.warm()
+	undo := func(uid string) *httptest.ResponseRecorder {
+		return e.step(uid, e.set, "zurueck", url.Values{"event": {e.last(e.set)}, "note": {"x"}})
+	}
+	answer(t, "ersetzen ohne Recht am Kopf", e.step(onlyA, e.set, "ersetzen", f()), false)
+	answer(t, "zurücknehmen ohne Recht am Kopf", undo(onlyA), false)
+	wantBody(t, "Satz", e.get(onlyA, set), nil, []string{`href="` + set + `?aktion=zurueck`})
+	e.exec(`UPDATE tooling_items SET department_id = $2::uuid WHERE id = $1::uuid`, e.head, e.dA)
+	e.warm()
+	answer(t, "zurücknehmen", undo(e.full), true)
+	if e.str(`SELECT knives_open::text FROM tooling_items WHERE id = $1::uuid`, e.head) != "false" {
+		t.Error("Kopf nach dem Zurücknehmen noch gesperrt")
+	}
+	// Wartet der Kopf selbst auf Schärfen, verspricht die Meldung keinen Einbau.
+	answer(t, "noch einmal ersetzen", e.step(e.full, e.set, "ersetzen", f()), true)
+	e.exec(`UPDATE tooling_items SET status = 'waiting' WHERE id = $1::uuid`, e.head)
+	if q := answer(t, "melden am wartenden Kopf", e.report(e.full), true); strings.Contains(q.Get("msg"), "einbauen") {
+		t.Errorf("Meldung verspricht den Einbau: %v", q)
+	}
+}

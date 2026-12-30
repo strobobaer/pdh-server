@@ -29,9 +29,9 @@ const (
 )
 
 const (
-	knivesOpen  = "Die Messer in diesem Kopf sind noch nicht als scharf gemeldet. Bitte sie zuerst in der Akte des Kopfs als scharf melden."
-	inHead      = "Die Messer stecken in einem Kopf. Bitte sie dort herausnehmen."
-	knivesIn    = "In diesem Kopf stecken noch Messer. Bitte sie zuerst herausnehmen."
+	knivesOpen = "Die Messer in diesem Kopf sind noch nicht als scharf gemeldet. Bitte sie zuerst in der Akte des Kopfs als scharf melden."
+	inHead     = "Die Messer stecken in einem Kopf. Bitte sie dort herausnehmen."
+	knivesIn   = "In diesem Kopf stecken noch Messer. Bitte sie zuerst herausnehmen."
 )
 
 // looseUse: Laufleistung loser Messer vor und nach dem Ausbau des Kopfs – der Merker für das Zurücknehmen.
@@ -648,9 +648,32 @@ type ReplaceInput struct {
 	PartID, PartNode                   string // Entnahme aus dem Lager; leer = ohne
 }
 
-// Replace bucht das Ersetzen einzelner Messer.
+// lockWithHead sperrt einen Satz und den Kopf, in dem er steckt (nil = keiner), nach Kennung.
+func lockWithHead(ctx context.Context, tx pgx.Tx, set string) (it, head *item, err error) {
+	parent, err := HeadOf(ctx, tx, set)
+	if err != nil {
+		return nil, nil, err
+	}
+	items, err := lockItems(ctx, tx, set, parent)
+	if err != nil {
+		return nil, nil, err
+	}
+	if it = items[set]; it.Parent != parent {
+		return nil, nil, ErrStale
+	}
+	return it, items[parent], nil
+}
+
+// HeadOf: Kopf, in dem dieser Satz steckt; "" = keiner.
+func HeadOf(ctx context.Context, q Querier, set string) (head string, err error) {
+	err = q.QueryRow(ctx, `SELECT COALESCE((SELECT parent_id::text FROM tooling_items WHERE id = $1::uuid), '')`, set).Scan(&head)
+	return head, err
+}
+
+// Replace bucht das Ersetzen einzelner Messer. Steckt der Satz in einem Kopf, ist dieser danach gesperrt wie nach einem Messertausch; sein
+// Schritt hängt an dem des Satzes und geht nur mit ihm zurück.
 func Replace(ctx context.Context, tx pgx.Tx, in ReplaceInput) ([]*inventory.StockMovement, error) {
-	it, err := lockOne(ctx, tx, in.ItemID)
+	it, head, err := lockWithHead(ctx, tx, in.ItemID)
 	if err == nil {
 		err = seenLast(ctx, tx, in.ItemID, in.Expect)
 	}
@@ -675,6 +698,9 @@ func Replace(ctx context.Context, tx pgx.Tx, in ReplaceInput) ([]*inventory.Stoc
 		return nil, err
 	}
 	at, err := itemTime(ctx, tx, it.id, in.At)
+	if err == nil && head != nil {
+		at, err = itemTime(ctx, tx, head.id, at)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -683,8 +709,18 @@ func Replace(ctx context.Context, tx pgx.Tx, in ReplaceInput) ([]*inventory.Stoc
 		return nil, err
 	}
 	before := *it
-	if err := it.step(ctx, tx, before, event{action: "replace", use: use, reason: in.ReasonID, at: at, by: in.By, note: in.Note, qty: in.Qty}); err != nil || in.PartID == "" {
+	if err := it.step(ctx, tx, before, event{action: "replace", use: use, reason: in.ReasonID, at: at, by: in.By, note: in.Note, qty: in.Qty}); err != nil {
 		return nil, err
+	}
+	if head != nil {
+		old := *head
+		head.KnivesOpen = true
+		if err := head.step(ctx, tx, old, event{action: "replace", main: it.stepID, reason: in.ReasonID, at: at, by: in.By, note: in.Note, qty: in.Qty}); err != nil {
+			return nil, err
+		}
+	}
+	if in.PartID == "" {
+		return nil, nil
 	}
 	if err := inventory.LockStock(ctx, tx, []string{in.PartID}); err != nil {
 		return nil, err
@@ -748,6 +784,9 @@ func undoLinked(ctx context.Context, tx pgx.Tx, items map[string]*item, main Ste
 		}
 		if last.Action == "retire" {
 			return nil, refuse("Der Satz wurde bei diesem Tausch ausgemustert. Das nimmt zuerst der Bereichsadministrator in der Akte des Satzes zurück.")
+		}
+		if last.main != main.ID && main.Action == "replace" {
+			return nil, refuse("Am Kopf ist inzwischen etwas geschehen. Bitte in seiner Akte zuerst den letzten Schritt zurücknehmen.")
 		}
 		if last.main != main.ID {
 			return nil, refuse("Mit den Messern ist inzwischen etwas geschehen. Bitte in ihrer Akte zuerst den letzten Schritt zurücknehmen.")

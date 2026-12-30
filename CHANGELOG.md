@@ -14,10 +14,10 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Geändert
 
-- Kleinteile, die in Stück geführt werden, lassen sich beim Werkzeugwechsel, Versenden, Schärfen und Ausmustern nur noch in ganzen Zahlen buchen; ein krummer Altbestand geht weiter als Ganzes.
+- Kleinteile, die in Stück geführt werden, lassen sich beim Werkzeugwechsel, Versenden, Schärfen und Ausmustern nur noch in ganzen Zahlen buchen; ein krummer Altbestand geht weiter als Ganzes, beim Ausbau aufgeteilt in ganze Stücke und einmal den krummen Rest.
 - Neues Werkzeug: Zur Wahl stehen nur Arten, die auch als Einzelstücke geführt werden.
 - Als Lagerort eines Einzelwerkzeugs lässt sich „im Einsatz“ nicht mehr wählen, bei scharfen Werkzeugen auch nicht „stumpf“ und „außer Haus“; bisherige Lagerorte bleiben.
-- Werkzeuge: Ein Werkzeug, das scharf ins Lager kommt, kann nicht am Lagerort für stumpfe Teile bleiben; das PDH verlangt dann einen anderen.
+- Werkzeuge: Ein Werkzeug, das scharf ins Lager kommt, kann nicht am Lagerort für stumpfe Teile bleiben; das PDH verlangt dann einen anderen. Das gilt auch, wenn du einen Vorschlag zum Ausmustern ablehnst.
 - Terminal, Werkzeugwechsel: Einsatzstellen mit Kleinteilen werden genannt, mit dem Hinweis „Bitte am PC wechseln“.
 
 ### Behoben
@@ -50,6 +50,7 @@ im Kapitel „Versionen & Updates“ an.
 ### Geändert
 
 - Nach einem Messertausch ist der Kopf gesperrt, bis die Person, die schärft, „Messer scharf melden“ bucht; erst dann lässt er sich wieder einbauen. Ein eingebauter Kopf läuft weiter.
+- „Messer ersetzen“ an einem Satz im Kopf sperrt den Kopf ebenso, egal wie viele Messer ersetzt wurden. Zurücknehmen am Satz stellt den Stand des Kopfs davor wieder her.
 - Der Ausbau eines Kopfs sperrt nichts: Die Messer bleiben darin, und ihre Laufleistung zählt nach dem nächsten Einbau weiter.
 - Die Seite „Schärfen“ zeigt die Köpfe, deren Messer noch nicht als scharf gemeldet sind.
 

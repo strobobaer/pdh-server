@@ -28,6 +28,8 @@ const (
 	toolingInHeadWhy   = "Die Messer stecken in einem Kopf. Bitte sie dort herausnehmen."
 	toolingKnivesInWhy = "In diesem Kopf stecken noch Messer. Bitte sie zuerst herausnehmen."
 
+	toolingUndoAtSet     = "Dieser Schritt gehört zum Messersatz im Kopf. Bitte ihn in der Akte des Satzes zurücknehmen."
+	toolingHeadForeign   = "Der Kopf, in dem dieser Satz steckt, gehört zu einer anderen Abteilung. Du darfst ihn nicht ändern."
 	toolingKnivesOpenWhy = "Die Messer in diesem Kopf sind noch nicht als scharf gemeldet. Bitte sie zuerst in der Akte des Kopfs als scharf melden."
 )
 
@@ -35,7 +37,7 @@ const (
 type toolingInside struct {
 	Item, Name            string // Nummer oder Menge, Bezeichnung
 	ItemID, PartID        string
-	Open                  bool   // eingesetzt, aber noch nicht als scharf gemeldet: sperrt den Kopf
+	Open                  bool // eingesetzt, aber noch nicht als scharf gemeldet: sperrt den Kopf
 	State, Class          string
 	Sharpenable           bool
 	Unit, From            string // lose Messer: Einheit und Lagerort, von dem sie kamen
@@ -219,7 +221,7 @@ func toolingBuildLabel(key string) string {
 func (t toolingItem) BuildLabel() string { return toolingBuildLabel(t.Build) }
 func (t toolingItem) IsHead() bool       { return t.Build == tooling.BuildHead }
 
-func (t toolingItem) IsSet() bool        { return t.Build == tooling.BuildSet }
+func (t toolingItem) IsSet() bool { return t.Build == tooling.BuildSet }
 
 // PiecesText: „6“ oder leer.
 func (t toolingItem) PiecesText() string { return toolingInt(t.Pieces) }
@@ -530,7 +532,14 @@ func (h *Handler) toolingReplace(r *http.Request, id, uid string) error {
 	if err != nil {
 		return err
 	}
+	head, err := tooling.HeadOf(ctx, h.db, id) // wird durch das Ersetzen gesperrt
+	if err != nil {
+		return err
+	}
 	allowed := func() error {
+		if head != "" && !h.toolingCan(r, permToolingChange, head) {
+			return errors.New(toolingHeadForeign)
+		}
 		if !h.toolingCan(r, permToolingChange, id) || (infra != "" && !h.toolingAtInfra(r, permToolingChange, infra)) {
 			return errors.New("Keine Berechtigung.")
 		}
@@ -543,7 +552,7 @@ func (h *Handler) toolingReplace(r *http.Request, id, uid string) error {
 		return inField("aus_lager", h.toolingPartNodesAllowed(r, []tooling.PartNode{{Part: in.PartID, Node: in.PartNode}}))
 	}
 	var moves []*inventory.StockMovement
-	b := toolingBasis{items: []string{id}, nodes: toolingFilled(in.PartNode), parts: toolingFilled(in.PartID)}
+	b := toolingBasis{items: toolingFilled(id, head), nodes: toolingFilled(in.PartNode), parts: toolingFilled(in.PartID)}
 	err = h.toolingBook(ctx, toolingOnce("tooling-step", toolingURL+"/"+id, uid, f.Get("once")), b, allowed, func(tx pgx.Tx) error {
 		var err error
 		moves, err = tooling.Replace(ctx, tx, in)

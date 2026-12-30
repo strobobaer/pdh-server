@@ -393,14 +393,15 @@ func (s *partSplit) book(ctx context.Context, tx pgx.Tx, note string) error {
 			return refuse("Die Menge ist keine gültige Zahl.")
 		}
 	}
-	if info.whole("", s.qty) == nil { // eine krumme eingebaute Menge (Altbestand) muss trotzdem herauskommen
-		for _, x := range []struct {
-			field string
-			qty   float64
-		}{{"qty_blunt", s.toBlunt}, {"qty_back", s.toBack}, {"qty_gone", s.gone}} {
-			if err := info.whole(x.field, x.qty); err != nil {
-				return err
-			}
+	odd := info.whole("", s.qty) != nil // eine krumme eingebaute Menge (Altbestand) muss herauskommen: der Rest einmal, sonst nur Ganze
+	for _, x := range []struct {
+		field string
+		qty   float64
+	}{{"qty_blunt", s.toBlunt}, {"qty_back", s.toBack}, {"qty_gone", s.gone}} {
+		if err := info.whole(x.field, x.qty); err != nil && !odd {
+			return err
+		} else if err != nil {
+			odd = false
 		}
 	}
 	if roundQty(s.toBlunt+s.toBack+s.gone-s.qty) != 0 {

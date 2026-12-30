@@ -670,6 +670,13 @@ func TestToolingUnitsAndKindIntervals(t *testing.T) {
 	if loc := kind(url.Values{"every_" + u: {"1.500"}}); !strings.Contains(loc, "fehler=") {
 		t.Error("„1.500“ ist mehrdeutig und wurde angenommen")
 	}
+	bad, err := url.Parse(kind(url.Values{"every_" + own: {"1.500"}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if html := e.get(all, bad.RequestURI()); !strings.Contains(html, `data-field="every_`+own+`"`) {
+		t.Errorf("Feld des Intervalls nicht markiert: %s", bad.RequestURI())
+	}
 	if got := e.str(`SELECT make_task::text FROM tooling_kinds WHERE name <> $1 AND NOT make_task LIMIT 1`, "Sägeband "+e.sfx); got != "false" {
 		t.Errorf("Vorgabe Aufgabe: %s", got)
 	}

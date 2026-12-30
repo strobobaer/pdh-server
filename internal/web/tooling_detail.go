@@ -424,6 +424,9 @@ func (h *Handler) toolingRender(w http.ResponseWriter, r *http.Request, id strin
 			if e.Action == "knives_sharp" {
 				d.CanUndo = d.CanUndo && d.Can.Knives
 			}
+			if e.Action == "replace" && d.CanUndo && d.T.Parent != "" { // der Kopf geht mit zurück
+				d.CanUndo = h.toolingCan(r, permToolingChange, d.T.Parent)
+			}
 			if e.Action == "knives" {
 				part, err := tooling.UndoGone(ctx, h.db, e.ID)
 				if err != nil {
@@ -601,6 +604,9 @@ func (h *Handler) attachToolingDetail(r *http.Request, d *toolingDetailData, all
 		undoWhy := "Es gibt keinen Schritt zum Zurücknehmen."
 		if d.Last.Main {
 			undoWhy = "Dieser Schritt gehört zu einem Kopf. Bitte ihn dort zurücknehmen."
+			if d.T.IsHead() {
+				undoWhy = toolingUndoAtSet
+			}
 		}
 		if d.Last.Action == "order_cancel" {
 			undoWhy = "Der Schärfauftrag wurde gelöscht. Das lässt sich nicht zurücknehmen."
@@ -1081,8 +1087,8 @@ func (h *Handler) ToolingDeleteWeb(w http.ResponseWriter, r *http.Request) {
 
 // ── Schritte an einem Werkzeug ──
 
-// toolingFieldRe: Feldname in ?feld= (Sprung zum beanstandeten Feld).
-var toolingFieldRe = regexp.MustCompile(`^[a-z_]{1,40}$`)
+// toolingFieldRe: Feldname in ?feld= (Sprung zum beanstandeten Feld), auch mit Kennung (every_<Einheit>).
+var toolingFieldRe = regexp.MustCompile(`^[a-z_]{1,40}([0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})?$`)
 
 // toolingStepPerm: Recht je Schritt. „zurueck“ hängt am letzten Schritt (toolingMayUndo).
 var toolingStepPerm = map[string]string{"geschaerft": permToolingSharpen, "lager": permToolingSharpen, "stumpf": permToolingSharpen,
@@ -1110,12 +1116,17 @@ func (h *Handler) ToolingStepWeb(w http.ResponseWriter, r *http.Request) {
 		book, msg := h.toolingKnives, "Messertausch gespeichert."
 		switch step {
 		case "scharf":
-			book, msg = h.toolingReportSharp, "Messer als scharf gemeldet. Der Kopf lässt sich einbauen."
+			book, msg = h.toolingReportSharp, "Messer als scharf gemeldet. Die Sperre nach dem Messertausch ist aufgehoben."
 		case "ersetzen":
 			book, msg = h.toolingReplace, "Gespeichert. Der Satz bleibt derselbe, seine Laufleistung läuft weiter."
 		}
 		if step == "messer" && r.PostForm.Get("rein") != "" {
 			msg = "Messertausch gespeichert. Vor dem nächsten Einbau müssen die Messer als scharf gemeldet werden."
+		}
+		if step == "ersetzen" {
+			if head, err := tooling.HeadOf(ctx, h.db, id); err != nil || head != "" {
+				msg = "Gespeichert. Vor dem nächsten Einbau des Kopfs müssen die Messer als scharf gemeldet werden."
+			}
 		}
 		h.toolingStepDone(w, r, id, step, msg, book(r, id, uid))
 		return
@@ -1250,6 +1261,13 @@ func (h *Handler) toolingUndoAllowed(r *http.Request, id string, s toolingUndoSt
 	if s.action == "knives_sharp" {
 		if _, err := h.toolingSharpNow(r, id); err != nil {
 			return errors.New("Keine Berechtigung.")
+		}
+	}
+	if s.action == "replace" {
+		for _, head := range s.items {
+			if !h.toolingCan(r, permToolingChange, head) {
+				return errors.New(toolingHeadForeign)
+			}
 		}
 	}
 	if s.action == "knives" { // wie beim Tausch: auch an den Messern
