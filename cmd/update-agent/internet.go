@@ -572,10 +572,8 @@ func (a *updateAgent) inetStage(set []inet.Cert, proxy map[string]string, job ma
 			return "", err
 		}
 	}
-	if len(proxy) > 0 {
-		if err := os.Mkdir(filepath.Join(dir, "neu", "proxy"), 0o700); err != nil {
-			return "", err
-		}
+	if err := os.Mkdir(filepath.Join(dir, "neu", "proxy"), 0o700); err != nil { // leer = kein Proxy
+		return "", err
 	}
 	for n, text := range proxy {
 		if err := os.WriteFile(filepath.Join(dir, "neu", "proxy", n), []byte(text), 0o600); err != nil {
@@ -590,8 +588,10 @@ func (a *updateAgent) inetStage(set []inet.Cert, proxy map[string]string, job ma
 		return "", err
 	}
 	script := filepath.Join(dir, "pdh-internet.sh")
-	return script, os.WriteFile(script, bytes.ReplaceAll(inetScript, []byte("\r\n"), []byte("\n")), 0o700)
+	return script, os.WriteFile(script, inetScriptLF(), 0o700)
 }
+
+func inetScriptLF() []byte { return bytes.ReplaceAll(inetScript, []byte("\r\n"), []byte("\n")) }
 
 // inetStart startet das Skript als eigene Einheit und wartet nicht: Es startet auch diesen Agenten neu.
 func (a *updateAgent) inetStart(unit string, argv ...string) error {

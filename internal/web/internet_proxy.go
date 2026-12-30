@@ -230,12 +230,49 @@ func (h *Handler) InternetProxyCheckWeb(w http.ResponseWriter, r *http.Request) 
 		}
 		err = h.netAgentCall(ctx, 55*time.Second, http.MethodPost, "/v1/internet/proxy/check",
 			map[string]any{"url": in.url, "user": in.user, "password": in.pass, "direct": in.direct, "keys": keys}, &res)
+		if err != nil && inetPassMissing.MatchString(err.Error()) {
+			err = inField("proxy_pass", err)
+		}
 		if err == nil && res.Draft != nil {
 			p.proxyDraft(res.Draft, targets)
 		}
 	}
 	h.inetProxySuggest(ctx, p)
 	h.inetRender(w, p, err)
+}
+
+// inetPassMissing: Meldungen des Agenten, die zum Kennwortfeld gehören.
+var inetPassMissing = regexp.MustCompile(`^(Bitte das Kennwort eintragen\.|Das gespeicherte Kennwort ist nicht lesbar\.)`)
+
+// updateProxyTrouble: Scheitert die Suche nach Updates und geht der Server über einen Proxy, sagt sie, ob es an ihm liegt.
+func (h *Handler) updateProxyTrouble(ctx context.Context, lang string) string {
+	st, err := h.inetAgent(ctx)
+	if err != nil {
+		return ""
+	}
+	addr := ""
+	if st.Proxy != nil {
+		addr = strings.TrimPrefix(strings.TrimPrefix(st.Proxy.URL, "http://"), "https://")
+	} else if c := inetProxyCardFor(st); len(c.Found) > 0 {
+		addr = c.Found[0].Addr
+	} else {
+		return ""
+	}
+	var res struct {
+		Results []inet.Result `json:"results"`
+	}
+	if err := h.netAgentCall(ctx, 15*time.Second, http.MethodPost, "/v1/internet/probe", map[string]any{"keys": []string{"github"}}, &res); err != nil || len(res.Results) == 0 {
+		return ""
+	}
+	r := res.Results[0]
+	if !r.Proxy || r.State.Good() {
+		return ""
+	}
+	_, _, text, next := inetExplain(lang, r)
+	if addr != "" {
+		text += " (" + addr + ")"
+	}
+	return text + ". " + next
 }
 
 // InternetProxyApplyWeb: POST /proxy-apply – draft = Kennung der geprüften Angaben, reauth_password.

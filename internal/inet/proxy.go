@@ -151,8 +151,14 @@ type ProxyRender struct {
 	Fixed []string // FixedDirect
 	Apt   []string // Paketserver (Rechnernamen) des Betriebssystems
 	Mark  string   // Kennzeichen des Skripts
-	Exe   string   // Programm des Vermittlers
 }
+
+// Pfade am Server. Der Ordner liegt neben /etc/pdh: Was dort liegt, wird gesichert und gespiegelt, das Kennwort des Proxys nie.
+// Das Programm des Vermittlers ist eine eigene Kopie: Er läuft auch weiter, wenn das PDH auf eine ältere Fassung zurückgeht.
+const (
+	ProxyDir = "/etc/pdh-internet"
+	RelayExe = "/usr/local/lib/pdh-internet/vermittler"
+)
 
 func (r ProxyRender) direct() []string {
 	out := slices.Clone(r.Fixed)
@@ -193,7 +199,7 @@ func (r ProxyRender) Files() map[string]string {
 	login := ""
 	if r.User != "" {
 		out["login"] = r.Pass
-		login = "LoadCredential=login:/etc/pdh/internet/proxy/login\n"
+		login = "LoadCredential=login:" + ProxyDir + "/login\n"
 	}
 	out["unit"] = r.Mark + `
 [Unit]
@@ -205,10 +211,8 @@ StartLimitIntervalSec=0
 [Service]
 Type=notify
 DynamicUser=yes
-LoadCredential=conf:/etc/pdh/internet/proxy/conf
-` + login + `# Der Ordner des Programms ist für diesen Benutzer womöglich gesperrt
-BindReadOnlyPaths=` + r.Exe + `:/run/pdh-internet-vermittler
-ExecStart=/run/pdh-internet-vermittler internet-vermittler
+LoadCredential=conf:` + ProxyDir + `/conf
+` + login + `ExecStart=` + RelayExe + ` internet-vermittler
 Restart=always
 RestartSec=2
 LimitCORE=0
@@ -286,7 +290,7 @@ func (p Proxy) Upstream(pass string) (*url.URL, error) {
 	return u, err
 }
 
-// ProbeFunc: Weg der Probe mit diesen Angaben – wie später im Betrieb, samt Ausnahmen, aber ohne Vermittler.
+// ProbeFunc: Weg der Probe mit diesen Angaben – wie später im Betrieb, samt Ausnahmen und der Regel des Vermittlers für Ziele.
 func (p Proxy) ProbeFunc(pass string, fixed []string) (func(*http.Request) (*url.URL, error), error) {
 	up, err := p.Upstream(pass)
 	if err != nil {
@@ -294,9 +298,19 @@ func (p Proxy) ProbeFunc(pass string, fixed []string) (func(*http.Request) (*url
 	}
 	no := strings.Join(ProxyRender{Proxy: p, Fixed: fixed}.direct(), ",")
 	via := (&httpproxy.Config{HTTPProxy: "http://proxy", HTTPSProxy: "http://proxy", NoProxy: no}).ProxyFunc()
+	var targets outside
 	return func(r *http.Request) (*url.URL, error) {
 		if u, err := via(r.URL); err != nil || u == nil {
 			return nil, err
+		}
+		if p.NeedsRelay() {
+			port := r.URL.Port()
+			if port == "" {
+				port = map[string]string{"http": "80", "https": "443"}[r.URL.Scheme]
+			}
+			if why := targets.refuse(r.Context(), r.URL.Hostname(), port); why != "" {
+				return nil, refusal(why, errProxyDeny)
+			}
 		}
 		return up, nil
 	}, nil
@@ -328,7 +342,7 @@ func FindProxy(kind string, raw []byte) (addr string, found bool) {
 			lines = append(lines, l)
 		}
 	}
-	text := strings.Join(lines, "\n")
+	text := strings.NewReplacer("\\\r\n", " ", "\\\n", " ").Replace(strings.Join(lines, "\n")) // Zeilen, die mit „\“ weitergehen
 	for _, re := range res {
 		for _, m := range re.FindAllStringSubmatchIndex(text, -1) {
 			v := text[m[2]:m[3]]
@@ -336,8 +350,8 @@ func FindProxy(kind string, raw []byte) (addr string, found bool) {
 				continue
 			}
 			rest, _, _ := strings.Cut(text[m[3]:], "\n")
-			if strings.Contains(rest, "@") && !strings.Contains(v, "@") {
-				return "", true // ein Kennwort mit Leerzeichen: lieber gar nichts zeigen
+			if strings.Contains(rest, "@") {
+				return "", true // Der Wert geht womöglich weiter, etwa mit einem Leerzeichen im Kennwort: lieber gar nichts zeigen
 			}
 			return ShowAddr(v), true
 		}

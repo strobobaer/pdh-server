@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"net/url"
 	"strings"
 	"sync/atomic"
@@ -56,7 +57,7 @@ func manyNames(n int) (out []string) {
 
 func render(user string) ProxyRender {
 	return ProxyRender{Proxy: Proxy{URL: "http://proxy.example:3128", User: user, Direct: []string{"cloud.firma.de"}, Port: 3129, ID: "ab"}, Pass: testPass,
-		Fixed: FixedDirect("srv1", []string{"10.0.0.5", "fd00::5"}), Apt: []string{"spiegel.firma.local", "deb.debian.org", "10.9.9.9"}, Mark: "# M", Exe: "/usr/local/bin/agent"}
+		Fixed: FixedDirect("srv1", []string{"10.0.0.5", "fd00::5"}), Apt: []string{"spiegel.firma.local", "deb.debian.org", "10.9.9.9"}, Mark: "# M"}
 }
 
 func TestProxyFiles(t *testing.T) {
@@ -109,6 +110,10 @@ func TestFindProxyHidesLogin(t *testing.T) {
 		{"apt", "Acquire::http::Proxy::x \"DIRECT\";\n// Acquire::http::Proxy \"http://alt:1\";", "-"},
 		{"docker", `{"proxies":{"https-proxy":"http://u:p@d:1","no-proxy":"x"}}`, "d:1"},
 		{"git", "[http]\n\tproxy = http://u:p@g:1\n", "g:1"},
+		{"env", "HTTPS_PROXY=\"http://hans:geh@eim teil@proxy:1\"\n", ""}, {"env", "HTTPS_PROXY=http://hans:geh@eim;teil@proxy:1\n", ""},
+		{"env", "HTTPS_PROXY='http://hans:geh@eim'teil@proxy:1'\n", ""}, {"env", "HTTPS_PROXY=http://hans:geh@eim\\\nteil@proxy:1\n", ""},
+		{"git", "[http]\n\tproxy = \"http://hans:geh@eim teil@g:1\"\n", ""}, {"docker", `{"https-proxy":"http://u:geh@eim\"teil@d:1"}`, ""},
+		{"apt", "Acquire::http::Proxy \"http://u:geh@eim\\\"teil@apt:1\";", ""},
 		{"env", "https_proxy=http://u:pass wort\n", ""}, {"env", "https_proxy=http://u:12 pass@p:1\n", ""}, // unlesbar: gefunden, aber nichts zeigen
 	} {
 		addr, ok := FindProxy(c.kind, []byte(c.text))
@@ -150,6 +155,21 @@ func fakeProxy(t *testing.T, login, dest string, seen *atomic.Int32) *httptest.S
 	return s
 }
 
+// testDNS: „.haus.example“ zeigt ins Haus, „fehlt.example“ gibt es nicht, alles andere steht im Internet.
+func testDNS(_ context.Context, h string) ([]netip.Addr, error) {
+	switch {
+	case strings.HasSuffix(h, ".haus.example"):
+		return []netip.Addr{netip.MustParseAddr("93.184.215.14"), netip.MustParseAddr("10.1.2.3")}, nil
+	case h == "fehlt.example":
+		return nil, &net.DNSError{IsNotFound: true}
+	case h == "nat64.example":
+		return []netip.Addr{netip.MustParseAddr("64:ff9b::5db8:d70e")}, nil
+	case h == "nat64-haus.example":
+		return []netip.Addr{netip.MustParseAddr("64:ff9b::a00:1")}, nil
+	}
+	return []netip.Addr{netip.MustParseAddr("93.184.215.14")}, nil
+}
+
 func startRelay(t *testing.T, up string, user, pass string) *url.URL {
 	u, err := Proxy{URL: up, User: user}.Upstream(pass)
 	if err != nil {
@@ -161,7 +181,7 @@ func startRelay(t *testing.T, up string, user, pass string) *url.URL {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	r := &Relay{Upstream: u, Log: func(s string) {
+	r := &Relay{Upstream: u, targets: outside{lookup: testDNS}, Log: func(s string) {
 		if strings.Contains(s, pass) && pass != "" {
 			t.Errorf("Kennwort im Protokoll: %s", s)
 		}
@@ -213,7 +233,10 @@ func TestRelay(t *testing.T) {
 	c.Close()
 
 	before := seen.Load()
-	for _, bad := range []string{"ziel.example:22", "10.0.0.1:443", "127.0.0.1:443", "localhost:443", "srv:443", "nas.local:443", "[::1]:443", "[fd00::1]:443", "[::ffff:10.0.0.1]:443", "100.70.0.1:443", "169.254.169.254:80"} {
+	for _, bad := range []string{"ziel.example:22", "10.0.0.1:443", "127.0.0.1:443", "localhost:443", "srv:443", "nas.local:443", "[::1]:443", "[fd00::1]:443", "[::ffff:10.0.0.1]:443", "100.70.0.1:443", "169.254.169.254:80",
+		"127.1:80", "0177.0.0.1:80", "0x7f.0.0.1:80", "10.1:80", "172.31.19716:80", "192.168.257:80", "a.0x7f:80", "0.0.0.1:80", "198.18.0.1:443", "240.0.0.1:443",
+		"[fec0::1]:443", "[64:ff9b::a00:1]:443", "[2002:a00:1::1]:443", "[::7f00:1]:443", "nas.lan:443", "fritz.box:443", "FRITZ.BOX.:443", "nas.home.arpa:443", "nas.fritz.box:80",
+		"nas.haus.example:443", "nas.haus.example:80", "nat64-haus.example:443"} {
 		if st, c, _ := connect(bad); !strings.HasPrefix(st, "403") {
 			t.Errorf("%s: %s", bad, st)
 		} else {
@@ -233,6 +256,21 @@ func TestRelay(t *testing.T) {
 	resp.Body.Close()
 	if string(b) != "http http://pakete.example/liste " {
 		t.Errorf("%q", b)
+	}
+	if resp, err := cl.Get("http://nas.haus.example/"); err != nil || resp.StatusCode != 403 {
+		t.Errorf("Name im Haus über http: %v %v", resp, err)
+	}
+	for _, ok := range []string{"nat64.example:443", "8.8.8.8:443", "[2606:2800:21f::1]:443"} {
+		if st, c, _ := connect(ok); !strings.HasPrefix(st, "200") {
+			t.Errorf("%s: %s", ok, st)
+		} else {
+			c.Close()
+		}
+	}
+	if st, c, _ := connect("fehlt.example:443"); !strings.HasPrefix(st, "502") {
+		t.Errorf("Name ohne Adresse: %s", st)
+	} else {
+		c.Close()
 	}
 	if resp, err := http.Get(relay.String() + "/"); err != nil || resp.StatusCode != 400 {
 		t.Errorf("Aufruf ohne Ziel: %v %v", resp, err)
@@ -278,5 +316,123 @@ func TestProbeThroughRelay(t *testing.T) {
 		if got, err := f(req); err != nil || (got == nil) != direct {
 			t.Errorf("%s: %v %v", u, got, err)
 		}
+	}
+}
+
+// Kennt der DNS des Servers das Internet nicht, entscheidet der Proxy über Namen, die hier niemand auflöst.
+func TestRelayWithoutOutsideDNS(t *testing.T) {
+	o := outside{lookup: func(_ context.Context, h string) ([]netip.Addr, error) {
+		if h == "nas.firma.example" {
+			return []netip.Addr{netip.MustParseAddr("192.168.1.9")}, nil
+		}
+		return nil, &net.DNSError{IsNotFound: true}
+	}}
+	for h, want := range map[string]string{"github.com": "", "ziel.example": "", "nas.firma.example": refuseInside, "nas.lan": refuseInside, "127.1": refuseInside} {
+		if got := o.refuse(context.Background(), h, "443"); got != want {
+			t.Errorf("%s: %q", h, got)
+		}
+	}
+	o = outside{lookup: testDNS}
+	if got := o.refuse(context.Background(), "fehlt.example", "443"); got != refuseDNS {
+		t.Errorf("mit Internet-DNS: %q", got)
+	}
+}
+
+// Nur nötige Methoden; Fehlerseiten des Proxys gehen nicht im Wortlaut weiter.
+func TestRelayMethodsAndErrorPages(t *testing.T) {
+	var seen atomic.Int32
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen.Add(1)
+		w.Header().Set("X-Cache-Info", r.Header.Get("Proxy-Authorization"))
+		w.Header().Set("Retry-After", "7")
+		if r.Header.Get("Max-Forwards") != "" {
+			t.Error("Max-Forwards kam an")
+		}
+		w.WriteHeader(503)
+		fmt.Fprintf(w, "Anfrage: %v", r.Header)
+	}))
+	defer up.Close()
+	relay := startRelay(t, up.URL, "ada", testPass)
+	cl := &http.Client{Transport: &http.Transport{Proxy: http.ProxyURL(relay)}, Timeout: 10 * time.Second}
+	do := func(m string) *http.Response {
+		req, _ := http.NewRequest(m, "http://ziel.example/", nil)
+		req.Header.Set("Max-Forwards", "0")
+		resp, err := cl.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp
+	}
+	for _, m := range []string{"TRACE", "TRACK", "OPTIONS", "PUT", "DELETE", "PROPFIND", "trace"} {
+		if resp := do(m); resp.StatusCode != 405 {
+			t.Errorf("%s: %d", m, resp.StatusCode)
+		}
+	}
+	if seen.Load() != 0 {
+		t.Error("eine unnötige Methode kam beim Proxy an")
+	}
+	for _, m := range []string{"GET", "HEAD", "POST"} {
+		resp := do(m)
+		b, _ := io.ReadAll(resp.Body)
+		if resp.StatusCode != 503 || resp.Header.Get("Retry-After") != "7" || resp.Header.Get("X-Cache-Info") != "" || strings.Contains(string(b), "Basic") {
+			t.Errorf("%s: %d %v %q", m, resp.StatusCode, resp.Header, b)
+		}
+	}
+}
+
+// Auch ein Proxy-Rechner, der gar nicht antwortet, heißt „Proxy antwortet nicht“ und nicht „Ziel nicht erreichbar“.
+func TestProbeSilentProxy(t *testing.T) {
+	silent, err := net.Listen("tcp", "127.0.0.1:0") // nimmt an, spricht aber kein TLS
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer silent.Close()
+	relay := startRelay(t, "https://"+silent.Addr().String(), "ada", "geheim-x")
+	for _, probe := range []string{"https://ziel.example/", "http://ziel.example/"} {
+		start := time.Now()
+		if r := Probe(context.Background(), Options{Proxy: http.ProxyURL(relay)}, Target{Key: "x", Probe: probe}); r.State != StateProxyDown {
+			t.Errorf("%s: %+v nach %v", probe, r, time.Since(start))
+		}
+	}
+	// ohne Vermittler: der Verbindungsaufbau hängt
+	u, _ := url.Parse("http://proxy.example:3128")
+	hang := func(ctx context.Context, _, _ string) (net.Conn, error) {
+		<-ctx.Done()
+		return nil, &net.OpError{Op: "dial", Err: ctx.Err()}
+	}
+	o := Options{Proxy: http.ProxyURL(u), Timeout: time.Second, Dial: hang}
+	if r := Probe(context.Background(), o, Target{Key: "x", Probe: "https://ziel.example/"}); r.State != StateProxyDown {
+		t.Errorf("ohne Vermittler: %+v", r)
+	}
+}
+
+func TestProbeInsideTarget(t *testing.T) {
+	var seen atomic.Int32
+	up := fakeProxy(t, "ada:"+testPass, "127.0.0.1:1", &seen)
+	relay := startRelay(t, up.URL, "ada", testPass)
+	for u, want := range map[string]State{"https://nas.haus.example/": StateInside, "http://nas.haus.example/": StateInside, "https://fehlt.example/": StateDNS, "http://fehlt.example/": StateDNS} {
+		if r := Probe(context.Background(), Options{Proxy: http.ProxyURL(relay)}, Target{Key: "x", Probe: u}); r.State != want {
+			t.Errorf("%s: %+v", u, r)
+		}
+	}
+	if seen.Load() != 0 {
+		t.Error("beim Proxy angekommen")
+	}
+	// schon beim Prüfen neuer Angaben, also vor dem Eintragen
+	f, _ := Proxy{URL: up.URL, User: "ada"}.ProbeFunc(testPass, nil)
+	if r := Probe(context.Background(), Options{Proxy: f}, Target{Key: "x", Probe: "https://nas.lan/"}); r.State != StateInside {
+		t.Errorf("%+v", r)
+	}
+}
+
+func TestRelayTunnelLimit(t *testing.T) {
+	r := &Relay{Upstream: &url.URL{Scheme: "http", Host: "127.0.0.1:1"}, targets: outside{lookup: testDNS}}
+	r.tunnels.Store(relayTunnels)
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodConnect, "ziel.example:443", nil)
+	req.Host = "ziel.example:443"
+	r.ServeHTTP(w, req)
+	if w.Code != 503 || r.tunnels.Load() != relayTunnels {
+		t.Errorf("%d %d", w.Code, r.tunnels.Load())
 	}
 }

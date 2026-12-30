@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"pdh/internal/ha"
 	"pdh/internal/inet"
 )
 
@@ -116,7 +117,7 @@ func TestInetProxyDraftExpires(t *testing.T) {
 // Das gespeicherte Kennwort geht nie an eine andere Adresse und nie für einen anderen Benutzer.
 func TestInetProxyKeepsPasswordOnlyForSameProxy(t *testing.T) {
 	stored := func(f *inetFixture) {
-		for n, s := range (inet.ProxyRender{Proxy: inet.Proxy{URL: "http://proxy.example:3128", User: "ada", Port: 3131}, Pass: proxySecret, Mark: inetMark, Exe: "/x"}).Files() {
+		for n, s := range (inet.ProxyRender{Proxy: inet.Proxy{URL: "http://proxy.example:3128", User: "ada", Port: 3131}, Pass: proxySecret, Mark: inetMark}).Files() {
 			f.put(t, inetProxyDir+"/"+n, s)
 		}
 	}
@@ -192,7 +193,7 @@ func TestInetProxyAndCertsKeepEachOther(t *testing.T) {
 	both := func() *inetFixture {
 		f, _ := proxyFixture(t)
 		f.put(t, "etc/pdh/internet/certs/pdh-internet-"+ca.Fingerprint+".crt", ca.PEM)
-		for n, s := range (inet.ProxyRender{Proxy: inet.Proxy{URL: "http://proxy.example:3128", User: "ada", Port: 3131}, Pass: proxySecret, Mark: inetMark, Exe: "/x"}).Files() {
+		for n, s := range (inet.ProxyRender{Proxy: inet.Proxy{URL: "http://proxy.example:3128", User: "ada", Port: 3131}, Pass: proxySecret, Mark: inetMark}).Files() {
 			f.put(t, inetProxyDir+"/"+n, s)
 		}
 		return f
@@ -246,5 +247,81 @@ func TestSvcProxy(t *testing.T) {
 	}
 	if got := svcProxyAddr(); got != "10.1.2.3:3128" {
 		t.Errorf("%q", got)
+	}
+}
+
+// Der Proxy samt Kennwort liegt außerhalb von allem, was gesichert oder gespiegelt wird.
+func TestInetProxyOutsideBackups(t *testing.T) {
+	inside := func(what, dir string) {
+		if dir == inetProxyDir || strings.HasPrefix(inetProxyDir+"/", strings.TrimSuffix(dir, "/")+"/") {
+			t.Errorf("%s nimmt %s mit (%s)", what, inetProxyDir, dir)
+		}
+	}
+	for _, s := range drFileSources("/opt/pdh", func(string) bool { return true }) {
+		inside("Sicherung", s.Path)
+	}
+	for _, s := range ha.MirrorSources("/opt/pdh", ha.Settings{}) {
+		inside("Spiegelung", s.Path)
+	}
+}
+
+// Nach einem Update bekommt der Vermittler das neue Programm – nur wenn nichts anderes läuft.
+func TestInetSync(t *testing.T) {
+	proxy := func() *inetFixture {
+		f, _ := proxyFixture(t)
+		for n, s := range (inet.ProxyRender{Proxy: inet.Proxy{URL: "http://proxy.example:3128", User: "ada", Port: 3131}, Pass: proxySecret, Mark: inetMark}).Files() {
+			f.put(t, inetProxyDir+"/"+n, s)
+		}
+		return f
+	}
+	f, _ := proxyFixture(t)
+	if !f.a.inetSync(context.Background()) || len(f.calls) != 0 {
+		t.Errorf("ohne Proxy: %v", f.calls)
+	}
+	f = proxy()
+	if !f.a.inetSync(context.Background()) || len(f.calls) != 1 || !strings.Contains(fmt.Sprint(f.calls[0]), "abgleich.sh abgleich ") {
+		t.Errorf("%v", f.calls)
+	}
+	if f.a.lockHolder() != "" {
+		t.Error("Sperre bleibt")
+	}
+	f = proxy()
+	release, _ := f.a.lockAcquire(lockPDH)
+	if f.a.inetSync(context.Background()) || len(f.calls) != 0 {
+		t.Errorf("neben einem Update: %v", f.calls)
+	}
+	release()
+	f.put(t, "var/lib/pdh-internet/state", fmt.Sprintf("id=ab\nphase=wait\nstarted=%d\n", time.Now().Unix()))
+	if f.a.inetSync(context.Background()) || len(f.calls) != 0 {
+		t.Errorf("während einer offenen Änderung: %v", f.calls)
+	}
+}
+
+// Kommt das Update wegen des Proxys nicht an seinen Zweig, steht das in der Meldung.
+func TestUpdateTargetNamesProxy(t *testing.T) {
+	for _, k := range inetProxyKeys {
+		t.Setenv(k, "")
+	}
+	for state, want := range map[inet.State]string{
+		inet.StateProxyDown: "Update-Zweig nicht erreichbar. Der Proxy proxy.example:3128 antwortet nicht.",
+		inet.StateProxyAuth: "Update-Zweig nicht erreichbar. Der Proxy proxy.example:3128 nimmt die Anmeldung nicht an.",
+		inet.StateDown:      "Update-Zweig nicht erreichbar",
+	} {
+		f, _ := proxyFixture(t)
+		f.a.gitRun = jobFakeGit(true, "")
+		f.a.inetProbe = func(context.Context, inetProbeReq) ([]inet.Result, error) {
+			return []inet.Result{{Key: "github", State: state, Proxy: true}}, nil
+		}
+		f.put(t, inetProxyDir+"/conf", "url=http://proxy.example:3128\n")
+		if _, _, err := f.a.updateTarget(context.Background()); err == nil || err.Error() != want {
+			t.Errorf("%s: %v", state, err)
+		}
+	}
+}
+
+func TestInetRelaySaysWhatIsMissing(t *testing.T) {
+	t.Setenv("CREDENTIALS_DIRECTORY", "")
+	if err := inetRelay(); err == nil || !strings.Contains(err.Error(), "LXC") {
+		t.Errorf("%v", err)
 	}
 }

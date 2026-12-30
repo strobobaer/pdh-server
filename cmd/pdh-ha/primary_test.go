@@ -173,8 +173,6 @@ func TestConfigArchiveRoundTrip(t *testing.T) {
 	os.MkdirAll(filepath.Join(etc, "sub"), 0o700)
 	os.WriteFile(filepath.Join(etc, "ha", "node.key"), []byte("geheim"), 0o600)
 	os.WriteFile(filepath.Join(etc, "sub", "a.conf"), []byte("a"), 0o600)
-	os.MkdirAll(filepath.Join(etc, "internet", "proxy"), 0o700)
-	os.WriteFile(filepath.Join(etc, "internet", "proxy", "login"), []byte("geheim"), 0o600)
 	arch, err := configArchive(repo, etc)
 	if err != nil {
 		t.Fatal(err)
@@ -191,9 +189,6 @@ func TestConfigArchiveRoundTrip(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(etc2, "ha")); !os.IsNotExist(err) {
 		t.Fatal("/etc/pdh/ha darf nie übertragen werden")
-	}
-	if _, err := os.Stat(filepath.Join(etc2, "internet", "proxy")); !os.IsNotExist(err) {
-		t.Fatal("Der Proxy samt Kennwort darf nie übertragen werden")
 	}
 }
 

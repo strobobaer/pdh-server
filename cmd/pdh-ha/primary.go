@@ -200,8 +200,8 @@ func configArchive(repo, etc string) ([]byte, error) {
 		rel, _ := filepath.Rel(etc, p)
 		rel = filepath.ToSlash(rel)
 		if de.IsDir() {
-			if rel == "ha" || rel == "internet/proxy" {
-				return filepath.SkipDir // knotenspezifisch, nie übertragen (Proxy samt Kennwort)
+			if rel == "ha" {
+				return filepath.SkipDir // knotenspezifisch, nie übertragen
 			}
 			fi, err := de.Info()
 			if err != nil {

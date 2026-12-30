@@ -424,9 +424,6 @@ func TestDRSourcesExcludeHA(t *testing.T) {
 			if !strings.Contains(args, "--exclude=/ha/") {
 				t.Errorf("etc-pdh ohne Ausschluss von ha/: %s", args)
 			}
-			if !strings.Contains(args, "--exclude=/internet/proxy/") {
-				t.Errorf("Das Kennwort des Proxys käme aufs Netzlaufwerk: %s", args)
-			}
 		case "systemd":
 			i, j := strings.Index(args, "--exclude=pdh-ha.service"), strings.Index(args, "--include=pdh*.service")
 			if i < 0 || j < 0 || i > j {
@@ -526,7 +523,7 @@ func TestRestoreScript(t *testing.T) {
 	for _, want := range []string{"recovery.signal", "recovery_target_action = 'promote'", "gunzip -c", "pg_is_in_recovery",
 		"apt.postgresql.org", "Keine Grundsicherung vor", "--restore", "docker volume create", "docker compose up -d",
 		"sources.json", "install-update-agent.sh", "--yes", "--time",
-		"--exclude=/ha/", "--exclude=/internet/proxy/", "-path /etc/pdh/internet/proxy -prune", "pdh-ha.service", "-path /etc/pdh/ha -prune", "Ausfallschutz mit zwei Servern danach neu einrichten"} {
+		"--exclude=/ha/", "pdh-ha.service", "-path /etc/pdh/ha -prune", "Ausfallschutz mit zwei Servern danach neu einrichten"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("pdh-restore.sh ohne %q", want)
 		}

@@ -17,8 +17,8 @@ confirm() { api confirm "{\"id\":\"$(sid)\",\"by\":\"Labor\"}" >/dev/null; }
 direct_off() { x 'ip route del default 2>/dev/null; true'; }
 cut_power() { power_cut "$@"; for _ in $(seq 30); do x true 2>/dev/null && break; sleep 1; done; x 'systemctl stop lab-route; ip route del default 2>/dev/null; true'; }
 relay() { x 'systemctl is-active pdh-internet 2>/dev/null; true'; }
-port() { x "sed -n 's/^port=//p' /etc/pdh/internet/proxy/conf"; }
-web() { x "set -a; . /etc/pdh/internet/proxy/env; set +a; curl -sS -m 25 -o /dev/null -w '%{http_code}' https://github.com/ 2>&1"; }
+port() { x "sed -n 's/^port=//p' /etc/pdh-internet/conf"; }
+web() { x "set -a; . /etc/pdh-internet/env; set +a; curl -sS -m 25 -o /dev/null -w '%{http_code}' https://github.com/ 2>&1"; }
 pull() { x 'docker rmi -f alpine:3 >/dev/null 2>&1; docker pull -q alpine:3 2>&1 | tail -1'; }
 leaks() { # wo das Kennwort (auch kodiert) außer in „login“ steht. Die Muster kommen aus einer Datei, sonst fände die Suche sich selbst
   x 'python3 -c "import sys,base64,urllib.parse as u; p=sys.stdin.read(); print(p); print(p[6:15]); print(base64.b64encode((\"labor:\"+p).encode()).decode()); print(u.quote(p,safe=\"\"))" >/tmp/muster
@@ -27,7 +27,7 @@ leaks() { # wo das Kennwort (auch kodiert) außer in „login“ steht. Die Must
     for p in /proc/[0-9]*; do n=$(cat $p/comm 2>/dev/null); tr "\0" " " <$p/cmdline 2>/dev/null | f "Aufruf $n"; tr "\0" " " <$p/environ 2>/dev/null | f "Umgebung $n"; done
     systemctl show pdh pdh-update-agent docker pdh-internet | f systemctl; docker info 2>/dev/null | f docker
     grep -rlF -f /tmp/muster /etc /run /var/lib /var/log /usr/local /var/www /opt/pdh 2>/dev/null | grep -v -e /var/lib/docker/ -e /var/lib/containerd/; true'; }
-allowed='^(/etc/pdh/internet/proxy/login|/var/lib/pdh-internet/alt(\.[a-z]+)?/proxy/login|/run/credentials/pdh-internet.service/login)$'
+allowed='^(/etc/pdh-internet/login|/var/lib/pdh-internet/alt(\.[a-z]+)?/proxy/login|/run/credentials/pdh-internet.service/login)$'
 
 direct_off; x 'rm -rf /tmp/git-probe'; START=$(etc)
 echo "1. Ohne Proxy kein Internet"
@@ -62,22 +62,34 @@ echo "4. Wechsel auf den Proxy mit Anmeldung"
 is "Prüfung mit Kennwort" "$(check $Q labor "$PW" '')" '"state":"ok"'
 set_proxy $Q labor "$PW" .labor.example >/dev/null; is "wartet" "$(until_phase wait)" wait; ready
 is "Vermittler läuft" "$(relay)" active
-is "Programme kennen nur ihn" "$(x "grep -h PROXY /etc/pdh/internet/proxy/env")" "HTTPS_PROXY=http://127.0.0.1:$(port)"
+is "Programme kennen nur ihn" "$(x "grep -h PROXY /etc/pdh-internet/env")" "HTTPS_PROXY=http://127.0.0.1:$(port)"
 is "Ziele erreichbar" "$(probe)" '"state":"ok"'; is "curl" "$(web)" 200
 is "apt" "$(x 'apt-get update 2>&1 | tail -3; echo Ergebnis ${PIPESTATUS[0]}')" "Ergebnis 0"
-is "git" "$(x 'set -a; . /etc/pdh/internet/proxy/env; git ls-remote https://github.com/git/git HEAD 2>&1')" HEAD
-is "Python" "$(x 'set -a; . /etc/pdh/internet/proxy/env; python3 -c "import requests; print(requests.get(\"https://pypi.org/simple/pip/\",timeout=20).status_code)" 2>&1 | tail -1')" 200
+is "git" "$(x 'set -a; . /etc/pdh-internet/env; git ls-remote https://github.com/git/git HEAD 2>&1')" HEAD
+is "Python" "$(x 'set -a; . /etc/pdh-internet/env; python3 -c "import requests; print(requests.get(\"https://pypi.org/simple/pip/\",timeout=20).status_code)" 2>&1 | tail -1')" 200
 is "nie ins Haus" "$(x "curl -s -m 10 -o /dev/null -w '%{http_code}' -x http://127.0.0.1:$(port) http://172.31.77.5:80/")" 403
+x 'grep -q labor-haus /etc/hosts || echo "172.31.77.5 nas.labor-haus.example" >>/etc/hosts'
+via() { x "curl -s -m 15 -o /dev/null -w '%{http_code}%{http_connect}' $2 -x http://127.0.0.1:$(port) $1"; }
+for t in http://127.1/ http://0x7f.0.0.1/ http://172.31.19717/ http://nas.labor-haus.example/; do is "nicht ins Haus: $t" "$(via $t)" 403000; done
+is "auch nicht mit CONNECT" "$(via https://nas.labor-haus.example/)" 000403
+is "unnötige Methode" "$(via http://github.com/ '-X TRACE')" 405000
+x 'cp /etc/resolv.conf /tmp/; echo "nameserver 172.31.77.5" >/etc/resolv.conf; systemctl restart pdh-internet'
+is "ohne DNS fürs Internet geht es weiter" "$(web)" 200; is "aber nicht ins Haus" "$(via http://nas.labor-haus.example/)" 403000
+x 'cat /tmp/resolv.conf >/etc/resolv.conf; systemctl restart pdh-internet'
 is "nur Port 80 und 443" "$(x "curl -s -m 10 -o /dev/null -w '%{http_connect}' -x http://127.0.0.1:$(port) https://github.com:22/")" 403
 is "lauscht nur am eigenen Rechner" "$(x "ss -Hltn 'sport = :$(port)' | awk '{print \$4}'")" "127.0.0.1:$(port)"
 is "läuft nicht als root" "$(x '[[ $(stat -c %u /proc/$(systemctl show -p MainPID --value pdh-internet)) -ge 61184 ]] && echo eigen')" eigen
 is "Status ohne Kennwort" "$(api status)" '"user":"labor"'
 is "Kennwort nirgends sonst" "[$(printf %s "$PW" | leaks | grep -vE "$allowed" | sort -u | tr '\n' ' ')]" "[]"
-is "die Suche findet es dort" "$(printf %s "$PW" | leaks)" /etc/pdh/internet/proxy/login
-is "Ordner nur für root" "$(x 'stat -c "%a %U" /etc/pdh/internet /etc/pdh/internet/proxy /etc/pdh/internet/proxy/login | tr "\n" " "')" "700 root 700 root 600 root"
+is "die Suche findet es dort" "$(printf %s "$PW" | leaks)" /etc/pdh-internet/login
+is "Ordner nur für root" "$(x 'stat -c "%a %U" /etc/pdh-internet /etc/pdh-internet/login | tr "\n" " "')" "700 root 600 root"
 is "Auftrag aufgeräumt" "$(x 'ls /run/pdh-internet/neu /run/pdh-internet/auftrag 2>&1 | grep -c "No such"')" 2
 x 'chmod 750 /usr/local/bin; systemctl restart pdh-internet'; is "startet auch aus einem gesperrten Ordner" "$(relay)$(web)" active200; x 'chmod 755 /usr/local/bin'
 confirm; LOGIN=$(etc)
+is "kein altes Kennwort aufgehoben" "$(printf %s "$PW" | leaks | grep -v credentials)" /etc/pdh-internet/login; set_proxy $Q labor '' .vier.example >/dev/null; until_phase wait >/dev/null; confirm; ready
+is "auch nach einer weiteren Änderung" "[$(x 'ls -d /var/lib/pdh-internet/alt* 2>/dev/null')]" "[]"
+is "zurueck sagt, warum nicht" "$(x 'pdh-internet zurueck 2>&1')" "Ein altes Kennwort hebt der Server nach dem Bestätigen nicht auf"
+set_proxy $Q labor '' .labor.example >/dev/null; until_phase wait >/dev/null; confirm; ready; LOGIN=$(etc)
 
 echo "5. Ändern ohne neues Kennwort, Frist, Zurücknehmen"
 is "andere Adresse braucht es neu" "$(check $P labor '' '')" "Bitte das Kennwort eintragen"
@@ -101,12 +113,21 @@ is "während der Frist" "$(until_phase restored 90)" restored; ready; is "Stand 
 
 echo "7. Proxy fällt aus und kommt wieder"
 docker stop -t 1 "$N-proxy-login-1" >/dev/null; is "Prüfung nennt ihn" "$(probe)" '"state":"proxy_down"'
+x 'ip neigh replace 172.31.77.4 lladdr 02:00:00:00:00:99 dev eth0 nud permanent' # Der Rechner schweigt, auch ohne „nicht erreichbar“
+is "auch wenn der Rechner nur schweigt" "$(probe)" '"state":"proxy_down"'
+is "Update nennt den Proxy" "$(x "curl -s -m 60 -H 'Authorization: Bearer labor-token-0123456789abcdefghijklmnop' -d '{}' http://127.0.0.1:8091/v1/update/job/start")" "Der Proxy 172.31.77.4:3128 antwortet nicht"
+x 'ip neigh del 172.31.77.4 dev eth0'
 docker start "$N-proxy-login-1" >/dev/null; sleep 3; is "ohne Zutun wieder da" "$(web)" 200
 x 'systemctl kill -s KILL pdh-internet'; sleep 5; is "Vermittler startet selbst neu" "$(relay)$(web)" active200
 x 'systemctl stop pdh-internet'; is "Status meldet ihn" "$(api status)" '"relay_up":false'; x 'systemctl start pdh-internet'
 
 echo "8. Von Hand Eingetragenes"
 x 'pdh-internet aus >/dev/null'; ready; is "/etc wie am Anfang" "$(etc)" "$START"; is "Vermittler weg" "$(relay)" inactive
+is "Programm des Vermittlers weg" "$(x 'ls /usr/local/lib/pdh-internet 2>&1')" "No such file"
+x 'mount --make-rprivate /' # wie in einem LXC-Container: systemd kann Diensten keine Zugangsdateien geben
+set_proxy $Q labor "$PW" '' >/dev/null; is "Dienst startet nicht: zurück" "$(until_phase restored)" restored; ready
+is "Grund genannt" "$(msg)" "LXC-Container"; is "/etc wie am Anfang" "$(etc)" "$START"; is "Kennwort weg" "[$(printf %s "$PW" | leaks | tr '\n' ' ')]" "[]"
+x 'mount --make-rshared /'
 x "printf 'HTTPS_PROXY=\"http://hans:Geheim-7@172.31.77.3:3128\"\n' >/etc/pdh/proxy.env"
 S1=$(api status); is "gefunden" "$S1" '"where":"/etc/pdh/proxy.env","addr":"172.31.77.3:3128"'; is "ohne Anmeldung gezeigt" "$([[ $S1 == *Geheim-7* ]] || echo ja)" ja
 is "abgelehnt" "$(check $P '' '' '')" "von Hand eingetragen"; x 'mv /etc/pdh/proxy.env /tmp/'
@@ -123,7 +144,12 @@ confirm; ready; set_proxy $Q labor '' .drei.example true >/dev/null; is "mit Hä
 is "Docker lädt über den Proxy" "$(pull)" "docker.io/library/alpine:3"
 is "docker info ohne Kennwort" "$(x 'docker info 2>/dev/null | grep -i https.proxy')" "http://127.0.0.1:"
 is "Kennwort nirgends sonst" "[$(printf %s "$PW" | leaks | grep -vE "$allowed" | sort -u | tr '\n' ' ')]" "[]"
-confirm; ready; is "aus: Hinweis zu Docker" "$(x 'pdh-internet aus')" "Docker übernimmt das erst"
+confirm; ready
+set_proxy $Q labor '' .fuenf.example false >/dev/null; until_phase wait >/dev/null; api revert "{\"id\":\"$(sid)\"}" >/dev/null; until_phase restored >/dev/null; ready
+is "zurück ohne Docker-Neustart: kein Hinweis" "[$(warn | grep Docker)]" "[]"
+set_proxy $Q labor '' .fuenf.example false >/dev/null; until_phase wait >/dev/null; x 'systemctl restart docker'; api revert "{\"id\":\"$(sid)\"}" >/dev/null; until_phase restored >/dev/null; ready
+is "Docker startete dazwischen: Hinweis" "$(warn)" "Docker übernimmt das erst"
+is "aus: Hinweis zu Docker" "$(x 'pdh-internet aus')" "Docker übernimmt das erst"
 x 'systemctl stop docker docker.socket containerd; rmdir /etc/cni/net.d /etc/cni' 2>/dev/null; ready; is "/etc wie am Anfang" "$(etc)" "$START"
 
 echo "10. Nextcloud (nachgestelltes occ)"
@@ -142,6 +168,15 @@ NC=/var/www/nextcloud; conf() { x "cat $NC/c.json"; }
 set_proxy $Q labor "$PW" .labor.example false $NC >/dev/null; until_phase wait >/dev/null
 is "Proxy eingetragen" "$(conf)" '"proxy":"127.0.0.1:'; is "Ausnahmen" "$(conf)" '".labor.example"'; is "ohne Kennwort" "$([[ $(conf) == *Kenn* ]] || echo ja)" ja
 confirm; ready; x 'pdh-internet aus >/dev/null'; is "wieder weg" "$(conf)" "{}"; ready
+x "cat >$NC/c.json" <<<'{"proxyexclude":["10.9.9.9","selt\"sam\\x"]}'
+set_proxy $Q labor "$PW" .labor.example false $NC >/dev/null; until_phase wait >/dev/null; confirm; ready
+is "eigene Ausnahmen bleiben" "$(conf)" '["10.9.9.9", "selt\"sam\\x", "localhost"'; is "dazu die des PDH" "$(conf)" '".labor.example"'
+x "python3 - <<'E'
+import json; f='$NC/c.json'; c=json.load(open(f)); c['proxyexclude'].append('von-hand.example'); json.dump(c,open(f,'w'))
+E"
+set_proxy $Q labor '' .sechs.example false $NC >/dev/null; until_phase wait >/dev/null; is "später Dazugeschriebenes auch" "$(conf)" '"von-hand.example"'
+is "Altes des PDH ist weg" "$([[ $(conf) == *.labor.example* ]] || echo ja)$(conf)" 'ja{'; confirm; ready
+x 'pdh-internet aus >/dev/null'; is "nur Eigenes entfernt" "$(conf)" '{"proxyexclude":["10.9.9.9", "selt\"sam\\x", "von-hand.example"]}'; ready
 x "echo '{\"proxy\":\"eigener:1\"}' >$NC/c.json"; set_proxy $P '' '' '' false $NC >/dev/null; until_phase wait >/dev/null
 is "eigener Proxy bleibt" "$(warn)$(conf)" "schon einen eigenen Proxy"; x 'pdh-internet aus >/dev/null'; is "auch danach" "$(conf)" "eigener:1"; ready
 x 'mv /var/www/nextcloud /tmp/nc; mv /usr/local/bin/php /tmp/'
@@ -158,5 +193,28 @@ is "status am Server" "$(x 'pdh-internet status')" "mit Anmeldung"
 x 'systemctl stop pdh pdh-update-agent'; is "aus ohne PDH und Agent" "$(x 'pdh-internet aus 2>&1')" "Alle Stammzertifikate und der Proxy"
 x 'systemctl start pdh pdh-update-agent'; ready; is "/etc wie am Anfang" "$(etc)" "$START"
 docker restart -t 1 "$N-proxy-login-1" >/dev/null
+
+echo "12. PDH geht auf die Fassung davor zurück und kommt wieder"
+prog() { x "install -m 755 $1/pdh $1/pdh-update-agent /usr/local/bin/ && systemctl restart pdh-update-agent pdh"; ready; }
+same() { x "cmp -s $1 $2 && echo gleich"; }
+V=/usr/local/lib/pdh-internet
+set_proxy $Q labor "$PW" '' >/dev/null; until_phase wait >/dev/null; confirm; ready
+if x 'test -x /labor/alt/pdh-update-agent'; then
+  prog /labor/alt; is "alter Agent läuft" "$(api status)" '"certs":[]'
+  x 'systemctl restart pdh-internet'; is "Vermittler startet weiter" "$(relay)$(web)" active200
+  is "alter Agent kommt hinaus" "$(probe)" '"state":"ok"'
+  add "$Z" >/dev/null; is "Zertifikat mit der alten Fassung" "$(until_phase wait)" wait; confirm; ready
+  change "{\"action\":\"remove\",\"fingerprints\":[\"$(fp <<<"$Z")\"],\"by\":\"Labor\"}" >/dev/null; is "und wieder weg" "$(until_phase wait)" wait; confirm; ready
+  is "Proxy bleibt" "$(relay)$(web)" active200
+  x 'systemctl restart pdh-internet'; is "auch nach einem Neustart" "$(relay)$(web)" active200
+  is "altes Skript liegt da" "[$(same /usr/local/sbin/pdh-internet $V/pdh-internet)]" "[]"
+  x "cp $V/vermittler /tmp/v && printf x >>/tmp/v && install -m 755 /tmp/v $V/vermittler"; prog /labor
+  for _ in $(seq 60); do [[ $(same /usr/local/bin/pdh-update-agent $V/vermittler) == gleich ]] && break; sleep 1; done
+  is "neues Programm für den Vermittler" "$(same /usr/local/bin/pdh-update-agent $V/vermittler)$(relay)$(web)" gleichactive200
+  is "neues Skript" "$(same /usr/local/sbin/pdh-internet $V/pdh-internet)" gleich
+  is "Rest der alten Fassung nimmt den Proxy nicht mit" "$(x 'pdh-internet zurueck 2>&1')$(until_phase restored)$(relay)" restoredactive; ready
+fi
+is "unbrauchbares Programm: das bisherige bleibt" "$(x 'pdh-internet abgleich /bin/false 2>&1')$(relay)$(web)" "der bisherige läuft weiter.active200"
+x "bash $V/pdh-internet aus >/dev/null"; ready; is "Notausgang neben dem Programm" "$(etc)" "$START"; is "nichts bleibt liegen" "$(x "ls $V 2>&1")" "No such file"
 x 'systemctl start lab-route; systemctl restart lab-route'
 echo "$S: $ok ok, $bad Fehler"; [[ $bad == 0 ]]

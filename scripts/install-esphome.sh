@@ -111,7 +111,7 @@ esphome_apt() {
 proxy_from_server() { # Proxy der Seite „Internetzugang“ bzw. von pdh-install.sh, falls der Aufrufer keinen mitgibt. Nur gelesen, nie ausgeführt.
     local f k v
     [[ -z "${HTTPS_PROXY:-}${https_proxy:-}${HTTP_PROXY:-}${http_proxy:-}" ]] || return 0
-    for f in /etc/pdh/internet/proxy/env /etc/pdh/proxy.env; do
+    for f in /etc/pdh-internet/env /etc/pdh/proxy.env; do
         [[ -r "$f" ]] || continue
         while IFS='=' read -r k v; do
             case "$k" in

@@ -99,7 +99,7 @@ for p in $MQTT_PORTS; do [[ "$p" =~ ^[0-9]{1,5}$ ]] || die "Ungueltiger MQTT-Por
 
 # ── Proxy ────────────────────────────────────────────────────────────────
 # Steht auf der Seite „Internetzugang“ ein Proxy, gilt nur er: Dieses Skript richtet dann keinen zweiten ein.
-PDH_INET_ENV="/etc/pdh/internet/proxy/env" PDH_INET_PROXY=0
+PDH_INET_ENV="/etc/pdh-internet/env" PDH_INET_PROXY=0
 if [[ -r "$PDH_INET_ENV" ]]; then
   PDH_INET_PROXY=1 PROXY=""
   HTTPS_PROXY="$(sed -n 's/^HTTPS_PROXY=//p' "$PDH_INET_ENV")" NO_PROXY="$(sed -n 's/^NO_PROXY=//p' "$PDH_INET_ENV")"

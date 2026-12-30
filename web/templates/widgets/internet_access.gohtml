@@ -48,11 +48,12 @@
     {{if and (not $.WhyNot) (not $.Polling)}}<details><summary class="ia-err" style="cursor:pointer">{{t "Entfernen …"}}</summary>
       <form style="margin-top:var(--sp-2)" hx-post="/admin/server-config/internet/proxy-remove" hx-sync="#internet-panel:replace" hx-target="#internet-panel" hx-swap="outerHTML" hx-disabled-elt="#internet-panel button" data-band-action
         hx-confirm="{{t "Proxy „%s“ entfernen? Der Server geht dann wieder direkt ins Internet. Das PDH startet neu. Danach hast du 5 Minuten zum Bestätigen, sonst gilt der alte Stand." .URL}}">
+        <p class="sc-sub">{{t "Kommt der Server ohne Proxy nicht ins Internet, nimmt er das Entfernen von selbst zurück. Soll der Proxy trotzdem weg, am Server aufrufen:"}} <code>sudo pdh-internet aus</code></p>
         {{if $.St.HasDocker}}{{template "internet-docker-proxy"}}{{end}}{{template "internet-pass" $.NeedPass}}
         <button class="btn btn-danger" type="submit"><i class="ti ti-trash" aria-hidden="true"></i> {{t "Proxy entfernen"}}</button>
       </form></details>{{end}}</div>{{end}}
   {{if .Proxy.Found}}<div class="ia-box warn"><p style="margin:0 0 var(--sp-2)"><i class="ti ti-hand-stop ia-warn" aria-hidden="true"></i> <b>{{t "Am Server ist schon ein Proxy von Hand eingetragen."}}</b> {{t "Das PDH überschreibt ihn nie. Soll er hier gepflegt werden, bitte zuerst diese Stellen am Server bereinigen:"}}</p>
-    <ul style="margin:0">{{range .Proxy.Found}}<li class="ia-host"><code>{{.Where}}</code>{{with .Addr}} – {{.}}{{end}}</li>{{end}}</ul></div>{{end}}
+    <ul style="margin:0;padding-left:var(--sp-4)">{{range .Proxy.Found}}<li class="ia-host"><code>{{.Where}}</code>{{with .Addr}} – {{.}}{{end}}</li>{{end}}</ul></div>{{end}}
   {{range .Proxy.Notes}}<p class="sc-sub">{{t "In %s steht auch ein Proxy. Er gilt nur für Anmeldungen am Server, das PDH ändert ihn nicht." .Where}}</p>{{end}}
 
   {{if .WhyNot}}{{if not .Proxy.Now}}<div class="ia-box"><i class="ti ti-info-circle" aria-hidden="true"></i> {{.WhyNot}}</div>{{end}}
@@ -78,6 +79,7 @@
     <label class="ia-field">{{t "Proxy-Adresse"}}<input class="form-input" name="proxy_url" value="{{.Proxy.URL}}" placeholder="http://proxy.firma.local:3128" inputmode="url" autocapitalize="off" spellcheck="false" maxlength="300" required></label>
     <label class="ia-field">{{t "Benutzer (leer = ohne Anmeldung)"}}<input class="form-input" name="proxy_user" value="{{.Proxy.User}}" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="200"></label>
     <label class="ia-field">{{t "Kennwort für den Proxy"}}<input class="form-input" type="password" name="proxy_pass" autocomplete="new-password" maxlength="500">
+      <small class="sc-sub">{{t "Bei http:// gehen Benutzer und Kennwort unverschlüsselt zum Proxy, auch schon beim Prüfen. Bitte ein eigenes Konto nur für diesen Server verwenden."}}</small>
       {{with .Proxy.Now}}{{if .User}}<small class="sc-sub">{{t "Leer lassen behält das eingetragene Kennwort. Bei anderer Adresse oder anderem Benutzer neu eingeben."}}</small>{{end}}{{end}}</label>
     <label class="ia-field">{{t "Ausnahmen: geht direkt, nicht über den Proxy"}}<textarea class="form-input" name="proxy_direct" rows="4" spellcheck="false" autocapitalize="off">{{.Proxy.Direct}}</textarea>
       <small class="sc-sub">{{t "Je Zeile ein Name, eine Endung wie .firma.local, eine IP-Adresse oder ein Netz. Trage hier Namen aus dem Haus ein, die im DNS wie Internetnamen aussehen."}}</small></label>

@@ -698,11 +698,14 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     Dienste mit Ziel im Internet dort eintragen; neue Sätze von Agent und Skript in `inetAgentTexts`.
     Neue lange Aufträge als Kind des Agenten fragen `inetBlocks` und stehen in `inetOther`. Den Zustand schreibt nur, wer die Sperre des Skripts
     hält; Ablehnungen gehen in die Datei `hinweis`. Dauerregeln
-    zum Proxy: Zertifikate und Proxy sind ein gemeinsamer Stand (`set_state`, `copy_state`; neue Dateien in `PROXYFILES` und `inet.ProxyRender`).
-    Das Kennwort steht nur in `/etc/pdh/internet/proxy/login` und geht einmal mit „Prüfen“ zum Agenten; angewendet wird nur dessen Entwurf (`draft`).
+    zum Proxy: Zertifikate und Proxy sind ein gemeinsamer Stand (`set_state`, `copy_proxy`; neue Dateien in `PROXYFILES` und `inet.ProxyRender`).
+    Das Kennwort steht nur in `/etc/pdh-internet/login` und geht einmal mit „Prüfen“ zum Agenten; angewendet wird nur dessen Entwurf (`draft`).
     Mit Anmeldung oder `https://` kennen alle Programme nur den Vermittler (`pdh-internet.service`, 127.0.0.1). Das gespeicherte Kennwort gilt
-    nur für dieselbe Adresse und denselben Benutzer. Von Hand Eingetragenes (`inetFound`) sperrt und wird nie überschrieben. Der Ordner `proxy`
-    kommt in keine Sicherung, Spiegelung oder Übertragung; `ALL_PROXY` wird nie gesetzt, `pdh-ha` bekommt keinen Proxy.
+    nur für dieselbe Adresse und denselben Benutzer. Von Hand Eingetragenes (`inetFound`) sperrt und wird nie überschrieben. Der Ordner
+    `/etc/pdh-internet` liegt absichtlich neben `/etc/pdh` (Sicherung, Spiegelung, ältere Fassungen räumen dort ab). Der Vermittler läuft aus einer
+    eigenen Programmkopie (`/usr/local/lib/pdh-internet`), damit ein Rückweg des PDH ihn nicht abschaltet; nach einem Update gleicht `inetSync`
+    sie ab. Ziele des Vermittlers entscheidet nur `inet/outside.go`; mit Auflösung und Verbindungsaufbau bleibt er unter der Zeit der Probe
+    (10 s). `ALL_PROXY` wird nie gesetzt, `pdh-ha` bekommt keinen Proxy.
 
 ### Wartet auf den Anwender
 

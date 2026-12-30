@@ -18,10 +18,11 @@ im Kapitel „Versionen & Updates“ an.
 - „Prüfen“ zeigt vorher, welche Ziele über den Proxy ankommen; ohne Bestätigung innerhalb von 5 Minuten oder bei einer Verschlechterung gilt wieder der alte Stand.
 - Ausnahmen für den Proxy: Das eigene Netz geht immer direkt, weitere Namen und Netze trägst du selbst ein; Namen aus den Einstellungen, die ins eigene Netz zeigen, schlägt das PDH vor.
 - Das Widget „Internetzugang“ zeigt den Proxy und meldet, wenn die Verbindung dorthin nicht läuft.
+- „Update prüfen“ und der Start eines Updates nennen den Proxy, wenn GitHub seinetwegen nicht erreichbar ist.
 
 ### Geändert
 
-- Ein von Hand oder bei der Installation eingetragener Proxy wird auf der Seite „Internetzugang“ angezeigt und nie überschrieben.
+- Ein von Hand oder bei der Installation eingetragener Proxy wird auf der Seite „Internetzugang“ angezeigt und nie überschrieben; eigene Ausnahmen in Nextcloud bleiben stehen.
 - Zusatzdienste: „Neue Versionen prüfen“ geht jetzt auch über den Proxy des Servers.
 
 ### Behoben
@@ -31,6 +32,7 @@ im Kapitel „Versionen & Updates“ an.
 ### Sicherheit
 
 - Das Kennwort des Proxys liest nur der Server selbst; es steht nie in Anzeige, Protokoll, Docker oder Nextcloud und kommt nicht in Sicherung und Spiegelung. Nach einer Wiederherstellung bitte neu eintragen.
+- Über die Verbindung zum Proxy erreicht der Server nur Ziele im Internet; Namen aus dem eigenen Netz gehören in die Ausnahmen.
 
 ## [0.82.508] – 2026-12-29
 

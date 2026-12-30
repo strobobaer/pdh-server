@@ -117,6 +117,58 @@ func TestInternetProxyRefusals(t *testing.T) {
 	}
 }
 
+// Meldungen des Agenten zum Kennwort stehen am Kennwortfeld; die Warnung vor http:// steht schon dort, bevor jemand prüft.
+func TestInternetProxyPasswordField(t *testing.T) {
+	f := proxyWebEnv(t)
+	if b := f.post(f.h.InternetPanelWeb, nil).Body.String(); !strings.Contains(b, "auch schon beim Prüfen") {
+		t.Error("Formular ohne Hinweis auf die unverschlüsselte Anmeldung")
+	}
+	for _, msg := range []string{"Bitte das Kennwort eintragen. Das gespeicherte gilt nur für die bisherige Adresse und den bisherigen Benutzer.", "Das gespeicherte Kennwort ist nicht lesbar. Bitte neu eintragen."} {
+		f.fail["/v1/internet/proxy/check"] = errors.New(msg)
+		w := f.post(f.h.InternetProxyCheckWeb, proxyForm())
+		if w.Header().Get("X-PDH-Field") != "proxy_pass" || !strings.Contains(w.Body.String(), msg) {
+			t.Errorf("%q: Feld %q", msg, w.Header().Get("X-PDH-Field"))
+		}
+	}
+	f.fail["/v1/internet/proxy/check"] = errors.New("Diese Angaben sind schon eingetragen.")
+	if w := f.post(f.h.InternetProxyCheckWeb, proxyForm()); w.Header().Get("X-PDH-Field") != "" {
+		t.Error("andere Meldung am Kennwortfeld")
+	}
+}
+
+// Auf einem Server, der die Verbindung nicht starten kann, nennt die Seite Grund und Stand.
+func TestInternetProxyRestoredSaysWhy(t *testing.T) {
+	f := proxyWebEnv(t)
+	f.st.State = &inetAgentState{ID: "x", Phase: "restored", Changed: time.Now(), Msg: "Die Verbindung zum Proxy startet auf diesem Server nicht (z. B. in einem LXC-Container)."}
+	if b := f.post(f.h.InternetPanelWeb, nil).Body.String(); !strings.Contains(b, "LXC-Container). Der vorige Stand gilt wieder.") {
+		t.Error("Grund oder Stand fehlt")
+	}
+}
+
+// „Update prüfen“ nennt den Proxy, wenn es an ihm liegt.
+func TestUpdateProxyTrouble(t *testing.T) {
+	f := proxyWebEnv(t)
+	inner, state := f.h.netAgentHook, inet.StateProxyDown
+	f.h.netAgentHook = func(ctx context.Context, method, path string, body, out any) error {
+		if path == "/v1/internet/probe" {
+			f.calls = append(f.calls, method+" "+path)
+			b, _ := json.Marshal(map[string]any{"results": []inet.Result{{Key: "github", State: state, Proxy: true}}})
+			return json.Unmarshal(b, out)
+		}
+		return inner(ctx, method, path, body, out)
+	}
+	if s := f.h.updateProxyTrouble(context.Background(), "de"); s != "" || f.called("POST /v1/internet/probe") {
+		t.Errorf("ohne Proxy: %q", s)
+	}
+	f.st.Proxy = &inetProxyState{URL: "http://proxy.example:3128", ID: "7"}
+	if s := f.h.updateProxyTrouble(context.Background(), "de"); !strings.HasPrefix(s, "Der Proxy ist nicht erreichbar (proxy.example:3128). ") {
+		t.Errorf("%q", s)
+	}
+	if state = inet.StateOK; f.h.updateProxyTrouble(context.Background(), "de") != "" {
+		t.Error("dem Proxy angelastet, obwohl GitHub über ihn antwortet")
+	}
+}
+
 func TestInternetProxyRightsAndRemove(t *testing.T) {
 	f := proxyWebEnv(t)
 	f.pwOK = true
@@ -138,7 +190,7 @@ func TestInternetProxyRightsAndRemove(t *testing.T) {
 	}
 	f.st.Proxy = &inetProxyState{URL: "http://proxy.example:3128", User: "ada", Relay: true, ID: "7"}
 	b := f.post(f.h.InternetPanelWeb, nil).Body.String()
-	for _, want := range []string{"Verbindung zum Proxy läuft nicht", "Proxy entfernen", "Proxy ändern", `value="ada"`, "behält das eingetragene Kennwort"} {
+	for _, want := range []string{"Verbindung zum Proxy läuft nicht", "sudo pdh-internet aus", "nimmt er das Entfernen von selbst zurück", "Proxy entfernen", "Proxy ändern", `value="ada"`, "behält das eingetragene Kennwort"} {
 		if !strings.Contains(b, want) {
 			t.Errorf("Karte ohne %q", want)
 		}

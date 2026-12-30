@@ -218,6 +218,8 @@ func inetExplain(lang string, r inet.Result) (kind, icon, text, next string) {
 			tr(lang, "Bitte den Betreuer, dieses Ziel auszunehmen, oder das Stammzertifikat der Firewall eintragen."))
 	case inet.StateDNS:
 		return l("err", "ti-world-off", tr(lang, "Der Name wird nicht aufgelöst"), tr(lang, "DNS-Server unter „Netzwerk“ prüfen: Er muss Internetnamen kennen."))
+	case inet.StateInside:
+		return l("err", "ti-home-question", tr(lang, "Das Ziel steht im eigenen Netz und geht nicht über den Proxy"), tr(lang, "Den Namen beim Proxy unter „Ausnahmen“ eintragen."))
 	case inet.StateProxyDown:
 		return l("err", "ti-plug-off", tr(lang, "Der Proxy ist nicht erreichbar"), tr(lang, "Proxy-Adresse am Server und den Proxy selbst prüfen."))
 	case inet.StateProxyAuth:
@@ -354,7 +356,7 @@ func (h *Handler) inetPanelFor(ctx context.Context, r *http.Request) *inetPanel 
 		}
 		switch s.Phase {
 		case "restored":
-			p.LastKind, p.LastMsg = "warn", inetAgentText(lang, s.Msg)
+			p.LastKind, p.LastMsg = "warn", inetAgentText(lang, s.Msg)+" "+tr(lang, "Der vorige Stand gilt wieder.")
 		case "restore_failed":
 			p.LastKind, p.LastMsg = "err", inetAgentText(lang, s.Msg)
 		}

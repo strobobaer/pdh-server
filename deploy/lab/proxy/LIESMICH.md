@@ -37,7 +37,8 @@ Proxy-Adresse und Anmeldung (Etappe 2), danach einzeln:
 
 Der Server verliert dabei seinen direkten Weg ins Internet. Zwei Proxys stehen bereit: `172.31.77.3:3128` ohne und `172.31.77.4:3128` mit
 Anmeldung. Geprüft werden Eintragen, Wechseln, alle Rückwege samt Stromausfall, ein ausgefallener Proxy, von Hand Eingetragenes, apt, git, Python,
-Docker, ein nachgestelltes Nextcloud, Zertifikat und Proxy zusammen – und dass das Kennwort nirgends auftaucht.
+Docker, ein nachgestelltes Nextcloud, Zertifikat und Proxy zusammen – und dass das Kennwort nirgends auftaucht. Der letzte Abschnitt setzt das
+PDH auf eine ältere Fassung zurück; dafür beide Programme der Version davor nach `$LABOR_BIN/alt` bauen (fehlen sie, entfällt er).
 
 Mehrere Labore nebeneinander: `LABOR_NAME` setzen (gilt für Compose und Proben). Das Netz 172.31.77.0/24 kann nur eines benutzen.
 

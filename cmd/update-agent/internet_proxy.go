@@ -28,7 +28,7 @@ import (
 )
 
 const (
-	inetProxyDir  = "/etc/pdh/internet/proxy"
+	inetProxyDir  = inet.ProxyDir
 	inetRelayUnit = "pdh-internet"
 	inetDraftKeep = 10 * time.Minute
 
@@ -275,8 +275,6 @@ func (d *inetDraft) take(id string, now time.Time) (inet.Proxy, string, bool) {
 	return d.conf, d.pass, true
 }
 
-var inetExeRe = regexp.MustCompile(`^/[A-Za-z0-9._/-]+$`)
-
 // inetProxyFiles: der gewünschte Stand des Ordners „proxy“. Bei einer Änderung der Zertifikate bleibt er, wie er ist.
 func (a *updateAgent) inetProxyFiles(req inetApplyReq, id string) (map[string]string, error) {
 	cur, have := a.inetProxyConf()
@@ -295,20 +293,16 @@ func (a *updateAgent) inetProxyFiles(req inetApplyReq, id string) (map[string]st
 			return nil, errors.New(inetDraftMsg)
 		}
 		p.ID = id
-		exe := inetExecutable()
 		if p.NeedsRelay() {
 			if p.Port = inetRelayPort(cur); p.Port == 0 {
 				return nil, errors.New("Für die Verbindung zum Proxy ist kein Port frei (3129 bis 3148).")
-			}
-			if a.inetRoot == "" && !inetExeRe.MatchString(exe) {
-				return nil, errors.New("Der Update-Agent wurde nicht gefunden.")
 			}
 		}
 		var apt []string
 		for _, t := range inetAptTargets(a.inetFsRoot()) {
 			apt = append(apt, t.Host)
 		}
-		return inet.ProxyRender{Proxy: p, Pass: pass, Fixed: inetFixedDirect(), Apt: apt, Mark: inetMark, Exe: exe}.Files(), nil
+		return inet.ProxyRender{Proxy: p, Pass: pass, Fixed: inetFixedDirect(), Apt: apt, Mark: inetMark}.Files(), nil
 	}
 	if !have {
 		return nil, nil
@@ -346,8 +340,11 @@ func inetRelayPort(cur inet.Proxy) int {
 func inetRelay() error {
 	dir := os.Getenv("CREDENTIALS_DIRECTORY")
 	raw, err := os.ReadFile(filepath.Join(dir, "conf"))
-	if err != nil || dir == "" {
-		return errors.New("internet-vermittler: nur als Dienst pdh-internet")
+	if dir == "" {
+		return errors.New("internet-vermittler: Die Zugangsdateien von systemd fehlen. Das ist so, wenn er nicht als Dienst pdh-internet startet oder der Server sie nicht bereitstellen kann (z. B. in einem LXC-Container).")
+	}
+	if err != nil {
+		return errors.New("internet-vermittler: Die Zugangsdatei „conf“ ist nicht lesbar.")
 	}
 	p, ok := inet.ReadProxyConf(raw)
 	if !ok || p.Port == 0 {
@@ -377,4 +374,82 @@ func inetRelay() error {
 	defer stop()
 	log.SetFlags(0)
 	return (&inet.Relay{Upstream: up, Log: func(s string) { log.Print(s) }}).Serve(ctx, l)
+}
+
+// inetProxyTrouble: Liegt es am Proxy, dass GitHub nicht antwortet? "" = kein Proxy oder er ist nicht schuld.
+func (a *updateAgent) inetProxyTrouble(ctx context.Context) string {
+	addr := ""
+	if p, ok := a.inetProxyConf(); ok {
+		addr = p.Host()
+	} else if addr = svcProxyAddr(); addr == "" {
+		return ""
+	}
+	run := a.inetProbe
+	if run == nil {
+		run = inetProbeProcess
+	}
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	res, err := run(ctx, inetProbeReq{Keys: []string{"github"}})
+	if err != nil || len(res) != 1 {
+		return ""
+	}
+	switch res[0].State {
+	case inet.StateProxyDown:
+		return "Der Proxy " + addr + " antwortet nicht."
+	case inet.StateProxyAuth, inet.StateProxyKind:
+		return "Der Proxy " + addr + " nimmt die Anmeldung nicht an."
+	case inet.StateProxyDeny:
+		return "Der Proxy " + addr + " lehnt github.com ab."
+	}
+	return ""
+}
+
+const inetSyncUnit = "pdh-internet-abgleich"
+
+// inetSync: Der Vermittler ist eine eigene Kopie dieses Programms. Nach einem Update bringt das Skript sie auf den neuen Stand,
+// sobald nichts anderes läuft (es startet den Vermittler neu). done = nichts mehr zu tun.
+func (a *updateAgent) inetSync(ctx context.Context) (done bool) {
+	if a.mode != "systemd" {
+		return true
+	}
+	if _, ok := a.inetProxyConf(); !ok {
+		return true
+	}
+	release, busy := a.lockTryExclusive(lockInternet)
+	if busy != "" {
+		return false
+	}
+	defer release()
+	if a.inetPending() || a.inetRunning(ctx) || a.inetOther() != "" {
+		return false
+	}
+	// eigene Datei: „pdh-internet.sh“ daneben gehört einem Auftrag
+	script := a.inetPath("/run/pdh-internet/abgleich.sh")
+	err := os.MkdirAll(filepath.Dir(script), 0o700)
+	if err == nil {
+		err = os.WriteFile(script, inetScriptLF(), 0o700)
+	}
+	if err != nil {
+		log.Printf("internetzugang: Abgleich des Vermittlers: %v", err)
+		return true
+	}
+	out, err := a.execUnit(ctx, unitCall{Unit: inetSyncUnit, OutFile: a.osOutFile(inetSyncUnit), Label: "abgleich", Timeout: 3 * time.Minute,
+		Argv: []string{"bash", script, "abgleich", inetExecutable()}})
+	if err != nil {
+		log.Printf("internetzugang: Abgleich des Vermittlers gescheitert: %v %s", err, netLastLine(string(out), nil))
+	} else if s := strings.TrimSpace(string(out)); s != "" {
+		log.Printf("internetzugang: %s", s)
+	}
+	return true
+}
+
+func (a *updateAgent) inetSyncLoop(ctx context.Context) {
+	for !a.inetSync(ctx) {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(30 * time.Second):
+		}
+	}
 }

@@ -1,8 +1,8 @@
 package inet
 
 // Vermittler: Alle Programme des Servers kennen nur http://127.0.0.1:<Port>; er hängt die Anmeldung an und verbindet zum
-// echten Proxy. Er bricht nichts auf, lässt nur Port 80 und 443 zu und nie Ziele im Haus. Fehlertexte und Protokoll nennen
-// weder Ziel noch Anmeldung.
+// echten Proxy. Er bricht nichts auf, lässt nur Port 80 und 443 und nur die nötigen Methoden zu und nie Ziele im Haus
+// (outside.go). Fehlertexte und Protokoll nennen weder Ziel noch Anmeldung.
 
 import (
 	"bufio"
@@ -15,25 +15,37 @@ import (
 	"net"
 	"net/http"
 	"net/http/httputil"
-	"net/netip"
 	"net/url"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
 // relayHeader: Der Vermittler läuft, der Proxy dahinter antwortet aber nicht. Die Probe unterscheidet das von einer Ablehnung.
+// Bei einer eigenen Ablehnung steht dort der Grund (outside.go).
 const relayHeader = "X-Pdh-Vermittler"
+
+const (
+	relayDial    = 5 * time.Second // samt TLS; mit der Namensauflösung kürzer als die Probe (10 s), sonst sähe sie nur eine Zeitüberschreitung
+	relayTunnels = 2000
+)
+
+var relayMethods = []string{http.MethodGet, http.MethodHead, http.MethodPost} // dazu CONNECT
 
 type Relay struct {
 	Upstream *url.URL    // samt Anmeldung
 	TLS      *tls.Config // nur für https-Proxys; nil = Bestand des Systems
 	Log      func(string)
 
-	once sync.Once
-	http *httputil.ReverseProxy
-	mu   sync.Mutex
-	told map[string]time.Time
+	targets outside
+	tunnels atomic.Int32
+	once    sync.Once
+	http    *httputil.ReverseProxy
+	mu      sync.Mutex
+	told    map[string]time.Time
 }
 
 // say: jede Ursache höchstens einmal je Minute.
@@ -51,20 +63,6 @@ func (r *Relay) say(s string) {
 	}
 }
 
-// relayAllowed: nur Ziele im Internet. Namen löst erst der Proxy auf; hier fallen nur eindeutige Ziele im Haus heraus.
-func relayAllowed(host, port string) bool {
-	host = strings.ToLower(strings.TrimSuffix(strings.Trim(host, "[]"), "."))
-	if port != "80" && port != "443" {
-		return false
-	}
-	if a, err := netip.ParseAddr(host); err == nil {
-		a = a.Unmap()
-		return a.IsGlobalUnicast() && !a.IsPrivate() && !netip.MustParsePrefix("100.64.0.0/10").Contains(a)
-	}
-	return hostOK(host) && strings.Contains(host, ".") && !strings.HasSuffix(host, ".local") && !strings.HasSuffix(host, ".ts.net") &&
-		!strings.HasSuffix(host, ".internal") && !strings.HasSuffix(host, ".localhost")
-}
-
 func (r *Relay) fail(w http.ResponseWriter, code int, why string) {
 	if why != "" {
 		w.Header().Set(relayHeader, why)
@@ -72,23 +70,63 @@ func (r *Relay) fail(w http.ResponseWriter, code int, why string) {
 	http.Error(w, http.StatusText(code), code)
 }
 
+// refused beantwortet eine Anfrage an ein nicht erlaubtes Ziel.
+func (r *Relay) refused(w http.ResponseWriter, req *http.Request, host, port string) bool {
+	why := r.targets.refuse(req.Context(), host, port)
+	switch why {
+	case "":
+		return false
+	case refuseDNS:
+		r.fail(w, http.StatusBadGateway, why)
+	default:
+		r.fail(w, http.StatusForbidden, why)
+	}
+	return true
+}
+
 func (r *Relay) init() {
-	tr := &http.Transport{Proxy: http.ProxyURL(r.Upstream), TLSClientConfig: r.TLS, DialContext: (&net.Dialer{Timeout: 10 * time.Second}).DialContext,
-		TLSHandshakeTimeout: 10 * time.Second, ResponseHeaderTimeout: 60 * time.Second, IdleConnTimeout: 30 * time.Second, MaxIdleConns: 20, DisableCompression: true}
+	// Die Verbindung samt TLS baut dial auf; für den Transport ist der Proxy deshalb immer http
+	via := *r.Upstream
+	via.Scheme = "http"
+	tr := &http.Transport{Proxy: http.ProxyURL(&via), DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) { return r.dial(ctx) },
+		ResponseHeaderTimeout: 60 * time.Second, IdleConnTimeout: 30 * time.Second, MaxIdleConns: 20, DisableCompression: true}
 	r.http = &httputil.ReverseProxy{Transport: tr, FlushInterval: -1, ErrorLog: log.New(io.Discard, "", 0),
 		Rewrite: func(p *httputil.ProxyRequest) {
 			p.Out.URL, p.Out.Host = p.In.URL, p.In.Host
+			p.Out.Header.Del("Max-Forwards")
+			p.Out.Header.Del("Upgrade")
+			p.Out.Header.Del("Connection")
 		},
 		ModifyResponse: func(resp *http.Response) error {
 			if resp.StatusCode == http.StatusProxyAuthRequired {
 				r.say("Der Proxy nimmt die Anmeldung nicht an (407)")
 			}
+			plainError(resp)
 			return nil
 		},
 		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, _ error) {
 			r.say("Der Proxy ist nicht erreichbar")
-			r.fail(w, http.StatusBadGateway, "down")
+			r.fail(w, http.StatusBadGateway, refuseDown)
 		}}
+}
+
+// plainError: Eine Fehlerseite des Proxys kann die Anfrage wiedergeben. Weiter geht nur, was Programme brauchen.
+func plainError(resp *http.Response) {
+	if resp.StatusCode < 400 {
+		return
+	}
+	keep := http.Header{}
+	for _, k := range []string{"Proxy-Authenticate", "Www-Authenticate", "Retry-After", "Date"} {
+		if v := resp.Header.Values(k); len(v) > 0 {
+			keep[k] = v
+		}
+	}
+	resp.Body.Close()
+	text := http.StatusText(resp.StatusCode) + "\n"
+	keep.Set("Content-Type", "text/plain; charset=utf-8")
+	keep.Set("Content-Length", strconv.Itoa(len(text)))
+	resp.Header, resp.Trailer, resp.ContentLength, resp.TransferEncoding = keep, nil, int64(len(text)), nil
+	resp.Body = io.NopCloser(strings.NewReader(text))
 }
 
 func (r *Relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
@@ -102,17 +140,18 @@ func (r *Relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		port = "80"
 	}
 	switch {
+	case !slices.Contains(relayMethods, req.Method):
+		w.Header().Set("Allow", "GET, HEAD, POST, CONNECT")
+		r.fail(w, http.StatusMethodNotAllowed, "")
 	case req.URL.Scheme != "http" || req.URL.Host == "":
 		r.fail(w, http.StatusBadRequest, "")
-	case !relayAllowed(req.URL.Hostname(), port):
-		r.fail(w, http.StatusForbidden, "ziel")
-	default:
+	case !r.refused(w, req, req.URL.Hostname(), port):
 		r.http.ServeHTTP(w, req)
 	}
 }
 
 func (r *Relay) dial(ctx context.Context) (net.Conn, error) {
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, relayDial)
 	defer cancel()
 	c, err := (&net.Dialer{}).DialContext(ctx, "tcp", r.Upstream.Host)
 	if err != nil || r.Upstream.Scheme != "https" {
@@ -133,14 +172,23 @@ func (r *Relay) dial(ctx context.Context) (net.Conn, error) {
 
 func (r *Relay) tunnel(w http.ResponseWriter, req *http.Request) {
 	host, port, err := net.SplitHostPort(req.Host)
-	if err != nil || !relayAllowed(host, port) {
-		r.fail(w, http.StatusForbidden, "ziel")
+	if err != nil {
+		r.fail(w, http.StatusBadRequest, "")
+		return
+	}
+	defer r.tunnels.Add(-1)
+	if r.tunnels.Add(1) > relayTunnels {
+		r.say("Zu viele Verbindungen gleichzeitig")
+		r.fail(w, http.StatusServiceUnavailable, refuseFull)
+		return
+	}
+	if r.refused(w, req, host, port) {
 		return
 	}
 	up, err := r.dial(req.Context())
 	if err != nil {
 		r.say("Der Proxy ist nicht erreichbar")
-		r.fail(w, http.StatusBadGateway, "down")
+		r.fail(w, http.StatusBadGateway, refuseDown)
 		return
 	}
 	defer up.Close()
@@ -158,12 +206,15 @@ func (r *Relay) tunnel(w http.ResponseWriter, req *http.Request) {
 	}
 	if err != nil {
 		r.say("Der Proxy antwortet nicht verständlich")
-		r.fail(w, http.StatusBadGateway, "down")
+		r.fail(w, http.StatusBadGateway, refuseDown)
 		return
 	}
 	if resp.StatusCode != http.StatusOK {
 		if resp.StatusCode == http.StatusProxyAuthRequired {
 			r.say("Der Proxy nimmt die Anmeldung nicht an (407)")
+			for _, v := range resp.Header.Values("Proxy-Authenticate") {
+				w.Header().Add("Proxy-Authenticate", v)
+			}
 		}
 		code := resp.StatusCode
 		if code < 300 || code > 599 {

@@ -25,6 +25,7 @@ var inetAgentTexts = []string{
 	"Bitte gleich noch einmal.",
 
 	"Das Eintragen ist gescheitert.",
+	"Die Verbindung zum Proxy startet auf diesem Server nicht (z. B. in einem LXC-Container).",
 	"Das Anwenden wurde unterbrochen (z. B. durch einen Neustart des Servers).",
 	"Der Zustand ließ sich nicht speichern.",
 	"Die Uhr des Servers wurde zurückgestellt.",
@@ -50,7 +51,6 @@ var inetAgentTexts = []string{
 	"Bis dahin lädt es womöglich keine neuen Abbilder.",
 	"Nextcloud benutzt noch die bisherige Einstellung für den Proxy.",
 	"Nextcloud hat schon einen eigenen Proxy eingetragen, dort ändert das PDH nichts.",
-	"Nextcloud hat schon eigene Ausnahmen für einen Proxy eingetragen, dort ändert das PDH nichts.",
 
 	"Der Wecker für den Rückweg ließ sich nicht stellen.",
 	"Auf dem Server fehlt das Paket „ca-certificates“.",
