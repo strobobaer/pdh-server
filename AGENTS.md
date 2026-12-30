@@ -723,6 +723,15 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     Neue lange Aufträge als Kind des Agenten fragen `inetBlocks` und stehen in `inetOther`. Den Zustand schreibt nur, wer die Sperre des Skripts
     hält; Ablehnungen gehen in die Datei `hinweis`. Für Etappe 2: `set_certs` löscht `/etc/pdh/internet` noch ganz.
 
+36. **Cloudflare WARP** (Entwurf `2026-12-30-cloudflare-warp-design.md`, sechs Etappen, neben Tailscale nutzbar): **Etappe 1** (Handys und PCs über den
+    vorhandenen Tunnel, Seite „Cloudflare-Geräte“) mit 0.82.517 gebaut (Migrationen 650/651, `warp*.go`, `core/cfaccess`,
+    `integrations/cloudflare/devices.go`), gegen ein nachgestelltes Cloudflare geprüft; offen Probe mit echtem Konto und Geräten (Anwender). Danach Etappe 2
+    (Terminals mit eigenem Zugang, Karten nur gekoppelt). Dauerregeln: Von selbst wird nur geschlossen oder verengt, nie geöffnet; Eingang im PDH erst nach
+    Regel und Probe von außen, beim Ausschalten zuerst zu. Jede Anfrage unter dem internen Namen prüft `WarpMiddleware` (Nachweis über
+    `cfaccess.Verify`, Person aus `warp_people`), im Zweifel zu; die Herkunft `viaWarp` ist immer außerhalb. Bei Cloudflare gilt als eigen nur Name samt
+    Marke (Tunnel-Ziel: Name samt AUD); anderes nur melden. Kontoweite Einstellungen liest das PDH nur. Ein Rollentausch wartet nie auf Cloudflare. Neue Wege,
+    die Tunnel-Ziele oder DNS schreiben, fragen `warpGuard`.
+
 ### Wartet auf den Anwender
 
 1. Alte Editoren und `label_templates`: Claude testet (automatisch und im Browser an lokaler Testinstanz) und legt eine

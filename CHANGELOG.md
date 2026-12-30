@@ -10,6 +10,20 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.517] – 2026-12-30
+
+### Neu
+
+- Cloudflare-Geräte: Zugelassene Personen erreichen das PDH mit Handy oder PC von unterwegs über die Cloudflare-App (Cloudflare One, früher WARP) unter einem eigenen Namen. Ein- und ausschalten unter „Netzwerk & Fernzugang → Cloudflare-Geräte“ (neue Oberfläche); ab Werk aus, Tailscale und die bisherige Adresse bleiben unverändert.
+- Cloudflare-Geräte: Eine Prüfliste zeigt, was am Cloudflare-Konto noch fehlt, und das Widget „Cloudflare-Geräte“, ob der Zugang offen ist und wie viele Plätze belegt sind.
+- Freigabeliste für die Firewall: Ist der Zugang für Cloudflare-Geräte eingeschaltet, stehen seine Ziele darauf.
+
+### Sicherheit
+
+- Cloudflare-Geräte: Herein kommt nur, wer im PDH zugelassen ist, ein Gerät der eigenen Cloudflare-Organisation benutzt und sich dort mit einem Code per E-Mail angemeldet hat. Das PDH prüft den Nachweis bei jeder Anfrage selbst und zählt den Zugang immer als außerhalb; mit Karte anmelden geht darüber nicht.
+- Cloudflare-Geräte: Ist der Schutz bei Cloudflare gelockert oder kommt von außen eine Antwort ohne Anmeldung, schließt das PDH den Zugang selbst und meldet es.
+- Neues Recht „Cloudflare-Geräte: Zugang für Handys und PCs schalten, Personen zulassen“ (`system.warp`), ab Werk nur für Administratoren.
+
 ## [0.82.513] – 2026-12-30
 
 ### Behoben
