@@ -481,11 +481,16 @@ func (h *Handler) printFile(w http.ResponseWriter, r *http.Request, name string,
 	}
 	data, err := make()
 	if err != nil {
-		componentLog("druck").Error().Err(err).Msg("pdf zum speichern")
+		status, msg := http.StatusInternalServerError, "Der Ausdruck konnte nicht erzeugt werden."
+		if rej := (printReject{}); errors.As(err, &rej) {
+			status, msg = rej.Status, rej.Msg
+		} else {
+			componentLog("druck").Error().Err(err).Msg("pdf zum speichern")
+		}
 		if e.state == printStateNew {
 			h.printSettle(ticket, printStateNew, "")
 		}
-		printFail(w, http.StatusInternalServerError, printStateFree, tr(lang, "Der Ausdruck konnte nicht erzeugt werden."))
+		printFail(w, status, printStateFree, tr(lang, msg))
 		return
 	}
 	if e.state == printStateNew {

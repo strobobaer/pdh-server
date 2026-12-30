@@ -25,10 +25,10 @@ const (
 	defaultFont  = "dm-sans"
 	defaultScale = 100
 	minScale     = 70
-	maxScale     = 160
+	maxScale     = 200
 	defaultRow   = 100
 	minRow       = 70
-	maxRow       = 150
+	maxRow       = 200
 )
 
 // UIFont: waehlbare Schrift. Href leer = auf dem Geraet vorhanden; sonst die
@@ -63,15 +63,6 @@ func uiFont(id string) (UIFont, bool) {
 		}
 	}
 	return UIFont{}, false
-}
-
-// ScaleSteps: Auswahl fuer die Groesse (Admin-Formular).
-func (b Branding) ScaleSteps() []int {
-	var s []int
-	for v := minScale; v <= maxScale; v += 10 {
-		s = append(s, v)
-	}
-	return s
 }
 
 // Fonts: alle waehlbaren Schriften.

@@ -116,6 +116,11 @@ func buildLabelJob(kinds []string, templates map[string][]labelTemplate, q url.V
 			}
 		}
 	}
+	for k, l := range job.Layouts {
+		if t, ok := labelPrintText(q, k); ok && labelImages(k) && l != nil {
+			l.setText(t)
+		}
+	}
 	if len(used) == 0 && job.SizeSel == "" {
 		job.SizeSel = job.Size.Key
 	}
@@ -134,7 +139,9 @@ func (h *Handler) labelJobFor(ctx context.Context, items []labelItem, q url.Valu
 		}
 		templates[k] = list
 	}
-	return buildLabelJob(kinds, templates, q)
+	job := buildLabelJob(kinds, templates, q)
+	h.dropForeignImages(ctx, &job)
+	return job
 }
 
 // applyLayouts: Felder nach der Vorlage je Etikett (Browser-Druck).

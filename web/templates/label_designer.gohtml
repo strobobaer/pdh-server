@@ -68,6 +68,7 @@
 .ld-grid2 label.chk{flex-direction:row;align-items:center;gap:6px;color:var(--text);font-size:12px}
 .ld-grid2 .full{grid-column:1/-1}
 </style>
+<script src="{{uiURL "pdh-designer-label.js"}}"></script>
 <script>
 (function(){
   const SIZE = {key: {{.Size.Key}}, w: {{.Size.W}}, h: {{.Size.H}}};
@@ -205,8 +206,7 @@
   }
   function resize(key, w, h){
     if(!(w >= 20 && w <= 210 && h >= 10 && h <= 297)) return;
-    const sx = w / SIZE.w, sy = h / SIZE.h, f = Math.min(sx, sy);
-    els.forEach(e => { e.x *= sx; e.y *= sy; e.w *= sx; e.h *= sy; if(e.size) e.size = Math.max(4, Math.min(40, r1(e.size * f))); });
+    els = PDHLabelDesigner.scaleElements(els, {w: SIZE.w, h: SIZE.h}, {w, h}); // wie die Zeichenfläche und der Druck
     SIZE.key = key; SIZE.w = w; SIZE.h = h;
     els.forEach(clampEl);
     document.getElementById('ld-dim').textContent = w + ' × ' + h + ' mm';

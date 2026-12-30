@@ -40,8 +40,10 @@ const (
 	keyBrandLabelLogo  = "branding.label_logo"
 	keyLoginBG         = "branding.login_bg"
 	keyLoginBGDim      = "branding.login_bg_dim"
+	keyLoginBGFit      = "branding.login_bg_fit"
 	keyWorkBG          = "branding.work_bg"
 	keyWorkBGTransp    = "branding.work_bg_transparency"
+	keyWorkBGFit       = "branding.work_bg_fit"
 )
 
 const (
@@ -100,8 +102,10 @@ type Branding struct {
 	LabelLogo                      bool
 	LoginBG                        string // Anmelde-Hintergrund (/uploads/branding/...) oder leer
 	LoginBGDim                     int    // Abdunklung 0-80 %
+	LoginBGFit                     bool   // ganz sichtbar (einpassen) statt Fläche ausfüllen
 	WorkBG                         string // eigenes Bild neben dem Baum (/uploads/branding/...) oder leer
 	WorkBGTransp                   int    // Transparenz 0-100 %
+	WorkBGFit                      bool   // wie LoginBGFit, für das eigene Bild
 	SoundWelcome, SoundFault       string // eigene Klangdateien (/uploads/branding/...) oder leer = Standardklang (sounds.go)
 	Theme                         string         // Firmenstandard-Farbschema (theme.go)
 	ThemeColor                     string         // eigene Firmenfarbe #rrggbb oder leer
@@ -121,6 +125,14 @@ func (b Branding) WorkImage() string {
 		return b.WorkBG
 	}
 	return b.LoginBG
+}
+
+// WorkFit: Darstellung des Bilds, das WorkImage liefert – das Anmeldebild als Ersatz behält seine eigene.
+func (b Branding) WorkFit() bool {
+	if b.WorkBG != "" {
+		return b.WorkBGFit
+	}
+	return b.LoginBGFit
 }
 
 var (
@@ -150,6 +162,8 @@ func (h *Handler) branding() Branding {
 		if n, ok := parseLoginBGDim(h.appSetting(ctx, keyLoginBGDim, "")); ok {
 			b.LoginBGDim = n
 		}
+		b.LoginBGFit = h.appSetting(ctx, keyLoginBGFit, "") == bgFitContain
+		b.WorkBGFit = h.appSetting(ctx, keyWorkBGFit, "") == bgFitContain
 		b.WorkBG = loginBGURL(h.appSetting(ctx, keyWorkBG, ""))
 		if n, ok := parseWorkBGTransp(h.appSetting(ctx, keyWorkBGTransp, "")); ok {
 			b.WorkBGTransp = n
@@ -423,7 +437,22 @@ func (h *Handler) backgroundDelete(w http.ResponseWriter, r *http.Request, key, 
 	brandingRedirect(w, r, msg, err)
 }
 
-// BrandingLoginBGDimWeb: POST /admin/branding/login-bg/dim (Zahl 0-80)
+// bgFitContain: Bild ganz sichtbar, nie beschnitten; bgFitCover (Vorgabe) füllt die Fläche.
+const bgFitCover, bgFitContain = "cover", "contain"
+
+// saveBackground speichert Stärke und Darstellung eines Hintergrundbilds; ohne Angabe bleibt die Darstellung.
+func (h *Handler) saveBackground(r *http.Request, key string, n int, fitKey string) error {
+	fit := r.FormValue("fit")
+	if fit != "" && fit != bgFitCover && fit != bgFitContain {
+		return errors.New("Bitte eine Darstellung aus der Liste wählen.")
+	}
+	if err := h.setAppSetting(r.Context(), key, strconv.Itoa(n)); err != nil || fit == "" {
+		return err
+	}
+	return h.setAppSetting(r.Context(), fitKey, fit)
+}
+
+// BrandingLoginBGDimWeb: POST /admin/branding/login-bg/dim (Zahl 0-80, Darstellung)
 func (h *Handler) BrandingLoginBGDimWeb(w http.ResponseWriter, r *http.Request) {
 	if !h.canBranding(r) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
@@ -435,12 +464,12 @@ func (h *Handler) BrandingLoginBGDimWeb(w http.ResponseWriter, r *http.Request) 
 		brandingRedirect(w, r, "", fmt.Errorf("Die Abdunklung muss eine ganze Zahl von 0 bis %d sein.", loginBGDimMax))
 		return
 	}
-	err := h.setAppSetting(r.Context(), keyLoginBGDim, strconv.Itoa(n))
+	err := h.saveBackground(r, keyLoginBGDim, n, keyLoginBGFit)
 	resetBrandingCache()
-	brandingRedirect(w, r, "Abdunklung gespeichert.", err)
+	brandingRedirect(w, r, "Anmelde-Hintergrund gespeichert.", err)
 }
 
-// BrandingWorkBGTranspWeb: POST /admin/branding/work-bg/transparency (Zahl 0-100)
+// BrandingWorkBGTranspWeb: POST /admin/branding/work-bg/transparency (Zahl 0-100, Darstellung)
 func (h *Handler) BrandingWorkBGTranspWeb(w http.ResponseWriter, r *http.Request) {
 	if !h.canBranding(r) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
@@ -452,9 +481,9 @@ func (h *Handler) BrandingWorkBGTranspWeb(w http.ResponseWriter, r *http.Request
 		brandingRedirect(w, r, "", errors.New("Die Transparenz muss eine ganze Zahl von 0 bis 100 sein."))
 		return
 	}
-	err := h.setAppSetting(r.Context(), keyWorkBGTransp, strconv.Itoa(n))
+	err := h.saveBackground(r, keyWorkBGTransp, n, keyWorkBGFit)
 	resetBrandingCache()
-	brandingRedirect(w, r, "Transparenz gespeichert.", err)
+	brandingRedirect(w, r, "Arbeitsflächen-Hintergrund gespeichert.", err)
 }
 
 // BrandingSettingsWeb: POST /admin/branding/settings (Name, "wie App-Logo", Etiketten)
@@ -511,6 +540,8 @@ type LoginData struct {
 	Rules  []string // Passwort-Richtlinie ("reset", "change")
 	// Self: "change" aus dem Benutzermenü (angemeldet): fragt das aktuelle Passwort, Abbrechen führt zu Next.
 	Self bool
+	// Later: Beschriftung von „Später“ auf der Wechselseite ("change"); "" = nicht (mehr) verschiebbar.
+	Later string
 	// Spiegel: Anmeldung abgewiesen (?spiegel=1, mirror.go)
 	Mirror    bool
 	MirrorURL string // aktiver Server; "" = unbekannt

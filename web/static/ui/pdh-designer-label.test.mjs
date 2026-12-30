@@ -72,6 +72,51 @@ test('Größe wechseln: gedrehte Elemente tauschen die Achsen, Schrift folgt dem
   assert.equal(out[0].rot, undefined);
 });
 
+test('Bild: Kennung und Anpassung überleben Hin und zurück, ohne Bild bleibt die Fläche leer', () => {
+  const id = '01900000-0000-7000-8000-000000000001';
+  const base = { key: 'image', x: 0, y: 0, w: 210, h: 297, visible: true };
+  const k = L.toKern([{ ...base, id: 'a', asset: id, fit: 'cover' }, { ...base, id: 'b' }], []);
+  assert.equal(k[0].type, 'image');
+  assert.equal(k[0].asset, id);
+  assert.equal(k[1].asset, undefined);
+  const back = L.toElements(k);
+  assert.deepEqual([back[0].key, back[0].asset, back[0].fit], ['image', id, 'cover']);
+  assert.deepEqual([back[1].key, back[1].asset, back[1].fit], ['image', undefined, undefined]);
+});
+
+test('Größte Schrift: auf ganzen Blättern 72 pt, auf Etiketten 40 pt (wie labelMaxPt)', () => {
+  assert.equal(L.maxPt({ w: 148, h: 210 }), 72);
+  assert.equal(L.maxPt({ w: 105, h: 148 }), 40);
+  const big = [{ key: 'name', x: 0, y: 0, w: 100, h: 20, size: 36, visible: true }];
+  assert.equal(L.scaleElements(big, { w: 210, h: 297 }, { w: 297, h: 420 })[0].size, 50.9);
+});
+
+test('Eingepasstes Bild: der QR-Code bleibt auf dem Schild, auch in anderer Blattform (wie scaleLayout)', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const cases = JSON.parse(await readFile(new URL('../../../internal/web/testdata/label_image_scale.json', import.meta.url), 'utf8'));
+  for (const c of cases) {
+    const [w, h] = c.from, [x, y, qw, qh] = c.qr;
+    const out = L.scaleElements([{ key: 'image', id: 'b', fit: c.fit, x: 0, y: 0, w, h, visible: true }, { key: 'qr', x, y, w: qw, h: qh, visible: true }], { w, h }, { w: c.to[0], h: c.to[1] });
+    [c.image, c.want].forEach((want, i) => ['x', 'y', 'w', 'h'].forEach((k, j) => assert.ok(Math.abs(out[i][k] - want[j]) < 0.021, c.name + ' ' + out[i].key + '.' + k + ': ' + out[i][k])));
+  }
+});
+
+test('Anderes Bild oder andere Anpassung: der QR-Code bleibt an derselben Stelle des sichtbaren Bilds', () => {
+  const box = { x: 0, y: 0, w: 210, h: 297 };
+  assert.deepEqual(L.shownRect(box, 1, 'contain'), { x: 0, y: 43.5, w: 210, h: 210 });
+  assert.deepEqual(L.shownRect(box, 1, 'cover'), { x: -43.5, y: 0, w: 297, h: 297 });
+  assert.deepEqual(L.shownRect(box, 1, 'fill'), box);
+  assert.deepEqual(L.shownRect(box, 0, 'contain'), box); // noch kein Bild
+  const on = [{ id: 'q', type: 'lqr', x: 105, y: 148.5, w: 42, h: 42 }, { id: 't', type: 'lfield', x: 8, y: 150, w: 100, h: 7 }, { id: 'u', type: 'lbox', x: 0, y: 290, w: 10, h: 5 }];
+  // vorher füllte das Bild die Seite, jetzt ist es quadratisch: Mitte bei 0,6 / 0,5707, Größe mit dem kleineren Faktor
+  assert.deepEqual(L.followImage(on.slice(0, 2), box, L.shownRect(box, 1, 'contain')), [{ id: 'q', x: 111.15, y: 148.5, w: 29.7, h: 29.7 }]);
+  assert.deepEqual(L.followImage(on, box, box), []);
+  // „Füllen“ mit breitem Bild: Der QR-Code bliebe außerhalb des Blatts, er muss ganz in der Fläche liegen
+  const wide = L.followImage([{ id: 'q', type: 'lqr', x: 150, y: 140, w: 17, h: 17 }], L.shownRect(box, 1600 / 600, 'contain'), L.shownRect(box, 1600 / 600, 'cover'), box)[0];
+  assert.ok(wide.x >= 0 && wide.y >= 0 && wide.x + wide.w <= 210 && wide.y + wide.h <= 297, JSON.stringify(wide));
+  assert.equal(wide.w, wide.h);
+});
+
 test('Pfeiltasten bewegen Etikettenobjekte in Schritten von 0,1 mm', async () => {
   const { readFileSync } = await import('node:fs');
   const src = readFileSync(new URL('./pdh-designer-label.js', import.meta.url), 'utf8');

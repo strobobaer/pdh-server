@@ -334,6 +334,9 @@ func (h *Handler) renderLeitstandHidden(w http.ResponseWriter, r *http.Request) 
 	if u := loginBGURL(b.LoginBG); u != "" {
 		bg = fmt.Sprintf(`body{background:linear-gradient(color-mix(in srgb,black %d%%,transparent),color-mix(in srgb,black %d%%,transparent)),url("%s") center/cover no-repeat fixed}`,
 			b.LoginBGDim, b.LoginBGDim, u)
+		if b.LoginBGFit { // ganz sichtbar: eigene Ebene, damit nur das Bild dunkler wird und die Ränder die Grundfarbe behalten
+			bg = fmt.Sprintf(`body::before{content:"";position:fixed;inset:0;z-index:-1;background:url("%s") center/contain no-repeat;filter:brightness(calc(100%% - %d%%))}`, u, b.LoginBGDim)
+		}
 	}
 	fmt.Fprintf(w, `<!DOCTYPE html><html lang="%s"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>%s</title>`+
 		`<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font:16px system-ui,sans-serif;background:#f5f6f7;color:#223;text-align:center}`+

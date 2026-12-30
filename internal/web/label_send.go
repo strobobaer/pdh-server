@@ -5,14 +5,16 @@ package web
 // Größe, die im Drucker liegt.
 
 import (
+	"cmp"
 	"context"
+	"errors"
 	"net/http"
 	"slices"
 	"strings"
 )
 
 // labelTarget: der in der Druckansicht gewählte Drucker (nil = dieses Gerät). Ohne Wahl gilt der eingerichtete
-// Standarddrucker: für A4-Bögen ein Netzwerkdrucker, für einzelne Etiketten Zebra, dann DYMO.
+// Standarddrucker: für ganze Blätter ein Netzwerkdrucker, für einzelne Etiketten Zebra, dann DYMO.
 func (h *Handler) labelTarget(r *http.Request, list []labelPrintOption, sheet bool) *printerView {
 	if q := r.URL.Query(); q.Has("printer") {
 		return h.printerIn(r.Context(), list, q.Get("printer"))
@@ -82,6 +84,9 @@ func (m labelLayouts) fitTo(from, to labelSize) labelLayouts {
 	for k, l := range m {
 		if l != nil {
 			x := scaleLayout(*l, from, to)
+			for i := range x.Elements { // Zebra und DYMO drucken kein Bild
+				x.Elements[i].Visible = x.Elements[i].Visible && x.Elements[i].Key != labelKeyImage
+			}
 			out[k] = &x
 		}
 	}
@@ -164,6 +169,16 @@ func printRefuse(w http.ResponseWriter, lang string, err error) {
 	writeJSON(w, http.StatusBadRequest, map[string]any{"success": false, "state": printStateFree, "error": trErr(lang, err), "field": errField(err)})
 }
 
+// render erzeugt die PDF. Bilder und Datei stehen dabei ganz im Speicher, deshalb zählt sie als Ausdruck (printSlot).
+func (o labelOutput) render(ctx context.Context) ([]byte, error) {
+	free := printSlot(ctx)
+	if free == nil {
+		return nil, printReject{http.StatusServiceUnavailable, msgPrintBusy, ""}
+	}
+	defer free()
+	return o.PDF()
+}
+
 // printLabelOutput führt den bestätigten Druck aus: genau einmal je Kennung, egal wie oft das POST kommt.
 func (h *Handler) printLabelOutput(w http.ResponseWriter, r *http.Request, o labelOutput) {
 	lang, to := h.requestLang(r), r.FormValue("printer")
@@ -178,7 +193,7 @@ func (h *Handler) printLabelOutput(w http.ResponseWriter, r *http.Request, o lab
 			printFail(w, http.StatusConflict, printStateStale, tr(lang, msgPrintStale))
 			return
 		}
-		h.printFile(w, r, o.File, o.PDF, func() { o.Used("pdf") })
+		h.printFile(w, r, o.File, func() ([]byte, error) { return o.render(r.Context()) }, func() { o.Used("pdf") })
 		return
 	}
 	h.printOnce(w, r, to, func(ctx context.Context, again bool) (printOut, error) {
@@ -208,7 +223,10 @@ func (h *Handler) printLabelOutput(w http.ResponseWriter, r *http.Request, o lab
 		case "network":
 			output = "pdf"
 			var pdf []byte
-			if pdf, err = o.PDF(); err != nil {
+			if pdf, err = o.render(ctx); err != nil {
+				if rej := (printReject{}); errors.As(err, &rej) {
+					return printOut{}, rej
+				}
 				componentLog("etiketten").Error().Err(err).Msg("pdf für den druck")
 				return printOut{}, printReject{http.StatusInternalServerError, "Der Ausdruck konnte nicht erzeugt werden.", ""}
 			}
@@ -234,6 +252,7 @@ func (h *Handler) printLabelOutput(w http.ResponseWriter, r *http.Request, o lab
 func (h *Handler) printLabelItems(w http.ResponseWriter, r *http.Request, items []labelItem) {
 	_ = r.ParseForm()
 	copies, start, err := labelCounts(r.Form)
+	err = cmp.Or(err, labelTextErr(r.Form))
 	if err != nil {
 		printRefuse(w, h.requestLang(r), err)
 		return
@@ -273,6 +292,9 @@ func (h *Handler) printLabelItems(w http.ResponseWriter, r *http.Request, items 
 			size, layouts := job.Size, job.Layouts
 			if s, ok := printerLabelSize(h.labelSaveTarget(r, h.printersFor(r, false)), size.upright()); ok {
 				size, layouts = s, layouts.fitTo(size, s)
+			}
+			if err := h.loadLabelImages(r.Context(), layouts); err != nil {
+				return nil, err
 			}
 			return labelsPDF(items, size, copies, start, showCat, layouts)
 		},

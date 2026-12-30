@@ -34,6 +34,9 @@ var assetLabelFields = []labelField{
 	{"name", "Name", "Presse 3"},
 	{"type", "Typ/Modell", "Maschine TSP 400"},
 	{"path", "Anlagenpfad", "Halle 1-Linie 2"},
+	{"anlage", "Anlagenname", "Presse 3"},
+	{"linie", "Linienname", "Linie 2"},
+	{"geraet", "Gerätename", "Hydraulikpumpe P1"},
 	{"numkey", "Beschriftung der Nummer", "Serien-Nr."},
 	{"num", "Serien-Nr.", "SN 2024-00817"},
 	{"hintkey", "Hinweisfrage", "Störung?"},
@@ -119,8 +122,8 @@ func labelKindLabel(kind string) string {
 
 // Grenzen eigener Etikettengrößen in mm.
 const (
-	labelMinW, labelMaxW = 20.0, 210.0
-	labelMinH, labelMaxH = 10.0, 297.0
+	labelMinW, labelMaxW = 20.0, 297.0
+	labelMinH, labelMaxH = 10.0, 420.0
 )
 
 // labelSizeFor: festes Format (key) oder eigene Größe (key leer). false = ungültig.
@@ -146,6 +149,8 @@ func defaultKindLayout(kind string, s labelSize) labelLayout {
 	var l labelLayout
 	ok := false
 	switch {
+	case kind == "asset" && s.poster():
+		l, ok = posterLayout(s), true
 	case kind != "kanban":
 		l, ok = fitLabelLayout(kind, s)
 	case math.Min(s.W, s.H) >= kanbanCardW && math.Max(s.W, s.H) >= kanbanCardH:
@@ -553,12 +558,20 @@ func kanbanColumnLayout(s labelSize) labelLayout {
 }
 
 // scaleLayout rechnet ein Layout maßstäblich auf eine andere Größe um; die Schrift mit dem
-// kleineren Faktor (4–40 pt). Das Ausgangslayout bleibt unverändert.
+// kleineren Faktor. Ein eingepasstes Bild behält sein Seitenverhältnis (mittig in seiner Fläche); was darauf
+// liegt, wandert mit, damit der QR-Code auf dem Schild bleibt. Das Ausgangslayout bleibt unverändert.
 func scaleLayout(l labelLayout, from, to labelSize) labelLayout {
 	sx, sy := to.W/from.W, to.H/from.H
 	k := math.Min(sx, sy)
 	out := labelLayout{Size: to.Key, Elements: make([]labelElement, len(l.Elements))}
 	for i, e := range l.Elements {
+		if m := l.imageUnder(i); m != nil {
+			x, y := (m.X+m.W/2)*sx, (m.Y+m.H/2)*sy
+			e.X, e.Y = x+(e.X-m.X-m.W/2)*k, y+(e.Y-m.Y-m.H/2)*k
+			e.W, e.H = e.W*k, e.H*k
+			out.Elements[i] = scaleStyle(e, k, to)
+			continue
+		}
 		e.X, e.W = e.X*sx, e.W*sx
 		e.Y, e.H = e.Y*sy, e.H*sy
 		if e.Rot == 90 || e.Rot == 270 { // gedreht: Länge läuft entlang der anderen Achse
@@ -566,24 +579,31 @@ func scaleLayout(l labelLayout, from, to labelSize) labelLayout {
 			e.W, e.H = e.W/sx*sy, e.H/sy*sx
 			e.X, e.Y = cx-e.W/2, cy-e.H/2
 		}
-		if e.Th > 0 {
-			e.Th = math.Round(e.Th*k*10) / 10
-		}
-		if e.Size > 0 {
-			e.Size = math.Max(4, math.Min(40, math.Round(e.Size*k*10)/10))
-			if e.Min > 0 { // die kleinste Schrift gilt auch auf dem kleineren Etikett; reicht der Platz nicht, wird der Text gekürzt
-				e.Min = math.Min(e.Min, l.Elements[i].Size)
-				e.Size = math.Max(e.Size, e.Min)
-			}
-		}
-		out.Elements[i] = roundElement(e)
+		out.Elements[i] = scaleStyle(e, k, to)
 	}
 	return out
+}
+
+func scaleStyle(e labelElement, k float64, to labelSize) labelElement {
+	if e.Th > 0 {
+		e.Th = math.Round(e.Th*k*10) / 10
+	}
+	if size := e.Size; size > 0 {
+		e.Size = math.Max(4, math.Min(labelMaxPt(to), math.Round(size*k*10)/10))
+		if e.Min > 0 { // die kleinste Schrift gilt auch auf dem kleineren Etikett; reicht der Platz nicht, wird der Text gekürzt
+			e.Min = math.Min(e.Min, size)
+			e.Size = math.Max(e.Size, e.Min)
+		}
+	}
+	return roundElement(e)
 }
 
 // sanitizeFor: Werte begrenzen, Felder anderer Arten verwerfen, fehlende ausgeblendet ergänzen.
 func (l *labelLayout) sanitizeFor(kind string, s labelSize) {
 	defaults := defaultKindLayout(kind, s)
+	if !labelImages(kind) {
+		l.Elements = slices.DeleteFunc(slices.Clone(l.Elements), func(e labelElement) bool { return e.Key == labelKeyImage })
+	}
 	l.fill(labelFieldsFor(kind), s, func(key string) labelElement {
 		for _, d := range defaults.Elements {
 			if d.Key == key {
@@ -605,6 +625,7 @@ func (l *labelLayout) fill(fields []labelField, s labelSize, missing func(key st
 	extras := 0
 	var out []labelElement
 	for _, e := range l.Elements {
+		e.cleanImage()
 		if isLabelExtraKey(e.Key) { // Zusatzelement: beliebig oft, aber mit eigener Kennung
 			if extras >= labelMaxExtras || !labelIDRe.MatchString(e.ID) || ids[e.ID] {
 				continue
@@ -644,7 +665,7 @@ func (l *labelLayout) fill(fields []labelField, s labelSize, missing func(key st
 		}
 		e.X, e.Y = clamp(e.X, 0, s.W-1), clamp(e.Y, 0, s.H-1)
 		e.W, e.H = clamp(e.W, 1, s.W-e.X), clamp(e.H, 1, s.H-e.Y)
-		e.Size = clamp(e.Size, 4, 40)
+		e.Size = clamp(e.Size, 4, labelMaxPt(s))
 		e.Min = labelMinSize(e)
 		if e.Align != "center" && e.Align != "right" {
 			e.Align = "left"
@@ -710,7 +731,7 @@ func clampLabelElement(e labelElement, s labelSize) labelElement {
 	clamp := func(v, lo, hi float64) float64 { return math.Max(lo, math.Min(hi, v)) }
 	e.X, e.Y = clamp(e.X, 0, s.W-1), clamp(e.Y, 0, s.H-1)
 	e.W, e.H = clamp(e.W, 1, s.W-e.X), clamp(e.H, 1, s.H-e.Y)
-	e.Size = clamp(e.Size, 4, 40)
+	e.Size = clamp(e.Size, 4, labelMaxPt(s))
 	e.Min = labelMinSize(e)
 	if e.Align != "center" && e.Align != "right" {
 		e.Align = "left"

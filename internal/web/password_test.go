@@ -37,7 +37,8 @@ func TestLoginPasswordModes(t *testing.T) {
 		{LoginData{Mode: "reset", Token: "abc_-123", Rules: []string{"mindestens 10 Zeichen"}}, []string{`action="/login/reset"`, `name="token" value="abc_-123"`, `name="password2"`, "<li>mindestens 10 Zeichen</li>"}, []string{`action="/login/rfid"`}},
 		{LoginData{Mode: "change", Next: "/tickets", Notice: "Bitte vergib jetzt ein eigenes Passwort", Rules: []string{"eine Ziffer"}},
 			[]string{`action="/login/change"`, `name="next" value="/tickets"`, `name="password2"`, "Bitte vergib jetzt ein eigenes Passwort", "<li>eine Ziffer</li>", `value="/login/change"`},
-			[]string{`action="/login/rfid"`, `name="token"`, `name="current"`}},
+			[]string{`action="/login/rfid"`, `name="token"`, `name="current"`, `name="later"`}},
+		{LoginData{Mode: "change", Next: "/tickets", Later: "Später (noch 2-mal)"}, []string{`name="later" value="1"`, ">Später (noch 2-mal)</button>", `name="password2"`}, []string{"Erst mit dem neuen Passwort"}},
 	}
 	for _, c := range cases {
 		out := renderLogin(t, c.d)
@@ -74,6 +75,9 @@ func TestPasswordPolicyValidate(t *testing.T) {
 	n := users.PasswordPolicy{MinLength: 3, MaxAgeDays: -5, History: 99}.Normalize()
 	if n.MinLength != 8 || n.MaxAgeDays != 0 || n.History != users.MaxHistory {
 		t.Errorf("Normalize: %+v", n)
+	}
+	if def.LaterMax != 3 || (users.PasswordPolicy{LaterMax: 11}).Normalize().LaterMax != 10 || (users.PasswordPolicy{LaterMax: -1}).Normalize().LaterMax != 0 {
+		t.Error("Verschieben: Vorgabe 3, Grenzen 0 bis 10")
 	}
 	if !def.ChangeOnFirstLogin || !def.ChangeAfterAdminReset {
 		t.Error("Standard: Wechselzwang bei Erstanmeldung und nach Admin-Reset muss an sein")
@@ -117,13 +121,19 @@ func TestLoginSubpathsArePublic(t *testing.T) {
 
 func TestPasswordPolicyPages(t *testing.T) {
 	tmpl := loadTestTemplates(t)
-	p := users.PasswordPolicy{MinLength: 12, RequireDigit: true, MaxAgeDays: 90, History: 5, ChangeOnFirstLogin: true}
+	p := users.PasswordPolicy{MinLength: 12, RequireDigit: true, MaxAgeDays: 90, History: 5, ChangeOnFirstLogin: true, LaterMax: 4}
 	out := renderPage(t, tmpl, "server_config", ServerConfigData{Policy: &p, PasswordPending: 3})
 	for _, want := range []string{`data-tab="passwords"`, `action="/admin/server-config/password-policy"`, `name="min_length" min="8" max="72" value="12"`,
 		`name="require_digit" checked`, `name="change_on_first_login" checked`, `name="max_age_days" min="0" max="3650" value="90"`, "3 Benutzer müssen ihr Passwort"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("Server-Einstellungen: %q fehlt", want)
 		}
+	}
+	const later = `name="later_max" min="0" max="10" value="4"`
+	nd := ServerConfigData{Policy: &p}
+	nd.NewFrame = true
+	if strings.Contains(out, later) || !strings.Contains(renderPage(t, tmpl, "server_config", nd), later) {
+		t.Error("„Wechsel verschieben“ steht nur im neuen Rahmen")
 	}
 	if strings.Contains(out, `name="change_after_admin_reset" checked`) {
 		t.Error("Admin-Reset-Zwang ist aus, aber angehakt")

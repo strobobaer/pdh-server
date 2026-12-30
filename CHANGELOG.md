@@ -10,6 +10,54 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.524] – 2026-12-30
+
+### Neu
+
+- Passwort ändern: Ist dein Passwort abgelaufen oder wurde der Wechsel verlangt, kannst du ihn bei der Anmeldung mit „Später“ verschieben; der Knopf zeigt, wie oft es noch geht, danach ist der Wechsel Pflicht.
+- Server-Einstellungen → Passwörter: „Wechsel verschieben“ legt fest, wie oft „Später“ geht (0 bis 10, Vorgabe 3; 0 = sofort wechseln wie bisher).
+- Benutzerstamm: Neben „Wechsel bei nächster Anmeldung“ und „Passwort abgelaufen“ steht, wie oft die Person noch verschieben kann.
+
+### Sicherheit
+
+- Ein vom Administrator vergebenes Passwort (neues Konto oder zurückgesetzt) lässt sich nie mit „Später“ behalten: Ist der Wechsel fällig, muss es sofort geändert werden, auch wenn er zwischendurch erlassen wurde oder das Passwort erst später abläuft. Das gilt auch für alle beim Update offenen Wechsel, deren Grund nicht feststeht.
+- Schnittstelle, Anmeldung während einer Wartung, Override am Terminal, Bildschirmschoner und KI-Zugang kennen kein „Später“: Mit fälligem Wechsel bleiben sie bis zum neuen Passwort gesperrt.
+- Terminal: Wer sich mit Passwort anmeldet und es ändern muss, kann „PDH öffnen“ erst nach dem Ändern nutzen; das Terminal sagt, was zu tun ist. Stempeln und Buchen geht weiter, die Karte ist nicht betroffen.
+
+## [0.82.523] – 2026-12-30
+
+### Neu
+
+- QR-Codes für Anlagen als Aushang in A5, A4 und A3: Die mitgelieferte Vorlage „Aushang A4 mit Bild“ hat eine Fläche für dein eigenes Bild (PNG, JPEG, WebP), den QR-Code auf einem Schild und darunter Freitext, Anlagenname, Linienname und Gerätename.
+- Etiketten-Designer: Vorlagen für Anlagen und IT-Geräte können eigene Bilder tragen; Blätter bis A3 sind als Größe wählbar.
+- Anmelde-Hintergrund und Arbeitsflächen-Hintergrund: Unter „Darstellung“ wählst du, ob das Bild die Fläche ausfüllt (wie bisher) oder immer ganz sichtbar ist.
+- QR-Etiketten: Zeigt die Vorlage einen Freitext, lässt er sich in der Druckvorschau für diesen Ausdruck ändern.
+
+### Geändert
+
+- Designer: „Einpassen“ heißt bei Bildern jetzt „Einpassen (ganz sichtbar)“. Auf Etiketten bleibt der QR-Code an derselben Stelle des Bilds, auch bei anderem Blatt oder anderem Bild.
+- Etikettenvorlagen für Anlagen kennen zusätzlich die Felder Anlagenname, Linienname und Gerätename aus dem Anlagenbaum.
+
+### Behoben
+
+- Bilder im Format WebP wirkten in PDF-Dateien blass, Weiß war leicht grau; jetzt stimmen die Farben.
+
+## [0.82.522] – 2026-12-30
+
+### Neu
+
+- Tabellen (neue Oberfläche): Passt eine Liste nicht in die Breite – halbes Fenster, große Schrift, Handy –, teilt sich jeder Eintrag: oben über die ganze Breite der Titel, darunter die übrigen Angaben mit ihrem Spaltennamen in Spalten. Auch Filterzeilen, Kacheln und Formulare brechen um. Seitwärts rollen ist nicht mehr nötig; Schichtplan, Planer, Kalender und Kreuztabellen bleiben ein Raster.
+- Darstellung: − und + bei Größe und Zeilenhöhe zählen beim Gedrückthalten von selbst weiter, auch mit der Leertaste.
+
+### Geändert
+
+- Darstellung: Größe und Zeilenhöhe gehen jetzt von 70 bis 200 % in Schritten von 1 %, ebenso die Größe am Leitstand und die Vorgabe der Firma.
+
+### Behoben
+
+- Am Handy war das Benutzermenü rechts abgeschnitten; Uhr und Benutzermenü sind jetzt auch bei 200 % ganz zu sehen und zu bedienen.
+- Klassische Oberfläche bei starker Vergrößerung: Das Benutzermenü ragte unten aus dem Fenster, am Handy lag ein unsichtbarer Griff über dem Benutzerknopf.
+
 ## [0.82.521] – 2026-12-30
 
 ### Geändert

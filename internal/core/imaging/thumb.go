@@ -23,7 +23,7 @@ func Thumb(data []byte, maxEdge int) (out []byte, w, h int, err error) {
 	if cfg.Width*cfg.Height > maxPixels {
 		return nil, 0, 0, ErrTooBig
 	}
-	src, _, err := image.Decode(bytes.NewReader(data))
+	src, err := decode(data)
 	if err != nil {
 		return nil, 0, 0, ErrUnsupported
 	}

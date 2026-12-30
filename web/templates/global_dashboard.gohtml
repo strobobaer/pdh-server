@@ -16,8 +16,8 @@
   document.documentElement.dataset.themeMode = mode;
   // Zeilenhoehe der Tabelle/Listen: je Geraet gemerkt, sonst Vorgabe aus dem Konto
   var row = parseInt(localStorage.getItem('pdh_leitstand_row'), 10);
-  if(!(row >= 70 && row <= 150)) row = {{.Row}};
-  if(!(row >= 70 && row <= 150)) row = 100;
+  if(!(row >= 70 && row <= 200)) row = {{.Row}};
+  if(!(row >= 70 && row <= 200)) row = 100;
   document.documentElement.style.setProperty('--row-scale', (row / 100).toFixed(2));
   window.PDH_ROW = row;
   // Ansicht der Vorgaenge (Kacheln/Tabelle) und Zeitstrahl ein/aus: je Geraet gemerkt
@@ -388,9 +388,9 @@ html.timeline-off #entries-table-wrap,html.timeline-off #entries-table-wrap.expa
   <div class="header-meta"><span id="updated-at">Wird geladen</span>
     <span class="row-ctl" role="group" aria-label="Größe der Kacheln und Zeilen" title="Größe der Kacheln bzw. Zeilenhöhe der Tabelle und Listen – die Schrift passt sich an. Wird an diesem Gerät gemerkt.">
       <span class="row-ctl-label">Aa Größe</span>
-      <button type="button" onclick="pdhRowStep(-10)" aria-label="Kleiner">−</button>
+      <button type="button" data-hold onclick="pdhRowStep(-1)" aria-label="Kleiner">−</button>
       <output id="row-ctl-value">100 %</output>
-      <button type="button" onclick="pdhRowStep(10)" aria-label="Größer">+</button>
+      <button type="button" data-hold onclick="pdhRowStep(1)" aria-label="Größer">+</button>
     </span>
     <button class="header-button" type="button" id="theme-toggle" onclick="cycleThemeMode()" title="Darstellung wechseln" aria-label="Darstellung wechseln"><span aria-hidden="true" id="theme-toggle-icon">🖥️</span> <span id="theme-toggle-label">System</span></button>
     <button class="header-button" type="button" id="view-toggle" onclick="pdhEntriesViewToggle()" title="Vorgänge als Kacheln oder als Tabelle zeigen"><span aria-hidden="true" id="view-toggle-icon">▦</span> <span id="view-toggle-label">Kacheln</span></button>
@@ -615,7 +615,7 @@ body{padding-bottom:64px}</style>{{end}}
     window.dispatchEvent(new Event('pdh-row-change'));
   }
   window.pdhRowStep = function(d){
-    const row = Math.max(70, Math.min(150, (window.PDH_ROW || 100) + d));
+    const row = Math.max(70, Math.min(200, (window.PDH_ROW || 100) + d));
     try{ localStorage.setItem('pdh_leitstand_row', String(row)); }catch(e){}
     applyRow(row);
   };
@@ -1703,6 +1703,7 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
 <script src="{{uiURL "pdh-material.js"}}"></script>
 <script src="{{uiURL "pdh-team.js"}}"></script>
 <script src="{{uiURL "pdh-viewport.js"}}"></script>
+<script src="{{uiURL "pdh-hold.js"}}"></script>
 {{if .Feed}}<script src="{{uiURL "pdh-feed.js"}}"></script>{{end}}
 {{template "completion-wizard"}}
 <script src="{{uiURL "pdh-pwa.js"}}"></script>

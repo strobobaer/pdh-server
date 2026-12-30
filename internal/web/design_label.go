@@ -158,10 +158,10 @@ type designLabelData struct {
 	HideOld   bool // Alte Editoren ausgeblendet (design_migrate.go)
 }
 
-// designLabelSizes: die Größen der Auswahl auf der Zeichenfläche (Rollen und A4-Bögen).
+// designLabelSizes: die Größen der Auswahl auf der Zeichenfläche (Rollen, A4-Bögen und ganze Blätter).
 func designLabelSizes() []map[string]any {
 	var sizes []map[string]any
-	for _, s := range labelSizes {
+	for _, s := range allLabelSizes() {
 		sizes = append(sizes, map[string]any{"key": s.Key, "label": s.Label, "w": s.W, "h": s.H})
 	}
 	return sizes
@@ -186,9 +186,9 @@ func (h *Handler) DesignLabelEdit(w http.ResponseWriter, r *http.Request) {
 	boot := map[string]any{
 		"id": doc.ID, "name": t.Name, "kind": t.Kind, "version": labelVersion(t.UpdatedAt),
 		"size": map[string]any{"key": size.Key, "w": size.W, "h": size.H}, "sizes": designLabelSizes(), "elements": l.Elements, "fields": fields, "insert": h.designInsertBoot(lang, doc),
-		"sample": h.labelSampleValues(r, t.Kind, r.URL.Query().Get("part")), "logo": h.labelLogo(),
+		"sample": h.labelSampleValues(r, t.Kind, r.URL.Query().Get("part")), "logo": h.labelLogo(), "images": labelImages(t.Kind),
 		"limits": map[string]float64{"minW": labelMinW, "maxW": labelMaxW, "minH": labelMinH, "maxH": labelMaxH},
-		"urls":   map[string]string{"save": "/design/d/" + doc.ID + "/label-save", "preview": "/design/d/" + doc.ID + "/label-preview"},
+		"urls":   map[string]string{"save": "/design/d/" + doc.ID + "/label-save", "preview": "/design/d/" + doc.ID + "/label-preview", "assets": "/design/d/" + doc.ID + "/assets"},
 	}
 	if d, n, ok := qrPathData(h.publicBaseURL(r) + labelSamplePath(t.Kind)); ok {
 		boot["qr"] = map[string]any{"d": d, "n": n}

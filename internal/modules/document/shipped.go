@@ -22,6 +22,7 @@ const ShippedNote = "Mitgelieferte Vorlage"
 type Shipped struct {
 	Kind      Kind
 	Landscape bool
+	Variant   string // nur Etiketten: weitere Vorlage derselben Art und Richtung in Blattgröße (Aushang)
 	Name      string
 	Def       Definition
 	SizeKey   string   // nur Etiketten: Schlüssel der festen Größe
@@ -37,7 +38,11 @@ func (x Shipped) Key() string { return strings.TrimPrefix(x.settingKey(), "forms
 // an der ersten Fassung: freigegeben ohne Person. Übernommene eigene Etikettenvorlagen ($3) sind keine mitgelieferten.
 const shippedThere = `SELECT EXISTS (SELECT 1 FROM documents d JOIN document_revisions r ON r.document_id = d.id AND r.rev = 1
 	WHERE d.kind = $1 AND d.scope = 'company' AND d.archived_at IS NULL AND r.released_at IS NOT NULL AND r.released_by IS NULL AND r.change_note <> $3
-	  AND COALESCE((r.definition->'format'->>'w')::numeric > (r.definition->'format'->>'h')::numeric, false) = $2)`
+	  AND COALESCE((r.definition->'format'->>'w')::numeric > (r.definition->'format'->>'h')::numeric, false) = $2`+shippedVariant+`$4)`
+
+// shippedVariant: Ein Aushang in Blattgröße und ein Etikett derselben Richtung stehen füreinander nicht.
+const shippedVariant = `
+	  AND (COALESCE(r.definition->'format'->>'size', '') IN ('a5', 'a4', 'a3')) = `
 
 // shippedTrace: Eine ausgeblendete mitgelieferte Vorlage dieser Art und Richtung liegt noch in der Datenbank.
 var shippedTrace = strings.Replace(shippedThere, "d.archived_at IS NULL", "d.archived_at IS NOT NULL", 1)
@@ -73,7 +78,7 @@ func shippedMissing(ctx context.Context, q Q, x Shipped) (missing, unsure bool, 
 	if err := q.QueryRow(ctx, `SELECT COALESCE((SELECT value FROM app_settings WHERE key = $1), '')`, x.settingKey()).Scan(&mark); err != nil || mark == "" || mark == shippedOwn {
 		return false, false, err
 	}
-	args := []any{string(x.Kind), x.Landscape, LabelImportNote}
+	args := []any{string(x.Kind), x.Landscape, LabelImportNote, x.Variant != ""}
 	if err := q.QueryRow(ctx, shippedThere, args...).Scan(&there); err != nil || there {
 		return false, false, err
 	}
@@ -123,7 +128,11 @@ func restoreShipped(ctx context.Context, s Store, x Shipped, today time.Time) (b
 }
 
 func (x Shipped) settingKey() string {
-	return "forms.shipped." + string(x.Kind) + "." + map[bool]string{false: "P", true: "L"}[x.Landscape]
+	key := "forms.shipped." + string(x.Kind) + "." + map[bool]string{false: "P", true: "L"}[x.Landscape]
+	if x.Variant != "" {
+		key += "." + x.Variant
+	}
+	return key
 }
 
 // ShippedTemplates: die mitgelieferten Vorlagen der Protokolle, Scheine, Ausfüllformulare und des Schichtplans. Mails haben kein
@@ -185,7 +194,7 @@ func ensureShipped(ctx context.Context, s Store, x Shipped, today time.Time) err
 	var exists bool
 	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM documents d JOIN document_revisions r ON r.id = d.current_revision_id
 		WHERE d.kind = $1 AND d.scope = 'company' AND d.archived_at IS NULL
-		  AND COALESCE((r.definition->'format'->>'w')::numeric > (r.definition->'format'->>'h')::numeric, false) = $2)`, string(x.Kind), x.Landscape).Scan(&exists); err != nil {
+		  AND COALESCE((r.definition->'format'->>'w')::numeric > (r.definition->'format'->>'h')::numeric, false) = $2`+shippedVariant+`$3)`, string(x.Kind), x.Landscape, x.Variant != "").Scan(&exists); err != nil {
 		return err
 	}
 	if exists {

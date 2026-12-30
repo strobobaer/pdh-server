@@ -53,7 +53,7 @@ var labelSizes = []labelSize{
 func (s labelSize) upright() bool { return s.Key != "" && s.W < s.H }
 
 func labelSizeByKey(k string) labelSize {
-	for _, s := range labelSizes {
+	for _, s := range allLabelSizes() {
 		if s.Key == k {
 			return s
 		}
@@ -236,8 +236,9 @@ type LabelsPageData struct {
 	DesignKind string // Art für „Designer“ ohne Vorlage; leer = nach Assets
 	// Vorlagen (label_print.go)
 	Choices     []labelKindChoice
-	SizeSel     string // Wert des Größenfelds, "" = wie Vorlage
-	AllDesigned bool   // jedes Etikett aus einer Vorlage
+	Notes       []labelPrintNote // Freitext beim Drucken je Art; leer = keine Vorlage zeigt einen
+	SizeSel     string           // Wert des Größenfelds, "" = wie Vorlage
+	AllDesigned bool             // jedes Etikett aus einer Vorlage
 }
 
 // PartLabelsPage erzeugt die Druckansicht. Auswahl (kombinierbar):
@@ -311,9 +312,12 @@ func (h *Handler) renderLabelsPage(w http.ResponseWriter, r *http.Request, data 
 	if job.Layouts["part"].shows("infra") {
 		h.fillLabelInfra(r, items)
 	}
+	if data.Assets {
+		data.Notes = job.printNotes(r.URL.Query())
+	}
 	data.printView, data.Stand = h.printViewFor(r), labelStand(items, job.Layouts, job.Size)
 	layouts := job.Layouts
-	if p := h.labelTarget(r, data.Printers, job.Size.Sheet); p != nil {
+	if p := h.labelTarget(r, data.Printers, job.Size.Sheet || job.Size.poster()); p != nil {
 		data.Printer, data.Logo = p.ID, "" // Logo nur beim Drucken über den Browser
 		if s, ok := printerLabelSize(p, job.Size.upright()); ok {
 			layouts, data.Size, data.FixedSize = layouts.fitTo(job.Size, s), s, s.Label

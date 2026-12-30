@@ -240,7 +240,8 @@
   <div class="sc-grid">
     <div class="sc-f"><label for="pp-min">Mindestlänge</label><input class="form-input" id="pp-min" type="number" name="min_length" min="8" max="72" value="{{.MinLength}}"><div class="help">8 bis 72 Zeichen</div></div>
     <div class="sc-f"><label for="pp-age">Höchstalter (Tage)</label><input class="form-input" id="pp-age" type="number" name="max_age_days" min="0" max="3650" value="{{.MaxAgeDays}}"><div class="help">danach muss das Passwort bei der Anmeldung geändert werden; 0 = läuft nie ab</div></div>
-    <div class="sc-f"><label for="pp-hist">Wiederverwendung sperren</label><input class="form-input" id="pp-hist" type="number" name="history" min="0" max="24" value="{{.History}}"><div class="help">die letzten N Passwörter sind gesperrt; 0 = aus</div></div>
+    <div class="sc-f"><label for="pp-hist">Wiederverwendung sperren</label><input class="form-input" id="pp-hist" type="number" name="history" min="0" max="24" value="{{.History}}"><div class="help">die letzten N Passwörter sind gesperrt; 0 = aus</div></div>{{if $.NewFrame}}
+    <div class="sc-f"><label for="pp-later">Wechsel verschieben</label><input class="form-input" id="pp-later" type="number" name="later_max" min="0" max="10" value="{{.LaterMax}}"><div class="help">so oft geht bei der Anmeldung „Später“, wenn das Passwort abgelaufen ist oder der Wechsel verlangt wurde; 0 = sofort wechseln. Ein vom Administrator vergebenes Passwort muss immer sofort geändert werden.</div></div>{{end}}
   </div>
   <div class="sc-f" style="margin-top:12px"><label>Das Passwort braucht</label>
     <div style="display:flex;gap:16px;flex-wrap:wrap;font-size:13px">
@@ -357,8 +358,8 @@
         <select class="form-input" name="font" id="th-font">{{range .Brand.Fonts}}<option value="{{.ID}}" {{if eq .ID $.Brand.FontID}}selected{{end}}>{{.Name}}</option>{{end}}</select>
         <div class="help">Webschriften werden von Google Fonts geladen; „System“ und „Verdana“ nutzen die Schrift des Geräts.</div></div>
       <div class="sc-f"><label>Größe</label>
-        <select class="form-input" name="scale" id="th-scale">{{range .Brand.ScaleSteps}}<option value="{{.}}" {{if eq . $.Brand.ScaleValue}}selected{{end}}>{{.}} %{{if eq . 100}} (normal){{end}}</option>{{end}}</select>
-        <div class="help">vergrößert oder verkleinert die ganze Oberfläche – z. B. 120 % für Terminals in der Halle</div></div>
+        <input class="form-input" type="number" name="scale" id="th-scale" min="70" max="200" step="1" required value="{{.Brand.ScaleValue}}">
+        <div class="help">in Prozent, 70 bis 200 (100 = normal): vergrößert oder verkleinert die ganze Oberfläche – z. B. 120 für Terminals in der Halle</div></div>
     </div>
     <label style="font-weight:400;font-size:13px"><input type="checkbox" name="theme_user" value="1" {{if .Brand.ThemeUserChoice}}checked{{end}}> Benutzer dürfen im Benutzermenü ein eigenes Farbschema, einen eigenen Design-Stil und eine eigene Schrift wählen <span class="sc-sub">(die Größe darf jeder anpassen)</span></label>
     {{if not $.NewFrame}}<div class="sc-actions"><button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button></div>{{end}}
@@ -523,7 +524,10 @@
       root.style.setProperty('--font', f[0]);
       if(f[1]){ let l = document.getElementById('pdh-font'); if(!l){ l = document.createElement('link'); l.rel = 'stylesheet'; l.id = 'pdh-font'; document.head.appendChild(l); } l.href = f[1]; }
     }
-    root.style.setProperty('--ui-scale', (parseInt(scaleSel.value, 10) / 100).toFixed(2));
+    if(scaleSel.checkValidity()){ // „1.2e2“ ist für das Zahlenfeld 120: so auch anzeigen und speichern
+      const v = String(Number(scaleSel.value)); if(scaleSel.value !== v) scaleSel.value = v;
+      root.style.setProperty('--ui-scale', (Number(v) / 100).toFixed(2));
+    }
   }
   fontSel.addEventListener('change', previewText);
   scaleSel.addEventListener('change', previewText);
@@ -557,7 +561,7 @@
   <div class="card-title"><span><i class="ti ti-photo"></i> {{t "Arbeitsflächen-Hintergrund"}}</span><span class="sc-sub">{{t "Bild neben dem Baum, solange nichts gewählt ist"}}</span></div>
   <div class="br-slot">
     <div class="br-prev">{{if .Brand.WorkImage}}<img src="{{.Brand.WorkImage}}" alt="{{t "Arbeitsflächen-Hintergrund"}}">{{else}}<span class="none">{{t "kein Bild – die Arbeitsfläche bleibt leer"}}</span>{{end}}</div>
-    {{if and (not .Brand.WorkBG) .Brand.LoginBG}}<div class="sc-sub" style="margin-bottom:6px">{{t "Ohne eigenes Bild gilt das Hintergrundbild der Anmeldeseite."}}</div>{{end}}
+    {{if and (not .Brand.WorkBG) .Brand.LoginBG}}<div class="sc-sub" style="margin-bottom:6px">{{t "Ohne eigenes Bild gilt das Hintergrundbild der Anmeldeseite mit seiner Darstellung."}}</div>{{end}}
     <div class="sc-sub" style="margin-bottom:8px">{{t "PNG, JPG oder WebP, höchstens 2 MB, mindestens 320×240 Pixel."}}</div>
     <form method="post" action="/admin/branding/work-bg/upload" enctype="multipart/form-data" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center" onsubmit="if(event.defaultPrevented)return false;return !(window.pdhImage&&pdhImage.submitForm(this,event.submitter))" data-settings-watch="Arbeitsflächen-Hintergrund Bild">
       <input type="file" name="logo" accept="image/png,image/jpeg,image/webp" data-no-shrink data-max-mb="3" required style="font-size:12px;max-width:100%">
@@ -567,7 +571,13 @@
       <label for="work-bg-transp" style="font-size:12px">{{t "Transparenz"}}</label>
       <input id="work-bg-transp" type="range" name="transp" min="0" max="100" step="1" value="{{.Brand.WorkBGTransp}}" oninput="this.nextElementSibling.textContent=this.value+' %'" style="max-width:220px">
       <output style="font-size:12px;min-width:3em">{{.Brand.WorkBGTransp}} %</output>
+      {{if .Brand.WorkBG}}<label for="work-bg-fit" style="font-size:12px">{{t "Darstellung"}}</label>
+      <select class="form-input" id="work-bg-fit" name="fit" style="width:auto;max-width:100%">
+        <option value="cover">{{t "Fläche ausfüllen"}}</option>
+        <option value="contain"{{if .Brand.WorkBGFit}} selected{{end}}>{{t "Ganz sichtbar (einpassen)"}}</option>
+      </select>{{end}}
     </form>
+    {{if .Brand.WorkBG}}<div class="sc-sub" style="margin-top:6px">{{t "„Fläche ausfüllen“ schneidet das Bild ab, wenn seine Form nicht passt. „Ganz sichtbar“ schneidet nie ab; freie Ränder zeigen die Grundfarbe."}}</div>{{end}}
     <div class="sc-sub" style="margin-top:6px">{{t "0 % zeigt das Bild unverändert, 100 % blendet es aus (Vorgabe 85 %). Gilt nur in der neuen Oberfläche."}}</div>
     {{if .Brand.WorkBG}}<form method="post" action="/admin/branding/work-bg/delete" style="margin-top:6px" data-pdh-confirm="{{t "Hintergrundbild entfernen?"}}"><button class="btn btn-small" type="submit"><i class="ti ti-trash"></i> {{t "Entfernen"}}</button></form>{{end}}
   </div>
@@ -584,10 +594,14 @@
     <form method="post" action="/admin/branding/login-bg/dim" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px"{{if $.NewFrame}} data-settings-form="Anmelde-Hintergrund"{{end}}>
       <label for="login-bg-dim" style="font-size:12px">Abdunklung</label>
       <input id="login-bg-dim" type="range" name="dim" min="0" max="80" step="1" value="{{.Brand.LoginBGDim}}" oninput="this.nextElementSibling.textContent=this.value+' %'" style="max-width:220px">
-      <output style="font-size:12px;min-width:3em">{{.Brand.LoginBGDim}} %</output>
+      <output style="font-size:12px;min-width:3em">{{.Brand.LoginBGDim}} %</output>{{if $.NewFrame}}<label for="login-bg-fit" style="font-size:12px">{{t "Darstellung"}}</label>
+      <select class="form-input" id="login-bg-fit" name="fit" style="width:auto;max-width:100%">
+        <option value="cover">{{t "Fläche ausfüllen"}}</option>
+        <option value="contain"{{if .Brand.LoginBGFit}} selected{{end}}>{{t "Ganz sichtbar (einpassen)"}}</option>
+      </select>{{end}}
       {{if not $.NewFrame}}<button class="btn btn-small" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button>{{end}}
     </form>
-    <div class="sc-sub" style="margin-top:6px">0 % zeigt das Bild unverändert, 80 % ist sehr dunkel (Vorgabe 35 %). Die Anmeldekarte bleibt immer gut lesbar.</div>
+    <div class="sc-sub" style="margin-top:6px">0 % zeigt das Bild unverändert, 80 % ist sehr dunkel (Vorgabe 35 %). Die Anmeldekarte bleibt immer gut lesbar.</div>{{if $.NewFrame}}<div class="sc-sub" style="margin-top:6px">{{t "„Fläche ausfüllen“ schneidet das Bild ab, wenn seine Form nicht passt. „Ganz sichtbar“ schneidet nie ab; freie Ränder zeigen die Grundfarbe."}}</div>{{end}}
     {{if .Brand.LoginBG}}<form method="post" action="/admin/branding/login-bg/delete" style="margin-top:6px" data-pdh-confirm="Hintergrundbild entfernen?"><button class="btn btn-small" type="submit"><i class="ti ti-trash"></i> Entfernen</button></form>{{end}}
   </div>
 </div>
