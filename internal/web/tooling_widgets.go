@@ -34,6 +34,9 @@ func loadStatTooling(h *Handler, ctx context.Context, uid string, _ WidgetInstan
 	}
 	n := map[string]int{}
 	for _, t := range all {
+		if (t.Status == tooling.Stock && t.Parent != "") || (t.Status == tooling.Waiting && !t.ToSharpen()) {
+			continue // Messer in einem Kopf liegen nicht im Lager; was nicht geschärft wird, wartet nicht darauf
+		}
 		n[t.Status]++
 	}
 	lang := ctxLang(ctx)
@@ -124,7 +127,7 @@ func loadListToolingWaiting(h *Handler, ctx context.Context, uid string, _ Widge
 	lang := ctxLang(ctx)
 	var out []listItem
 	for _, t := range all {
-		if (t.Status == tooling.Waiting || t.Status == tooling.Proposed) && len(out) < widgetRows {
+		if (t.ToSharpen() || t.Status == tooling.Proposed) && len(out) < widgetRows {
 			out = append(out, listItem{Icon: "ti-blade", Title: t.Number + " · " + t.Name, Sub: joinSub(t.Kind, t.StoragePath), URL: t.URL(),
 				Badge: tr(lang, t.StateLabel()), BadgeClass: t.StateClass()})
 		}

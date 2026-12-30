@@ -10130,6 +10130,8 @@
  "Die Messer im Kopf gehören zu einer anderen Abteilung. Ihre Laufleistung darfst du nicht eintragen.": "The knives in the head belong to another department. You may not enter their running time.",
  "Die Messer dieses Schritts gehören zu einer anderen Abteilung. Du darfst ihn nicht zurücknehmen.": "The knives of this step belong to another department. You may not take it back.",
  "Der Kopf hat inzwischen zu wenige Plätze für die bisherigen Messer. Bitte zuerst in den Stammdaten die Zahl der Messer oder der Plätze berichtigen.": "The head now has too few slots for the previous knives. Please first correct the number of knives or slots in the master data.",
+ "Stumpf": "Blunt",
+ "Der Satz wurde bei diesem Tausch ausgemustert. Das nimmt zuerst der Bereichsadministrator in der Akte des Satzes zurück.": "The set was retired in this change. The area administrator must first take that back in the record of the set.",
  "Die Messer im Kopf gehören zu einer anderen Abteilung. Du darfst sie nicht herausnehmen.": "The knives in the head belong to another department. You may not remove them.",
  "Bitte angeben, wie viele Messer ersetzt wurden.": "Please enter how many knives were replaced.",
  "Die Messer brauchen eine eigene Art.": "The knives need a type of their own.",

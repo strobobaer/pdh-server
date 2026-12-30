@@ -811,7 +811,7 @@ func (d toolingKindDue) save(ctx context.Context, tx pgx.Tx, kind string) error 
 	if err := tooling.SetKindUnits(ctx, tx, kind, d.units); err != nil {
 		return err
 	}
-	return tooling.RefreshDue(ctx, tx, `i.kind_id = $1::uuid`, kind)
+	return tooling.RefreshDue(ctx, tx, `k.id = $1::uuid`, kind)
 }
 
 // toolingFirstUnit: Eine neue Art ohne eigene Angabe zählt in der ersten Einheit der Liste.

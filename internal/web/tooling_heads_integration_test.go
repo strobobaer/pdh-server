@@ -6,6 +6,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"net/http/httptest"
 	"net/url"
 	"strings"
@@ -399,10 +400,18 @@ func TestToolingPartLockOrder(t *testing.T) {
 		_, err := tooling.PartStep(ctx, tx, tooling.PartStepInput{PartID: e.partA, Action: tooling.PartRetire, FromNode: e.sharp, ReasonID: e.reason("retire"), By: e.full, Qty: 1, At: time.Now()})
 		return err
 	}
+	change := func(tx pgx.Tx) error { // Wechsel von Kleinteilen an der Maschine
+		in := tooling.ChangeInput{PlaceID: e.place, InPart: e.partA, InNode: e.sharp, InQty: 2, By: e.full, At: time.Now()}
+		if err := tooling.ResolveParts(ctx, tx, &in); err != nil {
+			return err
+		}
+		_, err := tooling.Change(ctx, tx, in)
+		return err
+	}
 	for _, c := range []struct {
 		what         string
 		first, other func(pgx.Tx) error
-	}{{"Messertausch gegen Prüfung", knives, job}, {"Prüfung gegen Lagerschritt", job, retire}} {
+	}{{"Messertausch gegen Prüfung", knives, job}, {"Kleinteilwechsel gegen Prüfung", change, job}, {"Prüfung gegen Lagerschritt", job, retire}} {
 		tx, err := e.pool.Begin(ctx)
 		e.must(err)
 		e.must(inventory.LockStock(ctx, tx, []string{e.partA})) // so weit ist der erste schon
@@ -434,5 +443,123 @@ func TestToolingPartLockOrder(t *testing.T) {
 		if err := <-done; err != nil {
 			t.Errorf("%s: zweiter: %v", c.what, err)
 		}
+	}
+}
+
+// Ein Satz der Abteilung B im Kopf der Abteilung A: Wer nur in A Rechte hat, holt ihn auch über „Zurücknehmen“ nicht hinein oder heraus und
+// trägt ihm nichts ein. Ein- und Ausbau des Kopfs gehen weiter, auch zurück.
+func TestToolingHeadForeignSet(t *testing.T) {
+	e := newTLHeads(t)
+	unit := e.hours(100)
+	both := e.newFrameUser("ktboth", "tooling.view", "tooling.change", "infrastructure.view", "inventory.view", "inventory.book")
+	e.exec(`UPDATE tooling_items SET department_id = $2::uuid, storage_node_id = $3::uuid WHERE id = $1::uuid`, e.set, e.dB, e.foreign)
+	e.exec(`UPDATE tooling_items SET department_id = $2::uuid WHERE id = $1::uuid`, e.head, e.dA)
+	e.warm()
+	answer(t, "fremden Satz einsetzen", e.knives(e.full, url.Values{"rein": {e.set}}), false)
+	answer(t, "Satz einsetzen", e.knives(both, url.Values{"rein": {e.set}}), true)
+	undo := func() url.Values { return url.Values{"event": {e.last(e.head)}, "note": {"x"}} }
+	parent := func() string {
+		return e.str(`SELECT COALESCE(parent_id::text, '') FROM tooling_items WHERE id = $1::uuid`, e.set)
+	}
+	answer(t, "Einsetzen zurücknehmen ohne Recht am Satz", e.step(e.full, e.head, "zurueck", undo()), false)
+	if parent() != e.head {
+		t.Fatal("Satz trotz Ablehnung heraus")
+	}
+	wantBody(t, "kein Formular", e.get(e.full, toolingURL+"/"+e.head+"?aktion=zurueck"), nil, []string{`name="event" value="` + e.last(e.head) + `"`})
+	wantCode(t, "Einbau", e.swap(e.head, nil), 303)
+	wantCode(t, "Laufleistung am fremden Satz", e.swap("", url.Values{"ziel": {"stock"}, "w_m_" + unit: {"77"}}), 422)
+	wantCode(t, "Ausbau", e.swap("", url.Values{"ziel": {"stock"}, "messer_scharf": {"1"}}), 303)
+	answer(t, "Ausbau zurücknehmen", e.step(e.full, e.head, "zurueck", undo()), true)
+	wantCode(t, "wieder ausbauen", e.swap("", url.Values{"ziel": {"stock"}, "messer_scharf": {"1"}}), 303)
+	answer(t, "Satz herausnehmen", e.knives(both, url.Values{"warum": {"plan"}, "ziel": {"stock"}, "storage_node_id": {e.foreign}}), true)
+	answer(t, "Entnahme zurücknehmen ohne Recht am Satz", e.step(e.full, e.head, "zurueck", undo()), false)
+	if parent() != "" {
+		t.Fatal("Satz trotz Ablehnung im Kopf")
+	}
+	answer(t, "Entnahme zurücknehmen", e.step(both, e.head, "zurueck", undo()), true)
+}
+
+// Wird der Kopf zwischen der Prüfung der Rechte und den Sperren eingebaut, merkt es die Buchung vor der ersten weiteren Sperre.
+func TestToolingBasisSeesMount(t *testing.T) {
+	e := newTLHeads(t)
+	answer(t, "einsetzen", e.knives(e.full, url.Values{"rein": {e.set}}), true)
+	wantCode(t, "Einbau", e.swap(e.head, nil), 303)
+	wantCode(t, "Ausbau", e.swap("", url.Values{"ziel": {"stock"}, "messer_scharf": {"1"}}), 303)
+	ran := false
+	err := e.h.toolingBook(context.Background(), nil, toolingBasis{items: []string{e.head}}, func() error {
+		wantCode(t, "Einbau dazwischen", e.swap(e.head, nil), 303)
+		return nil
+	}, func(pgx.Tx) error { ran = true; return nil })
+	if !errors.Is(err, tooling.ErrStale) || ran {
+		t.Errorf("Einbau nicht bemerkt: %v, gebucht %v", err, ran)
+	}
+}
+
+// Zahlen neben der Akte: Karte am Ersatzteil und Kachel zählen Messer in Köpfen nicht mit; die Frist nach Tagen folgt der Art auch bei Mengen.
+func TestToolingHeadNumbers(t *testing.T) {
+	e := newTLHeads(t)
+	card := func() int {
+		t.Helper()
+		c := e.h.toolingPartCardFor(e.req("GET", "/", e.full, nil), e.partA)
+		if c == nil {
+			t.Fatal("keine Karte")
+		}
+		return c.Changes
+	}
+	stat := func() string {
+		t.Helper()
+		d, err := loadStatTooling(e.h, e.req("GET", "/", e.full, nil).Context(), e.full, WidgetInstance{}, nil)
+		e.must(err)
+		return d.(statData).Value + " · " + d.(statData).Sub
+	}
+	if s := stat(); !strings.Contains(s, "2 scharf im Lager") {
+		t.Fatalf("Kachel vorher: %s", s)
+	}
+	answer(t, "Satz einsetzen", e.knives(e.full, url.Values{"rein": {e.set}}), true)
+	if s := stat(); !strings.Contains(s, "1 scharf im Lager") {
+		t.Errorf("Kachel zählt den Satz im Kopf mit: %s", s)
+	}
+	answer(t, "lose Messer", e.knives(e.full, url.Values{"warum": {"plan"}, "ziel": {"stock"}, "storage_node_id": {e.sharp}, "rein": {e.pick(e.partA, e.sharp)}, "in_qty": {"4"}}), true)
+	wantCode(t, "Einbau", e.swap(e.head, nil), 303)
+	e.exec(`UPDATE tooling_kinds SET every_days = 20 WHERE id = $1::uuid`, e.kind)
+	e.must(pgx.BeginFunc(context.Background(), e.pool, func(tx pgx.Tx) error {
+		n := 20
+		return toolingKindDue{days: &n, warn: 90}.save(context.Background(), tx, e.kind)
+	}))
+	if d := e.str(`SELECT COALESCE((due_on - (started_at AT TIME ZONE 'Europe/Berlin')::date)::text, 'leer') FROM tooling_uses WHERE id = $1::uuid`, e.inside(e.head).Get("messer_einsatz")); d != "20" {
+		t.Errorf("Frist der losen Messer: %s", d)
+	}
+	wantCode(t, "Ausbau", e.swap("", url.Values{"ziel": {"stock"}}), 303)
+	if n := card(); n != 0 {
+		t.Errorf("Karte am Ersatzteil: %d Wechsel, die Seite des Kleinteils zeigt keinen", n)
+	}
+}
+
+// Ein stumpfer Satz ohne Schärfen gilt im Kopf als stumpf, wartet aber nirgends auf Schärfen; seine Art bleibt änderbar.
+func TestToolingHeadBluntNotSharpenable(t *testing.T) {
+	e := newTLHeads(t)
+	e.exec(`UPDATE tooling_kinds SET sharpenable = false WHERE id = $1::uuid`, e.kind)
+	answer(t, "einsetzen", e.knives(e.full, url.Values{"rein": {e.set}}), true)
+	wantCode(t, "Einbau", e.swap(e.head, nil), 303)
+	wantCode(t, "Ausbau", e.swap("", url.Values{"ziel": {"stock"}}), 303)
+	wantCode(t, "mit stumpfen Messern", e.swap(e.head, nil), 422)
+	setNo := e.str(`SELECT number FROM tooling_items WHERE id = $1::uuid`, e.set)
+	wantBody(t, "Akte", e.get(e.full, toolingURL+"/"+e.set), []string{`<span class="badge b-amber">Stumpf</span>`}, []string{"Wartet auf Schärfen</span>"})
+	wantBody(t, "Schärfen", e.get(e.full, toolingSharpenURL), nil, []string{setNo})
+	d, err := loadStatTooling(e.h, e.req("GET", "/", e.full, nil).Context(), e.full, WidgetInstance{}, nil)
+	e.must(err)
+	if v := d.(statData).Value; !strings.HasPrefix(v, "0 ") {
+		t.Errorf("Kachel: %s", v)
+	}
+	list, err := loadListToolingWaiting(e.h, e.req("GET", "/", e.full, nil).Context(), e.full, WidgetInstance{}, nil)
+	e.must(err)
+	if l := list.([]listItem); len(l) != 0 {
+		t.Errorf("Widget „wartet“: %+v", l)
+	}
+	all := e.newFrameUser("ktall3", "tooling.view", "tooling.edit", "inventory.view")
+	answer(t, "Art speichern", e.do("POST", "/werkzeuge/arten/"+e.kind, all, url.Values{"name": {"KT-Art " + e.sfx}, "tracking": {"both"}, "active": {"1"}}), true)
+	answer(t, "Satz ins Lager", e.knives(e.full, url.Values{"warum": {"plan"}, "ziel": {"stock"}, "storage_node_id": {e.sharp}}), true)
+	if e.status(e.set) != "stock" {
+		t.Errorf("Satz: %s", e.status(e.set))
 	}
 }

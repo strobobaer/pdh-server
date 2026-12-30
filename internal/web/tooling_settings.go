@@ -328,7 +328,7 @@ func (h *Handler) ToolingKindWeb(w http.ResponseWriter, r *http.Request) {
 				if _, err := tx.Exec(ctx, `SELECT 1 FROM tooling_kinds WHERE id = $1::uuid FOR UPDATE`, id); err != nil {
 					return err
 				}
-				if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM tooling_items WHERE kind_id = $1::uuid AND status IN ('waiting', 'sharpening_int', 'sharpening_ext'))`, id).Scan(&waiting); err != nil {
+				if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM tooling_items WHERE kind_id = $1::uuid AND (status IN ('sharpening_int', 'sharpening_ext') OR (status = 'waiting' AND parent_id IS NULL)))`, id).Scan(&waiting); err != nil {
 					return err
 				}
 				if waiting {

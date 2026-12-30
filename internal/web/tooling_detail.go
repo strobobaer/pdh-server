@@ -428,6 +428,16 @@ func (h *Handler) toolingRender(w http.ResponseWriter, r *http.Request, id strin
 				if d.LastGone = part != "" || err != nil; d.LastGone {
 					d.CanUndo = d.CanUndo && err == nil && d.Can.Admin && h.toolingPartCan(r, permToolingAdmin, part)
 				}
+				if d.CanUndo { // wie toolingUndoAllowed: auch an den Messern
+					sets, err := tooling.LinkedItems(ctx, h.db, e.ID)
+					if err != nil {
+						componentLog("werkzeuge").Error().Err(err).Msg("messer des schritts lesen")
+					}
+					d.CanUndo = err == nil
+					for _, set := range sets {
+						d.CanUndo = d.CanUndo && h.toolingCan(r, permToolingChange, set)
+					}
+				}
 			}
 		}
 	}

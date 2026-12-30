@@ -239,7 +239,7 @@ func TestToolingSightPerDepartment(t *testing.T) {
 		t.Errorf("Zustand %s", s)
 	}
 	// dieselben Wege im zentralen Netz (perm_gate.go)
-	for path, want := range map[string]string{"/stumpf": permToolingSharpen, "/edit": permToolingEdit, "/delete": permToolingAdmin, "/ausmustern": permToolingRetire, "/vorschlag": permToolingChange} {
+	for path, want := range map[string]string{"/stumpf": permToolingSharpen, "/edit": permToolingEdit, "/delete": permToolingAdmin, "/ausmustern": permToolingRetire, "/vorschlag": permToolingChange, "/messer": permToolingChange, "/ersetzen": permToolingChange} {
 		if _, perm, ref, id, hit := matchGate("POST", "/werkzeuge/"+tA+path); !hit || perm != want || ref != toolingRef || id != tA {
 			t.Errorf("Netz %s: %s %s %s", path, perm, ref, id)
 		}

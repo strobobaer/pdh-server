@@ -120,9 +120,20 @@ type toolingItem struct {
 	Inside                                *toolingInside // Messer im Kopf (toolingInsides)
 }
 
-func (t toolingItem) StateLabel() string { l, _, _ := toolingState(t.Status); return l }
-func (t toolingItem) StateClass() string { _, c, _ := toolingState(t.Status); return c }
-func (t toolingItem) URL() string        { return toolingURL + "/" + t.ID }
+func (t toolingItem) StateLabel() string { l, _, _ := t.state(); return l }
+func (t toolingItem) StateClass() string { _, c, _ := t.state(); return c }
+
+// state: wie toolingState. Ein stumpfer Satz, der nicht geschärft wird, wartet im Kopf nur auf den Tausch.
+func (t toolingItem) state() (label, class, tone string) {
+	if label, class, tone = toolingState(t.Status); t.Status == tooling.Waiting && !t.Sharpenable {
+		label = "Stumpf"
+	}
+	return label, class, tone
+}
+
+// ToSharpen: wartet auf Schärfen.
+func (t toolingItem) ToSharpen() bool { return t.Status == tooling.Waiting && t.Sharpenable }
+func (t toolingItem) URL() string     { return toolingURL + "/" + t.ID }
 
 // Sharpenings: bisherige Schärfungen samt Anfangsstand.
 func (t toolingItem) Sharpenings() int { return t.StartSharpenings + t.SharpenCount }
@@ -634,7 +645,7 @@ func toolingLeaf(t toolingItem, lang string) treeLeaf {
 		l.Note += " · " + t.Engraved
 	}
 	if t.Status != tooling.Stock && t.Status != tooling.InUse {
-		label, _, tone := toolingState(t.Status)
+		label, _, tone := t.state()
 		l.StatusLabel, l.StatusTone = tr(lang, label), tone
 	}
 	return l

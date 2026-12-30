@@ -243,7 +243,7 @@ func (set *item) unmountSet(ctx context.Context, tx pgx.Tx, head *item, in Chang
 	}
 	before := *set
 	set.Values, set.Ended = nil, nil
-	if set.Status = Stock; !in.Inside.Sharp && set.sharpenable {
+	if set.Status = Stock; !in.Inside.Sharp { // auch ohne Schärfen: Stumpfe Messer sperren den Kopf, bis sie getauscht sind
 		set.Status = Waiting
 	}
 	if err := endUse(ctx, tx, in.Inside.Use, at, in.By, "", in.Unplanned, reason, ""); err != nil {
@@ -712,6 +712,9 @@ func undoLinked(ctx context.Context, tx pgx.Tx, items map[string]*item, main Ste
 		last, err := LastStep(ctx, tx, id)
 		if err != nil {
 			return nil, err
+		}
+		if last.Action == "retire" {
+			return nil, refuse("Der Satz wurde bei diesem Tausch ausgemustert. Das nimmt zuerst der Bereichsadministrator in der Akte des Satzes zurück.")
 		}
 		if last.main != main.ID {
 			return nil, refuse("Mit den Messern ist inzwischen etwas geschehen. Bitte in ihrer Akte zuerst den letzten Schritt zurücknehmen.")

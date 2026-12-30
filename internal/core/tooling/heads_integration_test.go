@@ -4,6 +4,8 @@ package tooling
 
 import (
 	"context"
+	"strconv"
+	"strings"
 	"sync"
 	"testing"
 
@@ -403,7 +405,11 @@ func TestHeadUndoRetired(t *testing.T) {
 	e.wantStock(44, 6, 0, 0)
 	e.mustKnives(HeadInput{OutBlunt: 6, InSet: e.set, At: ago(16)})
 	e.mustKnives(HeadInput{OutTo: ToRetire, RetireReasonID: e.retire, At: ago(14)})
-	wantRefused(t, e.undoAs(e.head, false), "ausgemusterter Satz am Kopf")
+	err := e.undoAs(e.head, false)
+	wantRefused(t, err, "ausgemusterter Satz am Kopf")
+	if !strings.Contains(err.Error(), "Bereichsadministrator") {
+		t.Errorf("Hinweis auf den Bereichsadministrator fehlt: %v", err)
+	}
 	wantRefused(t, e.undoAs(e.set, false), "ausgemusterter Satz in seiner Akte")
 	if e.status(e.set) != Retired {
 		t.Fatal("Satz nicht mehr ausgemustert")
@@ -444,4 +450,80 @@ func TestHeadUndoFits(t *testing.T) {
 	pieces(e.head, BuildHead, 6)
 	e.mustUndo(e.head)
 	e.wantStock(44, 6, 0, 0)
+}
+
+// Noch scharfe Messer zählen nach dem nächsten Einbau weiter – lose Messer wie ein Satz, in Einheiten und in Tagen. Neue Messer beginnen bei 0.
+func TestHeadSharpKeepsRunning(t *testing.T) {
+	for _, loose := range []bool{false, true} {
+		e := newHeadEnv(t)
+		e.exec(`UPDATE tooling_kinds SET every_days = 30 WHERE id = $1`, e.kind)
+		in, out := HeadInput{InSet: e.set}, HeadInput{OutTo: ToWaiting}
+		if loose {
+			in, out = HeadInput{InPart: e.part, InNode: e.sharp, InQty: 6}, HeadInput{OutBlunt: 6}
+		}
+		day := func(n int) int { return 24 * n }
+		in.At = ago(day(12))
+		e.mustKnives(in)
+		run := func(from, to int, h float64) {
+			t.Helper()
+			r := e.mustSwap(ChangeInput{PlaceID: e.spindle, In: e.head, At: ago(day(from))})
+			use, stamp := e.inside(e.head)
+			e.mustSwap(ChangeInput{PlaceID: e.spindle, ExpectUse: r.InUse, OutTo: ToStock, At: ago(day(to)), Inside: InsideInput{Use: use, Stamp: stamp, Sharp: true, Values: Values{e.unit: num(h)}}})
+		}
+		run(11, 9, 50)
+		run(8, 7, 30)
+		e.mustSwap(ChangeInput{PlaceID: e.spindle, In: e.head, At: ago(day(4))})
+		check := func(what string, prior float64, known, days, left int) {
+			t.Helper()
+			use, _ := e.inside(e.head)
+			s := e.open(use)
+			if len(s.Units) != 1 || s.Units[0].Prior != prior || s.Units[0].PriorKnown != known || s.DaysUsed != days {
+				t.Errorf("lose %v, %s: %+v, Tage %d; erwartet %v aus %d, %d Tage", loose, what, s.Units, s.DaysUsed, prior, known, days)
+			}
+			if got := e.id(`SELECT (due_on - (started_at AT TIME ZONE 'Europe/Berlin')::date)::text FROM tooling_uses WHERE id = $1`, use); got != strconv.Itoa(left) {
+				t.Errorf("lose %v, %s: noch %s Tage bis zum Wechsel, erwartet %d", loose, what, got, left)
+			}
+		}
+		check("wieder eingebaut", 80, 2, 7, 27)
+		out.At, in.At = ago(day(3)), ago(day(2))
+		e.mustKnives(out)
+		if !loose {
+			in.InSet = e.newSet(6)
+		}
+		e.mustKnives(in)
+		check("neue Messer", 0, 0, 2, 30)
+		e.mustUndo(e.head)
+		e.mustUndo(e.head)
+		check("Tausch zurückgenommen", 80, 2, 7, 27)
+	}
+}
+
+// Messer, die nicht geschärft werden: Ein stumpfer Satz sperrt den Kopf genauso wie stumpfe lose Messer, bis die Messer getauscht sind.
+func TestHeadBluntNotSharpenable(t *testing.T) {
+	for _, loose := range []bool{false, true} {
+		e := newHeadEnv(t)
+		e.exec(`UPDATE tooling_kinds SET sharpenable = false WHERE id = $1`, e.kind)
+		in, out := HeadInput{InSet: e.set, At: ago(20)}, HeadInput{OutTo: ToStock, StorageID: e.sharp, At: ago(6)}
+		if loose {
+			in, out = HeadInput{InPart: e.part, InNode: e.sharp, InQty: 6, At: ago(20)}, HeadInput{OutGone: 6, At: ago(6)}
+		}
+		e.mustKnives(in)
+		run := func(from, to int, sharp bool) {
+			t.Helper()
+			r := e.mustSwap(ChangeInput{PlaceID: e.spindle, In: e.head, At: ago(from)})
+			use, stamp := e.inside(e.head)
+			e.mustSwap(ChangeInput{PlaceID: e.spindle, ExpectUse: r.InUse, OutTo: ToStock, At: ago(to), Inside: InsideInput{Use: use, Stamp: stamp, Sharp: sharp}})
+		}
+		run(18, 16, true)
+		run(14, 12, false)
+		_, err := e.swap(ChangeInput{PlaceID: e.spindle, In: e.head, At: ago(8)})
+		wantRefused(t, err, "stumpfe Messer ohne Schärfen")
+		e.mustKnives(out)
+		in.At = ago(4)
+		if !loose {
+			in.InSet = e.newSet(6)
+		}
+		e.mustKnives(in)
+		e.mustSwap(ChangeInput{PlaceID: e.spindle, In: e.head, At: ago(2)})
+	}
 }
