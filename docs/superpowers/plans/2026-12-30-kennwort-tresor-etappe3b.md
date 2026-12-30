@@ -47,4 +47,8 @@ Personen weg, schließt der Wächter den Zugang und meldet es.
 - Der E-Mail-Code zählt als zweiter Faktor, die App wird empfohlen.
 - Nach sieben Tagen mit einer veralteten Version schlägt das PDH das Schließen vor; es schließt deshalb nicht von selbst.
 - Lässt sich die Sperrregel bei Cloudflare nicht anlegen (Recht fehlt), bleibt es bei einem Hinweis: Die Sperre am Server gilt.
+- Gelingt die Prüfung von außen oder der Abgleich der Personen 24 Stunden lang nicht, schließt der Wächter den Zugang und meldet es.
+  Scheitert die Sperrprüfung am Server, schließt er gleich.
+- Führt ein anderes Ziel im Tunnel unmittelbar zum Tresor, bleibt der Zugang zu. Das fremde Ziel fasst das PDH nicht an.
+- Kommt das PDH beim Schließen nicht mehr an Cloudflare heran, gibt es „Von Hand erledigt“; der Eingang am Server muss dafür zu sein.
 - Nicht enthalten: Ländersperre und Begrenzung bei Cloudflare, Cloudflare WARP.

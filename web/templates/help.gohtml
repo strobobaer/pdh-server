@@ -7922,13 +7922,16 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>In Apps und Erweiterungen bleibt die Adresse dieselbe wie im Haus.</li>
     </ol>
     <ul>
-      <li><b>Wer darf das?</b> Der Bereichsadministrator des Tresors mit den Server-Einstellungen, der auch <b>Cloudflare verwalten</b> darf.</li>
-      <li><b>Prüfung:</b> Das PDH prüft alle sechs Stunden von außen, ob die Verwaltungsseite gesperrt ist. Ist sie es nicht, schließt es den Zugang sofort und meldet es. Mit <b>Von außen prüfen</b> geht es auch gleich.</li>
-      <li><b>Von selbst geschlossen</b> wird auch, wenn eine Richtlinie im Tresor ausgeschaltet wird oder ein Hauptverwalter keinen zweiten Faktor mehr hat. Die Karte nennt den Grund.</li>
-      <li><b>Mit zwei Servern:</b> Nach einem Wechsel des aktiven Servers ist der Zugang von außen zu. Von selbst öffnet ihn das PDH nie; schalte ihn dann wieder ein.</li>
+      <li><b>Wer darf das?</b> Der Bereichsadministrator des Tresors mit den Server-Einstellungen, der auch <b>Cloudflare verwalten</b> darf. Das gilt auch fürs Ausschalten und Prüfen.</li>
+      <li><b>Prüfung:</b> Das PDH prüft alle sechs Stunden von außen, ob die Verwaltungsseite gesperrt ist. Ist sie es nicht, schließt es den Zugang sofort und meldet es. Gelingt die Prüfung nur nicht, etwa bei einer Störung im Netz, versucht es das PDH alle zehn Minuten wieder; nach <b>24 Stunden</b> ohne gelungene Prüfung schließt es den Zugang. Mit <b>Von außen prüfen</b> geht es auch gleich.</li>
+      <li><b>Von selbst geschlossen</b> wird auch, wenn eine Richtlinie im Tresor ausgeschaltet wird oder ein Hauptverwalter keinen zweiten Faktor mehr hat, wenn die Sperrprüfung am Server scheitert oder der Abgleich der Personen 24 Stunden lang nicht gelingt. Die Karte nennt den Grund.</li>
+      <li><b>Mit zwei Servern:</b> Nach einem Wechsel des aktiven Servers ist der Zugang von außen zu. Auch jedes PDH-Update im Verbund tauscht die Rollen. Von selbst öffnet ihn das PDH nie; schalte ihn dann wieder ein.</li>
       <li><b>Neue Versionen</b> sind jetzt besonders wichtig. Bleibt eine sieben Tage liegen, rät dir das PDH, den Zugang so lange auszuschalten.</li>
       <li><b>Viele gescheiterte Anmeldungen</b> in einer Stunde meldet das PDH den Bereichsadministratoren.</li>
-      <li><b>Was Cloudflare sieht:</b> wer sich wann von welcher Internetadresse verbindet, aber keine Kennwörter.</li>
+      <li><b>Was Cloudflare sieht:</b> Der Verkehr läuft über Cloudflare und wird dort entschlüsselt. Cloudflare kann sehen, wer sich wann von welcher Internetadresse verbindet, dazu die umgerechneten Anmeldewerte und Sitzungszeichen. Dein Master-Kennwort und die gespeicherten Kennwörter im Klartext sieht es nicht: Sie sind schon auf deinem Gerät verschlüsselt.</li>
+      <li><b>„Führt an der Sperre vorbei“:</b> Im Tunnel gibt es ein anderes Ziel, das unmittelbar zum Tresor führt. Solange es besteht, bleibt der Zugang zu. Das PDH fasst es nicht an; lösche es unter „Cloudflare-Tunnel“ oder bei Cloudflare.</li>
+      <li><b>Das Schließen kommt nicht voran?</b> Der Eingang am Server ist meist schon zu. Kommt das PDH nicht mehr an Cloudflare heran, weil der Token fehlt oder zu einem anderen Konto gehört, lösche dort das Ziel im Tunnel und den DNS-Eintrag selbst und drücke <b>Von Hand erledigt</b>.</li>
+      <li><b>Sperrregel bei Cloudflare:</b> Sie ist eine zweite Schranke. Fehlt dem Token das Recht „Zone WAF: Bearbeiten“, steht das auf der Karte; die Sperre am Server gilt trotzdem.</li>
       <li><b>„Lässt sich nicht eindeutig zuordnen“:</b> Das PDH löscht bei Cloudflare nur, was sicher von ihm stammt. Den Rest prüfst und entfernst du dort selbst.</li>
     </ul></div>
   <div class="hb-howto"><b><i class="ti ti-server-2"></i> Mit zwei Servern (Ausfallschutz)</b>
@@ -8006,7 +8009,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Hauptverwalter wählen</b>, am besten zwei oder drei. Sie sehen später alle gemeinsamen Kennwörter und können Konten zurücksetzen. Der Tresor startet dabei kurz neu.</li>
       <li>Die Hauptverwalter holen sich ihren Zugang wie oben. Einer legt im Tresor eine <b>Organisation</b> an und schaltet unter Einstellungen › Richtlinien in dieser Reihenfolge ein: <b>Einzelne Organisation</b>, <b>Kontowiederherstellungsverwaltung</b> mit automatischer Registrierung, <b>Zwei-Faktor-Authentifizierung verlangen</b>, <b>Master-Passwort-Anforderungen</b> mit mindestens 14 Zeichen.</li>
       <li>Den API-Schlüssel der Organisation (Einstellungen › Organisationsinformationen › API-Schlüssel anzeigen) auf der Seite eintragen und <b>Verbinden</b> drücken. Erst wenn alle vier Richtlinien an sind, lädt das PDH weitere Personen ein. Was fehlt, steht oben auf der Seite.</li>
-      <li>Den zweiten Hauptverwalter im Tresor auf die Rolle <b>Besitzer</b> setzen. Gibt es nur einen und fällt er aus, kann niemand mehr Konten wiederherstellen. Gesperrte zählen nicht mit. Sperrst du den letzten, warnt das PDH vorher.</li>
+      <li>Den zweiten Hauptverwalter im Tresor auf die Rolle <b>Besitzer</b> setzen. Gibt es nur einen und fällt er aus, kann niemand mehr Konten wiederherstellen. Gesperrte zählen nicht mit. Sperrst du den letzten, warnt das PDH vorher. Scheidet er aus, sperrt es ihn nicht von selbst, sondern meldet es: Zuerst jemand anderen zum Besitzer machen, dann folgt die Sperre.</li>
       <li>Wer die Einladung angenommen hat, wartet auf <b>Bestätigung</b>. Das macht ein Hauptverwalter im Tresor unter Mitglieder. Vorher den Fingerabdruck mit der Person vergleichen.</li>
     </ol></div>
   <div class="hb-howto"><b><i class="ti ti-folders"></i> So bekommt eine Abteilung gemeinsame Kennwörter</b>
@@ -8015,13 +8018,13 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Ein Hauptverwalter legt im Tresor eine <b>Sammlung</b> mit dem Namen der Abteilung an und gibt der Gruppe Zugriff. Das PDH kann es nicht, weil der Name verschlüsselt ist.</li>
       <li>Der Abteilungsverwalter bekommt an dieser Sammlung <b>„Sammlung verwalten“</b>. Seine Rolle im Tresor bleibt „Benutzer“.</li>
     </ol>
-    <p>Wechselt jemand die Abteilung, wechselt auch die Gruppe. Was von Hand an einer Sammlung freigegeben wurde, bleibt; das PDH erinnert die Verwalter daran.</p></div>
+    <p>Wechselt jemand die Abteilung, wechselt auch die Gruppe. Die alte endet erst, wenn der Zugang zur neuen besteht. Was von Hand an einer Sammlung freigegeben wurde, bleibt; das PDH erinnert die Verwalter daran.</p></div>
   <div class="hb-howto"><b><i class="ti ti-user-off"></i> Wenn jemand ausscheidet</b>
     <ul>
       <li>Wird das PDH-Konto deaktiviert oder entfernt, <b>sperrt das PDH das Konto im Tresor</b> beim nächsten Abgleich, meist innerhalb einer Minute. Gelingt es nicht, versucht es das PDH weiter und meldet es.</li>
       <li>Hatte die Person Zugang zu gemeinsamen Kennwörtern, entsteht eine <b>Aufgabe „Gemeinsame Kennwörter ändern“</b> – auch wenn du das Konto schon vorher von Hand gesperrt hast. Ein Gerät ohne Netz behält nämlich seine Kopie.</li>
       <li>Das gesperrte Konto bleibt <b>90 Tage</b>. Danach fragt das PDH, ob du es löschen oder behalten willst. <b>Von selbst löscht es nichts.</b></li>
-      <li>Verlören <b>viele auf einmal</b> den Zugang (mehr als fünf und mehr als ein Drittel, gerechnet über 24 Stunden), hält das PDH an. Das gilt für Ausgeschiedene, für entzogene Rechte und für fehlende Abteilungen zusammen. Bis dahin bleiben auch die Gruppen, wie sie sind. Die Seite nennt die Namen; der Bereichsadministrator prüft und bestätigt genau diese Personen.</li>
+      <li>Verlören <b>viele auf einmal</b> den Zugang (mehr als fünf und mehr als ein Drittel, gerechnet über 24 Stunden), hält das PDH an. Das gilt für Ausgeschiedene, für entzogene Rechte und für fehlende Abteilungen zusammen. Wer aus einer Gruppe fällt, zählt mit. Bis dahin bleiben auch die Gruppen, wie sie sind. Die Seite nennt die Namen; der Bereichsadministrator prüft und bestätigt genau diese Personen.</li>
       <li>Nimmst du nur das Recht „Kennwort-Tresor: eigenen Zugang nutzen“ weg, endet der Zugang zu den gemeinsamen Kennwörtern. Das eigene Konto bleibt der Person.</li>
       <li>Konten, die nicht das PDH eingeladen hat, rührt es nicht an. Du kannst sie einer Person <b>zuordnen</b>.</li>
       <li>Kann das PDH das Konto eines Ausgeschiedenen <b>nicht sicher zuordnen</b>, sperrt es nichts, sondern meldet es. Prüfe es unter <b>Tresor verwalten</b> und drücke <b>Konto zuordnen</b>, dann wird es gesperrt. Kennt das PDH die Person gar nicht mehr, steht das Konto dort unter <b>„Konten ohne Person“</b>.</li>
@@ -8029,12 +8032,13 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <div class="hb-howto"><b><i class="ti ti-user-check"></i> Wenn jemand wiederkommt</b>
     <ul>
       <li><b>Dasselbe PDH-Konto wieder aktiv:</b> Der Bereichsadministrator drückt <b>Konto entsperren</b>. Den Zugang zu den gemeinsamen Kennwörtern gibt danach der Abgleich zurück.</li>
-      <li><b>Neues PDH-Konto mit derselben E-Mail-Adresse:</b> Die Person bestätigt zuerst unter „Kennwörter“ die Aufklärung. Dann drückt der Bereichsadministrator bei ihr <b>Früheres Konto übernehmen</b> und gibt sein Kennwort ein. Der persönliche Tresor bleibt erhalten. Vorher sicher klären, dass es derselbe Mensch ist.</li>
+      <li><b>Neues PDH-Konto mit derselben E-Mail-Adresse:</b> Die Person bestätigt zuerst unter „Kennwörter“ die Aufklärung. Dann drückt der Bereichsadministrator bei ihr <b>Früheres Konto übernehmen</b> und gibt sein Kennwort ein. Der persönliche Tresor bleibt erhalten. Was jemand von Hand gesperrt oder entzogen hat, bleibt so. Das Recht brauchst du auch für die Abteilung des früheren Kontos. Vorher sicher klären, dass es derselbe Mensch ist.</li>
       <li><b>Zugang entzogen:</b> Hat der Tresor ihn genommen, weil der zweite Faktor fehlte, kommt er mit dem neuen Faktor von selbst zurück. Ist nicht sicher, wer ihn entzogen hat, gilt er als von Hand entzogen; dann drückst du <b>Zugang zurückgeben</b>.</li>
     </ul></div>
   <div class="hb-howto"><b><i class="ti ti-user-cog"></i> Was du bei einer Person tun kannst</b>
     <ul>
-      <li>Mit „Zugänge der Personen verwalten“: erneut einladen, zuordnen, überall abmelden, sperren und einen von Hand entzogenen Zugang zurückgeben. <b>Erneut einladen</b> geht nur, solange das Konto noch nicht eingerichtet ist.</li>
+      <li>Mit „Zugänge der Personen verwalten“: erneut einladen, zuordnen, überall abmelden, sperren und einen von Hand entzogenen Zugang zurückgeben. <b>Erneut einladen</b> geht nur, solange das Konto noch nicht eingerichtet ist. Steht die Person schon in der Organisation, geht es nur im Tresor: unter Mitglieder <b>Einladung erneut senden</b>.</li>
+      <li>Beim Zuordnen und Übernehmen steht die Adresse des Kontos dabei. Hat sich inzwischen etwas geändert, führt das PDH nichts aus und bittet dich, noch einmal nachzusehen.</li>
       <li>Nur als <b>Bereichsadministrator</b>: entsperren, ein früheres Konto übernehmen, zweiten Faktor zurücksetzen und löschen, dazu alles bei Hauptverwaltern. Für Übernehmen, Zurücksetzen und Löschen gibst du dein Kennwort ein. <b>Löschen</b> nimmt den ganzen persönlichen Tresor mit und lässt sich nicht zurücknehmen.</li>
     </ul></div>
   <p>Das Widget <b>„Kennwörter“</b> zeigt auf der Startseite deinen nächsten Schritt; Verwalter sehen dazu, was offen ist und ob der Zugang von unterwegs an ist.</p>
