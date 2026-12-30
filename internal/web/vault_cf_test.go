@@ -32,6 +32,8 @@ type vcEnv struct {
 	st       vaultStatus // wie der Agent sie meldet
 	order    []string    // Reihenfolge: Agent und Cloudflare
 	agentOff bool        // der Agent schließt nicht
+	openErr  string      // der Auftrag zum Öffnen scheitert, der Eingang steht trotzdem
+	loadErr  error
 	saved    vaultCF
 	saveErr  error
 	told     []string
@@ -49,6 +51,7 @@ func vcNew(t *testing.T) *vcEnv {
 	t.Helper()
 	h, f, _, _ := sshTestHandler(t)
 	e := &vcEnv{h: h, f: f, now: time.Now()}
+	e.st.Port = 8222
 	e.st.Installed, e.st.Running, e.st.State.Live, e.st.State.Name = true, true, true, vcHost
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.Copy(io.Discard, r.Body)
@@ -57,7 +60,7 @@ func vcNew(t *testing.T) *vcEnv {
 		switch r.URL.Path {
 		case "/v1/vault/tunnel/open":
 			e.order = append(e.order, "Agent auf")
-			e.st.Tunnel = 8300
+			e.st.Tunnel, e.st.Job.Error = 8300, e.openErr
 		case "/v1/vault/tunnel/close":
 			e.order = append(e.order, "Agent zu")
 			if e.agentOff {
@@ -87,7 +90,7 @@ func vcNew(t *testing.T) *vcEnv {
 			}
 			e.saved = *set
 		}
-		return e.saved, nil
+		return e.saved, e.loadErr
 	}
 	h.vaultCFTell = func(_ context.Context, b string) { e.mu.Lock(); e.told = append(e.told, b); e.mu.Unlock() }
 	h.vaultCFOutHook = func(context.Context, string) vaultOutside { e.mu.Lock(); defer e.mu.Unlock(); e.outN++; return e.out }
@@ -276,6 +279,7 @@ func TestVaultCFWatch(t *testing.T) {
 		{"Eingang weg", "Eingang am Server", func(e *vcEnv) { e.st.Tunnel = 0 }},
 		{"umbenannt", "andere Adresse", func(e *vcEnv) { e.st.State.Name = "anders.firma.de" }},
 		{"abgebrochen", "unterbrochen", func(e *vcEnv) { e.saved.Phase = vaultCFOpening }},
+		{"Sperrprüfung gescheitert", "Sperrprüfung am Server", func(e *vcEnv) { e.st.State.GateErr = "keine Antwort" }},
 		{"von außen offen", "/admin", func(e *vcEnv) { e.saved.CheckAt, e.out = time.Time{}, vaultOutside{Open: true, Err: "/admin offen"} }},
 	} {
 		e := vcNew(t)
@@ -305,7 +309,7 @@ func TestVaultCFWatch(t *testing.T) {
 	}
 }
 
-// Eine nicht gelungene Prüfung schließt nicht; gemeldet wird beim zweiten Mal.
+// Eine nicht gelungene Prüfung schließt nicht gleich, sondern nach 24 Stunden; gemeldet wird beim zweiten Mal.
 func TestVaultCFCheckUnclear(t *testing.T) {
 	e := vcNew(t)
 	e.open(t, "")
@@ -320,6 +324,242 @@ func TestVaultCFCheckUnclear(t *testing.T) {
 	e.h.vaultCFOnce(context.Background(), at.Add(2*vaultCFCheckBad))
 	if e.outN != 3 || len(e.told) != 1 || !e.cf().Open() {
 		t.Errorf("danach: %d %v", e.outN, e.told)
+	}
+	e.h.vaultCFOnce(context.Background(), at.Add(vaultCFGiveUp-time.Minute))
+	if !e.cf().Open() {
+		t.Error("vor Ablauf geschlossen")
+	}
+	e.h.vaultCFOnce(context.Background(), at.Add(vaultCFGiveUp+vaultCFCheckBad))
+	e.closed(t, "nach 24 Stunden")
+	if s := e.cf(); !strings.Contains(s.ClosedWhy, "24 Stunden") || len(e.told) != 2 {
+		t.Errorf("Grund: %q %v", s.ClosedWhy, e.told)
+	}
+
+	// Eine gelungene Prüfung dazwischen setzt die Frist zurück
+	e.set(func(e *vcEnv) { e.out = vaultOutside{} })
+	e.open(t, "")
+	e.set(func(e *vcEnv) {
+		e.saved.BadSince, e.saved.CheckErr, e.saved.CheckBad = e.now.Add(-30*time.Hour), "x", 9
+	})
+	e.h.vaultCFOnce(context.Background(), e.now.Add(vaultCFCheckBad+time.Minute))
+	if s := e.cf(); !s.Open() || !s.BadSince.IsZero() || s.CheckBad != 0 {
+		t.Errorf("nach gelungener Prüfung: %+v", s)
+	}
+}
+
+// Meldet der Agent einen Fehler, zählt der Eingang nicht, auch wenn er noch steht.
+func TestVaultCFOpenGateFailed(t *testing.T) {
+	for _, gate := range []string{"", "nicht vollständig geprüft"} {
+		e := vcNew(t)
+		e.openErr = "Die Sperrprüfung ist nicht gelungen"
+		if gate != "" {
+			e.openErr, e.st.State.GateErr = "", gate
+		}
+		e.h.vaultCFOpenRun(context.Background(), vaultCF{Phase: vaultCFOpening, Host: vcHost})
+		e.closed(t, "Sperrprüfung")
+		if s := e.cf(); !strings.Contains(strings.ToLower(s.Err), "nicht") || slices.Contains(e.order, "PUT tunnel") || slices.Contains(e.order, "POST dns") {
+			t.Errorf("weitergemacht: %q %v", s.Err, e.order)
+		}
+	}
+}
+
+// Führt ein anderes Ziel zum Tresor, wird nicht geöffnet und ein offener Zugang geschlossen; das Ziel selbst bleibt.
+func TestVaultCFPast(t *testing.T) {
+	for name, x := range map[string]cloudflare.Ingress{"mit Namen": {Hostname: "schlau.firma.de", Service: "http://localhost:8222"}, "Auffangregel": {Service: "http://127.0.0.1:8222"}} {
+		e := vcNew(t)
+		good := e.f.ingress
+		bad := []cloudflare.Ingress{good[0], x}
+		if x.Hostname != "" {
+			bad = append(bad, good[1])
+		}
+		e.f.ingress = bad
+		e.h.vaultCFOpenRun(context.Background(), vaultCF{Phase: vaultCFOpening, Host: vcHost})
+		s := e.cf()
+		if s.Active() || !strings.Contains(s.Err, "vorbei") || len(s.Foreign) != 1 || slices.Contains(e.order, "Agent auf") || len(e.f.ingress) != len(bad) {
+			t.Errorf("%s: %+v %v", name, s, e.order)
+		}
+		if w := e.h.vaultCFBlock(context.Background(), e.st, sshHA{}, s, vaultPeopleState{OKAt: e.now, Org: "o", Owners: 1}, e.now); len(w) != 1 || !strings.Contains(w[0], "vorbei") {
+			t.Errorf("%s: Voraussetzungen %v", name, w)
+		}
+		e.f.ingress = good
+		e.h.vaultCFOnce(context.Background(), e.now)
+		if len(e.cf().Foreign) != 0 {
+			t.Errorf("%s: entfernt, aber noch gemerkt", name)
+		}
+		e.open(t, "")
+		e.f.ingress = append([]cloudflare.Ingress{e.f.ingress[0], e.f.ingress[1]}, x)
+		e.h.vaultCFOnce(context.Background(), e.now.Add(vaultCFCheckAll+time.Minute))
+		if s := e.cf(); s.Active() || !strings.Contains(s.ClosedWhy, "vorbei") || !slices.ContainsFunc(e.f.ingress, func(y cloudflare.Ingress) bool { return y.Service == x.Service }) {
+			t.Errorf("%s: offen geblieben oder fremdes Ziel weg: %+v %v", name, s, e.f.ingress)
+		}
+	}
+}
+
+// Nur der gemerkte Anschluss gilt als eigen.
+func TestVaultCFOwnPort(t *testing.T) {
+	x := cloudflare.Ingress{Hostname: vcHost, Service: "http://127.0.0.1:8305"}
+	if (vaultCF{Host: vcHost, Port: 8300}).ownIngress(x) || !(vaultCF{Host: vcHost, Port: 8305}).ownIngress(x) || !(vaultCF{Host: vcHost}).ownIngress(x) {
+		t.Error("Anschluss nicht verglichen")
+	}
+	e := vcNew(t)
+	e.f.ingress = append([]cloudflare.Ingress{x}, e.f.ingress...)
+	e.h.vaultCFOpenRun(context.Background(), vaultCF{Phase: vaultCFOpening, Host: vcHost})
+	if s := e.cf(); s.Active() || s.Err == "" || len(e.f.ingress) != 3 || slices.Contains(e.order, "Agent auf") {
+		t.Errorf("vorhandenes Ziel übernommen: %+v %v", s, e.f.ingress)
+	}
+}
+
+// Ändert jemand die Ziele gleichzeitig, heißt es nicht „offen“.
+func TestVaultCFPutRace(t *testing.T) {
+	e := vcNew(t)
+	old := e.f.ingress
+	e.f.afterPut = func() { e.f.ingress = old }
+	e.h.vaultCFOpenRun(context.Background(), vaultCF{Phase: vaultCFOpening, Host: vcHost})
+	e.closed(t, "überschrieben")
+	if s := e.cf(); !strings.Contains(s.Err, "gleichzeitig") {
+		t.Errorf("%q", s.Err)
+	}
+}
+
+// Ist die Rolle weg, ändert dieser Server bei Cloudflare nichts mehr.
+func TestVaultCFNotActive(t *testing.T) {
+	e := vcNew(t)
+	at := &haAt{node: "a", term: 5, role: "aktiv"}
+	sshDuoOn(e.h, at)
+	e.h.updateAgentToken = "tok"
+	ctx := context.Background()
+	e.h.vaultCFOnce(ctx, e.now)
+	e.open(t, "a:5")
+	at.role = "passiv"
+	c := e.cf()
+	if e.h.vaultCFClose(ctx, &c, vaultCFSwapWhy) == nil || !slices.Equal(e.order, []string{"Agent zu"}) || len(e.told) != 0 {
+		t.Errorf("passiv: %v %v", e.order, e.told)
+	}
+	// Beim Öffnen: Die Rolle geht vor dem Schreiben der Ziele verloren
+	e = vcNew(t)
+	*at = haAt{node: "a", term: 5, role: "aktiv"}
+	sshDuoOn(e.h, at)
+	e.h.updateAgentToken = "tok"
+	e.f.hook = func(k string) {
+		if e.add(k); k == "POST rule" {
+			at.role = "passiv"
+		}
+	}
+	e.h.vaultCFOpenRun(ctx, vaultCF{Phase: vaultCFOpening, Host: vcHost, Binding: "a:5"})
+	if slices.Contains(e.order, "PUT tunnel") || e.cf().Open() || e.st.Tunnel != 0 {
+		t.Errorf("weitergemacht: %v", e.order)
+	}
+}
+
+// „Von außen prüfen“ sagt nur dann „geschlossen“, wenn es stimmt; „Von Hand erledigt“ gilt nur bei geschlossenem Eingang.
+func TestVaultCFCheckSaysTruth(t *testing.T) {
+	e := vcNew(t)
+	e.open(t, "")
+	e.set(func(e *vcEnv) { e.agentOff, e.out = true, vaultOutside{Open: true, Err: "/admin offen"} })
+	e.f.fail["PUT tunnel"] = true
+	r := httptest.NewRequest(http.MethodPost, "/", nil)
+	if _, err := e.h.vaultCFAction(r, "cfcheck"); err == nil || !strings.Contains(err.Error(), "noch nicht geschlossen") || !strings.Contains(err.Error(), "von Hand") {
+		t.Errorf("Meldung: %v", err)
+	}
+	if _, err := e.h.vaultCFAction(r, "cfdone"); err == nil || !e.cf().Stuck() {
+		t.Errorf("Eingang offen, aber erledigt: %v %+v", err, e.cf())
+	}
+	e.set(func(e *vcEnv) { e.agentOff = false })
+	if _, err := e.h.vaultCFAction(r, "cfdone"); err != nil || e.cf().Active() || e.st.Tunnel != 0 {
+		t.Errorf("von Hand erledigt: %v %+v", err, e.cf())
+	}
+	if s := e.cf(); s.Left == nil || s.Left.Host != vcHost { // was bei Cloudflare steht, wird danach gemeldet
+		t.Errorf("Sperrregel nicht vorgemerkt: %+v", s)
+	}
+	e.f.fail["PUT tunnel"] = false
+	e.h.vaultCFOnce(context.Background(), e.now)
+	if s := e.cf(); !slices.Contains(s.Rest, vcHost) && len(e.f.ingress) != 2 {
+		t.Errorf("Rest nicht gemeldet: %+v %v", s, e.f.ingress)
+	}
+	if _, err := e.h.vaultCFAction(r, "cfdone"); err == nil {
+		t.Error("ohne Anlass angenommen")
+	}
+
+	e = vcNew(t)
+	e.open(t, "")
+	e.set(func(e *vcEnv) { e.out = vaultOutside{Open: true, Err: "/admin offen"} })
+	if _, err := e.h.vaultCFAction(r, "cfcheck"); err == nil || !strings.Contains(err.Error(), "wurde geschlossen") {
+		t.Errorf("geschlossen: %v", err)
+	}
+	e.closed(t, "nach der Prüfung")
+}
+
+// „Ausschalten“ wirkt auch, wenn die Datenbank zwischendurch nicht lesbar ist.
+func TestVaultCFCloseUnreadable(t *testing.T) {
+	e := vcNew(t)
+	e.open(t, "")
+	c := e.cf()
+	e.set(func(e *vcEnv) { e.loadErr = io.ErrClosedPipe })
+	wait := func() {
+		for range 200 {
+			time.Sleep(5 * time.Millisecond)
+			e.h.vaultCFMu.Lock()
+			e.mu.Lock()
+			done := e.st.Tunnel == 0
+			e.mu.Unlock()
+			e.h.vaultCFMu.Unlock()
+			if done {
+				return
+			}
+		}
+	}
+	e.h.vaultCFCloseStart(context.Background(), "", &c)
+	wait()
+	e.closed(t, "von Hand")
+	e.set(func(e *vcEnv) { e.loadErr = nil })
+	e.open(t, "")
+	e.set(func(e *vcEnv) { e.loadErr = io.ErrClosedPipe })
+	e.h.vaultCFCloseStart(context.Background(), "", nil)
+	wait()
+	if e.st.Tunnel != 0 {
+		t.Error("Eingang blieb offen")
+	}
+}
+
+// Fehlt beim Schließen das Recht für die Sperrregel, bleibt sie vorgemerkt und fällt, sobald es geht.
+func TestVaultCFRuleLeft(t *testing.T) {
+	e := vcNew(t)
+	e.open(t, "")
+	e.f.authRule = true
+	c := e.cf()
+	if err := e.h.vaultCFClose(context.Background(), &c, ""); err != nil {
+		t.Fatal(err)
+	}
+	if s := e.cf(); s.Active() || s.Left == nil || s.Left.Host != vcHost || len(e.f.rules) != 1 {
+		t.Fatalf("nicht vorgemerkt: %+v", s)
+	}
+	e.f.authRule = false
+	e.h.vaultCFOnce(context.Background(), e.now.Add(vaultCFLookEvery+time.Minute))
+	if s := e.cf(); s.Left != nil || len(e.f.rules) != 0 {
+		t.Errorf("nicht nachgeholt: %+v %v", s, e.f.rules)
+	}
+}
+
+func TestVaultCFPeopleStale(t *testing.T) {
+	st := vaultStatus{Installed: true, Tunnel: 8300}
+	st.State.Live, st.State.Name = true, vcHost
+	now := time.Now()
+	p := vaultPeopleState{OKAt: now.Add(-23 * time.Hour), Owners: 1}
+	c := vaultCF{Host: vcHost, Port: 8300}
+	if w := vaultCFMustClose(vaultRecord{Setup: true}, st, p, c, now); w != "" {
+		t.Errorf("zu früh: %s", w)
+	}
+	if w := vaultCFMustClose(vaultRecord{Setup: true}, st, p, c, now.Add(2*time.Hour)); !strings.Contains(w, "Abgleich") {
+		t.Errorf("nicht geschlossen: %q", w)
+	}
+}
+
+// Fehlversuche von außen verdecken keine andere Störung.
+func TestVaultAlarmFailsLast(t *testing.T) {
+	st := vaultStatus{Installed: true, Running: true, FailsHour: vaultCFFailAlarm}
+	st.State.Live, st.State.BackupErr = true, "Platte voll"
+	if a := vaultAlarm(st, time.Now()); !strings.Contains(a, "Platte voll") {
+		t.Errorf("%q", a)
 	}
 }
 
@@ -403,7 +643,7 @@ func TestVaultCFAbort(t *testing.T) {
 		e.h.vaultCFOpenRun(context.Background(), vaultCF{Phase: vaultCFOpening, Host: vcHost})
 	}()
 	<-in
-	e.h.vaultCFCloseStart(context.Background(), "")
+	e.h.vaultCFCloseStart(context.Background(), "", nil)
 	close(goOn)
 	<-done
 	e.closed(t, "Abbruch")
@@ -432,14 +672,17 @@ func TestVaultCFStray(t *testing.T) {
 func TestVaultCFGuard(t *testing.T) {
 	e := vcNew(t)
 	ctx := context.Background()
+	e.st.Tunnel = 8300
 	for _, c := range []struct {
 		host, old, act, svc string
 		ok                  bool
 	}{
 		{"x.firma.de", "", "save", "http://localhost:8090", true},
 		{"x.firma.de", "", "save", "http://127.0.0.1:8222", false},
+		{"x.firma.de", "", "save", "http://localhost:8384", true},
+		{"x.firma.de", "", "save", "http://localhost:8223", true},
 		{"x.firma.de", "", "save", "https://LOCALHOST:8300/pfad", false},
-		{"x.firma.de", "", "save", "http://[::1]:8301", false},
+		{"x.firma.de", "", "save", "http://[::1]:8300", false},
 		{"x.firma.de", "", "save", "http://10.1.2.3:8300", true},
 		{"x.firma.de", "", "delete", "http://127.0.0.1:8300", true},
 		{vcHost, "", "delete", "", true},
@@ -620,14 +863,18 @@ func TestVaultCFPanel(t *testing.T) {
 	p.CF.C, p.CF.Running = vaultCF{Phase: vaultCFOpening, Step: "DNS-Name"}, true
 	has("öffnet", []string{"every 2s", "DNS-Name", "Abbrechen"}, []string{"vault/cfopen"})
 	p.CF.C = vaultCF{Phase: vaultCFClosing, Why: "Test", CloseErr: "DNS", Foreign: []string{"f (x)"}, Rest: []string{"r"}}
-	has("schließt", []string{"Wird geschlossen", "Noch offen: DNS", "vorbei zum Tresor: f (x)", "steht für r noch"}, []string{"vault/cf"})
+	has("schließt", []string{"Wird geschlossen", "Noch offen: DNS", "vorbei zum Tresor: f (x)", "steht für r noch", "vault/cfdone"}, []string{"vault/cfopen", "vault/cfclose"})
+	p.CF.C = vaultCF{Phase: vaultCFClosing, Why: "Test"}
+	has("schließt noch", []string{"Wird geschlossen"}, []string{"vault/cf"})
+	p.CF.C = vaultCF{Left: &vaultCF{Host: "alt.firma.de"}}
+	has("Regel übrig", []string{"Sperrregel für alt.firma.de"}, nil)
 }
 
 func TestVaultCFRights(t *testing.T) {
 	esppdhTestEnv(t, false)
 	srv, _ := esppdhFakeAgent(t, vaultIdle, vaultIdle)
 	const sc = "system.server_config"
-	for _, a := range []string{"cfopen", "cfclose", "cfcheck"} {
+	for _, a := range []string{"cfopen", "cfclose", "cfcheck", "cfdone"} {
 		h := vaultHandler(t, srv.URL, sc, permVaultView, permVaultAdmin)
 		if w := vaultPost(h, a, "admin", url.Values{}); w.Code != http.StatusForbidden {
 			t.Errorf("%s ohne Cloudflare-Recht: %d", a, w.Code)

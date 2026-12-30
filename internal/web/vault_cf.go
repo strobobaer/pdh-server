@@ -41,6 +41,9 @@ const (
 	vaultCFOpen    = "offen"
 	vaultCFClosing = "schliesst"
 
+	vaultPortFrom = 8222 // Dienst 8222–8299, Eingang für den Tunnel 8300–8399 (cmd/update-agent)
+	vaultPortTo   = 8399
+
 	vaultCFStale     = 30 * time.Minute // so alt darf der Stand der Personen beim Öffnen sein
 	vaultCFFailAlarm = 30               // Fehlanmeldungen in einer Stunde
 	vaultCFOldAfter  = 7 * 24 * time.Hour
@@ -72,6 +75,7 @@ type vaultCF struct {
 	CheckAt  time.Time `json:"check_at,omitzero"`   // letzte Prüfung von außen
 	CheckErr string    `json:"check_err,omitempty"`
 	CheckBad int       `json:"check_bad,omitempty"` // so oft hintereinander nicht gelungen
+	BadSince time.Time `json:"bad_since,omitzero"`  // … und seit wann
 
 	Err       string    `json:"err,omitempty"` // letzter Fehler beim Öffnen oder Schließen
 	ClosedAt  time.Time `json:"closed_at,omitzero"`
@@ -80,6 +84,7 @@ type vaultCF struct {
 	Swept   string   `json:"swept,omitempty"`   // „Server:Amtszeit“, für die bei Cloudflare nachgesehen ist
 	Rest    []string `json:"rest,omitempty"`    // Namen mit unklaren Resten
 	Foreign []string `json:"foreign,omitempty"` // fremde Tunnel-Ziele, die am Eingang vorbei zum Tresor führen
+	Left    *vaultCF `json:"left,omitempty"`    // Zugang, dessen Sperrregel noch bei Cloudflare steht; sie sperrt nur
 }
 
 func (c vaultCF) Active() bool { return c.Phase != "" }
@@ -87,6 +92,9 @@ func (c vaultCF) Open() bool   { return c.Phase == vaultCFOpen }
 
 // Busy: Es wird gerade geöffnet oder geschlossen.
 func (c vaultCF) Busy() bool { return c.Phase == vaultCFOpening || c.Phase == vaultCFClosing }
+
+// Stuck: Das Schließen kommt nicht voran.
+func (c vaultCF) Stuck() bool { return c.Phase == vaultCFClosing && c.CloseErr != "" }
 
 func (c vaultCF) URL() string { return "https://" + c.Host }
 
@@ -148,22 +156,35 @@ var vaultCFServiceRe = regexp.MustCompile(`^http://127\.0\.0\.1:83\d\d$`)
 // vaultCFService: So schreibt das PDH das Ziel des Tresors – nur auf den Eingang für den Tunnel (8300–8399).
 func vaultCFService(service string) bool { return vaultCFServiceRe.MatchString(service) }
 
-// vaultPortService: Führt ein Ziel zum Dienst des Tresors (8222–8299) oder zu seinem Eingang (8300–8399) an diesem Server?
-func vaultPortService(service string) bool {
+// vaultPorts: worauf der Tresor an diesem Server lauscht – sein Dienst und, wenn offen, der Eingang für den Tunnel.
+func (st vaultStatus) vaultPorts() (out []int) {
+	for _, p := range []int{st.Port, st.Tunnel} {
+		if p > 0 {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// vaultPortService: Führt ein Ziel zu einem dieser Anschlüsse an diesem Server?
+func vaultPortService(service string, ports []int) bool {
 	u, err := url.Parse(strings.ToLower(strings.TrimSpace(service)))
 	if err != nil {
 		return false
 	}
 	p, err := strconv.Atoi(u.Port())
-	if err != nil || p < 8222 || p > 8399 {
+	if err != nil || !slices.Contains(ports, p) {
 		return false
 	}
 	ip := net.ParseIP(u.Hostname())
 	return ip != nil && (ip.IsLoopback() || ip.IsUnspecified()) || u.Hostname() == "localhost" || strings.HasSuffix(u.Hostname(), ".localhost")
 }
 
+func (c vaultCF) service() string { return fmt.Sprintf("http://127.0.0.1:%d", c.Port) }
+
+// ownIngress: Ist der Anschluss gemerkt, zählt nur genau dieser.
 func (c vaultCF) ownIngress(x cloudflare.Ingress) bool {
-	return cfSameHost(x.Hostname, c.Host) && x.Path == "" && vaultCFService(x.Service)
+	return cfSameHost(x.Hostname, c.Host) && x.Path == "" && vaultCFService(x.Service) && (c.Port == 0 || x.Service == c.service())
 }
 
 func (c vaultCF) ownRecord(r cloudflare.Record) bool {
@@ -190,10 +211,38 @@ func (h *Handler) vaultCFGuard(ctx context.Context, host, old, action, service s
 	if action == "delete" {
 		return nil
 	}
-	if rec := h.vaultRecordLoad(ctx); vaultPortService(service) || rec.Setup && rec.Name != "" && cfSameHost(host, rec.Name) {
+	rec := h.vaultCFRecord(ctx)
+	if !rec.Setup {
+		return nil
+	}
+	ports := []int{}
+	if st, err := h.vaultStatusGet(ctx); err == nil {
+		ports = st.vaultPorts()
+	} else { // nicht bekannt: der ganze Bereich
+		for p := vaultPortFrom; p <= vaultPortTo; p++ {
+			ports = append(ports, p)
+		}
+	}
+	if vaultPortService(service, ports) || rec.Name != "" && cfSameHost(host, rec.Name) {
 		return errors.New(tr(ctxLang(ctx), "Ein Ziel zum Kennwort-Tresor lässt sich hier nicht anlegen. Nutze dort „Zugang von außen“ – nur so bleibt seine Verwaltungsseite gesperrt."))
 	}
 	return nil
+}
+
+// vaultCFPast: Ein Ziel im Tunnel führt unmittelbar zum Dienst, ohne die Sperre des Eingangs.
+func vaultCFPast(foreign []string) string {
+	return "Im Cloudflare-Tunnel führt ein Ziel an der Sperre vorbei zum Tresor: " + strings.Join(foreign, ", ")
+}
+
+// vaultCFForeign: solche Ziele, auch die Auffangregel ohne Namen.
+func vaultCFForeign(list []cloudflare.Ingress, c vaultCF, ports []int) (out []string) {
+	for _, x := range list {
+		if vaultPortService(x.Service, ports) && !c.ownIngress(x) {
+			out = append(out, firstNonEmpty(x.Hostname, "Auffangregel ohne Namen")+" ("+x.Service+")")
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 // ── Voraussetzungen ───────────────────────────────────────────────────────
@@ -225,6 +274,7 @@ func (h *Handler) vaultCFBlock(ctx context.Context, st vaultStatus, node sshHA, 
 	add(node.Sure() && c.Swept != node.Key(), "Nach dem Serverwechsel sieht das PDH bei Cloudflare noch nach. Das dauert etwa eine Minute.")
 	add(h.sshGiving(), "Der Server gibt gerade die Rolle ab.")
 	add(len(c.Rest) > 0, "Bei Cloudflare steht noch etwas, das sich nicht eindeutig zuordnen lässt: "+c.RestText()+". Bitte dort prüfen und entfernen.")
+	add(len(c.Foreign) > 0, vaultCFPast(c.Foreign)+". Bitte dort zuerst entfernen (Karte „Cloudflare-Tunnel“).")
 	if !st.Installed || !st.Running || !st.State.Live || st.State.GateOpen {
 		return append(out, "Der Tresor ist noch nicht eingeschaltet (Schritt 5).")
 	}
@@ -286,8 +336,8 @@ func (h *Handler) vaultOutsideOn(ctx context.Context) bool { return h.vaultCFLoa
 
 // vaultCFScan sucht im eigenen Tunnel nach Zugängen des Tresors. own: Name mit dem DNS-Vermerk des PDH auf diesen Tunnel und
 // höchstens einem Ziel, das so aussieht, wie das PDH es schreibt. rest: Namen, bei denen etwas davon nicht eindeutig ist; das
-// wird nur gemeldet. foreign: Ziele, die unmittelbar zum Dienst führen, an der Sperre vorbei.
-func (h *Handler) vaultCFScan(ctx context.Context, active vaultCF) (own []vaultCF, rest, foreign []string, err error) {
+// wird nur gemeldet. foreign: Ziele, die unmittelbar zum Dienst führen (ports), an der Sperre vorbei.
+func (h *Handler) vaultCFScan(ctx context.Context, active vaultCF, ports []int) (own []vaultCF, rest, foreign []string, err error) {
 	a, zone, recs, cfg, err := h.cfLookAround(ctx)
 	if err != nil || a == nil {
 		return nil, nil, nil, err
@@ -323,9 +373,6 @@ func (h *Handler) vaultCFScan(ctx context.Context, active vaultCF) (own []vaultC
 			continue
 		}
 		at(x.Hostname).far++
-		if vaultPortService(x.Service) {
-			foreign = append(foreign, x.Hostname+" ("+x.Service+")")
-		}
 	}
 	for host, s := range hosts {
 		switch {
@@ -338,6 +385,8 @@ func (h *Handler) vaultCFScan(ctx context.Context, active vaultCF) (own []vaultC
 	}
 	slices.SortFunc(own, func(x, y vaultCF) int { return strings.Compare(x.Host, y.Host) })
 	slices.Sort(rest)
-	slices.Sort(foreign)
-	return own, rest, foreign, nil
+	if !active.Active() {
+		active = vaultCF{}
+	}
+	return own, rest, vaultCFForeign(cfg.Ingress, active, ports), nil
 }

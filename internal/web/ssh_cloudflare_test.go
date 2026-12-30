@@ -36,6 +36,7 @@ type sshFakeCF struct {
 	nextID   int
 	hook     func(key string)                // bei jedem schreibenden Aufruf und „GET apps“
 	rules    []cloudflare.CustomRule         // eigene Sperrregeln der Zone
+	afterPut func()                          // nach dem Speichern der Tunnel-Ziele
 	authRule bool                            // dem Token fehlt das Recht dafür
 	tunnels  map[string][]cloudflare.Ingress // weitere Tunnel; alle anderen gibt es nicht (404)
 }
@@ -151,6 +152,9 @@ func (f *sshFakeCF) handler(t *testing.T) http.Handler {
 				}
 				_ = json.Unmarshal(body, &v)
 				f.ingress = v.Config.Ingress
+				if f.afterPut != nil {
+					f.afterPut()
+				}
 			}
 			ok(w, map[string]any{"config": map[string]any{"ingress": f.ingress}})
 		case strings.HasPrefix(p, "/accounts/acc1/cfd_tunnel/"):

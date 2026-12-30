@@ -57,8 +57,6 @@ func vaultAlarm(st vaultStatus, now time.Time) string {
 		return fmt.Sprintf("Nach dem Serverwechsel fehlt zu %d Anhängen im Tresor die Datei. Sie liegt vielleicht noch auf dem anderen Server im Papierkorb der Spiegelung (/var/lib/.pdh-papierkorb/JJJJ-MM-TT/tresor/attachments) oder in einer Sicherung.", s.Missing)
 	case s.Live && s.GateErr != "":
 		return "Die tägliche Sperrprüfung des Tresors ist nicht gelungen: " + s.GateErr
-	case st.FailsHour >= vaultCFFailAlarm: // ohne Zahl: Sonst käme bei jeder Änderung eine neue Meldung
-		return "In der letzten Stunde sind am Tresor auffällig viele Anmeldungen gescheitert. Vielleicht probiert jemand Kennwörter durch. Ist der Zugang von außen eingeschaltet, schalte ihn im Zweifel aus."
 	case s.Note != "":
 		return s.Note
 	case s.BackupErr != "":
@@ -67,6 +65,9 @@ func vaultAlarm(st vaultStatus, now time.Time) string {
 		return "Der Tresor wurde seit mehr als zwei Tagen nicht gesichert."
 	case st.PartnerProblem() != "" && st.Partner.Seen: // ist er weg, meldet das der Ausfallschutz
 		return "Der andere Server könnte den Tresor gerade nicht übernehmen. " + st.PartnerProblem()
+	// Zuletzt: Fehlversuche kann jeder von außen erzeugen, sie dürfen nichts anderes verdecken
+	case st.FailsHour >= vaultCFFailAlarm: // ohne Zahl: Sonst käme bei jeder Änderung eine neue Meldung
+		return "In der letzten Stunde sind am Tresor auffällig viele Anmeldungen gescheitert. Vielleicht probiert jemand Kennwörter durch. Ist der Zugang von außen eingeschaltet, schalte ihn im Zweifel aus."
 	}
 	return ""
 }
