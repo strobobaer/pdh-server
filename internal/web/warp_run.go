@@ -804,7 +804,7 @@ func (h *Handler) warpOnce(ctx context.Context, now time.Time) {
 		return
 	}
 	defer func() { h.warpWarnSet(c) }()
-	if !c.Active() && c.Host == "" { // nie eingeschaltet
+	if !c.Active() && c.Host == "" && len(c.Rest) == 0 { // nie eingeschaltet
 		h.warpShut.Store(0)
 		return
 	}

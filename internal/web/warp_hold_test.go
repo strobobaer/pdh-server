@@ -264,6 +264,17 @@ func TestWarpRestByName(t *testing.T) {
 	if got := strings.Join(l.now().Rest, "|"); got != "DNS-Eintrag „intern.firma.de“|Ziel im Tunnel „Intern.firma.de“" {
 		t.Errorf("Reste: %s", got)
 	}
+	// Von Hand entfernt und der Name freigegeben: Die Meldung verschwindet beim nächsten Lauf, nicht erst am nächsten Tag
+	l.f.mu.Lock()
+	l.f.ingress, l.f.records = l.f.ingress[1:], l.f.records[:len(l.f.records)-2]
+	l.f.mu.Unlock()
+	if err := l.h.warpRelease(context.Background(), func() error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	l.h.warpOnce(context.Background(), time.Now())
+	if got := l.now().Rest; len(got) != 0 {
+		t.Errorf("Meldung bleibt nach dem Freigeben stehen: %v", got)
+	}
 }
 
 // Die DNS-Seite lässt den Eintrag des Zugangs in Ruhe und behält bei allen anderen den Vermerk.

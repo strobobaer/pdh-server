@@ -329,7 +329,7 @@ func (h *Handler) warpRelease(ctx context.Context, passwordOK func() error) erro
 		if err := passwordOK(); err != nil {
 			return err
 		}
-		c.Host, c.Names = "", nil
+		c.Host, c.Names, c.RestAt = "", nil, time.Time{} // der Lauf sieht gleich nach, ob gemeldete Reste noch da sind
 		return h.warpSave(ctx, c)
 	})
 }
