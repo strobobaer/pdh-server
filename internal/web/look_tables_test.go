@@ -75,9 +75,12 @@ func TestTablesSplitWiring(t *testing.T) {
 		t.Error("geteilte Tabellen gelten auch im Druck")
 	}
 	for _, line := range strings.Split(css, "\n") {
-		if strings.Contains(line, "{") && !strings.HasPrefix(line, "@media") && !strings.HasPrefix(line, "html.frame-ui table.pdh-split") && !strings.HasPrefix(line, ":where(html.frame-ui table.pdh-split") {
+		if strings.Contains(line, "{") && !strings.HasPrefix(line, "@media") && !strings.HasPrefix(line, "html.frame-ui table.pdh-split") && !strings.HasPrefix(line, "html.frame-ui [data-fit") && !strings.HasPrefix(line, ":where(html.frame-ui table.pdh-split") {
 			t.Errorf("Regel ohne Bezug auf geteilte Tabellen: %s", line)
 		}
+	}
+	if !strings.Contains(css, "table.pdh-split{display:block!important;position:relative;") {
+		t.Error("ohne Bezug an der Tabelle schiebt der versteckte Tabellenkopf die ganze Seite samt Kopfleiste nach oben")
 	}
 	js := readStatic(t, "../../web/static/ui/pdh-tables.js")
 	for _, cls := range []string{"sg-grid", "pl-grid", "mt-cal", "mt-year", "cal-grid", "pm", "tm", "lab-matrix"} {

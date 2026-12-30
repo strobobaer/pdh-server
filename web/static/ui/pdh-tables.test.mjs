@@ -39,3 +39,14 @@ test('Zu breit gegen den engsten Kasten, auch wenn schon gerollt wurde', () => {
   assert.equal(P.over(700, [{ right: 710, scroll: 0 }, { right: 660, scroll: 0 }]), true, 'der Kasten wächst mit, die Seite nicht');
   assert.equal(P.over(600, [{ right: 640, scroll: 80 }]), true, 'nach rechts gerollt');
 });
+
+test('Was neben Tabellen übersteht: Reihen brechen um, Raster werden einspaltig, Tabellenteile und Fließtext bleiben', () => {
+  const h = (display, flexDirection = 'row') => P.fitHow({ display, flexDirection });
+  assert.equal(h('flex'), 'wrap');
+  assert.equal(h('inline-flex', 'row-reverse'), 'wrap');
+  assert.equal(h('flex', 'column'), 'in');
+  assert.equal(h('grid'), 'one');
+  assert.equal(h('block'), 'in');
+  assert.equal(h('inline-block'), 'in');
+  for (const d of ['inline', 'table', 'table-cell', 'contents', 'none']) assert.equal(h(d), '', d);
+});

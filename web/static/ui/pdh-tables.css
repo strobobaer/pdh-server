@@ -4,7 +4,7 @@
 @media screen{
 :where(html.frame-ui table.pdh-split>:is(thead,tbody,tfoot):not([hidden])){display:block}
 :where(html.frame-ui table.pdh-split>:is(thead,tbody,tfoot)>tr:not([hidden])){display:grid}
-html.frame-ui table.pdh-split{display:block!important;width:100%!important;min-width:0!important;max-width:100%!important;overflow:visible!important}
+html.frame-ui table.pdh-split{display:block!important;position:relative;width:100%!important;min-width:0!important;max-width:100%!important;overflow:visible!important}
 html.frame-ui table.pdh-split>:is(tbody,tfoot)>tr{grid-template-columns:repeat(auto-fill,minmax(min(100%,10em),1fr));gap:var(--sp-2) var(--sp-3);align-items:start;position:relative;
   padding:var(--sp-3);border-bottom:1px solid var(--border)}
 html.frame-ui table.pdh-split>:is(tbody,tfoot)>tr[data-sp-sel]{padding-left:44px}
@@ -33,4 +33,9 @@ html.frame-ui table.pdh-split>tbody>tr:not([data-sp-head]):is(:hover,.wa-open,.r
 html.frame-ui table.pdh-split>tbody>:is(.is-selected,.pdh-drop-over,[aria-current=true],[aria-selected=true]){background:var(--info-soft)}
 html.frame-ui table.pdh-split>tbody>:is(.lb-sel,.mb-on,.st-on){box-shadow:inset var(--sp-1) 0 0 var(--accent)}
 html.frame-ui table.pdh-split>tbody>tr:last-child{border-bottom:0}
+/* Was sonst nicht in die Seite passt, bricht um (data-fit, nur wenn es wirklich übersteht) */
+html.frame-ui [data-fit]{min-width:0!important;max-width:100%!important;overflow-wrap:anywhere;white-space:normal!important}
+html.frame-ui [data-fit=wrap]{flex-wrap:wrap!important}
+html.frame-ui [data-fit=one]{grid-template-columns:minmax(0,1fr)!important}
+html.frame-ui [data-fit=one]>*{grid-column:auto!important;min-width:0!important}
 }

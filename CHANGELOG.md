@@ -14,7 +14,7 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Neu
 
-- Tabellen (neue Oberfläche): Passt eine Liste nicht in die Breite – halbes Fenster, große Schrift, Handy –, teilt sich jeder Eintrag: oben über die ganze Breite der Titel, darunter die übrigen Angaben mit ihrem Spaltennamen in Spalten. Seitwärts rollen ist nicht mehr nötig; Schichtplan, Planer, Kalender und Kreuztabellen bleiben ein Raster.
+- Tabellen (neue Oberfläche): Passt eine Liste nicht in die Breite – halbes Fenster, große Schrift, Handy –, teilt sich jeder Eintrag: oben über die ganze Breite der Titel, darunter die übrigen Angaben mit ihrem Spaltennamen in Spalten. Auch Filterzeilen, Kacheln und Formulare brechen um. Seitwärts rollen ist nicht mehr nötig; Schichtplan, Planer, Kalender und Kreuztabellen bleiben ein Raster.
 - Darstellung: − und + bei Größe und Zeilenhöhe zählen beim Gedrückthalten von selbst weiter, auch mit der Leertaste.
 
 ### Geändert

@@ -263,7 +263,7 @@ html.frame-ui .card:has(#user-tbody){container-type:inline-size}
 html.frame-ui .card:has(.rl-table){container-type:inline-size}
 @container (max-width:760px){
   html.frame-ui .rl-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-  html.frame-ui .rl-table,html.frame-ui .rl-table tbody{display:block}
+  html.frame-ui .rl-table,html.frame-ui .rl-table tbody{display:block;position:relative}
   html.frame-ui .rl-table tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--sp-1) var(--sp-3);align-items:center;padding:var(--sp-2) var(--sp-3);border-top:1px solid var(--border)}
   html.frame-ui .rl-table td{padding:0;min-width:0;border:0;overflow-wrap:anywhere}
   html.frame-ui .rl-table td:nth-child(3),html.frame-ui .rl-table td:nth-child(4){grid-column:1 / -1}
