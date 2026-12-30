@@ -623,7 +623,7 @@ func TestVaultListenUIDs(t *testing.T) {
 }
 
 func TestVaultEnvLimits(t *testing.T) {
-	env := vaultEnvFile("t.example.org", 8222, vaultTestToken, vaultTestSMTP())
+	env := vaultEnvFile("t.example.org", 8222, vaultTestToken, vaultTestSMTP(), nil)
 	for _, w := range []string{`USER_ATTACHMENT_LIMIT="0"`, `ORG_ATTACHMENT_LIMIT="0"`, `USER_SEND_LIMIT="0"`} {
 		if !strings.Contains(env, w) {
 			t.Errorf("fehlt: %s", w)

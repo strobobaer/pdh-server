@@ -42,6 +42,7 @@ var ssoPasswordRules = map[string]bool{
 	"connector-freigabe":   true,  // Claude verbinden (mcp_oauth.go): Freigabe mit Kennwort, bei „Nur SSO“ nur für Ausnahmen
 	"ki-loeschung":         true,  // Löschantrag der KI bestätigen (mcp_delete.go): Kennwort jedes Mal, bei „Nur SSO“ nur Ausnahmen
 	"it-loeschung":         true,  // IT-Assets löschen oder vormerken (it_deletion_web.go); bei „Nur SSO“ nur Ausnahmen, sonst frische Anmeldung
+	vaultMethod:            true,  // Kennwort-Tresor: Konto löschen, zweiten Faktor zurücksetzen (vault_people_web.go); bei „Nur SSO“ nur Ausnahmen, sonst frische Anmeldung
 	hostTermPasswordMethod: true,  // Terminal zum Host: Kennwort vor jedem Öffnen; bei „Nur SSO“ nur Ausnahmen, sonst SSO-Neuanmeldung
 }
 

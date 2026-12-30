@@ -33,7 +33,7 @@ func certStrictIngress(list []cloudflare.Ingress, names []string) []cloudflare.I
 	out := make([]cloudflare.Ingress, len(list))
 	for i, in := range list {
 		out[i] = in
-		if in.Hostname == "" || !certNameIn(names, in.Hostname) || strings.HasPrefix(in.Service, "ssh://") {
+		if in.Hostname == "" || !certNameIn(names, in.Hostname) || strings.HasPrefix(in.Service, "ssh://") || vaultCFService(in.Service) {
 			continue
 		}
 		o := map[string]json.RawMessage{}

@@ -59,7 +59,7 @@ var overviewDefaultTypes = map[string][]string{
 	"planung":    {"stat_maintenance", "stat_my_hours", "my_calendar", "list_maintenance", "my_shifts", "list_projects", "list_milestones", "list_overhauls", "list_budget", "list_resources"},
 	"wissen":     {"quickstart", "stat_obligations", "list_obligations", "list_legal", "list_legal_company"},
 	"daten":      {"quickstart", "chart_trend"},
-	"dienste":    {"quickstart"},
+	"dienste":    {"quickstart", "list_vault"},
 	"design":     {"quickstart"},
 	// Benutzerverwaltung (users_widgets.go)
 	overviewUsersKey: {"stat_users", "stat_users_never", "list_users_open", "list_users_dept", "list_users_role", "list_users_recent"},

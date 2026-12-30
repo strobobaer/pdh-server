@@ -6156,7 +6156,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <div class="hb-howto"><b><i class="ti ti-certificate"></i> Rechte für Zertifikate</b>
     <ul>
       <li><b>„Zertifikate verwalten (Let's Encrypt)“</b> (<code>system.certs</code>): Karte über <b>Zertifikate laden</b> öffnen, Namen eintragen, Zertifikate holen und erneuern, Full (strict) ein- und ausschalten (dafür zusätzlich „Cloudflare verwalten (DNS, Proxy, Tunnel)“) (<a href="#hb-zertifikate">mehr</a>).</li>
-      <li><b>„Kennwort-Tresor“</b> (Gruppe „Dienste“, vier Rechte): <code>vault.view</code> zeigt die Karte, <code>vault.admin</code> richtet ein, aktualisiert, sichert und schaltet ab – beide zusammen mit den Server-Einstellungen. <code>vault.use</code> (eigener Zugang, ab Werk niemand) und <code>vault.manage</code> wirken erst mit der Seite „Kennwörter“, die später kommt (<a href="#hb-kennwort-tresor">mehr</a>).</li>
+      <li><b>„Kennwort-Tresor“</b> (Gruppe „Dienste“, vier Rechte): <code>vault.view</code> zeigt die Karte, <code>vault.admin</code> richtet ein, aktualisiert, sichert und schaltet ab – beide zusammen mit den Server-Einstellungen. Den Zugang von außen schaltet nur, wer dazu <b>„Cloudflare verwalten“</b> hat. <code>vault.use</code> gibt den eigenen Zugang (ab Werk niemand), <code>vault.manage</code> betreut die Personen, auch nur für eine Abteilung (<a href="#kennwoerter">mehr</a>).</li>
       <li><b>„Zertifikate: entfernen und widerrufen (Bereichsadministrator)“</b> (<code>system.certs_admin</code>): von den Zertifikat-Rechten allein genug, um die Karte zu sehen und zu bedienen, und als Einziges berechtigt, Namen zu entfernen – auch ohne Cloudflare-API-Token.</li>
       <li><b>„Namen im Haus eintragen (UniFi)“</b> (<code>system.unifi</code>): die UniFi-Anbindung im Reiter <b>UniFi</b> der Server-Einstellungen einrichten und Namen im Haus eintragen, auch die IPv6-Einträge (Typ AAAA) und beide Knöpfe „Überschreiben“.</li>
     </ul>
@@ -7922,11 +7922,11 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <h2><i class="ti ti-lock-password"></i> Kennwort-Tresor</h2>
   <p>Der <b>Kennwort-Tresor</b> ist ein eigener Dienst auf deinem Server. Personen legen dort ihre Kennwörter verschlüsselt ab und nutzen sie mit App oder Browser-Erweiterung. Er ist ein <b>Zusatz</b> und ab Werk aus: Ohne ihn läuft das PDH genauso.</p>
   <p><b>Das PDH kann die Kennwörter nie lesen.</b> Jede Person hat ein eigenes Master-Kennwort, das nur sie kennt. Der Dienst heißt Vaultwarden, ist freie Software (Lizenz AGPL-3.0) und arbeitet mit den Bitwarden-Apps zusammen; er gehört nicht zu Bitwarden Inc.</p>
-  <p><b>Stand dieser Version:</b> Du kannst den Dienst einrichten, prüfen, aktualisieren und sichern. Das Einladen von Personen und gemeinsame Kennwörter je Abteilung kommen später. Dateianhänge sind im Tresor vorerst ausgeschaltet.</p>
+  <p>Dieses Kapitel beschreibt den Dienst selbst: einrichten, prüfen, aktualisieren, sichern. Wie Personen einen Zugang bekommen und wie gemeinsame Kennwörter je Abteilung entstehen, steht unter <a href="#kennwoerter">Kennwörter</a>. Dateianhänge sind im Tresor vorerst ausgeschaltet.</p>
   <div class="hb-howto"><b><i class="ti ti-info-circle"></i> Was du vorher brauchst</b>
     <ul>
       <li>Einen Server mit systemd (kein Docker). Mit zwei Servern im Ausfallschutz richtest du ihn am <b>aktiven</b> Server ein; siehe „Mit zwei Servern“.</li>
-      <li>Eine <b>eigene Unteradresse</b>, zum Beispiel <code>tresor.example.org</code>, die im Haus auf diesen Server zeigt. Von außen über Cloudflare ist der Tresor noch nicht erreichbar.</li>
+      <li>Eine <b>eigene Unteradresse</b>, zum Beispiel <code>tresor.example.org</code>, die im Haus auf diesen Server zeigt. Soll der Tresor auch unterwegs erreichbar sein, muss sie in deiner Cloudflare-Domain liegen; siehe <a href="#hb-tresor-aussen">Zugang von außen</a>.</li>
       <li>Ein <b>eigenes Postfach</b> nur für den Tresor (Mail-Server, Benutzer, Kennwort). Darüber gehen Einladungen und Codes hinaus.</li>
       <li>Einen <b>direkten Weg ins Internet</b>. Kommt der Server nur über einen Proxy hinaus, lässt sich der Tresor noch nicht einrichten.</li>
       <li>Das Recht <b>„Kennwort-Tresor: Bereichsadministrator“</b> (<code>vault.admin</code>) und die Server-Einstellungen. Für „Zertifikat holen“ zusätzlich „Zertifikate verwalten“, für Updates „Zusatzdienste aktualisieren“.</li>
@@ -7939,7 +7939,30 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Testmail senden</b>. Erst wenn sie gelingt, geht es weiter.</li>
       <li><b>Zertifikat holen</b> und warten, bis „Gültig bis …“ dasteht.</li>
       <li><b>Einschalten</b>. Das PDH prüft vorher, dass die Verwaltungsseite des Dienstes von außen gesperrt ist. Danach steht die Adresse auf der Karte.</li>
+      <li>Weiter geht es mit <b>Tresor verwalten</b>: Hauptverwalter wählen und Personen einladen, siehe <a href="#kennwoerter">Kennwörter</a>.</li>
     </ol></div>
+  <div class="hb-howto" id="hb-tresor-aussen"><b><i class="ti ti-world"></i> So machst du den Tresor von unterwegs erreichbar</b>
+    <p>Ab Werk ist der Tresor nur im Haus und im Tailnet erreichbar. Mit <b>Zugang von außen</b> erreichen ihn alle Personen auch unterwegs ohne VPN, über den <b>Cloudflare-Tunnel</b> des PDH. Danach kann jeder im Internet die Anmeldeseite aufrufen. Geschützt sind die Konten durch Master-Kennwort und zweiten Faktor.</p>
+    <ol class="hb-steps">
+      <li>Zuerst den Cloudflare-Tunnel des PDH einrichten. Der Name des Tresors muss in derselben Domain liegen.</li>
+      <li>Unter <b>Tresor verwalten</b> die Organisation verbinden und alle vier Richtlinien einschalten. Jeder Hauptverwalter braucht einen zweiten Faktor.</li>
+      <li>Auf der Karte unter <b>7. Zugang von außen</b> nachsehen. Fehlt noch etwas, steht es dort.</li>
+      <li>Dein PDH-Kennwort eingeben und <b>Einschalten</b> drücken. Das dauert bis zu drei Minuten. „Eingeschaltet“ steht erst da, wenn die Prüfung von außen gelungen ist. Gelingt sie nicht, nimmt das PDH alles zurück.</li>
+      <li>In Apps und Erweiterungen bleibt die Adresse dieselbe wie im Haus.</li>
+    </ol>
+    <ul>
+      <li><b>Wer darf das?</b> Der Bereichsadministrator des Tresors mit den Server-Einstellungen, der auch <b>Cloudflare verwalten</b> darf. Das gilt auch fürs Ausschalten und Prüfen.</li>
+      <li><b>Prüfung:</b> Das PDH prüft alle sechs Stunden von außen, ob die Verwaltungsseite gesperrt ist. Ist sie es nicht, schließt es den Zugang sofort und meldet es. Gelingt die Prüfung nur nicht, etwa bei einer Störung im Netz, versucht es das PDH alle zehn Minuten wieder; nach <b>24 Stunden</b> ohne gelungene Prüfung schließt es den Zugang. Mit <b>Von außen prüfen</b> geht es auch gleich.</li>
+      <li><b>Von selbst geschlossen</b> wird auch, wenn eine Richtlinie im Tresor ausgeschaltet wird oder ein Hauptverwalter keinen zweiten Faktor mehr hat, wenn der letzte Besitzer ausgeschieden ist, wenn die Sperrprüfung am Server scheitert oder der Abgleich der Personen 24 Stunden lang nicht gelingt. Die Karte nennt den Grund.</li>
+      <li><b>Mit zwei Servern:</b> Nach einem Wechsel des aktiven Servers ist der Zugang von außen zu. Auch jedes PDH-Update im Verbund tauscht die Rollen. Von selbst öffnet ihn das PDH nie; schalte ihn dann wieder ein.</li>
+      <li><b>Neue Versionen</b> sind jetzt besonders wichtig. Bleibt eine sieben Tage liegen, rät dir das PDH, den Zugang so lange auszuschalten.</li>
+      <li><b>Viele gescheiterte Anmeldungen</b> in einer Stunde meldet das PDH den Bereichsadministratoren.</li>
+      <li><b>Was Cloudflare sieht:</b> Der Verkehr läuft über Cloudflare und wird dort entschlüsselt. Cloudflare kann sehen, wer sich wann von welcher Internetadresse verbindet, dazu die umgerechneten Anmeldewerte und Sitzungszeichen. Dein Master-Kennwort und die gespeicherten Kennwörter im Klartext sieht es nicht: Sie sind schon auf deinem Gerät verschlüsselt.</li>
+      <li><b>„Führt an der Sperre vorbei“:</b> Im Tunnel gibt es ein anderes Ziel, das unmittelbar zum Tresor führt. Solange es besteht, bleibt der Zugang zu. Das PDH fasst es nicht an; lösche es unter „Cloudflare-Tunnel“ oder bei Cloudflare.</li>
+      <li><b>Das Schließen kommt nicht voran?</b> Der Eingang am Server ist meist schon zu. Kommt das PDH nicht mehr an Cloudflare heran, weil der Token fehlt oder zu einem anderen Konto gehört, lösche dort das Ziel im Tunnel und den DNS-Eintrag selbst und drücke <b>Von Hand erledigt</b>.</li>
+      <li><b>Sperrregel bei Cloudflare:</b> Sie ist eine zweite Schranke. Fehlt dem Token das Recht „Zone WAF: Bearbeiten“, steht das auf der Karte; die Sperre am Server gilt trotzdem.</li>
+      <li><b>„Lässt sich nicht eindeutig zuordnen“:</b> Das PDH löscht bei Cloudflare nur, was sicher von ihm stammt. Den Rest prüfst und entfernst du dort selbst.</li>
+    </ul></div>
   <div class="hb-howto"><b><i class="ti ti-server-2"></i> Mit zwei Servern (Ausfallschutz)</b>
     <p>Der Tresor läuft immer nur auf dem <b>aktiven</b> Server und zieht beim Wechsel mit um. Die Personen merken davon höchstens eine kurze Pause; Apps zeigen so lange, was auf dem Gerät gespeichert ist.</p>
     <ol class="hb-steps">
@@ -7985,6 +8008,71 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <p>Prüfe, ob jemand die nginx-Einstellungen des Servers geändert hat, und drücke dann <b>Einschalten</b>.</p></div>
   <p>Meldungen des Dienstes findest du unter <b>Server-Protokoll ansehen</b>, Quelle „Kennwort-Tresor“. Die Quelle erscheint nur, wenn der Tresor eingerichtet und nicht abgeschaltet ist; Schlüssel und Kennwörter sind dort ausgeblendet.</p>
   {{template "hb-shots" (dict "Ref" (index $s "kennwort-tresor") "Can" $can)}}
+</section>
+
+<section class="hb-ch" id="kennwoerter" data-title="Kennwörter" data-pages="vault vault-admin vault-person">
+  <h2><i class="ti ti-lock-password"></i> Kennwörter</h2>
+  <p>Unter <b>Kennwörter</b> bekommst du deinen Zugang zum <b>Kennwort-Tresor</b>. Dort liegen deine eigenen Kennwörter und die gemeinsamen deiner Abteilung, verschlüsselt auf dem eigenen Server. Den Menüpunkt gibt es nur in der neuen Oberfläche, nur bei eingeschaltetem Tresor und nur mit dem Recht <b>„Kennwort-Tresor: eigenen Zugang nutzen“</b>.</p>
+  <p><b>Das PDH kann deine Kennwörter nicht lesen.</b> Die Hauptverwalter können aber dein Konto zurücksetzen und damit auch deinen persönlichen Tresor öffnen. Du bekommst dann eine E-Mail. Lege private Kennwörter besser woanders ab.</p>
+  <div class="hb-howto"><b><i class="ti ti-user-plus"></i> So bekommst du deinen Zugang</b>
+    <ol class="hb-steps">
+      <li><b>Kennwörter</b> öffnen, den Hinweis lesen und <b>Bestätigen und Einladung anfordern</b> drücken. Erst danach verschickt das PDH eine Einladung.</li>
+      <li>Dem Link in der E-Mail folgen und ein <b>Master-Kennwort</b> mit mindestens 14 Zeichen wählen. Nimm einen Satz, den du dir merken kannst. Du brauchst ihn jedes Mal, und niemand kann ihn nachsehen.</li>
+      <li>Als <b>zweiten Faktor</b> schickt der Tresor zuerst Codes per E-Mail. Besser ist eine App wie Microsoft Authenticator: im Tresor unter <b>Einstellungen › Sicherheit › Zwei-Faktor-Authentifizierung</b> einrichten. Den <b>Wiederherstellungscode</b> aufschreiben und sicher aufbewahren.</li>
+      <li>Die Einladung in die Organisation annehmen. Danach vergleicht ein Hauptverwalter mit dir den <b>Fingerabdruck</b> deines Kontos (Einstellungen › Mein Konto) und bestätigt dich.</li>
+      <li>App oder Browser-Erweiterung einrichten: vor dem Anmelden <b>„Selbst gehostet“</b> wählen und die Adresse des Tresors eintragen. Der QR-Code auf der Seite enthält sie. Daneben steht, ob der Tresor auch unterwegs erreichbar ist oder nur im Haus.</li>
+    </ol>
+    <p>Die Seite zeigt immer, bei welchem Schritt du gerade bist. Bis zu einer Viertelstunde kann es dauern, bis ein erledigter Schritt dort erscheint.</p></div>
+  <div class="hb-howto"><b><i class="ti ti-lifebuoy"></i> Wenn etwas schiefgeht</b>
+    <ul>
+      <li><b>Master-Kennwort vergessen:</b> Melde dich bei einem Hauptverwalter. Er setzt dein Konto im Tresor zurück. Das geht nur, wenn die Kontowiederherstellung bei dir eingerichtet ist.</li>
+      <li><b>Zweiten Faktor verloren:</b> Nimm den Wiederherstellungscode. Fehlt er, setzt der Bereichsadministrator den zweiten Faktor zurück.</li>
+      <li><b>Gerät verloren:</b> Sofort dem Verwalter sagen. Er meldet dich überall ab. Ändere danach dein Master-Kennwort.</li>
+      <li><b>Keine E-Mail da:</b> Im Spam-Ordner nachsehen. Der Verwalter kann dich erneut einladen.</li>
+    </ul></div>
+  <h3>Tresor verwalten</h3>
+  <p>Die Seite <b>Tresor verwalten</b> zeigt, wer einen Zugang hat und was noch offen ist. Mit dem Recht <b>„Zustand ansehen“</b> siehst du sie, je nach Recht für alle oder nur für deine Abteilung. Zum Handeln brauchst du zusätzlich <b>„Zugänge der Personen verwalten“</b>.</p>
+  <div class="hb-howto"><b><i class="ti ti-tools"></i> So richtest du Personen und Abteilungen ein</b>
+    <ol class="hb-steps">
+      <li>Den Personen das Recht <b>„Kennwort-Tresor: eigenen Zugang nutzen“</b> geben, am besten über eine Rolle. Auch die Hauptverwalter brauchen es, und jede Person eine eigene E-Mail-Adresse.</li>
+      <li><b>Hauptverwalter wählen</b>, am besten zwei oder drei. Sie sehen später alle gemeinsamen Kennwörter und können Konten zurücksetzen. Der Tresor startet dabei kurz neu.</li>
+      <li>Die Hauptverwalter holen sich ihren Zugang wie oben. Einer legt im Tresor eine <b>Organisation</b> an und schaltet unter Einstellungen › Richtlinien in dieser Reihenfolge ein: <b>Einzelne Organisation</b>, <b>Kontowiederherstellungsverwaltung</b> mit automatischer Registrierung, <b>Zwei-Faktor-Authentifizierung verlangen</b>, <b>Master-Passwort-Anforderungen</b> mit mindestens 14 Zeichen.</li>
+      <li>Den API-Schlüssel der Organisation (Einstellungen › Organisationsinformationen › API-Schlüssel anzeigen) auf der Seite eintragen und <b>Verbinden</b> drücken. Erst wenn alle vier Richtlinien an sind, lädt das PDH weitere Personen ein. Was fehlt, steht oben auf der Seite.</li>
+      <li>Den zweiten Hauptverwalter im Tresor auf die Rolle <b>Besitzer</b> setzen. Gibt es nur einen und fällt er aus, kann niemand mehr Konten wiederherstellen. Gesperrte zählen nicht mit. Sperrst du den letzten, warnt das PDH vorher. Mach den zweiten rechtzeitig zum Besitzer: Das kann im Tresor nur ein Besitzer.</li>
+      <li><b>Der letzte Besitzer scheidet aus:</b> Das PDH sperrt ihn nicht von selbst, sondern meldet es jeden Tag und schließt den Zugang von außen. Am besten ernennt er im Haus noch jemand anderen zum Besitzer, dann sperrt ihn das PDH. Für ihn erledigen lässt sich das nicht: Das PDH kann es bisher nicht, und die Verwaltungsseite des Tresors ist gesperrt. Geht es nicht mehr, sperrst du ihn auf seiner Seite von Hand. Danach kann niemand mehr Personen bestätigen oder Konten wiederherstellen. Entsperren lässt er sich nur, wenn er im PDH wieder aktiv ist.</li>
+      <li>Wer die Einladung angenommen hat, wartet auf <b>Bestätigung</b>. Das macht ein Hauptverwalter im Tresor unter Mitglieder. Vorher den Fingerabdruck mit der Person vergleichen.</li>
+    </ol></div>
+  <div class="hb-howto"><b><i class="ti ti-folders"></i> So bekommt eine Abteilung gemeinsame Kennwörter</b>
+    <ol class="hb-steps">
+      <li>Das PDH legt je Abteilung eine <b>Gruppe</b> im Tresor an, sobald die erste Person bestätigt ist, und hält die Mitglieder aktuell.</li>
+      <li>Ein Hauptverwalter legt im Tresor eine <b>Sammlung</b> mit dem Namen der Abteilung an und gibt der Gruppe Zugriff. Das PDH kann es nicht, weil der Name verschlüsselt ist.</li>
+      <li>Der Abteilungsverwalter bekommt an dieser Sammlung <b>„Sammlung verwalten“</b>. Seine Rolle im Tresor bleibt „Benutzer“.</li>
+    </ol>
+    <p>Wechselt jemand die Abteilung, wechselt auch die Gruppe. Die alte endet erst, wenn der Zugang zur neuen besteht. Was von Hand an einer Sammlung freigegeben wurde, bleibt; das PDH erinnert die Verwalter daran.</p></div>
+  <div class="hb-howto"><b><i class="ti ti-user-off"></i> Wenn jemand ausscheidet</b>
+    <ul>
+      <li>Wird das PDH-Konto deaktiviert oder entfernt, <b>sperrt das PDH das Konto im Tresor</b> beim nächsten Abgleich, meist innerhalb einer Minute. Gelingt es nicht, versucht es das PDH weiter und meldet es.</li>
+      <li>Hatte die Person Zugang zu gemeinsamen Kennwörtern, entsteht eine <b>Aufgabe „Gemeinsame Kennwörter ändern“</b> – auch wenn du das Konto schon vorher von Hand gesperrt hast. Ein Gerät ohne Netz behält nämlich seine Kopie.</li>
+      <li>Das gesperrte Konto bleibt <b>90 Tage</b>. Danach fragt das PDH, ob du es löschen oder behalten willst. <b>Von selbst löscht es nichts.</b></li>
+      <li>Verlören <b>viele auf einmal</b> den Zugang (mehr als fünf und mehr als ein Drittel, gerechnet über 24 Stunden), hält das PDH an. Das gilt für Ausgeschiedene, für entzogene Rechte und für fehlende Abteilungen zusammen. Wer aus einer Gruppe fällt, zählt mit. Bis dahin bleiben auch die Gruppen, wie sie sind. Die Seite nennt die Namen; der Bereichsadministrator prüft und bestätigt genau diese Personen.</li>
+      <li>Nimmst du nur das Recht „Kennwort-Tresor: eigenen Zugang nutzen“ weg, endet der Zugang zu den gemeinsamen Kennwörtern. Das eigene Konto bleibt der Person.</li>
+      <li>Konten, die nicht das PDH eingeladen hat, rührt es nicht an. Du kannst sie einer Person <b>zuordnen</b>.</li>
+      <li>Kann das PDH das Konto eines Ausgeschiedenen <b>nicht sicher zuordnen</b>, sperrt es nichts, sondern meldet es. Prüfe es unter <b>Tresor verwalten</b> und drücke <b>Konto zuordnen</b>, dann wird es gesperrt. Kennt das PDH die Person gar nicht mehr, steht das Konto dort unter <b>„Konten ohne Person“</b>.</li>
+    </ul></div>
+  <div class="hb-howto"><b><i class="ti ti-user-check"></i> Wenn jemand wiederkommt</b>
+    <ul>
+      <li><b>Dasselbe PDH-Konto wieder aktiv:</b> Der Bereichsadministrator drückt <b>Konto entsperren</b>. Den Zugang zu den gemeinsamen Kennwörtern gibt danach der Abgleich zurück.</li>
+      <li><b>Neues PDH-Konto mit derselben E-Mail-Adresse:</b> Die Person bestätigt zuerst unter „Kennwörter“ die Aufklärung. Dann drückt der Bereichsadministrator bei ihr <b>Früheres Konto übernehmen</b> und gibt sein Kennwort ein. Der persönliche Tresor bleibt erhalten. Was jemand von Hand gesperrt oder entzogen hat, bleibt so. Das Recht brauchst du auch für die Abteilung des früheren Kontos. Vorher sicher klären, dass es derselbe Mensch ist.</li>
+      <li><b>Zugang entzogen:</b> Hat der Tresor ihn genommen, weil der zweite Faktor fehlte, kommt er mit dem neuen Faktor von selbst zurück. Ist nicht sicher, wer ihn entzogen hat, gilt er als von Hand entzogen; dann drückst du <b>Zugang zurückgeben</b>.</li>
+    </ul></div>
+  <div class="hb-howto"><b><i class="ti ti-user-cog"></i> Was du bei einer Person tun kannst</b>
+    <ul>
+      <li>Mit „Zugänge der Personen verwalten“: erneut einladen, zuordnen, überall abmelden, sperren und einen von Hand entzogenen Zugang zurückgeben. <b>Erneut einladen</b> geht nur, solange das Konto noch nicht eingerichtet ist. Steht die Person schon in der Organisation, geht es nur im Tresor: unter Mitglieder <b>Einladung erneut senden</b>.</li>
+      <li>Beim Zuordnen und Übernehmen steht die Adresse des Kontos dabei. Hat sich inzwischen etwas geändert, führt das PDH nichts aus und bittet dich, noch einmal nachzusehen.</li>
+      <li>Nur als <b>Bereichsadministrator</b>: entsperren, ein früheres Konto übernehmen, zweiten Faktor zurücksetzen und löschen, dazu alles bei Hauptverwaltern. Für Übernehmen, Zurücksetzen und Löschen gibst du dein Kennwort ein. <b>Löschen</b> nimmt den ganzen persönlichen Tresor mit und lässt sich nicht zurücknehmen.</li>
+    </ul></div>
+  <p>Das Widget <b>„Kennwörter“</b> zeigt auf der Startseite deinen nächsten Schritt; Verwalter sehen dazu, was offen ist und ob der Zugang von unterwegs an ist.</p>
+  {{template "hb-shots" (dict "Ref" (index $s "kennwoerter") "Can" $can)}}
 </section>
 
 <section class="hb-ch" id="spiegelbetrieb" data-title="Ausfallschutz mit zwei Servern" data-pages="server-config">

@@ -39,6 +39,7 @@ type haSelf struct {
 	Role     string `json:"role"`
 	PG       string `json:"pg"`
 	Timeline uint32 `json:"timeline"`
+	Term     uint64 `json:"term"`
 }
 
 func haSocketPath() string {
