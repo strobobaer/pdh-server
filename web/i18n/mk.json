@@ -10213,5 +10213,13 @@
  "im PDH deaktiviert": "деактивирано во PDH",
  "im PDH gelöscht": "избришано во PDH",
  "Zugang im PDH abgelaufen": "пристапот до PDH истече",
- "kein persönliches Konto": "не е лична сметка"
+ "kein persönliches Konto": "не е лична сметка",
+ "Der Tresor ist auch von unterwegs erreichbar, ohne VPN.": "Трезорот е достапен и надвор, без VPN.",
+ "Der Tresor ist nur im Haus erreichbar oder über das Tailnet. Unterwegs zeigt die App, was auf dem Gerät gespeichert ist.": "Трезорот е достапен само во куќата или преку Tailnet. Надвор апликацијата го покажува она што е зачувано на уредот.",
+ "Zugang von unterwegs": "Пристап надвор од куќата",
+ "wird umgestellt": "се менува",
+ "Kennwort-Tresor (Zugang von außen)": "Трезор за лозинки (пристап однадвор)",
+ "eigene Adresse des Kennwort-Tresors": "сопствената адреса на трезорот за лозинки",
+ "%s gehört zum Kennwort-Tresor und lässt sich nur dort ändern oder entfernen (Server-Einstellungen › Kennwort-Tresor, „Zugang von außen“).": "%s припаѓа на трезорот за лозинки и може да се менува или отстрани само таму (Поставки на серверот › Трезор за лозинки, „Zugang von außen“).",
+ "Ein Ziel zum Kennwort-Tresor lässt sich hier nicht anlegen. Nutze dort „Zugang von außen“ – nur so bleibt seine Verwaltungsseite gesperrt.": "Цел за трезорот за лозинки не може да се создаде тука. Користи таму „Zugang von außen“ – само така неговата администраторска страница останува блокирана."
 }

@@ -10213,5 +10213,13 @@
  "im PDH deaktiviert": "PDH'de devre dışı",
  "im PDH gelöscht": "PDH'de silindi",
  "Zugang im PDH abgelaufen": "PDH erişimi sona erdi",
- "kein persönliches Konto": "kişisel hesap değil"
+ "kein persönliches Konto": "kişisel hesap değil",
+ "Der Tresor ist auch von unterwegs erreichbar, ohne VPN.": "Kasaya dışarıdan da VPN olmadan erişilebilir.",
+ "Der Tresor ist nur im Haus erreichbar oder über das Tailnet. Unterwegs zeigt die App, was auf dem Gerät gespeichert ist.": "Kasaya yalnızca iş yerinden veya Tailnet üzerinden erişilebilir. Dışarıdayken uygulama cihazda kayıtlı olanı gösterir.",
+ "Zugang von unterwegs": "Dışarıdan erişim",
+ "wird umgestellt": "değiştiriliyor",
+ "Kennwort-Tresor (Zugang von außen)": "Parola kasası (dışarıdan erişim)",
+ "eigene Adresse des Kennwort-Tresors": "parola kasasının kendi adresi",
+ "%s gehört zum Kennwort-Tresor und lässt sich nur dort ändern oder entfernen (Server-Einstellungen › Kennwort-Tresor, „Zugang von außen“).": "%s parola kasasına aittir ve yalnızca orada değiştirilebilir veya kaldırılabilir (Sunucu ayarları › Parola kasası, “Zugang von außen”).",
+ "Ein Ziel zum Kennwort-Tresor lässt sich hier nicht anlegen. Nutze dort „Zugang von außen“ – nur so bleibt seine Verwaltungsseite gesperrt.": "Parola kasasına giden bir hedef burada oluşturulamaz. Orada “Zugang von außen” seçeneğini kullan – yönetim sayfası ancak böyle kapalı kalır."
 }

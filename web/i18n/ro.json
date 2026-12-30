@@ -10213,5 +10213,13 @@
  "im PDH deaktiviert": "dezactivat în PDH",
  "im PDH gelöscht": "șters din PDH",
  "Zugang im PDH abgelaufen": "accesul la PDH a expirat",
- "kein persönliches Konto": "nu este un cont personal"
+ "kein persönliches Konto": "nu este un cont personal",
+ "Der Tresor ist auch von unterwegs erreichbar, ohne VPN.": "Seiful este accesibil și din deplasare, fără VPN.",
+ "Der Tresor ist nur im Haus erreichbar oder über das Tailnet. Unterwegs zeigt die App, was auf dem Gerät gespeichert ist.": "Seiful este accesibil doar la sediu sau prin Tailnet. În deplasare, aplicația arată ce este salvat pe dispozitiv.",
+ "Zugang von unterwegs": "Acces din deplasare",
+ "wird umgestellt": "se modifică",
+ "Kennwort-Tresor (Zugang von außen)": "Seif de parole (acces din exterior)",
+ "eigene Adresse des Kennwort-Tresors": "adresa proprie a seifului de parole",
+ "%s gehört zum Kennwort-Tresor und lässt sich nur dort ändern oder entfernen (Server-Einstellungen › Kennwort-Tresor, „Zugang von außen“).": "%s aparține seifului de parole și poate fi modificat sau eliminat doar acolo (Setări server › Seif de parole, „Zugang von außen”).",
+ "Ein Ziel zum Kennwort-Tresor lässt sich hier nicht anlegen. Nutze dort „Zugang von außen“ – nur so bleibt seine Verwaltungsseite gesperrt.": "O destinație către seiful de parole nu poate fi creată aici. Folosește acolo „Zugang von außen” – doar așa pagina de administrare rămâne blocată."
 }

@@ -10213,5 +10213,13 @@
  "im PDH deaktiviert": "deactivated in the PDH",
  "im PDH gelöscht": "deleted in the PDH",
  "Zugang im PDH abgelaufen": "access to the PDH expired",
- "kein persönliches Konto": "not a personal account"
+ "kein persönliches Konto": "not a personal account",
+ "Der Tresor ist auch von unterwegs erreichbar, ohne VPN.": "The vault can also be reached on the go, without a VPN.",
+ "Der Tresor ist nur im Haus erreichbar oder über das Tailnet. Unterwegs zeigt die App, was auf dem Gerät gespeichert ist.": "The vault can only be reached on site or via the tailnet. On the go, the app shows what is stored on the device.",
+ "Zugang von unterwegs": "Access on the go",
+ "wird umgestellt": "being changed",
+ "Kennwort-Tresor (Zugang von außen)": "Password vault (external access)",
+ "eigene Adresse des Kennwort-Tresors": "the password vault's own address",
+ "%s gehört zum Kennwort-Tresor und lässt sich nur dort ändern oder entfernen (Server-Einstellungen › Kennwort-Tresor, „Zugang von außen“).": "%s belongs to the password vault and can only be changed or removed there (server settings › password vault, “Zugang von außen”).",
+ "Ein Ziel zum Kennwort-Tresor lässt sich hier nicht anlegen. Nutze dort „Zugang von außen“ – nur so bleibt seine Verwaltungsseite gesperrt.": "A target for the password vault cannot be created here. Use “Zugang von außen” there – only then does its admin page stay blocked."
 }
