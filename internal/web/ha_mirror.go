@@ -187,6 +187,23 @@ func (mv mirrorView) CertBad() bool { return mv.M.CertCovers != nil && !*mv.M.Ce
 // HasSources: gibt es Quellen für die Liste?
 func (mv mirrorView) HasSources() bool { return len(mv.M.Sources) > 0 }
 
+// haPathRow: ein Weg in der Übersicht. Incoming: Der andere hat die Verbindung aufgebaut; Addr ist dann die eigene
+// Adresse, an der sie ankam – nie die des anderen.
+type haPathRow struct {
+	haPath
+	Incoming bool
+}
+
+// PathsOf: Wege zu einem Teilnehmer. Angenommene Verbindungen bleiben mit Zustand und Alter stehen, nur ohne Adresse.
+func (v haView) PathsOf(n haNode) []haPathRow {
+	mine, out := ownAddrSet(v.Status.Self.Net), make([]haPathRow, 0, len(n.Paths))
+	for _, p := range n.Paths {
+		a := hostOnly(p.Addr)
+		out = append(out, haPathRow{haPath: p, Incoming: !n.Self && (a == "" || mine[addrKey(a)])})
+	}
+	return out
+}
+
 // nodeAddrs: feste Adressen der Server (Wege der Partner, eigene Schnittstellen).
 func (v haView) nodeAddrs() []string {
 	var out []string

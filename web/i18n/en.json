@@ -1,4 +1,6 @@
 {
+  "eingehende Verbindung": "Incoming connection",
+  "Der andere Teilnehmer hat die Verbindung aufgebaut, dieser Server hat sie angenommen:": "The other participant opened the connection and this server accepted it:",
   "Bitte eine Zahl eintragen, z. B. 1200 oder 0,5 – ohne Tausenderpunkt.": "Please enter a number, e.g. 1200 or 0,5 – without a thousands separator.",
  "Bitte bestätigen": "Please confirm",
  "Trennen": "Disconnect",

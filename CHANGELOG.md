@@ -24,6 +24,7 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Behoben
 
+- Ausfallschutz: Die Spalte „Wege“ zeigt beim anderen Server nicht mehr die eigene Adresse; hat er die Verbindung aufgebaut, steht dort „eingehende Verbindung“.
 - Verbund: Nach einem Rollentausch kommt kein falscher Alarm „Daten unsicher. Neu kopieren …“ mehr, während der Spiegel noch hochfährt.
 - Druckvorschau: Ein anderes Format zu wählen zählt nicht mehr als ungespeicherte Änderung der Seite.
 - Drucker anlegen: Nach „Abbrechen“ bleibt die Fehlermeldung nicht mehr in der Statusleiste stehen.

@@ -630,6 +630,7 @@ func TestRewindNoAlarmWhileStandbyStarts(t *testing.T) {
 		t.Fatalf("Fehlalarm beim Hochfahren: %v", eventTexts(rg.m.d))
 	}
 	rg.stage.Store("standby")
+	rg.shift.Store(int64(reconcileInterval + time.Second)) // die Datei räumt der nächste Abgleich weg, vor Ablauf von alarmAfter
 	settle(rg.m)
 	settle(rg.m)
 	if rg.hasRewindFile() || hasEvent(rg.m.d, "Daten unsicher") {
