@@ -10154,7 +10154,6 @@
  "Während der Wartung lässt sich nichts einschalten.": "Bakım sırasında hiçbir şey açılamaz.",
  "Während des Ein- und Ausschaltens lässt sich niemand hinzufügen.": "Açma ve kapatma sırasında kimse eklenemez.",
  "Zugang für Cloudflare-Geräte ausschalten? Die Geräte erreichen das PDH dann sofort nicht mehr über diese Adresse.": "Cloudflare cihazları erişimi kapatılsın mı? Cihazlar PDH'ye bu adresten hemen ulaşamaz olur.",
- "Zugelassen": "İzinli",
  "Zugelassene Personen": "İzin verilen kişiler",
  "Zugelassene Personen erreichen das PDH mit Handy oder PC von unterwegs über die Cloudflare-App (Cloudflare One, früher WARP). Dafür gibt es einen eigenen Namen; die bisherige Adresse und Tailscale bleiben unverändert. Im PDH meldet sich jeder wie gewohnt an.": "İzin verilen kişiler PDH'ye dışarıdan telefon veya bilgisayarla Cloudflare uygulaması (Cloudflare One, eski adıyla WARP) üzerinden ulaşır. Bunun için ayrı bir ad vardır; şimdiki adres ve Tailscale değişmez. PDH'de herkes her zamanki gibi oturum açar.",
  "Zugriffsregel bei Cloudflare": "Cloudflare'de erişim kuralı",

@@ -10154,7 +10154,6 @@
  "Während der Wartung lässt sich nichts einschalten.": "За време на одржувањето ништо не може да се вклучи.",
  "Während des Ein- und Ausschaltens lässt sich niemand hinzufügen.": "За време на вклучувањето и исклучувањето не може да се додаде никој.",
  "Zugang für Cloudflare-Geräte ausschalten? Die Geräte erreichen das PDH dann sofort nicht mehr über diese Adresse.": "Да се исклучи пристапот за уреди со Cloudflare? Уредите тогаш веднаш повеќе не стигнуваат до PDH преку оваа адреса.",
- "Zugelassen": "Со дозвола",
  "Zugelassene Personen": "Лица со дозвола",
  "Zugelassene Personen erreichen das PDH mit Handy oder PC von unterwegs über die Cloudflare-App (Cloudflare One, früher WARP). Dafür gibt es einen eigenen Namen; die bisherige Adresse und Tailscale bleiben unverändert. Im PDH meldet sich jeder wie gewohnt an.": "Лицата со дозвола стигнуваат до PDH со телефон или компјутер од пат преку Cloudflare-апликацијата (Cloudflare One, порано WARP). За тоа има посебно име; досегашната адреса и Tailscale остануваат непроменети. Во PDH секој се најавува како и обично.",
  "Zugriffsregel bei Cloudflare": "Правило за пристап кај Cloudflare",

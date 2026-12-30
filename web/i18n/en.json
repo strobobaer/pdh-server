@@ -10154,7 +10154,6 @@
  "Während der Wartung lässt sich nichts einschalten.": "Nothing can be switched on during maintenance.",
  "Während des Ein- und Ausschaltens lässt sich niemand hinzufügen.": "Nobody can be added while switching on or off.",
  "Zugang für Cloudflare-Geräte ausschalten? Die Geräte erreichen das PDH dann sofort nicht mehr über diese Adresse.": "Switch off the access for Cloudflare devices? The devices then immediately no longer reach the PDH via this address.",
- "Zugelassen": "Admitted",
  "Zugelassene Personen": "Admitted people",
  "Zugelassene Personen erreichen das PDH mit Handy oder PC von unterwegs über die Cloudflare-App (Cloudflare One, früher WARP). Dafür gibt es einen eigenen Namen; die bisherige Adresse und Tailscale bleiben unverändert. Im PDH meldet sich jeder wie gewohnt an.": "Admitted people reach the PDH by phone or PC on the go via the Cloudflare app (Cloudflare One, formerly WARP). It has its own name; the previous address and Tailscale stay unchanged. Everyone signs in to the PDH as usual.",
  "Zugriffsregel bei Cloudflare": "Access rule at Cloudflare",
