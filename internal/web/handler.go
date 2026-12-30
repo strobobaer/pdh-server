@@ -72,6 +72,7 @@ type BaseData struct {
 	navSees       func(kind string) bool // Vorgangsart sichtbar ohne Recht (beteiligt, view_menu.go)
 	devicesAdmin  bool                   // devices.admin überall (Menü Geräteidentitäten; die Seite verlangt es ebenso)
 	attachCleanup bool                   // Menü „Anhänge aufräumen“ (attachments_cleanup.go)
+	vaultOn       bool                   // Menü „Kennwörter“ (vault_people_web.go): der Tresor ist eingeschaltet
 	directorySync bool                   // system.directory_sync überall (Menü „Abgleich mit domainctl“)
 	slidesAll     bool                   // forms.slides überall (Menü Infobildschirm)
 	labelDesign   bool                   // forms.labels überall (Menü
@@ -568,6 +569,13 @@ type Handler struct {
 	// Wächter für die Zusatzdienste (service_update_watch.go)
 	vaultWarn atomic.Value // string: Warnung des Kennwort-Tresors für die Statusleiste, "" = keine (vault_watch.go)
 	vaultDown atomic.Int32 // wie oft hintereinander der Dienst nicht lief
+	// Abgleich der Personen des Kennwort-Tresors (vault_people.go)
+	vaultPeopleMu   sync.Mutex   // immer nur ein Durchgang oder eine Handlung; schützt die beiden nächsten Felder
+	vaultPeopleAt   time.Time    // letzter Durchgang
+	vaultPeopleHash string       // Stand des PDH beim letzten Durchgang
+	vaultPeopleWarn atomic.Value // string: Warnung für die Statusleiste, "" = keine
+	vaultOnAt       atomic.Value // vaultOnCache: Tresor eingeschaltet?
+	vaultKickHook   func()       // nur Tests: statt des Durchgangs im Hintergrund
 	svuWarn atomic.Value // string: Hinweis „Update verfügbar für Zusatzdienste“ für die Statusleiste, "" = keiner
 	svuOKAt atomic.Int64 // Zeitpunkt (UnixNano) der letzten gültigen Antwort des Agenten
 	// SSH-Zugang über Cloudflare (ssh_cloudflare.go): Warnung der Statusleiste und Nähte für Tests (nil = echt)
@@ -1698,6 +1706,13 @@ func (h *Handler) Routes() chi.Router {
 	// Kennwort-Tresor (vault.go): Karte, Angaben, Einrichten, Testmail, Zertifikat, Ein/Aus, Update, Sicherung, Entfernen
 	r.Get("/admin/server-config/vault", h.VaultPanelWeb)
 	r.Post("/admin/server-config/vault/{aktion}", h.VaultActionWeb)
+	// Kennwörter (vault_people_web.go): eigener Zugang und „Tresor verwalten“
+	r.Get(vaultOwnURL, h.VaultOwnPage)
+	r.Post(vaultOwnURL+"/aufklaerung", h.VaultConsentWeb)
+	r.Get(vaultAdminURL, h.VaultPeoplePage)
+	r.Post(vaultAdminURL+"/aktion/{aktion}", h.VaultPeopleActionWeb)
+	r.Get(vaultAdminURL+"/{id}", h.VaultPersonPage)
+	r.Post(vaultAdminURL+"/{id}/{aktion}", h.VaultPersonActionWeb)
 	r.Post("/admin/server-config/cache/mode", h.CacheModeWeb)
 	r.Post("/admin/server-config/cache/install", h.CacheInstallWeb)
 	r.Post("/admin/server-config/cache/test", h.CacheTestWeb)
@@ -2658,6 +2673,7 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 	}
 	b.devicesAdmin = b.navCan(permDevicesAdmin) && h.hasPermEverywhere(r, permDevicesAdmin)
 	b.attachCleanup = b.navCan(permAttachCleanup) && h.mayAttachCleanup(r)
+	b.vaultOn = (b.navCan(permVaultUse) || b.navCan(permVaultView)) && h.vaultOn(r.Context())
 	b.directorySync = b.navCan(permDirectorySync) && h.hasPermEverywhere(r, permDirectorySync)
 	// Eintrag „Core-Einstellungen“ (nav.go): mindestens ein Abschnitt nach Einzelrecht
 	b.coreSec = h.coreSectionsFor(r, &b)

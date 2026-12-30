@@ -1,0 +1,67 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Kennwörter: der eigene Zugang zum Kennwort-Tresor (vault_people_web.go). */}}
+{{template "vault-css"}}
+<div class="vp">
+  <h1><i class="ti ti-lock-password" aria-hidden="true"></i> {{t "Kennwörter"}} <span class="badge {{.Me.StateClass}}">{{t .Me.StateLabel}}</span></h1>
+  {{with .Msg}}<div data-answer="ok" class="vp-msg" role="status">{{.}}</div>{{end}}
+  {{with .Err}}<div data-answer="err" class="vp-err" role="alert">{{.}}</div>{{end}}
+  {{if .Me.LockedAt}}<div class="vp-warn">{{t "Dein Konto im Tresor ist gesperrt. Bitte wende dich an den Verwalter des Kennwort-Tresors."}}</div>{{end}}
+  {{if not .Me.ConsentAt}}
+  <section class="card">
+    <h2>{{t "Zuerst lesen"}}</h2>
+    <p>{{t "Im Kennwort-Tresor liegen deine Kennwörter verschlüsselt auf dem eigenen Server. Das PDH kann sie nicht lesen."}}</p>
+    <p class="vp-warn"><b>{{t .Consent}}</b></p>
+    <form method="post" action="/kennwoerter/aufklaerung" data-band-action>
+      <input type="hidden" name="fassung" value="{{.ConsentRev}}">
+      <label class="vp-check"><input type="checkbox" name="gelesen" value="1" required> {{t "Ich habe das gelesen und verstanden."}}</label>
+      <button class="btn btn-primary" type="submit"{{if .Mirror}} disabled{{end}}><i class="ti ti-check" aria-hidden="true"></i> {{t "Bestätigen und Einladung anfordern"}}</button>
+    </form>
+  </section>
+  {{end}}
+  <section class="card">
+    <h2>{{t "Dein Weg zum Zugang"}}</h2>
+    {{if .Halt}}<p class="vp-warn">{{t "Einladungen ruhen gerade, weil der Tresor noch nicht fertig eingerichtet ist. Deine kommt danach von selbst."}}</p>{{end}}
+    {{range .Me.NoteTexts}}<p class="vp-warn">{{t .}}</p>{{end}}
+    <ol class="vp-steps" style="padding:0">
+      {{range .Steps}}<li class="{{if .Done}}done{{else if .Now}}now{{end}}"{{if .Now}} aria-current="step"{{end}}>
+        <i class="ti {{if .Done}}ti-circle-check{{else if .Now}}ti-circle-arrow-right{{else}}ti-circle{{end}}" aria-hidden="true"></i>
+        <div><b>{{t .Title}}{{if .Done}} <span class="vp-note">({{t "erledigt"}})</span>{{end}}</b>{{if not .Done}}<span class="vp-note">{{t .Text}}</span>{{end}}</div></li>{{end}}
+    </ol>
+  </section>
+  <section class="card">
+    <h2>{{t "Adresse und Apps"}}</h2>
+    <div class="vp-addr">
+      <div class="vp-qr" role="img" aria-label="{{t "QR-Code mit der Adresse des Tresors"}}">{{.QR}}</div>
+      <div>
+        <p><code>{{.URL}}</code></p>
+        <div class="vp-act"><a class="btn btn-primary" href="{{.URL}}" target="_blank" rel="noopener"><i class="ti ti-external-link" aria-hidden="true"></i> {{t "Tresor öffnen"}}</a>
+          <button class="btn" type="button" id="vp-copy" data-url="{{.URL}}"><i class="ti ti-copy" aria-hidden="true"></i> <span>{{t "Adresse kopieren"}}</span></button>
+          <a class="btn" href="https://bitwarden.com/download/" target="_blank" rel="noopener"><i class="ti ti-device-mobile" aria-hidden="true"></i> {{t "Apps und Erweiterungen"}}</a></div>
+        <p class="vp-note" style="margin-top:var(--sp-3)">{{t "In App und Erweiterung vor dem Anmelden „Selbst gehostet“ wählen und diese Adresse eintragen."}}</p>
+      </div>
+    </div>
+  </section>
+  <section class="card">
+    <h2>{{t "Bitte beachten"}}</h2>
+    <ul>
+      <li>{{t "Dein Master-Kennwort kennt nur du. Vergisst du es, kann nur ein Hauptverwalter dein Konto zurücksetzen."}}</li>
+      <li>{{t "Schreibe den Wiederherstellungscode des zweiten Faktors auf und bewahre ihn sicher auf."}}</li>
+      <li>{{t "Gerät verloren? Melde es sofort dem Verwalter. Er kann dich überall abmelden."}}</li>
+    </ul>
+    <p class="vp-note">{{t "Betrieben mit Vaultwarden, nicht verbunden mit Bitwarden."}}</p>
+  </section>
+</div>
+<script>
+(function(){
+  var b = document.getElementById('vp-copy');
+  b.addEventListener('click', function(){
+    var done = function(){ b.querySelector('span').textContent = {{t "Kopiert"}}; };
+    if (navigator.clipboard) { navigator.clipboard.writeText(b.dataset.url).then(done, function(){}); return; }
+    var i = document.createElement('input'); i.value = b.dataset.url; document.body.appendChild(i); i.select();
+    if (document.execCommand('copy')) done();
+    i.remove();
+  });
+})();
+</script>
+{{end}}

@@ -109,6 +109,7 @@ var pageTemplateOf = map[string]pageTemplate{
 	"infrastructure": tplBaum, "storage": tplBaum, "orgchart": tplBaum,
 	// Dienst
 	"nextcloud": tplDienst, "hostterm": tplDienst,
+	"vault": tplListe, "vault-admin": tplListe,
 	// Aktion
 	"assign": tplAktion,
 	// Tabelle/Zuordnung
@@ -180,6 +181,7 @@ var pageExtraUses = []pageUse{
 	{"kanban-print", "Kanban-Karte", "procurement", "/procurement/kanban/{id}/print", "procurement", tplDruck},
 	{"kvp-print", "KVP-Vorschlag drucken", "kvp", "/kvp/{id}/print", "kvp", tplDruck},
 	{"legal-print", "Rechtskataster drucken", "legal", "/rechtsquellen/druck", "legal", tplDruck},
+	{"vault-person", "Kennwort-Tresor: Person", "vault-person", "/kennwoerter/verwalten/{id}", "vault-admin", tplDetail},
 	{"legal-company", "Betriebliche Pflichten", "legal", "/rechtsquellen/betrieb", "legal", tplListe},
 	{"legal-company-duty", "Betriebliche Pflicht", "legal", "/rechtsquellen/betrieb/{id}", "legal", tplDetail},
 	{"legal-company-new", "Betriebliche Pflicht anlegen", "legal", "/rechtsquellen/betrieb/neu", "legal", tplAktion},

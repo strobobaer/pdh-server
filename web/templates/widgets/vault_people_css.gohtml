@@ -1,0 +1,59 @@
+{{/* Gemeinsamer Stil der Seiten „Kennwörter“, „Tresor verwalten“ und der Person dort (vault_people_web.go). */}}
+{{define "vault-css"}}<style>
+.vp{display:flex;flex-direction:column;gap:var(--sp-4);max-width:1100px}
+.vp h1{font-size:var(--fs-xl);margin:0;display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;overflow-wrap:anywhere}
+.vp h2{font-size:var(--fs-lg);margin:0 0 var(--sp-2)}
+.vp p{margin:0 0 var(--sp-2)}
+.vp .card{container-type:inline-size}
+.vp-note{font-size:var(--fs-sm);color:var(--muted)}
+.vp-msg,.vp-warn,.vp-err{border:1px solid var(--border);border-radius:var(--r-s);padding:var(--sp-2) var(--sp-3);background:var(--bg2);overflow-wrap:anywhere}
+.vp-warn{border-color:var(--warn);background:var(--warn-soft)}
+.vp-err{border-color:var(--err);background:var(--err-soft)}
+.vp-warn,.vp .card .vp-msg{margin:0 0 var(--sp-2)}
+.vp .btn{min-height:44px;white-space:normal}
+.vp form{margin:0}
+.vp-act{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center}
+.vp-steps{list-style:none;margin:0;padding:0}
+.vp-steps li{display:flex;gap:var(--sp-3);padding:var(--sp-3) 0;border-top:1px solid var(--border)}
+.vp-steps li:first-child{border-top:0;padding-top:0}
+.vp-steps i{font-size:22px;color:var(--muted);flex:none}
+.vp-steps .done i{color:var(--ok)}
+.vp-steps .now i{color:var(--accent)}
+.vp-steps b{display:block}
+.vp-check{display:flex;gap:var(--sp-2);align-items:center;min-height:44px}
+.vp-check input{width:20px;height:20px;flex:none}
+.vp-addr{display:flex;flex-wrap:wrap;gap:var(--sp-4);align-items:flex-start}
+.vp-addr>div:last-child{flex:1 1 260px;min-width:0}
+.vp-addr code{overflow-wrap:anywhere}
+.vp-qr{padding:var(--sp-2);border-radius:var(--r-s);width:148px;height:148px;box-sizing:border-box}
+.vp-qr svg{display:block;width:100%;height:100%}
+.vp-sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:var(--sp-3);margin:0}
+.vp-sum div{border:1px solid var(--border);border-radius:var(--r-s);padding:var(--sp-2) var(--sp-3);min-width:0}
+.vp-sum dt{font-size:var(--fs-sm);color:var(--muted)}
+.vp-sum dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+.vp table{width:100%;border-collapse:collapse;font-size:var(--fs-sm)}
+.vp th,.vp td{text-align:left;padding:var(--sp-2);border-bottom:1px solid var(--border);vertical-align:top}
+.vp td.n{overflow-wrap:anywhere;min-width:9em}
+.vp td.n a{display:inline-flex;align-items:center;min-height:28px;font-weight:600}
+.vp-pick{max-height:280px;overflow:auto;border:1px solid var(--border);border-radius:var(--r-s);padding:0 var(--sp-3);margin:0 0 var(--sp-2);max-width:560px}
+.vp-form{display:flex;flex-direction:column;gap:var(--sp-3);max-width:560px}
+.vp-form label{display:flex;flex-direction:column;gap:var(--sp-1);font-size:var(--fs-sm)}
+.vp-form label.vp-check{flex-direction:row}
+.vp details{border-top:1px solid var(--border)}
+.vp summary{display:flex;gap:var(--sp-2);align-items:center;min-height:44px;cursor:pointer;font-weight:600}
+.vp summary::before{content:"›";color:var(--muted);transition:transform .15s}
+.vp details[open]>summary::before{transform:rotate(90deg)}
+.vp details>div{padding:0 0 var(--sp-3) var(--sp-3)}
+.vp ol{margin:0 0 var(--sp-2);padding-left:var(--sp-6)}
+.vp li{margin:var(--sp-1) 0}
+.vp-one{border-top:1px solid var(--border);padding:var(--sp-3) 0}
+.vp-one:first-of-type{border-top:0}
+@container (max-width:640px){
+  .vp-list thead{display:none}
+  .vp-list tr{display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-3);align-items:center;padding:var(--sp-2) 0;border-bottom:1px solid var(--border)}
+  .vp-list td{border:0;padding:0}
+  .vp-list td.n{flex:1 1 100%;min-width:0}
+  .vp-list td.n a{min-height:44px}
+  .vp-list td[data-l]:not(:empty)::before{content:attr(data-l) ": ";color:var(--muted)}
+}
+</style>{{end}}

@@ -1,0 +1,132 @@
+package web
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"pdh/internal/core/vaultpeople"
+)
+
+func vpTime(d time.Duration) *time.Time { t := time.Now().Add(-d); return &t }
+func vpInt(n int) *int                  { return &n }
+
+func vpActs(p vaultPerson, manage, admin bool) string {
+	var on []string
+	for _, a := range vaultActs(p, manage, admin) {
+		if a.Why == "" {
+			on = append(on, a.Key)
+		}
+	}
+	return strings.Join(on, " ")
+}
+
+func TestVaultActs(t *testing.T) {
+	ready := vaultPerson{RowID: "r", Person: "p", User: "p", May: true, ConsentAt: vpTime(time.Hour), Account: "a", Origin: "eingeladen", Enabled: true, Registered: true, TwoFA: true, Status: vpInt(2), Role: vpInt(2)}
+	with := func(f func(*vaultPerson)) vaultPerson { p := ready; f(&p); return p }
+	for _, c := range []struct {
+		name          string
+		p             vaultPerson
+		manage, admin string
+	}{
+		{"eingerichtet", ready, "abmelden sperren", "abmelden sperren zweiter-faktor"},
+		{"noch nichts", vaultPerson{May: true}, "", ""},
+		{"nie benutzt", with(func(p *vaultPerson) { p.Registered, p.TwoFA, p.Status = false, false, vpInt(0) }), "erneut sperren", "erneut sperren"},
+		{"zugeordnet, nie benutzt", with(func(p *vaultPerson) { p.Registered, p.TwoFA, p.Origin = false, false, "zugeordnet" }), "sperren", "sperren"},
+		{"fremdes Konto", vaultPerson{May: true, Notes: []string{string(vaultpeople.NoteForeign)}}, "zuordnen", "zuordnen"},
+		{"von Hand entzogen", with(func(p *vaultPerson) {
+			p.Revoked, p.Notes, p.Status = "hand", []string{string(vaultpeople.NoteHand)}, vpInt(-126)
+		}), "zurueck abmelden sperren", "zurueck abmelden sperren zweiter-faktor"},
+		{"gesperrt, aktiv", with(func(p *vaultPerson) { p.Enabled, p.LockedAt = false, vpTime(time.Hour) }), "", "entsperren loeschen"},
+		{"ausgeschieden", with(func(p *vaultPerson) { p.Enabled, p.LockedAt, p.Gone = false, vpTime(time.Hour), "im PDH deaktiviert" }), "", "loeschen"},
+		{"ausgeschieden, 90 Tage", with(func(p *vaultPerson) {
+			p.Enabled, p.LockedAt, p.Gone = false, vpTime(91*24*time.Hour), "im PDH deaktiviert"
+		}), "", "behalten loeschen"},
+		{"Konto fehlt", with(func(p *vaultPerson) { p.Notes = []string{string(vaultpeople.NoteMissing)} }), "erneut", "erneut"},
+	} {
+		if got := vpActs(c.p, true, false); got != c.manage {
+			t.Errorf("%s, vault.manage: %q statt %q", c.name, got, c.manage)
+		}
+		if got := vpActs(c.p, true, true); got != c.admin {
+			t.Errorf("%s, vault.admin: %q statt %q", c.name, got, c.admin)
+		}
+		if got := vpActs(c.p, false, false); got != "" {
+			t.Errorf("%s ohne Recht: %q", c.name, got)
+		}
+		for _, a := range vaultActs(c.p, true, true) {
+			if (a.Key == "loeschen" || a.Key == "zweiter-faktor") && !a.Password {
+				t.Errorf("%s ohne Kennwort", a.Key)
+			}
+		}
+	}
+	for n := range vaultNoteText {
+		if len((vaultPerson{Notes: []string{string(n)}}).NoteTexts()) != 1 {
+			t.Errorf("%s ohne Text", n)
+		}
+	}
+}
+
+func TestVaultSteps(t *testing.T) {
+	now := func(p vaultPerson) int {
+		for i, s := range vaultSteps(p) {
+			if s.Now {
+				return i + 1
+			}
+		}
+		return 0
+	}
+	p := vaultPerson{}
+	for i, f := range []func(){func() {}, func() { p.ConsentAt = vpTime(0) }, func() { p.Account = "a" }, func() { p.Registered, p.TwoFA, p.Enabled, p.Status = true, true, true, vpInt(1) },
+		func() { p.Status = vpInt(2) }} {
+		if f(); now(p) != i+1 {
+			t.Errorf("Schritt %d statt %d", now(p), i+1)
+		}
+	}
+	if p.App = true; now(p) != 0 {
+		t.Error("fertig, aber noch ein Schritt offen")
+	}
+}
+
+func TestVaultPeopleDue(t *testing.T) {
+	now := time.Now()
+	keys := func(st vaultPeopleState, ps ...vaultPerson) string {
+		var out []string
+		for _, m := range vaultPeopleDue(st, ps, now) {
+			out = append(out, m.Key)
+			if strings.Contains(m.Text, "Erika") {
+				t.Errorf("Name in der Meldung: %s", m.Text)
+			}
+		}
+		return strings.Join(out, " ")
+	}
+	p := vaultPerson{RowID: "r", Name: "Erika", May: true, ConsentAt: vpTime(time.Hour), Account: "a"}
+	with := func(f func(*vaultPerson)) vaultPerson { q := p; f(&q); return q }
+	for _, c := range []struct {
+		want string
+		st   vaultPeopleState
+		p    vaultPerson
+	}{
+		{"", vaultPeopleState{Org: "o", Owners: 2}, p},
+		{"", vaultPeopleState{}, with(func(p *vaultPerson) { p.Gone, p.LockSince = "weg", vpTime(5*time.Minute) })},
+		{"alarm", vaultPeopleState{}, with(func(p *vaultPerson) { p.Gone, p.LockSince = "weg", vpTime(16*time.Minute) })},
+		{"", vaultPeopleState{}, with(func(p *vaultPerson) {
+			p.Gone, p.LockSince, p.LockedAt = "weg", vpTime(16*time.Minute), vpTime(time.Minute)
+		})},
+		{"alarm", vaultPeopleState{HeldLock: 7}, p},
+		{"warten", vaultPeopleState{Org: "o", Owners: 2}, with(func(p *vaultPerson) { p.Status = vpInt(1) })},
+		{"halt", vaultPeopleState{Org: "o", Owners: 2, Halt: []string{"x"}}, with(func(p *vaultPerson) { p.Account = "" })},
+		{"faktor", vaultPeopleState{Org: "o", Owners: 2, OwnersOpen: 1}, p},
+		{"einer", vaultPeopleState{Org: "o", Owners: 1}, p},
+		{"wiederherstellung", vaultPeopleState{Org: "o", Owners: 2}, with(func(p *vaultPerson) { p.Role, p.Notes = vpInt(2), []string{string(vaultpeople.NoteNoReset)} })},
+		{"", vaultPeopleState{Err: "x", ErrSince: now.Add(-10 * time.Minute)}, p},
+		{"fehler", vaultPeopleState{Err: "x", ErrSince: now.Add(-61 * time.Minute)}, p},
+		{"", vaultPeopleState{}, with(func(p *vaultPerson) { p.LockedAt = vpTime(89 * 24 * time.Hour) })},
+		{"alt", vaultPeopleState{}, with(func(p *vaultPerson) { p.LockedAt = vpTime(91 * 24 * time.Hour) })},
+		{"", vaultPeopleState{}, with(func(p *vaultPerson) { p.LockedAt, p.RemindedAt = vpTime(91*24*time.Hour), vpTime(29*24*time.Hour) })},
+		{"alt", vaultPeopleState{}, with(func(p *vaultPerson) { p.LockedAt, p.RemindedAt = vpTime(130*24*time.Hour), vpTime(31*24*time.Hour) })},
+	} {
+		if got := keys(c.st, c.p); got != c.want {
+			t.Errorf("%q statt %q: %+v", got, c.want, c.st)
+		}
+	}
+}

@@ -103,6 +103,11 @@
         <button class="btn btn-small" type="submit"><i class="ti ti-trash"></i> Dienst entfernen</button></form>
     </div>
   </div>
+  {{if and .Rec.Setup (not .Rec.Off) (not .Blocked)}}<div class="vault-state">
+    <b>6. Personen und Abteilungen</b>
+    <div class="sc-sub" style="margin-top:4px">{{with .Rec.Owners}}Hauptverwalter gewählt: {{len .}}. {{else}}Als Nächstes die Hauptverwalter wählen. {{end}}Wer einen Zugang hat und was noch offen ist, steht auf einer eigenen Seite.</div>
+    <div class="vault-row"><a class="btn btn-small" href="/kennwoerter/verwalten"><i class="ti ti-users"></i> Tresor verwalten</a></div>
+  </div>{{end}}
   {{if .St.Newer}}<div class="vault-state">
     <b>Update</b>
     <div class="sc-sub" style="margin-top:4px">Version {{.St.State.Latest}} ist da, eingespielt ist {{.St.Version}}. Vor dem Update wird gesichert; startet die neue Version nicht, setzt der Server von selbst zurück.</div>

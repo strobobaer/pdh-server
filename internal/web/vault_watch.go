@@ -161,6 +161,9 @@ func (h *Handler) vaultWatchOnce(ctx context.Context, now time.Time) {
 func (h *Handler) vaultWarnFor(r *http.Request) string {
 	w, _ := h.vaultWarn.Load().(string)
 	if w == "" {
+		w, _ = h.vaultPeopleWarn.Load().(string)
+	}
+	if w == "" {
 		return ""
 	}
 	u := h.cfdSessionUser(r)
