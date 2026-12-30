@@ -198,7 +198,7 @@ func (h *Handler) toolingLastSteps(ctx context.Context, list []toolingItem) (map
 		return out, nil
 	}
 	rows, err := h.db.Query(ctx, `SELECT DISTINCT ON (item_id) item_id::text, id::text FROM tooling_events
-		WHERE item_id = ANY($1::uuid[]) AND undone_at IS NULL AND action <> 'create' ORDER BY item_id, seq DESC`, ids)
+		WHERE item_id = ANY($1::uuid[]) AND undone_at IS NULL AND action NOT IN ('create', 'cost') ORDER BY item_id, seq DESC`, ids)
 	if err != nil {
 		return out, err
 	}
@@ -260,7 +260,7 @@ func (h *Handler) ToolingSharpenWeb(w http.ResponseWriter, r *http.Request) {
 		in.ItemID, in.Expect = id, strings.TrimSpace(f.Get("letzter_"+id))
 		if in.Size, err = toolingPosNum(f.Get("size_"+id), "Maß nach dem Schärfen"); err != nil {
 			err = inField("size_"+id, err)
-		} else if in.Cost, err = toolingPosNum(f.Get("cost_"+id), "Kosten"); err != nil {
+		} else if in.Cost, err = toolingEuro(f.Get("cost_"+id), "Kosten"); err != nil {
 			err = inField("cost_"+id, err)
 		}
 		list = append(list, in)

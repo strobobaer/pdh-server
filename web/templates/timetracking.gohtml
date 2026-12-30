@@ -143,7 +143,7 @@
 {{if .GroupSumsPartial}}<p class="lb-note" style="font-size:var(--fs-sm);color:var(--muted);margin:0 0 var(--sp-2)">* {{t "Summen der Gruppen nur über die gezeigten Zeilen; „Zusammen“ und die Summen je Person zählen alle."}}</p>{{end}}
 {{if .PersonSums}}<div class="lb-sums" aria-label="{{t "Summe je Person"}}">
   <div class="lb-sumcard"><span>{{t "Zusammen"}}</span><b>{{.TotalStr}}</b></div>
-  {{range .PersonSums}}<div class="lb-sumcard"><span>{{.Name}}</span><b>{{.Sum}}</b><small style="color:var(--muted)">{{.Count}} {{t "Buchungen"}}</small>{{with .Split}}<small style="color:var(--muted)">{{template "time-split" .}}</small>{{end}}</div>{{end}}
+  {{range .PersonSums}}<div class="lb-sumcard"><span>{{.Name}}</span><b>{{.Sum}}</b><small style="color:var(--muted)">{{.Count}} {{t "Buchungen"}}</small>{{with .Split}} <small style="color:var(--muted)">{{template "time-split" .}}</small>{{end}}</div>{{end}}
 </div>{{end}}
 {{with .TotalSplit}}<p class="lb-note" style="font-size:var(--fs-sm);color:var(--muted);margin:0 0 var(--sp-2)">{{t "Zusammen"}} {{$.TotalStr}}: {{template "time-split" .}}</p>{{end}}
 

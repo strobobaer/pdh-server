@@ -10,6 +10,7 @@ import (
 // einen Code, GET /scan?code= öffnet das Passende:
 //   - QR-Code einer Anlage bzw. eines IT-Assets (…/a/{id}, …/e/{id}) → Infoseite /a/{id}
 //   - nackte UUID einer Anlage bzw. eines IT-Assets → /a/{id}
+//   - Werkzeug: QR-Code …/werkzeuge/{id}, Nummer WZ-…, eingravierte Nummer → Akte (tooling_scan.go)
 //   - alles andere (Etikett, Kanban-Karte, EAN, Teile-/Herstellernummer) → /inventory/lookup
 
 var assetQRRe = regexp.MustCompile(`/(?:a|e)/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})(?:[/?#].*)?$`)
@@ -36,6 +37,8 @@ func (h *Handler) ScanWeb(w http.ResponseWriter, r *http.Request) {
 	target := scanTarget(r.URL.Query().Get("code"), func(id string) string { return h.assetKindOf(r.Context(), id) })
 	if strings.HasPrefix(target, "/a/") { // Anlage oder IT-Asset: mit Auswahl Kommentar / Fertigmelden / Neu (scan_widget.go)
 		target += "?scan=1"
+	} else if t := h.toolingScanTarget(r, r.URL.Query().Get("code")); t != "" {
+		target = t
 	}
 	http.Redirect(w, r, target, http.StatusSeeOther)
 }

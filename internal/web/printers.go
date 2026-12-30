@@ -107,6 +107,7 @@ func (h *Handler) loadPrinters(ctx context.Context, onlyEnabled bool) ([]printer
 }
 
 func (h *Handler) loadPrinter(ctx context.Context, id string) (printerView, error) {
+	h.learnClusterPeers(ctx) // vor jedem Prüfen und Drucken: der andere Server im Verbund ist kein Drucker
 	list, err := h.loadPrinters(ctx, false)
 	if err != nil {
 		return printerView{}, err
@@ -162,6 +163,16 @@ func (h *Handler) PrintersPage(w http.ResponseWriter, r *http.Request) {
 	h.render(w, "printers", d)
 }
 
+// printersRefuse lehnt das Formular ab: Der Satz und das beanstandete Feld stehen in der Adresse, das Formular bleibt stehen
+// (data-refuse-stay, pdh-save.js).
+func printersRefuse(w http.ResponseWriter, r *http.Request, err error) {
+	p := "/admin/printers?err=" + url.QueryEscape(plainErr(err))
+	if f := errField(err); f != "" {
+		p += "&feld=" + url.QueryEscape(f)
+	}
+	http.Redirect(w, r, p, http.StatusSeeOther)
+}
+
 func printersBack(w http.ResponseWriter, r *http.Request, notice, errMsg string) {
 	p := "/admin/printers?"
 	if notice != "" {
@@ -171,51 +182,52 @@ func printersBack(w http.ResponseWriter, r *http.Request, notice, errMsg string)
 		p += "err=" + url.QueryEscape(errMsg) + "&"
 	}
 	if a := r.FormValue("anchor"); a != "" {
-		p += "#" + url.PathEscape(a)
+		p += "zu=" + url.QueryEscape(a) + "#" + url.PathEscape(a) // zu: nach dem Senden ohne Seitenwechsel fehlt der Anker
 	}
 	http.Redirect(w, r, strings.TrimRight(p, "&?"), http.StatusSeeOther)
 }
 
-// validatePrinterConfig prueft die Angaben je Typ.
+// validatePrinterConfig prueft die Angaben je Typ; der Fehler nennt das Feld des Formulars.
 func validatePrinterConfig(kind string, c map[string]string) error {
+	bad := func(field, msg string) error { return inField(kind+"_"+field, errors.New(msg)) }
 	switch kind {
 	case "zebra", "network":
 		if c["host"] == "" {
-			return errors.New("Bitte die IP-Adresse oder den Namen des Druckers eintragen")
+			return bad("host", "Bitte die IP-Adresse oder den Namen des Druckers eintragen")
 		}
 		if strings.ContainsAny(c["host"], "/ @") {
-			return errors.New("Host nur als Name oder IP-Adresse, ohne http:// und Pfad")
+			return bad("host", "Host nur als Name oder IP-Adresse, ohne http:// und Pfad")
 		}
 		if err := outboundHostOK(c["host"], printerPolicy()); errors.Is(err, errOutboundBlocked) {
-			return errors.New(msgPrinterAddr)
+			return bad("host", msgPrinterAddr)
 		} else if err != nil {
-			return errors.New("Host nur als Name oder IP-Adresse, ohne http:// und Pfad")
+			return bad("host", "Host nur als Name oder IP-Adresse, ohne http:// und Pfad")
 		}
 		if c["port"] != "" && parsePort(c["port"], "") == "" {
-			return errors.New("Port 1 bis 65535")
+			return bad("port", "Port 1 bis 65535")
 		}
 	}
 	switch kind {
 	case "zebra":
 		z := zebraSettingsFrom(c)
-		if z.WidthMM < 10 || z.WidthMM > 168 || z.HeightMM < 5 || z.HeightMM > 1000 {
-			return errors.New("Etikettengröße: Breite 10–168 mm (ZT4xx bis 104 bzw. 168 mm), Höhe 5–1000 mm")
+		if wide := z.WidthMM < 10 || z.WidthMM > 168; wide || z.HeightMM < 5 || z.HeightMM > 1000 {
+			return bad(map[bool]string{true: "label_width_mm", false: "label_height_mm"}[wide], "Etikettengröße: Breite 10–168 mm (ZT4xx bis 104 bzw. 168 mm), Höhe 5–1000 mm")
 		}
 		if c["dpi"] != "" && c["dpi"] != "203" && c["dpi"] != "300" && c["dpi"] != "600" {
-			return errors.New("Auflösung: 203, 300 oder 600 dpi")
+			return bad("dpi", "Auflösung: 203, 300 oder 600 dpi")
 		}
 	case "dymo":
 		if c["printer_name"] == "" {
-			return errors.New("Bitte den Druckernamen wie in DYMO Connect angezeigt eintragen (z. B. DYMO LabelWriter 450)")
+			return bad("printer_name", "Bitte den Druckernamen wie in DYMO Connect angezeigt eintragen (z. B. DYMO LabelWriter 450)")
 		}
 		if c["service_port"] != "" && parsePort(c["service_port"], "") == "" {
-			return errors.New("Port des DYMO-Webdienstes 1 bis 65535 (Standard 41951)")
+			return bad("service_port", "Port des DYMO-Webdienstes 1 bis 65535 (Standard 41951)")
 		}
 	case "network":
 		switch c["protocol"] {
 		case "", "ipp", "ipps", "raw":
 		default:
-			return errors.New("Protokoll: ipp, ipps oder raw")
+			return bad("protocol", "Protokoll: ipp, ipps oder raw")
 		}
 	}
 	return nil
@@ -234,24 +246,24 @@ func (h *Handler) PrinterSaveWeb(w http.ResponseWriter, r *http.Request) {
 	if id != "" {
 		p, err := h.loadPrinter(ctx, id)
 		if err != nil {
-			printersBack(w, r, "", plainErr(err))
+			printersRefuse(w, r, err)
 			return
 		}
 		kind = p.Kind
 	}
 	fields, ok := printerFields[kind]
 	if !ok {
-		printersBack(w, r, "", "Unbekannter Druckertyp")
+		printersRefuse(w, r, inField("kind", errors.New("Unbekannter Druckertyp")))
 		return
 	}
 	name := strings.TrimSpace(r.FormValue("name"))
 	if l := len([]rune(name)); l < 2 || l > 150 {
-		printersBack(w, r, "", "Name: 2 bis 150 Zeichen")
+		printersRefuse(w, r, inField("name", errors.New("Name: 2 bis 150 Zeichen")))
 		return
 	}
 	location := strings.TrimSpace(r.FormValue("location"))
 	if len([]rune(location)) > 200 {
-		printersBack(w, r, "", "Standort: höchstens 200 Zeichen")
+		printersRefuse(w, r, inField("location", errors.New("Standort: höchstens 200 Zeichen")))
 		return
 	}
 	cfg := map[string]string{}
@@ -262,13 +274,14 @@ func (h *Handler) PrinterSaveWeb(w http.ResponseWriter, r *http.Request) {
 		}
 		cfg[f] = v
 	}
+	h.learnClusterPeers(ctx)
 	if err := validatePrinterConfig(kind, cfg); err != nil {
-		printersBack(w, r, "", err.Error())
+		printersRefuse(w, r, err)
 		return
 	}
 	if kind != "dymo" {
 		if err := printerHostOK(ctx, cfg["host"]); err != nil {
-			printersBack(w, r, "", err.Error())
+			printersRefuse(w, r, inField(kind+"_host", err))
 			return
 		}
 	}

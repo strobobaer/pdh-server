@@ -65,7 +65,7 @@ func labelKindsOf(items []labelItem) []string {
 }
 
 // buildLabelJob: templates je Art (in der Reihenfolge von kinds) und die Angaben der Anfrage
-// (size, tpl bzw. tpl_asset/tpl_it) ergeben Größe und Layouts. Eine gewählte Größe geht vor;
+// (size, tpl bzw. tpl_asset/tpl_it/tpl_tool) ergeben Größe und Layouts. Eine gewählte Größe geht vor;
 // sonst bestimmt die erste benutzte Vorlage die Größe, weitere werden umgerechnet.
 func buildLabelJob(kinds []string, templates map[string][]labelTemplate, q url.Values) labelJob {
 	explicit := q.Get("size")

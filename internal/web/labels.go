@@ -233,6 +233,7 @@ type LabelsPageData struct {
 	Layout     *labelLayout // ein gestaltetes Layout wird benutzt (nil = alles mitgeliefert)
 	CanDesign  bool
 	DesignURL  string
+	DesignKind string // Art für „Designer“ ohne Vorlage; leer = nach Assets
 	// Vorlagen (label_print.go)
 	Choices     []labelKindChoice
 	SizeSel     string // Wert des Größenfelds, "" = wie Vorlage
@@ -332,12 +333,12 @@ func (h *Handler) renderLabelsPage(w http.ResponseWriter, r *http.Request, data 
 	if job.Template != "" {
 		data.DesignURL += "/" + job.Template
 	} else if data.Assets {
-		data.DesignURL += "?art=asset"
+		data.DesignURL += "?art=" + cmp.Or(data.DesignKind, "asset")
 	} else {
 		data.DesignURL += "?art=part"
 	}
 	// Vorlagenwahl behalten, solange noch nichts ausgewählt ist
-	for _, k := range []string{"tpl", "tpl_asset", "tpl_it"} {
+	for _, k := range []string{"tpl", "tpl_asset", "tpl_it", "tpl_tool"} {
 		if v := r.URL.Query().Get(k); v != "" && len(job.Choices) == 0 {
 			data.Params = append(data.Params, struct{ Key, Value string }{k, v})
 		}

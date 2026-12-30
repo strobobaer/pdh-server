@@ -32,6 +32,7 @@ type toolingRowData struct {
 	Lines      []toolingRow
 	Count      string // Werkzeuge ohne eingravierte Nummer
 	Duplicates bool   // „trotzdem anlegen“ anbieten
+	Labels     string // Etiketten der eben angelegten Werkzeuge
 }
 
 // toolingRowKeep: Angaben des Kopfs, die nach dem Speichern stehen bleiben.
@@ -65,12 +66,56 @@ func (h *Handler) ToolingRowPage(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	d := toolingRowData{}
 	d.F, d.Msg = url.Values{}, q.Get("msg")
-	for _, k := range toolingRowKeep {
-		if q.Get(k) != "" {
-			d.F.Set(k, q.Get(k))
+	status := http.StatusOK
+	if id := q.Get("neu"); bareUUIDRe.MatchString(id) {
+		head, err := h.toolingRowHead(r, id)
+		if err != nil {
+			componentLog("werkzeuge").Error().Err(err).Msg("angelegte reihe laden")
+			d.Err, status = tr(h.requestLang(r), "Die Angaben der letzten Reihe konnten gerade nicht geladen werden. Angelegt ist sie."), http.StatusInternalServerError
+		} else if head != nil {
+			d.F, d.Labels = head, toolingLabelsURL+"?reihe="+id
 		}
 	}
-	h.toolingRowRender(w, r, d, http.StatusOK)
+	h.toolingRowRender(w, r, d, status)
+}
+
+// toolingRowSame: Bedingung über i – alle Werkzeuge, die in einem Zug mit dem Werkzeug aus Platzhalter n angelegt wurden (eine
+// Transaktion = derselbe Zeitpunkt und dieselbe Person). So reicht in Adressen eine Kennung statt hundert: Eine lange
+// Weiterleitung nimmt ein vorgeschalteter Webserver nicht an.
+func toolingRowSame(n int) string {
+	return fmt.Sprintf(`(i.created_at, i.created_by) = (SELECT f.created_at, f.created_by FROM tooling_items f WHERE f.id = $%d::uuid)`, n)
+}
+
+// toolingRowHead: Angaben des Kopfs aus einem Werkzeug der eben angelegten Reihe. nil = nicht sichtbar oder nicht selbst angelegt.
+func (h *Handler) toolingRowHead(r *http.Request, id string) (url.Values, error) {
+	sight, err := h.toolingSight(r)
+	if err != nil || sight.None() {
+		return nil, err
+	}
+	v := make([]string, len(toolingRowKeep))
+	to := make([]any, len(v))
+	for i := range v {
+		to[i] = &v[i]
+	}
+	// Reihenfolge wie toolingRowKeep
+	err = h.db.QueryRow(r.Context(), `SELECT i.name, i.kind_id::text, COALESCE(i.manufacturer_id::text, ''), COALESCE(m.name, ''), COALESCE(i.supplier_id::text, ''), COALESCE(s.name, ''),
+			i.model_text, i.dims_text, COALESCE(i.storage_node_id::text, ''), COALESCE(i.department_id::text, ''), COALESCE(i.purchased_on::text, ''),
+			COALESCE(replace(i.price::text, '.', ','), ''), COALESCE(i.max_sharpenings::text, ''), COALESCE(replace(trim_scale(i.min_size)::text, '.', ','), ''), i.notes
+		FROM tooling_items i LEFT JOIN business_partners m ON m.id = i.manufacturer_id LEFT JOIN business_partners s ON s.id = i.supplier_id
+		WHERE i.id = $2::uuid AND i.created_by = $3::uuid AND `+toolingVisibleSQL("i", 1), sight.Arg(), id, getUser(r).ID).Scan(to...)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	f := url.Values{}
+	for i, k := range toolingRowKeep {
+		if v[i] != "" {
+			f.Set(k, v[i])
+		}
+	}
+	return f, nil
 }
 
 func toolingRowLines(f url.Values) []toolingRow {
@@ -162,13 +207,18 @@ func (h *Handler) ToolingRowWeb(w http.ResponseWriter, r *http.Request) {
 	} else if n != nil {
 		count = *n
 	}
-	if len(d.Lines)+count > toolingRowMax {
-		fail(fmt.Errorf("Höchstens %d Werkzeuge auf einmal.", toolingRowMax))
+	tooMany := fmt.Errorf("Höchstens %d Werkzeuge auf einmal.", toolingRowMax)
+	if count > toolingRowMax {
+		fail(inField("anzahl", tooMany))
 		return
 	}
 	items, at, ok := toolingRowItems(head, d.Lines, count, lang)
 	if !ok {
 		fail(errors.New("Es wurde nichts gespeichert. Bitte die markierten Zeilen prüfen."))
+		return
+	}
+	if len(items) > toolingRowMax { // leere Zeilen zählen nicht
+		fail(tooMany)
 		return
 	}
 	if len(items) == 0 {
@@ -181,14 +231,14 @@ func (h *Handler) ToolingRowWeb(w http.ResponseWriter, r *http.Request) {
 			basis.places = append(basis.places, n.PlaceID)
 		}
 	}
-	first, last := "", ""
+	first, last, made := "", "", "" // made: Kennung des ersten Werkzeugs
 	sight, err := h.toolingSight(r) // fragt über h.db, deshalb vor der Transaktion
 	if err != nil {
 		fail(err)
 		return
 	}
 	allowed := func() error { return h.toolingRowCheck(r, items, at, &d) }
-	err = h.toolingBook(ctx, toolingOnce("tooling-row", toolingURL+"/reihe", uid, f.Get("once")), basis, allowed, func(tx pgx.Tx) error {
+	err = h.toolingBook(ctx, toolingOnce(toolingRowOnce, toolingRowPath, uid, f.Get("once")), basis, allowed, func(tx pgx.Tx) error {
 		if err := toolingRowTwice(ctx, tx, sight, items, &d, f.Get("doppelt") == "1", lang); err != nil {
 			return err
 		}
@@ -207,20 +257,14 @@ func (h *Handler) ToolingRowWeb(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 			if first == "" {
-				first = last
+				first, made = last, id
 			}
 		}
-		return nil
+		return toolingRowRemember(ctx, tx, uid, f.Get("once"), made)
 	})
 	if err != nil && !errors.Is(err, errBookDone) {
 		fail(err)
 		return
-	}
-	keep := url.Values{}
-	for _, k := range toolingRowKeep {
-		if f.Get(k) != "" {
-			keep.Set(k, f.Get(k))
-		}
 	}
 	msg := fmt.Sprintf(tr(lang, "%s Werkzeuge angelegt: %s bis %s."), strconv.Itoa(len(items)), first, last)
 	if len(items) == 1 {
@@ -228,9 +272,39 @@ func (h *Handler) ToolingRowWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		msg = tr(lang, "Diese Reihe ist schon angelegt.")
+		// Doppelklick: Der Browser folgt dieser Antwort – auch hier Kopf und „Etiketten drucken“ zeigen
+		if made, err = h.toolingRowMade(ctx, uid, f.Get("once")); err != nil {
+			componentLog("werkzeuge").Warn().Err(err).Msg("schon angelegte reihe suchen")
+		}
 	}
-	keep.Set("msg", msg)
+	keep := url.Values{"msg": {msg}} // kurz: Kopf und Etiketten holt die Seite über die Kennung
+	if made != "" {
+		keep.Set("neu", made)
+	}
 	http.Redirect(w, r, toolingURL+"/reihe?"+keep.Encode(), http.StatusSeeOther)
+}
+
+const (
+	toolingRowOnce = "tooling-row"
+	toolingRowPath = toolingURL + "/reihe"
+)
+
+// toolingRowRemember merkt sich das erste Werkzeug der Reihe bei der Einmal-Kennung des Formulars (Pfad in request_once), in derselben
+// Transaktion. Der Name genügt nicht: Zwei Reihen heißen oft gleich, und falsche Etiketten kämen auf die Werkzeuge.
+func toolingRowRemember(ctx context.Context, tx pgx.Tx, uid, once, made string) error {
+	_, err := tx.Exec(ctx, `UPDATE request_once SET path = $2 WHERE token = $1::uuid`, pageOnceToken(toolingRowOnce, uid, once), toolingRowPath+"?neu="+made)
+	return err
+}
+
+// toolingRowMade: das erste Werkzeug der Reihe, die mit dieser Einmal-Kennung angelegt wurde; "" = nicht vermerkt.
+func (h *Handler) toolingRowMade(ctx context.Context, uid, once string) (string, error) {
+	var path string
+	err := h.db.QueryRow(ctx, `SELECT path FROM request_once WHERE token = $1::uuid`, pageOnceToken(toolingRowOnce, uid, once)).Scan(&path)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	_, id, _ := strings.Cut(path, "?neu=")
+	return id, err
 }
 
 // toolingRowCheck: Rechte je Werkzeug.

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -511,6 +512,8 @@ type Handler struct {
 	mirrorActiveURL   func(*http.Request) string              // Adresse des aktiven Servers für die Sperrseite; nil → kein Link
 	mirrorPeerFetch   func(context.Context) (haStatus, error) // pdh-ha-Status; nil → Socket (Tests tauschen aus)
 	mirrorPeerC       mirrorCache[mirrorPeer]
+	peerServersC      mirrorCache[[]haNode] // andere Server im Verbund (printer_conn.go)
+	peerAddrsC        mirrorCache[[]net.IP] // deren Adressen, Namen aufgelöst
 	mirrorLagFetch    func(context.Context) (time.Duration, time.Time, error) // Rückstand; nil → mirror.ReplayLag (Tests tauschen aus)
 	mirrorLagC        mirrorCache[mirrorLag]
 	mirrorCurFetch    func(context.Context) (bool, error)                               // Spiegel auf Stand; nil → mirror.Current (Tests tauschen aus)
@@ -4926,6 +4929,8 @@ type ITPageData struct {
 	Filter string
 	// NetFilter "offline": nur Assets mit Quelle, die offline sind (?net=offline).
 	NetFilter string
+	// FilterLabel: Name der gefilterten Kategorie (Filterzeile im Ausdruck).
+	FilterLabel string
 	// Gone: Ein Verweis zeigte auf ein IT-Asset, das es nicht mehr gibt; CanLog: darf das Protokoll der Löschungen öffnen.
 	Gone, CanLog bool
 	// NetCandidates: offene (nicht ausgeblendete) Vorschläge des Netz-Abgleichs.
@@ -7086,6 +7091,9 @@ func (h *Handler) ITPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	data.Types, data.Filters = itTypeOptions(cats, ""), itFilterOptions(cats)
+	if data.Filter != "" {
+		data.FilterLabel, _ = itCategoryLabelIcon(catByKey, data.Filter)
+	}
 	infraLabel := h.constructionLabeler(r) // Anlage im Bau: nur „Pfad bis zum obersten Knoten – Im Bau“
 	for _, a := range itFiltered(all, visible, data.Filter, data.NetFilter) {
 		label, class := itNetStateBadge(a.NetState)

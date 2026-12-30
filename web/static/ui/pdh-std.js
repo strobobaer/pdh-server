@@ -497,7 +497,7 @@
       if (['lock', 'deactivate', 'mark', 'delete_now'].indexOf(action) < 0) { go(''); return; }
       askReason('', {
         title: (el && el.getAttribute('aria-label')) || T('Status'), text: (el && el.getAttribute('data-ribbon-confirm')) || '',
-        label: T('Grund (optional, erscheint in der Historie)'), ok: T('Ausführen'), required: false
+        label: T('Grund (optional, erscheint in der Historie)'), ok: T(action === 'delete_now' ? 'Löschen' : 'Ausführen'), required: false
       }).then(function (reason) { if (reason !== null) go(reason); });
     },
     clip: clip,

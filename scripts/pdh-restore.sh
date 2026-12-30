@@ -57,39 +57,112 @@ command -v python3 >/dev/null || { apt-get update -qq; apt-get install -y -qq py
 
 # ── 1. Grundsicherung wählen ─────────────────────────────────────────────
 pick=$(python3 - "$FROM/base" "$TIME" "$BASE" <<'PY'
-import datetime, json, os, re, sys
+import datetime, glob, json, os, re, struct, sys
 d, t, want = sys.argv[1], sys.argv[2], sys.argv[3]
+root = os.path.dirname(d.rstrip("/\\"))
 def ts(s):
-    s = re.sub(r"\.\d+", "", s).replace("Z", "+00:00")
+    # Bruchteile bleiben (auf Mikrosekunden, wie Postgres); ältere Python-Versionen brauchen genau 6 Stellen
+    s = re.sub(r"\.(\d+)", lambda m: "." + (m.group(1) + "000000")[:6], s).replace("Z", "+00:00")
     return datetime.datetime.fromisoformat(s)
+def ready(b):  # ab hier ist die Grundsicherung in sich stimmig
+    return ts(b.get("finished") or b["created"])
 bases = []
+lim = None
 for n in sorted(os.listdir(d)):
     p = os.path.join(d, n, "info.json")
     if n.startswith(".") or not os.path.isfile(p):
         continue
-    with open(p) as f:
+    with open(p, encoding="utf-8") as f:
         i = json.load(f)
     i["name"] = n
     bases.append(i)
 if not bases:
     print("ERR Keine Grundsicherung gefunden"); sys.exit()
+if t:
+    try:
+        lim = ts(t).astimezone()
+    except ValueError:
+        print("ERR Zeitpunkt bitte als JJJJ-MM-TT HH:MM:SS angeben"); sys.exit()
 if want:
     sel = [b for b in bases if b["name"] == want]
     if not sel:
         print("ERR Grundsicherung " + want + " nicht gefunden"); sys.exit()
     b = sel[0]
 elif t:
-    try:
-        lim = datetime.datetime.fromisoformat(t).astimezone()
-    except ValueError:
-        print("ERR Zeitpunkt bitte als JJJJ-MM-TT HH:MM:SS angeben"); sys.exit()
-    cand = [b for b in bases if ts(b["created"]) <= lim]
+    cand = [b for b in bases if ready(b) <= lim]
     if not cand:
-        oldest = min(bases, key=lambda b: ts(b["created"]))
+        oldest = min(bases, key=ready)
         print("ERR Keine Grundsicherung vor " + t + " – älteste ist " + oldest["name"]); sys.exit()
-    b = max(cand, key=lambda b: ts(b["created"]))
+    b = max(cand, key=ready)
 else:
-    b = max(bases, key=lambda b: ts(b["created"]))
+    b = max(bases, key=ready)
+
+# Wie weit reicht das Archiv? Von der Grundsicherung an jede WAL-Datei der Reihe nach
+# suchen. Fehlt eine, obwohl spätere da sind, endet jede Wiederherstellung davor –
+# Postgres meldete dabei Erfolg.
+per = (1 << 32) // (b.get("wal_seg_bytes") or 16 << 20)
+def pos(n):
+    return int(n[:8], 16), int(n[8:16], 16) * per + int(n[16:24], 16)
+have = {}
+wal = os.path.join(root, "wal")
+for n in os.listdir(wal) if os.path.isdir(wal) else []:
+    if re.fullmatch(r"[0-9A-F]{24}\.gz", n):
+        tl, s = pos(n)
+        have.setdefault(s, {})[tl] = n
+tl, s = pos(b["start_wal"])
+later = [x for x, v in have.items() if x >= s and max(v) >= tl]
+chain, last = {}, None
+while s in have and max(have[s]) >= tl:
+    # gleiche Zeitlinie bevorzugt, sonst die nächste (Rollentausch)
+    tl = tl if tl in have[s] else min(x for x in have[s] if x > tl)
+    chain[s], last = tl, have[s][tl]
+    s += 1
+hole = broken = bool(later) and s <= max(later)
+
+# Dazu die vermerkten Lücken (luecken-<Server>.json). Nicht lesbar heißt: Lücke angenommen.
+for gf in glob.glob(os.path.join(glob.escape(root), "luecken-*.json")):
+    try:
+        with open(gf, encoding="utf-8") as f:
+            j = json.load(f)
+        gaps = j["luecken"]
+        # letzte übertragene Datei: liegt sie hinter dem Ende der Kette, fehlt das Ende des Archivs
+        lw = j.get("letzte_wal") or ""
+        if re.fullmatch(r"[0-9A-F]{24}", lw) and pos(lw)[0] >= tl and pos(lw)[1] >= s and not hole:
+            broken = True
+            if not t:
+                print("! Das Ende des Archivs fehlt: Übertragen war es bis " + lw + ", vorhanden ist es nur bis " +
+                      (last[:24] if last else "zur Grundsicherung") + ". Der wiederhergestellte Stand ist älter als der letzte gesicherte.", file=sys.stderr)
+        for g in gaps:
+            closed = [x for x in bases if x["name"] == g.get("closed_base")]
+            after = closed and ts(b["created"]) >= ts(closed[0]["created"])
+            if g.get("resumed_wal"):
+                after = after or (pos(g["resumed_wal"])[0] == pos(b["start_wal"])[0] and pos(b["start_wal"]) >= pos(g["resumed_wal"]))
+            broken = broken or not after
+    except (OSError, ValueError, KeyError, AttributeError, TypeError):
+        print("! " + os.path.basename(gf) + " ist nicht lesbar – es wird eine Lücke in der Aufzeichnung angenommen.", file=sys.stderr)
+        broken = True
+
+# Grenze: nur was sicher ist – das Ende der Grundsicherung, der Beginn einer späteren innerhalb
+# der Kette, die Zeit des Inhalts der letzten Datei (gzip-Kopf). Nie die Zeit der Kopie.
+def content(n):
+    with open(os.path.join(wal, n), "rb") as f:
+        h = f.read(8)
+    m = struct.unpack("<I", h[4:8])[0] if len(h) == 8 and h[:2] == b"\x1f\x8b" else 0
+    return [datetime.datetime.fromtimestamp(m, datetime.timezone.utc)] if m else []
+sure = [ready(b)] + (content(last) if last else [])
+for x in bases:
+    xt, xs = pos(x["start_wal"])
+    if chain.get(xs) == xt:
+        sure.append(ts(x["created"]))
+end = max(sure)
+def loc(x):
+    return x.astimezone().strftime("%Y-%m-%d %H:%M:%S")
+if broken and not (t and lim <= end):
+    nxt = [ready(x) for x in bases if ready(x) > (lim or end)]
+    span = loc(end) + " bis " + (loc(min(nxt)) if nxt else "zur nächsten Grundsicherung (noch keine)")
+    if t:
+        print("ERR In dieser Zeit fehlt die Aufzeichnung (" + span + "). Letzter Stand davor: --base " + b["name"] + " ohne --time."); sys.exit()
+    print("! Lücke in der Aufzeichnung " + span + ": Wiederhergestellt wird der Stand vor der Lücke, höchstens der Stand der Grundsicherung.", file=sys.stderr)
 print("OK", b["name"], b.get("pg_version_num") or 0, b.get("commit") or "-", b.get("repo_dir") or "/opt/pdh-server")
 PY
 )
@@ -159,19 +232,29 @@ touch "$DATA/recovery.signal"
   if [[ -n "$TIME" ]]; then echo "recovery_target_time = '$TIME'"; fi
 } >>"$DATA/postgresql.auto.conf"
 chown postgres:postgres "$DATA/recovery.signal" "$DATA/postgresql.auto.conf"
-systemctl start "postgresql@$PGVER-main"
+# Nur dieser Cluster zählt: Läuft hier noch ein anderer, darf seine Antwort nie als Erfolg gelten
+PORT=$(pg_lsclusters -h "$PGVER" main | awk '{print $3}')
+target_state() { runuser -u postgres -- psql -p "$PORT" -XAtF' ' -c "SELECT pg_is_in_recovery(), current_setting('data_directory')" 2>/dev/null || true; }
+# ein Fehler hier (Postgres beendet sich gleich wieder) wird unten erklärt
+systemctl start "postgresql@$PGVER-main" || true
 done_=0
 for i in $(seq 1 1800); do
-  r=$(runuser -u postgres -- psql -XAtqc 'SELECT pg_is_in_recovery()' 2>/dev/null || true)
-  if [[ "$r" == f ]]; then done_=1; break; fi
+  read -r r dir <<<"$(target_state)"
+  if [[ "$r" == f && "$(readlink -f "$dir")" == "$(readlink -f "$DATA")" ]]; then done_=1; break; fi
+  # Endet die Aufzeichnung vor dem Zeitpunkt, beendet sich Postgres – nicht 30 Minuten warten
+  if (( i > 10 )) && pg_lsclusters -h "$PGVER" main | grep -qw down; then
+    fail "Postgres hat die Wiederherstellung beendet.${TIME:+ Vermutlich reicht die Aufzeichnung nicht bis $TIME – letzter Stand dieser Grundsicherung: --base $NAME ohne --time.} Protokoll: journalctl -u postgresql@$PGVER-main und /var/log/postgresql/"
+  fi
   (( i % 30 == 0 )) && info "… Datenbank wird noch wiederhergestellt ($((i / 60)) min)"
   sleep 1
 done
 (( done_ )) || fail "Wiederherstellung nicht abgeschlossen – journalctl -u postgresql@$PGVER-main prüfen."
 sed -i -E '/^# pdh-restore/d; /^restore_command = /d; /^recovery_target_(action|time) = /d' "$DATA/postgresql.auto.conf"
-runuser -u postgres -- psql -XAtqc 'SELECT pg_reload_conf()' >/dev/null
+runuser -u postgres -- psql -p "$PORT" -XAtqc 'SELECT pg_reload_conf()' >/dev/null
+# Zeit der letzten zurückgespielten Änderung; leer, wenn seit der Grundsicherung nichts gebucht wurde
+STAND=$(runuser -u postgres -- psql -p "$PORT" -XAtqc "SELECT to_char(pg_last_xact_replay_timestamp(), 'YYYY-MM-DD HH24:MI:SS')" 2>/dev/null || true)
 rm -rf "$WAL"
-ok "Datenbank wiederhergestellt"
+ok "Datenbank wiederhergestellt – letzte Änderung darin: ${STAND:-keine seit der Grundsicherung $NAME}"
 
 # ── 4. PDH ───────────────────────────────────────────────────────────────
 info "Richte PDH in $REPO ein …"

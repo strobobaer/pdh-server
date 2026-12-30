@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -143,7 +144,7 @@ func outboundIPAllowed(ip net.IP, pol outboundPolicy) bool {
 // Adresse); Tests setzen eigene.
 var ifaceAddrs = net.InterfaceAddrs
 
-// ipOwn: Gehoert die Adresse (auch in IPv6 eingebettet) diesem Server? Lassen sich die eigenen nicht lesen, gilt sie als eigene.
+// ipOwn: Gehoert die Adresse (auch in IPv6 eingebettet) diesem Server oder dem anderen Server im Verbund (clusterPeers)? Lassen sich die eigenen nicht lesen, gilt sie als eigene.
 func ipOwn(ip net.IP) bool {
 	list, err := ifaceAddrs()
 	if err != nil {
@@ -151,6 +152,9 @@ func ipOwn(ip net.IP) bool {
 	}
 	if e := ipEmbeddedV4(ip); e != nil {
 		ip = e
+	}
+	if peers := clusterPeers.Load(); peers != nil && slices.ContainsFunc(*peers, ip.Equal) {
+		return true
 	}
 	for _, a := range list {
 		if n, ok := a.(*net.IPNet); ok && n.IP.Equal(ip) {

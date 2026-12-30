@@ -285,3 +285,89 @@ func TestDRHealFromDatabase(t *testing.T) {
 		t.Fatalf("ohne Laufwerk: %v", err)
 	}
 }
+
+// Schutz vor vollem Datenträger: Warnstufen, Lücke, Anzeige.
+func TestDRSpaceAlerts(t *testing.T) {
+	now := time.Date(2026, 12, 29, 12, 0, 0, 0, time.UTC)
+	st := drStatus{Config: drConfig{Enabled: true, FileSyncMinutes: 60}, LastBase: now.Add(-time.Hour), LastFileSync: now,
+		SpoolFiles: 70, SpoolBytes: 1100 << 20, SpoolOldest: now.Add(-10 * time.Minute), FreeBytes: 19 << 30, ReserveBytes: 10 << 30}
+	if a := drAlerts(st, time.Time{}, 7, now); len(a) != 1 || !strings.Contains(a[0], "noch 19,0 GB frei. Unter 10,0 GB") {
+		t.Fatalf("knapp: %v", a)
+	}
+	st.FreeBytes = 20 << 30
+	if a := drAlerts(st, time.Time{}, 7, now); len(a) != 0 {
+		t.Fatalf("genug Platz: %v", a)
+	}
+	st.Halted, st.FreeBytes, st.Error, st.SpoolBytes = true, 9<<30, "Archivierung angehalten seit gestern", 3<<30
+	st.Gaps = []drGap{{Reason: "voll", SavedUntil: now.Add(-time.Hour), HaltedAt: now.Add(-time.Hour)}}
+	if a := drAlerts(st, time.Time{}, 7, now); len(a) != 1 || !strings.Contains(a[0], "Fehler: Archivierung angehalten") {
+		t.Fatalf("angehalten: %v", a)
+	}
+	st.Halted, st.Error, st.SpoolBytes, st.SpoolFiles = false, "", 0, 0
+	if a := drAlerts(st, time.Time{}, 7, now); len(a) != 1 || !strings.Contains(a[0], "Grundsicherung steht noch aus") {
+		t.Fatalf("offene Lücke: %v", a)
+	}
+	if !(drView{Status: st}).Trouble() {
+		t.Error("offene Lücke gilt als in Ordnung")
+	}
+	st.Gaps[0].ClosedAt = now
+	if a := drAlerts(st, time.Time{}, 7, now); len(a) != 0 || (drView{Status: st}).Trouble() {
+		t.Fatalf("geschlossen: %v", a)
+	}
+}
+
+func TestDRSameAlert(t *testing.T) {
+	if !drSameAlert("WAL-Dateien stauen sich (190 Dateien)", "WAL-Dateien stauen sich (12 Dateien)") ||
+		!drSameAlert("noch 900,1 MB frei", "noch 1,2 GB frei") ||
+		!drSameAlert("WAL 0000000100000000000000D4 nicht", "WAL 0000000100000000000000D5 nicht") {
+		t.Error("nur andere Zahlen gelten als neuer Zustand")
+	}
+	if drSameAlert("WAL-Dateien stauen sich (190 Dateien)", "Archivierung angehalten seit 29.12.2026") || drSameAlert("", "x") {
+		t.Error("anderer Zustand wird verschluckt")
+	}
+}
+
+// Im PDH ausgeschaltet, am übernommenen Server noch an: ausschalten.
+func TestDRFollowOff(t *testing.T) {
+	var sent []drConfig
+	enabled := true
+	agent := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			var c drConfig
+			_ = json.NewDecoder(r.Body).Decode(&c)
+			sent = append(sent, c)
+			_, _ = w.Write([]byte(`{"ok":true}`))
+			return
+		}
+		_ = json.NewEncoder(w).Encode(drStatus{OK: true, Supported: true, Config: drConfig{Enabled: enabled, Target: "/mnt/pdh/nas/x", KeepDays: 14}})
+	}))
+	defer agent.Close()
+	h := &Handler{updateAgentURL: agent.URL, updateAgentToken: "tok"}
+	ctx := context.Background()
+	if off, err := h.drFollowOff(ctx, "nie"); off || err != nil || len(sent) != 0 {
+		t.Fatalf("nie eingestellt: %v %v", off, err)
+	}
+	if off, err := h.drFollowOff(ctx, ""); !off || err != nil || len(sent) != 1 || sent[0].Enabled || sent[0].Target != "/mnt/pdh/nas/x" {
+		t.Fatalf("ausgeschaltet: %v %v %+v", off, err, sent)
+	}
+	enabled = false
+	if off, _ := h.drFollowOff(ctx, ""); off || len(sent) != 1 {
+		t.Fatal("schon aus: nichts senden")
+	}
+}
+
+func TestDRGapPane(t *testing.T) {
+	c, _ := loadTestTemplates(t).Clone()
+	at := time.Date(2026, 12, 29, 12, 0, 0, 0, time.Local)
+	v := drView{DBLocal: true, NewFrame: true, Status: drStatus{OK: true, Supported: true, Archiving: true, Halted: true, SpoolFiles: 832, SpoolBytes: 13 << 30, FreeBytes: 4 << 30, ReserveBytes: 5 << 30,
+		Config: drConfig{Enabled: true}, Gaps: []drGap{{Reason: "voll", SavedUntil: at}, {Reason: "aus", SavedUntil: at.AddDate(0, 0, -2), ClosedAt: at.AddDate(0, 0, -1)}, {Reason: "loch", HaltedAt: at.AddDate(0, 0, -5), ClosedAt: at.AddDate(0, 0, -4)}}}}
+	var b strings.Builder
+	if err := bindLang(c, "de").ExecuteTemplate(&b, "dr-admin", v); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"<b>angehalten</b>", "4,0 GB", "5,0 GB", "Lücken in der Aufzeichnung", "offen bis zur nächsten Grundsicherung", "27.12.2026 12:00 – 28.12.2026 12:00", "Sicherung war ausgeschaltet", "24.12.2026 12:00 – 25.12.2026 12:00", "Dateien fehlen im Archiv", "13,0 GB", "ohne Neustart", `class="vp-state down"`} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("Karte ohne %q", want)
+		}
+	}
+}

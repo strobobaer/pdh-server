@@ -1027,6 +1027,8 @@ tr.lb-ghead .lb-sum{float:right;font-variant-numeric:tabular-nums}
 /* Warnkästen der Buchungsseiten: .w11-infobar ist nur auf den Vorgangsseiten (work_board) gestaltet, hier also eigener Rahmen */
 .mb-unsure,.mb-refnote{padding:var(--sp-3);border:1px solid var(--warn);border-radius:var(--r-m);background:var(--warn-soft);color:var(--text);font-size:var(--fs-md);line-height:1.4}
 .conn-tls-warn{display:none;margin:0 0 var(--sp-3);padding:var(--sp-2) var(--sp-3);border:1px solid var(--warn);border-radius:var(--r-m);background:var(--warn-soft);color:var(--text);font-size:var(--fs-sm);line-height:1.4}
+/* Feld, das die Antwort beanstandet (showField in pdh-save.js) */
+.form-input[aria-invalid=true]{border-color:var(--err);outline:1px solid var(--err)}
 label:has(input[name$="_use_tls"]:not(:checked)) + .conn-tls-warn{display:block}
 .mb-unsure{display:flex;flex-direction:column;gap:var(--sp-1)}
 .mb-unsure[hidden]{display:none}
@@ -1648,6 +1650,8 @@ html.frame-ui input[type=file].form-input::file-selector-button{margin-right:var
 .tl-head{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center}
 .tl-undone{text-decoration:line-through;color:var(--muted)}
 .tl-err{color:var(--err);font-size:var(--fs-sm)}
+.tl-warn{color:var(--warn-text);font-size:var(--fs-sm)}
+td>small.tl-err{display:block;margin-top:var(--sp-1)}
 .tl-choice{display:flex;flex-wrap:wrap;gap:var(--sp-2);border:0;padding:0;margin:0}
 .tl-choice legend{font-size:var(--fs-sm);color:var(--muted);padding:0;margin-bottom:var(--sp-1)}
 .tl-choice label{display:flex;align-items:center;gap:var(--sp-2);min-height:44px;padding:0 var(--sp-3);border:1px solid var(--border);border-radius:var(--r-m);background:var(--bg2);cursor:pointer}

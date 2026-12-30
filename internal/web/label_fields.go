@@ -20,7 +20,11 @@ var labelKinds = []struct{ Key, Label string }{
 	{"asset", "Anlage"},
 	{"it", "IT"},
 	{"kanban", "Kanban-Karte"},
+	{"tool", "Werkzeug"},
 }
+
+// assetLike: Etiketten mit dem Aufbau „Name, Typ, Pfad, Nummer, Hinweis“ (Anlage, IT, Werkzeug).
+func assetLike(kind string) bool { return kind == "asset" || kind == "it" || kind == "tool" }
 
 const kanbanEmptyHint = "Behälter leer? QR-Code scannen und „Karte leer melden“. Bei Wareneingang erneut scannen."
 
@@ -48,6 +52,21 @@ var itLabelFields = []labelField{
 	{"ip", "IP-Adresse", "192.168.10.20"},
 	{"hintkey", "Hinweisfrage", "Problem?"},
 	{"hint", "Hinweistext", "QR scannen"},
+	{"text", "Freitext", "Freitext"},
+}
+
+var toolLabelFields = []labelField{
+	{"qr", "QR-Code (Akte des Werkzeugs)", ""},
+	{"logo", "Logo", ""},
+	{"name", "Bezeichnung", "Sägeband 260 x 1,4"},
+	{"type", "Art, Typ und Maße", "Sägeband 9400 × 260 × 1,4"},
+	{"path", "Stammplatz", "Schärferei-Regal 2"},
+	{"numkey", "Beschriftung der Nummer", "Werkzeug-Nr."},
+	{"num", "Werkzeug-Nr.", "WZ-00012"},
+	{"dims", "Maße", "9400 × 260 × 1,4"},
+	{"maker", "Hersteller", "Muster GmbH"},
+	{"hintkey", "Beschriftung der Gravur", "Gravur"},
+	{"hint", "Eingravierte Nummer", "A 12"},
 	{"text", "Freitext", "Freitext"},
 }
 
@@ -83,6 +102,8 @@ func labelFieldsFor(kind string) []labelField {
 		return itLabelFields
 	case "kanban":
 		return kanbanLabelFields
+	case "tool":
+		return toolLabelFields
 	}
 	return nil
 }
@@ -158,9 +179,9 @@ func classicKindLayout(kind string, s labelSize) labelLayout {
 			}
 		}
 		l = stackedLayout(s, rows)
-	case (kind == "asset" || kind == "it") && !stacked(s):
+	case assetLike(kind) && !stacked(s):
 		l = assetColumnLayout(kind, s)
-	case kind == "asset" || kind == "it":
+	case assetLike(kind):
 		l = stackedLayout(s, assetStack)
 		addNameLogo(&l, s)
 	case kind == "kanban" && !stacked(s):
@@ -178,7 +199,7 @@ func classicKindLayout(kind string, s labelSize) labelLayout {
 	l.fill(labelFieldsFor(kind), s, func(key string) labelElement {
 		return labelElement{Key: key, X: 1, Y: 1, W: math.Max(1, s.W-2), H: 2.5, Size: 6, Lines: 1}
 	})
-	asset := kind == "asset" || kind == "it"
+	asset := assetLike(kind)
 	if kind == "part" { // kleine Überschneidungen beseitigen
 		trimOverlaps(&l)
 	}
