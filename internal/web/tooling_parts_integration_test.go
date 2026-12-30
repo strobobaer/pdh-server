@@ -6,6 +6,7 @@ package web
 
 import (
 	"context"
+	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
@@ -152,4 +153,182 @@ func TestToolingPartForeignSight(t *testing.T) {
 	if !strings.Contains(w.Body.String(), "anderen Abteilung") {
 		t.Error("Meldung nennt die Abteilung nicht")
 	}
+}
+
+func (e *tlParts) partStep(uid, part, step string, f url.Values) *httptest.ResponseRecorder {
+	if f.Get("once") == "" {
+		f.Set("once", newBookOnce())
+	}
+	return e.do("POST", toolingPartsURL+"/"+part+"/"+step, uid, f)
+}
+
+// answer: Rückmeldung nach dem Absenden (Weiterleitung mit msg oder fehler).
+func answer(t *testing.T, what string, w *httptest.ResponseRecorder, ok bool) url.Values {
+	t.Helper()
+	wantCode(t, what, w, 303)
+	u, err := url.Parse(w.Header().Get("Location"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if q := u.Query(); (q.Get("fehler") == "") != ok {
+		t.Fatalf("%s: %s", what, w.Header().Get("Location"))
+	}
+	return u.Query()
+}
+
+func (e *tlParts) lastPartEvent() string {
+	return e.str(`SELECT id::text FROM tooling_part_events WHERE part_id = $1::uuid AND undone_at IS NULL ORDER BY seq DESC LIMIT 1`, e.partA)
+}
+
+func TestToolingPartPagesAndSteps(t *testing.T) {
+	e := newTLParts(t)
+	url1 := toolingPartsURL + "/" + e.partA
+	list := e.get(e.full, toolingPartsURL)
+	wantBody(t, "Liste", list, []string{"Messer-A", url1}, []string{"Messer-B"})
+	wantBody(t, "Filter", e.get(e.full, toolingPartsURL+"?zustand=stumpf"), nil, []string{url1 + `"`})
+	w := e.do("GET", toolingPartsURL+"?export=csv", e.full, nil)
+	wantCode(t, "CSV", w, 200)
+	wantBody(t, "CSV", w.Body.String(), []string{"Messer-A", "50"}, []string{"Messer-B"})
+	wantCode(t, "fremdes Teil", e.do("GET", toolingPartsURL+"/"+e.partB, e.full, nil), 403)
+
+	wantCode(t, "Einbau", e.mount(e.full, newBookOnce(), "20"), 303)
+	use := e.openUse(e.place)
+	wantBody(t, "Einsätze", e.get(e.full, url1+"?tab=uses"), []string{"Messerkopf"}, nil)
+	wantCode(t, "Ausbau", e.change(e.full, e.place, use, "", newBookOnce(), url.Values{"nichts": {"1"}, "qty_blunt": {"20"}}), 303)
+	e.stock("Ausbau", "30", "0", "20", "0")
+
+	wantBody(t, "Formular", e.get(e.full, url1+"?aktion=versenden"), []string{`action="` + url1 + `/versenden"`, `value="` + e.blunt + `"`}, []string{`value="` + e.sharp + `"`})
+	wantBody(t, "ohne Lagerrecht", e.get(e.noStock, url1+"?aktion=versenden"), nil, []string{`value="` + e.blunt + `"`})
+	send := url.Values{"von": {e.blunt}, "qty": {"15"}, "once": {newBookOnce()}}
+	answer(t, "ohne Lager buchen", e.partStep(e.noStock, e.partA, "versenden", url.Values{"von": {e.blunt}, "qty": {"15"}}), false)
+	wantCode(t, "fremde Person", e.partStep(e.foreignUser, e.partA, "versenden", url.Values{"von": {e.blunt}, "qty": {"15"}}), 403)
+	if q := answer(t, "zu viel", e.partStep(e.full, e.partA, "versenden", url.Values{"von": {e.blunt}, "qty": {"21"}}), false); q.Get("feld") != "qty" || q.Get("aktion") != "versenden" {
+		t.Errorf("zu viel: %v", q)
+	}
+	answer(t, "versenden", e.partStep(e.full, e.partA, "versenden", send), true)
+	answer(t, "versenden doppelt", e.partStep(e.full, e.partA, "versenden", send), true)
+	e.stock("versendet", "30", "0", "5", "15")
+	if q := answer(t, "scharf an stumpfen Ort", e.partStep(e.full, e.partA, "geschaerft", url.Values{"von": {e.away}, "qty": {"10"}, "storage_node_id": {e.blunt}}), false); q.Get("feld") != "storage_node_id" {
+		t.Errorf("Zielort: %v", q)
+	}
+	answer(t, "geschärft", e.partStep(e.full, e.partA, "geschaerft", url.Values{"von": {e.away}, "qty": {"10"}, "storage_node_id": {e.sharp}, "cost": {"12,50"}}), true)
+	e.stock("geschärft", "40", "0", "5", "5")
+	back := e.lastPartEvent()
+	answer(t, "ungeschärft", e.partStep(e.full, e.partA, "stumpf", url.Values{"von": {e.away}, "qty": {"5"}}), true)
+	e.stock("ungeschärft", "40", "0", "10", "0")
+	wantBody(t, "Kosten", e.get(e.full, url1), []string{"12,50"}, nil)
+
+	reason := e.str(`SELECT id::text FROM tooling_reasons WHERE use = 'retire' AND active ORDER BY name LIMIT 1`)
+	answer(t, "ohne Grund", e.partStep(e.full, e.partA, "ausmustern", url.Values{"von": {e.blunt}, "qty": {"2"}}), false)
+	answer(t, "ausmustern", e.partStep(e.full, e.partA, "ausmustern", url.Values{"von": {e.blunt}, "qty": {"2"}, "reason_id": {reason}, "infrastructure_id": {e.infra}}), true)
+	e.stock("ausgemustert", "40", "0", "8", "0")
+	gone := e.lastPartEvent()
+
+	// Zurücknehmen: Ausmusterung nur mit tooling.admin, sonst mit Grund
+	answer(t, "Ausmusterung zurück", e.partStep(e.full, e.partA, "zurueck", url.Values{"event": {gone}, "note": {"vertippt"}}), false)
+	admin := e.newFrameUser("ktadmin", "tooling.view@"+e.dA, "tooling.admin@"+e.dA, "tooling.sharpen@"+e.dA, "inventory.view@"+e.dA, "inventory.book@"+e.dA, "infrastructure.view@"+e.dA)
+	wantBody(t, "Verlauf", e.get(admin, url1+"?aktion=zurueck&schritt="+gone), []string{`name="event" value="` + gone + `"`}, nil)
+	answer(t, "Ausmusterung zurück", e.partStep(admin, e.partA, "zurueck", url.Values{"event": {gone}, "note": {"vertippt"}}), true)
+	e.stock("zurückgenommen", "40", "0", "10", "0")
+	answer(t, "Lagerrecht beim Zurücknehmen", e.partStep(e.noStock, e.partA, "zurueck", url.Values{"event": {back}, "note": {"x"}}), false)
+	answer(t, "fremder Schritt", e.partStep(e.full, e.partA, "zurueck", url.Values{"event": {newBookOnce()}, "note": {"x"}}), false)
+	wantBody(t, "durchgestrichen", e.get(e.full, url1+"?tab=history"), []string{"tl-undone", "vertippt"}, nil)
+	e.stock("unverändert", "40", "0", "10", "0")
+	wantBody(t, "Schärfen", e.get(e.full, toolingSharpenURL), []string{url1}, []string{"Messer-B"})
+}
+
+func TestToolingPartStammAndWidget(t *testing.T) {
+	e := newTLParts(t)
+	wantCode(t, "Einbau", e.mount(e.full, newBookOnce(), "20"), 303)
+	page := func(uid, pattern, path string, fn http.HandlerFunc) string {
+		w := e.serve(pattern, fn, e.req("GET", path, uid, nil))
+		wantCode(t, path, w, 200)
+		return w.Body.String()
+	}
+	url1 := toolingPartsURL + "/" + e.partA
+	wantBody(t, "Ersatzteil", page(e.full, "/inventory/{id}", "/inventory/"+e.partA, e.h.PartDetailPage), []string{"Werkzeugarchiv", url1}, nil)
+	wantBody(t, "Lagerort", page(e.full, "/storage/{id}", "/storage/"+e.inUse, e.h.StorageDetailPage), []string{url1, "20 Stk"}, nil)
+	wantBody(t, "Anlage", e.get(e.full, "/infrastructure/"+e.infra+"/tooling"), []string{url1, "20 Stk"}, nil)
+	stat := func(uid string) statData {
+		v, err := loadStatToolingParts(e.h, e.req("GET", "/", uid, nil).Context(), uid, WidgetInstance{}, nil)
+		e.must(err)
+		return v.(statData)
+	}
+	if s := stat(e.full); !strings.Contains(s.Sub, "1 Teil im Einsatz") {
+		t.Errorf("Widget: %+v", s)
+	}
+	if s := stat(e.foreignUser); !strings.Contains(s.Sub, "0 Teile im Einsatz") {
+		t.Errorf("Widget fremd: %+v", s)
+	}
+	find := func(uid string) (out string) {
+		for _, i := range e.h.paletteTooling(e.req("GET", "/", uid, nil), "Messer-A", "de") {
+			out += i.Href + " "
+		}
+		return out
+	}
+	if !strings.Contains(find(e.full), url1) || strings.Contains(find(e.foreignUser), url1) {
+		t.Errorf("Strg+K: %q, fremd %q", find(e.full), find(e.foreignUser))
+	}
+}
+
+func TestToolingPartSettings(t *testing.T) {
+	e := newTLParts(t)
+	all := e.newFrameUser("ktall", "tooling.view", "tooling.edit", "inventory.view")
+	free := e.shelf("KT frei ", e.dB)
+	t.Cleanup(func() { // vor dem Löschen der Lagerorte
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM tooling_stock_roles WHERE storage_node_id = $1::uuid`, free)
+	})
+	add := url.Values{"department_id": {e.dB}, "role": {"blunt"}, "storage_node_id": {free}}
+	wantCode(t, "nur mit Recht überall", e.do("POST", "/werkzeuge/lagerorte", e.full, add), 403)
+	answer(t, "festlegen", e.do("POST", "/werkzeuge/lagerorte", all, add), true)
+	answer(t, "Ort doppelt", e.do("POST", "/werkzeuge/lagerorte", all, url.Values{"department_id": {e.dB}, "role": {"away"}, "storage_node_id": {free}}), false)
+	wantBody(t, "Einstellungen", e.get(all, "/werkzeuge/einstellungen"), []string{"KT frei ", `name="tracking"`}, nil)
+	role := e.str(`SELECT id::text FROM tooling_stock_roles WHERE storage_node_id = $1::uuid`, free)
+	answer(t, "Ort mit Bestand als Einsatz", e.do("POST", "/werkzeuge/lagerorte", all, url.Values{"department_id": {e.dB}, "role": {"in_use"}, "storage_node_id": {e.foreign}}), false)
+	answer(t, "entfernen", e.do("POST", "/werkzeuge/lagerorte/"+role+"/delete", all, url.Values{}), true)
+	wantCode(t, "Einbau", e.mount(e.full, newBookOnce(), "5"), 303)
+	busy := e.str(`SELECT id::text FROM tooling_stock_roles WHERE storage_node_id = $1::uuid`, e.inUse)
+	answer(t, "belegt ändern", e.do("POST", "/werkzeuge/lagerorte/"+busy, all, url.Values{"storage_node_id": {free}}), false)
+	answer(t, "belegt entfernen", e.do("POST", "/werkzeuge/lagerorte/"+busy+"/delete", all, url.Values{}), false)
+	name := e.str(`SELECT name FROM tooling_kinds WHERE id = $1::uuid`, e.kind)
+	answer(t, "Führung mit eingebauten Teilen", e.do("POST", "/werkzeuge/arten/"+e.kind, all, url.Values{"name": {name}, "sharpenable": {"1"}, "active": {"1"}, "tracking": {"single"}}), false)
+
+	// Aufnehmen und herausnehmen
+	e.exec(`DELETE FROM tooling_parts WHERE part_id = $1::uuid`, e.partB)
+	put := url.Values{"part_id": {e.partB}, "kind_id": {e.kind}}
+	wantCode(t, "fremdes aufnehmen", e.do("POST", toolingPartsURL, e.full, put), 422)
+	wantCode(t, "ohne Art", e.do("POST", toolingPartsURL, all, url.Values{"part_id": {e.partB}}), 422)
+	answer(t, "aufnehmen", e.do("POST", toolingPartsURL, all, put), true)
+	answer(t, "herausnehmen", e.do("POST", toolingPartsURL+"/"+e.partB+"/art", all, url.Values{}), true)
+	answer(t, "eingebautes herausnehmen", e.do("POST", toolingPartsURL+"/"+e.partA+"/art", all, url.Values{}), false)
+	wantCode(t, "Suche", e.do("GET", toolingPartsURL+"/suche?q=Messer-A", all, nil), 200)
+	wantBody(t, "Suche fremd", e.do("GET", toolingPartsURL+"/suche?q=Messer-", e.full, nil).Body.String(), []string{"Messer-A"}, []string{"Messer-B"})
+}
+
+func TestToolingPartTakeWeb(t *testing.T) {
+	e := newTLParts(t)
+	page := e.get(e.full, "/werkzeuge/neu?teil="+e.partA)
+	wantBody(t, "Vorschlag", page, []string{`value="Messer-A`, `name="aus_lager"`, `value="` + e.sharp + `" selected`}, nil)
+	wantBody(t, "fremdes Teil", e.get(e.full, "/werkzeuge/neu?teil="+e.partB), nil, []string{"Messer-B", `name="aus_lager"`})
+	form := func(part, node string) url.Values {
+		return url.Values{"once": {newBookOnce()}, "name": {"Einzelmesser"}, "kind_id": {e.kind}, "storage_node_id": {e.sharp}, "teil": {part}, "aus_lager": {node}}
+	}
+	wantCode(t, "ohne Lagerort", e.do("POST", toolingURL, e.full, form(e.partA, "")), 422)
+	wantCode(t, "ohne Lagerrecht", e.do("POST", toolingURL, e.noStock, form(e.partA, e.sharp)), 422)
+	wantCode(t, "fremdes Teil", e.do("POST", toolingURL, e.full, form(e.partB, e.foreign)), 422)
+	e.stock("nichts gebucht", "50", "0", "0", "0")
+	f := form(e.partA, e.sharp)
+	w := e.do("POST", toolingURL, e.full, f)
+	answer(t, "Übernahme", w, true)
+	wantCode(t, "doppelt", e.do("POST", toolingURL, e.full, f), 303)
+	e.stock("Übernahme", "49", "0", "0", "0")
+	item := e.str(`SELECT id::text FROM tooling_items WHERE part_id = $1::uuid`, e.partA)
+	wantBody(t, "Akte", e.get(e.full, toolingURL+"/"+item), []string{"/inventory/" + e.partA}, nil)
+	wantBody(t, "Kleinteil", e.get(e.full, toolingPartsURL+"/"+e.partA), []string{toolingURL + "/" + item}, nil)
+	admin := e.newFrameUser("ktdel", "tooling.view@"+e.dA, "tooling.admin@"+e.dA, "inventory.view@"+e.dA)
+	answer(t, "löschen ohne Lagerrecht", e.do("POST", toolingURL+"/"+item+"/delete", admin, url.Values{}), false)
+	e.grant(admin, "inventory.book", e.dA, true)
+	e.warm()
+	answer(t, "löschen", e.do("POST", toolingURL+"/"+item+"/delete", admin, url.Values{}), true)
+	e.stock("gelöscht", "50", "0", "0", "0")
 }

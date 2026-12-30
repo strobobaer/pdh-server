@@ -14,6 +14,14 @@
   {{$v := .Value}}{{range .Options}}<option value="{{.Value}}"{{if eq .Value $v}} selected{{end}}>{{.Label}}</option>{{end}}</select>{{if .CanAdd}}
   <button type="button" class="btn btn-small sel-add-btn" data-add-url="/storage" data-add-field="tooling-storage" data-add-perm="inventory.create" title="{{t "Neuen Lagerort anlegen"}}" aria-label="{{t "Neuen Lagerort anlegen"}}"><i class="ti ti-plus" aria-hidden="true"></i></button></div>{{end}}{{end}}
 
+{{/* Ersatzteil suchen (pdh-usespart.js): Name des Feldes, Value, Label (Gewähltes), Go = Auswahl öffnet gleich die Seite */}}
+{{define "tooling-part-search"}}<div data-uses-pick="x" data-uses-url="/werkzeuge/kleinteile/suche"{{if .Go}} data-uses-go{{end}} data-t-none="{{t "Kein Ersatzteil gefunden."}}" data-t-fail="{{t "Die Suche ist fehlgeschlagen."}}">
+  <input class="form-input" type="search" data-up="q" autocomplete="off" maxlength="100" placeholder="{{t "Ersatzteil suchen (Nummer oder Name)"}}" aria-label="{{t "Ersatzteil suchen (Nummer oder Name)"}}">
+  <div data-up="hits" role="list"></div><input type="hidden" name="{{.Name}}" data-up="id" value="{{.Value}}"><div data-up="sel" aria-live="polite">{{.Label}}</div></div>{{end}}
+
+{{/* Vier Bestände eines Kleinteils: Punkt = toolingPartRow */}}
+{{define "tooling-part-counts"}}<dl class="tl-facts"><div><dt>{{t "scharf"}}</dt><dd><b>{{.QtyU .Sharp}}</b></dd></div><div><dt>{{t "im Einsatz"}}</dt><dd><b>{{.QtyU .InUse}}</b></dd></div><div><dt>{{t "stumpf"}}</dt><dd><b>{{.QtyU .Blunt}}</b></dd></div><div><dt>{{t "außer Haus"}}</dt><dd><b>{{.QtyU .Away}}</b></dd></div></dl>{{end}}
+
 {{define "tooling-msgs"}}
   {{with .Msg}}<div data-answer="ok" class="alert alert-success" role="status">{{.}}</div>{{end}}
   {{with .Err}}<div data-answer="err" class="alert alert-error" role="alert"{{with $.ErrField}} data-field="{{.}}"{{end}}>{{.}}</div>{{end}}
@@ -94,7 +102,9 @@
       <td data-label="{{t "Nummer"}}"><a href="{{.URL}}">{{.Number}}</a>{{with .Engraved}} <small class="rec-sub">{{.}}</small>{{end}}</td>
       <td data-label="{{t "Bezeichnung"}}" class="lb-wrap">{{.Name}}</td><td data-label="{{t "Art"}}">{{.Kind}}</td><td data-label="{{t "Zustand"}}"><span class="badge {{.StateClass}}">{{t .StateLabel}}</span></td>
       <td data-label="{{t "Ort"}}" class="lb-wrap">{{or .Where "–"}}</td><td data-label="{{t "Schärfungen"}}" class="lb-num">{{.Sharpenings}}</td></tr>{{end}}</tbody></table></div>
-  {{else}}<p class="rec-sub">{{t "Hier ist kein Werkzeug eingetragen."}}</p>{{end}}
+  {{else if not .Parts}}<p class="rec-sub">{{t "Hier ist kein Werkzeug eingetragen."}}</p>{{end}}
+  {{if .Parts}}<h4 style="margin:var(--sp-3) 0 var(--sp-2)">{{t "Kleinteile"}}</h4><div class="lb-scroll"><table class="lb-table tl-row"><thead><tr><th>{{t "Teil"}}</th><th>{{t "Lagerort"}}</th><th>{{t "Zustand"}}</th><th class="lb-num">{{t "Menge"}}</th></tr></thead>
+    <tbody>{{range .Parts}}<tr><td class="lb-wrap" data-label="{{t "Teil"}}"><a href="{{.URL}}">{{.Name}}</a></td><td class="lb-wrap" data-label="{{t "Lagerort"}}">{{.Path}}</td><td data-label="{{t "Zustand"}}"><span class="badge {{.RoleClass}}">{{t .RoleLabel}}</span></td><td class="lb-num" data-label="{{t "Menge"}}">{{.Text}}</td></tr>{{end}}</tbody></table></div>{{end}}
 </div>
 {{if .Orders}}<div class="card" style="margin-top:var(--sp-3)"><div class="card-title"><span><i class="ti ti-truck-delivery" aria-hidden="true"></i> {{t "Sendungen zum Schärfen"}}</span></div>
   {{template "tooling-orders" (dict "Orders" .Orders "Task" false "Ship" true "Partner" false)}}</div>{{end}}

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"math"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -53,10 +52,6 @@ type PartNode struct{ Part, Node string }
 func LockStockFirst(ctx context.Context, tx pgx.Tx) error { return inventory.LockStock(ctx, tx, nil) }
 
 func roundQty(v float64) float64 { return math.Round(v*1000) / 1000 }
-
-func qtyText(v float64) string {
-	return strings.ReplaceAll(strconv.FormatFloat(roundQty(v), 'f', -1, 64), ".", ",")
-}
 
 // deptChain: Abteilungen d mit Abstand – die eigenen und alle übergeordneten.
 const deptChain = `WITH RECURSIVE d AS (%s UNION ALL SELECT p.parent_id, d.depth + 1 FROM d JOIN departments p ON p.id = d.id WHERE p.parent_id IS NOT NULL AND d.depth < 50)`
@@ -232,7 +227,7 @@ func partStockErr(err error) error {
 	case err == nil || errors.As(err, &pub):
 		return err
 	case errors.As(err, &neg):
-		return refuse("Der Bestand am Lagerort reicht nicht mehr (vorhanden: " + qtyText(neg.Have) + "). Die Teile wurden inzwischen weitergebucht.")
+		return refuse("Der Bestand am Lagerort reicht nicht mehr. Die Teile wurden inzwischen weitergebucht.")
 	case errors.As(err, &area):
 		return refuse(area.Error())
 	case errors.As(err, &moved):
@@ -316,7 +311,7 @@ func unmountPart(ctx context.Context, tx pgx.Tx, p changePlan, infra string, at 
 		}
 	}
 	if sum := in.OutBlunt + in.OutBack + in.OutGone; roundQty(sum-out.qty) != 0 {
-		return nil, refuseAt("qty_back", "Eingebaut sind "+qtyText(out.qty)+" Stück, aufgeteilt sind "+qtyText(sum)+". Bitte die ganze Menge aufteilen.")
+		return nil, refuseAt("qty_back", "Bitte die ganze ausgebaute Menge aufteilen.")
 	}
 	if in.OutBlunt > 0 && !info.sharpenable {
 		return nil, refuse("Diese Art wird nicht geschärft. Bitte als verbraucht oder unbenutzt zurück eintragen.")
@@ -341,7 +336,7 @@ func unmountPart(ctx context.Context, tx pgx.Tx, p changePlan, infra string, at 
 		if role, err := NodeRole(ctx, tx, p.back); err != nil {
 			return nil, err
 		} else if role != RoleSharp {
-			return nil, refuseAt("storage_node_id", "Unbenutzte Teile gehören an einen Lagerort für scharfe Teile, nicht nach „"+roleNames[role]+"“.")
+			return nil, refuseAt("storage_node_id", "Unbenutzte Teile gehören an einen Lagerort für scharfe Teile.")
 		}
 	}
 	have, err := stockAt(ctx, tx, out.part, out.useNode)
@@ -349,7 +344,7 @@ func unmountPart(ctx context.Context, tx pgx.Tx, p changePlan, infra string, at 
 		return nil, err
 	}
 	if roundQty(have-out.qty) < 0 {
-		return nil, refuse("Am Lagerort „im Einsatz“ liegen nur " + qtyText(have) + " Stück, eingebaut sind " + qtyText(out.qty) + ". Bitte zuerst den Bestand im Lager berichtigen.")
+		return nil, refuse("Am Lagerort „im Einsatz“ liegen weniger Teile, als eingebaut sind. Bitte zuerst den Bestand im Lager berichtigen.")
 	}
 	if _, err := tx.Exec(ctx, `UPDATE tooling_uses SET ended_at = $2, ended_by = NULLIF($3, '')::uuid, end_note = $4, unplanned = $5,
 			reason_id = NULLIF($6, '')::uuid, fault_id = NULLIF($7, '')::uuid WHERE id = $1::uuid`, out.use, at, in.By, in.Note, in.Unplanned, reason, in.FaultID); err != nil {
@@ -402,14 +397,14 @@ func mountPart(ctx context.Context, tx pgx.Tx, p changePlan, infra, kind string,
 	if role, err := NodeRole(ctx, tx, in.InNode); err != nil {
 		return "", nil, err
 	} else if role != RoleSharp {
-		return "", nil, refuse("Einbauen lassen sich nur scharfe Teile, nicht die vom Lagerort „" + roleNames[role] + "“.")
+		return "", nil, refuse("Einbauen lassen sich nur Teile von einem Lagerort für scharfe Teile.")
 	}
 	have, err := stockAt(ctx, tx, in.InPart, in.InNode)
 	if err != nil {
 		return "", nil, err
 	}
 	if roundQty(have-in.InQty) < 0 {
-		return "", nil, refuseAt("in_qty", "Am Lagerort liegen nur "+qtyText(have)+" Stück.")
+		return "", nil, refuseAt("in_qty", "So viele liegen dort nicht.")
 	}
 	moves, err := transferParts(ctx, tx, in.By, "Einbau", inventory.TransferItem{PartID: in.InPart, FromNodeID: in.InNode, ToNodeID: p.mounts, Qty: in.InQty})
 	if err != nil {
@@ -491,7 +486,7 @@ func PartStep(ctx context.Context, tx pgx.Tx, in PartStepInput) ([]*inventory.St
 		if role, err := NodeRole(ctx, tx, in.ToNode); err != nil {
 			return nil, err
 		} else if role != RoleSharp {
-			return nil, refuseAt("storage_node_id", "Geschärfte Teile gehören an einen Lagerort für scharfe Teile, nicht nach „"+roleNames[role]+"“.")
+			return nil, refuseAt("storage_node_id", "Geschärfte Teile gehören an einen Lagerort für scharfe Teile.")
 		}
 	case PartBlunt:
 		if from != RoleAway {
@@ -518,7 +513,7 @@ func PartStep(ctx context.Context, tx pgx.Tx, in PartStepInput) ([]*inventory.St
 		return nil, err
 	}
 	if roundQty(have-in.Qty) < 0 {
-		return nil, refuseAt("qty", "Am Lagerort liegen nur "+qtyText(have)+" Stück.")
+		return nil, refuseAt("qty", "So viele liegen dort nicht.")
 	}
 	var moves []*inventory.StockMovement
 	if in.Action == PartRetire {
@@ -710,7 +705,7 @@ func takeFromStock(ctx context.Context, tx pgx.Tx, item string, in NewItem) (*in
 	if role, err := NodeRole(ctx, tx, in.PartNode); err != nil {
 		return nil, err
 	} else if role != RoleSharp {
-		return nil, refuseAt("aus_lager", "Übernehmen lassen sich nur Teile von einem Lagerort für scharfe Teile, nicht von „"+roleNames[role]+"“.")
+		return nil, refuseAt("aus_lager", "Übernehmen lassen sich nur Teile von einem Lagerort für scharfe Teile.")
 	}
 	have, err := stockAt(ctx, tx, in.PartID, in.PartNode)
 	if err != nil {

@@ -433,3 +433,49 @@ func TestPartsUndoKeepsValues(t *testing.T) {
 		t.Fatalf("Stand %+v", s)
 	}
 }
+
+func TestPartRoles(t *testing.T) {
+	e := newPartEnv(t, 10)
+	ctx := context.Background()
+	set := func(in RoleInput) error {
+		in.By = e.user
+		return e.tx(func(tx pgx.Tx) error { return SetRole(ctx, tx, in) })
+	}
+	free := e.id(`INSERT INTO storage_nodes (name, type, created_by) VALUES ('WZ frei '||gen_random_uuid(), 'regal', $1) RETURNING id::text`, e.user)
+	dept := e.id(`INSERT INTO departments (name) VALUES ('WZ-Rollen ' || gen_random_uuid()) RETURNING id::text`)
+	t.Cleanup(func() {
+		for q, a := range map[string]string{`DELETE FROM departments WHERE id = $1`: dept, `DELETE FROM storage_nodes WHERE id = $1`: free} {
+			if _, err := e.pool.Exec(ctx, q, a); err != nil {
+				t.Errorf("aufräumen: %v", err)
+			}
+		}
+	})
+	wantField(t, set(RoleInput{DepartmentID: dept, Role: RoleBlunt}), "storage_node_id")
+	wantField(t, set(RoleInput{DepartmentID: dept, Role: "x", NodeID: free}), "role")
+	wantField(t, set(RoleInput{DepartmentID: e.dept, Role: RoleBlunt, NodeID: free}), "role")
+	wantField(t, set(RoleInput{DepartmentID: dept, Role: RoleAway, NodeID: e.blunt}), "storage_node_id")
+	wantField(t, set(RoleInput{DepartmentID: dept, Role: RoleInUse, NodeID: e.sharp}), "storage_node_id")
+	if err := set(RoleInput{DepartmentID: dept, Role: RoleBlunt, NodeID: free}); err != nil {
+		t.Fatal(err)
+	}
+	id := e.id(`SELECT id::text FROM tooling_stock_roles WHERE storage_node_id = $1`, free)
+	if err := e.tx(func(tx pgx.Tx) error { return DropRole(ctx, tx, id) }); err != nil {
+		t.Fatal(err)
+	}
+	// belegte Orte bleiben
+	r := e.mustSwap(ChangeInput{InPart: e.part, InNode: e.sharp, InQty: 4, At: ago(5)})
+	inUse := e.id(`SELECT id::text FROM tooling_stock_roles WHERE storage_node_id = $1`, e.inUse)
+	wantField(t, set(RoleInput{ID: inUse, NodeID: free}), "storage_node_id")
+	wantRefused(t, e.tx(func(tx pgx.Tx) error { return DropRole(ctx, tx, inUse) }), "belegten Ort entfernen")
+	if some, err := BluntParts(ctx, e.pool, e.kind); err != nil || some {
+		t.Fatalf("stumpf: %v %v", some, err)
+	}
+	e.mustSwap(ChangeInput{ExpectUse: r.InUse, OutBlunt: 4, At: ago(2)})
+	if some, err := BluntParts(ctx, e.pool, e.kind); err != nil || !some {
+		t.Fatalf("stumpf: %v %v", some, err)
+	}
+	if err := set(RoleInput{ID: inUse, NodeID: free}); err != nil { // jetzt leer
+		t.Fatal(err)
+	}
+	e.exec(`UPDATE tooling_stock_roles SET storage_node_id = $2 WHERE id = $1`, inUse, e.inUse)
+}

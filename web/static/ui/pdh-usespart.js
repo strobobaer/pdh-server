@@ -1,6 +1,7 @@
 /* Ersatzteile am Gerät eintragen (Stammdaten einer Anlage, Block „Standort und Zugehörigkeit“).
    Suche nach Nummer oder Name über GET /infrastructure/<id>/parts-search; der Server nennt nur Teile,
    die die Person sehen darf. Das gewählte Teil steht in <input name="uses_add">.
+   Andere Seiten nennen ihre Suche in data-uses-url; data-uses-go sendet das Formular nach der Auswahl ab.
    Markup: <div data-uses-pick="<Anlagen-ID>" data-t-none="…" data-t-fail="…"> mit data-up="q|hits|id|sel".
    Fremde Texte kommen nur als textContent in die Seite. */
 (function () {
@@ -33,6 +34,7 @@
         hits.textContent = '';
         var qty = box.querySelector('[name="uses_add_qty"]');
         if (qty) qty.focus();
+        if (box.hasAttribute('data-uses-go')) part(box, 'id').form.requestSubmit(); // Auswahl öffnet gleich die Seite
       });
       hits.appendChild(b);
     });
@@ -43,7 +45,7 @@
     var n = (seqs.get(box) || 0) + 1;
     seqs.set(box, n);
     if (q.length < 2) { render(box, [], ''); return; }
-    fetch('/infrastructure/' + encodeURIComponent(box.getAttribute('data-uses-pick')) + '/parts-search?q=' + encodeURIComponent(q), { credentials: 'same-origin', cache: 'no-store' })
+    fetch((box.getAttribute('data-uses-url') || '/infrastructure/' + encodeURIComponent(box.getAttribute('data-uses-pick')) + '/parts-search') + '?q=' + encodeURIComponent(q), { credentials: 'same-origin', cache: 'no-store' })
       .then(function (res) { return res.json().then(function (d) { return { ok: res.ok, d: d }; }); })
       .then(function (x) {
         if (seqs.get(box) !== n) return; // eine neuere Suche läuft

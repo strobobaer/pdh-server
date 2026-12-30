@@ -49,6 +49,39 @@ func loadStatTooling(h *Handler, ctx context.Context, uid string, _ WidgetInstan
 		URL: toolingURL + "?liste=1", Alert: late, Warn: n[tooling.Proposed] > 0 || len(due) > 0}, nil
 }
 
+// loadStatToolingParts: Zahl der Kleinteile je Zustand; Mengen verschiedener Einheiten werden nicht addiert.
+func loadStatToolingParts(h *Handler, ctx context.Context, uid string, _ WidgetInstance, _ func(string) bool) (any, error) {
+	r, err := h.areaRequest(ctx, uid, permToolingView)
+	if r == nil || err != nil {
+		return statData{}, err
+	}
+	seen, err := h.toolingPartsSeen(r)
+	if err != nil {
+		return statData{}, err
+	}
+	list, err := h.toolingPartRows(ctx, seen, "")
+	if err != nil {
+		return statData{}, err
+	}
+	lang := ctxLang(ctx)
+	var blunt, away, use, none int
+	for _, p := range list {
+		for n, v := range map[*int]float64{&blunt: p.Blunt, &away: p.Away, &use: p.InUse} {
+			if v > 0 {
+				*n++
+			}
+		}
+		if p.Sharp <= 0 && p.Active {
+			none++
+		}
+	}
+	sub := []string{countText(lang, away, "Teil außer Haus", "Teile außer Haus"), countText(lang, use, "Teil im Einsatz", "Teile im Einsatz")}
+	if none > 0 {
+		sub = append([]string{countText(lang, none, "Teil ohne scharfen Bestand", "Teile ohne scharfen Bestand")}, sub...)
+	}
+	return statData{Value: countText(lang, blunt, "Teil stumpf", "Teile stumpf"), Sub: strings.Join(sub, " · "), Color: "var(--accent)", URL: toolingPartsURL, Warn: none > 0}, nil
+}
+
 // toolingDuePlaces: Einsatzstellen, an denen ein Wechsel fällig oder bald fällig ist oder der Stand fehlt.
 func (h *Handler) toolingDuePlaces(ctx context.Context, places toolingPlaces, all []toolingItem) ([]toolingPlaceRow, error) {
 	list, err := h.toolingPlaceRows(ctx, places, toolingVisibleIDs(all), `u.id IS NOT NULL`)
@@ -222,7 +255,7 @@ func (h *Handler) paletteTooling(r *http.Request, q, lang string) []paletteItem 
 	if err != nil || sight.None() {
 		return nil
 	}
-	out := h.paletteToolingOrders(r, q, lang, sight) // vor der Werkzeugabfrage: Offen hielte sie die Verbindung, die diese Suche braucht
+	out := append(h.paletteToolingParts(r, q, lang), h.paletteToolingOrders(r, q, lang, sight)...) // vor der Werkzeugabfrage: Offen hielte sie die Verbindung, die diese Suche braucht
 	rows, err := h.db.Query(r.Context(), `SELECT i.id::text, i.number, i.engraved_no, i.name FROM tooling_items i
 		WHERE (i.name ILIKE $2 OR i.number ILIKE $2 OR i.engraved_no ILIKE $2 OR i.model_text ILIKE $2 OR i.serial_no ILIKE $2) AND `+toolingVisibleSQL("i", 1)+`
 		ORDER BY (lower(i.number) = lower($3) OR lower(i.engraved_no) = lower($3)) DESC, i.status = 'retired', lower(i.name), i.number LIMIT 10`, sight.Arg(), likePattern(q), q)
@@ -236,6 +269,22 @@ func (h *Handler) paletteTooling(r *http.Request, q, lang string) []paletteItem 
 		if rows.Scan(&id, &number, &engraved, &name) == nil {
 			out = append(out, paletteItem{Kind: "record", Label: name, Href: toolingURL + "/" + id, Hint: joinSub(tr(lang, "Werkzeug")+" "+number, engraved)})
 		}
+	}
+	return out
+}
+
+// paletteToolingParts: Kleinteile über Nummer und Bezeichnung.
+func (h *Handler) paletteToolingParts(r *http.Request, q, lang string) (out []paletteItem) {
+	seen, err := h.toolingPartsSeen(r)
+	var list []toolingPartRow
+	if err == nil {
+		list, err = h.toolingPartRows(r.Context(), seen, `s.name ILIKE $2 OR s.part_number ILIKE $2`, likePattern(q))
+	}
+	if err != nil {
+		componentLog("werkzeuge").Warn().Err(err).Msg("strg+k kleinteile")
+	}
+	for _, p := range list[:min(len(list), 5)] {
+		out = append(out, paletteItem{Kind: "record", Label: p.Name, Href: p.URL(), Hint: tr(lang, "Kleinteil") + " " + p.Number})
 	}
 	return out
 }

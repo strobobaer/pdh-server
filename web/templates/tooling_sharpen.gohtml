@@ -13,6 +13,11 @@
     {{if eq .Tab "fertig"}}<p class="rec-sub">{{t "Die letzten 100 erledigten oder aufgehobenen Aufträge und Sendungen."}}</p>
     {{else if eq .Tab "fehlt"}}<p class="rec-sub">{{t "Die Aufgabe ist abgeschlossen, aber nicht jedes Werkzeug hat ein Ergebnis. Bitte den Auftrag öffnen und nachtragen."}}</p>{{end}}
   {{else}}
+  {{if .Parts}}<div class="card"><div class="card-title"><span><i class="ti ti-components" aria-hidden="true"></i> {{t "Kleinteile zum Schärfen"}} ({{len .Parts}})</span></div>
+    <p class="rec-sub" style="margin-top:0">{{t "Kleinteile werden als Menge gebucht, ohne Schärfauftrag."}}</p>
+    <div class="lb-scroll"><table class="lb-table tl-row"><thead><tr><th>{{t "Teil"}}</th><th class="lb-num">{{t "stumpf"}}</th><th class="lb-num">{{t "außer Haus"}}</th><th></th></tr></thead>
+    <tbody>{{range .Parts}}<tr><td class="lb-wrap" data-label="{{t "Teil"}}"><a href="{{.URL}}">{{.Number}} · {{.Name}}</a></td><td class="lb-num" data-label="{{t "stumpf"}}">{{.QtyU .Blunt}}</td><td class="lb-num" data-label="{{t "außer Haus"}}">{{.QtyU .Away}}</td>
+      <td>{{if $.CanSharpen}}{{if .Blunt}}<a class="btn btn-small" href="{{.URL}}?aktion=versenden#aktion">{{t "Versenden"}}</a> {{end}}<a class="btn btn-small" href="{{.URL}}?aktion=geschaerft#aktion">{{t "Geschärft zurück"}}</a>{{end}}</td></tr>{{end}}</tbody></table></div></div>{{end}}
   <form method="post" action="/werkzeuge/schaerfen" style="display:flex;flex-direction:column;gap:var(--sp-3)" data-band-action data-free-day>
     <input type="hidden" name="once" value="{{.Once}}"><input type="hidden" name="at0" value="{{.Now}}">
     <h3 style="font-size:var(--fs-md);margin:0">{{t "Wartet auf Schärfen"}} ({{len .Waiting}})</h3>

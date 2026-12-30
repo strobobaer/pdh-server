@@ -2390,7 +2390,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   {{template "hb-shots" (dict "Ref" (index $s "betriebsmittel") "Can" $can)}}
 </section>
 
-<section class="hb-ch" id="werkzeuge" data-title="Werkzeuge: Sägen, Bohrer, Fräser, Zerspaner" data-pages="tooling tooling-change tooling-places tooling-sharpen tooling-settings tooling-labels">
+<section class="hb-ch" id="werkzeuge" data-title="Werkzeuge: Sägen, Bohrer, Fräser, Zerspaner" data-pages="tooling tooling-change tooling-places tooling-parts tooling-sharpen tooling-settings tooling-labels">
   <h2><i class="ti ti-blade"></i> Werkzeuge: Sägen, Bohrer, Fräser, Zerspaner</h2>
   <p>Im Bereich <b>Werkzeuge</b> hat jedes Sägeband, Sägeblatt, jeder Bohrer, Fräser und Zerspaner eine eigene Akte. Sie zeigt, wo das Werkzeug war, wie oft es geschärft wurde und warum es gewechselt wurde. Jedes Werkzeug bekommt automatisch eine Nummer.</p>
   <div class="hb-howto"><b><i class="ti ti-list-numbers"></i> So fängst du an</b>
@@ -2502,6 +2502,26 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Grund wählen und buchen. Datum und Name stehen danach im Verlauf.</li>
     </ol>
     Ausmustern braucht ein eigenes Recht. Ohne dieses Recht machst du einen <b>Vorschlag</b>. Er steht unter <b>Schärfen</b> und in den Widgets, bis jemand mit dem Recht ausmustert oder ablehnt.</div>
+  <div class="hb-howto"><b><i class="ti ti-settings"></i> So richtest du Kleinteile ein (z. B. Zerspanermesser)</b>
+    <ol class="hb-steps">
+      <li>Im Lager drei eigene Lagerorte anlegen: für Teile <b>im Einsatz</b>, <b>stumpfe</b> Teile und Teile <b>außer Haus</b>.</li>
+      <li><b>Arten und Gründe</b> öffnen. Bei der Art die <b>Führung</b> auf „Menge“ oder „beides“ stellen. Weiter unten unter <b>Lagerorte für Kleinteile</b> die drei Orte festlegen, für alle oder je Abteilung.</li>
+      <li><b>Kleinteile</b> im Menü des Bereichs öffnen, <b>Kleinteil aufnehmen</b> wählen, das Ersatzteil suchen und ihm die Art geben.</li>
+    </ol>
+    Kleinteile haben keine Einzelakte. Es zählt nur, wie viele wo liegen: Was nicht an einem der drei Orte liegt, gilt als scharf. Den Ort „im Einsatz“ füllt nur der Werkzeugwechsel; buche dort nichts von Hand um.</div>
+  <div class="hb-howto"><b><i class="ti ti-components"></i> So wechselst und schärfst du Kleinteile</b>
+    <ol class="hb-steps">
+      <li><b>Werkzeugwechsel</b> wie sonst öffnen. Bei <b>Rein</b> das Teil mit seinem Lagerort wählen und die <b>Stückzahl</b> eintragen.</li>
+      <li>Beim nächsten Wechsel teilst du bei <b>Raus</b> die Menge auf: stumpf, unbenutzt zurück, ausgemustert. Die Summe muss stimmen.</li>
+      <li>Stumpfe Teile verschickst du auf der Seite des Kleinteils mit <b>Versenden</b>. Kommen sie zurück, buchst du <b>Geschärft zurück</b> mit Menge, Lagerort und Kosten.</li>
+    </ol>
+    Das Lager bucht jedes Mal mit; du brauchst dafür auch das Recht <b>Lager buchen</b>. Am Terminal geht das nicht. Falsch gebucht? Auf der Seite des Kleinteils im Reiter <b>Verlauf</b> auf <b>Zurücknehmen</b>. Im Lager lassen sich diese Bewegungen nicht stornieren.</div>
+  <div class="hb-howto"><b><i class="ti ti-package"></i> So übernimmst du ein Werkzeug aus dem Lager</b>
+    <ol class="hb-steps">
+      <li><b>Neues Werkzeug</b> öffnen, <b>Aus dem Lager übernehmen</b> aufklappen und das Ersatzteil suchen.</li>
+      <li>Bezeichnung, Hersteller, Typ und Preis sind ausgefüllt. Lagerort wählen, von dem das Stück kommt, den Rest ergänzen und <b>Anlegen</b>.</li>
+    </ol>
+    Dabei wird ein Stück aus dem Lager ausgebucht, damit es nicht doppelt zählt. Löscht der Bereichsadministrator das Werkzeug wieder, kommt das Stück ins Lager zurück.</div>
   <div class="hb-howto"><b><i class="ti ti-arrow-back-up"></i> Falsch gebucht?</b>
     <ol class="hb-steps">
       <li>Die Akte öffnen und <b>Zurücknehmen</b> wählen. Es geht immer der letzte Schritt.</li>
@@ -2512,12 +2532,12 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <li><b>Liste und Baum:</b> Links stehen die Werkzeuge nach Art und Hersteller oder <b>Nach Einsatzort</b>. Ausgemusterte sind ausgeblendet; die Suche findet auch sie. <b>Strg+K</b> findet Nummer, Gravur, Bezeichnung und Seriennummer, dazu Schärfaufträge über ihre Nummer oder die Sendungsnummer.</li>
     <li><b>Buchungen:</b> Der Reiter in der Akte zeigt die Schärfaufträge und Sendungen des Werkzeugs und die Zeit darauf. Die Zeit einer Aufgabe verteilt sich gleichmäßig auf ihre Werkzeuge. Kommt auf jedes weniger als eine Minute, steht dort „unter 1 min“.</li>
     <li><b>Kosten</b> sieht nur, wer an dem Werkzeug schärfen oder es pflegen darf.</li>
-    <li><b>An der Anlage</b> zeigt der Reiter <b>Werkzeuge</b> alle Einsatzstellen samt Unteranlagen, was eingebaut ist und die beendeten Einsätze. Auch Hersteller, Lieferanten und Lagerorte haben diesen Reiter. Am Lagerort stehen alle Werkzeuge, die dort ihren Stammplatz haben, auch wenn sie gerade eingebaut sind.</li>
+    <li><b>An der Anlage</b> zeigt der Reiter <b>Werkzeuge</b> alle Einsatzstellen samt Unteranlagen, was eingebaut ist und die beendeten Einsätze. Auch Hersteller, Lieferanten und Lagerorte haben diesen Reiter. Am Lagerort stehen alle Werkzeuge, die dort ihren Stammplatz haben, auch wenn sie gerade eingebaut sind, dazu die Kleinteile, die dort liegen. Am Ersatzteil zeigt die Karte <b>Werkzeugarchiv</b> die vier Mengen und die Zahl der Wechsel.</li>
     <li><b>Zähler der Anlage:</b> An der Einsatzstelle kannst du je Einheit einen Zähler wählen, den die Anlage unter „Messwerte“ hat. Wählbar sind nur Zähler in derselben Einheit. Er liefert nur einen Vorschlag; gespeichert wird immer, was du einträgst. Gezählt wird ab dem ersten Stand nach dem Einbau, deshalb steht dort „mindestens“, dazu das Datum beider Stände. Nur wenn genau zum Einbau ein Stand erfasst ist, zählt alles.</li>
     <li><b>„Laut Zähler voraussichtlich fällig“</b> heißt: Der Zähler hat das Intervall erreicht, aber es ist noch kein Wert eingetragen. Als fällig gilt der Wechsel erst mit einem eingetragenen Wert.</li>
     <li><b>Anlage einer anderen Abteilung:</b> War dein Werkzeug an einer Anlage, die du nicht siehst, steht im Verlauf nur, dass es dort war. Zeiten, Namen, Bemerkungen und einzelne Werte fehlen. In der Gesamtleistung zählen beendete Einsätze mit.</li>
     <li><b>Stillgelegte Anlage:</b> Die Einsatzstelle und das Werkzeug bleiben sichtbar. Du kannst das Werkzeug noch ausbauen und danach ausmustern, aber keines mehr einbauen.</li>
-    <li><b>Startseite:</b> Es gibt die Widgets „Werkzeuge nach Zustand“, „Werkzeuge: wartet auf Schärfen“, „Werkzeuge beim Schärfen“, „Schärfkosten fehlen“, „Letzte Werkzeugwechsel“ und „Außerplanmäßige Werkzeugwechsel“.</li>
+    <li><b>Startseite:</b> Es gibt die Widgets „Werkzeuge nach Zustand“, „Kleinteile nach Zustand“, „Werkzeuge: wartet auf Schärfen“, „Werkzeuge beim Schärfen“, „Schärfkosten fehlen“, „Letzte Werkzeugwechsel“ und „Außerplanmäßige Werkzeugwechsel“.</li>
     <li><b>Einsatzstellen</b> werden nicht gelöscht, sondern stillgelegt. So bleiben die Einsätze erhalten. An einer stillgelegten Einsatzstelle lässt sich nichts wechseln.</li>
   </ul>
   <p><b>Wer was darf:</b> <b>ansehen</b>, <b>Wechsel buchen</b>, <b>Schärfen buchen</b>, <b>ausmustern</b> und <b>anlegen und pflegen</b> sind eigene Rechte. Der <b>Bereichsadministrator</b> löscht endgültig. Alle Rechte gelten überall oder nur in einer Abteilung. Ein Werkzeug gehört zu seiner eigenen Abteilung, sonst zu der seines Einsatzorts oder Lagerorts. Arten und Gründe gelten für alle Abteilungen; ändern kann sie nur, wer das Recht überall hat. Sitzt an deiner Anlage ein Werkzeug einer fremden Abteilung, steht dort „Werkzeug einer anderen Abteilung“.</p>

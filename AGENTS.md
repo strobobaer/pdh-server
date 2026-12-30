@@ -565,8 +565,12 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     Testverbund. Paket 3 (Schärfauftrag, Versand, Lieferschein, Kosten; Migration 551, `tooling_orders*.go`, `completion_tooling.go`)
     mit 0.82.497 gebaut; offen Browserprüfung am Testverbund. Paket 4 (Terminal, Scannen,
     Etikett „Werkzeug“, Kosten nachtragen; Migrationen 630/631, `terminal_tooling.go`, `tooling_scan.go`, `tooling_labels.go`, `tooling_costs.go`) mit
-    0.82.511 gebaut; offen Browserprüfung am Testverbund und Probe am echten Terminal samt Etikettendrucker. Es fehlen Paket 5 und 6: Kleinteile als Menge samt „Aus dem Lager übernehmen“,
-    Zerspaner mit Kopf/Messer/Satz, Auswertungen. Dauerregeln: Einsätze und Zustände nur über `internal/core/tooling` buchen (Sperre
+    0.82.511 gebaut; offen Browserprüfung am Testverbund und Probe am echten Terminal samt Etikettendrucker. Paket 5a (Kleinteile als Menge,
+    „Aus dem Lager übernehmen“; Migration 640, `core/tooling/parts.go`, `part_roles.go`, `tooling_parts*.go`) mit 0.82.515 gebaut; offen Browserprüfung am Testverbund. Es fehlen
+    5b (Zerspaner mit Kopf/Messer/Satz) und Paket 6 (Auswertungen). Dauerregeln: Kleinteile haben keinen zweiten Bestand: ihr Zustand ist der Lagerort (`tooling_node_roles`), gebucht wird nur über
+    `Change`, `PartStep`, `UndoPart` und `takeFromStock` des Kerns, der über `inventory` bucht; jede Bewegung steht in `tooling_stock_moves` und lässt sich im Lager nicht stornieren.
+    Sperrreihenfolge mit Lager: Inventursperre (geteilt, `LockStockFirst`), Anlagen und Lagerorte, Einsatzstellen, Aufgaben, Werkzeuge, Einsätze, Schärfaufträge, Gravur, zuletzt Ersatzteile
+    (`inventory.LockStock`) und Bestand; Meldungen des Lagers (`PublishBooked`) erst nach dem Commit. Buchen verlangt zusätzlich `inventory.book` an jedem Lagerort (`toolingPartNodesAllowed`). Weiter: Einsätze und Zustände nur über `internal/core/tooling` buchen (Sperre
     Einsatzstelle, dann Aufgaben, dann Werkzeuge nach ID), aus der Oberfläche nur über `toolingBook` (Rechte vor der Transaktion, Grundlage darin
     neu gelesen) und mit gesehenem Stand (`UseStamp`, `letzter`); der Zähler der Anlage ist nur ein Vorschlag und macht nie
     „fällig“; Einsatzstellen werden stillgelegt, nicht gelöscht; Kosten zeigen nur über `toolingCostSQL`/`toolingCostIDs`; der

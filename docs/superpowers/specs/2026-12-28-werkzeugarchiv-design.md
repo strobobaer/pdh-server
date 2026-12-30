@@ -313,3 +313,16 @@ Sie gehen den Abschnitten 7, 9 und 12 vor.
 - **Kosten beim Buchen der Rückkehr** gelten nur für diese Rückkehr und kommen zu schon eingetragenen dazu; der Hinweis am Feld nennt die Summe nur, wer alle Kosten des Auftrags sieht. Haben sich die Kosten des Auftrags seit dem Anzeigen geändert, wird ein Gesamtbetrag nicht gebucht (`tooling.CostStamp`, unter der Sperre des Auftrags verglichen); ohne Gesamtbetrag stört das nicht. **[F]**
 - **Scan ohne eindeutigen Treffer:** Jede bisherige Auswahl fällt weg, auch ein angetipptes Werkzeug mit derselben Gravur, und der Assistent bleibt beim Schritt „Rein“.
 - **Widget „Schärfkosten fehlen“:** Sendungen mit Rückkehr in den letzten zwölf Monaten; Schärfen im Haus zählt nicht als fehlend. **[F]**
+
+## 21. Festlegungen aus Paket 5a (30.12.2026)
+- **Zustand = Lagerort:** Je Abteilung oder für alle gibt es höchstens einen Ort für „im Einsatz“, „stumpf“ und „außer Haus“; ein Ort steht nur für einen Zustand, Unterorte erben ihn. Gesucht wird bei der Abteilung der Anlage, dann bei den übergeordneten, dann „für alle“. **[F]**
+- **Ändern eines solchen Orts** nur, solange dort keine Kleinteile liegen. „Im Einsatz“ geht nur an einem leeren Ort. **[F]**
+- **Schärfauftrag** nur für Einzelstücke; Mengen werden ohne Auftrag versendet und zurückgebucht. **[F]**
+- **Terminal** lehnt Kleinteile ab. **[F]**
+- **Aufteilen beim Ausbau:** Vorgabe ist „alles stumpf“, bei Arten ohne Schärfen „alles verbraucht“. Ohne das Recht zum Ausmustern gibt es bei Mengen keinen Vorschlag; die Teile werden als stumpf eingetragen. **[F]**
+- **Zurücknehmen** statt Storno im Lager. Eine Ausmusterung nimmt nur der Bereichsadministrator zurück. **[F]**
+- **Laufleistung:** Intervalle zählen bei Mengen nur im laufenden Einsatz, nicht über das einzelne Stück.
+- **Kosten** des Schärfens stehen am Kleinteil, nicht in der Summe der Anlage: Dort ist nicht bekannt, welche Stücke geschärft wurden. **[F]**
+- **Rechte:** kein neues. Kleinteile sieht, wer Werkzeuge ansehen und das Ersatzteil im Lager sehen darf; Buchen braucht zusätzlich „Lager buchen“ an jedem beteiligten Ort. **[F]**
+- **Aus dem Lager übernehmen:** nur von Orten für scharfe Teile, ein Stück je Werkzeug, nicht in der Reihenerfassung. Löschen des Werkzeugs bucht das Stück zurück und braucht dafür das Lagerrecht. **[F]**
+- **Offen (5b):** Kopf, Messersatz und einzelne Messer im Kopf (`parent_use_id`), Ausführung beim Anlegen.

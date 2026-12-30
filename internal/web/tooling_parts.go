@@ -152,6 +152,110 @@ func toolingSplitText(lang string, blunt, back, gone float64, retired bool) stri
 	return joinSub(out...)
 }
 
+// toolingPartsAt: Kleinteile an einem Lagerort samt Unterplätzen.
+func (h *Handler) toolingPartsAt(r *http.Request, places toolingPlaces, node string) ([]toolingPartPlace, error) {
+	rows, err := h.db.Query(r.Context(), `WITH RECURSIVE t AS (SELECT $1::uuid AS id UNION SELECT n.id FROM storage_nodes n JOIN t ON n.parent_id = t.id)
+		SELECT s.id::text, s.part_number || ' · ' || s.name, s.unit, b.storage_node_id::text, COALESCE(x.role, ''), b.qty::float8
+		FROM tooling_parts p JOIN spare_parts s ON s.id = p.part_id JOIN spare_part_stock b ON b.part_id = s.id AND b.qty <> 0
+		LEFT JOIN tooling_node_roles x ON x.storage_node_id = b.storage_node_id WHERE b.storage_node_id IN (SELECT id FROM t) ORDER BY lower(s.name), s.part_number, b.storage_node_id`, node)
+	if err != nil {
+		return nil, err
+	}
+	var out []toolingPartPlace
+	var p toolingPartPlace
+	var unit string
+	_, err = pgx.ForEachRow(rows, []any{&p.Part, &p.Name, &unit, &p.Node, &p.Role, &p.Qty}, func() error {
+		if places.parts[p.Part] {
+			p.Path, p.Text = stockNodePath(places.lang, p.Node, places.storagePath, places.storageHidden), toolingQty(p.Qty, unit)
+			out = append(out, p)
+		}
+		return nil
+	})
+	return out, err
+}
+
+// toolingPartCard: Karte „Werkzeugarchiv“ am Ersatzteil.
+type toolingPartCard struct {
+	Row     *toolingPartRow // nil = gehört (noch) nicht dazu
+	Part    string
+	Changes int
+	Items   []toolingItem // daraus entstandene Einzelwerkzeuge
+	CanAdd  bool
+}
+
+// toolingPartCardFor: nil = nichts zu zeigen. Gezählt werden dieselben Wechsel wie auf der Seite des Kleinteils.
+func (h *Handler) toolingPartCardFor(r *http.Request, id string) *toolingPartCard {
+	if !h.hasPerm(r, permToolingView) {
+		return nil
+	}
+	c := &toolingPartCard{Part: id, CanAdd: h.toolingPartCan(r, permToolingEdit, id)}
+	list, err := h.toolingPartRows(r.Context(), map[string]bool{id: true}, "")
+	if err == nil && len(list) > 0 {
+		c.Row = &list[0]
+		err = h.db.QueryRow(r.Context(), `SELECT COUNT(*) FROM tooling_uses WHERE part_id = $1::uuid AND voided_at IS NULL AND ended_at IS NOT NULL`, id).Scan(&c.Changes)
+	}
+	if err == nil {
+		var sight stockScope
+		if sight, err = h.toolingSight(r); err == nil {
+			c.Items, err = h.toolingItems(r.Context(), sight, `i.part_id = $2::uuid`, id)
+		}
+	}
+	if err != nil {
+		componentLog("werkzeuge").Error().Err(err).Msg("karte am ersatzteil laden")
+		return nil
+	}
+	if c.Row == nil && len(c.Items) == 0 && !c.CanAdd {
+		return nil
+	}
+	return c
+}
+
+// ── „Aus dem Lager übernehmen“ ──
+
+// toolingTake: das Ersatzteil, aus dem ein neues Werkzeug entsteht.
+type toolingTake struct {
+	ID, Label string
+	From      []toolingPartPlace // Lagerorte mit scharfem Bestand, an denen die Person buchen darf
+}
+
+// toolingTakeFor: Teil und Lagerorte; nil = unbekannt oder nicht sichtbar. fill bekommt die Angaben des Teils als Vorschlag.
+func (h *Handler) toolingTakeFor(r *http.Request, places toolingPlaces, id string, fill func(k, v string)) (*toolingTake, error) {
+	if !bareUUIDRe.MatchString(id) || !h.canSeePart(r, id) {
+		return nil, nil
+	}
+	t := &toolingTake{ID: id}
+	var number, name, unit, maker, model, kind string
+	var price float64
+	err := h.db.QueryRow(r.Context(), `SELECT s.part_number, s.name, s.unit, COALESCE(s.manufacturer_id::text, ''), COALESCE(NULLIF(s.manufacturer_part, ''), s.part_number), COALESCE(s.price, 0)::float8,
+			COALESCE((SELECT p.kind_id::text FROM tooling_parts p JOIN tooling_kinds k ON k.id = p.kind_id AND k.tracking <> 'quantity' WHERE p.part_id = s.id), '')
+		FROM spare_parts s WHERE s.id = $1::uuid`, id).Scan(&number, &name, &unit, &maker, &model, &price, &kind)
+	if err != nil {
+		return nil, err
+	}
+	t.Label = number + " · " + name
+	if fill != nil {
+		for k, v := range map[string]string{"name": name, "manufacturer_id": maker, "model_text": model, "kind_id": kind} {
+			if v != "" {
+				fill(k, v)
+			}
+		}
+		if price > 0 {
+			fill("price", toolingNum(&price))
+		}
+	}
+	all, err := h.toolingPartPlaces(r, places, toolingPartRow{ID: id, Unit: unit})
+	for _, p := range all {
+		if p.Role == tooling.RoleSharp && p.Qty >= 1 && h.bookAllowedAt(r, permStockBook, id, p.Node) {
+			t.From = append(t.From, p)
+		}
+	}
+	if fill != nil && len(t.From) == 1 {
+		fill("aus_lager", t.From[0].Node)
+		fill("storage_node_id", t.From[0].Node)
+	}
+	return t, err
+}
+
 // toolingOrigin: Grundlage für das Löschen eines Werkzeugs. Kam es aus dem Lager, geht das Stück dorthin zurück (moved).
 type toolingOrigin struct {
 	toolingBasis

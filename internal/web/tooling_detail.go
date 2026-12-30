@@ -91,6 +91,8 @@ type toolingDetailData struct {
 	Order                   *toolingBooking // offener Schärfauftrag oder offene Sendung
 	Time, TimeShare         string          // Reiter „Buchungen“: Zeit der Aufträge, Anteil dieses Werkzeugs
 	SeeCost                 bool
+	Take                    *toolingTake     // Neues Werkzeug „aus dem Lager“
+	OriginURL, Origin       string           // Ersatzteil, aus dem das Werkzeug entstand
 	Costs                   *toolingCostForm // Kosten nachtragen; nil = nichts da oder kein Recht
 }
 
@@ -409,6 +411,10 @@ func (h *Handler) toolingRender(w http.ResponseWriter, r *http.Request, id strin
 		d.Storages = places.storages
 		d.RetireReasons = toolingReasonOptions(h, ctx, "retire")
 		d.CanAddReason = h.toolingKindEverywhere(r)
+		var part, label string
+		if err := h.db.QueryRow(ctx, `SELECT s.id::text, s.part_number || ' · ' || s.name FROM tooling_items i JOIN spare_parts s ON s.id = i.part_id WHERE i.id = $1::uuid`, id).Scan(&part, &label); err == nil && h.canSeePart(r, part) {
+			d.OriginURL, d.Origin = "/inventory/"+part, label
+		}
 	}
 	h.attachToolingDetail(r, &d, all, places)
 	w.Header().Set("Cache-Control", "no-store")
@@ -666,6 +672,18 @@ func (h *Handler) toolingNewRender(w http.ResponseWriter, r *http.Request, form 
 	if err != nil {
 		componentLog("werkzeuge").Error().Err(err).Msg("werkzeuge laden")
 	}
+	var fill func(k, v string)
+	if status == http.StatusOK {
+		fill = func(k, v string) { d.F.Set(k, v) }
+	}
+	if part := form.Get("teil"); part != "" && err == nil {
+		if d.Take, err = h.toolingTakeFor(r, places, part, fill); err != nil {
+			componentLog("werkzeuge").Error().Err(err).Msg("teil zum übernehmen laden")
+		}
+		if d.Take == nil && d.Err == "" {
+			d.Err = tr(h.requestLang(r), "Dieses Ersatzteil gibt es nicht oder du darfst es nicht sehen.")
+		}
+	}
 	h.toolingFormOptions(r, d, places)
 	d.Places = h.toolingFreePlaces(r, places)
 	h.attachToolingDetail(r, d, all, places)
@@ -683,7 +701,7 @@ func (h *Handler) ToolingNewPage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, tr(h.requestLang(r), "Keine Berechtigung."), http.StatusForbidden)
 		return
 	}
-	h.toolingNewRender(w, r, url.Values{"once": {newBookOnce()}, "start_sharpenings": {"0"}, "kind_id": {r.URL.Query().Get("art")}}, nil, http.StatusOK)
+	h.toolingNewRender(w, r, url.Values{"once": {newBookOnce()}, "start_sharpenings": {"0"}, "kind_id": {r.URL.Query().Get("art")}, "teil": {r.URL.Query().Get("teil")}}, nil, http.StatusOK)
 }
 
 // ToolingCreateWeb: POST /werkzeuge.
@@ -707,9 +725,25 @@ func (h *Handler) ToolingCreateWeb(w http.ResponseWriter, r *http.Request) {
 		basis.places = []string{n.PlaceID}
 	}
 	n.By = uid
+	var moves []*inventory.StockMovement
+	if n.PartID = strings.TrimSpace(f.Get("teil")); n.PartID != "" && err == nil {
+		n.PartNode, n.Moved = strings.TrimSpace(f.Get("aus_lager")), func(m ...*inventory.StockMovement) { moves = append(moves, m...) }
+		if !bareUUIDRe.MatchString(n.PartID) || !bareUUIDRe.MatchString(n.PartNode) {
+			err = inField("aus_lager", errors.New("Bitte wählen, von welchem Lagerort das Stück kommt."))
+		}
+		basis.parts, basis.nodes = []string{n.PartID}, append(basis.nodes, n.PartNode)
+	}
 	var id string
 	if err == nil {
-		allowed := func() error { return h.toolingNewAllowed(r, n) }
+		allowed := func() error {
+			if err := h.toolingNewAllowed(r, n); err != nil || n.PartID == "" {
+				return err
+			}
+			if !h.canSeePart(r, n.PartID) {
+				return errors.New("Dieses Ersatzteil gibt es nicht oder du darfst es nicht sehen.")
+			}
+			return inField("aus_lager", h.toolingPartNodesAllowed(r, []tooling.PartNode{{Part: n.PartID, Node: n.PartNode}}))
+		}
 		err = h.toolingBook(r.Context(), toolingOnce("tooling-new", toolingURL, uid, f.Get("once")), basis, allowed, func(tx pgx.Tx) error {
 			if err := toolingEngravedLock(r.Context(), tx, n.KindID, n.Engraved); err != nil {
 				return err
@@ -726,6 +760,7 @@ func (h *Handler) ToolingCreateWeb(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		h.toolingNewRender(w, r, f, err, http.StatusUnprocessableEntity)
 	default:
+		inventory.PublishBooked(moves...)
 		http.Redirect(w, r, toolingURL+"/"+id+"?msg="+url.QueryEscape(tr(lang, "Werkzeug angelegt.")), http.StatusSeeOther)
 	}
 }

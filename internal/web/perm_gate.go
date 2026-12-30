@@ -646,6 +646,12 @@ var gateRules = []gateRule{
 	gr(wPost, permToolingView, toolingRef, false, `^/werkzeuge`+gID+`/(?:zurueck|kosten)$`), // Schritt bzw. Schärfen oder Bearbeiten prüft der Handler
 	gr(wPost, permToolingView, "", false, `^/werkzeuge/auftraege`+gID+`/kosten$`),            // je Werkzeug im Handler
 	gr(wPost, permToolingEdit, "", false, `^/werkzeuge(?:/reihe|/stellen(?:`+gID+`)?)?/?$`),
+	// Kleinteile: das Recht am Teil, an den Lagerorten und „Lager buchen“ prüft der Handler
+	gr(wPost, permToolingEdit, "", false, `^/werkzeuge/kleinteile(?:`+gID+`/art)?$`),
+	gr(wPost, permToolingSharpen, "", false, `^/werkzeuge/kleinteile`+gID+`/(?:versenden|geschaerft|stumpf)$`),
+	gr(wPost, permToolingRetire, "", false, `^/werkzeuge/kleinteile`+gID+`/ausmustern$`),
+	gr(wPost, permToolingView, "", false, `^/werkzeuge/kleinteile`+gID+`/zurueck$`),
+	gr(wPost, permToolingEdit, gateEverywhere, false, `^/werkzeuge/lagerorte(?:`+gID+`(?:/delete)?)?$`),
 	gr(wPost, permToolingChange, "", false, `^/werkzeuge/wechsel$`),
 	gr(wPost, permToolingView, "", false, `^/werkzeuge/etiketten/print$`), // Drucker und Werkzeuge prüft der Handler
 	gr(wPost, permToolingSharpen, "", false, `^/werkzeuge/schaerfen$`),

@@ -29,7 +29,7 @@ var navAreaDefs = []struct {
 	{"vorgaenge", "Vorgänge", "ti-list-details", []string{"faults", "tickets", "tasks", "maintenance", "setup", "downtime", "kvp", "projects", "mailin", "duedates"}},
 	{"anlagen", "Anlagen", "ti-building-factory-2", []string{"infrastructure", "plantwatch", "chamberstats", "it", "vpn", "esppdh", "energy"}},
 	{"betriebsmittel", "Betriebsmittel", "ti-forklift", []string{"equipment", "equipment-capture", "equipment-readings", "equipment-deadlines"}},
-	{"werkzeuge", "Werkzeuge", "ti-blade", []string{"tooling", "tooling-change", "tooling-places", "tooling-sharpen", "tooling-settings"}},
+	{"werkzeuge", "Werkzeuge", "ti-blade", []string{"tooling", "tooling-change", "tooling-places", "tooling-parts", "tooling-sharpen", "tooling-settings"}},
 	{"material", "Material", "ti-package", []string{"inventory", "inventory-boms", "inventory-book", "inventory-transfer", "inventory-stocktake", "bm", "storage", "inventory-movements", "inventory-stock-at", "inventory-ledger-audit", "procurement", "purchases", "directory"}},
 	{"messmittel", "Messmittel", "ti-ruler-measure", []string{"gauges"}},
 	{"labor", "Labor", "ti-flask", []string{"lab", "lab-plans"}},
