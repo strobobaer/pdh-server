@@ -193,7 +193,7 @@ func (h *Handler) toolingPartCardFor(r *http.Request, id string) *toolingPartCar
 	list, err := h.toolingPartRows(r.Context(), map[string]bool{id: true}, "")
 	if err == nil && len(list) > 0 {
 		c.Row = &list[0]
-		err = h.db.QueryRow(r.Context(), `SELECT COUNT(*) FROM tooling_uses WHERE part_id = $1::uuid AND voided_at IS NULL AND ended_at IS NOT NULL`, id).Scan(&c.Changes)
+		err = h.db.QueryRow(r.Context(), `SELECT COUNT(*) FROM tooling_uses WHERE part_id = $1::uuid AND voided_at IS NULL AND parent_use_id IS NULL AND ended_at IS NOT NULL`, id).Scan(&c.Changes)
 	}
 	if err == nil {
 		var sight stockScope

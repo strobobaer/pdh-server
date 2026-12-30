@@ -34,6 +34,8 @@ type toolingUseRow struct {
 	StartedAt                                                  time.Time
 	EndedAt                                                    *time.Time
 	Values                                                     []toolingUseValue // Laufleistung je Einheit
+	Child                                                      bool              // Messer im Kopf: läuft mit dessen Einsatz
+	NoNote                                                     bool              // Laufleistung nicht nachtragen (toolingInsideMay)
 	foreign                                                    bool              // Kleinteile einer anderen Abteilung: ohne Name, Bemerkung und Werte
 }
 
@@ -51,13 +53,17 @@ type toolingEventRow struct {
 	CostSeen, CostBy, CostAt                                                   string // letzter Nachtrag der Kosten
 	OldCost, ForLabel, ForAt                                                   string // Schritt „cost“: vorher, und zu welchem Ergebnis
 	cost                                                                       float64
+	Main                                                                       bool   // gehört zu einem Schritt am Kopf
+	Head                                                                       string // Nummer dieses Kopfs (nur sichtbare)
+	Qty                                                                        string // ersetzte Messer
+	Knives                                                                     string // Schritt am Kopf: was mit den Messern geschah
 }
 
 var toolingActionLabels = map[string]string{
 	"create": "Angelegt", "mount": "Eingebaut", "unmount": "Ausgebaut", "to_stock": "Ohne Schärfen ins Lager", "to_waiting": "Zum Schärfen gelegt",
 	"sharpen_start": "Zum Schärfen gegeben", "send": "Versendet", "sharpened": "Geschärft zurück", "back_blunt": "Ungeschärft zurück",
 	"propose": "Ausmustern vorgeschlagen", "decline": "Vorschlag abgelehnt", "retire": "Ausgemustert", "order_cancel": "Schärfauftrag gelöscht",
-	"cost": "Kosten nachgetragen",
+	"cost": "Kosten nachgetragen", "load": "In den Kopf eingesetzt", "unload": "Aus dem Kopf genommen", "knives": "Messer getauscht", "replace": "Messer ersetzt",
 }
 
 type toolingRights struct{ Edit, Change, Sharpen, Retire, Admin bool }
@@ -73,6 +79,7 @@ type toolingDetailData struct {
 	Events, Sharp           []toolingEventRow
 	Last                    toolingEventRow // letzter Schritt; ID "" = keiner
 	CanUndo                 bool
+	LastGone                bool // mit dem letzten Schritt wurden Messer ausgemustert: zurück nur der Bereichsadministrator
 	Kinds, Depts            []partnerOption
 	Storages, RetireReasons []partnerOption
 	Places                  []toolingPlaceRow // freie Einsatzstellen (nur beim Anlegen)
@@ -94,6 +101,10 @@ type toolingDetailData struct {
 	Take                    *toolingTake     // Neues Werkzeug „aus dem Lager“
 	OriginURL, Origin       string           // Ersatzteil, aus dem das Werkzeug entstand
 	Costs                   *toolingCostForm // Kosten nachtragen; nil = nichts da oder kein Recht
+	Builds                  []partnerOption
+	Knives                  *toolingKnivesForm // geöffneter Messertausch oder „Messer ersetzen“
+	KnifeUses               []toolingUseRow    // Kopf: Einsätze seiner Messer
+	KnifeCount              string             // Zahl der Messertausche
 }
 
 // toolingKindEverywhere: Arten und Gründe gelten für alle Abteilungen – ändern darf sie nur, wer tooling.edit überall hat.
@@ -113,7 +124,7 @@ func (h *Handler) toolingUsesBy(ctx context.Context, places toolingPlaces, order
 	rows, err := h.db.Query(ctx, `SELECT u.id::text, COALESCE(u.item_id::text, ''), COALESCE(i.number, ''), COALESCE(i.name, ''), p.id::text, p.name,
 			u.infrastructure_id::text, u.started_at, u.ended_at, COALESCE(TRIM(su.first_name || ' ' || su.last_name), ''),
 			COALESCE(TRIM(eu.first_name || ' ' || eu.last_name), ''), u.start_note, u.end_note, COALESCE(r.name, ''), u.unplanned,
-			COALESCE(u.fault_id::text, ''), COALESCE(f.title, ''), COALESCE(u.part_id::text, ''), COALESCE(u.qty, 0)::float8, COALESCE(sp.unit, ''), COALESCE(sp.part_number, ''), COALESCE(sp.name, '')
+			COALESCE(u.fault_id::text, ''), COALESCE(f.title, ''), COALESCE(u.part_id::text, ''), COALESCE(u.qty, 0)::float8, COALESCE(sp.unit, ''), COALESCE(sp.part_number, ''), COALESCE(sp.name, ''), u.parent_use_id IS NOT NULL
 		FROM tooling_uses u JOIN tooling_places p ON p.id = u.place_id
 		LEFT JOIN tooling_items i ON i.id = u.item_id LEFT JOIN spare_parts sp ON sp.id = u.part_id
 		LEFT JOIN users su ON su.id = u.started_by LEFT JOIN users eu ON eu.id = u.ended_by
@@ -129,7 +140,7 @@ func (h *Handler) toolingUsesBy(ctx context.Context, places toolingPlaces, order
 		var startNote, endNote, unit, number, part string
 		var qty float64
 		if err := rows.Scan(&u.ID, &u.ItemID, &u.Item, &u.ItemName, &u.PlaceID, &u.Place, &u.InfraID, &u.StartedAt, &u.EndedAt, &u.By, &u.EndBy,
-			&startNote, &endNote, &u.Reason, &u.Unplanned, &u.FaultID, &u.Fault, &u.PartID, &qty, &unit, &number, &part); err != nil {
+			&startNote, &endNote, &u.Reason, &u.Unplanned, &u.FaultID, &u.Fault, &u.PartID, &qty, &unit, &number, &part, &u.Child); err != nil {
 			return nil, err
 		}
 		u.Start, u.End, u.Open, u.Note = toolingAt(&u.StartedAt), toolingAt(u.EndedAt), u.EndedAt == nil, joinSub(startNote, endNote)
@@ -144,7 +155,7 @@ func (h *Handler) toolingUsesBy(ctx context.Context, places toolingPlaces, order
 		}
 		u.Days = max(0, int(end.Sub(u.StartedAt).Hours()/24))
 		if u.Infra = places.infraName(u.InfraID); !places.sees(u.InfraID) {
-			u = toolingUseRow{ID: u.ID, ItemID: u.ItemID, PartID: u.PartID, Item: u.Item, ItemName: u.ItemName, foreign: u.foreign, InfraID: u.InfraID, Infra: u.Infra, Unplanned: u.Unplanned, Open: u.Open, Hidden: true}
+			u = toolingUseRow{ID: u.ID, ItemID: u.ItemID, PartID: u.PartID, Item: u.Item, ItemName: u.ItemName, foreign: u.foreign, InfraID: u.InfraID, Infra: u.Infra, Unplanned: u.Unplanned, Open: u.Open, Child: u.Child, Hidden: true}
 		}
 		out = append(out, u)
 	}
@@ -159,11 +170,13 @@ func (h *Handler) toolingEvents(ctx context.Context, places toolingPlaces, id st
 	rows, err := h.db.Query(ctx, `SELECT e.id::text, e.action, e.happened_at, e.recorded_at, COALESCE(TRIM(b.first_name || ' ' || b.last_name), ''),
 			COALESCE(r.name, ''), COALESCE(bp.name, ''), COALESCE(e.storage_node_id::text, ''), e.external, e.size::float8, e.cost::float8, e.note,
 			COALESCE(p.name, ''), COALESCE(u.infrastructure_id::text, ''), e.undone_at, COALESCE(TRIM(ub.first_name || ' ' || ub.last_name), ''), e.undo_note,
-			COALESCE(e.cost_for::text, ''), (e.before->>'cost')::float8, EXISTS (SELECT 1 FROM tooling_order_items x WHERE x.end_event_id = e.id)
+			COALESCE(e.cost_for::text, ''), (e.before->>'cost')::float8, EXISTS (SELECT 1 FROM tooling_order_items x WHERE x.end_event_id = e.id),
+			e.main_event_id IS NOT NULL, CASE WHEN `+toolingVisibleSQL("hd", 2)+` THEN COALESCE(hd.number, '') ELSE '' END, COALESCE(e.qty::text, '')
 		FROM tooling_events e LEFT JOIN users b ON b.id = e.recorded_by LEFT JOIN users ub ON ub.id = e.undone_by
 		LEFT JOIN tooling_reasons r ON r.id = e.reason_id LEFT JOIN business_partners bp ON bp.id = e.partner_id
 		LEFT JOIN tooling_uses u ON u.id = e.use_id LEFT JOIN tooling_places p ON p.id = u.place_id
-		WHERE e.item_id = $1::uuid ORDER BY e.seq DESC`, id)
+		LEFT JOIN tooling_items hd ON hd.id = e.other_id
+		WHERE e.item_id = $1::uuid ORDER BY e.seq DESC`, id, places.sight.Arg())
 	if err != nil {
 		return nil, err
 	}
@@ -178,7 +191,7 @@ func (h *Handler) toolingEvents(ctx context.Context, places toolingPlaces, id st
 		var size, cost, old *float64
 		var node, place, infra, result string
 		if err := rows.Scan(&e.ID, &e.Action, &at, &rec, &e.By, &e.Reason, &e.Partner, &node, &e.External, &size, &cost, &e.Note,
-			&place, &infra, &undone, &e.UndoneBy, &e.UndoNote, &result, &old, &e.Ordered); err != nil {
+			&place, &infra, &undone, &e.UndoneBy, &e.UndoNote, &result, &old, &e.Ordered, &e.Main, &e.Head, &e.Qty); err != nil {
 			return nil, err
 		}
 		e.Label, e.At, e.Size, e.Undone = toolingActionLabels[e.Action], toolingAt(&at), toolingNum(size), toolingAt(undone)
@@ -233,7 +246,7 @@ func (h *Handler) toolingFormOptions(r *http.Request, d *toolingDetailData, plac
 	ctx := r.Context()
 	d.Kinds = h.simpleOptions(ctx, `SELECT id::text, name FROM tooling_kinds WHERE (active AND tracking <> 'quantity') OR (id::text = $1 AND (tracking <> 'quantity' OR id::text = $2)) ORDER BY sort, lower(name)`, d.F.Get("kind_id"), d.T.KindID)
 	d.Depts = h.simpleOptions(ctx, `SELECT id::text, name FROM departments WHERE active ORDER BY lower(name), id`)
-	d.Storages = h.toolingHomeStorages(ctx, places.storages, d.T.Status, d.T.StorageID)
+	d.Storages, d.Builds = h.toolingHomeStorages(ctx, places.storages, d.T.Status, d.T.StorageID), toolingBuilds
 	d.CanAddKind, d.CanAddStorage = h.toolingKindEverywhere(r), h.stockPermAll(r, "inventory.create")
 	for _, k := range []string{"manufacturer", "supplier"} { // Namen der Auswahl für die Anzeige
 		if id := d.F.Get(k + "_id"); id != "" && d.F.Get(k+"_label") == "" {
@@ -261,6 +274,8 @@ func toolingFormValues(t toolingItem) url.Values {
 	if t.MaxOwn != nil {
 		v.Set("max_sharpenings", strconv.Itoa(*t.MaxOwn))
 	}
+	v.Set("build", t.Build)
+	v.Set("pieces", t.PiecesText())
 	return v
 }
 
@@ -298,6 +313,13 @@ func (h *Handler) toolingRender(w http.ResponseWriter, r *http.Request, id strin
 		return
 	}
 	places.fill(&t)
+	one := []toolingItem{t}
+	if err := h.toolingContents(ctx, places, one); err != nil {
+		componentLog("werkzeuge").Error().Err(err).Msg("messer im kopf laden")
+		http.Error(w, tr(lang, "Das Werkzeug konnte gerade nicht geladen werden."), http.StatusInternalServerError)
+		return
+	}
+	t = one[0]
 	d := toolingDetailData{BaseData: h.baseData(r, "tooling", t.Number+" · "+t.Name, tr(lang, "Werkzeuge")), T: t, Tab: q.Get("tab"), Action: q.Get("aktion"),
 		Msg: q.Get("msg"), Err: q.Get("fehler"), Now: toolingNow(), Once: newBookOnce()}
 	if d.Err != "" && toolingFieldRe.MatchString(q.Get("feld")) {
@@ -324,6 +346,9 @@ func (h *Handler) toolingRender(w http.ResponseWriter, r *http.Request, id strin
 	}
 	if d.Events, err = h.toolingEvents(ctx, places, id); err == nil {
 		d.Uses, err = h.toolingUses(ctx, places, `u.item_id = $1::uuid`, 1000, id)
+	}
+	if err == nil {
+		err = h.toolingHeadLoad(r, &d, places, all)
 	}
 	if err != nil {
 		componentLog("werkzeuge").Error().Err(err).Msg("verlauf laden")
@@ -371,7 +396,7 @@ func (h *Handler) toolingRender(w http.ResponseWriter, r *http.Request, id strin
 		if u.FaultID != "" && !h.canViewRec(r, "fault", u.FaultID) {
 			u.FaultID, u.Fault = "", ""
 		}
-		if !u.Open {
+		if !u.Open && !u.Child { // Messer gehen mit ihrem Kopf; ihre Wechsel stehen als Messertausch
 			if u.Unplanned {
 				d.Unplanned++
 			} else {
@@ -395,7 +420,26 @@ func (h *Handler) toolingRender(w http.ResponseWriter, r *http.Request, id strin
 	for _, e := range d.Events {
 		if e.Undone == "" && e.Action != "create" && e.Action != "cost" && d.Last.ID == "" {
 			d.Last = e
-			d.CanUndo = toolingMayUndo(d.Can, e.Action) && (e.InfraID == "" || h.toolingAtInfra(r, permToolingChange, e.InfraID))
+			d.CanUndo = !e.Main && toolingMayUndo(d.Can, e.Action) && (e.InfraID == "" || h.toolingAtInfra(r, permToolingChange, e.InfraID))
+			if e.Action == "knives" {
+				part, err := tooling.UndoGone(ctx, h.db, e.ID)
+				if err != nil {
+					componentLog("werkzeuge").Error().Err(err).Msg("ausgemusterte messer lesen")
+				}
+				if d.LastGone = part != "" || err != nil; d.LastGone {
+					d.CanUndo = d.CanUndo && err == nil && d.Can.Admin && h.toolingPartCan(r, permToolingAdmin, part)
+				}
+				if d.CanUndo { // wie toolingUndoAllowed: auch an den Messern
+					sets, err := tooling.LinkedItems(ctx, h.db, e.ID)
+					if err != nil {
+						componentLog("werkzeuge").Error().Err(err).Msg("messer des schritts lesen")
+					}
+					d.CanUndo = err == nil
+					for _, set := range sets {
+						d.CanUndo = d.CanUndo && h.toolingCan(r, permToolingChange, set)
+					}
+				}
+			}
 		}
 	}
 	cost := 0.0
@@ -409,7 +453,7 @@ func (h *Handler) toolingRender(w http.ResponseWriter, r *http.Request, id strin
 	}
 	if d.Tab == "overview" {
 		to := tooling.Stock
-		if d.Action == "stumpf" {
+		if d.Action == "stumpf" || d.Action == "messer" { // beim Messertausch entscheidet erst das Ziel; die Buchung prüft es
 			to = tooling.Waiting
 		}
 		d.Storages = h.toolingHomeStorages(ctx, places.storages, to, "")
@@ -432,7 +476,7 @@ func (h *Handler) toolingRender(w http.ResponseWriter, r *http.Request, id strin
 // toolingMayUndo: Wer den Schritt buchen darf, darf ihn auch zurücknehmen; eine Ausmusterung nur der Bereichsadministrator.
 func toolingMayUndo(can toolingRights, action string) bool {
 	switch action {
-	case "mount", "unmount", "propose":
+	case "mount", "unmount", "propose", "knives", "replace":
 		return can.Change
 	case "sharpened", "to_stock", "to_waiting", "sharpen_start", "send", "back_blunt":
 		return can.Sharpen
@@ -474,14 +518,29 @@ func (h *Handler) attachToolingDetail(r *http.Request, d *toolingDetailData, all
 			}
 			return areaGate(b.Lang, ribbonItem{Key: key, Label: l(text), Icon: icon, Href: href}, a)
 		}
+		apart, stuck := d.T.Parent == "" && d.T.Inside == nil, toolingKnivesInWhy // allein: nicht im Kopf, nichts darin
+		if d.T.Parent != "" {
+			stuck = toolingInHeadWhy
+		}
+		why := func(s string) string {
+			if !apart {
+				return stuck
+			}
+			return s
+		}
 		change := act("tl-swap", "Wechseln", "ti-replace", toolingChangeURL+"?rein="+d.T.ID, permToolingChange, d.Can.Change,
-			st == tooling.Stock, "Einbauen lässt sich nur ein Werkzeug, das scharf im Lager liegt.")
+			st == tooling.Stock && d.T.Parent == "", map[bool]string{true: toolingInHeadWhy, false: "Einbauen lässt sich nur ein Werkzeug, das scharf im Lager liegt."}[d.T.Parent != ""])
 		if st == tooling.InUse {
 			change = act("tl-swap", "Wechseln", "ti-replace", toolingChangeURL+"?stelle="+d.T.PlaceID, permToolingChange, d.Can.Change,
 				d.T.PlaceID != "", "Die Einsatzstelle gehört zu einer anderen Abteilung.")
 		}
 		out := st == tooling.Stock || st == tooling.Waiting || st == tooling.Proposed
 		items := []ribbonItem{change}
+		if here := st == tooling.InUse || st == tooling.Stock || st == tooling.Waiting; d.T.IsHead() {
+			items = append(items, act("tl-knives", "Messer tauschen", "ti-slice", u+"?aktion=messer#aktion", permToolingChange, d.Can.Change, here, "Dieser Schritt geht im jetzigen Zustand nicht."))
+		} else if d.T.IsSet() {
+			items = append(items, act("tl-replace", "Messer ersetzen", "ti-slice", u+"?aktion=ersetzen#aktion", permToolingChange, d.Can.Change, here, "Dieser Schritt geht im jetzigen Zustand nicht."))
+		}
 		away := st == tooling.SharpInt || st == tooling.SharpExt
 		if away {
 			href := toolingSharpenURL
@@ -493,26 +552,26 @@ func (h *Handler) attachToolingDetail(r *http.Request, d *toolingDetailData, all
 			items = append(items, act("tl-back", "Geschärft zurück", "ti-diamond", u+"?aktion=geschaerft#aktion", permToolingSharpen, d.Can.Sharpen,
 				d.T.Sharpenable && (st == tooling.Waiting || st == tooling.Stock), "In diesem Zustand lässt sich keine Schärfung buchen."))
 		}
-		if d.T.Sharpenable && (st == tooling.Waiting || st == tooling.Stock) {
+		if d.T.Sharpenable && apart && (st == tooling.Waiting || st == tooling.Stock) {
 			pick := "&ids=" + d.T.ID
 			items = append(items, act("tl-order", "Schärfauftrag", "ti-clipboard-plus", toolingSharpenURL+"?aktion=auftrag"+pick, permToolingSharpen, d.Can.Sharpen, true, ""),
 				act("tl-send", "Versenden", "ti-truck-delivery", toolingSharpenURL+"?aktion=versand"+pick, permToolingSharpen, d.Can.Sharpen, true, ""))
 		}
 		if st == tooling.Waiting {
-			items = append(items, act("tl-stock", "Ins Lager", "ti-building-warehouse", u+"?aktion=lager#aktion", permToolingSharpen, d.Can.Sharpen, true, ""))
+			items = append(items, act("tl-stock", "Ins Lager", "ti-building-warehouse", u+"?aktion=lager#aktion", permToolingSharpen, d.Can.Sharpen, d.T.Parent == "", toolingInHeadWhy))
 		} else if d.T.Sharpenable && !away {
 			items = append(items, act("tl-blunt", "Zum Schärfen", "ti-hourglass", u+"?aktion=stumpf#aktion", permToolingSharpen, d.Can.Sharpen,
-				st == tooling.Stock, "Dieser Schritt geht im jetzigen Zustand nicht."))
+				st == tooling.Stock && d.T.Parent == "", "Dieser Schritt geht im jetzigen Zustand nicht."))
 		}
 		mounted := "Ein eingebautes Werkzeug wird beim Werkzeugwechsel ausgemustert."
 		if away {
 			mounted = "Beim Schärfen wird ein Werkzeug über das Ergebnis des Auftrags ausgemustert."
 		}
 		if d.Can.Retire || !d.Can.Change {
-			items = append(items, act("tl-retire", "Ausmustern", "ti-archive", u+"?aktion=ausmustern#aktion", permToolingRetire, d.Can.Retire, out, mounted))
+			items = append(items, act("tl-retire", "Ausmustern", "ti-archive", u+"?aktion=ausmustern#aktion", permToolingRetire, d.Can.Retire, out && apart, why(mounted)))
 		} else {
 			items = append(items, act("tl-propose", "Ausmustern vorschlagen", "ti-archive", u+"?aktion=vorschlag#aktion", permToolingChange, true,
-				out && st != tooling.Proposed, mounted))
+				out && apart && st != tooling.Proposed, why(mounted)))
 		}
 		undoPerm := permToolingChange
 		switch d.Last.Action {
@@ -523,12 +582,18 @@ func (h *Handler) attachToolingDetail(r *http.Request, d *toolingDetailData, all
 		case "retire":
 			undoPerm = permToolingAdmin
 		}
+		if d.LastGone {
+			undoPerm = permToolingAdmin
+		}
 		undoWhy := "Es gibt keinen Schritt zum Zurücknehmen."
+		if d.Last.Main {
+			undoWhy = "Dieser Schritt gehört zu einem Kopf. Bitte ihn dort zurücknehmen."
+		}
 		if d.Last.Action == "order_cancel" {
 			undoWhy = "Der Schärfauftrag wurde gelöscht. Das lässt sich nicht zurücknehmen."
 		}
-		items = append(items, act("tl-undo", "Zurücknehmen", "ti-arrow-back-up", u+"?aktion=zurueck#aktion", undoPerm, d.CanUndo || d.Last.ID == "" || d.Last.Action == "order_cancel",
-			d.Last.ID != "" && d.Last.Action != "order_cancel", undoWhy))
+		items = append(items, act("tl-undo", "Zurücknehmen", "ti-arrow-back-up", u+"?aktion=zurueck#aktion", undoPerm, d.CanUndo || d.Last.ID == "" || d.Last.Action == "order_cancel" || d.Last.Main,
+			d.Last.ID != "" && d.Last.Action != "order_cancel" && !d.Last.Main, undoWhy))
 		items = append(items, ribbonItem{Key: "tl-label", Label: l("Etikett"), Icon: "ti-qrcode", Href: toolingLabelsURL + "?werkzeug=" + d.T.ID, Blank: true})
 		f.Acts.Band = append(f.Acts.Band, ribbonGroup{Label: l("Werkzeug"), Items: items})
 		f.Acts.Start = []ribbonItem{change}
@@ -556,7 +621,7 @@ func toolingMaster(v url.Values) (tooling.NewItem, error) {
 	get := func(k string) string { return strings.TrimSpace(v.Get(k)) }
 	n := tooling.NewItem{Name: get("name"), KindID: get("kind_id"), Engraved: get("engraved_no"), ManufacturerID: get("manufacturer_id"),
 		Model: get("model_text"), SupplierID: get("supplier_id"), Serial: get("serial_no"), Dims: get("dims_text"), StorageID: get("storage_node_id"),
-		DepartmentID: get("department_id"), Notes: get("notes")}
+		DepartmentID: get("department_id"), Notes: get("notes"), Build: get("build")}
 	switch {
 	case n.Name == "":
 		return n, inField("name", errors.New("Bitte eine Bezeichnung angeben."))
@@ -576,7 +641,13 @@ func toolingMaster(v url.Values) (tooling.NewItem, error) {
 			return n, errors.New("Ungültige Auswahl.")
 		}
 	}
+	if n.Build != "" && toolingBuildLabel(n.Build) == "" {
+		return n, inField("build", errors.New("Ungültige Auswahl."))
+	}
 	var err error
+	if n.Pieces, err = toolingPieces(get("pieces")); err != nil {
+		return n, err
+	}
 	if n.PurchasedOn, err = parseISODate(get("purchased_on")); err != nil {
 		return n, inField("purchased_on", errors.New("Das Kaufdatum ist ungültig."))
 	}
@@ -820,6 +891,9 @@ func (h *Handler) ToolingEditWeb(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			if n.KindID != old.KindID {
+				if err := tooling.Apart(ctx, tx, id); err != nil { // sonst steckten Messer der falschen Art im Kopf
+					return inField("kind_id", err)
+				}
 				if err := toolingKindChange(ctx, tx, old, n.KindID); err != nil {
 					return err
 				}
@@ -834,6 +908,11 @@ func (h *Handler) ToolingEditWeb(w http.ResponseWriter, r *http.Request) {
 				id, n.Name, n.KindID, n.Engraved, n.ManufacturerID, n.Model, n.SupplierID, n.Serial, n.Dims, n.StorageID, n.DepartmentID, n.Notes,
 				n.PurchasedOn, n.Price, n.MinSize, n.LastSize, n.MaxSharpenings, n.StartSharpenings, uid); err != nil {
 				return err
+			}
+			if n.Build != "" { // fehlt nur in älteren, noch offenen Formularen
+				if err := tooling.SetBuild(ctx, tx, id, n.Build, n.Pieces); err != nil {
+					return err
+				}
 			}
 			if err := toolingSaveUnits(ctx, tx, id, f, uid); err != nil {
 				return err
@@ -916,7 +995,7 @@ func toolingHistory(ctx context.Context, tx pgx.Tx, old, now toolingItem, uid st
 		}
 		return strconv.Itoa(*n)
 	}
-	for _, x := range [][3]string{{"Bezeichnung", old.Name, now.Name}, {"Art", old.Kind, now.Kind}, {"Eingravierte Nummer", old.Engraved, now.Engraved},
+	for _, x := range [][3]string{{"Bezeichnung", old.Name, now.Name}, {"Art", old.Kind, now.Kind}, {"Ausführung", old.BuildLabel(), now.BuildLabel()}, {"Anzahl der Messer", old.PiecesText(), now.PiecesText()}, {"Eingravierte Nummer", old.Engraved, now.Engraved},
 		{"Hersteller", old.Manufacturer, now.Manufacturer}, {"Typ / Artikelnummer", old.Model, now.Model}, {"Lieferant", old.Supplier, now.Supplier},
 		{"Seriennummer", old.Serial, now.Serial}, {"Maße", old.Dims, now.Dims}, {toolingNodeField, old.StorageID, now.StorageID}, {"Abteilung", old.Department, now.Department},
 		{"Notiz", old.Notes, now.Notes}, {"Kaufdatum", day(old.PurchasedOn), day(now.PurchasedOn)}, {"Preis", toolingNum(old.Price), toolingNum(now.Price)},
@@ -994,7 +1073,8 @@ var toolingFieldRe = regexp.MustCompile(`^[a-z_]{1,40}$`)
 
 // toolingStepPerm: Recht je Schritt. „zurueck“ hängt am letzten Schritt (toolingMayUndo).
 var toolingStepPerm = map[string]string{"geschaerft": permToolingSharpen, "lager": permToolingSharpen, "stumpf": permToolingSharpen,
-	"ausmustern": permToolingRetire, "ablehnen": permToolingRetire, "vorschlag": permToolingChange, "zurueck": permToolingView}
+	"ausmustern": permToolingRetire, "ablehnen": permToolingRetire, "vorschlag": permToolingChange, "zurueck": permToolingView,
+	"messer": permToolingChange, "ersetzen": permToolingChange}
 
 // ToolingStepWeb: POST /werkzeuge/{id}/{schritt} (toolingStepPerm).
 func (h *Handler) ToolingStepWeb(w http.ResponseWriter, r *http.Request) {
@@ -1009,6 +1089,18 @@ func (h *Handler) ToolingStepWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx, uid := r.Context(), getUser(r).ID
+	if step == "messer" || step == "ersetzen" { // tooling_heads.go
+		if err := r.ParseForm(); err != nil {
+			http.Error(w, tr(lang, "Die Eingabe konnte nicht gelesen werden."), http.StatusBadRequest)
+			return
+		}
+		book, msg := h.toolingKnives, "Messertausch gespeichert."
+		if step == "ersetzen" {
+			book, msg = h.toolingReplace, "Gespeichert. Der Satz bleibt derselbe, seine Laufleistung läuft weiter."
+		}
+		h.toolingStepDone(w, r, id, step, msg, book(r, id, uid))
+		return
+	}
 	note := strings.TrimSpace(r.FormValue("note"))
 	node, reason := strings.TrimSpace(r.FormValue("storage_node_id")), strings.TrimSpace(r.FormValue("reason_id"))
 	at, err := toolingWhen(r.FormValue("at"), r.FormValue("at0"))
@@ -1021,9 +1113,14 @@ func (h *Handler) ToolingStepWeb(w http.ResponseWriter, r *http.Request) {
 	last := strings.TrimSpace(r.FormValue("letzter")) // gesehener letzter Schritt
 	basis := toolingBasis{items: []string{id}, nodes: []string{node}}
 	var ev toolingUndoStep
+	var moves []*inventory.StockMovement
 	if err == nil && step == "zurueck" {
 		if ev, err = h.toolingUndoStep(ctx, id, strings.TrimSpace(r.FormValue("event"))); ev.place != "" {
 			basis.places = []string{ev.place}
+		}
+		basis.items = append(basis.items, ev.items...)
+		for _, n := range ev.nodes {
+			basis.parts, basis.nodes = append(basis.parts, n.Part), append(basis.nodes, n.Node)
 		}
 	}
 	allowed := func() error {
@@ -1064,9 +1161,20 @@ func (h *Handler) ToolingStepWeb(w http.ResponseWriter, r *http.Request) {
 				return tooling.Decline(ctx, tx, id, last, uid, note)
 			}
 			msg = "Letzter Schritt zurückgenommen."
-			return tooling.Undo(ctx, tx, tooling.UndoInput{ItemID: id, EventID: ev.id, By: uid, Note: note, Admin: ev.action == "retire"})
+			var err error
+			moves, err = tooling.Undo(ctx, tx, tooling.UndoInput{ItemID: id, EventID: ev.id, By: uid, Note: note, Admin: ev.action == "retire" || ev.gone != ""})
+			return err
 		})
 	}
+	if err == nil {
+		inventory.PublishBooked(moves...)
+	}
+	h.toolingStepDone(w, r, id, step, msg, err)
+}
+
+// toolingStepDone: zurück zur Akte; nach einem Fehler mit demselben Formular.
+func (h *Handler) toolingStepDone(w http.ResponseWriter, r *http.Request, id, step, msg string, err error) {
+	lang := h.requestLang(r)
 	q := url.Values{"msg": {tr(lang, msg)}}
 	if err != nil && !errors.Is(err, errBookDone) { // dasselbe Formular wieder zeigen und zum Feld springen
 		q = url.Values{"fehler": {toolingErr(lang, err)}, "aktion": {step}}
@@ -1078,7 +1186,12 @@ func (h *Handler) ToolingStepWeb(w http.ResponseWriter, r *http.Request) {
 }
 
 // toolingUndoStep: der Schritt, den die Person zurücknehmen will, mit Einsatzstelle und Anlage seines Einsatzes.
-type toolingUndoStep struct{ id, action, place, infra string }
+type toolingUndoStep struct {
+	id, action, place, infra string
+	gone                     string             // Teil, von dem dabei Messer ausgemustert wurden
+	items                    []string           // Messer, deren Schritt daran hängt
+	nodes                    []tooling.PartNode // Lagerorte, an denen das Zurücknehmen bucht
+}
 
 func (h *Handler) toolingUndoStep(ctx context.Context, item, event string) (s toolingUndoStep, err error) {
 	if !bareUUIDRe.MatchString(event) {
@@ -1090,6 +1203,15 @@ func (h *Handler) toolingUndoStep(ctx context.Context, item, event string) (s to
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = tooling.ErrStale
 	}
+	if err == nil {
+		s.items, err = tooling.LinkedItems(ctx, h.db, event)
+	}
+	if err == nil {
+		s.nodes, err = tooling.UndoTouch(ctx, h.db, event)
+	}
+	if err == nil {
+		s.gone, err = tooling.UndoGone(ctx, h.db, event)
+	}
 	return s, err
 }
 
@@ -1099,14 +1221,21 @@ func (h *Handler) toolingUndoAllowed(r *http.Request, id string, s toolingUndoSt
 	can := toolingRights{Change: h.toolingCan(r, permToolingChange, id), Sharpen: h.toolingCan(r, permToolingSharpen, id),
 		Retire: h.toolingCan(r, permToolingRetire, id), Admin: h.toolingCan(r, permToolingAdmin, id)}
 	switch {
-	case s.action == "retire" && !can.Admin:
+	case (s.action == "retire" || s.gone != "") && !can.Admin, s.gone != "" && !h.toolingPartCan(r, permToolingAdmin, s.gone):
 		return errors.New("Eine Ausmusterung nimmt nur der Bereichsadministrator zurück.")
 	case !toolingMayUndo(can, s.action):
 		return errors.New("Keine Berechtigung.")
 	case s.infra != "" && !h.toolingAtInfra(r, permToolingChange, s.infra):
 		return errors.New("An dieser Einsatzstelle darfst du nicht wechseln.")
 	}
-	return nil
+	if s.action == "knives" { // wie beim Tausch: auch an den Messern
+		for _, set := range s.items {
+			if !h.toolingCan(r, permToolingChange, set) {
+				return errors.New("Die Messer dieses Schritts gehören zu einer anderen Abteilung. Du darfst ihn nicht zurücknehmen.")
+			}
+		}
+	}
+	return h.toolingPartNodesAllowed(r, s.nodes)
 }
 
 // toolingSharpenedInput: Angaben zu „geschärft zurück“ (Akte und Seite Schärfen).

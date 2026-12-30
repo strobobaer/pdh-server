@@ -132,6 +132,12 @@ func pageActionsByPage(b *BaseData) pageActs {
 		setup := ribbonItem{Key: "tailnet-setup", Label: l("Tailnet-Zugang einrichten"), Icon: "ti-world-share", Post: tailnetSetupPath,
 			Confirm: l(tailnetSetupAsk), Why: *b.TailnetSetup, Tip: l("https über Tailscale auf dieses PDH einrichten")}
 		return pageActs{Band: []ribbonGroup{{Label: l("Tailnet"), Items: []ribbonItem{setup}}}}
+	case "warp": // Zugang für Cloudflare-Geräte (warp_page.go)
+		if !can(permWarp) || !can(permCloudflare) {
+			return pageActs{}
+		}
+		check := ribbonItem{Key: "warp-check", Label: l("Jetzt prüfen"), Icon: "ti-refresh", Post: warpPath + "/pruefen", Tip: l("Schutz und Konto-Einstellungen bei Cloudflare nachsehen")}
+		return pageActs{Band: []ribbonGroup{{Label: l("Cloudflare-Geräte"), Items: []ribbonItem{check}}}}
 	case "planner": // Planer (planner.go): nur der Reiter Schichtplan hat die PDF-Taste (shift_pdf.go)
 		if tab := b.reqQuery.Get("tab"); tab != "" && tab != "shifts" {
 			return pageActs{}

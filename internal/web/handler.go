@@ -613,6 +613,18 @@ type Handler struct {
 	sshKeyHook    func(ctx context.Context, method, path string, body any) (int, []byte, error) // nur Tests: statt Update-Agent (Schlüssel)
 	sshIDsHook    func(ctx context.Context) []string                                            // nur Tests: Empfänger
 	sshNotifyHook func(ctx context.Context, ids []string, body string)                          // nur Tests: statt systemNotify
+	// Geräte über Cloudflare (warp.go)
+	warpMu         sync.Mutex                                               // ein Ein-/Ausschalten oder Lauf zugleich
+	warpStop       atomic.Int32                                             // > 0: ein laufendes Einschalten bricht ab
+	warpShut       atomic.Int64                                             // Zeitpunkt eines Ausschaltens, das noch nicht gespeichert ist; solange ist der Eingang zu
+	warpWarn       atomic.Value                                             // string: Warnung der Statusleiste, "" = keine
+	warpGate       warpGateState                                            // Eingang (warp_gate.go)
+	warpStore      func(set *warpState) (warpState, error)                  // nur Tests: statt app_settings
+	warpPeopleHook func() []warpPerson                                      // nur Tests: statt warp_people
+	warpOutHook    func(ctx context.Context, c warpState) warpOutside       // nur Tests: Probe von außen
+	warpTell       func(ctx context.Context, body string)                   // nur Tests: statt systemNotify
+	warpShow       func(w http.ResponseWriter, d warpPageData)              // nur Tests: Seite ohne Rahmen
+
 	// Karte „Dieser Server“ (network_server.go)
 	netAgentHook func(ctx context.Context, method, path string, body, out any) error // nur Tests; nil = agentJSON
 	inetLastHook func() string                                                       // nur Tests; nil = app_settings
@@ -1678,6 +1690,8 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/admin/network/segments/{id}/delete", h.NetworkSegmentDeleteWeb)
 	r.Post("/admin/network/segments/{id}/esppdh-fw", h.NetworkESPPDHFwWeb) // Freigabe für ESPPDH-Updates in UniFi, sonst Ticket (esppdh_fw.go)
 	r.Get("/admin/network/tailnet", h.TailnetPage)                         // Seite „Tailnet“ (tailnet_page.go)
+	r.Get(warpPath, h.WarpPage)                                            // Zugang für Handys und PCs über die Cloudflare-App (warp_page.go)
+	r.Post(warpPath+"/{act}", h.WarpActWeb)
 	r.Post("/admin/network/auto-nets", h.NetworkAutoNetsWeb)               // eigenes Netz des Servers automatisch innen (auth_autonets.go)
 	r.Post(tailnetSetupPath, h.TailnetSetupWeb)                            // „tailscale serve“ über den Agenten (tailnet_setup.go)
 	r.Post("/admin/network/card-mode", h.NetworkCardModeWeb)               // Karten nur über das Tailnet (auth_card_mode.go)

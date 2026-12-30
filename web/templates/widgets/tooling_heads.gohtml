@@ -1,0 +1,76 @@
+{{/* Werkzeugarchiv: Kopf und Messer (tooling_heads.go). Punkt = *toolingInside, wo nichts anderes steht. */}}
+
+{{/* eine Zeile zum Inhalt eines Kopfs; leer ohne Messer */}}
+{{define "tooling-inside"}}{{with .}}<div><small class="rec-sub">{{t "Messer"}}: {{if .URL}}<a href="{{.URL}}">{{.Label}}</a>{{else}}{{.Label}}{{end}}</small>{{if .Blunt}} <span class="badge {{.Class}}">{{t .State}}</span>{{end}}</div>{{end}}{{end}}
+
+{{/* Laufleistung der Messer beim Ausbau oder Tausch: X, F. Für Messer einer anderen Abteilung gibt es keine Felder. */}}
+{{define "tooling-inside-values"}}{{with .X}}<input type="hidden" name="messer_einsatz" value="{{.UseID}}"><input type="hidden" name="messer_stand" value="{{.Stamp}}">
+  {{if .Units}}<div><b>{{t "Messer"}}: {{.Label}}</b></div>{{template "tooling-values" (dict "Units" .Units "F" $.F "Pre" "m_")}}{{end}}{{end}}{{end}}
+
+{{/* Akte eines Kopfs: was steckt darin? Punkt = toolingDetailData */}}
+{{define "tooling-head-card"}}{{$u := .T.URL}}
+<div class="card"><div class="card-title"><span><i class="ti ti-slice" aria-hidden="true"></i> {{t "Messer im Kopf"}}</span></div>
+  {{with .T.Inside}}<div class="tl-head">{{if .URL}}<a href="{{.URL}}"><b>{{.Label}}</b></a>{{else}}<b>{{.Label}}</b>{{end}} <span class="badge {{.Class}}">{{t .State}}</span> {{template "tooling-badges" .Due}}</div>
+    <dl class="tl-facts" style="margin-top:var(--sp-2)">{{with .SinceText}}<div><dt>{{t "Im Kopf seit"}}</dt><dd>{{.}}</dd></div>{{end}}
+      {{range .Units}}{{if .Text}}<div><dt>{{t "Laufleistung"}} ({{.Name}})</dt><dd>{{.Text}}{{with .Meter}}<br><small class="rec-sub">{{.}}</small>{{end}}</dd></div>{{end}}{{end}}
+      {{with .Due.DueOn}}<div><dt>{{t "Nächster Wechsel"}}</dt><dd>{{.}}</dd></div>{{end}}</dl>
+    {{if .Blunt}}<p class="tl-warn" style="margin:var(--sp-2) 0 0">{{t "Mit stumpfen Messern lässt sich der Kopf nicht einbauen."}}</p>{{end}}
+  {{else}}<p style="margin:0">{{t "Der Kopf ist leer."}}</p>{{end}}
+  <p class="rec-sub" style="margin:var(--sp-2) 0 0">{{t "Messertausche"}}: <b>{{or .KnifeCount "0"}}</b>{{with .T.PiecesText}} · {{t "Plätze im Kopf"}}: {{.}}{{end}}</p>
+  {{if and .Can.Change (or (eq .T.Status "in_use") (eq .T.Status "stock") (eq .T.Status "waiting"))}}<div class="tl-btns" style="margin-top:var(--sp-2)"><a class="btn btn-primary" href="{{$u}}?aktion=messer#aktion"><i class="ti ti-slice" aria-hidden="true"></i> {{if .T.Inside}}{{t "Messer tauschen"}}{{else}}{{t "Messer einsetzen"}}{{end}}</a></div>{{end}}
+</div>{{end}}
+
+{{/* gemeinsamer Kopf der beiden Formulare: Punkt = toolingDetailData */}}
+{{define "tooling-knives-keys"}}<input type="hidden" name="once" value="{{.Once}}"><input type="hidden" name="at0" value="{{.Now}}"><input type="hidden" name="letzter" value="{{.Last.ID}}">{{end}}
+{{define "tooling-knives-end"}}<label class="tl-f tl-wide"><span>{{t "Bemerkung"}}</span><input class="form-input" name="note" maxlength="2000"></label>
+  <div class="tl-wide tl-btns"><button type="submit" class="btn btn-primary"><i class="ti ti-check" aria-hidden="true"></i> {{t "Buchen"}}</button><a class="btn" href="{{.T.URL}}">{{t "Abbrechen"}}</a></div>{{end}}
+
+{{/* „Messer tauschen“: heraus, Laufleistung, hinein */}}
+{{define "tooling-knives"}}{{$d := .}}{{with .Knives}}{{$k := .}}
+<form method="post" action="{{$d.T.URL}}/messer" class="card" style="display:flex;flex-direction:column;gap:var(--sp-3)" data-band-action data-refuse-stay{{if .Mounted}} data-tl-ask{{end}}>
+  {{template "tooling-knives-keys" $d}}{{if .Mounted}}<input type="hidden" name="stelle" value="{{$d.T.PlaceID}}">{{end}}
+  <div class="card-title"><span>{{if .X}}{{t "Messer tauschen"}}{{else}}{{t "Messer einsetzen"}}{{end}}</span></div>
+  <p class="rec-sub" style="margin:0">{{if .Mounted}}{{t "Der Kopf bleibt an seiner Einsatzstelle."}}{{else}}{{t "Der Kopf bleibt, wo er liegt."}}{{end}}</p>
+  <div class="tl-form"><label class="tl-f"><span>{{t "Zeitpunkt"}}</span><input class="form-input" type="datetime-local" name="at" value="{{$d.Now}}" data-pp-default max="{{$d.Now}}"></label></div>
+  {{with .X}}<h4 style="margin:0">{{t "Heraus"}}: {{.Label}}</h4>
+  <fieldset class="tl-choice"><legend>{{t "Warum?"}}</legend>
+    <label><input type="radio" name="warum" value="plan" data-tl-switch="warum" checked> {{t "planmäßig"}}</label>
+    <label><input type="radio" name="warum" value="ausserplan" data-tl-switch="warum"> {{t "außerplanmäßig"}}</label></fieldset>
+  <div class="tl-form" data-tl-when="warum=ausserplan"><div class="tl-f"><span>{{t "Grund des außerplanmäßigen Wechsels"}} *</span>{{template "tooling-select" (dict "ID" "tooling-change" "Name" "reason_id" "Label" "Grund" "Options" $k.ChangeReasons "Value" "" "CanAdd" $d.CanAddReason "URL" "/werkzeuge/gruende?use=change")}}</div>
+    {{if $k.Faults}}<label class="tl-f"><span>{{t "Zugehörige Störung"}}</span><select name="fault_id" class="form-input"><option value="">{{t "– keine –"}}</option>{{range $k.Faults}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select></label>{{end}}</div>
+  {{if .Foreign}}<p class="tl-warn" style="margin:0">{{t "Die Messer im Kopf gehören zu einer anderen Abteilung. Du darfst sie nicht herausnehmen."}}</p>
+  {{else if .Loose}}<fieldset class="tl-form tl-split"><legend>{{t "Wohin gehen die"}} {{.Item}}?</legend>
+    {{if .Sharpenable}}<label class="tl-f"><span>{{t "stumpf"}} ({{.Unit}})</span><input class="form-input" name="qty_blunt" inputmode="decimal" maxlength="12" autocomplete="off" value="{{.QtyText}}"></label>{{end}}
+    <label class="tl-f"><span>{{t "unbenutzt zurück"}} ({{.Unit}})</span><input class="form-input" name="qty_back" inputmode="decimal" maxlength="12" autocomplete="off" data-tl-switch="zurueck" data-tl-positive></label>
+    {{if not .Sharpenable}}<label class="tl-f"><span>{{t "verbraucht"}} ({{.Unit}})</span><input class="form-input" name="qty_gone" inputmode="decimal" maxlength="12" autocomplete="off" value="{{.QtyText}}"></label>
+    {{else if $k.CanRetire}}<label class="tl-f"><span>{{t "ausgemustert"}} ({{.Unit}})</span><input class="form-input" name="qty_gone" inputmode="decimal" maxlength="12" autocomplete="off" data-tl-switch="weg" data-tl-positive></label>{{end}}</fieldset>
+  <div class="tl-form">{{if and .Sharpenable $k.CanRetire}}<div class="tl-f" data-tl-when="weg=1"><span>{{t "Grund für das Ausmustern"}} *</span>{{template "tooling-select" (dict "ID" "tooling-retire" "Name" "retire_reason_id" "Label" "Grund" "Options" $d.RetireReasons "Value" "" "CanAdd" $d.CanAddReason "URL" "/werkzeuge/gruende?use=retire")}}</div>{{end}}
+    <div class="tl-f" data-tl-when="zurueck=1"><span>{{t "Lagerort der unbenutzten Teile"}}</span>{{template "tooling-storage" (dict "Options" $k.Sharp "Value" .From "Empty" "– wie vor dem Einbau –")}}</div></div>
+  {{else}}<fieldset class="tl-choice"><legend>{{t "Wohin?"}}</legend>
+    {{if .Sharpenable}}<label><input type="radio" name="ziel" value="waiting" data-tl-switch="ziel" checked> {{t "wartet auf Schärfen"}}</label>{{end}}
+    <label><input type="radio" name="ziel" value="stock" data-tl-switch="ziel"{{if not .Sharpenable}} checked{{end}}> {{t "ohne Schärfen ins Lager"}}</label>
+    {{if $k.CanRetire}}<label><input type="radio" name="ziel" value="retire" data-tl-switch="ziel"> {{t "ausmustern"}}</label>
+    {{else}}<label><input type="radio" name="ziel" value="propose" data-tl-switch="ziel"> {{t "Ausmustern vorschlagen"}}</label>{{end}}</fieldset>
+  <div class="tl-form"><div class="tl-f" data-tl-when="ziel=retire,propose"><span>{{t "Grund für das Ausmustern"}} *</span>{{template "tooling-select" (dict "ID" "tooling-retire" "Name" "retire_reason_id" "Label" "Grund" "Options" $d.RetireReasons "Value" "" "CanAdd" $d.CanAddReason "URL" "/werkzeuge/gruende?use=retire")}}</div>
+    <div class="tl-f" data-tl-when="ziel=waiting,stock,propose"><span>{{t "Lagerort"}}</span>{{template "tooling-storage" (dict "Options" $d.Storages "Value" "" "Empty" "– Stammplatz –")}}</div></div>{{end}}
+  {{if .UseID}}<div style="display:flex;flex-direction:column;gap:var(--sp-2)">{{if .Units}}<p class="rec-sub" style="margin:0">{{t "Wie viel sind diese Messer in diesem Einsatz gelaufen? Leer lassen, wenn du es nicht weißt – es wird nichts geschätzt."}}</p>{{end}}{{template "tooling-inside-values" (dict "X" . "F" $d.F)}}</div>{{end}}{{end}}
+  <h4 style="margin:0">{{t "Hinein"}}</h4>
+  {{if .NoKind}}<p class="tl-warn" style="margin:0">{{t "Welche Messer in diesen Kopf passen, ist noch nicht festgelegt. Das steht unter „Arten und Gründe“ bei der Art des Kopfs."}}</p>{{end}}
+  <div class="tl-pick"><label><input type="radio" name="rein" value="" data-tl-switch="rein" data-tl-value="nichts"{{if .X}} checked{{end}}><span><b>{{t "nichts einsetzen"}}</b></span></label>{{range .Sets}}<label><input type="radio" name="rein" value="{{.ID}}" data-tl-switch="rein" data-tl-value="satz"><span><b>{{.Number}}{{with .Engraved}} ({{.}}){{end}}</b> {{.Name}}<small>{{with .PiecesText}}{{.}} {{t "Messer"}} · {{end}}{{.StoragePath}}</small>{{if .AtLimit}}<small class="tl-err">{{t "Schärfgrenze erreicht"}}</small>{{end}}</span></label>{{end}}{{range .Parts}}<label><input type="radio" name="rein" value="{{.Pick}}" data-tl-switch="rein" data-tl-value="teil"><span><b>{{.Number}}</b> {{.Name}}<small>{{.Have}}{{with .Path}} · {{.}}{{end}}</small></span></label>{{end}}</div>
+  {{if and (not .NoKind) (not .Sets) (not .Parts)}}<p class="rec-sub" style="margin:0">{{t "Keine scharfen Messer dieser Art im Lager, die du entnehmen darfst."}}</p>{{end}}
+  {{if .Parts}}<label class="tl-f" data-tl-when="rein=teil"><span>{{t "Wie viele werden eingesetzt?"}} *</span><input class="form-input" name="in_qty" inputmode="decimal" maxlength="12" autocomplete="off" style="max-width:10em" value="{{$d.T.PiecesText}}"></label>{{end}}
+  <div class="tl-form">{{template "tooling-knives-end" $d}}</div>
+</form>{{end}}{{end}}
+
+{{/* „Messer ersetzen“: einzelne Messer eines Satzes */}}
+{{define "tooling-replace"}}{{$d := .}}{{with .Knives}}
+<form method="post" action="{{$d.T.URL}}/ersetzen" class="card tl-form" data-band-action data-refuse-stay>
+  {{template "tooling-knives-keys" $d}}
+  <div class="card-title tl-wide"><span>{{t "Einzelne Messer ersetzen"}}</span></div>
+  <p class="rec-sub tl-wide" style="margin:0">{{t "Der Satz bleibt derselbe. Seine Laufleistung und die Zahl der Schärfungen laufen weiter."}}</p>
+  <label class="tl-f"><span>{{t "Wie viele Messer?"}} *</span><input class="form-input" name="qty" inputmode="numeric" maxlength="3" required></label>
+  <div class="tl-f"><span>{{t "Grund"}} *</span>{{template "tooling-select" (dict "ID" "tooling-change" "Name" "reason_id" "Label" "Grund" "Options" .ChangeReasons "Value" "" "Required" true "CanAdd" $d.CanAddReason "URL" "/werkzeuge/gruende?use=change")}}</div>
+  <label class="tl-f"><span>{{t "Aus dem Lager entnehmen"}}</span><select class="form-input" name="aus_lager"><option value="">{{t "– ohne Lagerbuchung –"}}</option>{{range .Parts}}<option value="{{.Pick}}">{{.Number}} · {{.Name}} ({{.Have}}{{with .Path}} · {{.}}{{end}})</option>{{end}}</select></label>
+  <label class="tl-f"><span>{{t "Zeitpunkt"}}</span><input class="form-input" type="datetime-local" name="at" value="{{$d.Now}}" data-pp-default max="{{$d.Now}}"></label>
+  {{template "tooling-knives-end" $d}}
+</form>{{end}}{{end}}

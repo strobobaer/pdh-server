@@ -160,12 +160,15 @@ func round3(v float64) float64 { return math.Round(v*1000) / 1000 }
 
 const openUse = `u.ended_at IS NULL AND u.voided_at IS NULL`
 
-// useKind: Werkzeug i oder Kleinteil tp eines Einsatzes u und seine Art k. Eine Menge hat keine Schärfungen je Stück: Bei ihr zählt nur der
-// laufende Einsatz (sinceSharp trifft nichts, i ist leer).
+// useKind: Werkzeug i oder Kleinteil tp eines Einsatzes u und seine Art k. Eine Menge hat keine Schärfungen je Stück: An einer
+// Einsatzstelle zählt nur der laufende Einsatz, im Kopf alles seit dem Einsetzen (sinceSharp; i ist leer).
 const useKind = `LEFT JOIN tooling_items i ON i.id = u.item_id LEFT JOIN tooling_parts tp ON tp.part_id = u.part_id JOIN tooling_kinds k ON k.id = COALESCE(i.kind_id, tp.kind_id)`
 
-// sinceSharp: beendete Einsätze x desselben Werkzeugs seit dem letzten Schärfen.
-const sinceSharp = `x.item_id = u.item_id AND x.id <> u.id AND x.voided_at IS NULL AND x.ended_at IS NOT NULL AND (i.sharp_since IS NULL OR x.started_at >= i.sharp_since)`
+// sinceSharp: beendete Einsätze x desselben Werkzeugs seit dem letzten Schärfen. Lose Messer bleiben beim Ausbau im Kopf und können scharf
+// weiterlaufen: Bei ihnen zählen die Einsätze in diesem Kopf seit dem Einsetzen.
+const sinceSharp = `(x.item_id = u.item_id OR (x.part_id = u.part_id AND u.parent_use_id IS NOT NULL AND EXISTS (SELECT 1 FROM tooling_uses hu
+	JOIN tooling_uses hx ON hx.item_id = hu.item_id JOIN tooling_head_parts hp ON hp.head_id = hu.item_id AND hp.part_id = u.part_id
+	WHERE hu.id = u.parent_use_id AND hx.id = x.parent_use_id AND x.started_at >= hp.loaded_at))) AND x.id <> u.id AND x.voided_at IS NULL AND x.ended_at IS NOT NULL AND (i.sharp_since IS NULL OR x.started_at >= i.sharp_since)`
 
 // finalValue: Wert des beendeten Einsatzes x, der für den Ausbau eingetragen wurde (auch als Nachtrag: noted_at ist dann das
 // Ende). Ein bloßer Zwischenstand zählt mit, gilt aber als „mindestens“ – auch einer, der erst nach dem Ausbau entstand.
@@ -542,7 +545,7 @@ func NoteValues(ctx context.Context, tx pgx.Tx, in NoteInput) error {
 }
 
 // RefreshDue rechnet die Frist in Tagen neu: Einbau plus die Tage, die seit dem letzten Schärfen noch übrig sind.
-// Gewechselt wird am Arbeitstag davor (duedate). cond gilt über u und i, Platzhalter ab $1.
+// Gewechselt wird am Arbeitstag davor (duedate). cond gilt über u, i und k, Platzhalter ab $1.
 func RefreshDue(ctx context.Context, tx pgx.Tx, cond string, args ...any) error {
 	rows, err := tx.Query(ctx, `WITH o AS (SELECT u.id, (u.started_at`+localDay+` + COALESCE(i.every_days, k.every_days)
 				- COALESCE((SELECT SUM((x.ended_at`+localDay+` - (x.started_at`+localDay+`) FROM tooling_uses x WHERE `+sinceSharp+`), 0)::int AS due

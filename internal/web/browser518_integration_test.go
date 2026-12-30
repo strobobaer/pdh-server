@@ -164,6 +164,11 @@ func TestBrowser518Choices(t *testing.T) {
 	if s := e.status(id); s != "waiting" {
 		t.Errorf("an „im Einsatz“ geschärft zurück: %s", s)
 	}
+	// Ohne Wahl bliebe es am bisherigen Ort – der ist für stumpfe Teile
+	answer(t, "scharf am Ort für stumpfe", e.step(e.full, id, "geschaerft", nil), false)
+	if s := e.status(id); s != "waiting" {
+		t.Errorf("am stumpfen Lagerort geschärft zurück: %s", s)
+	}
 	e.step(e.full, id, "geschaerft", url.Values{"storage_node_id": {e.sharp}})
 	if s := e.status(id); s != "stock" {
 		t.Errorf("geschärft zurück: %s", s)

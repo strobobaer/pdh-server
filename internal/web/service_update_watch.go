@@ -66,6 +66,9 @@ func (h *Handler) statusWarnFor(r *http.Request) string {
 	if w := h.svuWarnFor(r); w != "" {
 		parts = append(parts, w)
 	}
+	if w := h.warpWarnFor(r); w != "" {
+		parts = append(parts, w)
+	}
 	if w := h.vaultWarnFor(r); w != "" {
 		parts = append(parts, w)
 	}

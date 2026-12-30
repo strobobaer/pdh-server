@@ -446,6 +446,15 @@ func (h *Handler) CloudflarePanelWeb(w http.ResponseWriter, r *http.Request) {
 	h.cfRender(w, r, h.cfBuildPanel(ctx, "", nil))
 }
 
+// cfGuardRecord: Die Einträge der Zugänge für Cloudflare-Geräte und Kennwort-Tresor pflegen nur ihre eigenen Seiten. Beim Tresor
+// gilt das, solange sein Zugang von außen besteht; vorher darf der Name im Haus stehen.
+func (h *Handler) cfGuardRecord(ctx context.Context, name, old string) error {
+	if err := h.warpGuard(ctx, name, old); err != nil {
+		return err
+	}
+	return h.vaultCFGuard(ctx, name, old, "delete", "")
+}
+
 // CloudflareDNSWeb: POST /admin/server-config/cloudflare/dns (action=save|proxy|delete)
 func (h *Handler) CloudflareDNSWeb(w http.ResponseWriter, r *http.Request) {
 	if !h.canCloudflare(r) {
@@ -454,7 +463,7 @@ func (h *Handler) CloudflareDNSWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 40*time.Second)
 	defer cancel()
-	a, err := h.cfAccess(ctx)
+	a, err := h.sshAccess(ctx)
 	var zone *cloudflare.Zone
 	if err == nil {
 		zone, err = a.client.ZoneByName(ctx, a.zone)
@@ -483,6 +492,9 @@ func (h *Handler) CloudflareDNSWeb(w http.ResponseWriter, r *http.Request) {
 	switch r.FormValue("action") {
 	case "delete":
 		rec, err := find()
+		if err == nil {
+			err = h.cfGuardRecord(ctx, "", rec.Name)
+		}
 		if err == nil {
 			err = a.client.DeleteRecord(ctx, zone.ID, id)
 		}
@@ -513,6 +525,19 @@ func (h *Handler) CloudflareDNSWeb(w http.ResponseWriter, r *http.Request) {
 		h.cfDone(w, r, "Proxy für "+rec.Name+" "+state, a.client.UpdateRecord(ctx, zone.ID, id, *rec))
 	case "save":
 		rec, err := cfRecordFrom(r.FormValue("type"), r.FormValue("name"), r.FormValue("content"), r.FormValue("proxied") == "on", zone.Name)
+		if err != nil {
+			h.cfDone(w, r, "DNS-Eintrag", err)
+			return
+		}
+		old := &cloudflare.Record{}
+		if id != "" {
+			if old, err = find(); err == nil {
+				rec.Comment = old.Comment // Cloudflare ersetzt den ganzen Eintrag; am Vermerk erkennt das PDH seine eigenen
+			}
+		}
+		if err == nil {
+			err = h.cfGuardRecord(ctx, rec.Name, old.Name)
+		}
 		if err != nil {
 			h.cfDone(w, r, "DNS-Eintrag", err)
 			return

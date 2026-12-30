@@ -37,7 +37,7 @@ type toolingRowData struct {
 
 // toolingRowKeep: Angaben des Kopfs, die nach dem Speichern stehen bleiben.
 var toolingRowKeep = []string{"name", "kind_id", "manufacturer_id", "manufacturer_label", "supplier_id", "supplier_label", "model_text", "dims_text",
-	"storage_node_id", "department_id", "purchased_on", "price", "max_sharpenings", "min_size", "notes"}
+	"storage_node_id", "department_id", "purchased_on", "price", "max_sharpenings", "min_size", "notes", "build", "pieces"}
 
 func (h *Handler) toolingRowRender(w http.ResponseWriter, r *http.Request, d toolingRowData, status int) {
 	lang := h.requestLang(r)
@@ -100,7 +100,7 @@ func (h *Handler) toolingRowHead(r *http.Request, id string) (url.Values, error)
 	// Reihenfolge wie toolingRowKeep
 	err = h.db.QueryRow(r.Context(), `SELECT i.name, i.kind_id::text, COALESCE(i.manufacturer_id::text, ''), COALESCE(m.name, ''), COALESCE(i.supplier_id::text, ''), COALESCE(s.name, ''),
 			i.model_text, i.dims_text, COALESCE(i.storage_node_id::text, ''), COALESCE(i.department_id::text, ''), COALESCE(i.purchased_on::text, ''),
-			COALESCE(replace(i.price::text, '.', ','), ''), COALESCE(i.max_sharpenings::text, ''), COALESCE(replace(trim_scale(i.min_size)::text, '.', ','), ''), i.notes
+			COALESCE(replace(i.price::text, '.', ','), ''), COALESCE(i.max_sharpenings::text, ''), COALESCE(replace(trim_scale(i.min_size)::text, '.', ','), ''), i.notes, i.build, COALESCE(i.pieces::text, '')
 		FROM tooling_items i LEFT JOIN business_partners m ON m.id = i.manufacturer_id LEFT JOIN business_partners s ON s.id = i.supplier_id
 		WHERE i.id = $2::uuid AND i.created_by = $3::uuid AND `+toolingVisibleSQL("i", 1), sight.Arg(), id, getUser(r).ID).Scan(to...)
 	if errors.Is(err, pgx.ErrNoRows) {

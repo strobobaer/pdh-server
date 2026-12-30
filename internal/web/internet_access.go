@@ -160,6 +160,7 @@ func (h *Handler) inetFeatures(ctx context.Context, st inetAgentStatus) map[inet
 		inet.DeepL:      env("PDH_DEEPL_KEY"),
 		inet.Cloudflare: env("PDH_CLOUDFLARE_API_TOKEN"),
 		inet.Tunnel:     env("PDH_CLOUDFLARE_TUNNEL_TOKEN") || env("PDH_CLOUDFLARE_HOSTNAME"),
+		inet.Warp:       h.warpActive(ctx),
 		inet.ACME:       has(`SELECT 1 FROM le_certs`),
 		inet.Tailscale:  inetHasInterface("tailscale"),
 		inet.Push:       has(`SELECT 1 FROM push_subscriptions`),

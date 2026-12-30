@@ -39,6 +39,7 @@ type sshFakeCF struct {
 	afterPut func()                          // nach dem Speichern der Tunnel-Ziele
 	authRule bool                            // dem Token fehlt das Recht dafür
 	tunnels  map[string][]cloudflare.Ingress // weitere Tunnel; alle anderen gibt es nicht (404)
+	extra    func(w http.ResponseWriter, r *http.Request, body []byte, ok func(any), deny func(int, string)) bool // eigene Wege anderer Tests, unter mu
 }
 
 func (f *sshFakeCF) log(s string) {
@@ -65,6 +66,9 @@ func (f *sshFakeCF) handler(t *testing.T) http.Handler {
 			deny(w, 403, "Invalid access token")
 			return
 		}
+		if f.extra != nil && f.extra(w, r, body, func(v any) { ok(w, v) }, func(code int, msg string) { deny(w, code, msg) }) {
+			return
+		}
 		isAccess := strings.Contains(p, "/access/")
 		if isAccess && f.authApps {
 			deny(w, 403, "Authentication error")
@@ -79,6 +83,10 @@ func (f *sshFakeCF) handler(t *testing.T) http.Handler {
 			}
 			ok(w, map[string]string{"auth_domain": firstNonEmpty(f.authDom, "firma.cloudflareaccess.com")})
 		case p == "/zones":
+			if n := r.URL.Query().Get("name"); n != "" && n != "firma.de" {
+				ok(w, []cloudflare.Zone{})
+				return
+			}
 			ok(w, []cloudflare.Zone{{ID: "z1", Name: "firma.de"}})
 		case p == "/zones/z1/dns_records" && r.Method == http.MethodGet:
 			ok(w, f.records)
