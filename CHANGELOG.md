@@ -10,6 +10,15 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.513] – 2026-12-30
+
+### Behoben
+
+- Terminal und Anmeldeseiten über http: Direkt abgeschickte Formulare (z. B. Werkzeugwechsel speichern, Vorgang starten, Testansicht beenden) werden nicht mehr als „Anfrage von fremder Seite“ abgewiesen.
+- Terminal: Die Seite „Stillstand“ lädt sich nach dem Anmelden nicht mehr ständig neu und lässt sich wieder bedienen.
+- Terminal-Benutzer: Der Schalter „Werkzeugwechsel“ steht jetzt unter „Funktionen am Terminal“, und normales Speichern der Stammdaten schaltet die Funktion nicht mehr aus.
+- Verbund: Die Freigabeliste für die Firewall, der Link zum anderen Server unter „Netzwerk“ und der Hinweis am Spiegelserver nennen die richtige Adresse des anderen Servers.
+
 ## [0.82.512] – 2026-12-30
 
 ### Geändert

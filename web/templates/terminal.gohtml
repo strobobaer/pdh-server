@@ -122,7 +122,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<meta name="referrer" content="no-referrer">
+<meta name="referrer" content="same-origin">
 <meta name="robots" content="noindex">
 <title>{{if .NoInfra}}Terminal{{else}}{{.Name}} – Terminal{{end}}</title>
 <link rel="icon" href="/favicon.ico">
@@ -470,7 +470,7 @@ body[data-mode="assistent"]{height:var(--tw-h,100vh);padding:max(1vh,8px) max(1.
 /* tw: Ende */
 </style>
 </head>
-<body{{if or .DeviceSession .Test}} class="{{if .DeviceSession}}has-gear{{else}}is-test-view{{end}}"{{end}}{{if .Test}} data-test="1"{{end}}{{if .LocalPortAttr}} data-local-port="{{.LocalPortAttr}}"{{end}}{{if .Fn.Vorgaenge}} data-vorgaenge="1"{{end}}{{if .Bar.Show}} data-vbar="1"{{end}}{{if or .SetupCard .Erf.PersonID .Tool.PersonID}} data-card-in="1"{{end}} data-mode="{{.Mode}}"{{if .Erf.Known}} data-erf-card="{{.Erf.Person}}"{{with .Erf.Form}} data-erf-device="{{.Device.ID}}"{{end}}{{end}}{{if .Tool.Known}} data-erf-card="{{.Tool.Person}}"{{end}}{{if eq .Mode "werkzeug"}} data-jsqr="{{vendorURL "jsqr/jsQR.js"}}"{{end}}{{if .SaverSlides}} data-saver-slides="1"{{end}} data-idle="{{.Idle}}"{{if .SettingsEvents}} data-settings-events="1"{{end}}{{if .CardEvents}} data-card-events="1" data-card-notify="{{.CardNotify}}"{{if ne .Mode "schoner"}} data-manual-login="{{.ManualLogin}}" data-password-button="{{if .PasswordButton}}1{{else}}0{{end}}"{{end}}{{end}}>
+<body{{if or .DeviceSession .Test}} class="{{if .DeviceSession}}has-gear{{else}}is-test-view{{end}}"{{end}}{{if .Test}} data-test="1"{{end}}{{if .LocalPortAttr}} data-local-port="{{.LocalPortAttr}}"{{end}}{{if .Fn.Vorgaenge}} data-vorgaenge="1"{{end}}{{if .Bar.Show}} data-vbar="1"{{end}}{{if or .SetupCard .Down.Card .Erf.PersonID .Tool.PersonID}} data-card-in="1"{{end}} data-mode="{{.Mode}}"{{if .Erf.Known}} data-erf-card="{{.Erf.Person}}"{{with .Erf.Form}} data-erf-device="{{.Device.ID}}"{{end}}{{end}}{{if .Tool.Known}} data-erf-card="{{.Tool.Person}}"{{end}}{{if eq .Mode "werkzeug"}} data-jsqr="{{vendorURL "jsqr/jsQR.js"}}"{{end}}{{if .SaverSlides}} data-saver-slides="1"{{end}} data-idle="{{.Idle}}"{{if .SettingsEvents}} data-settings-events="1"{{end}}{{if .CardEvents}} data-card-events="1" data-card-notify="{{.CardNotify}}"{{if ne .Mode "schoner"}} data-manual-login="{{.ManualLogin}}" data-password-button="{{if .PasswordButton}}1{{else}}0{{end}}"{{end}}{{end}}>
 {{if .Test}}{{template "terminal-testbar" (dict "Name" .Test "Screen" true)}}{{end}}
 {{if .DeviceSession}}<a class="t-gear" href="{{.AdminURL}}" aria-label="Terminal-Einstellungen" title="Terminal-Einstellungen"><i class="ti ti-settings" aria-hidden="true"></i></a>{{end}}
 {{if .NoInfra}}
