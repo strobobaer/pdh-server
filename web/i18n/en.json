@@ -10132,6 +10132,8 @@
  "Der Kopf hat inzwischen zu wenige Plätze für die bisherigen Messer. Bitte zuerst in den Stammdaten die Zahl der Messer oder der Plätze berichtigen.": "The head now has too few slots for the previous knives. Please first correct the number of knives or slots in the master data.",
  "Stumpf": "Blunt",
  "Der Satz wurde bei diesem Tausch ausgemustert. Das nimmt zuerst der Bereichsadministrator in der Akte des Satzes zurück.": "The set was retired in this change. The area administrator must first take that back in the record of the set.",
+ "Die Messer im Kopf gehören zu einer anderen Abteilung. Sie gelten nach dem Ausbau als stumpf.": "The knives in the head belong to another department. After removal they count as blunt.",
+ "Die Messer im Kopf gehören zu einer anderen Abteilung. Ob sie noch scharf sind, darfst du nicht eintragen.": "The knives in the head belong to another department. You may not enter whether they are still sharp.",
  "Die Messer im Kopf gehören zu einer anderen Abteilung. Du darfst sie nicht herausnehmen.": "The knives in the head belong to another department. You may not remove them.",
  "Bitte angeben, wie viele Messer ersetzt wurden.": "Please enter how many knives were replaced.",
  "Die Messer brauchen eine eigene Art.": "The knives need a type of their own.",

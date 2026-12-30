@@ -172,11 +172,17 @@ func TestTerminalTooling(t *testing.T) {
 	if w := post(append(off, "once", newBookOnce())...); w.Code != http.StatusConflict {
 		t.Errorf("ohne Stand der Messer: %d", w.Code)
 	}
+	// Satz einer anderen Abteilung: Die Person am Terminal sagt nichts über ihn aus, der Wechsel des Kopfs geht weiter
+	e.exec(`UPDATE tooling_items SET department_id = $2::uuid, storage_node_id = NULL WHERE id = $1::uuid`, set, v.otherDept)
+	captureText(t, "Kopf mit fremdem Satz", get("?stelle="+second).Body.String(), []string{`name="messer_einsatz" value="` + ku + `"`, "gelten nach dem Ausbau als stumpf"}, []string{`name="messer_scharf"`})
+	if w := post(append(off, "once", newBookOnce(), "messer_einsatz", ku, "messer_stand", ks, "messer_scharf", "1")...); w.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("fremder Satz noch scharf: %d", w.Code)
+	}
 	w = post(append(off, "once", newBookOnce(), "messer_einsatz", ku, "messer_stand", ks)...)
 	if w.Code != http.StatusSeeOther {
 		t.Fatalf("Kopf ausbauen: %d %s", w.Code, w.Body)
 	}
-	captureText(t, "Ergebnis mit Messern", v.do("GET", w.Header().Get("Location"), nil, v.devCookie).Body.String(), []string{"Messer im ausgebauten Kopf", "Satz T "}, nil)
+	captureText(t, "Ergebnis mit Messern", v.do("GET", w.Header().Get("Location"), nil, v.devCookie).Body.String(), []string{"Messer im ausgebauten Kopf", toolingForeignItem}, nil)
 	captureText(t, "stumpfe Messer", get("?stelle="+second).Body.String(), []string{"data-tl-blunt", "stumpf, bitte am PC tauschen"}, nil)
 	e.exec(`DELETE FROM tooling_events WHERE item_id = ANY($1::uuid[])`, []string{head, set})
 	e.exec(`DELETE FROM tooling_uses WHERE item_id = $1::uuid`, set)

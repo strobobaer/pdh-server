@@ -251,8 +251,10 @@ func (h *Handler) toolingChangeLoad(r *http.Request, d *toolingChangeData, place
 		if err := h.toolingInsideUse(ctx, lang, d.Inside, when); err != nil {
 			return status, err
 		}
-		if x := d.Inside; x != nil && len(x.Units) > 0 && !h.toolingInsideMay(r, x.setID, x.partID) {
-			x.Units = nil // keine Felder; der Einsatz selbst geht im Formular immer mit
+		if x := d.Inside; x != nil {
+			if x.May = h.toolingInsideMay(r, x.setID, x.partID); !x.May {
+				x.Units = nil // keine Felder; der Einsatz selbst geht im Formular immer mit
+			}
 		}
 	}
 	return status, nil

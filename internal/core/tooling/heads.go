@@ -772,7 +772,7 @@ func undoLinkedParts(ctx context.Context, tx pgx.Tx, main string, in UndoInput) 
 			if old.Load == nil {
 				return nil, ErrStale
 			}
-			info, err := lockPartKind(ctx, tx, l.Part)
+			info, err := lockPartKind(ctx, tx, l.Part) // das Ersatzteil hat Undo schon gesperrt (LockStock)
 			if err == nil {
 				err = stillFits(ctx, tx, l.Head, info.kind, old.Load.Qty)
 			}

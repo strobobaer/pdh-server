@@ -42,6 +42,7 @@ type toolingInside struct {
 	Since                 *time.Time
 	Due                   toolingDue
 	Units                 []toolingUnitView
+	May                   bool   // Laufleistung und Schärfe eintragen (toolingInsideMay); nur beim Wechsel gesetzt
 	setID, partID, status string // auch bei fremden
 }
 
@@ -155,14 +156,15 @@ func (h *Handler) toolingInsideUse(ctx context.Context, lang string, x *toolingI
 	return err
 }
 
-// toolingInsideMay: Laufleistung an den Messern eintragen – wie beim Nachtragen an ihrem eigenen Einsatz.
+// toolingInsideMay: Laufleistung an den Messern eintragen und sagen, ob sie noch scharf sind – wie beim Nachtragen an ihrem eigenen Einsatz.
 func (h *Handler) toolingInsideMay(r *http.Request, set, part string) bool {
 	return (set != "" && h.toolingCan(r, permToolingChange, set)) || (part != "" && h.canSeePart(r, part))
 }
 
-// toolingInsideAllowed: Beim Ausbau gehen die Messer mit dem Kopf mit; Werte dazu nimmt der Server nur von Personen an, die sie dort eintragen dürfen.
+// toolingInsideAllowed: Beim Ausbau gehen die Messer mit dem Kopf mit; Werte dazu und „noch scharf“
+// nimmt der Server nur von Personen an, die das dort eintragen dürfen. Ohne Angabe gilt für jeden dasselbe: Die Messer sind stumpf.
 func (h *Handler) toolingInsideAllowed(r *http.Request, in tooling.InsideInput) error {
-	if in.Use == "" || len(in.Values)+len(in.Taken) == 0 {
+	if in.Use == "" || (!in.Sharp && len(in.Values)+len(in.Taken) == 0) {
 		return nil
 	}
 	var set, part string
@@ -171,7 +173,9 @@ func (h *Handler) toolingInsideAllowed(r *http.Request, in tooling.InsideInput) 
 		return tooling.ErrStale
 	}
 	if err == nil && !h.toolingInsideMay(r, set, part) {
-		err = errors.New("Die Messer im Kopf gehören zu einer anderen Abteilung. Ihre Laufleistung darfst du nicht eintragen.")
+		if err = errors.New("Die Messer im Kopf gehören zu einer anderen Abteilung. Ihre Laufleistung darfst du nicht eintragen."); in.Sharp {
+			err = errors.New("Die Messer im Kopf gehören zu einer anderen Abteilung. Ob sie noch scharf sind, darfst du nicht eintragen.")
+		}
 	}
 	return err
 }

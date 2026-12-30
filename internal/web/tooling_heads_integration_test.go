@@ -408,10 +408,17 @@ func TestToolingPartLockOrder(t *testing.T) {
 		_, err := tooling.Change(ctx, tx, in)
 		return err
 	}
+	undo := func(tx pgx.Tx) error { // setzt die losen Messer wieder ein
+		if err := tooling.LockStockFirst(ctx, tx); err != nil {
+			return err
+		}
+		_, err := tooling.Undo(ctx, tx, tooling.UndoInput{ItemID: e.head, EventID: e.last(e.head), By: e.full, Note: "x"})
+		return err
+	}
 	for _, c := range []struct {
 		what         string
 		first, other func(pgx.Tx) error
-	}{{"Messertausch gegen Prüfung", knives, job}, {"Kleinteilwechsel gegen Prüfung", change, job}, {"Prüfung gegen Lagerschritt", job, retire}} {
+	}{{"Messertausch gegen Prüfung", knives, job}, {"Kleinteilwechsel gegen Prüfung", change, job}, {"Prüfung gegen Lagerschritt", job, retire}, {"Prüfung gegen Zurücknehmen", job, undo}} {
 		tx, err := e.pool.Begin(ctx)
 		e.must(err)
 		e.must(inventory.LockStock(ctx, tx, []string{e.partA})) // so weit ist der erste schon
@@ -468,9 +475,20 @@ func TestToolingHeadForeignSet(t *testing.T) {
 	wantBody(t, "kein Formular", e.get(e.full, toolingURL+"/"+e.head+"?aktion=zurueck"), nil, []string{`name="event" value="` + e.last(e.head) + `"`})
 	wantCode(t, "Einbau", e.swap(e.head, nil), 303)
 	wantCode(t, "Laufleistung am fremden Satz", e.swap("", url.Values{"ziel": {"stock"}, "w_m_" + unit: {"77"}}), 422)
-	wantCode(t, "Ausbau", e.swap("", url.Values{"ziel": {"stock"}, "messer_scharf": {"1"}}), 303)
+	// Ob die fremden Messer noch scharf sind, entscheidet nicht, wer nur den Kopf wechseln darf: ohne Angabe gelten sie als stumpf
+	change := "/werkzeuge/wechsel?stelle=" + e.station
+	wantBody(t, "Ausbau ohne Recht am Satz", e.get(e.full, change), []string{`name="messer_einsatz"`, "gelten nach dem Ausbau als stumpf"}, []string{`name="messer_scharf"`})
+	wantBody(t, "Ausbau mit Recht am Satz", e.get(both, change), []string{`name="messer_scharf"`}, []string{"gelten nach dem Ausbau als stumpf"})
+	wantCode(t, "fremder Satz noch scharf", e.swap("", url.Values{"ziel": {"stock"}, "messer_scharf": {"1"}}), 422)
+	if e.status(e.head) != "in_use" || e.status(e.set) != "in_use" {
+		t.Fatal("trotz Ablehnung gebucht")
+	}
+	wantCode(t, "Ausbau", e.swap("", url.Values{"ziel": {"stock"}}), 303)
+	if a, b := e.status(e.head), e.status(e.set); a != "stock" || b != "waiting" {
+		t.Fatalf("nach dem Ausbau: Kopf %s, Satz %s", a, b)
+	}
 	answer(t, "Ausbau zurücknehmen", e.step(e.full, e.head, "zurueck", undo()), true)
-	wantCode(t, "wieder ausbauen", e.swap("", url.Values{"ziel": {"stock"}, "messer_scharf": {"1"}}), 303)
+	wantCode(t, "wieder ausbauen", e.swap("", url.Values{"ziel": {"stock"}}), 303)
 	answer(t, "Satz herausnehmen", e.knives(both, url.Values{"warum": {"plan"}, "ziel": {"stock"}, "storage_node_id": {e.foreign}}), true)
 	answer(t, "Entnahme zurücknehmen ohne Recht am Satz", e.step(e.full, e.head, "zurueck", undo()), false)
 	if parent() != "" {

@@ -10132,6 +10132,8 @@
  "Der Kopf hat inzwischen zu wenige Plätze für die bisherigen Messer. Bitte zuerst in den Stammdaten die Zahl der Messer oder der Plätze berichtigen.": "Главата сега има премалку места за претходните ножеви. Ве молиме прво поправете го бројот на ножеви или места во основните податоци.",
  "Stumpf": "Тапо",
  "Der Satz wurde bei diesem Tausch ausgemustert. Das nimmt zuerst der Bereichsadministrator in der Akte des Satzes zurück.": "Комплетот беше исфрлен при оваа замена. Тоа прво го враќа администраторот на областа во досието на комплетот.",
+ "Die Messer im Kopf gehören zu einer anderen Abteilung. Sie gelten nach dem Ausbau als stumpf.": "Ножевите во главата припаѓаат на друго одделение. По вадењето се сметаат за тапи.",
+ "Die Messer im Kopf gehören zu einer anderen Abteilung. Ob sie noch scharf sind, darfst du nicht eintragen.": "Ножевите во главата припаѓаат на друго одделение. Не смееш да внесеш дали се уште остри.",
  "Die Messer im Kopf gehören zu einer anderen Abteilung. Du darfst sie nicht herausnehmen.": "Ножевите во главата припаѓаат на друг оддел. Не смеете да ги извадите.",
  "Bitte angeben, wie viele Messer ersetzt wurden.": "Внесете колку ножеви се заменети.",
  "Die Messer brauchen eine eigene Art.": "За ножевите е потребен посебен вид.",
