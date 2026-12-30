@@ -32,7 +32,7 @@
   <div class="card-title"><span><i class="ti ti-shield-lock" aria-hidden="true"></i> {{t "Zugang"}}</span></div>
   <dl class="wp-dl">
     <dt>{{t "Zustand"}}</dt><dd role="status">
-      {{if .Resting}}<span class="wp-err"><i class="ti ti-player-pause" aria-hidden="true"></i> {{t "ruht: Die Zugriffsregel ist seit über zwei Stunden nicht lesbar. Bis dahin kommt niemand herein."}}</span>
+      {{if .Resting}}<span class="wp-err"><i class="ti ti-player-pause" aria-hidden="true"></i> {{t "ruht: Der Schutz bei Cloudflare ließ sich mehrmals nicht prüfen. Bis eine Prüfung gelingt, kommt niemand herein."}}</span>
       {{else if .C.Open}}<span class="wp-ok"><i class="ti ti-circle-check" aria-hidden="true"></i> {{t "eingeschaltet"}}</span>
       {{else if eq .C.Phase "oeffnet"}}<i class="ti ti-loader" aria-hidden="true"></i> {{t "wird eingeschaltet"}}{{if .C.Step}}: {{t .C.Step}}{{end}}
       {{else if eq .C.Phase "schliesst"}}<span class="wp-warn"><i class="ti ti-loader" aria-hidden="true"></i> {{t "geschlossen, wird bei Cloudflare noch abgebaut"}}</span>
@@ -61,6 +61,11 @@
     <p class="wp-note" style="margin-top:var(--sp-3)">{{t "Das PDH legt bei Cloudflare den Namen, eine Anwendung mit Zugriffsregel und das Ziel im Tunnel an und prüft von außen, dass ohne Anmeldung niemand durchkommt. Gelingt ein Schritt nicht, baut es alles wieder ab."}}</p>
     {{end}}
   {{end}}
+  {{if and .Can .Reserved}}<p class="wp-note">{{t "Reserviert: %s. Unter diesen Namen antwortet das PDH nicht, auch wenn bei Cloudflare noch etwas dorthin führt. Erst nach dem Freigeben lassen sie sich anders verwenden." .Reserved}}</p>
+  {{if not .LoginHint}}<form method="POST" action="{{.Path}}/freigeben" class="wp-form" style="margin-bottom:var(--sp-3)" data-band-action>
+    {{if .NeedPassword}}<label>{{t "Dein Kennwort"}}<input class="form-input" type="password" name="password" required autocomplete="current-password"></label>{{end}}
+    <button class="btn" type="submit"><i class="ti ti-lock-open" aria-hidden="true"></i> {{t "Namen freigeben"}}</button>
+  </form>{{end}}{{end}}
   <div class="wp-act">
     {{if and .CanOff .C.Active (ne .C.Phase "schliesst")}}<form method="POST" action="{{.Path}}/ausschalten" data-band-action data-pdh-confirm="{{t "Zugang für Cloudflare-Geräte ausschalten? Die Geräte erreichen das PDH dann sofort nicht mehr über diese Adresse."}}"><button class="btn btn-danger" type="submit"><i class="ti ti-power" aria-hidden="true"></i> {{t "Ausschalten"}}</button></form>{{end}}
     {{if and .Can (not .C.Busy)}}<form method="POST" action="{{.Path}}/pruefen" data-band-action><button class="btn" type="submit"><i class="ti ti-refresh" aria-hidden="true"></i> {{t "Jetzt prüfen"}}</button></form>{{end}}

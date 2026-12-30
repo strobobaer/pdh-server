@@ -222,6 +222,9 @@ func newWarpLab(t *testing.T, deny ...string) *warpLab {
 			return warpState{}, l.fail
 		}
 		if set != nil {
+			if set.Rev != l.state.Rev+1 {
+				return warpState{}, errWarpMoved
+			}
 			raw, _ := json.Marshal(*set)
 			l.state = warpState{}
 			_ = json.Unmarshal(raw, &l.state)
@@ -556,7 +559,7 @@ func TestWarpOrphanOpening(t *testing.T) {
 	l.clean(t)
 }
 
-// Gelockerter Schutz schließt; nur geänderte Personen werden gemeldet; nicht lesbar lässt den Eingang nach zwei Stunden ruhen.
+// Gelockerter Schutz schließt; nur geänderte Personen werden gemeldet; nicht lesbar lässt den Eingang nach einer Viertelstunde ruhen.
 func TestWarpRuleWatch(t *testing.T) {
 	everyone := cloudflare.AccessRule{"everyone": json.RawMessage(`{}`)}
 	for name, change := range map[string]func(f *warpFake){
@@ -621,12 +624,12 @@ func TestWarpRuleWatch(t *testing.T) {
 		}
 		l.f.fail["GET posture"] = true
 		l.h.warpOnce(context.Background(), time.Now().Add(6*time.Minute))
-		if c := l.now(); !c.Open() || c.RuleErr == "" || c.Resting(time.Now().Add(time.Hour)) || !c.Resting(time.Now().Add(2*time.Hour)) {
+		if c := l.now(); !c.Open() || c.RuleErr == "" || c.Resting(time.Now().Add(14*time.Minute)) || !c.Resting(time.Now().Add(15*time.Minute)) {
 			t.Errorf("Stand: %+v", c)
 		}
 		l.set(func(c *warpState) { c.RuleAt = time.Now().Add(-3 * time.Hour) })
 		if l.h.warpGateNow(context.Background()).Open {
-			t.Error("Eingang offen, obwohl die Regel seit drei Stunden nicht lesbar ist")
+			t.Error("Eingang offen, obwohl die Regel lange nicht lesbar ist")
 		}
 	})
 }

@@ -6,6 +6,7 @@ import (
 	"html"
 	"net"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -41,7 +42,8 @@ type warpGateView struct {
 	Team   string
 	AUD    string
 	Emails []string
-	Blind  bool // Stand nicht lesbar und noch kein Name bekannt
+	Names  []string // reserviert: nie ohne geprüften Nachweis, auch nach dem Ausschalten
+	Known  bool     // seit dem Start mindestens einmal gelesen
 }
 
 type warpGateState struct {
@@ -65,6 +67,14 @@ func (h *Handler) warpGateForget() {
 	g.mu.Unlock()
 }
 
+// warpGateKnow merkt die Namen eines eben gespeicherten Standes: Sie sind auch dann gesperrt, wenn er sich danach nicht lesen lässt.
+func (h *Handler) warpGateKnow(c warpState) {
+	g := &h.warpGate
+	g.mu.Lock()
+	g.view.Names = c.reserved()
+	g.mu.Unlock()
+}
+
 // warpGateNow liefert den Stand, höchstens fünf Sekunden alt. Lässt er sich nicht lesen, bleibt ein bekannter Name gesperrt.
 func (h *Handler) warpGateNow(ctx context.Context) warpGateView {
 	g := &h.warpGate
@@ -82,18 +92,37 @@ func (h *Handler) warpGateNow(ctx context.Context) warpGateView {
 	if v, ok := get(); ok {
 		return v
 	}
-	g.mu.Lock()
-	gen, old := g.gen, g.view
-	g.mu.Unlock()
 	lctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), warpGateWait)
 	defer cancel()
-	c, err := h.warpLoadE(lctx)
-	v := warpGateView{}
+	for range 4 {
+		g.mu.Lock()
+		gen, old := g.gen, g.view
+		g.mu.Unlock()
+		v := h.warpGateRead(lctx, old)
+		g.mu.Lock()
+		if g.gen == gen {
+			g.view, g.at = v, time.Now()
+			g.mu.Unlock()
+			return v
+		}
+		g.mu.Unlock() // inzwischen geändert, etwa eine Person entfernt: Die alte Sicht gilt auch für diese Anfrage nicht
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	v := g.view
+	v.Open, v.Emails = false, nil
+	return v
+}
+
+func (h *Handler) warpGateRead(ctx context.Context, old warpGateView) warpGateView {
+	c, err := h.warpLoadE(ctx)
+	v := warpGateView{Known: true, Names: c.reserved()}
 	if err == nil && c.Active() {
-		v = warpGateView{Host: strings.ToLower(c.Host), Team: c.Team, AUD: c.AUD}
-		if c.Open() && !c.Resting(time.Now()) {
+		v.Host, v.Team, v.AUD = strings.ToLower(c.Host), c.Team, c.AUD
+		node := h.sshHAState(ctx) // im Verbund öffnet nur der sicher aktive Server
+		if c.Open() && !c.Resting(time.Now()) && (!node.Cluster || node.Sure()) {
 			var ps []warpPerson
-			if ps, err = h.warpPeople(lctx); err == nil {
+			if ps, err = h.warpPeople(ctx); err == nil {
 				v.Open, v.Emails = true, warpEmails(ps)
 			}
 		}
@@ -102,12 +131,7 @@ func (h *Handler) warpGateNow(ctx context.Context) warpGateView {
 		if v.Host == "" {
 			v = old
 		}
-		v.Open, v.Emails, v.Blind = false, nil, v.Host == ""
-	}
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	if g.gen == gen { // inzwischen geändert: nur für diese Anfrage gültig, die nächste liest neu
-		g.view, g.at = v, time.Now()
+		v.Open, v.Emails = false, nil
 	}
 	return v
 }
@@ -136,15 +160,16 @@ func warpHostOf(r *http.Request) string {
 func (h *Handler) WarpMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		v := h.warpGateNow(r.Context())
-		if v.Blind && len(r.Header.Values(cfaccess.Header)) > 0 { // könnte der interne Name sein: im Zweifel zu
-			h.warpRefuse(w, r, warpNoOff)
-			return
-		}
-		if v.Host == "" || warpHostOf(r) != v.Host {
+		host := warpHostOf(r)
+		if !slices.Contains(v.Names, host) && (v.Host == "" || host != v.Host) {
+			if !v.Known && h.warpMaybe(r, host) {
+				h.warpRefuse(w, r, warpNoIdea)
+				return
+			}
 			next.ServeHTTP(w, r)
 			return
 		}
-		v.Open = v.Open && h.warpStop.Load() == 0 // gerade wird ausgeschaltet
+		v.Open = v.Open && host == v.Host && h.warpStop.Load() == 0 && h.warpShut.Load() == 0 // gerade wird ausgeschaltet
 		email, why := h.warpAdmit(r, v)
 		if why != "" {
 			h.warpRefuse(w, r, why)
@@ -154,7 +179,22 @@ func (h *Handler) WarpMiddleware(next http.Handler) http.Handler {
 	})
 }
 
+// warpMaybe: Der Stand war seit dem Start noch nie lesbar. Dann könnte jeder Name, der über Cloudflare kommt, der interne sein,
+// außer der fest eingetragenen öffentlichen Adresse. Im Haus und im Tailnet ändert sich nichts.
+func (h *Handler) warpMaybe(r *http.Request, host string) bool {
+	cf := len(r.Header.Values(cfaccess.Header)) > 0
+	for _, n := range []string{"Cf-Connecting-Ip", "Cf-Ray", "Cdn-Loop"} {
+		cf = cf || len(r.Header.Values(n)) > 0
+	}
+	if !cf {
+		return false
+	}
+	u, err := url.Parse(h.mailConfig().PublicURL)
+	return err != nil || u.Hostname() == "" || !cfSameHost(u.Hostname(), host)
+}
+
 const (
+	warpNoIdea   = "Das PDH kann gerade nicht prüfen, ob diese Adresse erlaubt ist. Bitte in einer Minute noch einmal versuchen."
 	warpNoOff    = "Der Zugang ist gerade nicht offen."
 	warpNoWay    = "Diese Adresse gilt nur für Geräte mit der Cloudflare-App."
 	warpNoProof  = "Der Nachweis von Cloudflare fehlt oder gilt nicht mehr. Bitte die Seite neu laden."

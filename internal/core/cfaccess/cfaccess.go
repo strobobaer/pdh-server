@@ -26,7 +26,7 @@ const Header = "Cf-Access-Jwt-Assertion"
 const (
 	Leeway     = time.Minute      // Abweichung der Uhren
 	freshFor   = time.Hour        // so lange gelten geladene Schlüssel ohne Nachsehen
-	keepFor    = 24 * time.Hour   // danach zählt ohne erfolgreiches Nachladen keiner mehr
+	keepFor    = 75 * time.Minute // danach zählt ohne erfolgreiches Nachladen keiner mehr (15 Minuten Wiederholungen)
 	retryAfter = 30 * time.Second // Bremse fürs Nachladen
 	fetchWait  = 6 * time.Second
 	maxToken   = 16 << 10
@@ -104,7 +104,7 @@ func (v *Verifier) Verify(ctx context.Context, token, aud string) (Claims, error
 }
 
 // key liefert den Schlüssel zur Kennung. Ein unbekannter lädt nach (Schlüsselwechsel), höchstens alle 30 Sekunden. Nach einer
-// Stunde wird im Hintergrund nachgesehen; gelingt das 24 Stunden lang nicht, gilt auch ein bekannter nicht mehr.
+// Stunde wird im Hintergrund nachgesehen; gelingt das eine weitere Viertelstunde lang nicht, gilt auch ein bekannter nicht mehr.
 func (v *Verifier) key(ctx context.Context, kid string) (*rsa.PublicKey, error) {
 	v.mu.Lock()
 	age := v.Now().Sub(v.at)

@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"pdh/internal/integrations/cloudflare"
 )
 
 // Seite „Cloudflare-Geräte“ (/admin/network/cloudflare-geraete). Ansehen: system.network. Schalten und Personen zulassen:
@@ -52,7 +54,8 @@ type warpPageData struct {
 	Seats        int
 	Checks       []warpCheckView
 	Resting      bool
-	Stale        bool // in der Regel fehlt jemand, der zugelassen ist
+	Reserved     string // Namen eines ausgeschalteten Zugangs
+	Stale        bool   // in der Regel fehlt jemand, der zugelassen ist
 }
 
 type warpCheckView struct{ State, Icon, Text string }
@@ -78,6 +81,7 @@ var warpNotices = map[string]string{
 	"person":   "Die Person ist zugelassen.",
 	"weg":      "Die Person ist nicht mehr zugelassen.",
 	"plaetze":  "Gespeichert.",
+	"frei":     "Die Namen sind freigegeben.",
 }
 
 // WarpPage: GET /admin/network/cloudflare-geraete
@@ -105,6 +109,9 @@ func (h *Handler) warpRender(w http.ResponseWriter, r *http.Request, errText, ho
 		d.Can, d.CanOff = false, false
 	}
 	d.Resting = d.C.Resting(time.Now())
+	if !d.C.Active() {
+		d.Reserved = strings.Join(d.C.reserved(), ", ")
+	}
 	people, err := h.warpPeople(ctx)
 	d.PeopleErr = err != nil
 	ok := warpEmails(people)
@@ -206,8 +213,9 @@ func (h *Handler) WarpActWeb(w http.ResponseWriter, r *http.Request) {
 	case "einschalten":
 		notice, err = "ein", h.warpOpenStart(ctx, getUser(r).ID, r.PostFormValue("host"), func() error { return h.warpConfirm(r) })
 	case "ausschalten":
-		h.warpCloseStart(ctx, "")
-		notice = "aus"
+		notice, err = "aus", h.warpCloseStart(ctx, "")
+	case "freigeben":
+		notice, err = "frei", h.warpRelease(ctx, func() error { return h.warpConfirm(r) })
 	case "pruefen":
 		notice, err = "geprueft", h.warpCheckNow(ctx)
 	case "regel":
@@ -244,6 +252,9 @@ func (h *Handler) warpLocked(ctx context.Context, fn func(ctx context.Context, c
 	c, err := h.warpLoadE(ctx)
 	if err != nil {
 		return warpErr(ctx, "Der Stand des Zugangs ist gerade nicht lesbar.")
+	}
+	if err := h.warpMine(ctx); err != nil {
+		return err
 	}
 	wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute) // auch wenn die Seite zugeht
 	defer cancel()
@@ -295,6 +306,32 @@ func (h *Handler) warpWriteAll(ctx context.Context, c *warpState) error {
 		return warpErr(ctx, "Der Schutz stimmte nicht mehr. Der Zugang wurde deshalb geschlossen.")
 	}
 	return h.warpWriteRule(ctx, a, c, warpEmails(ps))
+}
+
+// warpRelease gibt die reservierten Namen eines ausgeschalteten Zugangs frei. Führt bei Cloudflare noch einer hierher, bleibt er zu.
+func (h *Handler) warpRelease(ctx context.Context, passwordOK func() error) error {
+	return h.warpLocked(ctx, func(ctx context.Context, c *warpState) error {
+		if c.Active() {
+			return warpErr(ctx, "Der Zugang ist schon eingeschaltet oder wird gerade geschlossen.")
+		}
+		a, _, recs, cfg, err := h.cfLookAround(ctx)
+		if err != nil {
+			return err
+		}
+		for _, n := range c.reserved() {
+			if a != nil && (slices.ContainsFunc(cfg.Ingress, func(x cloudflare.Ingress) bool { return cfSameHost(x.Hostname, n) }) ||
+				slices.ContainsFunc(recs, func(r cloudflare.Record) bool {
+					return cfSameHost(r.Name, n) && cfSameHost(r.Content, a.tunnel+cfTunnelSuffix)
+				})) {
+				return warpErr(ctx, "Bei Cloudflare führt %s noch zu diesem PDH. Bitte zuerst dort entfernen.", n)
+			}
+		}
+		if err := passwordOK(); err != nil {
+			return err
+		}
+		c.Host, c.Names = "", nil
+		return h.warpSave(ctx, c)
+	})
 }
 
 func (h *Handler) warpRewrite(ctx context.Context) error {

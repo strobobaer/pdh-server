@@ -10059,7 +10059,6 @@
  "Cloudflare-Geräte (Prüfung der Anmeldung)": "Dispozitive Cloudflare (verificarea autentificării)",
  "Cloudflare-Geräte: Bei Cloudflare steht noch ein unklarer Rest.": "Dispozitive Cloudflare: La Cloudflare mai există un rest neclar.",
  "Cloudflare-Geräte: Der Zugang ist zu, bei Cloudflare aber noch nicht ganz abgebaut.": "Dispozitive Cloudflare: Accesul este închis, dar la Cloudflare încă nu este eliminat complet.",
- "Cloudflare-Geräte: Der Zugang ruht, die Zugriffsregel ist nicht lesbar.": "Dispozitive Cloudflare: Accesul este suspendat, regula de acces nu poate fi citită.",
  "Cloudflare-Geräte: Die Probe von außen gelingt nicht.": "Dispozitive Cloudflare: Proba din exterior nu reușește.",
  "Cloudflare-Geräte: Die Zugriffsregel wurde bei Cloudflare geändert.": "Dispozitive Cloudflare: Regula de acces a fost modificată la Cloudflare.",
  "Das Einschalten ist nicht gelungen": "Pornirea nu a reușit",
@@ -10168,8 +10167,18 @@
  "geschlossen, wird bei Cloudflare noch abgebaut": "închis, încă se elimină la Cloudflare",
  "ohne Anmeldung kommt niemand durch": "fără autentificare nu trece nimeni",
  "ruht": "suspendat",
- "ruht: Die Zugriffsregel ist seit über zwei Stunden nicht lesbar. Bis dahin kommt niemand herein.": "suspendat: Regula de acces nu poate fi citită de peste două ore. Până atunci nu intră nimeni.",
  "wird abgebaut": "se elimină",
  "wird eingeschaltet": "se pornește",
- "Das Einschalten wurde unterbrochen (Neustart oder Serverwechsel)": "Pornirea a fost întreruptă (repornire sau schimbare de server)"
+ "Das Einschalten wurde unterbrochen (Neustart oder Serverwechsel)": "Pornirea a fost întreruptă (repornire sau schimbare de server)",
+ "Das PDH kann gerade nicht prüfen, ob diese Adresse erlaubt ist. Bitte in einer Minute noch einmal versuchen.": "PDH nu poate verifica acum dacă această adresă este permisă. Încearcă din nou peste un minut.",
+ "ruht: Der Schutz bei Cloudflare ließ sich mehrmals nicht prüfen. Bis eine Prüfung gelingt, kommt niemand herein.": "în pauză: protecția de la Cloudflare nu a putut fi verificată de mai multe ori. Până la o verificare reușită nu intră nimeni.",
+ "Cloudflare-Geräte: Der Zugang ruht, der Schutz bei Cloudflare lässt sich nicht prüfen.": "Dispozitive Cloudflare: accesul este în pauză, protecția de la Cloudflare nu poate fi verificată.",
+ "Der Zugang ist auf diesem Server gesperrt, das Ausschalten ließ sich aber nicht speichern. Das PDH versucht es jede Minute erneut. Bis dahin das PDH nicht neu starten.": "Accesul este blocat pe acest server, dar oprirea nu a putut fi salvată. PDH încearcă din nou în fiecare minut. Până atunci nu reporni PDH.",
+ "Reserviert: %s. Unter diesen Namen antwortet das PDH nicht, auch wenn bei Cloudflare noch etwas dorthin führt. Erst nach dem Freigeben lassen sie sich anders verwenden.": "Rezervat: %s. PDH nu răspunde sub aceste nume, chiar dacă la Cloudflare ceva mai duce acolo. Pot fi folosite altfel abia după eliberare.",
+ "Namen freigeben": "Eliberează numele",
+ "Die Namen sind freigegeben.": "Numele au fost eliberate.",
+ "%s war ein Name für Cloudflare-Geräte und ist noch reserviert. Bitte zuerst dort freigeben (Netzwerk › Cloudflare-Geräte).": "%s a fost un nume pentru dispozitive Cloudflare și este încă rezervat. Eliberează-l mai întâi acolo (Rețea › Dispozitive Cloudflare).",
+ "Bei Cloudflare führt %s noch zu diesem PDH. Bitte zuerst dort entfernen.": "La Cloudflare, %s duce încă la acest PDH. Elimină-l mai întâi acolo.",
+ "Der Stand des Zugangs hat sich gerade geändert. Bitte die Seite neu laden.": "Starea accesului tocmai s-a schimbat. Reîncarcă pagina.",
+ "Die Zugriffsregel wird bei Cloudflare auch von einer anderen Anwendung benutzt. Das PDH ändert sie deshalb nicht": "Regula de acces este folosită la Cloudflare și de altă aplicație. De aceea PDH nu o modifică"
 }

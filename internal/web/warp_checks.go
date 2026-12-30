@@ -212,7 +212,7 @@ func (h *Handler) warpListNote(ctx context.Context, c *warpState, now time.Time)
 	}
 	tell := short && !c.SeatAt && c.Open()
 	c.SeatAt = short && (c.SeatAt || tell)
-	if err := h.warpSave(ctx, *c); err == nil && tell {
+	if err := h.warpSave(ctx, c); err == nil && tell {
 		h.warpSay(ctx, *c, "⚠️ **Cloudflare-Geräte:** Bei Cloudflare sind "+arg+" Plätzen belegt. Sind alle belegt, kann sich kein weiteres Gerät anmelden. Bitte dort Personen entfernen, die den Zugang nicht mehr brauchen.")
 	}
 }

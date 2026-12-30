@@ -5022,7 +5022,8 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <li><b>Ausschalten:</b> Der Zugang ist sofort zu. Danach räumt das PDH bei Cloudflare auf, was es selbst angelegt hat. Ist Cloudflare gestört, versucht es das jede Minute erneut.</li>
     <li>Das PDH liest die Zugriffsregel alle fünf Minuten nach und prüft alle sechs Stunden von außen. Ist der Schutz bei Cloudflare <b>gelockert</b>, schließt es den Zugang selbst und meldet es. Wieder einschalten geht nur von Hand.</li>
     <li>Wurden bei Cloudflare nur die <b>Personen</b> geändert, meldet es das. Mit <b>Regel neu schreiben</b> gilt wieder die Liste im PDH.</li>
-    <li>Ist die Regel über zwei Stunden nicht lesbar, <b>ruht</b> der Zugang, bis sie wieder lesbar ist.</li>
+    <li>Lässt sich der Schutz bei Cloudflare 15 Minuten lang nicht nachlesen oder misslingt die Probe von außen dreimal, <b>ruht</b> der Zugang: Es kommt niemand herein, bis eine Prüfung wieder gelingt.</li>
+    <li>Nach dem Ausschalten bleibt der eigene Name <b>reserviert</b>. Willst du ihn anders verwenden, drücke <b>Namen freigeben</b>.</li>
     <li>Im <b>Verbund</b> gilt der Zugang für beide Server. Nach einem Rollentausch geht er am anderen Server weiter.</li>
     <li>Das Widget <b>Cloudflare-Geräte</b> zeigt auf der Startseite, ob der Zugang offen ist und wie viele Plätze belegt sind.</li>
   </ul>

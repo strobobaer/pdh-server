@@ -10059,7 +10059,6 @@
  "Cloudflare-Geräte (Prüfung der Anmeldung)": "Уреди со Cloudflare (проверка на најавата)",
  "Cloudflare-Geräte: Bei Cloudflare steht noch ein unklarer Rest.": "Уреди со Cloudflare: Кај Cloudflare има уште нејасен остаток.",
  "Cloudflare-Geräte: Der Zugang ist zu, bei Cloudflare aber noch nicht ganz abgebaut.": "Уреди со Cloudflare: Пристапот е затворен, но кај Cloudflare сè уште не е целосно отстранет.",
- "Cloudflare-Geräte: Der Zugang ruht, die Zugriffsregel ist nicht lesbar.": "Уреди со Cloudflare: Пристапот мирува, правилото за пристап не може да се прочита.",
  "Cloudflare-Geräte: Die Probe von außen gelingt nicht.": "Уреди со Cloudflare: Пробата однадвор не успева.",
  "Cloudflare-Geräte: Die Zugriffsregel wurde bei Cloudflare geändert.": "Уреди со Cloudflare: Правилото за пристап е сменето кај Cloudflare.",
  "Das Einschalten ist nicht gelungen": "Вклучувањето не успеа",
@@ -10168,8 +10167,18 @@
  "geschlossen, wird bei Cloudflare noch abgebaut": "затворено, кај Cloudflare сè уште се отстранува",
  "ohne Anmeldung kommt niemand durch": "без најава никој не минува",
  "ruht": "мирува",
- "ruht: Die Zugriffsregel ist seit über zwei Stunden nicht lesbar. Bis dahin kommt niemand herein.": "мирува: Правилото за пристап не може да се прочита повеќе од два часа. Дотогаш никој не влегува.",
  "wird abgebaut": "се отстранува",
  "wird eingeschaltet": "се вклучува",
- "Das Einschalten wurde unterbrochen (Neustart oder Serverwechsel)": "Вклучувањето е прекинато (рестарт или промена на серверот)"
+ "Das Einschalten wurde unterbrochen (Neustart oder Serverwechsel)": "Вклучувањето е прекинато (рестарт или промена на серверот)",
+ "Das PDH kann gerade nicht prüfen, ob diese Adresse erlaubt ist. Bitte in einer Minute noch einmal versuchen.": "PDH моментално не може да провери дали оваа адреса е дозволена. Обидете се повторно за една минута.",
+ "ruht: Der Schutz bei Cloudflare ließ sich mehrmals nicht prüfen. Bis eine Prüfung gelingt, kommt niemand herein.": "мирува: заштитата кај Cloudflare неколку пати не можеше да се провери. Додека проверката не успее, никој не влегува.",
+ "Cloudflare-Geräte: Der Zugang ruht, der Schutz bei Cloudflare lässt sich nicht prüfen.": "Cloudflare-уреди: пристапот мирува, заштитата кај Cloudflare не може да се провери.",
+ "Der Zugang ist auf diesem Server gesperrt, das Ausschalten ließ sich aber nicht speichern. Das PDH versucht es jede Minute erneut. Bis dahin das PDH nicht neu starten.": "Пристапот е блокиран на овој сервер, но исклучувањето не можеше да се зачува. PDH се обидува повторно секоја минута. Дотогаш не го рестартирајте PDH.",
+ "Reserviert: %s. Unter diesen Namen antwortet das PDH nicht, auch wenn bei Cloudflare noch etwas dorthin führt. Erst nach dem Freigeben lassen sie sich anders verwenden.": "Резервирано: %s. PDH не одговара под овие имиња, дури и ако кај Cloudflare нешто сè уште води таму. Може да се користат поинаку дури по ослободувањето.",
+ "Namen freigeben": "Ослободи имиња",
+ "Die Namen sind freigegeben.": "Имињата се ослободени.",
+ "%s war ein Name für Cloudflare-Geräte und ist noch reserviert. Bitte zuerst dort freigeben (Netzwerk › Cloudflare-Geräte).": "%s беше име за Cloudflare-уреди и сè уште е резервирано. Прво ослободете го таму (Мрежа › Cloudflare-уреди).",
+ "Bei Cloudflare führt %s noch zu diesem PDH. Bitte zuerst dort entfernen.": "Кај Cloudflare %s сè уште води до ова PDH. Прво отстранете го таму.",
+ "Der Stand des Zugangs hat sich gerade geändert. Bitte die Seite neu laden.": "Состојбата на пристапот штотуку се смени. Повторно вчитајте ја страницата.",
+ "Die Zugriffsregel wird bei Cloudflare auch von einer anderen Anwendung benutzt. Das PDH ändert sie deshalb nicht": "Правилото за пристап кај Cloudflare го користи и друга апликација. Затоа PDH не го менува"
 }

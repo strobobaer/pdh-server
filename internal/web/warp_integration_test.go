@@ -113,7 +113,12 @@ func TestWarpDBPeopleAndState(t *testing.T) {
 
 	// Stand speichern, lesen, Eingang
 	now := time.Now()
-	e.must(h.warpSave(e.ctx, warpState{Phase: warpOpen, Host: "intern.example.org", Team: "firma", AUD: "x", RuleAt: now, Emails: []string{mail}}))
+	first := warpState{Phase: warpOpen, Host: "intern.example.org", Team: "firma", AUD: "x", RuleAt: now, Emails: []string{mail}}
+	stale := first
+	e.must(h.warpSave(e.ctx, &first))
+	if first.Rev != 1 || h.warpSave(e.ctx, &stale) != errWarpMoved {
+		t.Error("überholter Stand überschreibt den neuen")
+	}
 	if v := h.warpGateNow(e.ctx); !v.Open || len(v.Emails) != 1 || v.Host != "intern.example.org" {
 		t.Errorf("Eingang: %+v", v)
 	}
@@ -136,7 +141,10 @@ func TestWarpDBPeopleAndState(t *testing.T) {
 		t.Errorf("nach der letzten Person nicht geschlossen: %+v %v", c, err)
 	}
 	// Ein kaputter Stand gilt nie als „aus“
-	e.must(h.warpSave(e.ctx, warpState{Phase: warpOpen, Host: "intern.example.org", Team: "firma", AUD: "x", RuleAt: now}))
+	c, err := h.warpLoadE(e.ctx)
+	e.must(err)
+	c.Phase, c.Host, c.RuleAt = warpOpen, "intern.example.org", now
+	e.must(h.warpSave(e.ctx, &c))
 	_ = h.warpGateNow(e.ctx)
 	e.exec(`UPDATE app_settings SET value = 'kaputt' WHERE key = 'warp.access'`)
 	h.warpGateForget()

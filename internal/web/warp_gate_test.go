@@ -15,6 +15,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -22,6 +23,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 
 	"pdh/internal/core/cfaccess"
+	"pdh/internal/integrations/cloudflare"
 )
 
 type warpRT func(*http.Request) (*http.Response, error)
@@ -178,8 +180,8 @@ func TestWarpGate(t *testing.T) {
 	}
 }
 
-// Schlüsseladresse ausgefallen: geschlossen, nicht offen.
-// Nach einem Neustart ohne lesbaren Stand ist der Name unbekannt: Was einen Nachweis mitbringt, bleibt draußen.
+// Nach einem Neustart ohne lesbaren Stand ist der Name unbekannt: Was über Cloudflare kommt, bleibt draußen, mit und ohne
+// Nachweis; nur die fest eingetragene öffentliche Adresse und das Haus nicht.
 func TestWarpGateBlind(t *testing.T) {
 	l := newWarpLab(t)
 	l.mu.Lock()
@@ -187,16 +189,104 @@ func TestWarpGateBlind(t *testing.T) {
 	l.mu.Unlock()
 	n := 0
 	mw := l.h.WarpMiddleware(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { n++ }))
-	mw.ServeHTTP(httptest.NewRecorder(), warpReq("intern.firma.de", "abc"))
+	l.h.mailCfg.PublicURL = "https://pdh.firma.de"
+	for _, proof := range []string{"abc", ""} {
+		mw.ServeHTTP(httptest.NewRecorder(), warpReq("intern.firma.de", proof))
+	}
 	if n != 0 {
-		t.Error("mit Nachweis durchgelassen")
+		t.Error("bei unbekanntem Stand durchgelassen")
 	}
 	mw.ServeHTTP(httptest.NewRecorder(), warpReq("pdh.firma.de", ""))
-	if n != 1 {
+	home := httptest.NewRequest("GET", "http://192.168.1.5:8090/login", nil)
+	home.RemoteAddr = "192.168.1.20:5000"
+	mw.ServeHTTP(httptest.NewRecorder(), home)
+	if n != 2 {
 		t.Error("gewöhnliche Anfrage gesperrt")
+	}
+	// War der Stand schon einmal lesbar und nichts eingerichtet, stört ein Aussetzer niemanden
+	l.mu.Lock()
+	l.fail = nil
+	l.mu.Unlock()
+	l.h.warpGateForget()
+	_ = l.h.warpGateNow(context.Background())
+	l.mu.Lock()
+	l.fail = errors.New("Datenbank weg")
+	l.mu.Unlock()
+	l.h.warpGateForget()
+	mw.ServeHTTP(httptest.NewRecorder(), warpReq("andere.firma.de", ""))
+	if n != 3 {
+		t.Error("Aussetzer ohne eingerichteten Zugang sperrt andere Namen")
 	}
 }
 
+// Nach dem Ausschalten bleibt der Name zu, auch wenn noch etwas dorthin führt; erst „Namen freigeben“ löst ihn.
+func TestWarpNameStaysReserved(t *testing.T) {
+	l := newWarpLab(t)
+	if err := l.open(t); err != nil {
+		t.Fatal(err)
+	}
+	l.h.warpCloseStart(context.Background(), "")
+	l.wait()
+	through := func() bool {
+		ok := false
+		l.h.WarpMiddleware(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { ok = true })).ServeHTTP(httptest.NewRecorder(), warpReq("intern.firma.de", ""))
+		return ok
+	}
+	if through() {
+		t.Fatal("nach dem Ausschalten ohne Prüfung erreichbar")
+	}
+	ctx := context.Background()
+	if l.h.warpGuard(ctx, "intern.firma.de", "") == nil {
+		t.Error("reservierter Name lässt sich anders verwenden")
+	}
+	yes := func() error { return nil }
+	l.f.mu.Lock()
+	old := l.f.ingress
+	l.f.ingress = append([]cloudflare.Ingress{{Hostname: "intern.firma.de", Service: "http://localhost:8090"}}, old...)
+	l.f.mu.Unlock()
+	if l.h.warpRelease(ctx, yes) == nil || through() {
+		t.Error("freigegeben, obwohl der Tunnel noch hierher führt")
+	}
+	l.f.mu.Lock()
+	l.f.ingress = old
+	l.f.mu.Unlock()
+	if err := l.h.warpRelease(ctx, func() error { return errors.New("falsch") }); err == nil || through() {
+		t.Error("ohne Kennwort freigegeben")
+	}
+	if err := l.h.warpRelease(ctx, yes); err != nil || !through() || l.h.warpGuard(ctx, "intern.firma.de", "") != nil {
+		t.Error("nicht freigegeben", err)
+	}
+	// Wechselt der Name, bleibt der alte reserviert
+	l = newWarpLab(t)
+	l.set(func(c *warpState) { c.Host = "alt.firma.de" })
+	if err := l.open(t); err != nil || !slices.Equal(l.now().reserved(), []string{"intern.firma.de", "alt.firma.de"}) {
+		t.Error(err, l.now().reserved())
+	}
+}
+
+// Eine Person wird entfernt, während der Eingang gerade liest: Die überholte Sicht lässt sie nicht mehr herein.
+func TestWarpGateDropsStaleView(t *testing.T) {
+	l := newWarpLab(t)
+	if err := l.open(t); err != nil {
+		t.Fatal(err)
+	}
+	people := l.h.warpPeopleHook
+	first := true
+	l.h.warpPeopleHook = func() []warpPerson {
+		ps := people()
+		if first {
+			first = false
+			l.setPeople("b@firma.de")
+		}
+		return ps
+	}
+	l.h.warpGateForget()
+	if v := l.h.warpGateNow(context.Background()); !slices.Equal(v.Emails, []string{"b@firma.de"}) {
+		t.Errorf("überholte Sicht: %+v", v.Emails)
+	}
+}
+
+// Schlüsseladresse ausgefallen: geschlossen, nicht offen.
 func TestWarpGateKeysDown(t *testing.T) {
 	l := newWarpLab(t)
 	if err := l.open(t); err != nil {

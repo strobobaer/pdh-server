@@ -39,18 +39,21 @@ const (
 	warpOpen    = "offen"
 	warpClosing = "schliesst"
 
-	warpRuleMax = 2 * time.Hour // so lange gilt die zuletzt gelesene Zugriffsregel
+	warpRuleMax  = 15 * time.Minute // so lange gilt die zuletzt gelesene Zugriffsregel; bis dahin wird jede Minute wiederholt
+	warpProbeMax = 3                // so viele misslungene Proben von außen in Folge
 )
 
 // warpState: app_settings warp.access. Keine Geheimnisse.
 type warpState struct {
-	Phase   string `json:"phase,omitempty"` // "" = aus
-	Host    string `json:"host,omitempty"`
-	Zone    string `json:"zone,omitempty"`
-	Account string `json:"account,omitempty"`
-	Tunnel  string `json:"tunnel,omitempty"`
-	Team    string `json:"team,omitempty"`
-	Mark    string `json:"mark,omitempty"` // zufällig, steht vor dem ersten Schreiben bei Cloudflare fest
+	Rev     int64    `json:"rev,omitempty"`   // zählt jedes Speichern; warpSave ersetzt nur den Stand, der gelesen wurde
+	Phase   string   `json:"phase,omitempty"` // "" = aus
+	Host    string   `json:"host,omitempty"`  // bleibt nach dem Ausschalten reserviert
+	Names   []string `json:"names,omitempty"` // frühere Namen, ebenfalls reserviert (bis „Namen freigeben“)
+	Zone    string   `json:"zone,omitempty"`
+	Account string   `json:"account,omitempty"`
+	Tunnel  string   `json:"tunnel,omitempty"`
+	Team    string   `json:"team,omitempty"`
+	Mark    string   `json:"mark,omitempty"` // zufällig, steht vor dem ersten Schreiben bei Cloudflare fest
 
 	AppID     string `json:"app_id,omitempty"`
 	AUD       string `json:"aud,omitempty"`
@@ -104,9 +107,21 @@ func (c warpState) Open() bool   { return c.Phase == warpOpen }
 func (c warpState) Busy() bool   { return c.Phase == warpOpening || c.Phase == warpClosing }
 func (c warpState) URL() string  { return "https://" + c.Host }
 
-// Resting: Der Eingang ruht, weil die Zugriffsregel zu lange nicht nachgelesen werden konnte.
+// Resting: Der Eingang ruht, weil sich der Schutz bei Cloudflare mehrmals nicht prüfen ließ. Er geht erst nach einer gelungenen
+// Prüfung wieder auf; ein kurzer Aussetzer schließt noch nicht.
 func (c warpState) Resting(now time.Time) bool {
-	return c.Open() && (now.Sub(c.RuleAt) >= warpRuleMax || c.RuleAt.Sub(now) > 5*time.Minute)
+	return c.Open() && (now.Sub(c.RuleAt) >= warpRuleMax || c.RuleAt.Sub(now) > 5*time.Minute || c.CheckBad >= warpProbeMax)
+}
+
+// reserved: alle Namen, unter denen das PDH nie ohne geprüften Nachweis antwortet, auch nach dem Ausschalten.
+func (c warpState) reserved() []string {
+	var out []string
+	for _, n := range append([]string{c.Host}, c.Names...) {
+		if n = strings.ToLower(n); n != "" && !slices.Contains(out, n) {
+			out = append(out, n)
+		}
+	}
+	return out
 }
 
 func (c warpState) appName() string  { return warpNamePrefix + c.Host + " · " + c.Mark }
@@ -117,6 +132,12 @@ func (c warpState) markName() string { return warpMarkPrefix + c.Mark }
 func (c warpState) ownApp(x cloudflare.AccessApp) bool {
 	host, path := sshDomainSplit(x.Domain)
 	return c.Mark != "" && x.Name == c.appName() && cfSameHost(host, c.Host) && path == ""
+}
+
+// onlyOurs: die eigene Anwendung, und sie gilt für keinen weiteren Namen. Nur dann darf das PDH sie löschen; sonst verlöre ein
+// fremdes Ziel seine Anmeldung.
+func (c warpState) onlyOurs(x cloudflare.AccessApp) bool {
+	return c.ownApp(x) && c.warpScope(x) == "" && (c.AppID == "" || x.ID == c.AppID) && (c.AUD == "" || x.AUD == c.AUD)
 }
 
 func (c warpState) ownPolicy(p cloudflare.ReusablePolicy) bool {
@@ -157,6 +178,9 @@ func (h *Handler) warpGuard(ctx context.Context, host, old string) error {
 	if c.Active() && (cfSameHost(host, c.Host) || old != "" && cfSameHost(old, c.Host)) {
 		return errors.New(tr(ctxLang(ctx), "%s gehört zum Zugang für Cloudflare-Geräte und lässt sich nur dort ändern oder entfernen (Netzwerk › Cloudflare-Geräte).", c.Host))
 	}
+	if slices.ContainsFunc(c.reserved(), func(n string) bool { return cfSameHost(host, n) }) {
+		return errors.New(tr(ctxLang(ctx), "%s war ein Name für Cloudflare-Geräte und ist noch reserviert. Bitte zuerst dort freigeben (Netzwerk › Cloudflare-Geräte).", host))
+	}
 	return nil
 }
 
@@ -181,11 +205,24 @@ func (h *Handler) warpLoadE(ctx context.Context) (c warpState, err error) {
 	return c, err
 }
 
-var errWarpSave = errors.New("Der Stand des Zugangs ließ sich nicht speichern")
+var (
+	errWarpSave  = errors.New("Der Stand des Zugangs ließ sich nicht speichern")
+	errWarpMoved = errors.New("Der Stand des Zugangs hat sich gerade geändert. Bitte die Seite neu laden.")
+)
 
-// warpSave speichert mit eigener Frist: auch dann noch, wenn die für Cloudflare um ist. Der Eingang sieht den neuen Stand sofort.
-func (h *Handler) warpSave(ctx context.Context, c warpState) error {
-	defer h.warpGateForget()
+// warpSave ersetzt genau den Stand, der gelesen wurde (Rev); hat ihn inzwischen jemand geändert, auch der andere Server, kommt
+// errWarpMoved und nichts wird geschrieben. Die Frist ist eigen: auch dann noch, wenn die für Cloudflare um ist. Der Eingang sieht
+// den neuen Stand sofort.
+func (h *Handler) warpSave(ctx context.Context, p *warpState) (err error) {
+	c := *p
+	c.Rev++
+	defer func() {
+		if err == nil {
+			*p = c
+			h.warpGateKnow(c)
+		}
+		h.warpGateForget()
+	}()
 	if h.warpStore != nil {
 		_, err := h.warpStore(&c)
 		return err
@@ -196,14 +233,50 @@ func (h *Handler) warpSave(ctx context.Context, c warpState) error {
 	sctx, cancel := sshSaveCtx(ctx)
 	defer cancel()
 	b, err := json.Marshal(c)
+	done := false
 	if err == nil {
-		err = h.setAppSetting(sctx, warpSetting, string(b))
+		done, err = h.warpSwap(sctx, string(b), p.Rev)
+	}
+	if err == nil && !done {
+		return errWarpMoved
 	}
 	if err != nil {
 		componentLog("warp").Error().Err(err).Msg("stand des geräte-zugangs speichern")
 		return errWarpSave
 	}
 	return nil
+}
+
+// warpSwap: bedingter Übergang in einem Schritt der Datenbank.
+func (h *Handler) warpSwap(ctx context.Context, val string, rev int64) (bool, error) {
+	tag, err := h.db.Exec(ctx, `INSERT INTO app_settings (key, value, updated_at)
+		SELECT $1::text, $2::text, NOW() WHERE $3::bigint = 0 OR EXISTS (SELECT 1 FROM app_settings WHERE key = $1::text)
+		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
+		WHERE CASE WHEN app_settings.value = '' THEN 0 ELSE COALESCE((app_settings.value::jsonb ->> 'rev')::bigint, 0) END = $3::bigint`, warpSetting, val, rev)
+	return err == nil && tag.RowsAffected() == 1, err
+}
+
+// warpMine: Darf dieser Server gerade etwas ändern? Im Verbund nur der sicher aktive, und nie beim Abgeben der Rolle.
+func (h *Handler) warpMine(ctx context.Context) error {
+	if h.sshGiving() {
+		return warpErr(ctx, "Der Server gibt gerade die Rolle ab.")
+	}
+	if node := h.sshHAState(ctx); node.Cluster && !node.Sure() {
+		return warpErr(ctx, "Dieser Server ist im Ausfallschutz-Verbund nicht sicher der aktive.")
+	}
+	return nil
+}
+
+// warpStill liest vor einem Schreiben bei Cloudflare Rolle und Stand neu.
+func (h *Handler) warpStill(ctx context.Context, c warpState) error {
+	if err := h.warpMine(ctx); err != nil {
+		return err
+	}
+	cur, err := h.warpLoadE(ctx)
+	if err == nil && cur.Rev != c.Rev {
+		err = errWarpMoved
+	}
+	return err
 }
 
 // ── Personen ──────────────────────────────────────────────────────────────
@@ -303,6 +376,20 @@ func warpPolicyBad(ps []cloudflare.AccessPolicy, posture string) (bad string, em
 
 // warpAppBad: Gilt die Anwendung nur für genau diesen Namen?
 func (c warpState) warpAppBad(x cloudflare.AccessApp) string {
+	if why := c.warpScope(x); why != "" {
+		return why
+	}
+	if x.Type != "self_hosted" {
+		return "Die Anwendung hat eine andere Art bekommen"
+	}
+	if x.AUD == "" || c.AUD != "" && x.AUD != c.AUD {
+		return "Die Anwendung hat eine andere Kennung bekommen"
+	}
+	return ""
+}
+
+// warpScope nennt den ersten fremden Namen, für den die Anwendung gilt.
+func (c warpState) warpScope(x cloudflare.AccessApp) string {
 	names := []string{x.Domain}
 	names = append(names, x.SelfHostedDomains...)
 	for _, d := range x.Destinations {
@@ -312,12 +399,6 @@ func (c warpState) warpAppBad(x cloudflare.AccessApp) string {
 		if host, path := sshDomainSplit(n); !cfSameHost(host, c.Host) || path != "" {
 			return "Die Anwendung gilt auch für „" + n + "“"
 		}
-	}
-	if x.Type != "self_hosted" {
-		return "Die Anwendung hat eine andere Art bekommen"
-	}
-	if x.AUD == "" || c.AUD != "" && x.AUD != c.AUD {
-		return "Die Anwendung hat eine andere Kennung bekommen"
 	}
 	return ""
 }

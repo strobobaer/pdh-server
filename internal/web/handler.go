@@ -598,6 +598,7 @@ type Handler struct {
 	// Geräte über Cloudflare (warp.go)
 	warpMu         sync.Mutex                                               // ein Ein-/Ausschalten oder Lauf zugleich
 	warpStop       atomic.Int32                                             // > 0: ein laufendes Einschalten bricht ab
+	warpShut       atomic.Int64                                             // Zeitpunkt eines Ausschaltens, das noch nicht gespeichert ist; solange ist der Eingang zu
 	warpWarn       atomic.Value                                             // string: Warnung der Statusleiste, "" = keine
 	warpGate       warpGateState                                            // Eingang (warp_gate.go)
 	warpStore      func(set *warpState) (warpState, error)                  // nur Tests: statt app_settings

@@ -205,7 +205,7 @@ func TestKeysUnreachable(t *testing.T) {
 	}
 	*now = now.Add(2 * time.Minute)
 	if _, err := v.Verify(ctx, sign(t, k, "k1", good(*now)), "aud1"); !errors.Is(err, ErrKeys) {
-		t.Fatalf("nach 24 Stunden Ausfall: %v", err)
+		t.Fatalf("nach einer Viertelstunde Ausfall: %v", err)
 	}
 }
 

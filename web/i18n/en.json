@@ -10059,7 +10059,6 @@
  "Cloudflare-Geräte (Prüfung der Anmeldung)": "Cloudflare devices (checking the sign-in)",
  "Cloudflare-Geräte: Bei Cloudflare steht noch ein unklarer Rest.": "Cloudflare devices: There is still an unclear leftover at Cloudflare.",
  "Cloudflare-Geräte: Der Zugang ist zu, bei Cloudflare aber noch nicht ganz abgebaut.": "Cloudflare devices: The access is closed, but not yet fully removed at Cloudflare.",
- "Cloudflare-Geräte: Der Zugang ruht, die Zugriffsregel ist nicht lesbar.": "Cloudflare devices: The access is paused, the access rule cannot be read.",
  "Cloudflare-Geräte: Die Probe von außen gelingt nicht.": "Cloudflare devices: The check from outside fails.",
  "Cloudflare-Geräte: Die Zugriffsregel wurde bei Cloudflare geändert.": "Cloudflare devices: The access rule was changed at Cloudflare.",
  "Das Einschalten ist nicht gelungen": "Switching on did not succeed",
@@ -10168,8 +10167,18 @@
  "geschlossen, wird bei Cloudflare noch abgebaut": "closed, still being removed at Cloudflare",
  "ohne Anmeldung kommt niemand durch": "nobody gets through without signing in",
  "ruht": "paused",
- "ruht: Die Zugriffsregel ist seit über zwei Stunden nicht lesbar. Bis dahin kommt niemand herein.": "paused: The access rule has not been readable for over two hours. Until then nobody gets in.",
  "wird abgebaut": "being removed",
  "wird eingeschaltet": "being switched on",
- "Das Einschalten wurde unterbrochen (Neustart oder Serverwechsel)": "Switching on was interrupted (restart or change of server)"
+ "Das Einschalten wurde unterbrochen (Neustart oder Serverwechsel)": "Switching on was interrupted (restart or change of server)",
+ "Das PDH kann gerade nicht prüfen, ob diese Adresse erlaubt ist. Bitte in einer Minute noch einmal versuchen.": "PDH cannot check right now whether this address is allowed. Please try again in a minute.",
+ "ruht: Der Schutz bei Cloudflare ließ sich mehrmals nicht prüfen. Bis eine Prüfung gelingt, kommt niemand herein.": "paused: the protection at Cloudflare could not be checked several times. Nobody gets in until a check succeeds.",
+ "Cloudflare-Geräte: Der Zugang ruht, der Schutz bei Cloudflare lässt sich nicht prüfen.": "Cloudflare devices: access is paused, the protection at Cloudflare cannot be checked.",
+ "Der Zugang ist auf diesem Server gesperrt, das Ausschalten ließ sich aber nicht speichern. Das PDH versucht es jede Minute erneut. Bis dahin das PDH nicht neu starten.": "Access is blocked on this server, but switching it off could not be saved. PDH tries again every minute. Do not restart PDH until then.",
+ "Reserviert: %s. Unter diesen Namen antwortet das PDH nicht, auch wenn bei Cloudflare noch etwas dorthin führt. Erst nach dem Freigeben lassen sie sich anders verwenden.": "Reserved: %s. PDH does not answer under these names, even if something at Cloudflare still leads there. They can only be used otherwise after releasing them.",
+ "Namen freigeben": "Release names",
+ "Die Namen sind freigegeben.": "The names have been released.",
+ "%s war ein Name für Cloudflare-Geräte und ist noch reserviert. Bitte zuerst dort freigeben (Netzwerk › Cloudflare-Geräte).": "%s was a name for Cloudflare devices and is still reserved. Please release it there first (Network › Cloudflare devices).",
+ "Bei Cloudflare führt %s noch zu diesem PDH. Bitte zuerst dort entfernen.": "At Cloudflare, %s still leads to this PDH. Please remove it there first.",
+ "Der Stand des Zugangs hat sich gerade geändert. Bitte die Seite neu laden.": "The state of the access has just changed. Please reload the page.",
+ "Die Zugriffsregel wird bei Cloudflare auch von einer anderen Anwendung benutzt. Das PDH ändert sie deshalb nicht": "The access rule is also used by another application at Cloudflare. PDH therefore does not change it"
 }
