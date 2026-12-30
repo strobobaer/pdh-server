@@ -41,6 +41,7 @@ type warpGateView struct {
 	Team   string
 	AUD    string
 	Emails []string
+	Blind  bool // Stand nicht lesbar und noch kein Name bekannt
 }
 
 type warpGateState struct {
@@ -101,7 +102,7 @@ func (h *Handler) warpGateNow(ctx context.Context) warpGateView {
 		if v.Host == "" {
 			v = old
 		}
-		v.Open, v.Emails = false, nil
+		v.Open, v.Emails, v.Blind = false, nil, v.Host == ""
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -135,6 +136,10 @@ func warpHostOf(r *http.Request) string {
 func (h *Handler) WarpMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		v := h.warpGateNow(r.Context())
+		if v.Blind && len(r.Header.Values(cfaccess.Header)) > 0 { // könnte der interne Name sein: im Zweifel zu
+			h.warpRefuse(w, r, warpNoOff)
+			return
+		}
 		if v.Host == "" || warpHostOf(r) != v.Host {
 			next.ServeHTTP(w, r)
 			return

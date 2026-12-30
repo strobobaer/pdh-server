@@ -55,7 +55,9 @@ func TestWarpDBPeopleAndState(t *testing.T) {
 	clean()
 	t.Cleanup(clean)
 	h.users = users.NewService(users.NewRepository(e.pool), "test-geheim", 1)
-	h.warpShow = func(w http.ResponseWriter, d warpPageData) { _, _ = w.Write([]byte(renderArea5bContent(t, "warp", d))) }
+	h.warpShow = func(w http.ResponseWriter, d warpPageData) {
+		_, _ = w.Write([]byte(d.Err + strings.Join(warpEmails(d.People), ",")))
+	}
 	h.osAllHook = func(*http.Request, string) bool { return true }
 	admin := &users.User{ID: e.user("zwarp", "admin", false), Role: "admin", Active: true}
 	a, b := e.user("zwarpa", "worker", false), e.user("zwarpb", "worker", false)
@@ -130,7 +132,12 @@ func TestWarpDBPeopleAndState(t *testing.T) {
 	if code, _ := post("plaetze", url.Values{"seats": {"0"}}); code == http.StatusSeeOther {
 		t.Error("0 Plätze angenommen")
 	}
+	if c, err := h.warpLoadE(e.ctx); err != nil || c.Active() {
+		t.Errorf("nach der letzten Person nicht geschlossen: %+v %v", c, err)
+	}
 	// Ein kaputter Stand gilt nie als „aus“
+	e.must(h.warpSave(e.ctx, warpState{Phase: warpOpen, Host: "intern.example.org", Team: "firma", AUD: "x", RuleAt: now}))
+	_ = h.warpGateNow(e.ctx)
 	e.exec(`UPDATE app_settings SET value = 'kaputt' WHERE key = 'warp.access'`)
 	h.warpGateForget()
 	if v := h.warpGateNow(e.ctx); v.Open || v.Host != "intern.example.org" {

@@ -179,6 +179,24 @@ func TestWarpGate(t *testing.T) {
 }
 
 // Schlüsseladresse ausgefallen: geschlossen, nicht offen.
+// Nach einem Neustart ohne lesbaren Stand ist der Name unbekannt: Was einen Nachweis mitbringt, bleibt draußen.
+func TestWarpGateBlind(t *testing.T) {
+	l := newWarpLab(t)
+	l.mu.Lock()
+	l.fail = errors.New("Datenbank weg")
+	l.mu.Unlock()
+	n := 0
+	mw := l.h.WarpMiddleware(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { n++ }))
+	mw.ServeHTTP(httptest.NewRecorder(), warpReq("intern.firma.de", "abc"))
+	if n != 0 {
+		t.Error("mit Nachweis durchgelassen")
+	}
+	mw.ServeHTTP(httptest.NewRecorder(), warpReq("pdh.firma.de", ""))
+	if n != 1 {
+		t.Error("gewöhnliche Anfrage gesperrt")
+	}
+}
+
 func TestWarpGateKeysDown(t *testing.T) {
 	l := newWarpLab(t)
 	if err := l.open(t); err != nil {
