@@ -11,6 +11,7 @@ package main
 //	POST /v1/vault/disable                                Seite weg, Dienst aus, Daten bleiben
 //	POST /v1/vault/update   {version}                     sichern, tauschen, prüfen, sonst zurück
 //	POST /v1/vault/backup | restore {backup} | check | remove
+//	POST /v1/vault/tunnel/open | tunnel/close             Eingang für den Cloudflare-Tunnel (vault_tunnel.go)
 //
 // Der Agent speichert keinen Admin-Schlüssel (nur den Argon2id-Prüfwert in tresor.env) und gibt nie Antworttexte des
 // Tresors weiter, die Geheimnisse enthalten könnten.
@@ -79,6 +80,8 @@ type vaultRuntime struct {
 	since   atomic.Int64 // Beginn des laufenden Auftrags (Unix-Zeit)
 	pair    atomic.Bool  // im Verbund: kürzerer Takt
 	reach   func(ctx context.Context, name string) bool
+	tunUp   func(ctx context.Context, port int, name string) bool // antwortet der Eingang des Tunnels?
+	fails   atomic.Pointer[vaultFails]
 	api     func(port int) string // Basisadresse des Dienstes
 	cookie  vaultCookie
 	org     vaultOrgLogin
@@ -115,6 +118,9 @@ type vaultState struct {
 	Missing   int       `json:"missing,omitempty"`  // Anhänge ohne Datei nach einem Wechsel
 	UnitRev   string    `json:"unit_rev,omitempty"` // Fassung von Einheit und Startprüfung
 	Note      string    `json:"note,omitempty"`     // Hinweis zum Zustand selbst; weg nach der nächsten Testmail
+	// Eingang des Cloudflare-Tunnels: nur an diesem Server und in dieser Amtszeit, deshalb nie in der Datenbank
+	Tunnel     int    `json:"tunnel,omitempty"`
+	TunnelTerm uint64 `json:"tunnel_term,omitempty"`
 }
 
 func (st vaultState) mailOK() bool { return st.MailRev != "" && st.MailRev == st.TestRev }
@@ -155,6 +161,7 @@ func (a *updateAgent) vaultDerive() (st vaultState) {
 		}
 	}
 	st.Live = len(a.vaultOwnSites()) > 0
+	st.Tunnel = a.vaultTunnelPort()
 	return st
 }
 
@@ -431,6 +438,8 @@ func (a *updateAgent) vaultRoutes(mux *http.ServeMux) {
 	h("POST /v1/vault/restore", a.vaultRestoreHandler)
 	h("POST /v1/vault/check", a.vaultCheckHandler)
 	h("POST /v1/vault/remove", a.vaultRemoveHandler)
+	h("POST /v1/vault/tunnel/open", a.vaultTunnelOpenHandler)
+	h("POST /v1/vault/tunnel/close", a.vaultTunnelCloseHandler)
 	a.vaultPeopleRoutes(h)
 }
 
@@ -460,7 +469,7 @@ func vaultRead(w http.ResponseWriter, r *http.Request) (vaultRequest, bool) {
 
 // vaultStart: Auftrag im Hintergrund, sofort 202.
 func (a *updateAgent) vaultStart(w http.ResponseWriter, rec vaultJobRec, f func(ctx context.Context, out io.Writer) error) {
-	if err := a.vaultMay(context.Background()); err != nil && rec.Kind != "disable" { // Abschalten geht immer
+	if err := a.vaultMay(context.Background()); err != nil && rec.Kind != "disable" && rec.Kind != "tunnel-zu" { // Schließen geht immer
 		vaultBad(w, http.StatusConflict, err.Error())
 		return
 	}
@@ -831,6 +840,7 @@ func (a *updateAgent) vaultStatusHandler(w http.ResponseWriter, r *http.Request)
 		"partner":   vaultPartnerStatus(hs),
 		"env_stale": inst && role != vaultThere && st.Env != "" && a.vaultEnvSum() != st.Env,
 		"job_min":   int(since.Minutes()),
+		"tunnel":    a.vaultTunnelPort(), "tunnel_term": st.TunnelTerm, "fails_hour": a.vaultFailsNow(),
 		"backups":   a.vaultBackups(), "job": a.vault.job.status(), "pending": a.vaultPending(),
 	})
 }

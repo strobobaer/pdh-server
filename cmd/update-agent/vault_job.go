@@ -163,7 +163,7 @@ func (a *updateAgent) vaultPending() bool {
 }
 
 // vaultJobMust: Diese Aufträge laufen auch, wenn sie sich nicht festhalten lassen. Nach einem Neustart fehlt nur die Wiederaufnahme.
-func vaultJobMust(kind string) bool { return kind == "disable" || kind == "gate" || kind == "recover" }
+func vaultJobMust(kind string) bool { return kind == "disable" || kind == "gate" || kind == "recover" || kind == "tunnel-zu" }
 
 // vaultOwnDB: Dieser Server darf den Stand in der Datenbank pflegen.
 func (a *updateAgent) vaultOwnDB(ctx context.Context) bool {
@@ -193,7 +193,7 @@ func (a *updateAgent) vaultRunJob(rec vaultJobRec, f func(ctx context.Context, o
 		cancel()
 	}
 	if own := a.vaultOwnDB(context.Background()); !own {
-		if early := (errVaultNotHere{}); err != nil && !errors.As(err, &early) && rec.Kind != "standby" && rec.Kind != "backup" && rec.Kind != "disable" {
+		if early := (errVaultNotHere{}); err != nil && !errors.As(err, &early) && rec.Kind != "standby" && rec.Kind != "backup" && rec.Kind != "disable" && rec.Kind != "tunnel-zu" {
 			if msg := vaultJobError(err, a.vaultLog()); !strings.Contains(a.vaultLog(), msg) {
 				fmt.Fprintf(j, "FEHLER: %s\n", msg)
 			}
@@ -419,7 +419,7 @@ func (a *updateAgent) vaultResumeJob(rec vaultJobRec) {
 			}
 			return err
 		}
-		if r, _ := a.vaultRoleNow(ctx); r == vaultThere && rec.Kind != "standby" && rec.Kind != "backup" && rec.Kind != "disable" {
+		if r, _ := a.vaultRoleNow(ctx); r == vaultThere && rec.Kind != "standby" && rec.Kind != "backup" && rec.Kind != "disable" && rec.Kind != "tunnel-zu" && rec.Kind != "tunnel" {
 			return errVaultCut // inzwischen passiv: hier ist nichts mehr zu tun
 		}
 		return a.vaultFinish(ctx, rec, unit != "", out)
@@ -438,6 +438,13 @@ func (a *updateAgent) vaultFinish(ctx context.Context, rec vaultJobRec, ran bool
 		return nil
 	case "moved":
 		return a.vaultMoved(ctx, out)
+	case "tunnel-zu":
+		return a.vaultTunnelShut(ctx, out)
+	case "tunnel": // halb geöffnet bleibt nichts stehen
+		if err := a.vaultTunnelShut(ctx, out); err != nil {
+			return err
+		}
+		return errVaultRestart
 	case "gate":
 		if a.vaultLoad().Live {
 			return a.vaultGateCheck(ctx, out)

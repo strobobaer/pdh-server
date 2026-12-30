@@ -164,6 +164,8 @@ func (a *updateAgent) vaultTick(ctx context.Context, now time.Time, try map[stri
 		run("halt", vaultJobRec{What: "Abschalten abschließen", Kind: "recover"}, a.vaultDisable)
 	case st.Passive && now.Sub(try["umzug"]) >= 5*time.Minute:
 		run("umzug", vaultJobRec{What: "Prüfung nach dem Wechsel", Kind: "moved"}, a.vaultMoved)
+	case a.vaultTunnelStale(ctx, st):
+		run("tunnel", vaultJobRec{What: "Zugang über Cloudflare schließen", Kind: "tunnel-zu"}, a.vaultTunnelShut)
 	case st.Live && (a.vault.recheck.Load() || due("sperre", now.Sub(st.GateAt) >= vaultGateEvery || st.GateErr != "")):
 		run("sperre", vaultJobRec{What: "Prüfung der Sperre", Kind: "gate"}, a.vaultGateCheck)
 	case !st.Live && due("rest", st.Autostart || len(a.vaultOwnSites()) > 0):
@@ -175,6 +177,7 @@ func (a *updateAgent) vaultTick(ctx context.Context, now time.Time, try map[stri
 			return a.vaultRemoveSites(ctx)
 		})
 	}
+	a.vaultFailsCount(ctx, now)
 	// Abgeschaltet ändert sich nichts mehr: Dann genügt die letzte Sicherung
 	if due("sicherung", vaultBackupDue(st.BackupAt, now) && a.vaultActive(ctx)) {
 		run("sicherung", vaultJobRec{What: "Tägliche Sicherung", Kind: "backup"}, func(ctx context.Context, out io.Writer) error { return a.vaultBackup(ctx, "taeglich", out) })
