@@ -87,6 +87,9 @@ func CreateOrder(ctx context.Context, tx pgx.Tx, in OrderInput) (id, number stri
 		case it.Status != Waiting && it.Status != Stock:
 			return "", "", refuse("Zum Schärfen geben lässt sich nur ein Werkzeug, das im Lager liegt oder auf Schärfen wartet.")
 		}
+		if err := items[x.ID].apart(ctx, tx); err != nil {
+			return "", "", err
+		}
 	}
 	if in.ExpectedOn != nil && in.ExpectedOn.Format(isoDay) < orderDay(at) {
 		return "", "", refuseAt("expected_on", "Die erwartete Rückkehr liegt vor dem Versand.")
@@ -215,6 +218,9 @@ func Result(ctx context.Context, tx pgx.Tx, in ResultInput) error {
 		it.Storage = in.StorageID
 	}
 	it.Status = Waiting
+	if err := it.newHome(ctx, tx, before); err != nil {
+		return err
+	}
 	if err := it.step(ctx, tx, before, event{action: "back_blunt", partner: partner, storage: it.Storage, external: external, cost: in.Cost, at: in.At, by: in.By, note: in.Note}); err != nil {
 		return err
 	}

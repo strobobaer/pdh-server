@@ -173,6 +173,7 @@ type vaultStep struct {
 
 type VaultOwnData struct {
 	BaseData
+	Off                 bool // Tresor nicht eingerichtet: nur der Hinweis
 	Me                  vaultPerson
 	Steps               []vaultStep
 	Consent, ConsentRev string
@@ -207,6 +208,10 @@ func (h *Handler) vaultOwnMay(w http.ResponseWriter, r *http.Request, perm strin
 		http.NotFound(w, r)
 		return false
 	}
+	return h.vaultPageMay(w, r, perm)
+}
+
+func (h *Handler) vaultPageMay(w http.ResponseWriter, r *http.Request, perm string) bool {
 	if !h.hasPerm(r, perm) {
 		refuseText(w, r, http.StatusForbidden, tr(h.requestLang(r), "Dir fehlt das Recht für diese Seite."))
 		return false
@@ -214,9 +219,23 @@ func (h *Handler) vaultOwnMay(w http.ResponseWriter, r *http.Request, perm strin
 	return true
 }
 
+// vaultPageOff: Ohne eingerichteten Tresor kommt statt der Seite ein verständlicher Hinweis im Rahmen (weiter mit 404). Das Recht zählt
+// zuerst: Wer die Seite nicht öffnen dürfte, erfährt nicht, ob es einen Tresor gibt.
+func (h *Handler) vaultPageOff(w http.ResponseWriter, r *http.Request, perm, tpl, page string, b *BaseData, data any) bool {
+	if h.vaultOn(r.Context()) || !h.hasPerm(r, perm) {
+		return false
+	}
+	attachAreaFrame(b, &areaFrame{Key: page, Acts: pageActs{Std: defaultStd(b, tplListe)}})
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(http.StatusNotFound)
+	h.render(w, tpl, data)
+	return true
+}
+
 // VaultOwnPage: GET /kennwoerter.
 func (h *Handler) VaultOwnPage(w http.ResponseWriter, r *http.Request) {
-	if !h.vaultOwnMay(w, r, permVaultUse) {
+	off := VaultOwnData{BaseData: h.baseData(r, "vault", "Kennwörter", "Kennwörter"), Off: true}
+	if h.vaultPageOff(w, r, permVaultUse, "vault_own", "vault", &off.BaseData, &off) || !h.vaultPageMay(w, r, permVaultUse) {
 		return
 	}
 	ctx := r.Context()
@@ -295,6 +314,7 @@ func (h *Handler) vaultKick() {
 
 type VaultPeopleData struct {
 	BaseData
+	Off                   bool // Tresor nicht eingerichtet: nur der Hinweis
 	Rows                  []vaultPerson
 	Total, Ready, Waiting int
 	Locked, OpenCount     int
@@ -369,7 +389,8 @@ func (h *Handler) vaultMayPerson(r *http.Request, perm string, p vaultPerson) bo
 
 // VaultPeoplePage: GET /kennwoerter/verwalten.
 func (h *Handler) VaultPeoplePage(w http.ResponseWriter, r *http.Request) {
-	if !h.vaultOwnMay(w, r, permVaultView) {
+	off := VaultPeopleData{BaseData: h.baseData(r, "vault-admin", "Tresor verwalten", "Tresor verwalten"), Off: true}
+	if h.vaultPageOff(w, r, permVaultView, "vault_people", "vault-admin", &off.BaseData, &off) || !h.vaultPageMay(w, r, permVaultView) {
 		return
 	}
 	ctx := r.Context()

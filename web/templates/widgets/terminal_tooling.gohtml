@@ -2,7 +2,7 @@
      (tooling_change.gohtml, pdh-tooling.js), nur mit großen Tasten; Aussehen in pdh-tooling-touch.css. */}}
 {{define "terminal-tooling"}}{{$x := .Tool}}{{$d := .Tool.D}}
 <div class="t-head">
-  <a class="t-btn" href="{{if and $d $d.P (not $d.Done) (gt (len $d.Places) 1)}}/terminal/werkzeug{{else}}/terminal/neu{{end}}"><i class="ti ti-arrow-left" aria-hidden="true"></i> Zurück</a>
+  <a class="t-btn" href="{{if and $d $d.P (not $d.Done) (or $d.PCPlaces (gt (len $d.Places) 1))}}/terminal/werkzeug{{else}}/terminal/neu{{end}}"><i class="ti ti-arrow-left" aria-hidden="true"></i> Zurück</a>
   <div class="t-path" data-erf-hide><b>{{if and $d $d.P}}{{$d.P.Infra}} · {{$d.P.Name}}{{else}}Werkzeugwechsel{{end}}</b>{{with $x.Person}}<span> · {{.}}</span>{{end}}</div>
   <div class="t-clock" data-clock>&nbsp;</div>
 </div>
@@ -28,7 +28,8 @@
 <h2 class="t-rzh">Wo wird gewechselt?</h2>
 {{with .InItem}}<div class="t-picked"><span>Einbauen: <b>{{.Number}} · {{.Name}}</b></span><a class="t-btn" href="/terminal/werkzeug">Anderes</a></div>{{end}}
 {{if .Places}}<div class="t-rzgrid t-pickgrid">{{range .Places}}<a class="t-btn" href="/terminal/werkzeug?stelle={{.ID}}{{with $.In}}&amp;rein={{.}}{{end}}"><span>{{.Infra}} · {{.Name}}<small>{{if .UseID}}{{with .Item}}{{.}} · {{end}}{{.ItemName}}{{else}}leer{{end}}</small></span><i class="ti ti-chevron-right" aria-hidden="true"></i></a>{{end}}</div>
-{{else}}<div class="t-empty off"><i class="ti ti-map-pin" aria-hidden="true"></i> Hier gibt es keine passende Einsatzstelle, an der du wechseln darfst</div>{{end}}
+{{else if not .PCPlaces}}<div class="t-empty off"><i class="ti ti-map-pin" aria-hidden="true"></i> Hier gibt es keine passende Einsatzstelle, an der du wechseln darfst</div>{{end}}
+{{with .PCPlaces}}<div class="t-rznote" role="note"><b>Hier nicht wählbar:</b> {{range $i, $p := .}}{{if $i}}; {{end}}{{$p.Infra}} · {{$p.Name}}{{end}}. Kleinteile werden als Menge gewechselt. Bitte am PC wechseln.</div>{{end}}
 <form class="tlt-scan" method="get" action="/terminal/werkzeug"><label class="t-rzname">Oder Werkzeug scannen<input type="text" id="tl-code" name="code" data-tl-scan-first data-scan-go maxlength="300" autocomplete="off" enterkeyhint="go" placeholder="Nummer oder Gravur" required></label>
   <button type="submit" class="t-btn"><i class="ti ti-search" aria-hidden="true"></i> Suchen</button>{{template "terminal-tooling-scan" (dict "Fill" "tl-code")}}</form>
 {{end}}
@@ -37,7 +38,8 @@
 <form method="post" action="/terminal/werkzeug" class="t-rzadd" autocomplete="off" data-tl-wizard data-tl-start="{{.Step}}" data-tl-suggest-url="/terminal/werkzeug/vorschlag" data-tl-now="{{.Clock}}" data-tl-online="/health">
   <input type="hidden" name="person" value="{{$p}}"><input type="hidden" name="stelle" value="{{.P.ID}}"><input type="hidden" name="einsatz" value="{{.P.UseID}}"><input type="hidden" name="stand" value="{{.Stamp}}">
   <input type="hidden" name="once" value="{{.Once}}"><input type="hidden" name="at0" value="{{.Now}}">
-  <div>{{if $out}}Im Einsatz: <b>{{with .P.Item}}{{.}} · {{end}}{{.P.ItemName}}</b> seit {{.P.SinceText}}{{else}}Die Einsatzstelle ist leer.{{end}}</div>
+  <div>{{if $out}}Im Einsatz: <b>{{with .P.Item}}{{.}} · {{end}}{{.P.ItemName}}</b> seit {{.P.SinceText}}{{else}}Die Einsatzstelle ist leer.{{end}}{{with .Inside}}<br><small>Messer: {{.Label}}{{if .Open}} – nicht als scharf gemeldet{{end}}</small>{{end}}</div>
+  {{with .Inside}}<input type="hidden" name="messer_einsatz" value="{{.UseID}}"><input type="hidden" name="messer_stand" value="{{.Stamp}}">{{end}}
   <ol class="tl-steps" data-tl-steps hidden></ol>
   {{if $out}}<section class="tl-step" data-tl-step="Raus" data-tl-key="raus"><h2 class="t-rzh">Raus</h2>
     <fieldset class="tlt-set"><legend>Warum?</legend><div class="t-rzgrid">
@@ -48,9 +50,10 @@
       {{if .Faults}}{{$v := $f.Get "fault_id"}}<label class="t-rzname">Zugehörige Störung<select name="fault_id"><option value="">– keine –</option>{{range .Faults}}<option value="{{.Value}}"{{if eq .Value $v}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>{{end}}</div>
     <fieldset class="tlt-set"><legend>Wohin?</legend><div class="t-rzgrid">
       {{if or (not .Out) .Out.Sharpenable}}<label class="t-opt"><input type="radio" name="ziel" value="waiting" data-tl-switch="ziel"{{if eq $to "waiting"}} checked{{end}}><span>wartet auf Schärfen</span></label>{{end}}
-      <label class="t-opt"><input type="radio" name="ziel" value="stock" data-tl-switch="ziel"{{if eq $to "stock"}} checked{{end}}><span>ohne Schärfen ins Lager</span></label>
-      {{if .CanRetire}}<label class="t-opt"><input type="radio" name="ziel" value="retire" data-tl-switch="ziel"{{if eq $to "retire"}} checked{{end}}><span>ausmustern</span></label>
+      <label class="t-opt"><input type="radio" name="ziel" value="stock" data-tl-switch="ziel"{{if eq $to "stock"}} checked{{end}}><span>{{if .Inside}}ins Lager{{else}}ohne Schärfen ins Lager{{end}}</span></label>
+      {{if .Inside}}{{else if .CanRetire}}<label class="t-opt"><input type="radio" name="ziel" value="retire" data-tl-switch="ziel"{{if eq $to "retire"}} checked{{end}}><span>ausmustern</span></label>
       {{else}}<label class="t-opt"><input type="radio" name="ziel" value="propose" data-tl-switch="ziel"{{if eq $to "propose"}} checked{{end}}><span>Ausmustern vorschlagen</span></label>{{end}}</div></fieldset>
+    {{with .Inside}}<p>Die Messer bleiben im Kopf und laufen nach dem nächsten Einbau weiter.{{if not .May}} Du darfst die Messer im Kopf nicht ändern. Ihre Laufleistung bleibt leer.{{end}}</p>{{end}}
     <div class="tlt-set" data-tl-when="ziel=retire,propose"><fieldset class="tlt-set"><legend>Grund für das Ausmustern</legend>{{$v := $f.Get "retire_reason_id"}}
       <div class="t-rzgrid">{{range .RetireReasons}}<label class="t-opt"><input type="radio" name="retire_reason_id" value="{{.Value}}"{{if eq .Value $v}} checked{{end}}><span>{{.Label}}</span></label>{{else}}<div class="t-empty off">Es gibt noch keine Gründe. Sie werden am PC angelegt.</div>{{end}}</div></fieldset></div>
     <div data-tl-when="ziel=waiting,stock,propose">{{$v := $f.Get "storage_node_id"}}<label class="t-rzname">Lagerort<select name="storage_node_id"><option value="">– Stammplatz –</option>{{range .Storages}}<option value="{{.Value}}"{{if eq .Value $v}} selected{{end}}>{{.Label}}</option>{{end}}</select></label></div>
@@ -62,17 +65,16 @@
       <button type="button" class="t-btn" data-tl-ago="60">vor 1 Stunde</button><button type="button" class="t-btn" data-tl-ago="120">vor 2 Stunden</button></div>
     <label class="t-rzname">Zeitpunkt des Wechsels<input type="datetime-local" name="at" value="{{$f.Get "at"}}"></label>
   </section>
-  {{if .Units}}<section class="tl-step" data-tl-step="Laufleistung" data-tl-key="lauf"><h2 class="t-rzh">Laufleistung</h2>
+  {{if or .Units (and .Inside .Inside.Units)}}<section class="tl-step" data-tl-step="Laufleistung" data-tl-key="lauf"><h2 class="t-rzh">Laufleistung</h2>
     <p>Wie viel ist das ausgebaute Werkzeug gelaufen? Leer lassen, wenn du es nicht weißt.</p>
-    {{range .Units}}<div class="tlt-set"><label class="t-rzname">{{.Name}} ({{.Short}})<input type="text" id="tl-w-{{.UnitID}}" name="w_{{.UnitID}}" inputmode="decimal" maxlength="14" data-tl-unit="{{.Short}}" value="{{$f.Get (printf "w_%s" .UnitID)}}"></label>
-      <input type="hidden" name="u_{{.UnitID}}" value="{{$f.Get (printf "u_%s" .UnitID)}}">
-      <div class="t-picked" data-tl-suggest="{{.UnitID}}"{{if not .Suggest}} hidden style="display:none"{{end}}><small>{{.Hint}}</small><button type="button" class="t-btn" data-tl-take="{{.UnitID}}" data-value="{{.Suggest}}" hidden>Übernehmen</button></div></div>{{end}}
+    {{template "terminal-tooling-values" (dict "Units" .Units "F" $f "Pre" "")}}
+    {{with .Inside}}{{if .Units}}<p><b>Messer: {{.Label}}</b></p>{{template "terminal-tooling-values" (dict "Units" .Units "F" $f "Pre" "m_")}}{{end}}{{end}}
   </section>{{end}}
   <section class="tl-step" data-tl-step="Rein" data-tl-key="rein"><h2 class="t-rzh">Rein</h2>
     {{if .OutOnly}}<p>{{.OutOnly}}</p>
     {{else if .Stock}}<div class="tlt-scan" data-tl-scanrow hidden><label class="t-rzname">Werkzeug scannen oder antippen<input type="text" id="tl-scan" data-tl-filter placeholder="Nummer oder Gravur"></label>{{template "terminal-tooling-scan" (dict "Fill" "tl-scan")}}</div>
     <div class="t-rznote bad" role="status" data-tl-nohit hidden>Kein passendes Werkzeug: Es liegt nicht scharf im Lager oder passt nicht zu dieser Einsatzstelle.</div>
-    <div class="t-rzgrid" data-tl-list>{{$v := $f.Get "rein"}}{{range .Stock}}<label class="t-opt" data-tl-find="{{.Number}} {{.Engraved}} {{.Name}} {{.Model}}" data-tl-num="{{.Number}}" data-tl-eng="{{.Engraved}}"><input type="radio" name="rein" value="{{.ID}}" data-tl-label="{{.Number}} · {{.Name}}"{{if eq .ID $v}} checked{{end}}><span class="tlt-tool"><b>{{.Number}}{{with .Engraved}} ({{.}}){{end}}</b>{{.Name}}<small>{{.Dims}}{{if and .Dims .StoragePath}} · {{end}}{{.StoragePath}}</small>{{if .AtLimit}}<small>Schärfgrenze erreicht</small>{{end}}</span></label>{{end}}</div>
+    <div class="t-rzgrid" data-tl-list>{{$v := $f.Get "rein"}}{{range .Stock}}<label class="t-opt" data-tl-find="{{.Number}} {{.Engraved}} {{.Name}} {{.Model}}" data-tl-num="{{.Number}}" data-tl-eng="{{.Engraved}}"><input type="radio" name="rein" value="{{.ID}}" data-tl-label="{{.Number}} · {{.Name}}"{{if .KnivesOpen}} disabled data-tl-blocked{{else if eq .ID $v}} checked{{end}}><span class="tlt-tool"><b>{{.Number}}{{with .Engraved}} ({{.}}){{end}}</b>{{.Name}}<small>{{.Dims}}{{if and .Dims .StoragePath}} · {{end}}{{.StoragePath}}</small>{{if .IsHead}}<small>{{with .Inside}}Messer: {{.Label}}{{if .Open}} – nicht als scharf gemeldet, bitte am PC melden{{end}}{{else}}ohne Messer{{end}}</small>{{end}}{{if .AtLimit}}<small>Schärfgrenze erreicht</small>{{end}}</span></label>{{end}}</div>
     {{else}}<div class="t-empty off">Kein scharfes Werkzeug dieser Art im Lager</div>{{end}}
     {{if $out}}<label class="t-opt"><input type="checkbox" name="nichts" value="1" data-tl-none data-tl-label="nichts"{{if eq ($f.Get "nichts") "1"}} checked{{end}}><span>Nichts einbauen</span></label>
     {{else}}<label class="t-rzname">Bemerkung (freiwillig)<input type="text" name="note" value="{{$f.Get "note"}}" maxlength="2000"></label>{{end}}
@@ -87,9 +89,15 @@
 </form>
 {{end}}{{end}}
 
+{{/* Felder der Laufleistung: Units, F, Pre („m_“ für die Messer im Kopf) */}}
+{{define "terminal-tooling-values"}}{{$f := .F}}{{$p := .Pre}}{{range .Units}}{{$k := printf "%s%s" $p .UnitID}}<div class="tlt-set"><label class="t-rzname">{{.Name}} ({{.Short}})<input type="text" id="tl-w-{{$k}}" name="w_{{$k}}" inputmode="decimal" maxlength="14" data-tl-unit="{{.Short}}" value="{{$f.Get (printf "w_%s" $k)}}"></label>
+      <input type="hidden" name="u_{{$k}}" value="{{$f.Get (printf "u_%s" $k)}}">
+      <div class="t-picked" data-tl-suggest="{{$k}}"{{if not .Suggest}} hidden style="display:none"{{end}}><small>{{.Hint}}</small><button type="button" class="t-btn" data-tl-take="{{$k}}" data-value="{{.Suggest}}" hidden>Übernehmen</button></div></div>{{end}}{{end}}
+
 {{define "terminal-tooling-done"}}
 <dl class="tl-facts">
   <div><dt>Jetzt eingebaut</dt><dd>{{with .InItem}}{{.Number}} · {{.Name}}{{else}}nichts{{end}}</dd></div>
+  {{with .RemovedKnives}}<div><dt>Messer im ausgebauten Kopf</dt><dd>{{with .Item}}{{.}} · {{end}}{{.ItemName}}{{range .Values}}<div>{{.Text}}</div>{{end}}</dd></div>{{end}}
   {{with .Removed}}<div><dt>Ausgebaut</dt><dd>{{.Item}} · {{.ItemName}} – {{t $.OutState}}</dd></div>
   <div><dt>Laufleistung</dt><dd>{{range .Values}}<div>{{.Text}}</div>{{else}}nicht eingetragen{{end}}</dd></div>{{end}}
 </dl>

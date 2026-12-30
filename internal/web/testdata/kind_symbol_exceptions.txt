@@ -299,3 +299,10 @@ web/templates/widgets/esppdh_template_parts.gohtml|1|ti-alert-triangle" aria-hid
 web/templates/widgets/esppdh_template_parts.gohtml|1|ti-alert-triangle" aria-hidden="true"></i> Diese Meldung|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
 internal/web/tooling_sharpen.go|1|ti-alert-triangle"}, {"fertig"|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
 web/templates/legal_apply.gohtml|1|ti-alert-triangle" aria-hidden="true"></i> <b>{{t "Abstand|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
+internal/web/warp_page.go|1|ti-alert-triangle", "err"|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
+web/templates/warp.gohtml|1|ti-player-pause" aria-hidden="true"></i> {{t "ruht|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
+web/templates/warp.gohtml|1|ti-alert-triangle" aria-hidden="true"></i> {{t "Noch offen|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
+web/templates/warp.gohtml|1|ti-alert-triangle" aria-hidden="true"></i> {{t .C.RuleNote|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
+web/templates/warp.gohtml|1|ti-alert-triangle" aria-hidden="true"></i> {{t "In der|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
+web/templates/warp.gohtml|1|ti-alert-triangle" aria-hidden="true"></i> {{t "Bei Cloudfla|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
+web/templates/warp.gohtml|1|ti-list-check" aria-hidden="true"></i> {{t "Prüfliste|Überschrift der Prüfliste, keine Vorgangsart

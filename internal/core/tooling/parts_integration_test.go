@@ -625,3 +625,52 @@ func TestPartsRoleHidden(t *testing.T) {
 		t.Fatalf("Meldung: %v", err)
 	}
 }
+
+// Eine krumme eingebaute Menge kommt heraus: ganze Stücke und einmal der Rest – nicht in lauter krummen Teilen.
+func TestPartsOddRest(t *testing.T) {
+	for _, c := range []struct {
+		blunt, back, gone float64
+		field             string
+	}{{1.25, 1.25, 0, "qty_back"}, {1.25, 0.75, 0.5, "qty_back"}, {2.5, 0, 0, ""}, {2, 0.5, 0, ""}, {1, 1, 0.5, ""}} {
+		e := newPartEnv(t, 10)
+		e.exec(`UPDATE spare_parts SET unit = 'm' WHERE id = $1`, e.part)
+		use := e.mustSwap(ChangeInput{InPart: e.part, InNode: e.sharp, InQty: 2.5, At: ago(5)}).InUse
+		e.exec(`UPDATE spare_parts SET unit = 'Stk' WHERE id = $1`, e.part)
+		in := ChangeInput{ExpectUse: use, OutBlunt: c.blunt, OutBack: c.back, OutGone: c.gone, StorageID: e.sharp}
+		if c.gone > 0 {
+			in.RetireReasonID = e.retire
+		}
+		_, err := e.swap(in)
+		if c.field != "" {
+			wantField(t, err, c.field)
+			e.wantStock(7.5, 2.5, 0, 0)
+			continue
+		}
+		if err != nil {
+			t.Fatalf("%+v: %v", c, err)
+		}
+		e.wantStock(7.5+c.back, 0, c.blunt, 0)
+	}
+}
+
+// Ein abgelehnter Vorschlag macht das Werkzeug wieder scharf: Am Lagerort für stumpfe Teile darf es dann nicht liegen.
+func TestDeclineChecksHome(t *testing.T) {
+	e := newPartEnv(t, 0)
+	a := e.item(NewItem{StorageID: e.sharp})
+	if err := e.tx(func(tx pgx.Tx) error {
+		return Propose(context.Background(), tx, RetireInput{ItemID: a, Expect: e.last(a), ReasonID: e.retire, At: ago(1), By: e.user})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	decline := func() error {
+		return e.tx(func(tx pgx.Tx) error { return Decline(context.Background(), tx, a, e.last(a), e.user, "") })
+	}
+	e.exec(`UPDATE tooling_items SET storage_node_id = $2 WHERE id = $1`, a, e.blunt)
+	wantRefused(t, decline(), "scharf am Ort „stumpf“")
+	e.wantStatus(a, Proposed)
+	e.exec(`UPDATE tooling_items SET storage_node_id = $2 WHERE id = $1`, a, e.sharp)
+	if err := decline(); err != nil {
+		t.Fatal(err)
+	}
+	e.wantStatus(a, Stock)
+}

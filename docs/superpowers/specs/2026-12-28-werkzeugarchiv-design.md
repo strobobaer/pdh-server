@@ -329,4 +329,24 @@ Sie gehen den Abschnitten 7, 9 und 12 vor.
 - **Aus dem Lager übernehmen:** nur von Orten für scharfe Teile, ein Stück je Werkzeug, nicht in der Reihenerfassung. Löschen des Werkzeugs bucht das Stück zurück und braucht dafür das Lagerrecht. **[F]**
 - **Mindestbestand** zählt jedes Stück im Besitz, auch eingebaute, stumpfe und versendete (Anwender 30.12.2026).
 - **Warnung „zu wenig einsatzbereit“** (Anwender 30.12.2026): je Art einschaltbar mit Mindestzahl, ab Werk aus; sie gilt für jedes Teil einzeln. Am Teil: leer = Zahl der Art, 0 = keine Warnung. Ist die Art aus, warnt auch eine Zahl am Teil nicht. Gezählt wird der scharfe Bestand aller Lagerorte, Reserviertes ist dort schon abgebucht; gewarnt wird, wenn weniger da ist als die Zahl. Die Nachricht geht an die Zuständigen der Art, sonst an den Einkäufer des Teils, einmal je Unterschreiten. **[F]** für Empfänger und Zählweise.
-- **Offen (5b):** Kopf, Messersatz und einzelne Messer im Kopf (`parent_use_id`), Ausführung beim Anlegen.
+- Kopf, Messersatz und einzelne Messer im Kopf: Abschnitt 22.
+
+## 22. Festlegungen aus Paket 5b (30.12.2026)
+- **Ausführung** (Werkzeug, Messersatz, Kopf) steht am Werkzeug, die Art gibt sie nur vor. Ändern geht, solange es nicht eingebaut ist und es noch keinen Messertausch gab. **[F]**
+- **Inhalt eines Kopfs:** höchstens ein Satz oder eine Sorte loser Messer. Welche Art hineingehört, steht an der Art des Kopfs. **[F]**
+- **Laufleistung:** Der Inhalt hat einen eigenen Einsatz (`parent_use_id`); Kopf und Messer zählen und werden fällig jeder für sich.
+- **Ausbau eines Kopfs:** Vorgabe „ins Lager“. Der Ausbau fragt nichts zur Schärfe und sperrt nichts (Anwender 30.12.2026). Die Messer bleiben im Kopf, ihr Stand und ihre Laufleistung laufen nach dem nächsten Einbau weiter.
+- **Sperre ab dem Messertausch** (Anwender 30.12.2026: „Kopf gesperrt ab Tausch“): Kommen neue Messer in einen Kopf, auch in einen leeren, lässt er sich nicht einbauen, bis sie mit „Messer scharf melden“ gemeldet sind (`knives_open`, Schritt `knives_sharp`, Migration 643). Das gilt auch für Messer, die nicht geschärft werden.
+- **Tausch am eingebauten Kopf:** Er bleibt eingebaut und ist als „nicht als scharf gemeldet“ markiert. Melden geht auch dort; ohne Meldung sperrt der nächste Einbau. Strengere Fassung, der Anwender kann widersprechen.
+- **Melden** braucht „Schärfen buchen“ am Kopf und an seinen Messern und lässt sich wie jeder letzte Schritt zurücknehmen. „Geschärft zurück“ am Satz im Kopf zählt die Schärfung, ersetzt die Meldung aber nicht. Werden alle Messer herausgenommen, ist der leere Kopf nicht gesperrt.
+- **Messertausch** nur am PC. Das Terminal wechselt den Kopf samt Inhalt. **[F]**
+- **Satz im Kopf** lässt sich dort schärfen, sonst nicht einzeln bewegen, beauftragen, versenden, ausmustern oder löschen. Sein Lagerort bleibt der Stammplatz. **[F]**
+- **Einzelne Messer ersetzen:** Der Satz behält Laufleistung und Zahl der Schärfungen. **[F]** Steckt er in einem Kopf, ist dieser danach gesperrt wie nach einem Messertausch, bei jeder Anzahl. Der Schritt steht auch im Verlauf des Kopfs, hängt an dem des Satzes und geht nur dort zurück; nötig ist das Wechselrecht auch am Kopf.
+- **Rechte:** kein neues. Für mitgehende Messer genügt das Wechselrecht am Kopf; Herausnehmen und Einsetzen verlangt es auch an den Messern, bei losen Messern dazu „Lager buchen“. **[F]**
+- **Zurücknehmen** nur am Kopf, immer Kopf und Messer zusammen. Wurden dabei lose Messer ausgemustert, nur der Bereichsadministrator (ein ausgemusterter Satz: zuerst in seiner Akte). Die Messer müssen nach Art und Plätzen noch in den Kopf passen.
+- **Laufleistung mitgehender Messer** trägt nur ein, wer sie an diesen Messern auch nachtragen dürfte; ausbauen lässt sich der Kopf ohne diese Angabe.
+- **Lose Messer** laufen nach dem nächsten Einbau weiter: Es zählen alle Einsätze in diesem Kopf seit dem Einsetzen, in Einheiten und in Tagen.
+- **Fremde Messer beim Ausbau des Kopfs** (PC und Terminal): Wer nur den Kopf wechseln darf, trägt für die Messer keine Laufleistung ein; sie bleibt leer. Sehen allein genügt nicht, auch nicht beim Nachtragen.
+- **Satz im ausgebauten Kopf** heißt „Im Kopf“, nicht „scharf im Lager“, und steht nicht unter „Wartet auf Schärfen“.
+- **Kachel „Werkzeuge nach Zustand“:** Ein Satz in einem Kopf zählt nicht als „scharf im Lager“.
+- **Messertausch zählt**, wenn Messer heraus und andere hinein kamen; nur Einsetzen oder nur Herausnehmen zählt nicht.

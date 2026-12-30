@@ -31,8 +31,10 @@ type toolingPlaceRow struct {
 	Days                                   int
 	CanChange                              bool
 	Gone                                   bool       // Anlage stillgelegt: nur noch ausbauen
-	Due                                    toolingDue // Laufleistung und Frist des eingebauten Werkzeugs
-	PartID                                 string     // Kleinteile als Menge: statt ItemID, Item = Stückzahl und Teilenummer
+	Due                                    toolingDue // Laufleistung und Frist des eingebauten Werkzeugs, bei Köpfen auch der Messer
+	OwnDue                                 toolingDue // nur des Werkzeugs selbst
+	Inside                                 *toolingInside
+	PartID                                 string // Kleinteile als Menge: statt ItemID, Item = Stückzahl und Teilenummer
 	Qty                                    float64
 	Parts                                  bool   // Kleinteile sitzen darin (auch fremde, PartID leer)
 	Tracking                               string // Führung der Art
@@ -102,7 +104,7 @@ func (h *Handler) toolingPlaceRows(ctx context.Context, places toolingPlaces, se
 		return nil, err
 	}
 	rows.Close()
-	if err := h.toolingPlaceDues(ctx, places.lang, out); err != nil {
+	if err := h.toolingPlaceDues(ctx, places, out); err != nil {
 		return nil, err
 	}
 	order := map[string]int{} // Reihenfolge der Anlagen wie im Baum
@@ -120,6 +122,10 @@ const toolingPlaceClosed = "Diese Einsatzstelle ist stillgelegt."
 
 // toolingByDue: fällige zuerst, dann die laut Zähler voraussichtlich fälligen, dann nach Ausschöpfung des Intervalls; ohne Intervall am Ende.
 func toolingByDue(list []toolingPlaceRow) {
+	sort.SliceStable(list, func(a, b int) bool { return toolingDueLess(list[a].Due, list[b].Due) })
+}
+
+func toolingDueLess(x, y toolingDue) bool {
 	rank := func(d toolingDue) int {
 		switch {
 		case d.Level == tooling.LevelDue:
@@ -135,13 +141,10 @@ func toolingByDue(list []toolingPlaceRow) {
 		}
 		return 5
 	}
-	sort.SliceStable(list, func(a, b int) bool {
-		x, y := list[a].Due, list[b].Due
-		if rx, ry := rank(x), rank(y); rx != ry {
-			return rx < ry
-		}
-		return x.Percent > y.Percent
-	})
+	if rx, ry := rank(x), rank(y); rx != ry {
+		return rx < ry
+	}
+	return x.Percent > y.Percent
 }
 
 // toolingFreePlaces: leere, aktive Einsatzstellen, an denen die Person einbauen darf.
@@ -152,8 +155,8 @@ func (h *Handler) toolingFreePlaces(r *http.Request, places toolingPlaces) []too
 	}
 	can := h.toolingInfraCheck(r, permToolingChange)
 	var out []toolingPlaceRow
-	for _, p := range list {
-		if !p.Gone && can(p.InfraID) {
+	for _, p := range list { // für ein Einzelwerkzeug, also ohne Stellen für Mengen
+		if !p.Gone && p.Tracking != tooling.TrackQuantity && can(p.InfraID) {
 			out = append(out, p)
 		}
 	}
@@ -356,6 +359,7 @@ type toolingPlaceData struct {
 	InfraLabel         string
 	Uses               []toolingUseRow
 	Planned, Unplanned int
+	Knives             string // Zahl der Messertausche an Köpfen hier
 	Kinds              []partnerOption
 	Users              []UserOption
 	Groups             []partnerOption
@@ -407,6 +411,9 @@ func (h *Handler) toolingPlaceRender(w http.ResponseWriter, r *http.Request, for
 		d.Err = tr(lang, "Die Einsätze konnten gerade nicht geladen werden.")
 	}
 	d.Planned, d.Unplanned = h.toolingUsesShown(r, d.Uses, seen, lang)
+	if d.Knives, err = h.toolingKnifeCount(ctx, `u.place_id = $1::uuid`, id); err != nil {
+		componentLog("werkzeuge").Error().Err(err).Msg("messertausche zählen")
+	}
 	if d.F == nil {
 		d.F = url.Values{"infrastructure_id": {p.InfraID}, "name": {p.Name}, "kind_id": {p.KindID}, "responsible_to": {p.RespID},
 			"responsible_group_id": {p.GroupID}, "notes": {p.Notes}, "sort": {strconv.Itoa(p.Sort)}, "active": {map[bool]string{true: "1", false: "0"}[p.Active]}}
@@ -538,6 +545,7 @@ type toolingInfraData struct {
 	Err                string
 	MultiInfra         bool
 	SharpCost          string // Schärfkosten nach Einsätzen hier (nur mit Recht am Werkzeug)
+	Knives             string // Zahl der Messertausche an Köpfen hier
 }
 
 const toolingInfraUses = 50
@@ -577,6 +585,9 @@ func (h *Handler) InfraToolingWeb(w http.ResponseWriter, r *http.Request) {
 		}
 		err = h.db.QueryRow(ctx, `SELECT COUNT(*) FILTER (WHERE NOT unplanned), COUNT(*) FILTER (WHERE unplanned) FROM tooling_uses
 			WHERE infrastructure_id = ANY($1::uuid[]) AND ended_at IS NOT NULL AND voided_at IS NULL AND parent_use_id IS NULL`, ids).Scan(&d.Planned, &d.Unplanned)
+	}
+	if err == nil {
+		d.Knives, err = h.toolingKnifeCount(ctx, `u.infrastructure_id = ANY($1::uuid[])`, ids)
 	}
 	if err == nil {
 		d.SharpCost, err = h.toolingInfraCost(r, ids)

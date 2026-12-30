@@ -99,7 +99,7 @@ var pageTemplateOf = map[string]pageTemplate{
 	"help": tplDetail,
 	// Einstellungen
 	"core": tplEinst, "serverconfig": tplEinst,
-	"serverload": tplEinst, "network": tplEinst, "tailnet": tplEinst, "backup": tplEinst, "roles": tplEinst,
+	"serverload": tplEinst, "network": tplEinst, "tailnet": tplEinst, "warp": tplEinst, "backup": tplEinst, "roles": tplEinst,
 	// Bereich Design: Arbeitsplatz mit Baum der Bibliothek (design_workplace.go)
 	"design": tplBaum,
 	"cleanup": tplEinst, "attachments-cleanup": tplEinst, "direktlinks": tplEinst, "masterdata": tplEinst, "support": tplEinst, "ui-catalog": tplEinst, "saver-device": tplEinst, "saver-windows": tplEinst, "device-identities": tplEinst, "directory-sync": tplEinst,

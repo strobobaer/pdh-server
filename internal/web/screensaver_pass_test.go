@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/tls"
+	"errors"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -21,6 +22,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/golang-jwt/jwt/v5"
 
+	"pdh/internal/core/cfaccess"
 	"pdh/internal/core/users"
 	"pdh/pkg/middleware"
 )
@@ -587,6 +589,47 @@ func TestSaverPassRejectedByEveryChecker(t *testing.T) {
 			t.Errorf("mcpAuth (%s): angenommen", via)
 		}
 	}
+	// 11. Eingang für Cloudflare-Geräte: Der Ausweis ist kein Nachweis von Cloudflare, auch nicht mit den richtigen Angaben darin
+	t.Run("Cloudflare-Geräte", func(t *testing.T) {
+		l := newWarpLab(t)
+		l.h.jwtSecret = saverTestSecret
+		if err := l.open(t); err != nil || !l.now().Open() {
+			t.Fatal(err, l.now())
+		}
+		sign := warpSigner(t, l)
+		in := func(proof string, cookie bool) bool {
+			ok := false
+			r := warpReq("intern.firma.de", proof)
+			if cookie {
+				r.AddCookie(&http.Cookie{Name: "CF_Authorization", Value: raw})
+				r.AddCookie(&http.Cookie{Name: "pdh_token", Value: raw})
+				r.Header.Set("Authorization", "Bearer "+raw)
+			}
+			l.h.WarpMiddleware(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { ok = true })).ServeHTTP(httptest.NewRecorder(), r)
+			return ok
+		}
+		if !in(sign("a@firma.de", nil), false) { // Gegenprobe: Der Schlüssel ist da, abgewiesen wird wegen des Ausweises
+			t.Fatal("echter Nachweis abgewiesen")
+		}
+		tok := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"iss": "https://firma.cloudflareaccess.com", "aud": l.now().AUD, "sub": "s1",
+			"email": "a@firma.de", "type": "app", "exp": now.Add(time.Hour).Unix()})
+		tok.Header["kid"] = "k1"
+		own, err := tok.SignedString([]byte(saverTestSecret))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for name, proof := range map[string]string{"Ausweis": raw, "mit dem Schlüssel des PDH unterschrieben": own} {
+			if c, err := l.h.warpGate.verifier("firma").Verify(context.Background(), proof, l.now().AUD); !errors.Is(err, cfaccess.ErrInvalid) || c.Email != "" {
+				t.Errorf("Verify, %s: %+v %v", name, c, err)
+			}
+			if in(proof, false) {
+				t.Errorf("Eingang, %s: durchgelassen", name)
+			}
+		}
+		if in("", true) {
+			t.Error("Eingang: Ausweis als Cookie oder Bearer durchgelassen")
+		}
+	})
 	// 10. Terminal-Software (Geräte-Geheimnis als Bearer): ohne passendes Geheimnis 401
 	for _, via := range vias {
 		w := httptest.NewRecorder()
@@ -653,6 +696,7 @@ var jwtCheckSites = map[string]jwtCheckSite{
 	"internal/web/password_policy.go:pwChangeState":                 {1, "Teil 7"},
 	"internal/web/terminal_location.go:terminalOwnID":               {1, "Teil 6"},
 	"internal/web/terminal_test_view.go:testViewClaims":             {1, "Teil 8"},
+	"internal/core/cfaccess/cfaccess.go:Verify":                     {1, "Teil 11 (Nachweis von Cloudflare)"},
 	"pkg/middleware/middleware.go:Auth":                             {1, "Teil 5"},
 	"internal/web/screensaver_pass.go:parseSaverPass":               {2, "der Ausweis selbst"},
 	"internal/web/app_package.go:appPackageTokenOK":                 {1, "Teil 9 (eigener Schlüssel)"},

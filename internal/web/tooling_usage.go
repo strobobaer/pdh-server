@@ -45,6 +45,7 @@ type toolingDue struct {
 	Units   []toolingUnitView
 	DueOn   string // spätestens an diesem Arbeitstag (Intervall in Tagen)
 	Limits  bool   // es gibt ein Intervall
+	Of      string // gehört nicht zum Kopf selbst, sondern zu seinen Messern
 }
 
 const toolingLikely = "laut Zähler voraussichtlich fällig"
@@ -94,7 +95,10 @@ func (d toolingDue) Text() string {
 			break
 		}
 	}
-	return joinSub(s, d.Likely, d.DueOn)
+	if s = joinSub(s, d.Likely, d.DueOn); d.Of != "" && s != "" {
+		s = d.Of + ": " + s
+	}
+	return s
 }
 
 // toolingAmount: „142 von 200 h“; atLeast = es fehlen Werte früherer Einsätze.
@@ -168,23 +172,47 @@ func (h *Handler) toolingDues(ctx context.Context, lang string, to time.Time, co
 
 // toolingPlaceDues ergänzt die Einsatzstellen um den Stand ihres Werkzeugs – nicht bei einem Werkzeug einer anderen
 // Abteilung (ItemID leer) und ohne Fälligkeit an einer stillgelegten Anlage.
-func (h *Handler) toolingPlaceDues(ctx context.Context, lang string, list []toolingPlaceRow) error {
-	var ids []string
+// Bei einem Kopf gehört der Stand seiner Messer dazu; ist er dringender, gilt er für die Einsatzstelle (OwnDue bleibt der des Kopfs).
+func (h *Handler) toolingPlaceDues(ctx context.Context, places toolingPlaces, list []toolingPlaceRow) error {
+	var ids, heads []string
 	for _, p := range list {
 		if p.UseID != "" && (p.ItemID != "" || p.PartID != "") {
 			ids = append(ids, p.UseID)
+			if p.ItemID != "" {
+				heads = append(heads, p.ItemID)
+			}
 		}
 	}
 	if len(ids) == 0 {
 		return nil
 	}
+	inside, err := h.toolingInsides(ctx, places, heads)
+	if err != nil {
+		return err
+	}
+	for _, x := range inside {
+		if x.UseID != "" && !x.Foreign() {
+			ids = append(ids, x.UseID)
+		}
+	}
+	lang := places.lang
 	dues, err := h.toolingDues(ctx, lang, time.Now(), `u.id = ANY($2::uuid[])`, ids)
 	for i := range list {
-		d := dues[list[i].UseID]
-		if list[i].Gone {
-			d.Level, d.Likely, d.Missing, d.DueOn = tooling.LevelNone, "", false, ""
+		calm := func(d toolingDue) toolingDue {
+			if list[i].Gone {
+				d.Level, d.Likely, d.Missing, d.DueOn = tooling.LevelNone, "", false, ""
+			}
+			return d
 		}
-		list[i].Due = d
+		list[i].Due = calm(dues[list[i].UseID])
+		list[i].OwnDue = list[i].Due
+		if x := inside[list[i].ItemID]; x != nil {
+			x.Due = calm(dues[x.UseID])
+			if list[i].Inside = x; toolingDueLess(x.Due, list[i].Due) {
+				list[i].Due = x.Due
+				list[i].Due.Of = tr(lang, "Messer")
+			}
+		}
 	}
 	return err
 }
@@ -304,11 +332,12 @@ func (h *Handler) toolingUsedBefore(ctx context.Context, t toolingItem) (bool, e
 
 // toolingValues liest die Felder w_<Einheit>. keepEmpty: leere Felder löschen den Wert (Nachtrag); beim Ausbau bleibt
 // ein leeres Feld „unbekannt“ und ein vorhandener Zwischenstand stehen.
-func toolingValues(f url.Values, keepEmpty bool) (tooling.Values, error) {
+// pre: toolingInsidePre für die Messer im Kopf, sonst leer.
+func toolingValues(f url.Values, pre string, keepEmpty bool) (tooling.Values, error) {
 	out := tooling.Values{}
 	for k := range f {
-		id, ok := strings.CutPrefix(k, "w_")
-		if !ok {
+		id, ok := strings.CutPrefix(k, "w_"+pre)
+		if !ok || (pre == "" && strings.HasPrefix(id, toolingInsidePre)) {
 			continue
 		}
 		if !bareUUIDRe.MatchString(id) || len(out) > 50 {
@@ -326,10 +355,10 @@ func toolingValues(f url.Values, keepEmpty bool) (tooling.Values, error) {
 }
 
 // toolingTaken: Einheiten, deren Vorschlag ausdrücklich übernommen wurde (u_<Einheit>=1, setzt „Übernehmen“).
-func toolingTaken(f url.Values) tooling.Taken {
+func toolingTaken(f url.Values, pre string) tooling.Taken {
 	out := tooling.Taken{}
 	for k := range f {
-		if id, ok := strings.CutPrefix(k, "u_"); ok && f.Get(k) == "1" {
+		if id, ok := strings.CutPrefix(k, "u_"+pre); ok && bareUUIDRe.MatchString(id) && f.Get(k) == "1" {
 			out[id] = true
 		}
 	}
@@ -348,21 +377,25 @@ func (h *Handler) ToolingValuesWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var item, part, infra, place string
-	err := h.db.QueryRow(ctx, `SELECT COALESCE(item_id::text, ''), COALESCE(part_id::text, ''), infrastructure_id::text, place_id::text FROM tooling_uses WHERE id = $1::uuid`, id).Scan(&item, &part, &infra, &place)
+	var child bool // Messer im Kopf
+	err := h.db.QueryRow(ctx, `SELECT COALESCE(item_id::text, ''), COALESCE(part_id::text, ''), infrastructure_id::text, place_id::text, parent_use_id IS NOT NULL FROM tooling_uses WHERE id = $1::uuid`, id).Scan(&item, &part, &infra, &place, &child)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		componentLog("werkzeuge").Error().Err(err).Msg("einsatz laden")
 		http.Error(w, tr(lang, "Das Werkzeug konnte gerade nicht geladen werden."), http.StatusInternalServerError)
 		return
 	}
 	may := func() bool {
+		if child {
+			return h.toolingInsideMay(r, item, part)
+		}
 		return (item != "" && h.toolingCan(r, permToolingChange, item)) || (part != "" && h.canSeePart(r, part))
 	}
 	if err != nil || !may() || !h.toolingAtInfra(r, permToolingChange, infra) {
 		http.Error(w, tr(lang, "Keine Berechtigung."), http.StatusForbidden)
 		return
 	}
-	in := tooling.NoteInput{UseID: id, Stamp: r.PostForm.Get("stand"), By: getUser(r).ID, Taken: toolingTaken(r.PostForm)}
-	in.Values, err = toolingValues(r.PostForm, true)
+	in := tooling.NoteInput{UseID: id, Stamp: r.PostForm.Get("stand"), By: getUser(r).ID, Taken: toolingTaken(r.PostForm, "")}
+	in.Values, err = toolingValues(r.PostForm, "", true)
 	if err == nil {
 		allowed := func() error {
 			if !may() || !h.toolingAtInfra(r, permToolingChange, infra) {
@@ -729,7 +762,7 @@ func toolingKindDueForm(f url.Values) (d toolingKindDue, err error) {
 		seen[id] = true
 		every, err := toolingPosNum(f.Get("every_"+id), "Wechsel nach")
 		if err != nil {
-			return d, err
+			return d, inField("every_"+id, err)
 		}
 		if every != nil && *every == 0 {
 			every = nil
@@ -740,29 +773,29 @@ func toolingKindDueForm(f url.Values) (d toolingKindDue, err error) {
 		d.units[0].Main = true
 	}
 	if d.days, err = toolingDays(f.Get("every_days")); err != nil {
-		return d, err
+		return d, inField("every_days", err)
 	}
 	d.warn = 90
 	if n, err := toolingCount(f.Get("warn_percent"), "Vorwarnung"); err != nil || (n != nil && (*n < 1 || *n > 100)) {
-		return d, errors.New("Die Vorwarnung muss zwischen 1 und 100 Prozent liegen.")
+		return d, inField("warn_percent", errors.New("Die Vorwarnung muss zwischen 1 und 100 Prozent liegen."))
 	} else if n != nil {
 		d.warn = *n
 	}
 	if d.auto, err = toolingCount(f.Get("auto_order_from"), "Schärfauftrag von selbst"); err != nil || (d.auto != nil && *d.auto > 500) {
-		return d, errors.New("Der Schärfauftrag von selbst braucht eine Zahl zwischen 1 und 500.")
+		return d, inField("auto_order_from", errors.New("Der Schärfauftrag von selbst braucht eine Zahl zwischen 1 und 500."))
 	}
 	if d.auto != nil && *d.auto == 0 {
 		d.auto = nil
 	}
 	d.ready = f.Get("ready_warn") == "1"
 	if d.readyMin, err = toolingStockQty(f.Get("ready_min"), "Mindestens einsatzbereit"); err != nil {
-		return d, err
+		return d, inField("ready_min", err)
 	}
 	if d.readyMin != nil && *d.readyMin == 0 {
 		d.readyMin = nil
 	}
 	if d.ready && d.readyMin == nil {
-		return d, errors.New("Für die Warnung „zu wenig einsatzbereit“ fehlt die Mindestzahl.")
+		return d, inField("ready_min", errors.New("Für die Warnung „zu wenig einsatzbereit“ fehlt die Mindestzahl."))
 	}
 	d.task, d.resp, d.group = f.Get("make_task") == "1", strings.TrimSpace(f.Get("responsible_to")), strings.TrimSpace(f.Get("responsible_group_id"))
 	for _, id := range []string{d.resp, d.group} {
@@ -782,7 +815,7 @@ func (d toolingKindDue) save(ctx context.Context, tx pgx.Tx, kind string) error 
 	if err := tooling.SetKindUnits(ctx, tx, kind, d.units); err != nil {
 		return err
 	}
-	return tooling.RefreshDue(ctx, tx, `i.kind_id = $1::uuid`, kind)
+	return tooling.RefreshDue(ctx, tx, `k.id = $1::uuid`, kind)
 }
 
 // toolingFirstUnit: Eine neue Art ohne eigene Angabe zählt in der ersten Einheit der Liste.
@@ -802,7 +835,7 @@ func (h *Handler) ToolingUnitWeb(w http.ResponseWriter, r *http.Request) {
 		short = name
 	}
 	if err == nil && (len([]rune(name)) > 60 || len([]rune(short)) > 12) {
-		err = errors.New("Bitte ein Kürzel mit höchstens 12 Zeichen angeben.")
+		err = inField("short", errors.New("Bitte ein Kürzel mit höchstens 12 Zeichen angeben."))
 	}
 	var order int
 	if err == nil {

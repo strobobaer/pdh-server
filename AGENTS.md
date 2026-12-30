@@ -566,14 +566,16 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     mit 0.82.497 gebaut; offen Browserprüfung am Testverbund. Paket 4 (Terminal, Scannen,
     Etikett „Werkzeug“, Kosten nachtragen; Migrationen 630/631, `terminal_tooling.go`, `tooling_scan.go`, `tooling_labels.go`, `tooling_costs.go`) mit
     0.82.511 gebaut; offen Browserprüfung am Testverbund und Probe am echten Terminal samt Etikettendrucker. Paket 5a (Kleinteile als Menge,
-    „Aus dem Lager übernehmen“; Migration 640, `core/tooling/parts.go`, `part_roles.go`, `tooling_parts*.go`) mit 0.82.516 gebaut; offen Browserprüfung am Testverbund. Es fehlen
-    5b (Zerspaner mit Kopf/Messer/Satz) und Paket 6 (Auswertungen). Dauerregeln: Der Mindestbestand zählt jedes Stück im Besitz (scharf, eingebaut,
+    „Aus dem Lager übernehmen“; Migration 640, `core/tooling/parts.go`, `part_roles.go`, `tooling_parts*.go`) mit 0.82.516 gebaut; Paket 5b (Kopf, Messersatz, lose Messer im Kopf;
+    Migrationen 642/643, `core/tooling/heads.go`, `tooling_heads.go`) mit 0.82.520; offen Browserprüfung beider am Testverbund. Es fehlt Paket 6 (Auswertungen). Dauerregeln: Was in einem Kopf steckt, bewegt nur
+    `Change` mit dem Kopf oder `HeadChange`; der Inhalt hat einen eigenen Einsatz (`parent_use_id`), seine Schritte tragen `main_event_id`, zurückgenommen wird nur am Kopf. Wer Werkzeuge sperrt, nimmt den
+    Inhalt mit (`lockWithContent`); wer neu etwas aus dem Haus oder aus dem Bestand gibt, prüft `apart`. Offene Einsätze zählt man je Einsatzstelle ohne die mit `parent_use_id`. Lose Messer laufen im selben Kopf seit dem Einsetzen weiter (`sinceSharp`); „wartet auf Schärfen“ zeigt nur `ToSharpen()`. Der Ausbau eines Kopfs fragt nichts zur Schärfe und sperrt nichts; gesperrt ist er ab dem Einsetzen neuer Messer und nach „Messer ersetzen“ am Satz im Kopf (`KnivesOpen`; dieser Schritt am Kopf hängt an dem des Satzes, `lockWithHead`), bis `ReportSharp` („Messer scharf melden“, Recht „Schärfen buchen“ am Kopf und an den Messern, `toolingSharpMay`) sie freigibt – sonst hebt nichts die Sperre auf, auch nicht „geschärft zurück“ (Anwender 30.12.2026). Laufleistung für den Inhalt nimmt der Server nur mit Wechselrecht an den Messern (`toolingInsideMay`, Sehen genügt nicht). Ob ein Lagerort zum Zustand passt, prüft nur `newHome`. Der Mindestbestand zählt jedes Stück im Besitz (scharf, eingebaut,
     stumpf, außer Haus; Anwender 30.12.2026). Die Warnung „zu wenig einsatzbereit“ (`tooling_ready.go`, Migration 641) ist davon getrennt: je Art an und mit Zahl, je Teil änderbar (0 = aus), gezählt wird
     nur Scharfes, gemeldet einmal je Unterschreiten (`ready_alerted_at`); ob sie gilt, sagt nur `ReadyMin()`. Kleinteile haben keinen zweiten Bestand: ihr Zustand ist der Lagerort (`tooling_node_roles`), gebucht wird nur über
     `Change`, `PartStep`, `UndoPart` und `takeFromStock` des Kerns, der über `inventory` bucht; jede Bewegung steht in `tooling_stock_moves` und lässt sich im Lager nicht stornieren.
     Am Ort „im Einsatz“ weist `bookTx` fremde Buchungen ab (`checkToolingInUse`; Inventuren und Berichtigungen zur eingebauten Menge hin sind frei); zurückgenommen wird nur an einen Ort mit derselben Aufgabe wie beim Buchen (`FromRole`).
     Sperrreihenfolge mit Lager: Inventursperre (geteilt, `LockStockFirst`), Anlagen und Lagerorte, Einsatzstellen, Aufgaben, Werkzeuge, Einsätze, Schärfaufträge, Gravur, zuletzt Ersatzteile
-    (`inventory.LockStock`) und Bestand; Meldungen des Lagers (`PublishBooked`) erst nach dem Commit. Buchen verlangt zusätzlich `inventory.book` an jedem Lagerort (`toolingPartNodesAllowed`). Weiter: Einsätze und Zustände nur über `internal/core/tooling` buchen (Sperre
+    (`inventory.LockStock`), Kleinteile (`tooling_parts`, `lockPartKind`) und Bestand; Meldungen des Lagers (`PublishBooked`) erst nach dem Commit. Buchen verlangt zusätzlich `inventory.book` an jedem Lagerort (`toolingPartNodesAllowed`). Weiter: Einsätze und Zustände nur über `internal/core/tooling` buchen (Sperre
     Einsatzstelle, dann Aufgaben, dann Werkzeuge nach ID), aus der Oberfläche nur über `toolingBook` (Rechte vor der Transaktion, Grundlage darin
     neu gelesen) und mit gesehenem Stand (`UseStamp`, `letzter`); der Zähler der Anlage ist nur ein Vorschlag und macht nie
     „fällig“; Einsatzstellen werden stillgelegt, nicht gelöscht; Kosten zeigen nur über `toolingCostSQL`/`toolingCostIDs`; der
@@ -635,6 +637,9 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     des klassischen Rahmens bleiben unverändert, dort blendet `pdh-print.css`/`offPaper` über vorhandene Klassen aus. Adressen des anderen Servers kennt `haPeerServers`
     (für die Druckersperre samt Namen und IPv6: `learnClusterPeers`). Rollende Kästen mit Tabelle öffnet im Druckbild nur `unroll` (`pdh-print.js`), vor dem Messen.
     Eine Ausnahme des Wächters gilt für genau eine Abfrage samt Prüfsumme ihrer Textteile: Ändert sie sich, neu prüfen.
+    **Browserprüfung 0.82.518** (30.12.2026): Funde mit 0.82.521 behoben, keine Migration; offen Browserprüfung am Testverbund (auch Terminal). Dauerregeln: Der Inhalt
+    einer Kachel (`.dw-body`) rollt am Schirm und wächst im Ausdruck, nie abschneiden. Lagerort eines Einzelwerkzeugs nur über `tooling.CheckHome`, Auswahl über
+    `toolingHomeStorages`. Ganze Stück verlangt nur `tooling.Pieces`. Ohne Tresor antworten die Kennwort-Seiten 404 mit `vault-off`, ohne Recht immer 403 (verrät nicht, ob es einen Tresor gibt).
 
 28. **IT-Assets samt Vorgängen löschen** (Entwurf und Plan `2026-12-29-it-assets-loeschen`): mit 0.82.501 gebaut (Migrationen 570–574,
     `core/itdelete`, `it_deletion*.go`), im Browser geprüft 29.12.; offen Probe mit zwei Servern. Dauerregeln: Gelöscht wird nur über einen
@@ -763,6 +768,22 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     sie ab. Ziele des Vermittlers entscheidet nur `inet/outside.go`; mit Auflösung und Verbindungsaufbau bleibt er unter der Zeit der Probe
     (10 s); ein Tunnel ohne Daten endet nach 10 Minuten. Nextcloud ändert das Skript nur, wenn es den jetzigen Stand lesen kann (`nc_get`).
     `ALL_PROXY` wird nie gesetzt, `pdh-ha` bekommt keinen Proxy.
+
+36. **Cloudflare WARP** (Entwurf `2026-12-30-cloudflare-warp-design.md`, sechs Etappen, neben Tailscale nutzbar): **Etappe 1** (Handys und PCs über den
+    vorhandenen Tunnel, Seite „Cloudflare-Geräte“) mit 0.82.519 gebaut (Migrationen 650/651, `warp*.go`, `core/cfaccess`,
+    `integrations/cloudflare/devices.go`), gegen ein nachgestelltes Cloudflare geprüft; offen Probe mit echtem Konto und Geräten (Anwender). Danach Etappe 2
+    (Terminals mit eigenem Zugang, Karten nur gekoppelt). Dauerregeln: Von selbst wird nur geschlossen oder verengt, nie geöffnet; Eingang im PDH erst nach
+    Regel und Probe von außen, beim Ausschalten zuerst zu. Jede Anfrage unter dem internen Namen prüft `WarpMiddleware` (Nachweis über
+    `cfaccess.Verify`, Person aus `warp_people`), im Zweifel zu; die Herkunft `viaWarp` ist immer außerhalb. Bei Cloudflare gilt als eigen nur Name samt
+    Marke (Tunnel-Ziel: Name samt AUD); anderes nur melden. Kontoweite Einstellungen liest das PDH nur. Ein Rollentausch wartet nie auf Cloudflare. Neue Wege,
+    die Tunnel-Ziele oder DNS schreiben, fragen `warpGuard` **und** `vaultCFGuard` (Tunnel: `sshGuardTunnelEdit`, DNS: `cfGuardRecord`); ein Name gehört nur einem der beiden Zugänge. Den Stand schreibt nur `warpSave` (bedingt über `Rev`, `errWarpMoved` = andere sind weiter);
+    vor jedem Schreiben bei Cloudflare `warpStill`/`warpMine`. Benutzte Namen bleiben reserviert bis „Namen freigeben“; bei seit dem Start unlesbarem Stand
+    ist über Cloudflare alles außer `PublicURL` zu. Ausschalten gilt erst als erfolgt, wenn es gespeichert ist (`warpShut`). Ausschalten entfernt nur
+    Tunnel-Ziel und DNS-Name; Anwendung und Regel bleiben als Schutz des Namens stehen (`Kept`) und werden beim Wiedereinschalten benutzt (`warpHave`). Entfernt werden
+    sie nur in `warpRelease` („Namen freigeben“, Kennwort): im Konto, in der Domain und im Tunnel, zu denen sie gehören, nur das eindeutig Eigene (`onlyOurs`). Offene
+    Verbindungen enden mit der Zulassung (`warpHold`): Neue Dauerverbindungen achten auf den Kontext der Anfrage; wer etwas ändert, das die Zulassung
+    betrifft, ruft `warpGateForget`. Eine Zulassung ist Konto samt Zeitpunkt (`warpWho`, `Since`): Wer entfernt und neu zugelassen wird, braucht eine neue Verbindung;
+    unlesbarer Stand beendet sie. Ob sonst noch ein Weg hierher führt, beurteilt das PDH nie (`warpPaths` nennt Einträge genau unter dem Namen, `warpWild` beim Freigeben auch passende Platzhalter); den Rest sieht der Mensch nach. `warpUnguard` liest erst alles, nimmt der Anwendung dann die Regeln und löscht sie zuletzt.
 
 ### Wartet auf den Anwender
 

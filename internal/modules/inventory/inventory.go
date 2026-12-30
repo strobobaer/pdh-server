@@ -582,8 +582,7 @@ func checkToolingInUse(ctx context.Context, tx pgx.Tx, part, node string, before
 	var inUse bool
 	var open float64
 	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM tooling_node_roles WHERE storage_node_id = $2::uuid AND role = 'in_use'),
-			COALESCE((SELECT SUM(u.qty) FROM tooling_uses u JOIN tooling_part_events e ON e.use_id = u.id AND e.action = 'mount' AND e.undone_at IS NULL
-				WHERE u.part_id = $1::uuid AND u.ended_at IS NULL AND u.voided_at IS NULL AND e.to_node_id = $2::uuid), 0)::float8`, part, node).Scan(&inUse, &open); err != nil {
+			COALESCE((SELECT SUM(qty) FROM tooling_parts_in_use WHERE part_id = $1::uuid AND node_id = $2::uuid), 0)::float8`, part, node).Scan(&inUse, &open); err != nil {
 		return err
 	}
 	if inUse && math.Abs(after-open) > math.Abs(before-open)+0.0005 {

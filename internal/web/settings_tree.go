@@ -159,6 +159,7 @@ var settingsGroups = []settingsGroupDef{
 	{"g:netzwerk", "Netzwerk & Fernzugang", "ti-network", []settingsLeafDef{
 		navLeaf("network"),
 		tailnetLeaf(),
+		navLeaf("warp"),
 		srvLeaf("vpn", "VPN", "ti-shield-lock", nil),
 		srvLeaf("internet", "Internetzugang", "ti-world-check", func(c settingsCan) bool { return c.Internet }),
 		srvLeaf("cloudflare", "Cloudflare-Tunnel", "ti-cloud-lock", nil),

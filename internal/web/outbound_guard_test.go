@@ -233,6 +233,8 @@ var outboundCallSites = map[string]string{
 	"internal/integrations/omada/omada.go":           "Controller-Adresse vom Administrator",
 	"internal/integrations/unifi/unifi.go":           "Controller-Adresse vom Administrator",
 	"internal/modules/faults/copilot.go":             "KI-Dienst: Ollama-Adresse aus der Konfiguration über den geschützten Client (TestServerWiresGuardedClients), Claude fest api.anthropic.com",
+	"internal/core/cfaccess/cfaccess.go":            "feste Domain <team>.cloudflareaccess.com (Schlüssel zum Nachweis), Teamname aus dem eigenen Cloudflare-Konto",
+	"internal/web/warp_outside.go":                   "eigene öffentliche Adresse des Zugangs, Verbindung nur zu öffentlichen Adressen; Namensauflösung fest über cloudflare-dns.com",
 	"internal/web/cloudflare_tunnel.go":              "eigener Rechner (127.0.0.1) und eigene öffentliche Adresse",
 	"internal/web/core_settings.go":                  "feste Ziele (GitHub) und Update-Agent auf 127.0.0.1",
 	"internal/web/dashboard_areas.go":                "nur ein Platzhalter-Request ohne Netz",

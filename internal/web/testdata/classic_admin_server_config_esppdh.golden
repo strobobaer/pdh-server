@@ -6,9 +6,9 @@
 .sc-f label{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;margin-bottom:4px}
 .sc-f .help{font-size:11px;color:var(--muted);margin-top:3px}
 .sc-src{font-size:10px;font-weight:500;border-radius:999px;padding:0 6px;border:1px solid var(--border);color:var(--muted)}
-.sc-src.env{border-color:transparent;background:rgba(99,102,241,.15);color:#6366f1}
-.sc-src.db{border-color:transparent;background:rgba(59,130,246,.15);color:var(--accent)}
-.sc-src.file{border-color:transparent;background:rgba(16,185,129,.15);color:var(--green,#16a34a)}
+.sc-src.env{border-color:transparent;background:var(--chat-soft);color:var(--chat-text)}
+.sc-src.db{border-color:transparent;background:var(--info-soft);color:var(--info-text)}
+.sc-src.file{border-color:transparent;background:var(--ok-soft);color:var(--ok-text)}
 .sc-restart{color:var(--amber,#f59e0b)}
 .sc-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px solid var(--border)}
 .sc-sub{font-size:11px;color:var(--muted)}
@@ -23,7 +23,7 @@
 .sc-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-left:4px;vertical-align:middle}
 .sc-dot.ok{background:var(--green,#16a34a)}
 .sc-dot.bad{background:var(--red,#ef4444)}
-.sc-src.still{border-color:transparent;background:rgba(245,158,11,.15);color:var(--amber,#f59e0b)}
+.sc-src.still{border-color:transparent;background:var(--warn-soft);color:var(--warn-text)}
 .sc-cmd code{background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:4px 8px;font-size:12px;overflow-wrap:anywhere}
 </style>
 

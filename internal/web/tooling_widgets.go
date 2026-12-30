@@ -34,6 +34,9 @@ func loadStatTooling(h *Handler, ctx context.Context, uid string, _ WidgetInstan
 	}
 	n := map[string]int{}
 	for _, t := range all {
+		if t.Status == tooling.Stock && t.Parent != "" {
+			continue // Messer in einem Kopf liegen nicht im Lager
+		}
 		n[t.Status]++
 	}
 	lang := ctxLang(ctx)
@@ -124,12 +127,64 @@ func loadListToolingWaiting(h *Handler, ctx context.Context, uid string, _ Widge
 	lang := ctxLang(ctx)
 	var out []listItem
 	for _, t := range all {
-		if (t.Status == tooling.Waiting || t.Status == tooling.Proposed) && len(out) < widgetRows {
+		if (t.ToSharpen() || t.Status == tooling.Proposed) && len(out) < widgetRows {
 			out = append(out, listItem{Icon: "ti-blade", Title: t.Number + " · " + t.Name, Sub: joinSub(t.Kind, t.StoragePath), URL: t.URL(),
 				Badge: tr(lang, t.StateLabel()), BadgeClass: t.StateClass()})
 		}
 	}
 	return out, err
+}
+
+// loadListToolingHeads: Köpfe mit ihren Messern. Oben steht, was Arbeit macht: nicht als scharf gemeldete Messer, fällige Messer, leere Köpfe.
+func loadListToolingHeads(h *Handler, ctx context.Context, uid string, _ WidgetInstance, _ func(string) bool) (any, error) {
+	r, all, places, err := h.toolingWidgetAll(ctx, uid)
+	if r == nil || err != nil {
+		return nil, err
+	}
+	rows, err := h.toolingPlaceRows(ctx, places, toolingVisibleIDs(all), `u.id IS NOT NULL`)
+	if err != nil {
+		return nil, err
+	}
+	due := map[string]toolingDue{} // Fälligkeit der Messer je Kopf
+	for _, p := range rows {
+		if p.Inside != nil && !p.Inside.Foreign() {
+			due[p.ItemID] = p.Inside.Due
+		}
+	}
+	lang := ctxLang(ctx)
+	type row struct {
+		it   listItem
+		rank int
+	}
+	var list []row
+	for _, t := range all {
+		if !t.IsHead() || t.Status == tooling.Retired {
+			continue
+		}
+		x := row{listItem{Icon: "ti-slice", Title: joinSub(t.Number, t.Name), URL: t.URL(), Badge: tr(lang, "scharf gemeldet"), BadgeClass: "b-green"}, 3}
+		d := due[t.ID]
+		switch {
+		case t.Inside == nil:
+			x.it.Badge, x.it.BadgeClass, x.rank = tr(lang, "ohne Messer"), "b-gray", 2
+		case t.KnivesOpen:
+			x.it.Badge, x.it.BadgeClass, x.rank = tr(lang, "Messer nicht gemeldet"), "b-amber", 0
+		case d.Open():
+			x.it.Badge, _, _ = strings.Cut(d.Summary(lang), " · ")
+			x.it.BadgeClass, x.rank = d.Class(), 1
+		}
+		if t.Inside != nil {
+			x.it.Sub = joinSub(t.Inside.Label(), t.Where())
+		} else {
+			x.it.Sub = t.Where()
+		}
+		list = append(list, x)
+	}
+	slices.SortStableFunc(list, func(a, b row) int { return a.rank - b.rank })
+	var out []listItem
+	for _, x := range list[:min(len(list), widgetRows)] {
+		out = append(out, x.it)
+	}
+	return out, nil
 }
 
 const toolingOrderOpenSQL = `EXISTS (SELECT 1 FROM tooling_order_items oi WHERE oi.order_id = o.id AND oi.result = 'open')`

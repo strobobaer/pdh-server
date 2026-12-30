@@ -126,7 +126,7 @@ func (e *tlEnv) status(id string) string {
 }
 
 func (e *tlEnv) openUse(place string) string {
-	return e.str(`SELECT COALESCE((SELECT id::text FROM tooling_uses WHERE place_id = $1::uuid AND ended_at IS NULL AND voided_at IS NULL), '')`, place)
+	return e.str(`SELECT COALESCE((SELECT id::text FROM tooling_uses WHERE place_id = $1::uuid AND ended_at IS NULL AND voided_at IS NULL AND parent_use_id IS NULL), '')`, place)
 }
 
 func (e *tlEnv) change(uid, place, use, in, once string, more url.Values) *httptest.ResponseRecorder {
@@ -239,7 +239,7 @@ func TestToolingSightPerDepartment(t *testing.T) {
 		t.Errorf("Zustand %s", s)
 	}
 	// dieselben Wege im zentralen Netz (perm_gate.go)
-	for path, want := range map[string]string{"/stumpf": permToolingSharpen, "/edit": permToolingEdit, "/delete": permToolingAdmin, "/ausmustern": permToolingRetire, "/vorschlag": permToolingChange} {
+	for path, want := range map[string]string{"/stumpf": permToolingSharpen, "/edit": permToolingEdit, "/delete": permToolingAdmin, "/ausmustern": permToolingRetire, "/vorschlag": permToolingChange, "/messer": permToolingChange, "/ersetzen": permToolingChange} {
 		if _, perm, ref, id, hit := matchGate("POST", "/werkzeuge/"+tA+path); !hit || perm != want || ref != toolingRef || id != tA {
 			t.Errorf("Netz %s: %s %s %s", path, perm, ref, id)
 		}
@@ -669,6 +669,13 @@ func TestToolingUnitsAndKindIntervals(t *testing.T) {
 	}
 	if loc := kind(url.Values{"every_" + u: {"1.500"}}); !strings.Contains(loc, "fehler=") {
 		t.Error("„1.500“ ist mehrdeutig und wurde angenommen")
+	}
+	bad, err := url.Parse(kind(url.Values{"every_" + own: {"1.500"}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if html := e.get(all, bad.RequestURI()); !strings.Contains(html, `data-field="every_`+own+`"`) {
+		t.Errorf("Feld des Intervalls nicht markiert: %s", bad.RequestURI())
 	}
 	if got := e.str(`SELECT make_task::text FROM tooling_kinds WHERE name <> $1 AND NOT make_task LIMIT 1`, "Sägeband "+e.sfx); got != "false" {
 		t.Errorf("Vorgabe Aufgabe: %s", got)

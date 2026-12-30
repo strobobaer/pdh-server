@@ -28,6 +28,8 @@ const toolingOrdersDone = 100 // Reiter „Erledigt“
 type toolingSharpenData struct {
 	BaseData
 	Waiting, Proposed []toolingItem
+	Heads             []toolingItem    // Köpfe, deren Messer noch nicht als scharf gemeldet sind
+	HeadMay           map[string]bool  // davon: darf die Person das melden?
 	Parts             []toolingPartRow // Kleinteile, die stumpf oder außer Haus sind
 	Picked            map[string]bool
 	Tab, Action       string // Reiter; auftrag, versand oder zurueck
@@ -57,7 +59,7 @@ func (h *Handler) toolingSharpenRender(w http.ResponseWriter, r *http.Request, f
 		return
 	}
 	d := toolingSharpenData{BaseData: h.baseData(r, "tooling-sharpen", "Schärfen", tr(lang, "Werkzeuge")), F: form, Msg: r.URL.Query().Get("msg"),
-		Picked: map[string]bool{}, Count: map[string]int{}, CanSharpen: h.toolingMay(r, permToolingSharpen), CanRetire: h.toolingMay(r, permToolingRetire), Now: toolingNow(), Once: newBookOnce()}
+		Picked: map[string]bool{}, HeadMay: map[string]bool{}, Count: map[string]int{}, CanSharpen: h.toolingMay(r, permToolingSharpen), CanRetire: h.toolingMay(r, permToolingRetire), Now: toolingNow(), Once: newBookOnce()}
 	if bad != nil {
 		d.Err, d.ErrField = toolingErr(lang, bad), errField(bad)
 	}
@@ -81,9 +83,15 @@ func (h *Handler) toolingSharpenRender(w http.ResponseWriter, r *http.Request, f
 		}
 	}
 	for _, t := range all {
+		if x := t.Inside; x != nil && t.KnivesOpen {
+			d.Heads = append(d.Heads, t)
+			d.HeadMay[t.ID] = h.toolingSharpMay(r, t.ID, x.setID, x.partID)
+		}
 		switch t.Status {
 		case tooling.Waiting:
-			d.Waiting = append(d.Waiting, t)
+			if t.ToSharpen() {
+				d.Waiting = append(d.Waiting, t)
+			}
 		case tooling.Stock: // aus der Akte heraus angekreuzt
 			if d.Picked[t.ID] && t.Sharpenable {
 				d.Waiting = append(d.Waiting, t)
@@ -122,6 +130,11 @@ func (h *Handler) toolingSharpenRender(w http.ResponseWriter, r *http.Request, f
 }
 
 func (toolingSharpenData) Tabs() []workTab { return toolingSharpenTabs }
+
+// InHead: Wartet ein Messersatz, der noch in einem Kopf steckt?
+func (d toolingSharpenData) InHead() bool {
+	return slices.ContainsFunc(d.Waiting, func(t toolingItem) bool { return t.Parent != "" })
+}
 
 // toolingSharpenOrders lädt die offenen Aufträge, zählt sie je Reiter und behält die des gewählten.
 func (h *Handler) toolingSharpenOrders(r *http.Request, d *toolingSharpenData, places toolingPlaces) error {
@@ -179,6 +192,7 @@ func (h *Handler) toolingSharpenStorages(r *http.Request, list []partnerOption) 
 		return nil
 	}
 	_, ok, _ := h.stockVisiblePaths(r.Context(), sight)
+	list = h.toolingHomeStorages(r.Context(), list, tooling.Stock, "") // geschärft heißt scharf
 	return slices.DeleteFunc(slices.Clone(list), func(o partnerOption) bool { _, in := ok[o.Value]; return !in })
 }
 

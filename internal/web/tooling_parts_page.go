@@ -52,7 +52,11 @@ func (h *Handler) toolingPartRows(ctx context.Context, seen map[string]bool, con
 	if cond != "" {
 		cond = " AND (" + cond + ")"
 	}
-	rows, err := h.db.Query(ctx, toolingPartSelect+` WHERE s.id = ANY($1::uuid[])`+cond+` ORDER BY k.sort, lower(k.name), lower(s.name), s.part_number`, append([]any{ids}, args...)...)
+	return toolingPartRowsIn(ctx, h.db, ids, cond, args...)
+}
+
+func toolingPartRowsIn(ctx context.Context, q tooling.Querier, ids []string, cond string, args ...any) ([]toolingPartRow, error) {
+	rows, err := q.Query(ctx, toolingPartSelect+` WHERE s.id = ANY($1::uuid[])`+cond+` ORDER BY k.sort, lower(k.name), lower(s.name), s.part_number`, append([]any{ids}, args...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -259,6 +263,7 @@ type toolingPartEvent struct {
 	Infra, Reason, Partner, Cost, Note                        string
 	Undone, UndoneBy, UndoNote                                string
 	Hidden, CanUndo                                           bool
+	Head, HeadURL                                             string // Kopf, zu dessen Messertausch der Schritt gehört
 	infraID                                                   string
 	gone                                                      bool
 	cost                                                      *float64
@@ -277,7 +282,7 @@ type toolingPartDetail struct {
 	NoteUnits               []toolingUnitView
 	NoteStamp               string
 	Planned, Unplanned      int
-	Mounted                 string // Stückzahl der offenen Einsätze, wenn sie vom Bestand „im Einsatz“ abweicht
+	Mounted                 string // eingebaute Stückzahl (Einsatzstellen und Köpfe), wenn sie vom Bestand „im Einsatz“ abweicht
 	Kinds                   []partnerOption
 	Storages, RetireReasons []partnerOption
 	CanAddReason, SeeCost   bool
@@ -359,8 +364,8 @@ func (h *Handler) toolingPartLoad(r *http.Request, d *toolingPartDetail) error {
 		return err
 	}
 	open := 0.0
-	if err := h.db.QueryRow(ctx, `SELECT COALESCE(SUM(qty) FILTER (WHERE ended_at IS NULL), 0)::float8, COUNT(*) FILTER (WHERE ended_at IS NOT NULL AND NOT unplanned),
-		COUNT(*) FILTER (WHERE ended_at IS NOT NULL AND unplanned) FROM tooling_uses WHERE part_id = $1::uuid AND voided_at IS NULL`, id).Scan(&open, &d.Planned, &d.Unplanned); err != nil {
+	if err := h.db.QueryRow(ctx, `SELECT COALESCE((SELECT SUM(qty) FROM tooling_parts_in_use WHERE part_id = $1::uuid), 0)::float8, COUNT(*) FILTER (WHERE ended_at IS NOT NULL AND NOT unplanned),
+		COUNT(*) FILTER (WHERE ended_at IS NOT NULL AND unplanned) FROM tooling_uses WHERE part_id = $1::uuid AND voided_at IS NULL AND parent_use_id IS NULL`, id).Scan(&open, &d.Planned, &d.Unplanned); err != nil {
 		return err
 	}
 	if diff := open - d.P.InUse; diff > 0.0005 || diff < -0.0005 {
@@ -374,7 +379,8 @@ func (h *Handler) toolingPartLoad(r *http.Request, d *toolingPartDetail) error {
 		if d.LastInfraID == "" && !u.Hidden && !places.gone[u.InfraID] {
 			d.LastInfraID, d.LastInfra = u.InfraID, u.Infra
 		}
-		if d.Tab == "uses" && !u.Hidden && u.ID == q.Get("einsatz") && h.toolingAtInfra(r, permToolingChange, u.InfraID) {
+		u.NoNote = u.Child && !h.toolingInsideMay(r, "", id)
+		if d.Tab == "uses" && !u.Hidden && !u.NoNote && u.ID == q.Get("einsatz") && h.toolingAtInfra(r, permToolingChange, u.InfraID) {
 			if d.NoteStamp, err = tooling.UseStamp(ctx, h.db, u.ID); err != nil {
 				return err
 			}
@@ -448,6 +454,19 @@ func (h *Handler) toolingSharpStorages(ctx context.Context, all []partnerOption)
 	return out, nil
 }
 
+// toolingHomeStorages: Lagerorte für ein Einzelwerkzeug in diesem Zustand (tooling.CheckHome); keep, der gespeicherte, bleibt in der Auswahl.
+func (h *Handler) toolingHomeStorages(ctx context.Context, all []partnerOption, status, keep string) []partnerOption {
+	roles, err := h.toolingNodeRoles(ctx)
+	if err != nil { // die Buchung prüft es noch einmal
+		componentLog("werkzeuge").Error().Err(err).Msg("aufgaben der lagerorte laden")
+		return all
+	}
+	return slices.DeleteFunc(slices.Clone(all), func(o partnerOption) bool {
+		role := roles[o.Value]
+		return o.Value != keep && (role == tooling.RoleInUse || (status == tooling.Stock && role != tooling.RoleSharp))
+	})
+}
+
 func (h *Handler) toolingNodeRoles(ctx context.Context) (map[string]string, error) {
 	rows, err := h.db.Query(ctx, `SELECT storage_node_id::text, role FROM tooling_node_roles`)
 	if err != nil {
@@ -491,10 +510,11 @@ func (h *Handler) toolingPartEvents(r *http.Request, places toolingPlaces, d *to
 			e.qty_blunt::float8, e.qty_back::float8, e.qty_gone::float8, COALESCE(e.from_node_id::text, ''), COALESCE(e.to_node_id::text, ''),
 			COALESCE(e.infrastructure_id::text, ''), COALESCE(p.name, ''), COALESCE(rs.name, ''), COALESCE(bp.name, ''), e.cost::float8, e.note, e.undone_at,
 			COALESCE(TRIM(ub.first_name || ' ' || ub.last_name), ''), e.undo_note, e.reason_id IS NOT NULL,
-			e.action <> 'mount' OR u.ended_at IS NULL
+			e.action NOT IN ('load', 'unload') AND (e.action <> 'mount' OR u.ended_at IS NULL), COALESCE(hd.id::text, ''), COALESCE(hd.number, ''), COALESCE(`+toolingVisibleSQL("hd", 3)+`, false)
 		FROM tooling_part_events e LEFT JOIN users b ON b.id = e.recorded_by LEFT JOIN users ub ON ub.id = e.undone_by LEFT JOIN tooling_reasons rs ON rs.id = e.reason_id
 		LEFT JOIN business_partners bp ON bp.id = e.partner_id LEFT JOIN tooling_uses u ON u.id = e.use_id LEFT JOIN tooling_places p ON p.id = u.place_id
-		WHERE e.part_id = $1::uuid ORDER BY e.seq DESC LIMIT $2`, d.P.ID, toolingPartEventLimit)
+		LEFT JOIN tooling_items hd ON hd.id = e.head_id
+		WHERE e.part_id = $1::uuid ORDER BY e.seq DESC LIMIT $2`, d.P.ID, toolingPartEventLimit, places.sight.Arg())
 	if err != nil {
 		return err
 	}
@@ -503,18 +523,21 @@ func (h *Handler) toolingPartEvents(r *http.Request, places toolingPlaces, d *to
 		var at, rec time.Time
 		var undone *time.Time
 		var qty, blunt, back, gone float64
-		var from, to, place string
-		var open bool
+		var from, to, place, head, headNo string
+		var open, headSeen bool
 		if err = row.Scan(&e.ID, &e.Action, &at, &rec, &e.By, &qty, &blunt, &back, &gone, &from, &to, &e.infraID, &place, &e.Reason, &e.Partner, &e.cost, &e.Note, &undone,
-			&e.UndoneBy, &e.UndoNote, &e.gone, &open); err != nil {
+			&e.UndoneBy, &e.UndoNote, &e.gone, &open, &head, &headNo, &headSeen); err != nil {
 			return e, err
+		}
+		if head != "" && headSeen {
+			e.Head, e.HeadURL = headNo, toolingURL+"/"+head
 		}
 		last = append(last, open)
 		e.Label, e.At, e.Qty, e.Undone = toolingActionLabels[e.Action], toolingAt(&at), d.P.QtyU(qty), toolingAt(undone)
 		if rec.Sub(at) > time.Hour {
 			e.Recorded = toolingAt(&rec)
 		}
-		if e.Action == "unmount" {
+		if e.Action == "unmount" || e.Action == "unload" {
 			e.Split = toolingSplitText(places.lang, blunt, back, gone, e.gone)
 		}
 		e.From, e.To = stockNodePath(places.lang, from, places.storagePath, places.storageHidden), stockNodePath(places.lang, to, places.storagePath, places.storageHidden)

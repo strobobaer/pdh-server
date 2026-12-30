@@ -145,6 +145,53 @@ func TestTerminalTooling(t *testing.T) {
 		t.Errorf("Vorschlag fremd: %d", c)
 	}
 
+	// Kopf mit Messern: Inhalt sichtbar, der Ausbau sperrt nichts; nach einem Messertausch lässt er sich erst nach der Meldung einbauen
+	e.exec(`UPDATE tooling_items SET status = 'retired', storage_node_id = NULL WHERE id = $1::uuid`, one)
+	shelf := e.id(`INSERT INTO storage_nodes (name, type, department_id, created_by) VALUES ('Regal T ' || $1::text, 'regal', $2::uuid, $3::uuid) RETURNING id::text`, e.sfx, v.dept, card)
+	t.Cleanup(func() {
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM storage_nodes WHERE id = $1::uuid`, shelf)
+	})
+	head := e.id(`INSERT INTO tooling_items (name, kind_id, department_id, build, storage_node_id) VALUES ('Kopf T ' || $1::text, $2::uuid, $3::uuid, 'head', $4::uuid) RETURNING id::text`, e.sfx, kind, v.dept, shelf)
+	set := e.id(`INSERT INTO tooling_items (name, kind_id, department_id, build, parent_id, storage_node_id) VALUES ('Satz T ' || $1::text, $2::uuid, $3::uuid, 'set', $4::uuid, $5::uuid) RETURNING id::text`, e.sfx, kind, v.dept, head, shelf)
+	captureText(t, "Satz gescannt", get("?code="+url.QueryEscape("https://pdh.example/werkzeuge/"+set)).Body.String(), []string{"stecken in einem Kopf"}, nil)
+	page := get("?stelle=" + second).Body.String()
+	captureText(t, "Kopf zur Auswahl", page, []string{"Messer: WZ-", "Satz T ", `value="` + head + `"`}, []string{`value="` + set + `"`, "data-tl-blocked"})
+	if w := post("person", card, "stelle", second, "rein", head, "once", newBookOnce()); w.Code != http.StatusSeeOther {
+		t.Fatalf("Kopf einbauen: %d %s", w.Code, w.Body)
+	}
+	useOf := func(item string) (use, stamp string) {
+		use = str(`SELECT id::text FROM tooling_uses WHERE item_id = $1::uuid AND ended_at IS NULL`, item)
+		stamp, err := tooling.UseStamp(e.ctx, e.pool, use)
+		e.must(err)
+		return use, stamp
+	}
+	hu, hs := useOf(head)
+	ku, ks := useOf(set)
+	captureText(t, "Kopf ausbauen", get("?stelle="+second).Body.String(), []string{`name="messer_einsatz" value="` + ku + `"`, "laufen nach dem nächsten Einbau weiter", "Satz T "}, []string{"messer_scharf", `value="propose"`, `value="retire"`})
+	off := []string{"person", card, "stelle", second, "einsatz", hu, "stand", hs, "nichts", "1", "ziel", "stock", "warum", "plan"}
+	if w := post(append(off, "once", newBookOnce())...); w.Code != http.StatusConflict {
+		t.Errorf("ohne Stand der Messer: %d", w.Code)
+	}
+	// Satz einer anderen Abteilung: Die Person am Terminal sagt nichts über ihn aus, der Wechsel des Kopfs geht weiter
+	e.exec(`UPDATE tooling_items SET department_id = $2::uuid, storage_node_id = NULL WHERE id = $1::uuid`, set, v.otherDept)
+	captureText(t, "Kopf mit fremdem Satz", get("?stelle="+second).Body.String(), []string{`name="messer_einsatz" value="` + ku + `"`, "Du darfst die Messer im Kopf nicht ändern."}, nil)
+	w = post(append(off, "once", newBookOnce(), "messer_einsatz", ku, "messer_stand", ks)...)
+	if w.Code != http.StatusSeeOther {
+		t.Fatalf("Kopf ausbauen: %d %s", w.Code, w.Body)
+	}
+	captureText(t, "Ergebnis mit Messern", v.do("GET", w.Header().Get("Location"), nil, v.devCookie).Body.String(), []string{"Messer im ausgebauten Kopf", toolingForeignItem}, nil)
+	captureText(t, "ausgebaut, nicht gesperrt", get("?stelle="+second).Body.String(), []string{`value="` + head + `"`}, []string{"data-tl-blocked"})
+	e.exec(`UPDATE tooling_items SET knives_open = true WHERE id = $1::uuid`, head)
+	captureText(t, "nicht gemeldet", get("?stelle="+second).Body.String(), []string{"data-tl-blocked", "nicht als scharf gemeldet, bitte am PC melden"}, nil)
+	if w := post("person", card, "stelle", second, "rein", head, "once", newBookOnce()); w.Code != http.StatusUnprocessableEntity {
+		t.Errorf("gesperrten Kopf einbauen: %d", w.Code)
+	}
+	e.exec(`DELETE FROM tooling_events WHERE item_id = ANY($1::uuid[])`, []string{head, set})
+	e.exec(`DELETE FROM tooling_uses WHERE item_id = $1::uuid`, set)
+	e.exec(`DELETE FROM tooling_uses WHERE item_id = $1::uuid`, head)
+	e.exec(`DELETE FROM tooling_items WHERE id = $1::uuid`, set)
+	e.exec(`DELETE FROM tooling_items WHERE id = $1::uuid`, head)
+
 	// Die Anlage wird während der Buchung aus dem Terminal gehängt: unter der Sperre zählt der neue Baum
 	t1 := &tlEnv{srEnv: &srEnv{stockEnv: &stockEnv{atEnv: e}}}
 	three := tool("Band drei ", v.dept, "")

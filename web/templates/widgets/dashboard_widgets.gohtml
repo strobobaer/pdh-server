@@ -31,7 +31,7 @@
 .dw-tools{display:none;gap:4px}
 .dw-tools button{width:28px;height:28px;border-radius:6px;border:1px solid var(--border);background:var(--bg3);color:var(--text);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;font-size:14px}
 .dw-tools button:hover{border-color:var(--accent)}
-.dw-body{flex:1;padding:10px 12px 12px;min-width:0;font-size:12.5px}
+.dw-body{flex:1;padding:10px 12px 12px;min-width:0;min-height:0;overflow:auto;font-size:12.5px}
 .dw-loading{color:var(--muted);font-size:12px}
 .dw-dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--green);flex:none}
 .dw-dot.amber{background:var(--amber)}.dw-dot.red{background:var(--red);box-shadow:0 0 0 3px rgba(239,68,68,.25)}
@@ -748,7 +748,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
 
 {{define "dw-body"}}
 {{if .Err}}<div class="dw-none"><i class="ti ti-alert-circle"></i> {{.Err}}</div>
-{{else if eq .Def.Type "stat_tickets" "stat_faults" "stat_maintenance" "stat_stock" "stat_my_tasks" "stat_my_hours" "stat_kvp" "stat_gauges" "stat_tooling" "stat_tooling_parts" "stat_lab" "stat_obligations" "stat_purchases" "stat_users" "stat_users_never" "stat_loans" "stat_bm_orders" "stat_mcp" "stat_mcp_setup" "stat_tailnet" "stat_directory" "stat_2fa" "stat_attach_cleanup"}}
+{{else if eq .Def.Type "stat_tickets" "stat_faults" "stat_maintenance" "stat_stock" "stat_my_tasks" "stat_my_hours" "stat_kvp" "stat_gauges" "stat_tooling" "stat_tooling_parts" "stat_lab" "stat_obligations" "stat_purchases" "stat_users" "stat_users_never" "stat_loans" "stat_bm_orders" "stat_mcp" "stat_mcp_setup" "stat_tailnet" "stat_warp" "stat_directory" "stat_2fa" "stat_attach_cleanup"}}
   {{with .Data}}<a class="dw-stat c-{{.Color}}" href="{{.URL}}"><span class="v">{{.Value}}</span><span class="s{{if .Alert}} alert{{else if .Warn}} warn{{end}}">{{.Sub}}</span>{{with .Origins}}<span class="s dw-orgline">{{.}}</span>{{end}}</a>{{end}}
 {{else if eq .Def.Type "stat_due_shifts"}}
   {{with .Data}}<div class="dw-cnt"><a href="/faelligkeiten"><b>{{.Shifted}}</b> {{t "Verlegte Termine"}}</a> · <a href="/faelligkeiten"><b>{{.Ask}}</b> {{t "Bitte bestätigen"}}</a></div>
