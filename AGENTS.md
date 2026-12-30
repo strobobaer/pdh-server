@@ -770,6 +770,8 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     der Arten Anlage und IT (`labelImages`); ganze Bl채tter stehen in `posterSizes`, nicht in `labelSizes`. Bilder dekodiert `imaging` nur 체ber
     `decode` (Farbumfang von WebP). Was auf einem Bild liegt (QR-Code, Kasten), folgt dem
     sichtbaren Bild (`imageUnder`, `scaleLayout`, `followImage`; Go und Zeichenfl채che rechnen gleich: `testdata/label_image_scale.json`).
+    Bilder f체r Etiketten legt nur `saveDesignImage` ab, einmal druckfertig gemacht (`imaging.Printable`); beim Drucken wird nichts dekodiert. PDF von
+    Etiketten nur 체ber `labelOutput.render` (`printSlot`). Der Freitext hat je Art einen Parameter (`labelTextParam`).
     Hintergrundbilder von Anmeldung und Arbeitsfl채che: Darstellung nur 체ber `Branding.LoginBGFit`/`WorkFit()`.
 
 ### Wartet auf den Anwender

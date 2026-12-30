@@ -236,9 +236,9 @@ type LabelsPageData struct {
 	DesignKind string // Art für „Designer“ ohne Vorlage; leer = nach Assets
 	// Vorlagen (label_print.go)
 	Choices     []labelKindChoice
-	Note        *labelPrintNote // Freitext beim Drucken, nil = die Vorlage zeigt keinen
-	SizeSel     string // Wert des Größenfelds, "" = wie Vorlage
-	AllDesigned bool   // jedes Etikett aus einer Vorlage
+	Notes       []labelPrintNote // Freitext beim Drucken je Art; leer = keine Vorlage zeigt einen
+	SizeSel     string           // Wert des Größenfelds, "" = wie Vorlage
+	AllDesigned bool             // jedes Etikett aus einer Vorlage
 }
 
 // PartLabelsPage erzeugt die Druckansicht. Auswahl (kombinierbar):
@@ -313,7 +313,7 @@ func (h *Handler) renderLabelsPage(w http.ResponseWriter, r *http.Request, data 
 		h.fillLabelInfra(r, items)
 	}
 	if data.Assets {
-		data.Note = job.printNote(r.URL.Query())
+		data.Notes = job.printNotes(r.URL.Query())
 	}
 	data.printView, data.Stand = h.printViewFor(r), labelStand(items, job.Layouts, job.Size)
 	layouts := job.Layouts

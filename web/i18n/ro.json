@@ -10473,5 +10473,7 @@
  "Fläche ausfüllen": "Umple suprafața",
  "Ganz sichtbar (einpassen)": "Complet vizibilă (încadrare)",
  "„Fläche ausfüllen“ schneidet das Bild ab, wenn seine Form nicht passt. „Ganz sichtbar“ schneidet nie ab; freie Ränder zeigen die Grundfarbe.": "„Umple suprafața” decupează imaginea dacă forma nu se potrivește. „Complet vizibilă” nu decupează niciodată; marginile libere arată culoarea de bază.",
- "Bitte eine Darstellung aus der Liste wählen.": "Alegeți un mod de afișare din listă."
+ "Bitte eine Darstellung aus der Liste wählen.": "Alegeți un mod de afișare din listă.",
+ "Dieses Bild lässt sich nicht drucken, zum Beispiel weil es sich bewegt oder beschädigt ist. Bitte als PNG oder JPEG speichern und noch einmal hochladen.": "Această imagine nu poate fi tipărită, de exemplu pentru că este animată sau deteriorată. Salvați-o ca PNG sau JPEG și încărcați-o din nou.",
+ "Das Bild hat zu viele Bildpunkte. Für A3 reichen 3508 × 4961 Punkte.": "Imaginea are prea mulți pixeli. Pentru A3 sunt suficienți 3508 × 4961 pixeli."
 }

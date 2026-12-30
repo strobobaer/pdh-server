@@ -10473,5 +10473,7 @@
  "Fläche ausfüllen": "Alanı doldur",
  "Ganz sichtbar (einpassen)": "Tamamı görünür (sığdır)",
  "„Fläche ausfüllen“ schneidet das Bild ab, wenn seine Form nicht passt. „Ganz sichtbar“ schneidet nie ab; freie Ränder zeigen die Grundfarbe.": "“Alanı doldur” biçimi uymuyorsa resmi kırpar. “Tamamı görünür” hiç kırpmaz; boş kenarlar temel rengi gösterir.",
- "Bitte eine Darstellung aus der Liste wählen.": "Lütfen listeden bir görüntüleme seçin."
+ "Bitte eine Darstellung aus der Liste wählen.": "Lütfen listeden bir görüntüleme seçin.",
+ "Dieses Bild lässt sich nicht drucken, zum Beispiel weil es sich bewegt oder beschädigt ist. Bitte als PNG oder JPEG speichern und noch einmal hochladen.": "Bu resim yazdırılamıyor, örneğin hareketli veya bozuk olduğu için. Lütfen PNG veya JPEG olarak kaydedip yeniden yükleyin.",
+ "Das Bild hat zu viele Bildpunkte. Für A3 reichen 3508 × 4961 Punkte.": "Resimde çok fazla piksel var. A3 için 3508 × 4961 piksel yeterlidir."
 }

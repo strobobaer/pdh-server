@@ -7,6 +7,7 @@ package web
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"html/template"
 	"math"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-pdf/fpdf"
+	"github.com/jackc/pgx/v5"
 
 	"pdh/internal/core/imaging"
 	"pdh/internal/modules/document"
@@ -76,13 +78,18 @@ func labelImages(kind string) bool { return kind == "asset" || kind == "it" }
 // labelImageFits: Einpassen (Vorgabe), Füllen, Strecken.
 var labelImageFits = []string{"", "cover", "fill"}
 
+// contained: ein eingepasstes Bild; „contain“ ausgeschrieben heißt dasselbe wie leer.
+func (e labelElement) contained() bool {
+	return e.Key == labelKeyImage && e.Fit != "cover" && e.Fit != "fill"
+}
+
 // imageUnder: das eingepasste Bild, zu dem Element i gehört – es selbst oder das, auf dem seine Mitte liegt.
 func (l labelLayout) imageUnder(i int) *labelElement {
 	e := l.Elements[i]
 	x, y := e.X+e.W/2, e.Y+e.H/2
 	for j := range l.Elements {
 		m := &l.Elements[j]
-		if m.Key != labelKeyImage || m.Fit != "" || e.Key == labelKeyImage && i != j {
+		if !m.contained() || e.Key == labelKeyImage && i != j {
 			continue
 		}
 		if i == j || m.Visible && x >= m.X && x <= m.X+m.W && y >= m.Y && y <= m.Y+m.H {
@@ -122,14 +129,70 @@ type labelImage struct {
 	w, h float64
 }
 
-// setImage bereitet das Bild vor: aufrecht, Durchsichtiges auf Weiß, auch aus WebP. 3500 Punkte sind auf A3 gut 200 dpi.
-func (e *labelElement) setImage(data []byte) error {
-	jpg, size, err := imaging.Upright(data, 3500)
-	if err != nil {
-		return err
+// labelImageEdge: lange Seite eines Bilds in Punkten, A3 mit 300 dpi.
+const labelImageEdge = 4961
+
+var (
+	errImagePrint  = errors.New("Dieses Bild lässt sich nicht drucken, zum Beispiel weil es sich bewegt oder beschädigt ist. Bitte als PNG oder JPEG speichern und noch einmal hochladen.")
+	errImagePixels = errors.New("Das Bild hat zu viele Bildpunkte. Für A3 reichen 3508 × 4961 Punkte.")
+)
+
+// labelImageSlot: Aufbereitet wird immer nur ein Bild gleichzeitig, denn dekodiert kann es viel Speicher brauchen.
+var labelImageSlot = make(chan struct{}, 1)
+
+// newLabelImage: das Bild druckfertig (aufrecht, Durchsichtiges auf Weiß, auch aus WebP). Beim Hochladen ist es schon so abgelegt
+// worden und wird hier nur übernommen.
+func newLabelImage(ctx context.Context, data []byte) (*labelImage, error) {
+	if size, ok := imaging.PrintReady(data, labelImageEdge); ok {
+		return &labelImage{data, float64(size.X), float64(size.Y)}, nil
 	}
-	e.img = &labelImage{jpg, float64(size.X), float64(size.Y)}
-	return nil
+	return makeLabelImage(ctx, data)
+}
+
+func makeLabelImage(ctx context.Context, data []byte) (*labelImage, error) {
+	select {
+	case labelImageSlot <- struct{}{}:
+		defer func() { <-labelImageSlot }()
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	jpg, size, err := imaging.Printable(data, labelImageEdge, document.MaxAssetBytes)
+	switch {
+	case errors.Is(err, imaging.ErrTooLarge):
+		return nil, errImagePixels
+	case err != nil:
+		return nil, errImagePrint
+	}
+	return &labelImage{jpg, float64(size.X), float64(size.Y)}, nil
+}
+
+// saveDesignImage legt ein Bild am Dokument ab. Für Etiketten wird es dabei einmal druckfertig gemacht; was sich nicht drucken lässt,
+// wird abgelehnt.
+func (h *Handler) saveDesignImage(ctx context.Context, doc *document.Document, name string, data []byte, userID string) (*document.Asset, error) {
+	if document.IsLabel(document.Kind(doc.Kind)) && labelImages(labelKindOfDoc(doc.Kind)) {
+		if _, err := document.AssetMime(data); err != nil {
+			return nil, err
+		}
+		img, err := makeLabelImage(ctx, data)
+		if err != nil {
+			return nil, err
+		}
+		data = img.jpg
+	}
+	return h.docStore().SaveAsset(ctx, h.db, doc.ID, name, data, userID)
+}
+
+// designImageRefused: Meldung, wenn ein Bild abgelehnt wurde; status 0 = etwas anderes ist schiefgegangen.
+func designImageRefused(err error) (status int, msg string) {
+	switch {
+	case errors.Is(err, document.ErrAssetType):
+		return http.StatusUnsupportedMediaType, "Erlaubt sind PNG, JPEG, GIF und WebP."
+	case errors.Is(err, document.ErrAssetSize):
+		return http.StatusRequestEntityTooLarge, "Das Bild ist leer oder größer als 10 MB."
+	case errors.Is(err, errImagePrint), errors.Is(err, errImagePixels):
+		return http.StatusUnprocessableEntity, err.Error()
+	}
+	return 0, ""
 }
 
 func (e labelElement) drawImage(p *fpdf.Fpdf, x, y float64) {
@@ -156,8 +219,40 @@ func (e labelElement) drawImage(p *fpdf.Fpdf, x, y float64) {
 	p.ClipEnd()
 }
 
-// loadLabelImages lädt die Bilder der benutzten Vorlagen für die PDF. Fehlt eines, wird nicht gedruckt.
+// dropForeignImages nimmt Bilder heraus, die nicht zur benutzten Vorlage gehören (Rückfall auf die alte Tabelle, Seite und Druck gleich).
+func (h *Handler) dropForeignImages(ctx context.Context, job *labelJob) {
+	var ids []string
+	for _, l := range job.Layouts {
+		for _, e := range l.Elements {
+			if e.Asset != "" {
+				ids = append(ids, e.Asset)
+			}
+		}
+	}
+	if len(ids) == 0 {
+		return
+	}
+	owner := map[string]string{}
+	rows, err := h.db.Query(ctx, `SELECT id::text, document_id::text FROM doc_assets WHERE id = ANY($1::uuid[])`, ids)
+	if err == nil {
+		var id, doc string
+		_, err = pgx.ForEachRow(rows, []any{&id, &doc}, func() error { owner[id] = doc; return nil })
+	}
+	if err != nil {
+		componentLog("etiketten").Error().Err(err).Msg("bilder der vorlage")
+	}
+	for k, l := range job.Layouts {
+		for i := range l.Elements {
+			if e := &l.Elements[i]; e.Asset != "" && (job.Used[k] == nil || owner[e.Asset] != job.Used[k].ID) {
+				e.Asset = ""
+			}
+		}
+	}
+}
+
+// loadLabelImages lädt die Bilder der benutzten Vorlagen für die PDF, jedes nur einmal. Fehlt eines, wird nicht gedruckt.
 func (h *Handler) loadLabelImages(ctx context.Context, m labelLayouts) error {
+	loaded := map[string]*labelImage{}
 	for _, l := range m {
 		if l == nil {
 			continue
@@ -167,25 +262,29 @@ func (h *Handler) loadLabelImages(ctx context.Context, m labelLayouts) error {
 			if e.Key != labelKeyImage || e.Asset == "" || !e.Visible || e.img != nil {
 				continue
 			}
-			a, err := h.docStore().GetAsset(ctx, h.db, e.Asset)
-			if err != nil {
-				return err
+			if loaded[e.Asset] == nil {
+				a, err := h.docStore().GetAsset(ctx, h.db, e.Asset)
+				if err != nil {
+					return err
+				}
+				if loaded[e.Asset], err = newLabelImage(ctx, a.Data); err != nil {
+					return err
+				}
 			}
-			if err := e.setImage(a.Data); err != nil {
-				return err
-			}
+			e.img = loaded[e.Asset]
 		}
 	}
 	return nil
 }
 
 // AssetLabelImageWeb: GET /a/labels/bild/{id} – das Bild einer Etikettenvorlage für die Druckvorschau. Wer Etiketten druckt, braucht
-// dafür kein Recht am Design; andere Dokumente gibt dieser Weg nicht heraus.
+// dafür kein Recht am Design. Etikettenvorlagen gelten immer für die ganze Firma (labelDocFrom), eine Abteilungsgrenze haben sie nicht;
+// andere und archivierte Dokumente gibt dieser Weg nicht heraus.
 func (h *Handler) AssetLabelImageWeb(w http.ResponseWriter, r *http.Request) {
 	a, err := h.docStore().GetAsset(r.Context(), h.db, chi.URLParam(r, "id"))
 	if err == nil {
-		var doc *document.Document
-		if doc, err = h.docStore().Get(r.Context(), h.db, a.DocumentID); err == nil && (!document.IsLabel(document.Kind(doc.Kind)) || !labelImages(labelKindOfDoc(doc.Kind))) {
+		var t labelTemplate
+		if t, err = h.getLabelDoc(r.Context(), a.DocumentID); err == nil && !labelImages(t.Kind) {
 			err = document.ErrAssetFound
 		}
 	}
@@ -209,46 +308,48 @@ func writeDocAsset(w http.ResponseWriter, a *document.Asset) {
 
 // ── Freitext beim Drucken ─────────────────────────────────────
 
-const (
-	labelTextParam    = "text"
-	labelPrintTextMax = 200
-)
+const labelPrintTextMax = 200
+
+// labelTextParam: je Art ein eigener Freitext, denn Anlagen und IT werden auch zusammen gedruckt, jede mit ihrer Vorlage.
+func labelTextParam(kind string) string { return "text_" + kind }
 
 // labelPrintText: der beim Drucken eingegebene Freitext; false = keine Angabe, es gilt der Text der Vorlage.
-func labelPrintText(q url.Values) (string, bool) {
-	return printSafeNL(q.Get(labelTextParam)), q.Has(labelTextParam)
+func labelPrintText(q url.Values, kind string) (string, bool) {
+	return printSafeNL(q.Get(labelTextParam(kind))), q.Has(labelTextParam(kind))
 }
 
 // labelTextErr: zu langer Freitext wird abgelehnt, nie still gekürzt.
 func labelTextErr(q url.Values) error {
-	if t, _ := labelPrintText(q); len([]rune(t)) > labelPrintTextMax {
-		return inField(labelTextParam, trErrorf("Freitext: höchstens %d Zeichen.", labelPrintTextMax))
+	for _, k := range labelKinds {
+		if t, _ := labelPrintText(q, k.Key); labelImages(k.Key) && len([]rune(t)) > labelPrintTextMax {
+			return inField(labelTextParam(k.Key), trErrorf("Freitext: höchstens %d Zeichen.", labelPrintTextMax))
+		}
 	}
 	return nil
 }
 
-// setText ersetzt den Freitext der Vorlage.
+// setText ersetzt den Freitext der Vorlage. Kommt er unverändert zurück, bleibt er auf das Zeichen gleich, sonst wäre der Stand ein anderer.
 func (l *labelLayout) setText(t string) {
 	for i := range l.Elements {
-		if l.Elements[i].Key == "text" {
+		if l.Elements[i].Key == "text" && printSafeNL(l.Elements[i].Text) != t {
 			l.Elements[i].Text = t
 		}
 	}
 }
 
-// labelPrintNote: Freitextfeld der Druckansicht.
+// labelPrintNote: Freitextfeld der Druckansicht; Template ist das Auswahlfeld der Vorlage, zu der es gehört.
 type labelPrintNote struct {
-	Text, Default string
-	Max           int
+	Label, Param, Template, Text, Default string
+	Max                                   int
 }
 
-// printNote: das Feld erscheint, wenn eine benutzte Vorlage den Freitext zeigt.
-func (j labelJob) printNote(q url.Values) *labelPrintNote {
+// printNotes: je Art ein Feld, wenn ihre Vorlage den Freitext zeigt.
+func (j labelJob) printNotes(q url.Values) (out []labelPrintNote) {
 	for _, k := range labelKinds {
 		if !labelImages(k.Key) || !j.Layouts[k.Key].shows("text") {
 			continue
 		}
-		n := &labelPrintNote{Max: labelPrintTextMax}
+		n := labelPrintNote{Label: k.Label, Param: labelTextParam(k.Key), Template: labelTplParam(k.Key), Max: labelPrintTextMax}
 		if t := j.Used[k.Key]; t != nil {
 			for _, e := range t.Elements {
 				if e.Key == "text" {
@@ -257,12 +358,12 @@ func (j labelJob) printNote(q url.Values) *labelPrintNote {
 			}
 		}
 		n.Text = n.Default
-		if t, ok := labelPrintText(q); ok {
+		if t, ok := labelPrintText(q, k.Key); ok {
 			n.Text = t
 		}
-		return n
+		out = append(out, n)
 	}
-	return nil
+	return out
 }
 
 // ── Ebenen aus dem Anlagenbaum ────────────────────────────────

@@ -10473,5 +10473,7 @@
  "Fläche ausfüllen": "Пополни ја површината",
  "Ganz sichtbar (einpassen)": "Целосно видлива (вклопи)",
  "„Fläche ausfüllen“ schneidet das Bild ab, wenn seine Form nicht passt. „Ganz sichtbar“ schneidet nie ab; freie Ränder zeigen die Grundfarbe.": "„Пополни ја површината“ ја сече сликата ако обликот не одговара. „Целосно видлива“ никогаш не сече; слободните рабови ја покажуваат основната боја.",
- "Bitte eine Darstellung aus der Liste wählen.": "Изберете приказ од листата."
+ "Bitte eine Darstellung aus der Liste wählen.": "Изберете приказ од листата.",
+ "Dieses Bild lässt sich nicht drucken, zum Beispiel weil es sich bewegt oder beschädigt ist. Bitte als PNG oder JPEG speichern und noch einmal hochladen.": "Оваа слика не може да се испечати, на пример затоа што е анимирана или оштетена. Зачувајте ја како PNG или JPEG и прикачете ја повторно.",
+ "Das Bild hat zu viele Bildpunkte. Für A3 reichen 3508 × 4961 Punkte.": "Сликата има премногу пиксели. За A3 се доволни 3508 × 4961 пиксели."
 }

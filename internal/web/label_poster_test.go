@@ -2,7 +2,9 @@ package web
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"image"
 	"image/color"
 	"image/png"
@@ -70,7 +72,7 @@ func TestLabelPosterSizes(t *testing.T) {
 	long := strings.TrimSpace(strings.Repeat("Förderband-Antriebsstation Süd ", 9))[:255]
 	free := strings.Repeat("Bei Störung melden\n", 3) + strings.TrimSpace(strings.Repeat("Halle 1 Tor 7 ", 10))
 	for key, want := range map[string]string{"a5": "[0 0 419.53 595.28]", "a4": "[0 0 595.28 841.89]", "a3": "[0 0 841.89 1190.55]"} {
-		q := url.Values{"size": {key}, "tpl_asset": {"p"}, "text": {free}}
+		q := url.Values{"size": {key}, "tpl_asset": {"p"}, "text_asset": {free}}
 		job := buildLabelJob([]string{"asset"}, map[string][]labelTemplate{"asset": {tpl}}, q)
 		if job.Size.Key != key {
 			t.Fatalf("%s: Größe %+v", key, job.Size)
@@ -140,19 +142,101 @@ func TestLabelFreeTextAtPrint(t *testing.T) {
 		return "?", ""
 	}
 	std, a := run(url.Values{})
-	own, b := run(url.Values{"text": {"Störung? \r\nBitte melden"}})
-	none, c := run(url.Values{"text": {""}})
+	own, b := run(url.Values{"text_asset": {"Störung? \r\nBitte melden"}})
+	none, c := run(url.Values{"text_asset": {""}})
 	if std != "aus der Vorlage" || own != "Störung?\nBitte melden" || none != "" {
 		t.Errorf("Freitext: %q %q %q", std, own, none)
 	}
 	if a == b || b == c || a == c {
 		t.Error("Freitext gehört nicht zum Stand")
 	}
-	if err := labelTextErr(url.Values{"text": {strings.Repeat("ä", labelPrintTextMax)}}); err != nil {
+	if err := labelTextErr(url.Values{"text_it": {strings.Repeat("ä", labelPrintTextMax)}}); err != nil {
 		t.Error(err)
 	}
-	if err := labelTextErr(url.Values{"text": {strings.Repeat("ä", labelPrintTextMax+1)}}); err == nil || errField(err) != "text" {
+	if err := labelTextErr(url.Values{"text_it": {strings.Repeat("ä", labelPrintTextMax+1)}}); err == nil || errField(err) != "text_it" {
 		t.Errorf("zu lang angenommen: %v", err)
+	}
+}
+
+// Anlagen und IT zusammen: Jede Art hat ihren eigenen Freitext, und unverändert abgeschickt ergibt sich derselbe Stand.
+func TestLabelFreeTextPerKind(t *testing.T) {
+	tpls := map[string][]labelTemplate{}
+	for kind, text := range map[string]string{"asset": "Anlage  melden ", "it": "IT anrufen"} {
+		tpl := posterTemplate(t)
+		tpl.Kind, tpl.Elements = kind, slices.Clone(tpl.Elements)
+		for i := range tpl.Elements {
+			if tpl.Elements[i].Key == "text" {
+				tpl.Elements[i].Text = text
+			}
+		}
+		tpls[kind] = []labelTemplate{tpl}
+	}
+	q := url.Values{"tpl_asset": {"p"}, "tpl_it": {"p"}}
+	job := buildLabelJob([]string{"asset", "it"}, tpls, q)
+	notes := job.printNotes(q)
+	if len(notes) != 2 || notes[0].Param != "text_asset" || notes[1].Param != "text_it" || notes[1].Text != "IT anrufen" || notes[0].Template != "tpl_asset" {
+		t.Fatalf("Felder: %+v", notes)
+	}
+	form := url.Values{"tpl_asset": {"p"}, "tpl_it": {"p"}}
+	for _, n := range notes {
+		form.Set(n.Param, n.Text)
+	}
+	again := buildLabelJob([]string{"asset", "it"}, tpls, form)
+	if labelStand(nil, job.Layouts, job.Size) != labelStand(nil, again.Layouts, again.Size) {
+		t.Error("unverändert abgeschickt, aber anderer Stand")
+	}
+	form.Set("text_it", "neu")
+	again = buildLabelJob([]string{"asset", "it"}, tpls, form)
+	for kind, want := range map[string]string{"asset": "Anlage  melden ", "it": "neu"} {
+		for _, e := range again.Layouts[kind].Elements {
+			if e.Key == "text" && e.Text != want && strings.TrimSpace(e.Text) != strings.TrimSpace(want) {
+				t.Errorf("%s: %q statt %q", kind, e.Text, want)
+			}
+		}
+	}
+}
+
+// Der alte Editor bietet nur an, was er auch annimmt, und rechnet Größen wie die Zeichenfläche um.
+func TestOldEditorSizes(t *testing.T) {
+	keys := func(own string) (out []string) {
+		for _, s := range oldEditorSizes(labelSizeByKey(own)) {
+			out = append(out, s.Key)
+		}
+		return
+	}
+	if k := keys("a4"); slices.Contains(k, "a3") || !slices.Contains(k, "a4") || !slices.Contains(k, "a5") {
+		t.Errorf("A4-Vorlage: %v", k)
+	}
+	if k := keys("a3"); !slices.Contains(k, "a3") {
+		t.Errorf("A3-Vorlage: %v", k)
+	}
+	raw, err := os.ReadFile("../../web/templates/label_designer.gohtml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), "PDHLabelDesigner.scaleElements(") {
+		t.Error("alter Editor rechnet Größen selbst um")
+	}
+}
+
+// Erzeugt wird eine Etiketten-PDF nur mit einem freien Platz; sonst gibt es eine Meldung statt eines Fehlers.
+func TestLabelRenderSlot(t *testing.T) {
+	for range cap(printRenderSlots) {
+		printRenderSlots <- struct{}{}
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	ran := false
+	o := labelOutput{PDF: func() ([]byte, error) { ran = true; return []byte("x"), nil }}
+	_, err := o.render(ctx)
+	for range cap(printRenderSlots) {
+		<-printRenderSlots
+	}
+	if rej := (printReject{}); !errors.As(err, &rej) || rej.Status != 503 || ran {
+		t.Errorf("ohne Platz: %v, erzeugt %v", err, ran)
+	}
+	if b, err := o.render(t.Context()); err != nil || string(b) != "x" || len(printRenderSlots) != 0 {
+		t.Errorf("mit Platz: %q %v, belegt %d", b, err, len(printRenderSlots))
 	}
 }
 
@@ -218,7 +302,8 @@ func TestLabelImageElement(t *testing.T) {
 		t.Fatal(err)
 	}
 	e := find(l.Elements)
-	if err := e.setImage(raw.Bytes()); err != nil {
+	var err error
+	if e.img, err = newLabelImage(t.Context(), raw.Bytes()); err != nil {
 		t.Fatal(err)
 	}
 	pdf, err := labelsPDF([]labelItem{it, it}, s, 1, 0, true, labelLayouts{"asset": &l})

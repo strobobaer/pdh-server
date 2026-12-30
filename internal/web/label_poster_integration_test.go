@@ -5,6 +5,7 @@ package web
 
 import (
 	"bytes"
+	"errors"
 	"image"
 	"image/color"
 	"image/png"
@@ -96,7 +97,16 @@ func TestPosterIntegration(t *testing.T) {
 		data, err = os.ReadFile(f)
 		e.must(err)
 	}
-	asset, err := store.SaveAsset(e.ctx, e.pool, own, "bild", data, admin)
+	ownDoc, err := store.Get(e.ctx, e.pool, own)
+	e.must(err)
+	asset, err := h.saveDesignImage(e.ctx, ownDoc, "bild", data, admin)
+	e.must(err)
+	if stored, err := store.GetAsset(e.ctx, e.pool, asset.ID); err != nil || stored.Mime != "image/jpeg" {
+		t.Errorf("nicht druckfertig abgelegt: %v", err)
+	}
+	if _, err := h.saveDesignImage(e.ctx, ownDoc, "bewegt", []byte("RIFF\x1a\x00\x00\x00WEBPVP8X\x0a\x00\x00\x00\x02\x00\x00\x00\x07\x00\x00\x07\x00\x00ANIM"), admin); !errors.Is(err, errImagePrint) {
+		t.Errorf("bewegtes WebP: %v", err)
+	}
 	e.must(err)
 	tpl, err := h.getLabelTemplate(e.ctx, own)
 	e.must(err)
@@ -132,6 +142,22 @@ func TestPosterIntegration(t *testing.T) {
 		}
 	}
 
+	// Ein Bild einer anderen Vorlage fällt heraus, das eigene bleibt
+	for id, keep := range map[string]bool{own: true, copyID: false} {
+		l := labelLayout{Elements: []labelElement{{Key: labelKeyImage, Asset: asset.ID, Visible: true}}}
+		job := labelJob{Layouts: labelLayouts{"asset": &l}, Used: map[string]*labelTemplate{"asset": {ID: id}}}
+		h.dropForeignImages(e.ctx, &job)
+		if (l.Elements[0].Asset != "") != keep {
+			t.Errorf("Bild bleibt=%v statt %v", !keep, keep)
+		}
+	}
+	// Zwei Flächen mit demselben Bild teilen es sich
+	twice := labelLayout{Elements: []labelElement{{Key: labelKeyImage, Asset: asset.ID, Visible: true}, {Key: labelKeyImage, Asset: asset.ID, Visible: true}}}
+	e.must(h.loadLabelImages(e.ctx, labelLayouts{"asset": &twice}))
+	if twice.Elements[0].img == nil || twice.Elements[0].img != twice.Elements[1].img {
+		t.Error("Bild zweimal aufbereitet")
+	}
+
 	do := func(handle http.HandlerFunc, method, path string, form url.Values) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, path+"?"+form.Encode(), nil)
 		if method == "POST" {
@@ -146,7 +172,7 @@ func TestPosterIntegration(t *testing.T) {
 	note := "Störung? Code scannen,\nmelden & weiterarbeiten"
 	for _, x := range []struct{ name, tpl string }{{"ohne-bild", src}, {"mit-bild", own}} {
 		for _, size := range []string{"a5", "a4", "a3"} {
-			q := url.Values{"infra": {dev}, labelTplParam("asset"): {x.tpl}, "size": {size}, "printer": {""}, "text": {note}}
+			q := url.Values{"infra": {dev}, labelTplParam("asset"): {x.tpl}, "size": {size}, "printer": {""}, "text_asset": {note}}
 			page := do(h.AssetLabelsPage, "GET", "/a/labels", q).Body.String()
 			for _, want := range []string{"Kappsäge", "Linie 2", "Hydraulikpumpe", "melden &amp; weiterarbeiten</textarea>"} {
 				if !strings.Contains(page, want) {
@@ -161,7 +187,7 @@ func TestPosterIntegration(t *testing.T) {
 				t.Fatalf("%s %s: kein Stand", x.name, size)
 			}
 			form := url.Values{"job": {newPrintJob()}, "stand": {m[1]}, "printer": {printTargetFile}}
-			for _, k := range []string{"infra", labelTplParam("asset"), "size", "text"} {
+			for _, k := range []string{"infra", labelTplParam("asset"), "size", "text_asset"} {
 				form[k] = q[k]
 			}
 			pdf := do(h.AssetLabelsPrintWeb, "POST", "/a/labels/print", form)
@@ -173,13 +199,13 @@ func TestPosterIntegration(t *testing.T) {
 			}
 			// anderer Freitext als in der Vorschau: abgelehnt
 			form.Set("job", newPrintJob())
-			form.Set("text", "etwas anderes")
+			form.Set("text_asset", "etwas anderes")
 			if c := do(h.AssetLabelsPrintWeb, "POST", "/a/labels/print", form).Code; c == http.StatusOK {
 				t.Errorf("%s %s: geänderter Freitext gedruckt ohne neue Vorschau", x.name, size)
 			}
 		}
 	}
-	long := url.Values{"infra": {dev}, labelTplParam("asset"): {own}, "text": {strings.Repeat("x", labelPrintTextMax+1)}}
+	long := url.Values{"infra": {dev}, labelTplParam("asset"): {own}, "text_asset": {strings.Repeat("x", labelPrintTextMax+1)}}
 	if page := do(h.AssetLabelsPage, "GET", "/a/labels", long).Body.String(); !strings.Contains(page, "höchstens 200 Zeichen") {
 		t.Error("zu langer Freitext ohne Meldung")
 	}

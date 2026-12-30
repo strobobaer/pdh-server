@@ -78,7 +78,7 @@
   <label class="pp-f"><span>{{t "Anzahl"}}</span><input type="number" name="copies" min="1" max="50" value="{{or .BadCopies .Copies}}"{{if .BadCopies}} data-pp-bad{{end}} data-pp-auto></label>
   {{if or .Size.Sheet .BadStart}}<label class="pp-f" title="{{t "Bereits verbrauchte Felder auf einem angebrochenen Bogen überspringen"}}"><span>{{t "Freie Felder am Anfang"}}</span><input type="number" name="start" min="0" max="40" value="{{or .BadStart .Start}}"{{if .BadStart}} data-pp-bad{{end}} data-pp-auto></label>{{end}}
   {{if not .AllDesigned}}<label class="pp-f"><span>{{if .Assets}}{{t "Pfad"}}{{else}}{{t "Kategorie"}}{{end}}</span><select name="cat_line" data-pp-auto><option value="1">{{t "anzeigen"}}</option><option value="0" {{if not .ShowCat}}selected{{end}}>{{t "ausblenden"}}</option></select></label>{{end}}
-  {{with .Note}}<label class="pp-f"><span>{{t "Freitext"}}</span><textarea name="text" rows="2" cols="28" maxlength="{{.Max}}" data-pp-auto data-pp-note data-def="{{.Default}}" placeholder="{{t "steht nur auf diesem Ausdruck"}}">
+  {{range .Notes}}<label class="pp-f"><span>{{t "Freitext"}}{{if gt (len $.Notes) 1}} {{t .Label}}{{end}}</span><textarea name="{{.Param}}" rows="2" cols="28" maxlength="{{.Max}}" data-pp-auto data-pp-note="{{.Template}}" data-def="{{.Default}}" placeholder="{{t "steht nur auf diesem Ausdruck"}}">
 {{.Text}}</textarea></label>{{end}}
   <div class="pp-acts"><button type="button" class="pp-btn pp-main" data-pp-print{{if not .Labels}} disabled{{end}}>{{t "Drucken"}}</button>
     {{if not .Mirror}}<button type="button" class="pp-btn" data-pp-save{{if not .Labels}} disabled{{end}}>{{t "Als PDF speichern"}}</button>{{end}}

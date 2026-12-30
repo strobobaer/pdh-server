@@ -545,7 +545,7 @@ func (h *Handler) LabelDesignerPage(w http.ResponseWriter, r *http.Request) {
 	d := LabelDesignerData{
 		BaseData: h.baseData(r, "labels-designer", "Etiketten-Designer", "Verwaltung"),
 		ID:       t.ID, Kind: t.Kind, KindLabel: labelKindLabel(t.Kind), Name: t.Name, Version: labelVersion(t.UpdatedAt),
-		Size: t.Size(), Sizes: allLabelSizes(), Layout: t.Layout(), Logo: h.labelLogo(), CanDelete: h.canLabelDelete(r, t.Kind),
+		Size: t.Size(), Sizes: oldEditorSizes(t.Size()), Layout: t.Layout(), Logo: h.labelLogo(), CanDelete: h.canLabelDelete(r, t.Kind),
 		Message: q.Get("msg"), Error: q.Get("err"), Sample: map[string]string{},
 	}
 	lang := h.requestLang(r)
@@ -560,6 +560,11 @@ func (h *Handler) LabelDesignerPage(w http.ResponseWriter, r *http.Request) {
 		d.SampleQR = svg
 	}
 	h.render(w, "label_designer", d)
+}
+
+// oldEditorSizes: Der alte Editor gestaltet bis A4; A3 steht nur da, wenn die Vorlage es schon hat.
+func oldEditorSizes(own labelSize) []labelSize {
+	return slices.DeleteFunc(allLabelSizes(), func(s labelSize) bool { return (s.W > 210 || s.H > 297) && s.Key != own.Key })
 }
 
 // samplePart: echtes Teil als Beispiel (gewähltes oder eines mit Lagerplatz), nur sichtbare.

@@ -551,7 +551,7 @@
       if (e.target.hasAttribute('data-pp-tpl')) {
         if (bar.elements.size) bar.elements.size.value = '';
         // Der Freitext der bisherigen Vorlage gilt für die neue nicht; ein selbst geschriebener bleibt.
-        var note = bar.querySelector('[data-pp-note]');
+        var note = bar.querySelector('[data-pp-note="' + e.target.name + '"]');
         if (note && note.value === note.dataset.def) note.disabled = true;
       }
       reload(true);
