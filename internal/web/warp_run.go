@@ -710,7 +710,7 @@ func (h *Handler) warpUnguard(ctx context.Context, a *cfAccess, kept []warpState
 	}
 	apps := slices.DeleteFunc(slices.Clone(g.apps), func(x cloudflare.AccessApp) bool { return !ours(x) })
 	for _, x := range apps {
-		if err := gone(a.client.DetachAccessApp(ctx, a.account, x), warpRightApps); err != nil {
+		if err := gone(a.client.DetachAccessApp(ctx, a.account, x.ID), warpRightApps); err != nil {
 			return nil, err
 		}
 	}
@@ -787,8 +787,8 @@ func (h *Handler) warpUnguardErr(ctx context.Context, a *cfAccess, kept []warpSt
 	return errors.New(tr(lang, "Das Freigeben ist nicht fertig geworden. Die Namen bleiben im PDH reserviert und gesperrt; bitte noch einmal freigeben.") + " " + left + " " + plainErr(err))
 }
 
-// warpWild nennt Platzhalter, die auch einen der Namen treffen: Ziele im Tunnel (außer festen Antworten) und CNAME-Einträge auf einen
-// Tunnel. Sie sind erlaubt, solange der Name reserviert ist; erst beim Freigeben stünde der Weg offen.
+// warpWild nennt Platzhalter, die auch einen der Namen treffen: Ziele im Tunnel (außer festen Antworten) und DNS-Einträge, gleich wohin
+// sie führen. Sie sind erlaubt, solange der Name reserviert ist; erst beim Freigeben stünde der Weg offen.
 func warpWild(names []string, in []cloudflare.Ingress, recs []cloudflare.Record) (out []string) {
 	hits := func(host string) bool {
 		tail, ok := strings.CutPrefix(strings.ToLower(strings.TrimSuffix(host, ".")), "*")
@@ -800,8 +800,8 @@ func warpWild(names []string, in []cloudflare.Ingress, recs []cloudflare.Record)
 		}
 	}
 	for _, r := range recs {
-		if hits(r.Name) && r.Type == "CNAME" && strings.HasSuffix(strings.ToLower(strings.TrimSuffix(r.Content, ".")), cfTunnelSuffix) {
-			out = append(out, "DNS-Eintrag „"+r.Name+"“")
+		if hits(r.Name) && (r.Type == "CNAME" || r.Type == "A" || r.Type == "AAAA") {
+			out = append(out, "DNS-Eintrag „"+r.Name+"“ ("+r.Type+")")
 		}
 	}
 	return out
