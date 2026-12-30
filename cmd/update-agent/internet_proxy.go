@@ -401,6 +401,10 @@ func (a *updateAgent) inetProxyTrouble(ctx context.Context) string {
 		return "Der Proxy " + addr + " nimmt die Anmeldung nicht an."
 	case inet.StateProxyDeny:
 		return "Der Proxy " + addr + " lehnt github.com ab."
+	case inet.StateDown:
+		if res[0].Proxy {
+			return "GitHub antwortet über den Proxy " + addr + " nicht. Der Grund kann auch der Proxy selbst sein."
+		}
 	}
 	return ""
 }

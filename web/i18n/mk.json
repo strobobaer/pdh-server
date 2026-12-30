@@ -9566,6 +9566,8 @@
  "Bitte den Betreuer, dieses Ziel auszunehmen, oder das Stammzertifikat der Firewall eintragen.": "Замолете го администраторот да ја изземе оваа цел или внесете го коренскиот сертификат на огнениот ѕид.",
  "Der Name wird nicht aufgelöst": "Името не се разрешува",
  "DNS-Server unter „Netzwerk“ prüfen: Er muss Internetnamen kennen.": "Проверете го DNS-серверот под „Мрежа“: мора да познава имиња од интернет.",
+ "GitHub antwortet über den Proxy nicht": "GitHub не одговара преку проксито",
+ "Der Grund kann auch der Proxy selbst sein.": "Причината може да биде и самото прокси.",
  "Der Proxy ist nicht erreichbar": "Проксито не е достапно",
  "Proxy-Adresse am Server und den Proxy selbst prüfen.": "Проверете ја прокси-адресата на серверот и самото прокси.",
  "Der Proxy verlangt eine Anmeldung (407)": "Проксито бара најава (407)",

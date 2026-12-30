@@ -31,6 +31,7 @@ const relayHeader = "X-Pdh-Vermittler"
 const (
 	relayDial    = 5 * time.Second // samt TLS; mit der Namensauflösung kürzer als die Probe (10 s), sonst sähe sie nur eine Zeitüberschreitung
 	relayTunnels = 2000
+	relayIdle    = 10 * time.Minute // so lange darf ein Tunnel ohne Daten offen bleiben
 )
 
 var relayMethods = []string{http.MethodGet, http.MethodHead, http.MethodPost} // dazu CONNECT
@@ -40,6 +41,7 @@ type Relay struct {
 	TLS      *tls.Config // nur für https-Proxys; nil = Bestand des Systems
 	Log      func(string)
 
+	idle    time.Duration // 0 = relayIdle
 	targets outside
 	tunnels atomic.Int32
 	once    sync.Once
@@ -233,9 +235,21 @@ func (r *Relay) tunnel(w http.ResponseWriter, req *http.Request) {
 	if _, err := io.WriteString(down, "HTTP/1.1 200 Connection established\r\n\r\n"); err != nil {
 		return
 	}
+	idle := r.idle
+	if idle == 0 {
+		idle = relayIdle
+	}
+	quiet := time.AfterFunc(idle, func() { _ = down.Close(); _ = up.Close() })
+	defer quiet.Stop()
 	done := make(chan struct{}, 2)
 	pipe := func(dst net.Conn, src io.Reader) {
-		_, err := io.Copy(dst, src)
+		_, err := io.Copy(dst, readerFunc(func(p []byte) (int, error) {
+			n, err := src.Read(p)
+			if n > 0 {
+				quiet.Reset(idle)
+			}
+			return n, err
+		}))
 		if c, ok := dst.(interface{ CloseWrite() error }); ok && err == nil {
 			_ = c.CloseWrite() // eine Seite ist fertig, die andere darf noch senden
 		} else {
@@ -249,6 +263,10 @@ func (r *Relay) tunnel(w http.ResponseWriter, req *http.Request) {
 	<-done
 	<-done
 }
+
+type readerFunc func([]byte) (int, error)
+
+func (f readerFunc) Read(p []byte) (int, error) { return f(p) }
 
 // Serve bedient den Vermittler, bis ctx endet.
 func (r *Relay) Serve(ctx context.Context, l net.Listener) error {

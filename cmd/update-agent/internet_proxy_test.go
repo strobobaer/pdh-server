@@ -305,7 +305,8 @@ func TestUpdateTargetNamesProxy(t *testing.T) {
 	for state, want := range map[inet.State]string{
 		inet.StateProxyDown: "Update-Zweig nicht erreichbar. Der Proxy proxy.example:3128 antwortet nicht.",
 		inet.StateProxyAuth: "Update-Zweig nicht erreichbar. Der Proxy proxy.example:3128 nimmt die Anmeldung nicht an.",
-		inet.StateDown:      "Update-Zweig nicht erreichbar",
+		inet.StateDown:      "Update-Zweig nicht erreichbar. GitHub antwortet über den Proxy proxy.example:3128 nicht. Der Grund kann auch der Proxy selbst sein.",
+		inet.StateOK:        "Update-Zweig nicht erreichbar",
 	} {
 		f, _ := proxyFixture(t)
 		f.a.gitRun = jobFakeGit(true, "")

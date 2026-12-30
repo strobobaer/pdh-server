@@ -9566,6 +9566,8 @@
  "Bitte den Betreuer, dieses Ziel auszunehmen, oder das Stammzertifikat der Firewall eintragen.": "Rugați administratorul să excepteze această destinație sau introduceți certificatul rădăcină al firewall-ului.",
  "Der Name wird nicht aufgelöst": "Numele nu poate fi rezolvat",
  "DNS-Server unter „Netzwerk“ prüfen: Er muss Internetnamen kennen.": "Verificați serverul DNS la „Rețea”: trebuie să cunoască nume din internet.",
+ "GitHub antwortet über den Proxy nicht": "GitHub nu răspunde prin proxy",
+ "Der Grund kann auch der Proxy selbst sein.": "Cauza poate fi și proxy-ul însuși.",
  "Der Proxy ist nicht erreichbar": "Proxy-ul nu este accesibil",
  "Proxy-Adresse am Server und den Proxy selbst prüfen.": "Verificați adresa proxy de pe server și proxy-ul însuși.",
  "Der Proxy verlangt eine Anmeldung (407)": "Proxy-ul cere autentificare (407)",

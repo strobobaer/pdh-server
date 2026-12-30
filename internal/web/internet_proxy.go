@@ -269,6 +269,9 @@ func (h *Handler) updateProxyTrouble(ctx context.Context, lang string) string {
 		return ""
 	}
 	_, _, text, next := inetExplain(lang, r)
+	if r.State == inet.StateDown {
+		text, next = tr(lang, "GitHub antwortet über den Proxy nicht"), tr(lang, "Der Grund kann auch der Proxy selbst sein.")
+	}
 	if addr != "" {
 		text += " (" + addr + ")"
 	}

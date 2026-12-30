@@ -434,6 +434,61 @@ func TestProbeInsideTarget(t *testing.T) {
 	}
 }
 
+// Ein Tunnel ohne Daten endet von selbst und gibt seinen Platz frei; einer mit Daten bleibt.
+func TestRelayTunnelIdle(t *testing.T) {
+	up, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer up.Close()
+	go func() {
+		for {
+			c, err := up.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer c.Close()
+				br := bufio.NewReader(c)
+				if _, err := http.ReadRequest(br); err == nil {
+					_, _ = io.WriteString(c, "HTTP/1.1 200 OK\r\n\r\n")
+					_, _ = io.Copy(c, br)
+				}
+			}()
+		}
+	}()
+	r := &Relay{Upstream: &url.URL{Scheme: "http", Host: up.Addr().String()}, targets: outside{lookup: testDNS}, idle: 600 * time.Millisecond}
+	s := httptest.NewServer(r)
+	defer s.Close()
+	c, err := net.Dial("tcp", s.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	_ = c.SetDeadline(time.Now().Add(20 * time.Second))
+	_, _ = io.WriteString(c, "CONNECT ziel.example:443 HTTP/1.1\r\nHost: ziel.example:443\r\n\r\n")
+	br := bufio.NewReader(c)
+	if resp, err := http.ReadResponse(br, &http.Request{Method: http.MethodConnect}); err != nil || resp.StatusCode != 200 {
+		t.Fatal(resp, err)
+	}
+	for i := range 8 { // zusammen länger als die Ruhezeit
+		time.Sleep(150 * time.Millisecond)
+		_, _ = io.WriteString(c, "x")
+		if _, err := br.ReadByte(); err != nil {
+			t.Fatalf("mit Daten beendet (%d): %v", i, err)
+		}
+	}
+	if _, err := br.ReadByte(); err == nil || errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Fatalf("ohne Daten nicht beendet: %v", err)
+	}
+	for i := 0; r.tunnels.Load() != 0; i++ {
+		if i > 100 {
+			t.Fatal("Platz nicht frei")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
 func TestRelayTunnelLimit(t *testing.T) {
 	r := &Relay{Upstream: &url.URL{Scheme: "http", Host: "127.0.0.1:1"}, targets: outside{lookup: testDNS}}
 	r.tunnels.Store(relayTunnels)

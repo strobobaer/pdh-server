@@ -164,6 +164,10 @@ func TestUpdateProxyTrouble(t *testing.T) {
 	if s := f.h.updateProxyTrouble(context.Background(), "de"); !strings.HasPrefix(s, "Der Proxy ist nicht erreichbar (proxy.example:3128). ") {
 		t.Errorf("%q", s)
 	}
+	state = inet.StateDown
+	if s := f.h.updateProxyTrouble(context.Background(), "de"); s != "GitHub antwortet über den Proxy nicht (proxy.example:3128). Der Grund kann auch der Proxy selbst sein." {
+		t.Errorf("%q", s)
+	}
 	if state = inet.StateOK; f.h.updateProxyTrouble(context.Background(), "de") != "" {
 		t.Error("dem Proxy angelastet, obwohl GitHub über ihn antwortet")
 	}
