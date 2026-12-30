@@ -32,6 +32,7 @@ import (
 	"time"
 
 	"pdh/internal/core/users"
+	"pdh/internal/hostnet"
 	"pdh/internal/inet"
 )
 
@@ -644,11 +645,27 @@ type inetSheetRow struct {
 	Hosts         []string
 }
 
+type inetSheetServer struct{ Name, Addr string }
+
+// inetSheetServers: Nach einem Rollentausch geht der andere Server ins Internet – die Firewall muss beide kennen.
+func inetSheetServers(self inetSheetServer, peers []haNode) []inetSheetServer {
+	out := []inetSheetServer{self}
+	for _, n := range peers {
+		addrs := peerPathAddrs(n, &hostnet.Summary{Addr: self.Addr})
+		if a := netHost(n.Net); a != "" && !slices.Contains(addrs, a) {
+			addrs = append([]string{a}, addrs...)
+		}
+		out = append(out, inetSheetServer{n.ID, strings.Join(addrs, ", ")})
+	}
+	return out
+}
+
 type inetSheet struct {
 	Print             printView
 	Switch            string // dieselbe Liste mit bzw. ohne die ausgeschalteten Funktionen
 	Lang, Printed, By string
-	Server, Addr      string
+	Servers           []inetSheetServer // dieser Server, im Verbund auch der andere
+	PeerMissing       bool              // Verbund, aber der andere Server oder seine Adresse ist gerade nicht bekannt
 	Rows, Direct      []inetSheetRow
 	All               bool
 	AptMissing        bool // der Update-Agent war nicht erreichbar: Paketserver fehlen
@@ -695,8 +712,9 @@ func (h *Handler) InternetSheetPage(w http.ResponseWriter, r *http.Request) {
 	ctx, lang := r.Context(), h.requestLang(r)
 	st, err := h.inetAgent(ctx)
 	host, _ := os.Hostname()
-	d := inetSheet{Print: h.orientedPrintView(r), Lang: lang, Printed: time.Now().Format("02.01.2006 15:04"), By: ssoActorName(getUser(r)), Server: host, Addr: inetOwnAddr(),
+	d := inetSheet{Print: h.orientedPrintView(r), Lang: lang, Printed: time.Now().Format("02.01.2006 15:04"), By: ssoActorName(getUser(r)), Servers: inetSheetServers(inetSheetServer{host, inetOwnAddr()}, h.haPeerServers(ctx)),
 		All: r.URL.Query().Get("alle") == "1", AptMissing: err != nil}
+	d.PeerMissing = st.Cluster && (len(d.Servers) == 1 || slices.ContainsFunc(d.Servers[1:], func(s inetSheetServer) bool { return s.Addr == "" }))
 	q := url.Values{printBackParam: {d.Print.Back}} // „Abbrechen“ führt auch nach dem Umschalten zurück
 	if !d.All {
 		q.Set("alle", "1")

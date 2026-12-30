@@ -1,4 +1,4 @@
-# Bauplan: Internetzugang, Etappe 2 – Proxy-Adresse und Anmeldung (vorläufig 0.82.511)
+# Bauplan: Internetzugang, Etappe 2 – Proxy-Adresse und Anmeldung (vorläufig 0.82.514)
 
 Entwurf: `../specs/2026-12-29-proxy-zertifikat-design.md`. Nur Einzelserver, nur neuer Rahmen, keine Migration. Die Anmeldung mit
 Benutzer und Kennwort (dort Etappe 4) kommt auf Wunsch des Auftraggebers schon jetzt mit; Etappe 3 ist das eigene Zertifikat des PDH,

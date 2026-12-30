@@ -19,6 +19,8 @@ import (
 	"time"
 
 	"pdh/internal/ha"
+
+	"pdh/internal/core/vaultnode"
 )
 
 const (
@@ -35,12 +37,15 @@ func drFileSources(repoDir string, exists func(string) bool) []drSource {
 		// Schlüssel und Dienst von pdh-ha nie aufs Laufwerk (gehören zum Rechner)
 		// Der Proxy des Internetzugangs samt Kennwort liegt absichtlich außerhalb (/etc/pdh-internet): nach einer Wiederherstellung neu eintragen
 		{Label: "etc-pdh", Path: "/etc/pdh", Filter: []string{"--exclude=/ha/"}},
-		{Label: "systemd", Path: "/etc/systemd/system", Filter: []string{"--exclude=pdh-ha.service", "--exclude=pdh-internet*.service", "--include=pdh*.service", "--include=gitea.service", "--exclude=*"}},
+		{Label: "systemd", Path: "/etc/systemd/system", Filter: []string{"--exclude=pdh-ha.service", "--exclude=pdh-internet*.service", "--exclude=pdh-tresor.service", "--include=pdh*.service", "--include=gitea.service", "--exclude=*"}},
 		{Label: "wireguard-bin", Path: "/usr/local/bin/pdh-wireguard", File: true},
 		// Zertifikate des PDH (Let's Encrypt): nur, wenn es welche gibt – unabhängig von Nextcloud
 		{Label: "ssl-pdh", Path: "/etc/ssl/pdh"},
 		// Gitea: Repositories, Einstellungen (custom/conf/app.ini), Daten; die Datenbank steckt in der Grundsicherung
 		{Label: "gitea", Path: "/var/lib/gitea", Filter: []string{"--exclude=/log/"}},
+		// Kennwort-Tresor: Anhänge (verschlüsselt); die Datenbank steckt in der Grundsicherung. Seine Einstellungen schreibt
+		// „Tresor wieder einrichten“ neu, den Schlüssel der Anmeldungen legt der Tresor beim Start neu an – beides ist geheim
+		{Label: vaultnode.DataLabel, Path: vaultnode.DataDir, Filter: []string{"--exclude=/icon_cache/", "--exclude=/tmp/", "--exclude=/rsa_key*"}},
 	}
 	var out []drSource
 	for _, s := range all {

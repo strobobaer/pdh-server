@@ -154,8 +154,9 @@ func TestVaultPanelStates(t *testing.T) {
 	p.St.MailOK = true
 	has("Testmail", p, []string{"vault/enable"}, []string{"Zuerst muss eine Testmail gelingen"})
 	p.St.State.Live, p.St.State.Name, p.St.State.Latest, p.St.Newer = true, "tresor.example.org", "1.38.0", true
-	p.St.Backups = []vaultBackupRow{{ID: "20261229-020000-taeglich", At: time.Now(), Version: "1.37.5", Kind: "taeglich", Size: 1 << 20}}
-	has("läuft", p, []string{"Zustand: läuft", "https://tresor.example.org", "vault/disable", "vault/update", `name="version" value="1.38.0"`, "täglich · Version 1.37.5 · 1,0 MB"}, []string{"vault/enable"})
+	p.St.Backups = []vaultBackupRow{{ID: "20261229-020000-taeglich", At: time.Now(), Version: "1.37.5", Kind: "taeglich", Size: 1 << 20},
+		{ID: "20261228-020000-taeglich", At: time.Now(), Version: "1.37.5", Kind: "taeglich", Size: 1 << 20, Missing: 3}}
+	has("läuft", p, []string{"Zustand: läuft", "https://tresor.example.org", "vault/disable", "vault/update", `name="version" value="1.38.0"`, "täglich · Version 1.37.5 · 1,0 MB<", "1,0 MB · unvollständig, 3 Dateien fehlen"}, []string{"vault/enable"})
 	// „Speichern“ im Menüband sendet nur die Angaben, nie „Zurückspielen“ oder „Entfernen“
 	out := renderSNMPTemplate(t, "vault-panel", p)
 	if a, b := strings.Count(out, "<form"), strings.Count(out, "<form data-band-action"); a != b+1 {
@@ -176,10 +177,15 @@ func TestVaultPanelStates(t *testing.T) {
 	note.St.State.Note = "Zustand war beschädigt"
 	has("Hinweis", note, []string{"Zustand war beschädigt"}, nil)
 	cl := p
-	cl.St.Cluster = true
-	has("Verbund, eingerichtet", cl, []string{"Ausfallschutz-Verbund", "vault/disable", "vault/remove"}, []string{"vault/setup", "vault/enable"})
-	cl.St.Installed = false
-	has("Verbund", cl, []string{"noch nicht einschalten"}, []string{"hx-post"})
+	cl.St.Cluster, cl.St.Partner = true, &vaultPartner{Name: "server-b", Seen: true, Known: true, Ready: true}
+	has("Verbund, bereit", cl, []string{"zieht beim Wechsel mit um", "server-b", "ist bereit", "vault/disable", "vault/setup"}, []string{"nicht übernehmen"})
+	cl.St.Partner = &vaultPartner{Name: "server-b", Seen: true, Known: true, Problem: "Schlüssel fehlt"}
+	has("Verbund, nicht bereit", cl, []string{"nicht übernehmen", "Schlüssel fehlt."}, []string{"ist bereit"})
+	cl.St.Partner = nil
+	cl.St.ClusterUnknown = true
+	has("Verbund, unklar", cl, []string{"nicht feststellen", "vault/disable"}, []string{"vault/setup", "vault/enable"})
+	cl.St.ClusterUnknown, cl.St.Standby, cl.Mirror = false, true, true
+	has("Verbund, passiv", cl, []string{"läuft auf dem anderen", "noch nicht bereit"}, []string{"hx-post", "gestört"})
 	run := p
 	run.St.Job.Running, run.St.Job.Log = true, "### Sichern"
 	has("Auftrag", run, []string{"every 2s", "### Sichern"}, []string{"hx-post"})
@@ -259,18 +265,37 @@ func TestVaultMessages(t *testing.T) {
 		t.Errorf("gesund, aber: %s", a)
 	}
 	for name, f := range map[string]func(*vaultStatus){
-		"steht":        func(s *vaultStatus) { s.Running, s.State.Live = false, true },
-		"Verbund":      func(s *vaultStatus) { s.Cluster = true },
-		"unterbrochen": func(s *vaultStatus) { s.Pending = true },
-		"Sicherung":    func(s *vaultStatus) { s.State.BackupErr = "Platte voll" },
-		"Zustand":      func(s *vaultStatus) { s.State.Note = "beschädigt" },
-		"alte Kopie":   func(s *vaultStatus) { s.State.Live, s.State.BackupAt = true, now.Add(-60*time.Hour) },
-		"Sperrprüfung": func(s *vaultStatus) { s.State.Live, s.State.GateErr = true, "keine Antwort" },
+		"steht": func(s *vaultStatus) { s.Running, s.State.Live = false, true },
+		"Partner": func(s *vaultStatus) {
+			s.Cluster, s.Partner = true, &vaultPartner{Seen: true, Known: true, Problem: "x"}
+		},
+		"nicht bereit":  func(s *vaultStatus) { s.Installed, s.Wanted = false, true },
+		"Einstellungen": func(s *vaultStatus) { s.EnvStale = true },
+		"Anhänge":       func(s *vaultStatus) { s.State.Missing, s.State.MovedAt = 2, now },
+		"hängt":         func(s *vaultStatus) { s.Job.Running, s.JobMin = true, 80 },
+		"unterbrochen":  func(s *vaultStatus) { s.Pending = true },
+		"Sicherung":     func(s *vaultStatus) { s.State.BackupErr = "Platte voll" },
+		"Zustand":       func(s *vaultStatus) { s.State.Note = "beschädigt" },
+		"alte Kopie":    func(s *vaultStatus) { s.State.Live, s.State.BackupAt = true, now.Add(-60*time.Hour) },
+		"Sperrprüfung":  func(s *vaultStatus) { s.State.Live, s.State.GateErr = true, "keine Antwort" },
 	} {
 		s := st
 		f(&s)
 		if vaultAlarm(s, now) == "" {
 			t.Errorf("%s: keine Meldung", name)
+		}
+	}
+	for name, f := range map[string]func(*vaultStatus){
+		"Verbund, bereit":   func(s *vaultStatus) { s.Cluster, s.Partner = true, &vaultPartner{Seen: true, Known: true, Ready: true} },
+		"Partner weg":       func(s *vaultStatus) { s.Cluster, s.Partner = true, &vaultPartner{} },
+		"passiv":            func(s *vaultStatus) { s.Running, s.State.Live, s.Standby = false, true, true },
+		"Auftrag":           func(s *vaultStatus) { s.Job.Running, s.JobMin = true, 30 },
+		"Anhänge, gemeldet": func(s *vaultStatus) { s.State.Missing, s.State.MovedAt = 2, now.Add(-25*time.Hour) },
+	} {
+		s := st
+		f(&s)
+		if a := vaultAlarm(s, now); a != "" {
+			t.Errorf("%s: %s", name, a)
 		}
 	}
 	// Abgeschaltet: weder Störung noch Erinnerung an neue Versionen

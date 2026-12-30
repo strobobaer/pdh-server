@@ -67,6 +67,10 @@ var partGrowNarrow = []fitGrow{{"path", 1}, {"path", 2}, {"name", 3}, {"pair", 2
 var assetGrow = []fitGrow{{"pair", 2}, {"type", 2}, {"name", 2}, {"path", 1}, {"num", 2}, {"path", 2}, {"logo", 1}, {"type", 3}, {"name", 3}, {"path", 3}, {"type", 4}, {"path", 4},
 	{"name", 4}, {"path", 5}, {"type", 5}}
 
+// toolGrow: Beim Werkzeug sagt die Bezeichnung das meiste („Kreissägeblatt HM 350 × 3,2 Z84“) – ihre Zeilen gehen vor.
+var toolGrow = []fitGrow{{"name", 2}, {"pair", 2}, {"name", 3}, {"path", 1}, {"path", 2}, {"type", 2}, {"num", 2}, {"logo", 1}, {"type", 3}, {"path", 3}, {"name", 4},
+	{"type", 4}, {"path", 4}, {"path", 5}, {"type", 5}}
+
 const labelPairW = 30.0 // schmaler stehen „Hersteller | Mindestmenge“ und „Störung? | QR scannen“ untereinander
 
 func partRows(s labelSize) []fitRow {
@@ -103,8 +107,11 @@ func assetRows(kind string, s labelSize) []fitRow {
 		{key: "hintkey", pt: 6, min: labelMinSide, nom: 1, need: 1, share: 0.42},
 		{key: "hint", pt: pt(7.5, 9), min: labelMinSide, nom: 1, need: 1, bold: true},
 	}
-	if kind == "it" {
+	switch kind {
+	case "it":
 		rows[3].hidden = "ip"
+	case "tool":
+		rows[3].hidden, rows[2].hidden = "maker", "dims"
 	}
 	return rows
 }
@@ -265,6 +272,9 @@ func fitLabelSide(kind string, s labelSize, under bool) (labelLayout, bool) {
 		if w < labelPairW {
 			grow = partGrowNarrow
 		}
+	}
+	if kind == "tool" {
+		grow = toolGrow
 	}
 	wide := w >= 36 // das Logo steht neben der ersten Zeile, sonst darüber
 	logo, top := !s.Compact && wide, 0.0

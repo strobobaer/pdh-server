@@ -103,13 +103,20 @@
     forms().forEach(snap);
   }
 
-  // Sind alle Einstellformulare des Reiters gesperrt (data-settings-why), steht „Speichern“ im Menüband grau mit dem Grund
+  // Sind alle Einstellformulare des Reiters gesperrt (data-settings-why), steht „Speichern“ im Menüband grau mit dem Grund.
+  // Hat der Reiter gar kein Formular, das das Band speichert, sind „Speichern“ und „Verwerfen“ grau.
   function bandWhy() {
-    var btn = document.querySelector('[data-ribbon-action="settings-save"]');
-    if (!btn) return;
+    var none = forms().some(function (f) { return !f.hasAttribute('data-band-action'); }) ? '' : T('Hier gibt es nichts zu speichern.');
+    bandOff(document.querySelector('[data-ribbon-action="settings-save"]'), none || lockedWhy());
+    bandOff(document.querySelector('[data-ribbon-action="settings-reset"]'), none);
+  }
+  function lockedWhy() {
     var fs = forms().filter(function (f) { return f.hasAttribute('data-settings-form'); });
-    var why = fs.length && fs.every(function (f) { return f.hasAttribute('data-settings-why'); }) &&
+    return fs.length && fs.every(function (f) { return f.hasAttribute('data-settings-why'); }) &&
       !changed().some(function (f) { return !f.hasAttribute('data-settings-why') && savable(f); }) ? fs[0].getAttribute('data-settings-why') : '';
+  }
+  function bandOff(btn, why) {
+    if (!btn) return;
     if (why && !btn._pdhWhy) {
       var label = btn.getAttribute('aria-label');
       btn._pdhWhy = { title: btn.getAttribute('title') || '', label: label };

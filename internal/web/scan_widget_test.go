@@ -170,7 +170,7 @@ func TestRibbonScan(t *testing.T) {
 	if !strings.Contains(uiFile(t, "pdh-frame.js"), "'scan': function") {
 		t.Error("Aktion „scan“ fehlt in pdh-frame.js")
 	}
-	if !strings.Contains(uiFile(t, "pdh-viewer.js"), "PDH_BOOT.jsqrURL") {
+	if !strings.Contains(uiFile(t, "pdh-code.js"), "PDH_BOOT.jsqrURL") {
 		t.Error("jsQR wird nicht geladen")
 	}
 	if out := renderFrameForTest(t, "server_config", frameData(t, nil)); !strings.Contains(strings.ReplaceAll(out, `\/`, "/"), vendorURL("jsqr/jsQR.js")) {

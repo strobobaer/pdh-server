@@ -26,7 +26,7 @@ const (
 	Push       Feature = "push"
 	MailSMTP   Feature = "smtp"
 	MQTT       Feature = "mqtt"
-	Vault      Feature = "vault" // Kennwort-Tresor
+	Vault      Feature = "vault"  // Kennwort-Tresor
 	Laws       Feature = "laws"   // automatische Prüfung der Rechtsquellen
 	Ollama     Feature = "ollama" // Copilot mit eigenem Modell
 )
@@ -95,7 +95,7 @@ var targets = []Target{
 	{Key: "tailscale-peer", Host: "beliebig", Port: "41641 UDP", Purpose: "Tailscale (Direktverbindung, freiwillig)", Feature: Tailscale, Direct: true},
 	{Key: "smtp", Host: "eigener Mailserver", Port: "587 oder 465 TCP", Purpose: "E-Mail-Versand (SMTP)", Feature: MailSMTP, Direct: true},
 	{Key: "mqtt", Host: "eigener Broker", Port: "8883 TCP", Purpose: "MQTT zu einem Broker außer Haus", Feature: MQTT, Direct: true},
-	{Key: "ntp", Host: "Zeitserver oder Zeitserver im Haus", Port: "123 UDP", Purpose: "Uhrzeit", Direct: true},
+	{Key: "ntp", Host: "Zeitserver im Internet oder im Haus", Port: "123 UDP", Purpose: "Uhrzeit", Direct: true},
 	{Key: "dns", Host: "DNS-Server, der Internetnamen auflöst", Port: "53 UDP + TCP", Purpose: "Namensauflösung", Direct: true},
 }
 

@@ -76,7 +76,9 @@ func TestNCLoadValuesAndNightlyCount(t *testing.T) {
 const ncTestHead = "DIR=/var/www/nextcloud\nDATADIR=/srv/ncdata\nID=ocabc\n"
 
 func TestNCLoadMissingErrorsDocker(t *testing.T) {
-	a := &updateAgent{mode: "systemd", ncStatePath: filepath.Join(t.TempDir(), "nc.json")}
+	// feste Tageszeit: nachts liefe nebenher die Zählung und schriebe in den Testordner
+	day := func() time.Time { return time.Date(2026, 12, 26, 14, 0, 0, 0, time.Local) }
+	a := &updateAgent{mode: "systemd", ncStatePath: filepath.Join(t.TempDir(), "nc.json"), clock: day}
 	out, fail := "MISSING\n", error(nil)
 	a.ncLoadRun = func(context.Context, string, map[string]string) ([]byte, error) { return []byte(out), fail }
 	if v := ncLoadGet(a); !v.OK || v.Local {

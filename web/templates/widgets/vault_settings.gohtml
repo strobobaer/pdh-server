@@ -1,5 +1,5 @@
 {{/* Kennwort-Tresor (internal/web/vault.go): Karte in den Server-Einstellungen, nur mit „Zustand ansehen“ (vault.view).
-     Daten: vaultPanel. Ab Werk aus; einrichten lässt er sich nur am Einzelserver. Solange der Update-Agent arbeitet oder das
+     Daten: vaultPanel. Ab Werk aus; im Ausfallschutz-Verbund verwaltet ihn nur der aktive Server. Solange der Update-Agent arbeitet oder das
      Zertifikat geholt wird, fragt die Karte alle 2 s nach (GET). Geheimnisse stehen nie in dieser Vorlage. */}}
 {{define "vault-panel"}}
 <div id="vault-panel" class="card"{{if .Polling}} hx-get="/admin/server-config/vault" hx-trigger="every 2s" hx-swap="outerHTML"{{end}}>
@@ -35,15 +35,19 @@
     {{with .St.State.BackupErr}}<div role="alert" style="margin-top:6px;color:var(--err)">Sicherung fehlgeschlagen: {{.}}</div>{{end}}
     {{with .St.State.LatestErr}}<div style="margin-top:6px;color:var(--warn)">Neue Versionen ließen sich nicht abfragen: {{.}}</div>{{end}}
   </div>
-  {{if .Cluster}}<div class="vault-state" role="alert"><i class="ti ti-shield-exclamation" style="color:var(--warn)"></i> {{if .St.ClusterUnknown}}Ob dieser Server zu einem Ausfallschutz-Verbund gehört, lässt sich gerade nicht feststellen. Bis dahin lässt sich der Tresor nicht einschalten.{{else}}Im Ausfallschutz-Verbund lässt sich der Kennwort-Tresor noch nicht einschalten: Er zieht beim Wechsel des aktiven Servers noch nicht mit um. Das kommt mit der nächsten Ausbaustufe.{{end}}</div>{{end}}
+  {{if .St.ClusterUnknown}}<div class="vault-state" role="alert"><i class="ti ti-shield-exclamation" style="color:var(--warn)"></i> Welcher Server im Ausfallschutz-Verbund der aktive ist, lässt sich gerade nicht feststellen. Bis dahin geht nur „Abschalten“.</div>
+  {{else if .St.Standby}}<div class="vault-state" role="status"><i class="ti ti-server-2"></i> <b>Ausfallschutz:</b> Dieser Server ist gerade nicht der aktive. Der Tresor läuft auf dem anderen und wird dort verwaltet.{{with .St.Here}}{{if .Ready}} Hier liegt alles bereit, um ihn zu übernehmen.{{else}}<div role="alert" style="margin-top:4px;color:var(--warn)">Übernehmen könnte ihn dieser Server noch nicht: {{.Problem}}.</div>{{end}}{{end}}</div>
+  {{else if .St.Partner}}<div class="vault-state" role="status"><i class="ti ti-server-2"></i> <b>Ausfallschutz:</b> Der Tresor läuft nur auf dem aktiven Server und zieht beim Wechsel mit um.{{if .St.Installed}}{{with .St.PartnerProblem}}<div role="alert" style="margin-top:4px;color:var(--warn)">Der andere Server ({{$.St.Partner.Name}}) könnte ihn gerade nicht übernehmen. {{.}}</div>{{else}} Der andere Server ({{.St.Partner.Name}}) ist bereit.{{end}}{{end}}</div>{{end}}
+  {{if .St.EnvStale}}<div class="vault-state" role="alert" style="color:var(--warn)">Nach dem Serverwechsel gelten im Tresor ältere Einstellungen. Bitte „Angaben übernehmen“ drücken.</div>{{end}}
+  {{if and .St.Installed .St.State.Missing}}<div class="vault-state" role="alert" style="color:var(--warn)">Seit dem letzten Serverwechsel fehlt zu {{.St.State.Missing}} Anhängen im Tresor die Datei.</div>{{end}}
   {{if .Mirror}}<div class="vault-state"><i class="ti ti-server-2"></i> Dies ist der Spiegelserver. Den Kennwort-Tresor verwaltet nur der aktive Server.</div>{{end}}
 
   {{if .St.Job.Running}}<div class="vault-state" role="status"><i class="ti ti-loader-2"></i> Der Auftrag läuft …{{with .St.Job.Log}}<pre>{{.}}</pre>{{end}}</div>
   {{else if .St.Job.Error}}<div class="vault-state" role="alert"><i class="ti ti-alert-circle" style="color:var(--err)"></i> {{.St.Job.Error}}{{with .St.Job.Log}}<details><summary>Ausgabe anzeigen</summary><pre>{{.}}</pre></details>{{end}}</div>
   {{else if .St.Job.Done}}<div class="vault-state" role="status"><i class="ti ti-check" style="color:var(--ok)"></i> Der letzte Auftrag ist fertig.{{with .St.Job.Log}}<details><summary>Ausgabe anzeigen</summary><pre>{{.}}</pre></details>{{end}}</div>{{end}}
 
-  {{if and .Usable (not .St.Job.Running) (or (not .Cluster) .St.Installed)}}
-  {{if not .Cluster}}
+  {{if and .Usable (not .St.Job.Running) (or (not .Blocked) .St.Installed)}}
+  {{if not .Blocked}}
   <div class="vault-state">
     <b>1. Adresse und Postfach</b>
     <p class="sc-sub" style="margin:4px 0 8px">Der Tresor braucht eine eigene Unteradresse und ein eigenes Postfach. Darüber verschickt er Einladungen und Codes; die Mails des PDH laufen weiter wie bisher. Gespeichert wird mit „Speichern“ im Menüband.</p>
@@ -60,9 +64,9 @@
   </div>
   <div class="vault-state">
     <b>2. Dienst</b>
-    <div class="sc-sub" style="margin-top:4px">{{if not .St.Installed}}Lädt die neueste Version vom Hersteller, prüft Herkunft und Prüfsummen und richtet den Dienst ein. Er ist danach nur auf diesem Server erreichbar.{{else if .Dirty}}<span style="color:var(--warn)">Die gespeicherten Angaben gelten im Tresor noch nicht.</span>{{else}}Der Dienst ist eingerichtet.{{end}}</div>
+    <div class="sc-sub" style="margin-top:4px">{{if not .St.Installed}}Lädt die neueste Version vom Hersteller, prüft Herkunft und Prüfsummen und richtet den Dienst ein. Er ist danach nur auf diesem Server erreichbar.{{else if or .Dirty .St.EnvStale}}<span style="color:var(--warn)">Die gespeicherten Angaben gelten im Tresor noch nicht.</span>{{else}}Der Dienst ist eingerichtet.{{end}}</div>
     <div class="vault-row"><form data-band-action hx-post="/admin/server-config/vault/setup" hx-target="#vault-panel" hx-swap="outerHTML" hx-disabled-elt="find button">
-      <button class="btn btn-small{{if or (not .St.Installed) .Dirty}} btn-primary{{end}}" type="submit"{{if not .Configured}} disabled title="Zuerst Adresse und Postfach speichern"{{end}}><i class="ti ti-download"></i> {{if .St.Installed}}Angaben übernehmen{{else if .St.DataKept}}Tresor wieder einrichten{{else}}Tresor einrichten{{end}}</button>
+      <button class="btn btn-small{{if or (not .St.Installed) .Dirty .St.EnvStale}} btn-primary{{end}}" type="submit"{{if not .Configured}} disabled title="Zuerst Adresse und Postfach speichern"{{end}}><i class="ti ti-download"></i> {{if .St.Installed}}Angaben übernehmen{{else if .St.DataKept}}Tresor wieder einrichten{{else}}Tresor einrichten{{end}}</button>
     </form></div>
   </div>
   {{if .St.Installed}}
@@ -86,12 +90,12 @@
 
   {{if .St.Installed}}
   <div class="vault-state">
-    <b>{{if .Cluster}}Tresor{{else}}5. Einschalten{{end}}</b>
+    <b>{{if .Blocked}}Tresor{{else}}5. Einschalten{{end}}</b>
     <div class="sc-sub" style="margin-top:4px">{{if .St.State.Live}}Der Tresor ist erreichbar. Die Verwaltungsseite des Dienstes bleibt von außen gesperrt; das PDH prüft das täglich.{{else}}Macht den Tresor unter seiner Adresse erreichbar. Vorher prüft das PDH, dass die Verwaltungsseite des Dienstes von außen gesperrt ist.{{end}}</div>
     <div class="vault-row">
       {{if .St.State.Live}}<form data-band-action hx-post="/admin/server-config/vault/disable" hx-target="#vault-panel" hx-swap="outerHTML" hx-disabled-elt="find button" hx-confirm="Kennwort-Tresor abschalten? Niemand erreicht ihn dann mehr; Apps zeigen nur noch, was auf dem Gerät gespeichert ist. Alle Daten bleiben erhalten.">
         <button class="btn btn-small" type="submit"><i class="ti ti-power"></i> Abschalten</button></form>
-      {{else if not .Cluster}}<form data-band-action hx-post="/admin/server-config/vault/enable" hx-target="#vault-panel" hx-swap="outerHTML" hx-disabled-elt="find button">
+      {{else if not .Blocked}}<form data-band-action hx-post="/admin/server-config/vault/enable" hx-target="#vault-panel" hx-swap="outerHTML" hx-disabled-elt="find button">
         <button class="btn btn-small{{if .St.MailOK}} btn-primary{{end}}" type="submit"{{if not .St.MailOK}} disabled title="Zuerst muss eine Testmail gelingen"{{end}}><i class="ti ti-player-play"></i> Einschalten</button></form>{{end}}
       <form data-band-action hx-post="/admin/server-config/vault/check" hx-target="#vault-panel" hx-swap="outerHTML" hx-disabled-elt="find button">
         <button class="btn btn-small" type="submit"><i class="ti ti-stethoscope"></i> Jetzt prüfen</button></form>
@@ -108,7 +112,7 @@
   </div>{{end}}
   <div class="vault-state">
     <b>Sicherungen</b>
-    <div class="sc-sub" style="margin-top:4px">Das PDH sichert den Tresor jede Nacht. <b>Diese Sicherungen liegen nur auf diesem Server und gehören nicht zur Datensicherung des PDH.</b> Die Dateien selbst sind nicht verschlüsselt, nur root kann sie lesen. Die Kennwörter darin bleiben verschlüsselt; Namen und E-Mail-Adressen der Personen sind lesbar.</div>
+    <div class="sc-sub" style="margin-top:4px">Das PDH sichert den Tresor jede Nacht. <b>Diese Sicherungen liegen nur auf diesem Server und gehören nicht zur Datensicherung des PDH.</b>{{if .St.Partner}} Der andere Server legt jede Nacht eine eigene an.{{end}} Die Dateien selbst sind nicht verschlüsselt, nur root kann sie lesen. Die Kennwörter darin bleiben verschlüsselt; Namen und E-Mail-Adressen der Personen sind lesbar.</div>
     <div class="vault-row">
       <form data-band-action hx-post="/admin/server-config/vault/backup" hx-target="#vault-panel" hx-swap="outerHTML" hx-disabled-elt="find button"><button class="btn btn-small" type="submit"><i class="ti ti-database-export"></i> Jetzt sichern</button></form>
       {{if .St.Backups}}<form data-band-action hx-post="/admin/server-config/vault/restore" hx-target="#vault-panel" hx-swap="outerHTML" hx-disabled-elt="find button" hx-confirm="Diese Sicherung zurückspielen? Alles, was seitdem im Tresor geändert wurde, geht für alle Personen verloren. Der jetzige Stand wird vorher gesichert. Danach melden sich alle neu an.">

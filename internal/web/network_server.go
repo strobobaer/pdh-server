@@ -736,7 +736,7 @@ func (h *Handler) netServerViewWait(r *http.Request, wait netSrvWait) NetServerV
 			}
 			c := NetServerCard{Title: n.ID, RoleText: netRoleText(n.Role), ModeText: netModeText(n.Net), Seen: n.Seen, Net: n.Net, VIP: vip}
 			c.VIPHere = vip != "" && st.Access.Holder != "" && st.Access.Holder == n.ID
-			if l := mirrorActiveLink(r, mirrorPeer{ActiveAddr: peerAddr(n.Paths)}); l != "" {
+			if l := mirrorActiveLink(r, mirrorPeer{ActiveAddr: peerAddr(n, st.Self.Net)}); l != "" {
 				c.Link = l + "admin/network"
 			}
 			if n.Net != nil && !n.Net.Netplan {

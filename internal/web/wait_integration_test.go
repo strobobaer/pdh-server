@@ -41,6 +41,11 @@ func (e *workMoveEnv) form(u *users.User, path, body string) (int, map[string]an
 
 func waitDay(days int) string { return time.Now().AddDate(0, 0, days).Format(dayISO) }
 
+// waitWorkday: wie waitDay, aber an einem freien Tag der nächste Arbeitstag
+func waitWorkday(e *workMoveEnv, days int) string {
+	return dueWorkday(e.t, e.pool, time.Now().AddDate(0, 0, days)).Format(dayISO)
+}
+
 func (e *workMoveEnv) waitOf(table, id string) string {
 	return e.id(`SELECT COALESCE(to_char(wait_until,'YYYY-MM-DD'),'') || '|' || COALESCE(wait_reason,'') FROM `+table+` WHERE id = $1::uuid`, id)
 }
@@ -249,13 +254,14 @@ func TestWaitRESTOptional(t *testing.T) {
 		api.ServeHTTP(rec, req)
 		return rec.Code
 	}
+	day := waitWorkday(e, 2) // die Schnittstelle fragt bei freien Tagen (Neujahr) nach
 	if code := send(`{"status":"pending","wait_until":"2000-01-01"}`); code != 400 || e.status("tickets", tid) != "open" {
 		t.Errorf("Vergangenheit: %d %s", code, e.status("tickets", tid))
 	}
 	if code := send(`{"status":"pending"}`); code != 200 || e.waitOf("tickets", tid) != "|" {
 		t.Errorf("ohne Datum: %d %q", code, e.waitOf("tickets", tid))
 	}
-	if code := send(`{"status":"pending","wait_until":"` + waitDay(2) + `","wait_reason":"Rückruf"}`); code != 200 || e.waitOf("tickets", tid) != waitDay(2)+"|Rückruf" {
+	if code := send(`{"status":"pending","wait_until":"` + day + `","wait_reason":"Rückruf"}`); code != 200 || e.waitOf("tickets", tid) != day+"|Rückruf" {
 		t.Errorf("mit Datum: %d %q", code, e.waitOf("tickets", tid))
 	}
 }

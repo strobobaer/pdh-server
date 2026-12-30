@@ -124,6 +124,34 @@ func TestInternetProbeAndSheet(t *testing.T) {
 			t.Errorf("Blatt ohne %q", want)
 		}
 	}
+	if strings.Contains(s, "Die Server vertreten einander") || strings.Contains(s, "gehört zu einem Verbund") {
+		t.Error("Einzelserver mit Verbundhinweis")
+	}
+	// Im Verbund stehen beide Server darauf; ist der andere nicht bekannt, sagt es das Blatt
+	sheet := func() string {
+		f.h.peerServersC = mirrorCache[[]haNode]{}
+		return f.doAt(f.h.InternetSheetPage, http.MethodGet, inetURL+"/freigabe", users.RoleAdmin, nil).Body.String()
+	}
+	f.st.Cluster = true
+	f.h.mirrorPeerFetch = func(context.Context) (haStatus, error) { return haStatus{}, errors.New("weg") }
+	if s := sheet(); !strings.Contains(s, "gehört zu einem Verbund") {
+		t.Error("Hinweis auf den unbekannten zweiten Server fehlt")
+	}
+	f.h.mirrorPeerFetch = func(context.Context) (haStatus, error) {
+		return haStatus{Peers: []haNode{{ID: "server-zwei", Kind: "server", Paths: []haPath{{Addr: "10.77.0.6:8095"}}}, {ID: "zeuge", Kind: "witness", Paths: []haPath{{Addr: "10.77.0.7:8095"}}}}}, nil
+	}
+	if s := sheet(); !strings.Contains(s, "server-zwei") || !strings.Contains(s, "10.77.0.6") || strings.Contains(s, "10.77.0.7") || !strings.Contains(s, "Die Server vertreten einander") {
+		t.Error("zweiter Server fehlt auf dem Blatt oder der Zeuge steht darauf")
+	}
+	// der andere Server steht darauf, aber ohne Adresse: Auch das sagt das Blatt
+	f.h.mirrorPeerFetch = func(context.Context) (haStatus, error) {
+		return haStatus{Peers: []haNode{{ID: "server-zwei", Kind: "server"}}}, nil
+	}
+	if s := sheet(); !strings.Contains(s, "server-zwei") || !strings.Contains(s, "gehört zu einem Verbund") {
+		t.Error("Hinweis fehlt, dass die Adresse des zweiten Servers nicht bekannt ist")
+	}
+	f.h.mirrorPeerFetch = nil
+	f.st.Cluster = false
 	if strings.Contains(s, "api.telegram.org") {
 		t.Error("Blatt nennt ausgeschaltete Funktionen")
 	}

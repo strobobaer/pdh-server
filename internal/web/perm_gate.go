@@ -643,9 +643,11 @@ var gateRules = []gateRule{
 	gr(wPost, permToolingSharpen, "", false, `^/werkzeuge/auftraege`+gID+`/(?:ergebnis|edit)$`), // je Werkzeug im Handler
 	gr(wPost, permToolingRetire, toolingRef, false, `^/werkzeuge`+gID+`/(?:ausmustern|ablehnen)$`),
 	gr(wPost, permToolingChange, toolingRef, false, `^/werkzeuge`+gID+`/vorschlag$`),
-	gr(wPost, permToolingView, toolingRef, false, `^/werkzeuge`+gID+`/zurueck$`),
+	gr(wPost, permToolingView, toolingRef, false, `^/werkzeuge`+gID+`/(?:zurueck|kosten)$`), // Schritt bzw. Schärfen oder Bearbeiten prüft der Handler
+	gr(wPost, permToolingView, "", false, `^/werkzeuge/auftraege`+gID+`/kosten$`),            // je Werkzeug im Handler
 	gr(wPost, permToolingEdit, "", false, `^/werkzeuge(?:/reihe|/stellen(?:`+gID+`)?)?/?$`),
 	gr(wPost, permToolingChange, "", false, `^/werkzeuge/wechsel$`),
+	gr(wPost, permToolingView, "", false, `^/werkzeuge/etiketten/print$`), // Drucker und Werkzeuge prüft der Handler
 	gr(wPost, permToolingSharpen, "", false, `^/werkzeuge/schaerfen$`),
 	gr(wPost, permToolingEdit, gateEverywhere, false, `^/werkzeuge/(?:arten|gruende|einheiten)(?:`+gID+`)?$`),
 	gr(wPost, permToolingChange, "", false, `^/werkzeuge/einsaetze`+gID+`/werte$`), // Werkzeug und Anlage prüft der Handler

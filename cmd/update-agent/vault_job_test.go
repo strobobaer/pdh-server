@@ -28,8 +28,14 @@ func TestVaultPruneKeepsNeededBackups(t *testing.T) {
 	run := func(names []string, set string) string {
 		dir := t.TempDir()
 		for _, n := range names {
+			n, gap := strings.CutSuffix(n, "!")
 			if err := os.Mkdir(filepath.Join(dir, n), 0o755); err != nil {
 				t.Fatal(err)
+			}
+			if gap {
+				if err := os.WriteFile(filepath.Join(dir, n, "fehlend"), []byte("2\n"), 0o600); err != nil {
+					t.Fatal(err)
+				}
 			}
 		}
 		cmd := exec.Command(bash, "-c", "set -euo pipefail\nBACKUP=\"\"\nBAK=.\n"+strings.ReplaceAll(vaultHelpers[i:j], "\r\n", "\n")+set+"\nprune_all\nls")
@@ -54,6 +60,11 @@ func TestVaultPruneKeepsNeededBackups(t *testing.T) {
 	// Ohne Besonderheit bleiben die neuesten drei
 	if out = run([]string{day("01", "update"), day("02", "update"), day("03", "update"), day("04", "update")}, ""); strings.Contains(out, day("01", "update")) || strings.Count(out, "update") != 3 {
 		t.Errorf("Anzahl:\n%s", out)
+	}
+	// Unvollständige verdrängen keine vollständige
+	out = run([]string{day("01", "update"), day("02", "update"), day("03", "update"), day("04", "update") + "!", day("05", "update") + "!", day("06", "update") + "!", day("07", "update") + "!"}, "BACKUP="+day("07", "update"))
+	if strings.Count(out, "update") != 6 || strings.Contains(out, day("04", "update")) || !strings.Contains(out, day("01", "update")) {
+		t.Errorf("unvollständige:\n%s", out)
 	}
 	// Aufgeräumt wird nie beim Anlegen
 	if k := strings.Index(vaultHelpers, "\nbackup() {"); strings.Contains(vaultHelpers[k:k+strings.Index(vaultHelpers[k:], "\n}\n")], "prune") {
@@ -229,14 +240,25 @@ func TestVaultNewJobAfterOld(t *testing.T) {
 
 func TestVaultPause(t *testing.T) {
 	f, n := newVaultFixture(t, true), 0
-	if d := f.agent.vaultPause(&n); d != 5*time.Minute {
+	if d := f.agent.vaultPause(&n, 0); d != 5*time.Minute {
 		t.Error(d)
 	}
 	f.write(t, vaultMetaDir+"/update.pending", "x")
 	for i := range 20 {
-		if d := f.agent.vaultPause(&n); (d == time.Minute) != (i < 15) {
+		if d := f.agent.vaultPause(&n, 0); (d == time.Minute) != (i < 15) {
 			t.Error(i, d)
 		}
+	}
+	// Ein langer Durchgang hielt die gemeinsame Sperre: danach ist sie mindestens ebenso lange frei
+	if d := f.agent.vaultPause(&n, 12*time.Minute); d != 12*time.Minute {
+		t.Error(d)
+	}
+	if d := f.agent.vaultPause(&n, 5*time.Hour); d != 30*time.Minute {
+		t.Error(d)
+	}
+	f.agent.vault.pair.Store(true)
+	if d := f.agent.vaultPause(&n, 0); d != time.Minute {
+		t.Error("Verbund: ", d)
 	}
 }
 
@@ -306,7 +328,10 @@ func TestVaultSharesUpdateLock(t *testing.T) {
 func TestVaultClusterRecheckedInJob(t *testing.T) {
 	f := newVaultFixture(t, false)
 	fetch := f.agent.vault.fetch
-	f.agent.vault.fetch = func(ctx context.Context, v string, out io.Writer) error { f.inHA = true; return fetch(ctx, v, out) }
+	f.agent.vault.fetch = func(ctx context.Context, v string, out io.Writer) error {
+		f.role = vaultBetween
+		return fetch(ctx, v, out)
+	}
 	if code, _ := f.call(t, "POST", "/v1/vault/setup", vaultSetupBody("tresor.example.org")); code != 202 {
 		t.Fatal(code)
 	}
@@ -621,7 +646,10 @@ func TestVaultScriptOrder(t *testing.T) {
 		}
 	}
 	own := func(s string) string { return strings.TrimPrefix(s, vaultHelpers) }
-	order("Einrichten", own(vaultInstallInner), `"$VAR.neu"`, `db_has "$NAME"_neu`, `"$META.neu/managed"`, `mv -T -- "$META.neu" "$META"`, "set_db_version \"$V\"", "start_service")
+	order("Besitznachweis", vaultHelpers, "meta_new() {", `"$META.neu/managed"`, `mv -T -- "$META.neu" "$META"`)
+	order("Weggestellte Datenbank", vaultHelpers, "alt_weg() {", `backup vorher "$NAME"_alt`, "return 1", `db_drop "$NAME"_alt`, "db_swap() {", "alt_weg || return 1", `db_drop "$NAME"_"$2"`)
+	order("Vermerk aus früherer Amtszeit", vaultHelpers, "journal() {", "zeitlinie", ".pending", "recover_stale() {", "--skip-old-files", "alt_weg", "pending_weg", "recover() {", "recover_stale || return 1", "update.pending")
+	order("Einrichten", own(vaultInstallInner), `"$VAR.neu"`, `db_has "$NAME"_neu`, "meta_new", "set_db_version \"$V\"", "start_service")
 	order("Rückspielen", own(vaultRestoreInner), `KEEP="$B"`, "end_sessions", "tauschen", "settle\njournal_end rueckspielen", "prune_all")
 	order("Update", own(vaultUpdateInner), "tauschen", "settle\n    journal_end update", "prune_all")
 	// Der Vermerk fällt nie, bevor der gewünschte Betriebszustand wieder gilt
@@ -630,6 +658,6 @@ func TestVaultScriptOrder(t *testing.T) {
 			t.Errorf("%s: Vermerk fällt vor dem Betriebszustand", n)
 		}
 	}
-	order("Entfernen", own(vaultRemoveInner), "( recover )", "^vorbereiten", "stop_service", "backup hand", "update.pending", `rm -f -- "$UNIT"`)
+	order("Entfernen", own(vaultRemoveInner), "( recover )", "^vorbereiten", "stop_service", "backup hand", "pending_weg", `rm -f -- "$UNIT"`)
 	order("Zurücknehmen", vaultHelpers, "restore_undo() {", `journal rueckspielen "zurueck`, "db_swap alt neu")
 }

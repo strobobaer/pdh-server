@@ -18,7 +18,7 @@ const GeneralText = "Das hat nicht geklappt. Bitte noch einmal versuchen."
 
 // technicalText: Texte der Datenbank und der Verbindung, deren Fehlertyp unterwegs verloren ging
 // (z. B. errors.New(err.Error())).
-var technicalText = regexp.MustCompile(`SQLSTATE|^\s*(ERROR|FEHLER):|\b(conn closed|conn busy|closed pool|failed to connect)\b`)
+var technicalText = regexp.MustCompile(`SQLSTATE|^\s*(ERROR|FEHLER):|\b(conn closed|conn busy|closed pool|failed to connect|mismatched param and argument count|expected \d+ arguments, got \d+)\b`)
 
 // UserError: der Fehler für die Anzeige. Fachliche Fehler bleiben, Ablehnungen aus Auslösern (Refusal)
 // behalten ihren Text. Fehler der Datenbank und der Verbindung werden zum allgemeinen Satz (GeneralText)

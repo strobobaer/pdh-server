@@ -9,6 +9,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"html"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -148,7 +150,7 @@ func (e *tlEnv) stamp(use string) string {
 
 // last: letzter Schritt des Werkzeugs, wie ihn ein gerade geöffnetes Formular mitschickt.
 func (e *tlEnv) last(item string) string {
-	return e.str(`SELECT COALESCE((SELECT id::text FROM tooling_events WHERE item_id = $1::uuid AND undone_at IS NULL AND action <> 'create' ORDER BY seq DESC LIMIT 1), '')`, item)
+	return e.str(`SELECT COALESCE((SELECT id::text FROM tooling_events WHERE item_id = $1::uuid AND undone_at IS NULL AND action NOT IN ('create', 'cost') ORDER BY seq DESC LIMIT 1), '')`, item)
 }
 
 // step bucht einen Schritt in der Akte.
@@ -415,6 +417,66 @@ func TestToolingRowEntry(t *testing.T) {
 	wantBody(t, "vergeben", w.Body.String(), []string{`name="doppelt"`}, nil)
 	again.Set("doppelt", "1")
 	wantCode(t, "trotzdem", e.do("POST", "/werkzeuge/reihe", uid, again), 303)
+}
+
+// 100 Werkzeuge auf einmal: Die Weiterleitung bleibt kurz (ein vorgeschalteter Webserver nimmt lange Köpfe nicht an), und Kopf
+// und Etiketten sind trotzdem da – auch nach einem Doppelklick.
+func TestToolingRowHundred(t *testing.T) {
+	e := newTLEnv(t)
+	uid := e.newFrameUser("tlrow100", "tooling.view@"+e.dA, "tooling.edit@"+e.dA)
+	other := e.newFrameUser("tlrow100b", "tooling.view@"+e.dA, "tooling.edit@"+e.dA)
+	notes := strings.Repeat("Größe prüfen ", 300)
+	f := url.Values{"name": {"Hundert " + e.sfx}, "kind_id": {e.kind}, "storage_node_id": {e.shelf("TL ", e.dA)}, "department_id": {e.dA}, "price": {"12,50"}, "min_size": {"1,5"},
+		"purchased_on": {"2026-02-03"}, "notes": {notes}, "anzahl": {"100"}, "once": {"row100" + e.sfx},
+		"r_engraved": make([]string, 5)} // die leeren Zeilen der Seite zählen nicht
+	more := maps.Clone(f)
+	more["r_engraved"], more["once"] = []string{"H1 " + e.sfx}, []string{"row101" + e.sfx}
+	wantCode(t, "101 Werkzeuge", e.do("POST", "/werkzeuge/reihe", uid, more), 422)
+	e.tool("Einzeln ", e.dA, "") // gehört nicht dazu
+	for _, what := range []string{"angelegt", "Doppelklick"} {
+		w := e.do("POST", "/werkzeuge/reihe", uid, f)
+		wantCode(t, what, w, 303)
+		loc := w.Header().Get("Location")
+		if len(loc) > 1000 {
+			t.Fatalf("%s: Weiterleitung mit %d Zeichen", what, len(loc))
+		}
+		body := e.get(uid, loc)
+		wantBody(t, what, body, []string{`value="Hundert ` + e.sfx + `"`, `value="12,50"`, `value="1,5"`, `value="2026-02-03"`, "Etiketten drucken"}, nil)
+		m := regexp.MustCompile(`href="(/werkzeuge/etiketten[^"]*)"`).FindStringSubmatch(body)
+		if m == nil {
+			t.Fatalf("%s: keine Taste für Etiketten", what)
+		}
+		if n := strings.Count(e.get(uid, html.UnescapeString(m[1])), `<div class="label lx">`); n != 100 {
+			t.Errorf("%s: %d Etiketten statt 100", what, n)
+		}
+		wantBody(t, "fremde Person", e.get(other, loc), nil, []string{"Hundert " + e.sfx, "Etiketten drucken"})
+	}
+	if n := e.str(`SELECT COUNT(*)::text FROM tooling_items WHERE kind_id = $1::uuid`, e.kind); n != "101" {
+		t.Errorf("%s Werkzeuge", n)
+	}
+}
+
+// Wird ein altes Formular noch einmal gesendet, zeigt die Seite seine eigene Reihe – nicht die neuere mit demselben Namen: Sonst kämen
+// deren Etiketten auf die falschen Werkzeuge.
+func TestToolingRowAgain(t *testing.T) {
+	e := newTLEnv(t)
+	uid := e.newFrameUser("tlrowag", "tooling.view@"+e.dA, "tooling.edit@"+e.dA)
+	row := func(once, engraved string) url.Values {
+		return url.Values{"name": {"Gleich " + e.sfx}, "kind_id": {e.kind}, "storage_node_id": {e.ownShelf()}, "department_id": {e.dA}, "r_engraved": {engraved}, "once": {once + e.sfx}}
+	}
+	first := func(w *httptest.ResponseRecorder) string {
+		wantCode(t, "Reihe", w, 303)
+		loc, err := url.Parse(w.Header().Get("Location"))
+		e.must(err)
+		return e.str(`SELECT COALESCE((SELECT engraved_no FROM tooling_items WHERE id = NULLIF($1, '')::uuid), '-')`, loc.Query().Get("neu"))
+	}
+	one := row("ra1", "R1")
+	if got := first(e.do("POST", "/werkzeuge/reihe", uid, one)) + first(e.do("POST", "/werkzeuge/reihe", uid, row("ra2", "R2"))); got != "R1R2" {
+		t.Fatal(got)
+	}
+	if got := first(e.do("POST", "/werkzeuge/reihe", uid, one)); got != "R1" {
+		t.Fatalf("Etiketten von %s statt R1", got)
+	}
 }
 
 func TestToolingMasterAndSharpen(t *testing.T) {
@@ -1140,13 +1202,22 @@ func TestToolingDueWidget(t *testing.T) {
 // wird sie abgeschlossen. So liegt die Änderung sicher zwischen Rechteprüfung und Buchung.
 func (e *tlEnv) whileHeld(req func(), hold ...string) {
 	e.t.Helper()
+	e.whileHeldTx(req, func(tx pgx.Tx) error {
+		for _, q := range hold {
+			if _, err := tx.Exec(e.ctx, q); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+func (e *tlEnv) whileHeldTx(req func(), hold func(pgx.Tx) error) {
+	e.t.Helper()
 	tx, err := e.pool.Begin(e.ctx)
 	e.must(err)
 	defer tx.Rollback(e.ctx) //nolint:errcheck // nach dem Commit ohne Wirkung
-	for _, q := range hold {
-		_, err := tx.Exec(e.ctx, q)
-		e.must(err)
-	}
+	e.must(hold(tx))
 	var pid int32
 	e.must(tx.QueryRow(e.ctx, `SELECT pg_backend_pid()`).Scan(&pid))
 	done := make(chan struct{})

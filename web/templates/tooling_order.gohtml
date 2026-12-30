@@ -19,7 +19,7 @@
     {{with $o.Note}}<div style="grid-column:1/-1"><dt>{{t "Bemerkung"}}</dt><dd style="white-space:pre-wrap">{{.}}</dd></div>{{end}}
   </dl></div>
   <form method="post" action="{{$o.URL}}/ergebnis" style="display:flex;flex-direction:column;gap:var(--sp-3)" data-band-action>
-    <input type="hidden" name="once" value="{{.Once}}"><input type="hidden" name="at0" value="{{.Now}}">
+    <input type="hidden" name="once" value="{{.Once}}"><input type="hidden" name="at0" value="{{.Now}}"><input type="hidden" name="kostenstand" value="{{.CostStamp}}">
     <div class="tl-btns"><h3 style="font-size:var(--fs-md);margin:0">{{t "Werkzeuge"}} ({{$o.Total}})</h3>{{if .CanBook}}<button type="button" class="btn btn-small" data-tl-sharp-all hidden><i class="ti ti-checks" aria-hidden="true"></i> {{t "Alle geschärft"}}</button>{{end}}</div>
     <div class="lb-scroll"><table class="lb-table tl-row"><thead><tr><th>{{t "Werkzeug"}}</th><th>{{t "Art"}}</th><th>{{t "Ergebnis"}}</th><th>{{t "Maß nachher"}}</th>{{if .CanSeeCosts}}<th>{{t "Kosten (€)"}}</th>{{end}}<th>{{t "Bemerkung"}}</th></tr></thead>
       <tbody>{{range $o.Items}}{{if ne .Result "undone"}}{{$r := $.F.Get (printf "erg_%s" .ID)}}<tr>
@@ -35,10 +35,11 @@
     {{if .CanBook}}<div class="card tl-form"><div class="card-title tl-wide"><span>{{if $o.External}}{{t "Rückkehr buchen"}}{{else}}{{t "Ergebnis buchen"}}{{end}}</span></div>
       <label class="tl-f"><span>{{t "Zeitpunkt"}}</span><input class="form-input" type="datetime-local" name="at" value="{{or (.F.Get "at") .Now}}"{{if not (.F.Get "at")}} data-pp-default{{end}}></label>
       <div class="tl-f"><span>{{t "Lagerort"}}</span>{{template "tooling-storage" (dict "Options" .Storages "Value" (.F.Get "storage_node_id") "Empty" "– jeweils Stammplatz –")}}</div>
-      <label class="tl-f"><span>{{t "Kosten gesamt (€)"}}</span><input class="form-input" name="gesamt" value="{{.F.Get "gesamt"}}" inputmode="decimal" maxlength="12"><small class="rec-sub">{{t "wird gleichmäßig auf die gebuchten Werkzeuge verteilt"}}</small></label>
+      <label class="tl-f"><span>{{if $o.External}}{{t "Kosten dieser Rückkehr (€)"}}{{else}}{{t "Kosten dieser Buchung (€)"}}{{end}}</span><input class="form-input" name="gesamt" value="{{.F.Get "gesamt"}}" inputmode="decimal" maxlength="12"><small class="rec-sub">{{t "wird gleichmäßig auf die gebuchten Werkzeuge verteilt"}}</small>{{if or .CostsPartial (not .CanSeeCosts)}}<small class="rec-sub">{{t "Schon eingetragene Kosten bleiben, dieser Betrag kommt dazu."}}</small>{{else if $o.Cost}}<small class="tl-warn">{{t "Schon eingetragen:"}} {{$o.Cost}} €. {{t "Dieser Betrag kommt dazu."}}</small>{{end}}</label>
       <label class="tl-f tl-wide"><span>{{t "Bemerkung für alle"}}</span><input class="form-input" name="note" value="{{.F.Get "note"}}" maxlength="2000"></label>
       <div class="tl-wide tl-btns"><button type="submit" class="btn btn-primary"><i class="ti ti-check" aria-hidden="true"></i> {{t "Buchen"}}</button><span class="rec-sub">{{t "Werkzeuge ohne Auswahl bleiben offen."}}</span></div></div>{{end}}
   </form>
+  {{with .Costs}}{{template "tooling-costs" .}}{{end}}
   {{if .CanEdit}}<details class="card"{{if .EditOpen}} open{{end}}><summary><b>{{t "Angaben der Sendung ändern"}}</b></summary>
     <form method="post" action="{{$o.URL}}/edit" class="tl-form" style="margin-top:var(--sp-3)" data-band-save data-free-day>
       <input type="hidden" name="stand" value="{{.E.Get "stand"}}">

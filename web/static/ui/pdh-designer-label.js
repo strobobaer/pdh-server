@@ -643,6 +643,7 @@
   function changeSize(ns) {
     var els = scaleElements(currentElements(), size, ns);
     size = ns; wIn.value = ns.w; hIn.value = ns.h;
+    [wIn, hIn].forEach(function (i) { i.dispatchEvent(new Event('input', { bubbles: true })); }); // Hinweis einer verworfenen Zahl weg
     build(els); setDirty(true);
   }
   sizeSel.addEventListener('change', function () {
@@ -650,10 +651,13 @@
     if (f) changeSize({ key: f.key, w: f.w, h: f.h });
     else { sizeSel.value = ''; }
   });
+  // Was nicht gilt, meldet pdh-designer.js am Feld (watchNumbers) und hält das Ereignis an; das Etikett behält seine Größe
+  var lim = B.limits || { minW: 20, maxW: 210, minH: 10, maxH: 297 };
+  [[wIn, lim.minW, lim.maxW], [hIn, lim.minH, lim.maxH]].forEach(function (x) { x[0].min = x[1]; x[0].max = x[2]; x[0].required = true; });
+  function sizeOK(i) { var v = i.validity || {}; return !(v.badInput || v.valueMissing || v.rangeUnderflow || v.rangeOverflow); }
   function customSize() {
-    var lim = B.limits || { minW: 20, maxW: 210, minH: 10, maxH: 297 };
-    var w = clamp(Number(wIn.value) || size.w, lim.minW, lim.maxW), h = clamp(Number(hIn.value) || size.h, lim.minH, lim.maxH);
-    sizeSel.value = ''; changeSize({ key: '', w: r2(w), h: r2(h) });
+    if (!sizeOK(wIn) || !sizeOK(hIn)) return; // das andere Feld wartet noch auf eine gültige Zahl
+    sizeSel.value = ''; changeSize({ key: '', w: r2(Number(wIn.value)), h: r2(Number(hIn.value)) });
   }
   wIn.addEventListener('change', customSize); hIn.addEventListener('change', customSize);
 

@@ -16,8 +16,10 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -33,28 +35,42 @@ func drHostPath(mode, p string) string {
 func (a *updateAgent) hp(p string) string { return drHostPath(a.mode, p) }
 
 // drSpoolFiles: fertige WAL-Dateien im Zwischenspeicher, sortiert (ohne .part).
-func drSpoolFiles(spool string) ([]os.DirEntry, error) {
-	entries, err := os.ReadDir(spool)
+// Nur echte WAL-Namen: Der Ordner gehört postgres, der Agent löscht hier als root.
+func drSpoolFiles(spool string) ([]os.FileInfo, error) {
+	root, err := drOpenSpool(spool)
 	if err != nil {
 		return nil, err
 	}
-	var out []os.DirEntry
-	for _, e := range entries {
-		if e.Type().IsRegular() && !strings.HasSuffix(e.Name(), ".part") {
-			out = append(out, e)
+	defer root.Close()
+	return drSpoolList(root)
+}
+
+func drSpoolList(root *os.Root) ([]os.FileInfo, error) {
+	d, err := root.Open(".")
+	if err != nil {
+		return nil, err
+	}
+	defer d.Close()
+	names, err := d.Readdirnames(-1)
+	if err != nil {
+		return nil, err
+	}
+	sort.Strings(names)
+	var out []os.FileInfo
+	for _, n := range names {
+		if !drWALName.MatchString(n) || strings.HasSuffix(n, ".gz") {
+			continue
+		}
+		if fi, err := root.Lstat(n); err == nil && fi.Mode().IsRegular() {
+			out = append(out, fi)
 		}
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Name() < out[j].Name() })
 	return out, nil
 }
 
 func drSpoolInfo(spool string) (files int, bytes int64, oldest time.Time) {
 	entries, _ := drSpoolFiles(spool)
-	for _, e := range entries {
-		info, err := e.Info()
-		if err != nil {
-			continue
-		}
+	for _, info := range entries {
 		files++
 		bytes += info.Size()
 		if oldest.IsZero() || info.ModTime().Before(oldest) {
@@ -66,7 +82,7 @@ func drSpoolInfo(spool string) (files int, bytes int64, oldest time.Time) {
 
 // drSameContent: Inhalt von src gleich dem entpackten Inhalt von gz? WAL-Dateien
 // sind immer gleich groß – nur der Inhalt verrät eine fremde Datenbank.
-func drSameContent(src, gz string) (bool, error) {
+func drSameContent(root *os.Root, src, gz string) (bool, error) {
 	hash := func(r io.Reader) ([]byte, error) {
 		h := sha256.New()
 		if _, err := io.Copy(h, r); err != nil {
@@ -74,7 +90,7 @@ func drSameContent(src, gz string) (bool, error) {
 		}
 		return h.Sum(nil), nil
 	}
-	in, err := os.Open(src)
+	in, _, err := drOpenPlain(root, src)
 	if err != nil {
 		return false, err
 	}
@@ -99,9 +115,10 @@ func drSameContent(src, gz string) (bool, error) {
 	return bytes.Equal(a, b), nil
 }
 
-// drShipFile packt eine Datei nach dst (.part, fsync, rename).
-func drShipFile(src, dst string) error {
-	in, err := os.Open(src)
+// drShipFile packt eine Datei nach dst (.part, fsync, rename). Der gzip-Kopf
+// trägt die Zeit des Inhalts – daraus liest pdh-restore.sh, wie weit das Archiv reicht.
+func drShipFile(root *os.Root, src, dst string) error {
+	in, fi, err := drOpenPlain(root, src)
 	if err != nil {
 		return err
 	}
@@ -112,6 +129,7 @@ func drShipFile(src, dst string) error {
 		return err
 	}
 	zw := gzip.NewWriter(out)
+	zw.ModTime = fi.ModTime()
 	_, err = io.Copy(zw, in)
 	if cerr := zw.Close(); err == nil {
 		err = cerr
@@ -126,35 +144,85 @@ func drShipFile(src, dst string) error {
 		_ = os.Remove(tmp)
 		return err
 	}
-	return os.Rename(tmp, dst)
+	return drRename(tmp, dst)
+}
+
+// drRename benennt um und schreibt auch den Ordner dauerhaft. Nicht jedes
+// Netzdateisystem kann das; dann bleibt es beim Umbenennen. Ein echter
+// Schreibfehler zählt: Der Aufrufer behält seine Quelle und versucht es erneut.
+func drRename(tmp, dst string) error {
+	if err := os.Rename(tmp, dst); err != nil {
+		return err
+	}
+	return drSyncDir(filepath.Dir(dst))
+}
+
+// drDirSync: in Tests ersetzbar.
+var drDirSync = func(d *os.File) error {
+	if runtime.GOOS == "windows" { // kennt es nicht (nur Entwicklung)
+		return nil
+	}
+	return d.Sync()
+}
+
+func drSyncDir(dir string) error {
+	d, err := os.Open(dir)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	// „nicht unterstützt“ melden Dateisysteme als EINVAL, ENOTSUP oder ENOSYS
+	if err := drDirSync(d); err != nil && !errors.Is(err, errors.ErrUnsupported) && !errors.Is(err, syscall.EINVAL) {
+		return fmt.Errorf("Ordner nicht dauerhaft geschrieben: %w", err)
+	}
+	return nil
 }
 
 // drShipWAL verschiebt fertige WAL-Dateien gepackt nach walDir. Die Quelle wird
 // erst gelöscht, wenn das Ziel vollständig geschrieben ist; beim ersten Fehler
 // bleibt der Rest im Zwischenspeicher.
 func drShipWAL(spool, walDir string) (shipped int, last string, err error) {
+	return drShipWALIf(spool, walDir, func(_ string, remove func() error) error { return remove() })
+}
+
+// errDRChanged: Während des Zugriffs aufs Laufwerk wurde umgestellt. Das
+// Ergebnis gilt dem alten Ziel und ändert nichts mehr.
+var errDRChanged = errors.New("Ausfallschutz inzwischen umgestellt")
+
+// drShipWALIf: commit entscheidet je Datei, ob die Quelle jetzt fallen darf (remove).
+func drShipWALIf(spool, walDir string, commit func(name string, remove func() error) error) (shipped int, last string, err error) {
 	if fi, err := os.Stat(walDir); err != nil || !fi.IsDir() {
 		return 0, "", fmt.Errorf("Netzlaufwerk nicht erreichbar: %s", walDir)
 	}
-	entries, err := drSpoolFiles(spool)
+	root, err := drOpenSpool(spool)
+	if err != nil {
+		return 0, "", err
+	}
+	defer root.Close()
+	entries, err := drSpoolList(root)
 	if err != nil {
 		return 0, "", err
 	}
 	for _, e := range entries {
-		src := filepath.Join(spool, e.Name())
 		dst := filepath.Join(walDir, e.Name()+".gz")
 		if _, err := os.Stat(dst); err == nil {
 			// schon da: nach einem Abbruch zwischen Schreiben und Löschen gleich
-			if same, err := drSameContent(src, dst); err != nil || !same {
+			if same, err := drSameContent(root, e.Name(), dst); err != nil || !same {
 				return shipped, last, fmt.Errorf("WAL %s liegt schon mit anderem Inhalt auf dem Laufwerk (sichert ein zweiter Server in denselben Ordner?)", e.Name())
 			}
-		} else if err := drShipFile(src, dst); err != nil {
+			if err := drSyncDir(walDir); err != nil {
+				return shipped, last, fmt.Errorf("WAL %s nicht übertragen: %w", e.Name(), err)
+			}
+		} else if err := drShipFile(root, e.Name(), dst); err != nil {
 			return shipped, last, fmt.Errorf("WAL %s nicht übertragen: %w", e.Name(), err)
 		}
-		if err := os.Remove(src); err != nil {
+		if err := commit(e.Name(), func() error { return root.Remove(e.Name()) }); err != nil {
 			return shipped, last, err
 		}
-		shipped, last = shipped+1, e.Name()
+		shipped++
+		if len(e.Name()) == 24 {
+			last = e.Name() // nur ganze Segmente: daran misst sich, wie weit das Archiv reicht
+		}
 	}
 	return shipped, last, nil
 }
@@ -209,84 +277,170 @@ func (a *updateAgent) drLoop(ctx context.Context) {
 	}
 }
 
+// drTick: ein Durchlauf in zwei Teilen. Der erste arbeitet nur auf diesem Server
+// und unter switchMu. Der zweite greift aufs Netzlaufwerk zu, das minutenlang
+// hängen kann – dabei ist switchMu nie gehalten, Ausschalten geht also immer.
 func (a *updateAgent) drTick(ctx context.Context, now time.Time) {
 	// Wartungsfenster zuerst (auch ohne Sicherung): Beginn „vor dem Abgleich“
 	// hält den Dateiabgleich unten an, bis das Fenster beendet ist.
 	a.windowTick(ctx, now)
-	a.dr.mu.Lock()
-	cfg := a.dr.Config
-	a.dr.mu.Unlock()
-	if cfg.Target == "" {
-		return
+	if !a.dr.switchMu.TryLock() {
+		return // Aus-/Einschalten läuft: der nächste Takt sieht den fertigen Stand
 	}
-	target := a.hp(cfg.Target)
+	t, ok := a.drTickLocal(ctx, now)
+	a.dr.switchMu.Unlock()
+	if ok {
+		a.drTickDrive(ctx, t, now)
+	}
+}
+
+// drTickState: was der erste Teil des Takts festgestellt hat.
+type drTickState struct {
+	cfg    drConfig
+	active bool   // dieser Server sichert
+	tli    uint32 // Zeitlinie der Datenbank, 0 = unbekannt
+	newest time.Time
+	gaps   bool
+}
+
+func (a *updateAgent) drTickLocal(ctx context.Context, now time.Time) (t drTickState, ok bool) {
+	a.dr.mu.Lock()
+	t.cfg = a.dr.Config
+	a.dr.mu.Unlock()
+	if t.cfg.Target == "" {
+		return t, false
+	}
 	// zwei Server (pdh-ha): nur der aktive Knoten sichert. Schon erzeugte
 	// WAL-Dateien im Zwischenspeicher gehören zur Geschichte der Datenbank und
 	// gehen trotzdem aufs Laufwerk (z. B. nach dem Abgeben).
-	active := a.drCheckActive(ctx)
-	tli := uint32(0)
-	if files, _ := drSpoolFiles(a.hp(drSpoolDir)); len(files) > 0 || active {
-		tli = a.drTimeline(ctx)
+	t.active = a.drCheckActive(ctx)
+	if files, _ := drSpoolFiles(a.hp(drSpoolDir)); len(files) > 0 || t.active {
+		t.tli = a.drTimeline(ctx)
 	}
-	if tli > 0 {
+	if t.tli > 0 {
 		// I1: verworfene Zeitlinie (Zurücksetzen im Verbund) nie aufs Laufwerk
-		a.drQuarantineSpool(tli)
+		a.drQuarantineSpool(t.tli)
 	}
-	if !active {
-		if files, _ := drSpoolFiles(a.hp(drSpoolDir)); len(files) > 0 && drTargetCheck(target) == nil && a.drOwnerCheck(ctx, cfg.Target) == nil {
-			walDir := filepath.Join(target, "wal")
-			_ = os.MkdirAll(walDir, 0o750)
-			if n, last, err := drShipWAL(a.hp(drSpoolDir), walDir); err == nil && n > 0 {
-				a.dr.mu.Lock()
-				a.dr.LastWALShip, a.dr.LastWALFile = now.UTC(), last
-				a.dr.mu.Unlock()
-			}
-		}
+	a.drPruneQuarantine(t.cfg.KeepDays, now)
+	a.drRefreshGuard(ctx, t.cfg, now)
+	if a.drNoteHalt(now) { // sofort sichern: das Laufwerk kann gleich hängen
 		if err := a.drSave(); err != nil {
 			log.Printf("ausfallschutz: state.json: %v", err)
 		}
+	}
+	t.newest = drSpoolNewest(a.hp(drSpoolDir))
+	a.dr.mu.Lock()
+	standby := a.dr.standby
+	t.gaps = len(a.dr.Gaps) > 0
+	a.dr.mu.Unlock()
+	if !t.active && standby {
+		a.drRelease(false) // archiviert nicht: der Vermerk gilt nicht mehr
+	}
+	return t, true
+}
+
+// drIfSame führt fn unter switchMu aus, wenn seit Beginn des Takts nicht umgestellt
+// wurde. Nur so kommt etwas vom Laufwerk in den Zustand: Was ein hängender Takt vom
+// alten Ziel mitbringt, sagt nichts über das neue. false = umgestellt, nichts getan.
+func (a *updateAgent) drIfSame(c drConfig, fn func()) bool {
+	a.dr.switchMu.Lock()
+	defer a.dr.switchMu.Unlock()
+	if !a.drSameConfig(c) {
+		return false
+	}
+	fn()
+	return true
+}
+
+// drSameConfig: seit Beginn des Takts nicht umgestellt.
+func (a *updateAgent) drSameConfig(c drConfig) bool {
+	a.dr.mu.Lock()
+	defer a.dr.mu.Unlock()
+	return a.dr.Config == c
+}
+
+func (a *updateAgent) drTickDrive(ctx context.Context, t drTickState, now time.Time) {
+	save := func() {
+		if err := a.drSave(); err != nil {
+			log.Printf("ausfallschutz: state.json: %v", err)
+		}
+	}
+	target := a.hp(t.cfg.Target)
+	walDir := filepath.Join(target, "wal")
+	ship := func() error {
+		_ = os.MkdirAll(walDir, 0o750)
+		n, _, err := drShipWALIf(a.hp(drSpoolDir), walDir, func(name string, remove func() error) error {
+			err := errDRChanged
+			a.drIfSame(t.cfg, func() {
+				if err = remove(); err != nil {
+					return
+				}
+				a.dr.mu.Lock()
+				a.dr.LastWALShip = now.UTC()
+				if len(name) == 24 {
+					a.dr.LastWALFile = max(a.dr.LastWALFile, name) // Zeitlinie, dann Nummer: nie zurück
+				}
+				a.dr.mu.Unlock()
+			})
+			return err
+		})
+		if n > 0 && err == nil {
+			a.drIfSame(t.cfg, func() {
+				a.dr.mu.Lock()
+				if t.newest.After(a.dr.LastWALAt) {
+					a.dr.LastWALAt = t.newest
+				}
+				a.dr.mu.Unlock()
+			})
+		}
+		return err
+	}
+	if !t.active {
+		if files, _ := drSpoolFiles(a.hp(drSpoolDir)); (len(files) > 0 || t.gaps) && drTargetCheck(target) == nil && a.drOwnerCheck(ctx, t.cfg.Target) == nil {
+			if !errors.Is(ship(), errDRChanged) {
+				a.drSyncGaps(ctx, target, t, false, now)
+			}
+		}
+		save()
 		return
 	}
 	check := func() error {
 		if err := drTargetCheck(target); err != nil {
 			return err
 		}
-		return a.drOwnerCheck(ctx, cfg.Target)
+		return a.drOwnerCheck(ctx, t.cfg.Target)
 	}
-	if cfg.Enabled {
-		check = func() error { return a.drPrepareTarget(ctx, cfg.Target) }
+	if t.cfg.Enabled {
+		check = func() error { return a.drPrepareTarget(ctx, t.cfg.Target) }
 	}
 	if err := check(); err != nil {
-		if cfg.Enabled {
-			a.drFail("wal", err)
+		if t.cfg.Enabled && a.drIfSame(t.cfg, func() { a.drFail("wal", err) }) {
 			_ = a.drSave()
 		}
 		return
 	}
-	walDir := filepath.Join(target, "wal")
-	_ = os.MkdirAll(walDir, 0o750)
-	if tli > 0 && a.drPartnerPassive(ctx) {
+	if !a.drSameConfig(t.cfg) {
+		return // währenddessen umgestellt: der nächste Takt arbeitet mit dem neuen Stand
+	}
+	if t.tli > 0 && a.drPartnerPassive(ctx) {
 		// I1: verworfene Zeitlinie auf dem Laufwerk beiseitelegen, neue Grundsicherung
-		a.drQuarantineDrive(target, tli, now)
+		a.drQuarantineDrive(target, t.tli, now)
 	}
-	n, last, err := drShipWAL(a.hp(drSpoolDir), walDir)
-	switch {
-	case err != nil && !errors.Is(err, os.ErrNotExist):
-		a.drFail("wal", err)
-	case n > 0:
-		a.dr.mu.Lock()
-		a.dr.LastWALShip, a.dr.LastWALFile = now.UTC(), last
-		a.dr.mu.Unlock()
-		a.drOK("wal")
-	default:
-		a.drOK("wal")
+	err := ship()
+	if !a.drIfSame(t.cfg, func() {
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			a.drFail("wal", err)
+		} else {
+			a.drOK("wal")
+		}
+	}) {
+		return
 	}
-	if cfg.Enabled {
-		a.drStartDue(cfg, now)
+	a.drSyncGaps(ctx, target, t, err == nil, now)
+	if t.cfg.Enabled && a.drSameConfig(t.cfg) {
+		a.drStartDue(t.cfg, now)
 	}
-	if err := a.drSave(); err != nil {
-		log.Printf("ausfallschutz: state.json: %v", err)
-	}
+	save()
 }
 
 // drStartDue startet fällige Läufe. Der Dateiabgleich wartet, solange ein
@@ -311,16 +465,28 @@ func (a *updateAgent) drStartDue(cfg drConfig, now time.Time) {
 	}
 }
 
-// drListBases: vollständige Grundsicherungen (Ordner mit info.json, ohne .part).
+// drListBases: vollständige Grundsicherungen (Ordner mit info.json, ohne .part), neueste zuerst.
 func drListBases(baseDir string) []drBaseInfo {
-	entries, _ := os.ReadDir(baseDir)
+	out, _ := drReadBases(baseDir)
+	return out
+}
+
+// drReadBases meldet einen Lesefehler, statt eine Grundsicherung zu übergehen.
+func drReadBases(baseDir string) ([]drBaseInfo, error) {
+	entries, err := os.ReadDir(baseDir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
 	var out []drBaseInfo
 	for _, e := range entries {
 		if !e.IsDir() || strings.HasPrefix(e.Name(), ".") {
 			continue
 		}
-		b, err := os.ReadFile(filepath.Join(baseDir, e.Name(), "info.json"))
-		if err != nil {
+		b, rerr := os.ReadFile(filepath.Join(baseDir, e.Name(), "info.json"))
+		if rerr != nil {
+			if err == nil && !errors.Is(rerr, os.ErrNotExist) {
+				err = rerr
+			}
 			continue
 		}
 		var info drBaseInfo
@@ -334,7 +500,7 @@ func drListBases(baseDir string) []drBaseInfo {
 		out = append(out, info)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Created.After(out[j].Created) })
-	return out
+	return out, err
 }
 
 // drPrunePlan: Grundsicherungen älter als keepDays entfernen – die neueste

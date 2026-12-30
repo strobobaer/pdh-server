@@ -3,7 +3,9 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -17,6 +19,8 @@ const (
 	vaultNagAfter     = 72 * time.Hour // so lange nach dem Erscheinen einer neuen Version wird täglich erinnert
 	vaultNagEvery     = 24 * time.Hour
 	vaultBackupMaxAge = 50 * time.Hour
+	vaultMissingFor   = 24 * time.Hour // einmal melden; auf der Karte steht es weiter
+	vaultJobMaxMin    = 75
 )
 
 // vaultNotified: was schon gemeldet ist (app_settings vault.notify).
@@ -33,16 +37,24 @@ func vaultAlarm(st vaultStatus, now time.Time) string {
 	switch {
 	case s.GateOpen:
 		return "Die Verwaltungsseite des Tresors war von außen erreichbar. " + st.GateResult() + " Bitte in den Server-Einstellungen nachsehen."
-	case !st.Installed || st.Job.Running:
+	case st.Job.Running && st.JobMin >= vaultJobMaxMin:
+		return "Ein Auftrag am Tresor läuft seit über einer Stunde und lässt sich nicht beenden. PDH-Updates warten so lange. Bitte auf der Karte nachsehen; hilft nichts, den Server neu starten."
+	case st.Job.Running || st.Standby || st.ClusterUnknown:
+		return ""
+	case st.Wanted:
+		return "Nach dem Serverwechsel ist der Tresor auf diesem Server noch nicht bereit. Das PDH holt es nach."
+	case !st.Installed:
 		return ""
 	case st.off() && !st.Pending:
 		return "" // abgeschaltet: so gewollt
-	case st.Cluster:
-		return "Dieser Server gehört jetzt zu einem Ausfallschutz-Verbund. Der Tresor zieht beim Wechsel des aktiven Servers noch nicht mit um."
 	case st.Pending:
 		return "Ein Vorgang am Tresor wurde unterbrochen und ist noch nicht zurückgesetzt."
 	case !st.Running:
 		return "Der Dienst des Tresors läuft nicht."
+	case st.EnvStale:
+		return "Nach dem Serverwechsel gelten im Tresor ältere Einstellungen. Bitte auf der Karte „Angaben übernehmen“ drücken."
+	case s.Missing > 0 && now.Sub(s.MovedAt) < vaultMissingFor:
+		return fmt.Sprintf("Nach dem Serverwechsel fehlt zu %d Anhängen im Tresor die Datei. Sie liegt vielleicht noch auf dem anderen Server im Papierkorb der Spiegelung (/var/lib/.pdh-papierkorb/JJJJ-MM-TT/tresor/attachments) oder in einer Sicherung.", s.Missing)
 	case s.Live && s.GateErr != "":
 		return "Die tägliche Sperrprüfung des Tresors ist nicht gelungen: " + s.GateErr
 	case s.Note != "":
@@ -51,6 +63,8 @@ func vaultAlarm(st vaultStatus, now time.Time) string {
 		return "Die Sicherung des Tresors ist fehlgeschlagen: " + s.BackupErr
 	case s.Live && !s.BackupAt.IsZero() && now.Sub(s.BackupAt) > vaultBackupMaxAge:
 		return "Der Tresor wurde seit mehr als zwei Tagen nicht gesichert."
+	case st.PartnerProblem() != "" && st.Partner.Seen: // ist er weg, meldet das der Ausfallschutz
+		return "Der andere Server könnte den Tresor gerade nicht übernehmen. " + st.PartnerProblem()
 	}
 	return ""
 }
@@ -112,7 +126,8 @@ func (h *Handler) vaultWatchOnce(ctx context.Context, now time.Time) {
 	}
 	h.vaultReconcile(ctx, &rec, st)
 	alarm := vaultAlarm(st, now)
-	if alarm != "" && !st.State.GateOpen && !st.Running { // ein Neustart ist keine Störung: erst beim zweiten Mal melden
+	// Ein Neustart oder ein Rollentausch ist keine Störung: erst beim zweiten Mal melden
+	if alarm != "" && !st.State.GateOpen && (!st.Running || strings.HasPrefix(alarm, "Der andere Server")) {
 		if h.vaultDown.Add(1) < 2 {
 			return
 		}
