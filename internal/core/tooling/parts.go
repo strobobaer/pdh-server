@@ -65,6 +65,14 @@ func roleNode(ctx context.Context, q Querier, sql, id, role string) (string, err
 	var node string
 	err := q.QueryRow(ctx, sql+pickRole, id, role).Scan(&node)
 	if errors.Is(err, pgx.ErrNoRows) {
+		var hidden bool // festgelegt, aber ausgeblendet
+		if err := q.QueryRow(ctx, sql+` SELECT EXISTS (SELECT 1 FROM tooling_stock_roles r JOIN storage_nodes n ON n.id = r.storage_node_id AND NOT n.active
+			WHERE r.role = $2 AND (r.department_id IS NULL OR r.department_id IN (SELECT id FROM d)))`, id, role).Scan(&hidden); err != nil {
+			return "", err
+		}
+		if hidden {
+			return "", refuse("Der Lagerort für „" + roleNames[role] + "“ ist ausgeblendet. Bitte ihn im Lager wieder einblenden oder unter „Arten und Gründe“ → „Lagerorte für Kleinteile“ einen anderen festlegen.")
+		}
 		return "", refuse("Es fehlt ein Lagerort für „" + roleNames[role] + "“. Bitte unter „Arten und Gründe“ → „Lagerorte für Kleinteile“ festlegen.")
 	}
 	return node, err
@@ -154,6 +162,9 @@ func (p changePlan) list() []PartNode {
 }
 
 func changeNodes(ctx context.Context, q Querier, in ChangeInput) (p changePlan, err error) {
+	for _, v := range []*float64{&in.OutBlunt, &in.OutBack, &in.OutGone, &in.InQty} { // das Lager rechnet mit drei Nachkommastellen
+		*v = roundQty(*v)
+	}
 	p.in = in
 	var infra string
 	if err = q.QueryRow(ctx, `SELECT infrastructure_id::text FROM tooling_places WHERE id = $1::uuid`, in.PlaceID).Scan(&infra); err != nil {
@@ -608,6 +619,14 @@ func UndoPart(ctx context.Context, tx pgx.Tx, in PartUndoInput) ([]*inventory.St
 	}
 	var old partBefore
 	if err := json.Unmarshal(raw, &old); err != nil {
+		return nil, err
+	}
+	// Die Einstellungen sperren einen Lagerort FOR UPDATE, bevor sie seine Aufgabe ändern: erst sperren, dann lesen
+	var nodes []string
+	for _, n := range u.Nodes {
+		nodes = append(nodes, n.Node)
+	}
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM storage_nodes WHERE id::text = ANY($1) ORDER BY id FOR SHARE`, nodes); err != nil {
 		return nil, err
 	}
 	if u.From == "" {

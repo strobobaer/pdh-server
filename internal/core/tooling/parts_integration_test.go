@@ -5,7 +5,9 @@ package tooling
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -538,7 +540,9 @@ func TestPartsUndoNeedsRole(t *testing.T) {
 	role := func(role, node string) {
 		t.Helper()
 		id := e.id(`SELECT id::text FROM tooling_stock_roles WHERE department_id = $1 AND role = $2`, e.dept, role)
-		if err := e.tx(func(tx pgx.Tx) error { return SetRole(context.Background(), tx, RoleInput{ID: id, NodeID: node, By: e.user}) }); err != nil {
+		if err := e.tx(func(tx pgx.Tx) error {
+			return SetRole(context.Background(), tx, RoleInput{ID: id, NodeID: node, By: e.user})
+		}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -577,4 +581,47 @@ func TestPartKindNotInUseNode(t *testing.T) {
 	}
 	e.bookIn(e.inUse, 3)
 	wantField(t, e.tx(func(tx pgx.Tx) error { return SetPartKind(context.Background(), tx, e.part, e.kind, e.user) }), "part_id")
+}
+
+// Die Aufgabe des Lagerorts gilt unter der Sperre: Nimmt sie gerade jemand weg, wartet das Zurücknehmen und lehnt dann ab.
+func TestPartsUndoWaitsForRole(t *testing.T) {
+	e := newPartEnv(t, 10)
+	ctx := context.Background()
+	r := e.mustSwap(ChangeInput{InPart: e.part, InNode: e.sharp, InQty: 4, At: ago(9)})
+	e.mustSwap(ChangeInput{ExpectUse: r.InUse, OutBlunt: 4, At: ago(5)})
+	id := e.id(`SELECT id::text FROM tooling_stock_roles WHERE department_id = $1 AND role = 'in_use'`, e.dept)
+	other, err := e.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Rollback(ctx)
+	if err := DropRole(ctx, other, id); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- e.undoLast(false) }()
+	select {
+	case err := <-done:
+		t.Fatalf("nicht gewartet: %v", err)
+	case <-time.After(700 * time.Millisecond):
+	}
+	if err := other.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	wantRefused(t, <-done, "Ausbau zurück an einen Ort ohne Aufgabe")
+	e.wantStock(6, 0, 4, 0)
+}
+
+// Ist der festgelegte Lagerort ausgeblendet, sagt die Meldung das.
+func TestPartsRoleHidden(t *testing.T) {
+	e := newPartEnv(t, 10)
+	r := e.mustSwap(ChangeInput{InPart: e.part, InNode: e.sharp, InQty: 4, At: ago(9)})
+	if _, err := e.pool.Exec(context.Background(), `UPDATE storage_nodes SET active = false WHERE id = $1`, e.blunt); err != nil {
+		t.Fatal(err)
+	}
+	_, err := e.swap(ChangeInput{ExpectUse: r.InUse, OutBlunt: 4, At: ago(5)})
+	wantRefused(t, err, "ausgeblendet")
+	if !strings.Contains(err.Error(), "ausgeblendet") {
+		t.Fatalf("Meldung: %v", err)
+	}
 }

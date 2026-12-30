@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -821,6 +822,15 @@ func toolingPosNum(v, label string) (*float64, error) {
 		return nil, fmt.Errorf("„%s“ ist keine gültige Zahl.", label)
 	}
 	return &n, nil
+}
+
+// toolingStockQty: Menge wie toolingPosNum; das Lager führt höchstens drei Nachkommastellen.
+func toolingStockQty(v, label string) (*float64, error) {
+	n, err := toolingPosNum(v, label)
+	if err == nil && n != nil && math.Abs(*n*1000-math.Round(*n*1000)) > 1e-4 {
+		return nil, fmt.Errorf("„%s“: Bitte höchstens drei Nachkommastellen angeben.", label)
+	}
+	return n, err
 }
 
 // toolingEuro: Betrag wie toolingPosNum, aber centgenau: „0,004“ würde als 0,00 gespeichert und hieße „kostenlos“.
