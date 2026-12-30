@@ -493,7 +493,10 @@ func (a *pgActor) recopyUnsafe(ctx context.Context) error {
 	}
 	if st := a.pg.status(ctx); st.State != "stopped" {
 		if !a.standbyHangs(st) {
-			return a.recopyStateErr(st) // inzwischen als Spiegel oben: nichts zu kopieren
+			if err := a.recopyStateErr(st); !errors.Is(err, errAlreadyStandby) {
+				return err
+			}
+			return nil // inzwischen als Spiegel oben: nichts zu kopieren, der nächste Abgleich entfernt die Datei
 		}
 		err := a.pg.ctl(ctx, "stop")
 		if st = a.pg.status(ctx); st.State != "stopped" {

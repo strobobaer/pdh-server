@@ -729,3 +729,27 @@ func TestRecopyWaitsWithoutPartner(t *testing.T) {
 		t.Fatalf("angefasst: %v", rg.r.list())
 	}
 }
+
+// stopHookSvc ändert den Stand der Datenbank, während pdh gestoppt wird.
+type stopHookSvc struct {
+	serviceCtl
+	hook func()
+}
+
+func (s stopHookSvc) Stop(ctx context.Context) error {
+	s.hook()
+	return s.serviceCtl.Stop(ctx)
+}
+
+// Kommt der hängende Spiegel hoch, während die Dienste stoppen, ist das kein Fehlschlag: nichts stoppen, nichts kopieren.
+func TestRecopyStandbyUpWhileStopping(t *testing.T) {
+	rg := hangRig(t)
+	before := countCalls(rg.r, "pg_ctlcluster 18 main stop")
+	rg.a.svc = stopHookSvc{rg.a.svc, func() { rg.stage.Store("standby") }}
+	if err := rg.a.Do(context.Background(), ha.Action{Kind: ha.ActRecopyUnsafe, Term: 3, Manual: true}); err != nil {
+		t.Fatalf("Ergebnis: %v", err)
+	}
+	if rg.stage.Load() != "standby" || has(rg.r.list(), baseBackup) || countCalls(rg.r, "pg_ctlcluster 18 main stop") != before {
+		t.Fatalf("angefasst: Stand=%v %v", rg.stage.Load(), rg.r.list())
+	}
+}
