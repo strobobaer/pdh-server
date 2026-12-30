@@ -101,3 +101,22 @@ func TestPeerAddrIsNeverOwn(t *testing.T) {
 		t.Errorf("lebender Weg zuerst: %q", a)
 	}
 }
+
+// terminal.js lädt die Stillstandseite neu, wenn die Anmeldung nicht zu data-card-in passt – fehlt die Marke
+// trotz Anmeldung, lädt sie endlos.
+func TestTerminalStillstandMarksLogin(t *testing.T) {
+	h, _ := terminalTestHandler(t)
+	page := func(card bool) string {
+		rec := httptest.NewRecorder()
+		p := terminalPage{Mode: "stillstand", InfraID: "33333333-3333-3333-3333-333333333333", Name: "Halle"}
+		p.Down.Card = card
+		h.renderTerminal(rec, p)
+		return rec.Body.String()
+	}
+	if !strings.Contains(page(true), ` data-card-in="1"`) {
+		t.Error("angemeldet, aber ohne data-card-in")
+	}
+	if strings.Contains(page(false), "data-card-in") {
+		t.Error("ohne Anmeldung als angemeldet gekennzeichnet")
+	}
+}
