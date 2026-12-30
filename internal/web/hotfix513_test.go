@@ -1,6 +1,7 @@
 package web
 
 import (
+	"net"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -40,8 +41,14 @@ func TestPagesKeepOwnOrigin(t *testing.T) {
 	if r.Header.Set("Origin", "null"); !foreignOrigin(r, "") {
 		t.Error("„Origin: null“ gilt als eigene Seite")
 	}
+	if r.Header.Set("Referer", "http://pdh.example/x"); !foreignOrigin(r, "") {
+		t.Error("ein eigener Referer hebt „Origin: null“ auf")
+	}
 	if r.Header.Set("Origin", "http://pdh.example"); foreignOrigin(r, "") {
 		t.Error("eigene Seite abgewiesen")
+	}
+	if r.Header.Set("Sec-Fetch-Site", "cross-site"); !foreignOrigin(r, "") {
+		t.Error("Sec-Fetch-Site einer fremden Seite zählt nicht")
 	}
 }
 
@@ -76,7 +83,16 @@ func TestPeerAddrIsNeverOwn(t *testing.T) {
 	if p := mirrorPeerPaths(haStatus{Self: haNode{Net: own}, Peers: []haNode{in}}); p.ActiveAddr != "192.0.2.14" {
 		t.Errorf("Verweis auf den aktiven Server: %+v", p)
 	}
-	in.Net = nil // älterer Partner
+	old := ifaceAddrs
+	t.Cleanup(func() { ifaceAddrs = old })
+	ifaceAddrs = func() ([]net.Addr, error) {
+		return []net.Addr{&net.IPNet{IP: net.ParseIP("198.51.100.17")}, &net.IPNet{IP: net.ParseIP("2001:db8::17")}}, nil
+	}
+	in.Paths = append(in.Paths, haPath{Addr: "198.51.100.17:7480", Alive: true}, haPath{Addr: "[2001:DB8:0::17]:7480", Alive: true}, haPath{Addr: "198.51.100.14:7480"})
+	if s := inetSheetServers(inetSheetServer{"a", "192.0.2.17"}, []haNode{in}); s[1].Addr != "192.0.2.14, 198.51.100.14" {
+		t.Errorf("weitere Wege zum anderen Server: %+v", s)
+	}
+	in.Net, in.Paths = nil, in.Paths[:3] // älterer Partner, nur eigene Adressen
 	if a := peerAddr(in, own); a != "" {
 		t.Errorf("eigene Adresse genommen: %q", a)
 	}
