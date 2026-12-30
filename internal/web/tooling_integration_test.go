@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"html"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -426,7 +427,11 @@ func TestToolingRowHundred(t *testing.T) {
 	other := e.newFrameUser("tlrow100b", "tooling.view@"+e.dA, "tooling.edit@"+e.dA)
 	notes := strings.Repeat("Größe prüfen ", 300)
 	f := url.Values{"name": {"Hundert " + e.sfx}, "kind_id": {e.kind}, "storage_node_id": {e.shelf("TL ", e.dA)}, "department_id": {e.dA}, "price": {"12,50"}, "min_size": {"1,5"},
-		"purchased_on": {"2026-02-03"}, "notes": {notes}, "anzahl": {"100"}, "once": {"row100" + e.sfx}}
+		"purchased_on": {"2026-02-03"}, "notes": {notes}, "anzahl": {"100"}, "once": {"row100" + e.sfx},
+		"r_engraved": make([]string, 5)} // die leeren Zeilen der Seite zählen nicht
+	more := maps.Clone(f)
+	more["r_engraved"], more["once"] = []string{"H1 " + e.sfx}, []string{"row101" + e.sfx}
+	wantCode(t, "101 Werkzeuge", e.do("POST", "/werkzeuge/reihe", uid, more), 422)
 	e.tool("Einzeln ", e.dA, "") // gehört nicht dazu
 	for _, what := range []string{"angelegt", "Doppelklick"} {
 		w := e.do("POST", "/werkzeuge/reihe", uid, f)

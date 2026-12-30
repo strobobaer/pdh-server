@@ -81,13 +81,13 @@ async function pdhBarcodeLookup(fileInput){
 // Widget „Scannen“ und Menüband „Scannen“: Live-Scan mit der Rückkamera, Treffer → /scan?code=…
 // Ohne Kamera (http, nicht erlaubt, keine da): Foto aufnehmen und daraus lesen.
 // Eine Seite kann ein eigenes Ziel angeben: data-scan-to="/seite?code=" am Foto-Feld. data-scan-fill="Kennung" schreibt den
-// Code stattdessen in dieses Feld (Ereignis input) und bleibt auf der Seite.
+// Code stattdessen in dieses Feld (Ereignisse input und pdh:scan) und bleibt auf der Seite.
 function pdhScanDest(input){ return (input && input.getAttribute('data-scan-to')) || '/scan?code='; }
 function pdhScanField(input){ const id = input && input.getAttribute('data-scan-fill'); return id ? document.getElementById(id) : null; }
 function pdhScanDone(input, code){
   const field = pdhScanField(input);
   if(!field){ location.href = pdhScanDest(input) + encodeURIComponent(code); return; }
-  field.value = code; field.dispatchEvent(new Event('input', {bubbles: true})); field.focus();
+  field.value = code; field.dispatchEvent(new Event('input', {bubbles: true})); field.dispatchEvent(new CustomEvent('pdh:scan', {bubbles: true})); field.focus();
   if(field.hasAttribute('data-scan-go')) field.form.submit(); // Suchfeld: gleich suchen
 }
 // pdhScanInput: Foto-Feld für Aufrufe ohne eigenes Feld (Menüband)

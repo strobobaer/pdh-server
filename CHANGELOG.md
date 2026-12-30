@@ -24,8 +24,8 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Behoben
 - Etiketten für Teile, Lagerorte, Anlagen und IT-Geräte: Beim Druck aus dem Browser lief langer Text über sein Feld und den Rand hinaus.
-- „Mehrere Werkzeuge anlegen“ zeigte bei sehr vielen Werkzeugen eine Fehlerseite, obwohl alles angelegt war.
-- Werkzeugwechsel am PC: Passt eine Eingabe oder ein Scan zu keinem Werkzeug, bleibt das vorher gewählte nicht mehr unbemerkt ausgewählt.
+- „Mehrere Werkzeuge anlegen“ zeigte bei sehr vielen Werkzeugen eine Fehlerseite, obwohl alles angelegt war. Leere Zeilen zählen jetzt nicht mehr zur Höchstzahl von 100.
+- Werkzeugwechsel am PC: Passt eine Eingabe oder ein Scan zu keinem Werkzeug, bleibt das vorher gewählte nicht mehr unbemerkt ausgewählt. Von selbst gewählt wird nur, was genau passt (Nummer, Gravur oder QR-Code).
 
 ### Sicherheit
 - Der Werkzeugwechsel am Terminal gilt nur für Einsatzstellen an der Anlage des Terminals und darunter; es zählen die eigenen Rechte der Person mit der Karte.

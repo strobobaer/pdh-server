@@ -35,6 +35,7 @@
     if (step === 'rein' && field) {
       field.value = code;
       field.dispatchEvent(new Event('input', { bubbles: true }));
+      field.dispatchEvent(new CustomEvent('pdh:scan', { bubbles: true }));
       return;
     }
     var msg = form.querySelector('[data-tl-msg]');

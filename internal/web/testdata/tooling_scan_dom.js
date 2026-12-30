@@ -32,7 +32,7 @@ const tool = (id, num, eng, checked) => `<label data-tl-find="${num} ${eng} Band
 const page = pre => `<form data-tl-wizard data-tl-start="rein" data-tl-now="2026-12-30T08:00"><input type="hidden" name="at0" value="2026-12-30T06:00">
 <ol data-tl-steps hidden></ol>
 <section data-tl-step="Wann" data-tl-key="wann"><button type="button" data-tl-ago="0">jetzt</button><button type="button" data-tl-ago="15">vor 15</button><input type="datetime-local" name="at" value=""></section>
-<section data-tl-step="Rein" data-tl-key="rein"><input type="text" id="tl-scan" data-tl-filter><p data-tl-nohit hidden></p>
+<section data-tl-step="Rein" data-tl-key="rein"><input type="text" id="tl-scan" data-tl-filter><p data-tl-nohit hidden>Kein passendes Werkzeug</p>
 <div data-tl-list>${tool('a', 'WZ-00001', '7', pre)}${tool('b', 'WZ-00002', '12')}${tool('c', 'WZ-00003', '9')}${tool('d', 'WZ-00004', '9')}</div>
 <input type="checkbox" name="nichts" value="1" data-tl-none></section>
 <section data-tl-step="Prüfen" data-tl-check><h2 data-tl-sumhead hidden></h2><dl data-tl-summary hidden></dl></section>
@@ -63,7 +63,7 @@ function open(html) {
     },
     picked: () => { const r = q('[name="rein"]:checked'); return r ? r.value : ''; },
     step: () => { const li = q('[aria-current]'); return li ? li.textContent : ''; },
-    nohit: () => !q('[data-tl-nohit]').hidden, msg: () => (q('[data-tl-msg]').hidden ? '' : q('[data-tl-msg]').textContent),
+    nohit: () => (q('[data-tl-nohit]').hidden ? '' : q('[data-tl-nohit]').textContent), msg: () => (q('[data-tl-msg]').hidden ? '' : q('[data-tl-msg]').textContent),
   };
 }
 
@@ -71,13 +71,13 @@ for (const focus of [true, false]) {
   const w = focus ? 'im Feld: ' : 'ohne Fokus: ', el = p => (focus ? p.q('#tl-scan') : p.q('[data-tl-key="rein"]'));
   let p = open(page());
   p.tap('a'); p.scan(el(p), 'WZ-00099');
-  eq(w + 'kein Treffer', [p.picked(), p.step(), p.nohit()], ',2 Rein,true');
+  eq(w + 'kein Treffer', [p.picked(), p.step(), p.nohit()], ',2 Rein,Kein passendes Werkzeug');
   p.q('[data-tl-next]').click();
   eq(w + 'Weiter danach', [p.step(), p.msg()], '2 Rein,Bitte ein Werkzeug wählen.');
   p = open(page(true));
   eq(w + 'vorgewählt', p.picked(), 'a');
   p.scan(el(p), 'http://x/werkzeuge/11111111-2222-3333-4444-555555555555');
-  eq(w + 'vorgewählt, fremder QR-Code', [p.picked(), p.step(), p.nohit()], ',2 Rein,true');
+  eq(w + 'vorgewählt, fremder QR-Code', [p.picked(), p.step(), p.nohit()], ',2 Rein,Kein passendes Werkzeug');
   p = open(page());
   p.tap('b'); p.scan(el(p), '7');
   eq(w + 'einstellige Gravur', [p.picked(), p.step()], focus ? 'a,3 Prüfen' : 'a,2 Rein');
@@ -85,9 +85,13 @@ for (const focus of [true, false]) {
   p.tap('b'); p.scan(el(p), '5');
   eq(w + 'einstellig, kein Treffer', [p.picked(), p.step()], ',2 Rein');
   p = open(page());
+  p.tap('a'); p.scan(el(p), '3'); // Gravur 3 ist nicht im Lager, WZ-00003 passt nur zum Teil
+  eq(w + 'nur Teil der Nummer', [p.picked(), p.step(), p.nohit()], ',2 Rein,Nummer und Gravur passen nicht genau. Bitte das richtige Werkzeug antippen.');
+  p = open(page());
   p.tap('a'); p.scan(el(p), '9');
-  eq(w + 'doppelte Gravur', [p.picked(), p.step(), p.nohit()], ',2 Rein,false');
-  if (focus) eq(w + 'doppelte Gravur sagt warum', p.msg(), 'Mehrere Werkzeuge passen. Bitte eines antippen.');
+  eq(w + 'doppelte Gravur', [p.picked(), p.step(), p.nohit()], ',2 Rein,Mehrere Werkzeuge passen. Bitte eines antippen.');
+  p.tap('c'); eq(w + 'Hinweis erledigt', p.nohit(), '');
+  p.scan(el(p), 'WZ-00099'); eq(w + 'wieder kein Treffer', p.nohit(), 'Kein passendes Werkzeug');
   p.tap('c'); p.q('[data-tl-next]').click();
   eq(w + 'danach angetippt', [p.picked(), p.step()], 'c,3 Prüfen');
 }

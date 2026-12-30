@@ -134,12 +134,21 @@
       if (e.key !== 'Enter' || at === steps.length - 1 || /^(BUTTON|A|TEXTAREA)$/.test(e.target.tagName)) return;
       e.preventDefault();
       if (e.target.matches('[data-tl-filter]') && e.target.value.trim()) { // Scan oder Suche: weiter nur mit genau einem Treffer
-        var why = filter(e.target);
-        msg.hidden = !why || why === 'none'; // ohne Treffer steht der Hinweis schon über der Liste
-        if (why) { if (why !== 'none') msg.textContent = T(why); return; }
+        if (!scanned(e.target)) return;
       }
       next.click();
     });
+    function scanned(field) { // wählt und sagt, warum nichts gewählt ist
+      var why = filter(field, true), hint = form.querySelector('[data-tl-nohit]');
+      msg.hidden = true;
+      if (why && why !== 'none') { // über der Liste, dort sieht man ihn auch auf kleinen Bildschirmen
+        hint.textContent = T(why);
+        hint.hidden = false;
+        hint.scrollIntoView({ block: 'nearest' });
+      }
+      return !why;
+    }
+    form.addEventListener('pdh:scan', function (e) { scanned(e.target); }); // Handscanner ohne Feld, Kamera
     ['change', 'input'].forEach(function (ev) {
       form.addEventListener(ev, function (e) {
         if (!msg.hidden && !missing(steps[at])) msg.hidden = true; // der Hinweis hat sich erledigt
@@ -152,22 +161,25 @@
     show(start < 0 ? 0 : start);
   }
 
-  // Suche und Scanner: Genau ein Treffer wird gewählt, Nummer und Gravur gehen vor („12“ ist die Gravur 12, nicht WZ-00112).
+  // Suche und Scanner: Gewählt wird nur, was genau passt (QR-Code, Nummer oder Gravur). Alles andere grenzt nur die Liste ein:
+  // Ist das Werkzeug mit der Gravur „7“ gerade nicht im Lager, darf nicht WZ-00017 gewählt sein.
   // Jede andere Wahl, die nicht zur Eingabe passt, fällt weg – auch eine angetippte oder vorgewählte: Sonst würde nach einem
   // Scan ohne Treffer das alte Werkzeug gebucht. Liefert '' (gewählt), 'none' (kein Treffer) oder den Grund.
-  var picked = null;
-  function filter(input) {
+  var picked = null, nohit = '';
+  // strict (Scan, Eingabetaste): Auch Angetipptes fällt weg, das nur zum Teil passt.
+  function filter(input, strict) {
     var q = input.value.trim().toLowerCase(), qr = q.match(/\/werkzeuge\/([0-9a-f-]{36})(?:[/?#]|$)/);
     var list = all('[data-tl-find]'), radio = function (l) { return l.querySelector('[name=rein]'); };
     var same = function (key) { return function (l) { return q && (l.getAttribute(key) || '').toLowerCase() === q; }; };
     var hits = qr ? list.filter(function (l) { return radio(l).value.toLowerCase() === qr[1]; })
       : list.filter(function (l) { return l.getAttribute('data-tl-find').toLowerCase().indexOf(q) >= 0; });
     var num = list.filter(same('data-tl-num')), eng = list.filter(same('data-tl-eng'));
-    var one = num.length === 1 ? num : eng.length ? eng : hits;
+    var one = qr ? hits : num.length === 1 ? num : eng;
     list.forEach(function (l) { l.style.display = hits.indexOf(l) >= 0 ? '' : 'none'; });
     if (picked && picked.checked) picked.checked = false;
     picked = null;
-    list.forEach(function (l) { if (q && one.indexOf(l) < 0) radio(l).checked = false; });
+    var keep = strict || one.length ? one : hits;
+    list.forEach(function (l) { if (q && keep.indexOf(l) < 0) radio(l).checked = false; });
     if (q && one.length === 1 && !radio(one[0]).disabled) {
       picked = radio(one[0]);
       picked.checked = true;
@@ -175,10 +187,13 @@
     }
     var none = document.querySelector('[data-tl-nohit]');
     if (none) {
+      if (!nohit) nohit = none.textContent;
+      none.textContent = nohit;
       none.hidden = !!hits.length;
       if (!hits.length) none.scrollIntoView({ block: 'nearest' });
     }
-    return picked ? '' : !hits.length ? 'none' : one.length > 1 ? 'Mehrere Werkzeuge passen. Bitte eines antippen.'
+    return picked ? '' : !hits.length ? 'none' : !one.length ? 'Nummer und Gravur passen nicht genau. Bitte das richtige Werkzeug antippen.'
+      : one.length > 1 ? 'Mehrere Werkzeuge passen. Bitte eines antippen.'
       : '„Nichts einbauen“ ist angekreuzt. Bitte den Haken entfernen und noch einmal scannen.';
   }
 
@@ -216,6 +231,7 @@
   document.addEventListener('change', function (e) {
     if (e.target.matches('[data-tl-switch]')) switches();
     if (e.target.name === 'rein' && e.target !== picked) picked = null; // von Hand gewählt: bleibt
+    if (e.target.name === 'rein' && document.querySelector('[data-tl-nohit]')) document.querySelector('[data-tl-nohit]').hidden = true;
     if (e.target.matches('[data-tl-none]')) none(e.target.form);
     if (e.target.matches('[data-tl-all]')) all('[data-tl-one]').forEach(function (c) { c.checked = e.target.checked; });
   });

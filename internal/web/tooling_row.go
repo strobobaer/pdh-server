@@ -207,13 +207,18 @@ func (h *Handler) ToolingRowWeb(w http.ResponseWriter, r *http.Request) {
 	} else if n != nil {
 		count = *n
 	}
-	if len(d.Lines)+count > toolingRowMax {
-		fail(fmt.Errorf("Höchstens %d Werkzeuge auf einmal.", toolingRowMax))
+	tooMany := fmt.Errorf("Höchstens %d Werkzeuge auf einmal.", toolingRowMax)
+	if count > toolingRowMax {
+		fail(inField("anzahl", tooMany))
 		return
 	}
 	items, at, ok := toolingRowItems(head, d.Lines, count, lang)
 	if !ok {
 		fail(errors.New("Es wurde nichts gespeichert. Bitte die markierten Zeilen prüfen."))
+		return
+	}
+	if len(items) > toolingRowMax { // leere Zeilen zählen nicht
+		fail(tooMany)
 		return
 	}
 	if len(items) == 0 {

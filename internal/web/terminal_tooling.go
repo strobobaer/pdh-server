@@ -66,7 +66,8 @@ func (h *Handler) terminalToolStart(r *http.Request, p *terminalPage, uid string
 
 // terminalToolShow zeigt Auswahl, Formular oder Ergebnis; form und bad nach einem Fehler.
 func (h *Handler) terminalToolShow(w http.ResponseWriter, pr *http.Request, p terminalPage, tree terminalPlantTree, place string, form url.Values, bad error, status int) {
-	d := &toolingChangeData{BaseData: BaseData{Lang: "de"}, In: pr.URL.Query().Get("rein"), F: form, Step: tooling.StepOf(bad), Now: toolingNow(), Once: newBookOnce(), in: tree.ok}
+	d := &toolingChangeData{In: pr.URL.Query().Get("rein"), F: form, Step: tooling.StepOf(bad), Now: toolingNow(), Once: newBookOnce(), in: tree.ok}
+	d.Lang = "de"
 	if bad != nil {
 		d.Err, d.ErrField = toolingErr("de", bad), errField(bad)
 	}
