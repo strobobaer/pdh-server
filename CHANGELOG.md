@@ -20,8 +20,9 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Sicherheit
 
-- Ein vom Administrator vergebenes Passwort (neues Konto oder zurückgesetzt) muss weiterhin sofort geändert werden, auch wenn der Wechsel danach noch einmal verlangt wird. Das gilt auch für alle beim Update offenen Wechsel, deren Grund nicht feststeht.
-- Schnittstelle, Override am Terminal, Bildschirmschoner und KI-Zugang kennen kein „Später“: Mit fälligem Wechsel bleiben sie bis zum neuen Passwort gesperrt.
+- Ein vom Administrator vergebenes Passwort (neues Konto oder zurückgesetzt) lässt sich nie mit „Später“ behalten: Ist der Wechsel fällig, muss es sofort geändert werden, auch wenn er zwischendurch erlassen wurde oder das Passwort erst später abläuft. Das gilt auch für alle beim Update offenen Wechsel, deren Grund nicht feststeht.
+- Schnittstelle, Anmeldung während einer Wartung, Override am Terminal, Bildschirmschoner und KI-Zugang kennen kein „Später“: Mit fälligem Wechsel bleiben sie bis zum neuen Passwort gesperrt.
+- Terminal: Wer sich mit Passwort anmeldet und es ändern muss, kann „PDH öffnen“ erst nach dem Ändern nutzen; das Terminal sagt, was zu tun ist. Stempeln und Buchen geht weiter, die Karte ist nicht betroffen.
 
 ## [0.82.518] – 2026-12-30
 

@@ -2789,6 +2789,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Antippen: PDH öffnet sich im Browser des Terminals, angemeldet als du.</li>
       <li>Fertig? <b>Zurück zum Systemnutzer</b> (oben) wählen oder eine Terminalseite aufrufen: Die Sitzung endet sofort, ebenso bei Kartenabmeldung und bei Kartenwechsel.</li>
     </ol>
+    <b>Passwort muss geändert werden?</b> Hast du dich am Terminal mit deinem <b>Passwort</b> angemeldet und ist der Wechsel fällig (abgelaufen, verlangt oder vom Administrator vergeben), geht <b>PDH öffnen</b> erst nach dem Ändern – auch wenn du den Wechsel am PC mit „Später“ verschoben hast. Melde dich an einem PC oder Handy im PDH an und vergib ein neues Passwort, oder melde dich am Terminal mit deiner Karte an. Stempeln und Buchen geht ohne Wechsel weiter.<br>
     Aus Sicherheitsgründen gilt diese Sitzung höchstens <b>15 Minuten</b> und wird nicht verlängert, sie funktioniert nur an diesem Terminal und nur zusammen mit seiner Gerätesitzung. Die normale Anmeldung an PDH bleibt unverändert.</div>
   <h3>Vorgänge am Terminal</h3>
   <p>Die Kachel <b>Vorgänge</b> (Seite <b>Neu</b>, Schalter <b>Vorgänge</b>, Grundwert an) zeigt die offenen <b>Störungen, Tickets und Aufgaben</b> der Anlage des Terminals und ihrer Unteranlagen mit dem Stand <b>Offen</b>, <b>In Arbeit</b> oder <b>Wartet</b>. Aufgaben erscheinen, wenn der Terminal-Benutzer <code>tasks.view</code> hat.</p>
@@ -4485,7 +4486,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     Meldest du dich bisher nur per Karte oder Microsoft an, heißt die Karte <b>Passwort festlegen</b> – dann ist kein aktuelles Passwort nötig.</div>
   <div class="hb-howto" id="hb-cards"><b><i class="ti ti-id-badge-2"></i> So lernst du deine RFID-Karte an</b>
     <ol class="hb-steps">
-      <li>Melde dich am Terminal an und öffne <b>PDH öffnen</b>. Hast du noch keine Karte, meldest du dich dafür mit deinem <b>Kennwort</b> an – mit einer schon angelernten Karte geht es auch damit. Den Eintrag <b>Meine Karten</b> im Benutzermenü (Name oben rechts, in der neuen Oberfläche links unten) gibt es <b>nur an Terminals, an denen ein Administrator das Anlernen erlaubt hat</b> – am Schreibtisch-PC oder Handy nicht.</li>
+      <li>Melde dich am Terminal an und öffne <b>PDH öffnen</b>. Hast du noch keine Karte, meldest du dich dafür mit deinem <b>Kennwort</b> an (muss es geändert werden, zuerst am PC oder Handy ändern) – mit einer schon angelernten Karte geht es auch damit. Den Eintrag <b>Meine Karten</b> im Benutzermenü (Name oben rechts, in der neuen Oberfläche links unten) gibt es <b>nur an Terminals, an denen ein Administrator das Anlernen erlaubt hat</b> – am Schreibtisch-PC oder Handy nicht.</li>
       <li>Der Cursor steht schon im Feld <b>Neue Karte</b>: Halte die Karte an den USB-Leser. Der Leser tippt die Nummer und bestätigt von selbst, danach springt der Cursor ins Feld <b>Dein Kennwort</b>. Ohne eigenes Kennwort geht es nicht.</li>
       <li>Gib dein <b>Kennwort</b> ein und wähle <b>Karte anlernen</b>. Zu viele Fehlversuche (falsches Kennwort, ungültige oder vergebene Karte) sperren das Anlernen für einige Minuten.</li>
       <li>Du kannst mehrere Karten anlernen (höchstens zehn). Eine Karte gehört immer genau einer Person: Ist sie schon vergeben, steht dort „bereits vergeben“ – nicht, bei wem.</li>
@@ -4511,7 +4512,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Es erscheint <b>Passwort ändern</b>. Zweimal das neue Passwort eingeben – es muss sich vom bisherigen unterscheiden und die angezeigten Regeln erfüllen.</li>
       <li><b>Passwort speichern</b> – du bist angemeldet und landest dort, wo du hinwolltest.</li>
     </ol>
-    Ohne neues Passwort oder „Später“ gibt es keine Anmeldung. Die Schnittstelle, die Override-Anmeldung am Terminal, das Entsperren des Bildschirmschoners mit Passwort und der KI-Zugang kennen kein „Später“: Sie gehen erst wieder nach dem Wechsel. Auch „Auf diesem Gerät angemeldet bleiben“ wirkt erst dann wieder. Für die Seite hast du 15 Minuten, sonst einfach neu anmelden. Karte, Microsoft und Nextcloud funktionieren weiter; Systembenutzer (Terminals) sind ausgenommen.</div>
+    Ohne neues Passwort oder „Später“ gibt es keine Anmeldung. Die Schnittstelle, die Anmeldung während einer Wartung, die Override-Anmeldung am Terminal, <b>PDH öffnen</b> nach einer Anmeldung mit Passwort am Terminal, das Entsperren des Bildschirmschoners mit Passwort und der KI-Zugang kennen kein „Später“: Sie gehen erst wieder nach dem Wechsel. Auch „Auf diesem Gerät angemeldet bleiben“ wirkt erst dann wieder. Für die Seite hast du 15 Minuten, sonst einfach neu anmelden. Karte, Microsoft und Nextcloud funktionieren weiter; Systembenutzer (Terminals) sind ausgenommen.</div>
   <div class="hb-howto"><b><i class="ti ti-cloud-plus"></i> Für Administratoren: Nextcloud-Konto anlegen</b>
     <ol class="hb-steps">
       <li>Im <b>Benutzerstamm</b> die Person öffnen, Reiter <b>Stammdaten</b>.</li>
@@ -4531,7 +4532,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <ol class="hb-steps">
       <li>Benutzer öffnen (oder neu anlegen) und unter <b>Neues Passwort</b> ein vorläufiges Passwort eintragen – es muss die Richtlinie erfüllen.</li>
       <li>Speichern und das Passwort der Person mitteilen. Sie muss es bei der nächsten Anmeldung ändern (abschaltbar in der Richtlinie).</li>
-      <li>Ohne neues Passwort geht es mit <b>Passwortwechsel verlangen</b>; <b>Erlassen</b> nimmt den Wechselzwang wieder weg. Den Stand zeigt das Schild „Wechsel bei nächster Anmeldung“ bzw. „Passwort abgelaufen“, daneben steht in der neuen Oberfläche, wie oft die Person noch verschieben kann. Hast du das Passwort vergeben, ist es „nicht verschiebbar“ – auch wenn du den Wechsel danach noch einmal verlangst.</li>
+      <li>Ohne neues Passwort geht es mit <b>Passwortwechsel verlangen</b>; <b>Erlassen</b> nimmt den Wechselzwang wieder weg. Den Stand zeigt das Schild „Wechsel bei nächster Anmeldung“ bzw. „Passwort abgelaufen“, daneben steht in der neuen Oberfläche, wie oft die Person noch verschieben kann. Hast du das Passwort vergeben, ist der Wechsel „nicht verschiebbar“, bis die Person selbst eines gewählt hat – auch wenn du ihn erlässt und später wieder verlangst oder das Passwort abläuft.</li>
     </ol></div>
   <div class="hb-howto"><b><i class="ti ti-lock-question"></i> Passwort vergessen?</b>
     <ol class="hb-steps">
@@ -5342,7 +5343,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <ol class="hb-steps">
       <li>Reiter <b>Passwörter</b> öffnen.</li>
       <li><b>Mindestlänge</b> (8–72), <b>Höchstalter</b> in Tagen (0 = läuft nie ab) und <b>Wiederverwendung sperren</b> (die letzten N Passwörter, 0 = aus) eintragen.</li>
-      <li><b>Wechsel verschieben</b> (0–10, Vorgabe 3; Feld nur in der neuen Oberfläche): so oft darf bei der Anmeldung „Später“ gedrückt werden, wenn das Passwort abgelaufen ist oder der Wechsel verlangt wurde. 0 = sofort wechseln. Ein vom Administrator vergebenes Passwort muss immer sofort geändert werden. Nach dem Wechsel und bei jeder neuen Aufforderung zählt es von vorn; verschieben macht ein abgelaufenes Passwort nicht wieder jünger.</li>
+      <li><b>Wechsel verschieben</b> (0–10, Vorgabe 3; Feld nur in der neuen Oberfläche): so oft darf bei der Anmeldung „Später“ gedrückt werden, wenn das Passwort abgelaufen ist oder der Wechsel verlangt wurde. 0 = sofort wechseln. Ein vom Administrator vergebenes Passwort muss immer sofort geändert werden. Von vorn zählt es nur nach einem echten Passwortwechsel, nicht durch „verlangen“ oder „erlassen“; verschieben macht ein abgelaufenes Passwort nicht wieder jünger.</li>
       <li>Ankreuzen, was das Passwort braucht: <b>Großbuchstaben</b>, <b>Kleinbuchstaben</b>, <b>Ziffer</b>, <b>Sonderzeichen</b>.</li>
       <li>Festlegen, wann gewechselt werden muss: bei der <b>Erstanmeldung</b> und/oder nachdem ein <b>Administrator das Passwort</b> geändert hat. Mit <b>jetzt alle Benutzer … zum Wechsel zwingen</b> müssen einmalig alle mit Passwort beim nächsten Anmelden ein neues vergeben.</li>
       <li><b>Speichern</b> – die Richtlinie gilt sofort für jedes neue Passwort, ein Neustart ist nicht nötig. Bestehende Passwörter bleiben gültig, bis sie geändert werden oder ablaufen.</li>

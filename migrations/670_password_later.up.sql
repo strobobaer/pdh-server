@@ -1,8 +1,9 @@
 -- 670_password_later.up.sql
 -- Passwortwechsel verschieben („Später“ auf der Wechselseite, internal/web/password_policy.go):
---   password_assigned    das heutige Passwort hat ein Administrator vergeben und verlangt den Wechsel (Konto angelegt,
---                        im Benutzerstamm zurückgesetzt): sofort wechseln, nie verschieben
---   password_later_used  so oft wurde „Später“ seit dem letzten Wechsel bzw. der letzten Aufforderung gedrückt
+--   password_assigned    das heutige Passwort hat ein Administrator vergeben (Konto angelegt, im Benutzerstamm
+--                        zurückgesetzt): Ist der Wechsel fällig, lässt er sich nie verschieben
+--   password_later_used  so oft wurde „Später“ seit dem letzten Passwortwechsel gedrückt
+--   password_later_seq   laufende Nummer für das Wechsel-Token, steigt nur: jedes Token gilt höchstens einmal
 -- Bestehende Konten mit offenem Wechselzwang gelten als „vergeben“ (streng). Ausnahme: Ein Konto ohne Eintrag im
 -- Passwortverlauf hat seit Migration 107 kein Passwort über das PDH bekommen – dort kam der Zwang nur aus einer
 -- Aufforderung (an alle oder einzeln verlangt).
@@ -18,3 +19,4 @@ BEGIN
 END
 $$;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS password_later_used INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS password_later_seq INTEGER NOT NULL DEFAULT 0;

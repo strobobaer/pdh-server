@@ -168,7 +168,20 @@ func TestPasswordLaterReasons(t *testing.T) {
 	f.must(f.h.users.RequireChangeAll(f.ctx))
 	strict("zurückgesetzt, dann Aufforderung an alle")
 
-	// eigenes Kennwort, dann verlangt: verschiebbar, jede neue Aufforderung zählt neu
+	// auch ohne offenen Zwang bleibt es vergeben: erlassen und abgelaufen bzw. nie verlangt und abgelaufen
+	f.must(f.h.users.SetMustChange(f.ctx, uid, false))
+	strict("zurückgesetzt, erlassen, abgelaufen")
+	f.setting(users.PolicySettingKey, strings.Replace(laterPolicy3, `"change_after_admin_reset":true`, `"change_after_admin_reset":false`, 1))
+	f.must(f.h.users.UpdateWithPassword(f.ctx, u, "Vergeben-2027!"))
+	pw()
+	if st := f.h.users.PasswordState(f.ctx, uid); st.Required() {
+		t.Errorf("ohne „muss ändern“ schon fällig: %+v", st)
+	}
+	f.expire(uid)
+	strict("vergeben ohne „muss ändern“, abgelaufen")
+	f.setting(users.PolicySettingKey, laterPolicy3)
+
+	// eigenes Kennwort, dann verlangt: verschiebbar
 	f.must(f.h.users.SetPassword(f.ctx, uid, "Eigenes-2026!"))
 	pw()
 	f.must(f.h.users.SetMustChange(f.ctx, uid, true))
@@ -177,10 +190,6 @@ func TestPasswordLaterReasons(t *testing.T) {
 	}
 	if f.id(`SELECT must_change_password::text FROM users WHERE id = $1::uuid`, uid) != "true" {
 		t.Error("„Später“ hat die Aufforderung gelöscht")
-	}
-	f.must(f.h.users.RequireChangeAll(f.ctx))
-	if n := f.laterUsed(uid); n != "0" {
-		t.Errorf("neue Aufforderung: %s", n)
 	}
 	// 0 = sofort, auch mit einem Token von vorher
 	c := f.ask(login)
@@ -197,6 +206,114 @@ func TestPasswordLaterReasons(t *testing.T) {
 	f.t.Cleanup(func() { _, _ = f.pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1::uuid`, nu.ID) })
 	if st := f.h.users.PasswordState(f.ctx, nu.ID); !st.MustChange || st.LaterLeft != 0 {
 		t.Errorf("neu angelegt: %+v", st)
+	}
+}
+
+// Verlangen und Erlassen setzen den Zähler nie zurück – auch nicht am eigenen Konto über die Oberfläche; ein verbrauchtes
+// Token gilt nie wieder. Von vorn zählt es nur nach einem echten Wechsel.
+func TestPasswordLaterAskAgain(t *testing.T) {
+	f := newTFAEnv(t)
+	f.setting(users.PolicySettingKey, laterPolicy3)
+	uid, login := authAccount(f.atEnv, "zz-spneuauf", "admin", "richtig", false)
+	f.warm()
+	u, err := f.h.loadAccount(f.ctx, uid)
+	f.must(err)
+	web := func(on string) {
+		t.Helper()
+		rt := chi.NewRouter()
+		rt.Post("/users/{id}/password-change", func(w http.ResponseWriter, r *http.Request) { f.h.UserRequirePasswordChangeWeb(w, withUser(r, u)) })
+		if rec := f.serve(rt.ServeHTTP, http.MethodPost, "/users/"+uid+"/password-change", url.Values{"on": {on}}); rec.Code != http.StatusOK {
+			t.Fatalf("on=%s: %d %s", on, rec.Code, rec.Body.String())
+		}
+	}
+	f.expire(uid)
+	used := f.ask(login)
+	if setCookieValue(f.later(used), "pdh_token") == nil {
+		t.Fatal("nicht verschoben")
+	}
+	check := func(what string) {
+		t.Helper()
+		if n := f.laterUsed(uid); n != "1" {
+			t.Errorf("%s: Zähler %s", what, n)
+		}
+		if setCookieValue(f.later(used), "pdh_token") != nil || f.laterUsed(uid) != "1" {
+			t.Fatalf("%s: verbrauchtes Token gilt wieder", what)
+		}
+	}
+	web("1")
+	check("abgelaufen, dann verlangt")
+	f.exec(`UPDATE users SET password_changed_at = now() WHERE id = $1::uuid`, uid) // nur noch die Aufforderung zählt
+	web("0")
+	web("1")
+	check("erlassen und wieder verlangt")
+	web("0")
+	f.must(f.h.users.RequireChangeAll(f.ctx))
+	check("erlassen, dann an alle")
+
+	// ein Token von vor dem Wechsel gilt danach nicht mehr
+	old := f.ask(login)
+	hash := f.id(`SELECT password_hash FROM users WHERE id = $1::uuid`, uid)
+	f.must(f.h.users.SetPassword(f.ctx, uid, "Eigenes-2026!"))
+	f.exec(`UPDATE users SET password_hash = $2 WHERE id = $1::uuid`, uid, hash)
+	f.expire(uid)
+	if setCookieValue(f.later(old), "pdh_token") != nil || f.laterUsed(uid) != "0" {
+		t.Error("Token von vor dem Wechsel gilt noch")
+	}
+}
+
+// Terminal: mit Kennwort angemeldet öffnet sich das PDH erst nach dem fälligen Wechsel, auch wenn er verschoben ist;
+// die Kartensitzung (stempeln, buchen) bleibt. Mit der Karte wie bisher.
+func TestPasswordLaterTerminalPDH(t *testing.T) {
+	x := newPDHEnv(t)
+	var old string
+	_ = x.e.pool.QueryRow(x.e.ctx, `SELECT value FROM app_settings WHERE key = $1`, users.PolicySettingKey).Scan(&old)
+	t.Cleanup(func() {
+		_, _ = x.e.pool.Exec(context.Background(), `DELETE FROM app_settings WHERE key = $1`, users.PolicySettingKey)
+		if old != "" {
+			_, _ = x.e.pool.Exec(context.Background(), `INSERT INTO app_settings (key, value) VALUES ($1, $2)`, users.PolicySettingKey, old)
+		}
+	})
+	x.e.exec(`INSERT INTO app_settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, users.PolicySettingKey, laterPolicy3)
+	set := func(must, assigned bool, days, used int) {
+		x.e.exec(`UPDATE users SET must_change_password = $2, password_assigned = $3, password_changed_at = now() - make_interval(days => $4::int), password_later_used = $5 WHERE id = $1::uuid`,
+			x.person, must, assigned, days, used)
+	}
+	login := func(pw bool) { x.e.must(x.h.cardSessionStartVia(x.e.ctx, x.term, x.person, pw)) }
+	start := func() *httptest.ResponseRecorder {
+		return x.do("POST", "/terminal/pdh", url.Values{"next": {"/"}}, x.devCookie)
+	}
+	for what, c := range map[string]struct {
+		must, assigned bool
+		days, used     int
+	}{
+		"verlangt": {true, false, 0, 0}, "vergeben": {true, true, 0, 0}, "abgelaufen": {false, false, 200, 0},
+		"verschoben": {false, false, 200, 1}, "aufgebraucht": {true, false, 0, 3},
+	} {
+		set(c.must, c.assigned, c.days, c.used)
+		login(true)
+		rec := start()
+		if b := rec.Body.String(); rec.Code != http.StatusForbidden || pdhTicketRe.MatchString(b) || !strings.Contains(b, "/terminal\"") || !strings.Contains(b, `role="alert"`) {
+			t.Errorf("%s: %d %s", what, rec.Code, b)
+		}
+		if p, err := x.h.cardSessionPerson(x.e.ctx, x.term); err != nil || p == nil || p.ID != x.person {
+			t.Errorf("%s: Anmeldung am Terminal beendet", what)
+		}
+		login(false)
+		if rec := start(); rec.Code != http.StatusOK {
+			t.Errorf("%s, mit Karte: %d", what, rec.Code)
+		}
+	}
+	// zwischen Ticket und Einlösen fällig geworden: auch der zweite Schritt prüft
+	set(false, false, 0, 0)
+	login(true)
+	tk := x.ticket(t, "/")
+	set(true, false, 0, 0)
+	if rec, cs := x.open(tk, x.devCookie); cs != nil || rec.Code != http.StatusForbidden {
+		t.Errorf("zweiter Schritt: %d", rec.Code)
+	}
+	set(false, false, 0, 0)
+	if _, cs := x.open(tk, x.devCookie); cs == nil {
+		t.Error("nach dem Wechsel nicht geöffnet")
 	}
 }
 
@@ -335,7 +452,7 @@ func TestPasswordLaterMigration(t *testing.T) {
 	tx, err := f.pool.Begin(f.ctx)
 	f.must(err)
 	defer func() { _ = tx.Rollback(f.ctx) }()
-	_, err = tx.Exec(f.ctx, `ALTER TABLE users DROP COLUMN password_assigned, DROP COLUMN password_later_used`)
+	_, err = tx.Exec(f.ctx, `ALTER TABLE users DROP COLUMN password_assigned, DROP COLUMN password_later_used, DROP COLUMN password_later_seq`)
 	f.must(err)
 	for i := 0; i < 2; i++ {
 		_, err = tx.Exec(f.ctx, string(sql))

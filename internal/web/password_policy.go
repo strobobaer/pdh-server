@@ -28,13 +28,14 @@ import (
 // „Später“: Ein abgelaufenes Passwort und ein verlangter Wechsel lassen sich einige
 // Male verschieben (Richtlinie, LaterMax) – nur auf dieser Seite. Ein vom Administrator
 // vergebenes Passwort nie. Der Wechsel bleibt faellig: Schnittstelle, Override,
-// gemerktes Geraet, Bildschirmschoner, Wartung und KI-Zugang verlangen ihn weiter.
+// gemerktes Geraet, Bildschirmschoner, Wartung, KI-Zugang und „PDH öffnen“ nach einer Anmeldung mit
+// Passwort am Terminal (terminal_pdh.go) verlangen ihn weiter; stempeln und buchen geht dort trotzdem.
 
 const (
 	pwChangeCookie = "pdh_pwchange"
 	pwChangeScope  = "pwchange"
 	pwChangeTTL    = 15 * time.Minute
-	pwLaterClaim   = "later" // Stand des Zaehlers bei der Anmeldung: jedes Token verschiebt hoechstens einmal
+	pwLaterClaim   = "later" // laufende Nummer bei der Anmeldung (password_later_seq): jedes Token verschiebt hoechstens einmal
 )
 
 // passwordChangeDue: muss dieser Benutzer bei der Passwort-Anmeldung wechseln?
@@ -65,7 +66,7 @@ func (h *Handler) startPasswordChange(w http.ResponseWriter, r *http.Request, u 
 // passwordChangeTarget setzt das Wechsel-Token und liefert die Adresse der Wechsel-Seite. mfa: der zweite Schritt ist
 // schon geschafft (LoginTwoFactorPost) – nach dem Wechsel wird nicht noch einmal gefragt.
 func (h *Handler) passwordChangeTarget(ctx context.Context, w http.ResponseWriter, u *users.User, next string, mfa bool) (string, error) {
-	extra := map[string]interface{}{"scope": pwChangeScope, pwLaterClaim: h.users.PasswordState(ctx, u.ID).LaterUsed}
+	extra := map[string]interface{}{"scope": pwChangeScope, pwLaterClaim: h.users.PasswordState(ctx, u.ID).LaterSeq}
 	if mfa {
 		extra[claimMFA] = true
 	}
@@ -89,7 +90,7 @@ func (h *Handler) pwChangeUser(r *http.Request) *users.User {
 }
 
 // pwChangeState: wie pwChangeUser; mfa = der zweite Schritt der Anmeldung ist
-// geschafft, later = Stand des Zählers „Später“ bei der Anmeldung (-1 = unbekannt).
+// geschafft, later = laufende Nummer für „Später“ bei der Anmeldung (-1 = unbekannt).
 // Wurde das Konto seither zurückgesetzt, gilt das Token nicht mehr.
 func (h *Handler) pwChangeState(r *http.Request) (u *users.User, mfa bool, later int) {
 	c, err := r.Cookie(pwChangeCookie)

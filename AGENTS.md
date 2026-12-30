@@ -766,8 +766,10 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 
 36. **Passwortwechsel „Später“** mit 0.82.524 gebaut (Migration 670, `password_policy.go`, Anzahl `later_max` in der Richtlinie, Vorgabe 3); offen
     Browserprüfung. Dauerregeln: `password_assigned` (vom Administrator vergeben, sofort wechseln) setzt nur `storePassword`, eine Aufforderung ändert es nie;
-    gezählt wird nur über `users.UseLater` mit dem Stand aus dem Wechsel-Token; „Später“ gibt es nur auf der Wechselseite, alle anderen Wege prüfen weiter
-    `passwordChangeDue`. Offen (bestand schon vorher): Die Terminal-Anmeldung mit Kennwort (`terminal_login.go`) prüft den fälligen Wechsel nicht.
+    es gilt bei jedem fälligen Wechsel, bis die Person selbst ein Passwort wählt; gezählt wird nur über `users.UseLater` mit `password_later_seq` aus dem
+    Wechsel-Token (steigt nur, nie zurücksetzen); der Zähler beginnt nur nach einem echten Passwortwechsel von vorn, nie durch Verlangen oder Erlassen. „Später“ gibt es nur auf der
+    Wechselseite, alle anderen Wege prüfen weiter `passwordChangeDue`. Terminal (Anwender 30.12.2026): mit Passwort angemeldet geht Stempeln und Buchen weiter,
+    „PDH öffnen“ erst nach dem Wechsel (`pdhHandoffGate`, beide Schritte), auch wenn er verschoben wurde; neue Wege vom Terminal ins PDH laufen darüber.
 
 ### Wartet auf den Anwender
 
