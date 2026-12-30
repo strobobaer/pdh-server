@@ -463,10 +463,15 @@ func sshOursRule(x cloudflare.Ingress, host string) bool {
 }
 
 func (h *Handler) sshRemoveIngress(ctx context.Context, a *cfAccess, sv sshSaved) error {
+	return cfDropIngress(ctx, a, sv.MadeTunnel, func(x cloudflare.Ingress) bool { return sshOursRule(x, sv.MadeHost) })
+}
+
+// cfDropIngress entfernt die eigenen Ziele aus dem Tunnel, in dem sie angelegt wurden, und sieht nach.
+func cfDropIngress(ctx context.Context, a *cfAccess, tunnel string, ours func(cloudflare.Ingress) bool) error {
 	lang := ctxLang(ctx)
-	if a.tunnel != sv.MadeTunnel {
+	if a.tunnel != tunnel {
 		// Ohne den passenden Tunnel-Token gilt das Ziel nur dann als weg, wenn es den Tunnel nicht mehr gibt.
-		if _, err := a.client.TunnelConfig(ctx, a.account, sv.MadeTunnel); errors.Is(err, cloudflare.ErrNotFound) {
+		if _, err := a.client.TunnelConfig(ctx, a.account, tunnel); errors.Is(err, cloudflare.ErrNotFound) {
 			return nil
 		}
 		if a.tunnel == "" {
@@ -476,40 +481,44 @@ func (h *Handler) sshRemoveIngress(ctx context.Context, a *cfAccess, sv sshSaved
 	}
 	cfTunnelMu.Lock()
 	defer cfTunnelMu.Unlock()
-	cfg, err := a.client.TunnelConfig(ctx, a.account, sv.MadeTunnel)
+	cfg, err := a.client.TunnelConfig(ctx, a.account, tunnel)
 	if err != nil {
 		return err
 	}
 	var keep []cloudflare.Ingress
 	for _, x := range cfg.Ingress {
-		if !sshOursRule(x, sv.MadeHost) {
+		if !ours(x) {
 			keep = append(keep, x)
 		}
 	}
 	if len(keep) != len(cfg.Ingress) {
 		cfg.Ingress = keep
-		if err := a.client.PutTunnelConfig(ctx, a.account, sv.MadeTunnel, cfg); err != nil {
+		if err := a.client.PutTunnelConfig(ctx, a.account, tunnel, cfg); err != nil {
 			return err
 		}
 	}
-	after, err := a.client.TunnelConfig(ctx, a.account, sv.MadeTunnel)
+	after, err := a.client.TunnelConfig(ctx, a.account, tunnel)
 	if err != nil {
 		return err
 	}
-	if slices.ContainsFunc(after.Ingress, func(x cloudflare.Ingress) bool { return sshOursRule(x, sv.MadeHost) }) {
+	if slices.ContainsFunc(after.Ingress, ours) {
 		return errors.New(tr(lang, "das Ziel steht nach dem Entfernen noch da"))
 	}
 	return nil
 }
 
 func (h *Handler) sshRemoveDNS(ctx context.Context, a *cfAccess, sv sshSaved) error {
-	zone, err := a.client.ZoneByName(ctx, sv.MadeZone)
+	target := sv.MadeTunnel + cfTunnelSuffix
+	return cfDropDNS(ctx, a, sv.MadeZone, func(r cloudflare.Record) bool {
+		return r.Type == "CNAME" && cfSameHost(r.Name, sv.MadeHost) && (r.Comment == sshDNSComment || cfSameHost(r.Content, target))
+	})
+}
+
+// cfDropDNS entfernt die eigenen DNS-Einträge und sieht nach.
+func cfDropDNS(ctx context.Context, a *cfAccess, zoneName string, ours func(cloudflare.Record) bool) error {
+	zone, err := a.client.ZoneByName(ctx, zoneName)
 	if err != nil {
 		return err
-	}
-	target := sv.MadeTunnel + cfTunnelSuffix
-	ours := func(r cloudflare.Record) bool {
-		return r.Type == "CNAME" && cfSameHost(r.Name, sv.MadeHost) && (r.Comment == sshDNSComment || cfSameHost(r.Content, target))
 	}
 	recs, err := a.client.Records(ctx, zone.ID)
 	if err != nil {

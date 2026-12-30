@@ -508,9 +508,11 @@ func cfWildcardRule(list []cloudflare.Ingress, host string) *cloudflare.Ingress 
 }
 
 // cfRestoreKeepSSH: der gemerkte Stand (Full strict zurückstellen) ohne seine SSH-Ziele, dafür mit den
-// jetzt vorhandenen.
-func cfRestoreKeepSSH(before, current []cloudflare.Ingress) []cloudflare.Ingress {
-	ssh := func(x cloudflare.Ingress) bool { return cfIsSSHService(x.Service, map[int]bool{22: true}) }
+// jetzt vorhandenen. keepToo: weitere Ziele, für die dasselbe gilt (Zugang für Cloudflare-Geräte).
+func cfRestoreKeepSSH(before, current []cloudflare.Ingress, keepToo ...func(cloudflare.Ingress) bool) []cloudflare.Ingress {
+	ssh := func(x cloudflare.Ingress) bool {
+		return cfIsSSHService(x.Service, map[int]bool{22: true}) || slices.ContainsFunc(keepToo, func(f func(cloudflare.Ingress) bool) bool { return f(x) })
+	}
 	var keep, out []cloudflare.Ingress
 	for _, x := range current {
 		if ssh(x) {
@@ -557,7 +559,7 @@ func (h *Handler) sshGuardTunnelEdit(ctx context.Context, host, old, action, ser
 	if action != "delete" && cfIsSSHService(service, h.sshPorts(ctx)) {
 		return errors.New(tr(ctxLang(ctx), "Ein Ziel zum SSH-Dienst lässt sich hier nicht anlegen. Nutze die Karte „SSH-Zugang über Cloudflare“ – dort ist Cloudflare Access Pflicht."))
 	}
-	return nil
+	return h.warpGuard(ctx, host, old)
 }
 
 // ── Cloudflare ──────────────────────────────────────────────────────────────

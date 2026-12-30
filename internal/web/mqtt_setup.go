@@ -315,6 +315,9 @@ func (h *Handler) mqttTunnelWrite(ctx context.Context, host, service string) (bo
 	if m := h.sshManagedHost(ctx); m != "" && cfSameHost(m, host) {
 		return false, fmt.Errorf("%s gehört zum SSH-Zugang über Cloudflare – bitte für MQTT einen anderen Namen wählen", host)
 	}
+	if err := h.warpGuard(ctx, host, ""); err != nil {
+		return false, err
+	}
 	cfg, err := a.client.TunnelConfig(ctx, a.account, a.tunnel)
 	if err != nil {
 		return false, err

@@ -35,6 +35,7 @@ type sshFakeCF struct {
 	nextID   int
 	hook     func(key string)                // bei jedem schreibenden Aufruf und „GET apps“
 	tunnels  map[string][]cloudflare.Ingress // weitere Tunnel; alle anderen gibt es nicht (404)
+	extra    func(w http.ResponseWriter, r *http.Request, body []byte, ok func(any), deny func(int, string)) bool // eigene Wege anderer Tests, unter mu
 }
 
 func (f *sshFakeCF) log(s string) {
@@ -59,6 +60,9 @@ func (f *sshFakeCF) handler(t *testing.T) http.Handler {
 		body, _ := io.ReadAll(r.Body)
 		if r.Header.Get("Authorization") != "Bearer geheim-token" {
 			deny(w, 403, "Invalid access token")
+			return
+		}
+		if f.extra != nil && f.extra(w, r, body, func(v any) { ok(w, v) }, func(code int, msg string) { deny(w, code, msg) }) {
 			return
 		}
 		isAccess := strings.Contains(p, "/access/")
