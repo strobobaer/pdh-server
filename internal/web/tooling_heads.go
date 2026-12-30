@@ -515,10 +515,11 @@ func (h *Handler) toolingKnifeTexts(ctx context.Context, places toolingPlaces, h
 	return out, err
 }
 
-// toolingKnifeCount: gültige Messertausche – je Kopf, Einsatzstelle oder Anlage. cond verwendet e (Schritt) und u (Einsatz), Platzhalter ab $1.
+// toolingKnifeCount: gültige Messertausche – je Kopf, Einsatzstelle oder Anlage. Einsetzen in einen leeren Kopf ist kein Tausch. cond verwendet e (Schritt) und u (Einsatz), Platzhalter ab $1.
 func (h *Handler) toolingKnifeCount(ctx context.Context, cond string, args ...any) (string, error) {
 	var n int
-	err := h.db.QueryRow(ctx, `SELECT COUNT(*) FROM tooling_events e LEFT JOIN tooling_uses u ON u.id = e.use_id WHERE e.action = 'knives' AND e.undone_at IS NULL AND `+cond, args...).Scan(&n)
+	err := h.db.QueryRow(ctx, `SELECT COUNT(*) FROM tooling_events e LEFT JOIN tooling_uses u ON u.id = e.use_id WHERE e.action = 'knives' AND e.undone_at IS NULL
+		AND (EXISTS (SELECT 1 FROM tooling_events o WHERE o.main_event_id = e.id AND o.action = 'unload') OR EXISTS (SELECT 1 FROM tooling_part_events o WHERE o.main_event_id = e.id AND o.action = 'unload')) AND `+cond, args...).Scan(&n)
 	if n == 0 {
 		return "", err
 	}

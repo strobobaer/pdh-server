@@ -107,7 +107,7 @@ func TestToolingHeadSetWeb(t *testing.T) {
 	wantCode(t, "fremde Person", e.knives(e.foreignUser, url.Values{"rein": {e.set}}), 403)
 	answer(t, "einsetzen", e.knives(e.full, url.Values{"rein": {e.set}}), true)
 
-	wantBody(t, "Kopf mit Satz", e.get(e.full, head), []string{setNo, set, "Messer tauschen"}, []string{"Der Kopf ist leer."})
+	wantBody(t, "Kopf mit Satz", e.get(e.full, head), []string{setNo, set, "Messer tauschen", "Messertausche: <b>0</b>"}, []string{"Der Kopf ist leer."})
 	wantBody(t, "Satz im Kopf", e.get(e.full, set), []string{"im Kopf " + headNo, head, "Dieser Schritt gehört zu einem Kopf. Bitte ihn dort zurücknehmen."}, []string{`href="` + set + `?aktion=zurueck`})
 	wantBody(t, "Liste", e.get(e.full, toolingURL+"?liste=1"), []string{"im Kopf " + headNo}, nil)
 	answer(t, "Satz im Kopf ausmustern", e.step(e.full, e.set, "vorschlag", url.Values{"once": {newBookOnce()}, "reason_id": {e.reason("retire")}}), false)
@@ -141,7 +141,7 @@ func TestToolingHeadSetWeb(t *testing.T) {
 	}
 	answer(t, "alter Stand", e.knives(e.full, old), false)
 	hist := e.get(e.full, head)
-	wantBody(t, "Verlauf", hist, []string{"Messer getauscht", "heraus: " + setNo, "hinein: "}, nil)
+	wantBody(t, "Verlauf", hist, []string{"Messer getauscht", "heraus: " + setNo, "hinein: ", "Messertausche: <b>1</b>"}, nil)
 	wantBody(t, "Einsätze des Kopfs", e.get(e.full, head+"?tab=uses"), []string{"Messer in diesem Kopf", "Zweitsatz ", "Messertausche"}, nil)
 	wantBody(t, "Zahl an der Einsatzstelle", e.get(e.full, "/werkzeuge/stellen/"+e.station), []string{"Messertausche"}, nil)
 
