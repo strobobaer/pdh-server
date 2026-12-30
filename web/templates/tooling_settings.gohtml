@@ -6,7 +6,7 @@
   {{template "tooling-msgs" .}}
   {{if not $edit}}<div class="rec-msg warn" role="note">{{t "Arten und Gründe gelten für alle Abteilungen. Ändern kann sie nur, wer Werkzeuge überall bearbeiten darf."}}</div>{{end}}
   <section id="arten" style="display:flex;flex-direction:column;gap:var(--sp-2)"><h3 style="font-size:var(--fs-md);margin:0">{{t "Arten"}}</h3>
-    {{range .Kinds}}<details class="card"><summary><b>{{.Name}}</b> <span class="rec-sub">{{.Items}} {{t "Werkzeuge"}}{{if not .Sharpenable}} · {{t "wird nicht geschärft"}}{{end}}{{if not .Active}} · {{t "ausgeblendet"}}{{end}}</span></summary>
+    {{range .Kinds}}<details class="card"><summary><b>{{.Name}}</b> <span class="rec-sub">{{.Items}} {{t "Werkzeuge"}}{{if ne .Tracking "single"}} · {{t "auch als Menge"}}{{end}}{{if not .Sharpenable}} · {{t "wird nicht geschärft"}}{{end}}{{if not .Active}} · {{t "ausgeblendet"}}{{end}}</span></summary>
       {{template "tooling-kind-form" (dict "K" . "Edit" $edit "New" false "D" $)}}</details>{{end}}
     {{if $edit}}<details class="card"><summary><i class="ti ti-plus" aria-hidden="true"></i> {{t "Neue Art"}}</summary>{{template "tooling-kind-form" (dict "K" nil "Edit" true "New" true "D" .)}}</details>{{end}}
   </section>
@@ -21,6 +21,20 @@
       <input class="form-input" name="short" maxlength="12" placeholder="{{t "Kürzel"}}" aria-label="{{t "Kürzel"}}" style="width:6em"><button type="submit" class="btn btn-small"><i class="ti ti-plus" aria-hidden="true"></i> {{t "Anlegen"}}</button></form>{{end}}
     </div>
   </section>
+  <section id="lagerorte" style="display:flex;flex-direction:column;gap:var(--sp-2)"><h3 style="font-size:var(--fs-md);margin:0">{{t "Lagerorte für Kleinteile"}}</h3>
+    <p class="rec-sub" style="margin:0">{{t "Kleinteile bleiben im Lager. Wo sie liegen, sagt ihren Zustand: An den Orten hier sind sie im Einsatz, stumpf oder außer Haus, überall sonst scharf. Gibt es für eine Abteilung keinen eigenen Ort, gilt der der übergeordneten Abteilung, dann der für alle."}}</p>
+    <div class="card" style="display:flex;flex-direction:column;gap:var(--sp-3)">
+    {{range .Roles}}{{$x := .}}<div class="tl-btns"><form method="post" action="/werkzeuge/lagerorte/{{.ID}}" class="tl-btns" style="flex:1 1 20em" data-band-action><b style="flex:1 1 12em">{{t .Label}} <span class="rec-sub">· {{if .Department}}{{.Department}}{{else}}{{t "für alle Abteilungen"}}{{end}}</span></b>
+      {{if $edit}}<select class="form-input" name="storage_node_id" required style="flex:1 1 14em;width:auto" aria-label="{{t "Lagerort"}}"><option value="{{.Node}}">{{.Path}}</option>{{range $.Storages}}{{if ne .Value $x.Node}}<option value="{{.Value}}">{{.Label}}</option>{{end}}{{end}}</select><button type="submit" class="btn btn-small" title="{{t "Speichern"}}" aria-label="{{t "Speichern"}}"><i class="ti ti-check" aria-hidden="true"></i></button>{{else}}<span>{{.Path}}</span>{{end}}</form>
+      {{if $edit}}<form method="post" action="/werkzeuge/lagerorte/{{.ID}}/delete" data-band-action data-pdh-confirm="{{t "Diesen Eintrag entfernen? Der Lagerort selbst bleibt im Lager."}}"><button type="submit" class="btn btn-small" title="{{t "Eintrag entfernen"}}" aria-label="{{t "Eintrag entfernen"}}"><i class="ti ti-x" aria-hidden="true"></i></button></form>{{end}}</div>
+    {{else}}<p class="rec-sub" style="margin:0">{{t "Noch kein Lagerort festgelegt. Ohne „im Einsatz“ lassen sich keine Kleinteile einbauen."}}</p>{{end}}
+    {{if $edit}}<form method="post" action="/werkzeuge/lagerorte" class="tl-form" data-band-action>
+      <label class="tl-f"><span>{{t "Zustand"}} *</span><select class="form-input" name="role" required><option value="">{{t "– auswählen –"}}</option><option value="in_use">{{t "im Einsatz"}}</option><option value="blunt">{{t "stumpf"}}</option><option value="away">{{t "außer Haus"}}</option></select></label>
+      <label class="tl-f"><span>{{t "Abteilung"}}</span><select class="form-input" name="department_id"><option value="">{{t "für alle Abteilungen"}}</option>{{range .Depts}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select></label>
+      <div class="tl-f"><span>{{t "Lagerort"}} *</span>{{template "tooling-storage" (dict "Options" .Storages "Value" "" "Empty" "– auswählen –" "CanAdd" .CanAddStorage)}}</div>
+      <div class="tl-wide tl-btns"><button type="submit" class="btn"><i class="ti ti-plus" aria-hidden="true"></i> {{t "Lagerort festlegen"}}</button></div></form>{{end}}
+    </div>
+  </section>
   <section id="gruende" style="display:flex;flex-direction:column;gap:var(--sp-2)"><h3 style="font-size:var(--fs-md);margin:0">{{t "Gründe"}}</h3>
     <div class="tl-form">{{template "tooling-reasons" (dict "Use" "change" "Title" "Außerplanmäßiger Wechsel" "Reasons" .Reasons "Edit" $edit)}}{{template "tooling-reasons" (dict "Use" "retire" "Title" "Ausmusterung" "Reasons" .Reasons "Edit" $edit)}}</div>
   </section>
@@ -32,6 +46,7 @@
   <fieldset class="tl-form tl-wide" style="border:0;padding:0;margin:0"{{if not .Edit}} disabled{{end}}>
   <label class="tl-f"><span>{{t "Name"}} *</span><input class="form-input" name="name" maxlength="80" required value="{{if .K}}{{.K.Name}}{{end}}"></label>
   <label class="tl-f"><span>{{t "Schärfen"}}</span><select class="form-input" name="sharpenable"><option value="1">{{t "wird geschärft"}}</option><option value="0"{{if .K}}{{if not .K.Sharpenable}} selected{{end}}{{end}}>{{t "wird nicht geschärft"}}</option></select></label>
+  <label class="tl-f"><span>{{t "Führung"}}</span>{{$tr := "single"}}{{if .K}}{{$tr = .K.Tracking}}{{end}}<select class="form-input" name="tracking"><option value="single">{{t "Einzelstücke mit eigener Akte"}}</option><option value="quantity"{{if eq $tr "quantity"}} selected{{end}}>{{t "Menge (Kleinteile aus dem Lager)"}}</option><option value="both"{{if eq $tr "both"}} selected{{end}}>{{t "beides"}}</option></select></label>
   <label class="tl-f"><span>{{t "Höchstzahl der Schärfungen"}}</span><input class="form-input" name="max_sharpenings" inputmode="numeric" maxlength="5" value="{{if .K}}{{.K.Max}}{{end}}" placeholder="{{t "leer = keine Grenze"}}"></label>
   <label class="tl-f"><span>{{t "Welches Maß wird kleiner?"}}</span><input class="form-input" name="min_size_label" maxlength="80" value="{{if .K}}{{.K.SizeLabel}}{{end}}" placeholder="{{t "z. B. Bandbreite in mm"}}"></label>
   <label class="tl-f"><span>{{t "Kleinstes Maß"}}</span><input class="form-input" name="min_size" inputmode="decimal" maxlength="12" value="{{if .K}}{{.K.Min}}{{end}}" placeholder="{{t "leer = keine Grenze"}}"></label>
@@ -50,6 +65,8 @@
   <label class="tl-f"><span>{{t "Zuständige Gruppe"}}</span><select name="responsible_group_id" class="form-input"><option value="">{{t "– keine –"}}</option>{{$g := ""}}{{if .K}}{{$g = .K.Group}}{{end}}{{range .D.Groups}}<option value="{{.Value}}"{{if eq .Value $g}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
   <label class="tl-f"><span>{{t "Bei fälligem Wechsel"}}</span><select name="make_task" class="form-input"><option value="0">{{t "nur Meldung und Liste"}}</option><option value="1"{{if .K}}{{if .K.Task}} selected{{end}}{{end}}>{{t "zusätzlich eine Aufgabe anlegen"}}</option></select></label>
   <label class="tl-f"><span>{{t "Schärfauftrag von selbst ab"}}</span><input class="form-input" name="auto_order_from" inputmode="numeric" maxlength="3" value="{{if .K}}{{.K.Auto}}{{end}}" placeholder="{{t "leer = nur von Hand"}}"><small class="rec-sub">{{t "Zahl der wartenden Werkzeuge einer Abteilung"}}</small></label>
+  <label class="tl-f"><span>{{t "Kleinteile: Warnung „zu wenig einsatzbereit“"}}</span><select name="ready_warn" class="form-input"><option value="0">{{t "aus"}}</option><option value="1"{{if .K}}{{if .K.ReadyWarn}} selected{{end}}{{end}}>{{t "an"}}</option></select><small class="rec-sub">{{t "nur für Teile, die als Menge geführt werden"}}</small></label>
+  <label class="tl-f"><span>{{t "Mindestens einsatzbereit"}}</span><input class="form-input" name="ready_min" inputmode="decimal" maxlength="12" value="{{if .K}}{{.K.ReadyMin}}{{end}}"><small class="rec-sub">{{t "scharfe Stück je Teil, am einzelnen Teil änderbar"}}</small></label>
   {{if .Edit}}<div class="tl-wide tl-btns"><button type="submit" class="btn btn-primary"><i class="ti ti-check" aria-hidden="true"></i> {{t "Speichern"}}</button></div>{{end}}
   </fieldset>
 </form>

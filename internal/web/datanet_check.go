@@ -413,6 +413,11 @@ func (in dnInput) run(ctx context.Context) dnCheck {
 	case datanet.StateOff:
 		b.add(dnLine{Level: dnWarn, Title: "Datennetz ausgeschaltet", Text: "Der Knoten dieses Servers läuft nicht.", Hint: "Bei „Datennetz des PDH“ einschalten."})
 	case datanet.StateNeedsKey:
+		if st.Err != "" { // war angemeldet, gilt aber nicht mehr
+			b.add(dnLine{Level: dnBad, Title: "Nicht mehr angemeldet", Text: "Das Tailnet kennt die Anmeldung dieses Servers nicht mehr (abgelaufen oder das Gerät wurde dort entfernt).",
+				Hint: "Auf tailscale.com unter Settings → Keys einen neuen Einmal-Schlüssel erzeugen (Reusable aus, Pre-approved an, Tag tag:pdh), bei „Datennetz des PDH“ eintragen und speichern."})
+			break
+		}
 		b.add(dnLine{Level: dnBad, Title: "Schlüssel fehlt", Text: "Ohne Einmal-Schlüssel kann sich der Server nicht im Tailnet anmelden.",
 			Hint: "Auf tailscale.com unter Settings → Keys einen Schlüssel erzeugen (Reusable aus, Pre-approved an, Tag tag:pdh), bei „Datennetz des PDH“ eintragen und speichern."})
 	case datanet.StateError:

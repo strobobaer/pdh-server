@@ -48,7 +48,7 @@ function open(store, answers, states, dymo, part, env) {
       },
     },
   };
-  const D = { readyState: 'complete', getElementById: () => null, addEventListener() {}, querySelector: () => bar, createElement: () => el() };
+  const D = { readyState: 'complete', getElementById: () => null, addEventListener() {}, querySelector: (s) => (s === '.preview' ? null : bar), createElement: () => el() };
   const fetch = (url, o) => (env.closed ? never : fetch1(url, o).then(live, (e) => (env.closed ? never : Promise.reject(e))));
   const fetch1 = (url, o) => {
     if (url === '/druck/verwerfen') return answers.drop ? answers.drop(Object.fromEntries(o.body)).then(res) : Promise.reject(new Error('Netz'));

@@ -1,0 +1,39 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Tresor verwalten: eine Person (vault_people_web.go). */}}
+{{template "vault-css"}}
+<div class="vp">
+  <h1><i class="ti ti-user-shield" aria-hidden="true"></i> {{or .P.Name "–"}} <span class="badge {{.P.StateClass}}">{{t .P.StateLabel}}</span></h1>
+  {{with .Msg}}<div data-answer="ok" class="vp-msg" role="status">{{.}}</div>{{end}}
+  {{with .Err}}<div data-answer="err" class="vp-err" role="alert">{{.}}</div>{{end}}
+  {{if .Mirror}}<div class="vp-warn">{{t "Dieser Server ist gerade nicht der aktive. Verwalten geht nur am aktiven Server."}}</div>{{end}}
+  {{range .P.NoteTexts}}<div class="vp-warn">{{t .}}</div>{{end}}
+  <section class="card">
+    <h2>{{t "Zugang zum Kennwort-Tresor"}}</h2>
+    <dl class="vp-sum">
+      <div><dt>{{t "Abteilung"}}</dt><dd>{{or .P.DeptName "–"}}</dd></div>
+      <div><dt>{{t "Aufklärung bestätigt"}}</dt><dd>{{.P.ConsentText}}</dd></div>
+      <div><dt>{{t "Eingeladen"}}</dt><dd>{{if eq .P.Origin "zugeordnet"}}{{t "von Hand zugeordnet"}}{{else}}{{.P.InvitedText}}{{end}}</dd></div>
+      <div><dt>{{t "E-Mail im Tresor"}}</dt><dd>{{or .P.VaultEmail "–"}}</dd></div>
+      <div><dt>{{t "Rolle im Tresor"}}</dt><dd>{{with .P.RoleLabel}}{{t .}}{{else}}–{{end}}</dd></div>
+      <div><dt>{{t "Zweiter Faktor"}}</dt><dd>{{if .P.TwoFA}}{{t "ja"}}{{else}}{{t "nein"}}{{end}}</dd></div>
+      <div><dt>{{t "Kontowiederherstellung"}}</dt><dd>{{if .P.Recovery}}{{t "ja"}}{{else}}{{t "nein"}}{{end}}</dd></div>
+      <div><dt>{{t "Zuletzt aktiv"}}</dt><dd>{{.P.ActiveText}}</dd></div>
+      {{if .P.LockedAt}}<div><dt>{{t "Gesperrt seit"}}</dt><dd>{{.P.LockedText}}</dd></div>{{end}}
+      {{with .P.LockReason}}<div><dt>{{t "Grund"}}</dt><dd>{{t .}}</dd></div>{{end}}
+      <div><dt>{{t "Zuletzt geprüft"}}</dt><dd>{{.P.SeenText}}</dd></div>
+    </dl>
+  </section>
+  {{if .Acts}}<section class="card">
+    <h2>{{t "Was du tun kannst"}}</h2>
+    {{range .Acts}}<div class="vp-one"><p><b>{{t .Label}}</b>{{with .Text}}<br>{{t .}}{{end}}{{with .Mail}}<br>{{t "Konto im Tresor"}}: <b>{{.}}</b>{{end}}</p>
+      {{if .Why}}<button class="btn" type="button" disabled title="{{t .Why}}"><i class="ti {{.Icon}}" aria-hidden="true"></i> {{t .Label}}</button> <span class="vp-note">{{t .Why}}</span>
+      {{else if and .Password $.LoginHint}}<p class="vp-warn">{{$.LoginHint}}</p>
+      {{else}}<form method="post" action="/kennwoerter/verwalten/{{$.P.Person}}/{{.Key}}?konto={{.Konto}}" class="vp-form" data-band-action autocomplete="off"{{if .Confirm}} data-pdh-confirm="{{if eq .Key "loeschen" "uebernehmen"}}{{askNamed (t .Confirm) $.P.Name}}{{else}}{{t .Confirm}}{{end}}"{{end}}>
+        {{if and .Password $.NeedPassword}}<label>{{t "Dein Kennwort"}}<input type="password" name="password" class="form-input" autocomplete="current-password" required></label>{{end}}
+        <div><button class="btn{{if .Danger}} btn-danger{{end}}" type="submit"{{if $.Mirror}} disabled{{end}}><i class="ti {{.Icon}}" aria-hidden="true"></i> {{t .Label}}</button></div>
+      </form>{{end}}</div>{{end}}
+  </section>{{end}}
+  <p><a class="btn" href="/kennwoerter/verwalten"><i class="ti ti-arrow-left" aria-hidden="true"></i> {{t "Alle Personen"}}</a></p>
+</div>
+{{end}}

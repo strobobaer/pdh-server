@@ -4,7 +4,7 @@
 <div style="display:flex;align-items:center;justify-content:space-between;gap:var(--sp-3);flex-wrap:wrap;margin-bottom:var(--sp-3)">
   <div>
     {{if .SideTree}}<h2 class="wt-dtitle">{{t "Zeitbuchungen"}}</h2>{{else}}<h1 style="font-size:var(--fs-xl);font-weight:600;margin:0">{{t "Zeitbuchungen"}}</h1>{{end}}
-    <p style="font-size:var(--fs-sm);color:var(--muted);margin-top:var(--sp-1)">{{.TodayCount}} {{t "Einträge heute"}} · {{.TodayStr}}</p>
+    <p{{if .NewFrame}} class="lb-noprint"{{end}} style="font-size:var(--fs-sm);color:var(--muted);margin-top:var(--sp-1)">{{.TodayCount}} {{t "Einträge heute"}} · {{.TodayStr}}</p>
   </div>
   {{if .IsSystemUser}}{{template "icon-button-toolbar" (dict
     "Class" "end"

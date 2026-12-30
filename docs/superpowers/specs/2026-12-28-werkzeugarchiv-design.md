@@ -313,3 +313,20 @@ Sie gehen den Abschnitten 7, 9 und 12 vor.
 - **Kosten beim Buchen der Rückkehr** gelten nur für diese Rückkehr und kommen zu schon eingetragenen dazu; der Hinweis am Feld nennt die Summe nur, wer alle Kosten des Auftrags sieht. Haben sich die Kosten des Auftrags seit dem Anzeigen geändert, wird ein Gesamtbetrag nicht gebucht (`tooling.CostStamp`, unter der Sperre des Auftrags verglichen); ohne Gesamtbetrag stört das nicht. **[F]**
 - **Scan ohne eindeutigen Treffer:** Jede bisherige Auswahl fällt weg, auch ein angetipptes Werkzeug mit derselben Gravur, und der Assistent bleibt beim Schritt „Rein“.
 - **Widget „Schärfkosten fehlen“:** Sendungen mit Rückkehr in den letzten zwölf Monaten; Schärfen im Haus zählt nicht als fehlend. **[F]**
+
+## 21. Festlegungen aus Paket 5a (30.12.2026)
+- **Zustand = Lagerort:** Je Abteilung oder für alle gibt es höchstens einen Ort für „im Einsatz“, „stumpf“ und „außer Haus“; ein Ort steht nur für einen Zustand, Unterorte erben ihn. Gesucht wird bei der Abteilung der Anlage, dann bei den übergeordneten, dann „für alle“. **[F]**
+- **Ändern eines solchen Orts** nur, solange dort keine Kleinteile liegen. „Im Einsatz“ geht nur an einem leeren Ort. **[F]**
+- **Schärfauftrag** nur für Einzelstücke; Mengen werden ohne Auftrag versendet und zurückgebucht. **[F]**
+- **Terminal** lehnt Kleinteile ab. **[F]**
+- **Aufteilen beim Ausbau:** Vorgabe ist „alles stumpf“, bei Arten ohne Schärfen „alles verbraucht“. Ohne das Recht zum Ausmustern gibt es bei Mengen keinen Vorschlag; die Teile werden als stumpf eingetragen. **[F]**
+- **Zurücknehmen** statt Storno im Lager. Eine Ausmusterung nimmt nur der Bereichsadministrator zurück. **[F]**
+- **Zurücknehmen geht nur**, solange der Herkunftsort noch für denselben Zustand steht wie beim Buchen; das Werkzeugrecht gilt dabei an jedem Lagerort wie beim Buchen.
+- **Bestand „im Einsatz“** ändern nur Einbau und Ausbau. Das Lager lehnt andere Buchungen, Umlagerungen und Reservierungen dort ab, außer sie verkleinern eine Abweichung zur eingebauten Menge. Inventur und Gesamtinventur buchen, was gezählt wurde; der Einsatz bleibt dabei stehen, das Kleinteil zeigt die Abweichung, und der Ausbau verlangt bei zu wenig Bestand erst die Korrektur. Was wirklich fehlt, wird beim Ausbau ausgemustert. **[F]**
+- **Laufleistung:** Intervalle zählen bei Mengen nur im laufenden Einsatz, nicht über das einzelne Stück.
+- **Kosten** des Schärfens stehen am Kleinteil, nicht in der Summe der Anlage: Dort ist nicht bekannt, welche Stücke geschärft wurden. **[F]**
+- **Rechte:** kein neues. Kleinteile sieht, wer Werkzeuge ansehen und das Ersatzteil im Lager sehen darf; Buchen braucht zusätzlich „Lager buchen“ an jedem beteiligten Ort. **[F]**
+- **Aus dem Lager übernehmen:** nur von Orten für scharfe Teile, ein Stück je Werkzeug, nicht in der Reihenerfassung. Löschen des Werkzeugs bucht das Stück zurück und braucht dafür das Lagerrecht. **[F]**
+- **Mindestbestand** zählt jedes Stück im Besitz, auch eingebaute, stumpfe und versendete (Anwender 30.12.2026).
+- **Warnung „zu wenig einsatzbereit“** (Anwender 30.12.2026): je Art einschaltbar mit Mindestzahl, ab Werk aus; sie gilt für jedes Teil einzeln. Am Teil: leer = Zahl der Art, 0 = keine Warnung. Ist die Art aus, warnt auch eine Zahl am Teil nicht. Gezählt wird der scharfe Bestand aller Lagerorte, Reserviertes ist dort schon abgebucht; gewarnt wird, wenn weniger da ist als die Zahl. Die Nachricht geht an die Zuständigen der Art, sonst an den Einkäufer des Teils, einmal je Unterschreiten. **[F]** für Empfänger und Zählweise.
+- **Offen (5b):** Kopf, Messersatz und einzelne Messer im Kopf (`parent_use_id`), Ausführung beim Anlegen.

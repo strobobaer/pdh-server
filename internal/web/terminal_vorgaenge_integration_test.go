@@ -90,7 +90,9 @@ func newVgEnv(t *testing.T, grantResolve bool) *vgEnv {
 	r.Use(x.h.authMiddleware)
 	x.h.terminalRoutes(r)
 	r.Get("/complete/{type}/{id}", x.h.CompletionInfoWeb)
+	r.Get("/complete/{type}/{id}/time-day", x.h.CompletionTimeDayWeb)
 	r.Post("/complete/{type}/{id}", x.h.CompletionWeb)
+	r.Get("/time/day", x.h.TimeDayWeb)
 	v.mux2 = r
 	tu := &users.User{ID: x.term, Role: users.Role("terminal"), IsSystemUser: true}
 	s, err := x.h.users.IssueToken(tu, time.Hour, nil)
@@ -446,6 +448,44 @@ func TestVorgaengeBeendenStoerungMitAssistent(t *testing.T) {
 	rec = v.post("/terminal/vorgaenge/beenden", "fault", v.fault)
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"who":"Karla VGKarte"`) {
 		t.Errorf("beenden mit Karte: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// Schritt „Zeit“ am Terminal: Wer mit Karte angemeldet ist, sieht seinen Tag; eine nur gewählte Person bekommt keine Zeiten
+// zu sehen, und das Token öffnet weiter nur diesen einen Weg.
+func TestTerminalVorgaengeTimeDay(t *testing.T) {
+	v := newVgEnv(t, true)
+	day := time.Now().In(workLocation).AddDate(0, 0, -1).Format("2006-01-02")
+	for _, p := range []string{v.anna, v.card} {
+		v.e.exec(`INSERT INTO time_entries (user_id, ref_type, ref_id, description, started_at, ended_at)
+			VALUES ($1::uuid, 'fault', $2::uuid, 'VG-Vortag', ($3 || ' 10:00')::timestamp AT TIME ZONE 'Europe/Berlin', ($3 || ' 11:00')::timestamp AT TIME ZONE 'Europe/Berlin')`, p, v.fault, day)
+	}
+	get := func(tok, path string) *httptest.ResponseRecorder {
+		return v.req("GET", path+"?d="+day, nil, v.devCookie, map[string]string{"Authorization": "Bearer " + tok})
+	}
+	v.post("/terminal/vorgaenge/start", "ticket", v.ticket, v.anna)
+	tok, own := v.issue(t, "ticket", v.ticket), "/complete/ticket/"+v.ticket+"/time-day"
+	if rec := get(tok, own); rec.Code != 200 || strings.TrimSpace(rec.Body.String()) != `{"hidden":true}` {
+		t.Errorf("nur gewählt: %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := v.req("GET", own+"?d="+day, nil, v.devCookie, nil); rec.Code == 200 {
+		t.Errorf("ohne Token: %d %s", rec.Code, rec.Body.String())
+	}
+	v.pdhEnv.card(v.card)
+	v.post("/terminal/vorgaenge/start", "fault", v.fault, v.card)
+	tok, own = v.issue(t, "fault", v.fault), "/complete/fault/"+v.fault+"/time-day"
+	rec := get(tok, own)
+	var d timeDayResp
+	if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &d) != nil || len(d.Entries) != 1 || d.Entries[0].From != "10:00" || d.Entries[0].To != "11:00" || len(d.Suggestions)+len(d.Activities) != 0 {
+		t.Errorf("mit Karte: %d %s", rec.Code, rec.Body.String())
+	}
+	for _, p := range []string{"/time/day", "/complete/ticket/" + v.ticket + "/time-day", own + "/x"} {
+		if v.tokenOK(tok, p, v.devCookie) {
+			t.Errorf("Token gilt auch für %s", p)
+		}
+	}
+	if rec := get(tok, "/time/day"); rec.Code != http.StatusForbidden {
+		t.Errorf("/time/day mit Gerätesitzung: %d", rec.Code)
 	}
 }
 

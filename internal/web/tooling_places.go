@@ -32,7 +32,14 @@ type toolingPlaceRow struct {
 	CanChange                              bool
 	Gone                                   bool       // Anlage stillgelegt: nur noch ausbauen
 	Due                                    toolingDue // Laufleistung und Frist des eingebauten Werkzeugs
+	PartID                                 string     // Kleinteile als Menge: statt ItemID, Item = Stückzahl und Teilenummer
+	Qty                                    float64
+	Parts                                  bool   // Kleinteile sitzen darin (auch fremde, PartID leer)
+	Tracking                               string // Führung der Art
 }
+
+func (p toolingPlaceRow) ItemURL() string   { return toolingItemURL(p.ItemID, p.PartID) }
+func (p toolingPlaceRow) ItemLabel() string { return joinSub(p.Item, p.ItemName) }
 
 func (p toolingPlaceRow) URL() string       { return toolingPlacesURL + "/" + p.ID }
 func (p toolingPlaceRow) SinceText() string { return toolingAt(p.Since) }
@@ -55,11 +62,12 @@ func (h *Handler) toolingPlaceRows(ctx context.Context, places toolingPlaces, se
 	rows, err := h.db.Query(ctx, `SELECT p.id::text, p.infrastructure_id::text, p.name, p.kind_id::text, k.name, COALESCE(p.responsible_to::text, ''),
 			COALESCE(TRIM(ru.first_name || ' ' || ru.last_name), ''), COALESCE(p.responsible_group_id::text, ''), COALESCE(g.name, ''), p.notes,
 			p.active, EXISTS (SELECT 1 FROM tooling_uses x WHERE x.place_id = p.id), p.sort,
-			COALESCE(u.id::text, ''), COALESCE(i.id::text, ''), COALESCE(i.number, ''), COALESCE(i.name, ''), u.started_at
+			COALESCE(u.id::text, ''), COALESCE(i.id::text, ''), COALESCE(i.number, ''), COALESCE(i.name, ''), u.started_at,
+			k.tracking, COALESCE(u.part_id::text, ''), COALESCE(u.qty, 0)::float8, COALESCE(sp.unit, ''), COALESCE(sp.part_number, ''), COALESCE(sp.name, '')
 		FROM tooling_places p JOIN tooling_kinds k ON k.id = p.kind_id
 		LEFT JOIN users ru ON ru.id = p.responsible_to LEFT JOIN user_groups g ON g.id = p.responsible_group_id
 		LEFT JOIN tooling_uses u ON u.place_id = p.id AND u.ended_at IS NULL AND u.voided_at IS NULL AND u.parent_use_id IS NULL
-		LEFT JOIN tooling_items i ON i.id = u.item_id
+		LEFT JOIN tooling_items i ON i.id = u.item_id LEFT JOIN spare_parts sp ON sp.id = u.part_id
 		WHERE `+cond+` ORDER BY p.sort, lower(p.name), p.id`, args...)
 	if err != nil {
 		return nil, err
@@ -68,8 +76,9 @@ func (h *Handler) toolingPlaceRows(ctx context.Context, places toolingPlaces, se
 	var out []toolingPlaceRow
 	for rows.Next() {
 		var p toolingPlaceRow
+		var unit, number, part string
 		if err := rows.Scan(&p.ID, &p.InfraID, &p.Name, &p.KindID, &p.Kind, &p.RespID, &p.Resp, &p.GroupID, &p.Group, &p.Notes,
-			&p.Active, &p.Used, &p.Sort, &p.UseID, &p.ItemID, &p.Item, &p.ItemName, &p.Since); err != nil {
+			&p.Active, &p.Used, &p.Sort, &p.UseID, &p.ItemID, &p.Item, &p.ItemName, &p.Since, &p.Tracking, &p.PartID, &p.Qty, &unit, &number, &part); err != nil {
 			return nil, err
 		}
 		if !places.sees(p.InfraID) {
@@ -81,6 +90,11 @@ func (h *Handler) toolingPlaceRows(ctx context.Context, places toolingPlaces, se
 		}
 		if p.ItemID != "" && !seen[p.ItemID] {
 			p.ItemID, p.Item, p.ItemName = "", "", tr(places.lang, "Werkzeug einer anderen Abteilung")
+		}
+		if p.PartID != "" {
+			if p.Parts, p.Item, p.ItemName = true, toolingQty(p.Qty, unit)+" "+number, part; !places.parts[p.PartID] {
+				p.PartID, p.Item, p.ItemName, p.Qty = "", "", tr(places.lang, toolingPartForeign), 0
+			}
 		}
 		out = append(out, p)
 	}

@@ -172,7 +172,7 @@ func TestOrderProposeRefusedWhileAway(t *testing.T) {
 		t.Fatalf("Vorschlag beim Schärfen: %v", err)
 	}
 	e.wantStatus(a, SharpInt)
-	if err := e.tx(func(tx pgx.Tx) error { return Delete(context.Background(), tx, a) }); !refused(err) {
+	if err := e.tx(func(tx pgx.Tx) error { _, err := Delete(context.Background(), tx, a, e.user); return err }); !refused(err) {
 		t.Fatalf("Löschen beim Schärfen: %v", err)
 	}
 }

@@ -29,7 +29,7 @@ var navAreaDefs = []struct {
 	{"vorgaenge", "Vorgänge", "ti-list-details", []string{"faults", "tickets", "tasks", "maintenance", "setup", "downtime", "kvp", "projects", "mailin", "duedates"}},
 	{"anlagen", "Anlagen", "ti-building-factory-2", []string{"infrastructure", "plantwatch", "chamberstats", "it", "vpn", "esppdh", "energy"}},
 	{"betriebsmittel", "Betriebsmittel", "ti-forklift", []string{"equipment", "equipment-capture", "equipment-readings", "equipment-deadlines"}},
-	{"werkzeuge", "Werkzeuge", "ti-blade", []string{"tooling", "tooling-change", "tooling-places", "tooling-sharpen", "tooling-settings"}},
+	{"werkzeuge", "Werkzeuge", "ti-blade", []string{"tooling", "tooling-change", "tooling-places", "tooling-parts", "tooling-sharpen", "tooling-settings"}},
 	{"material", "Material", "ti-package", []string{"inventory", "inventory-boms", "inventory-book", "inventory-transfer", "inventory-stocktake", "bm", "storage", "inventory-movements", "inventory-stock-at", "inventory-ledger-audit", "procurement", "purchases", "directory"}},
 	{"messmittel", "Messmittel", "ti-ruler-measure", []string{"gauges"}},
 	{"labor", "Labor", "ti-flask", []string{"lab", "lab-plans"}},
@@ -38,7 +38,7 @@ var navAreaDefs = []struct {
 	{"daten", "Daten", "ti-chart-bar", []string{"statistics", "import", "export", "sync", "datanet"}},
 	{"design", "Design", "ti-palette", []string{"design"}},
 	{"verwaltung", "Verwaltung", "ti-settings", []string{"users", "orgunits", "orgchart", "cards", "roles", "core", "serverconfig", "serverload", "network", "tailnet", "backup", "cleanup", "attachments-cleanup", "printers", "labeldesign", "documents", "formfill", "appdevices", "kiosk", "leitstaende", "terminal-slides", "costcenters", "masterdata", "categories", "icons", "ui-catalog", "ui-layout", "direktlinks", "saver-device", "saver-windows", "device-identities", "directory-sync", "support", "services-admin", "mcp", "mcp-proposals", "two_factor", "sso", "security", "messenger"}},
-	{"dienste", "Dienste", "ti-apps", []string{"services", "hostterm", "nextcloud"}},
+	{"dienste", "Dienste", "ti-apps", []string{"services", "vault", "vault-admin", "hostterm", "nextcloud"}},
 }
 
 // navOutsideAreas: Einträge außerhalb der Bereiche – „Neu anlegen“ (Menüband, Strg+K),

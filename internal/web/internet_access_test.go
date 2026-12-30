@@ -376,6 +376,11 @@ func TestInetAgentTextsKnown(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	proxy, err := os.ReadFile(filepath.Join(dir, "internet_proxy.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	src = append(src, proxy...)
 	var texts []string
 	for _, m := range regexp.MustCompile(`(?:\b(?:reject|restore|msg)|(?:(?:NC_)?WARN|MSG)\+?=|fail_restore "\$1") ?"(?:\$1)? ?([^"$]*)`).FindAllStringSubmatch(string(sh), -1) {
 		texts = append(texts, m[1])
@@ -397,7 +402,12 @@ func TestInetAgentTextsKnown(t *testing.T) {
 		if rest = strings.TrimSpace(rest); rest == "" {
 			n++
 		} else if !slices.Contains([]string{"ungültige Anfrage", "ungültiges Nextcloud-Verzeichnis", "unbekannte Aktion", "unbekannter Aufruf", "unbekanntes Ziel", "zu viele Ziele",
-			"Datei fehlt", "weniger erreichbar als vorher"}, rest) {
+			"Datei fehlt", "weniger erreichbar als vorher", "Proxy-Adresse unbrauchbar", "internet-vermittler: Die Zugangsdatei „conf“ ist nicht lesbar.",
+			// Meldungen des Updates (updateTarget), die dort alle nur deutsch sind; „Der Proxy“ ist ihr Anfang
+			"Update-Zweig nicht erreichbar.", "Der Proxy",
+			// nur im Dienstprotokoll
+			"internet-vermittler: Die Zugangsdateien von systemd fehlen. Das ist so, wenn er nicht als Dienst pdh-internet startet oder der Server sie nicht bereitstellen kann (z. B. in einem LXC-Container).",
+			"internet-vermittler: Angaben unvollständig", "internet-vermittler: Kennwort fehlt", "internet-vermittler: Adresse unbrauchbar"}, rest) {
 			t.Errorf("fehlt in inetAgentTexts: %q", rest)
 		}
 	}

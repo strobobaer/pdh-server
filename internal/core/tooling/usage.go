@@ -90,15 +90,15 @@ func (u UnitState) Likely() (float64, bool) {
 
 // UseState: ein laufender Einsatz mit Laufleistung und Frist.
 type UseState struct {
-	UseID, ItemID, PlaceID, InfraID string
-	StartedAt                       time.Time
-	Units                           []UnitState
-	EveryDays                       *int
-	DaysUsed                        int        // Einsatztage seit dem letzten Schärfen
-	DueOn                           *time.Time // Arbeitstag, an dem gewechselt werden soll
-	Warn                            int
-	MakeTask                        bool
-	TaskID, Resp, Group             string // Zuständige der Einsatzstelle, sonst die der Art
+	UseID, ItemID, PartID, PlaceID, InfraID string // ItemID oder PartID (Kleinteil als Menge)
+	StartedAt                               time.Time
+	Units                                   []UnitState
+	EveryDays                               *int
+	DaysUsed                                int        // Einsatztage seit dem letzten Schärfen
+	DueOn                                   *time.Time // Arbeitstag, an dem gewechselt werden soll
+	Warn                                    int
+	MakeTask                                bool
+	TaskID, Resp, Group                     string // Zuständige der Einsatzstelle, sonst die der Art
 }
 
 // LikelyDue: Nach den eingetragenen Werten noch nicht fällig, aber laut Zähler ist ein Intervall schon erreicht.
@@ -158,7 +158,11 @@ func (s UseState) Missing(now time.Time) bool {
 
 func round3(v float64) float64 { return math.Round(v*1000) / 1000 }
 
-const openUse = `u.ended_at IS NULL AND u.voided_at IS NULL AND u.item_id IS NOT NULL`
+const openUse = `u.ended_at IS NULL AND u.voided_at IS NULL`
+
+// useKind: Werkzeug i oder Kleinteil tp eines Einsatzes u und seine Art k. Eine Menge hat keine Schärfungen je Stück: Bei ihr zählt nur der
+// laufende Einsatz (sinceSharp trifft nichts, i ist leer).
+const useKind = `LEFT JOIN tooling_items i ON i.id = u.item_id LEFT JOIN tooling_parts tp ON tp.part_id = u.part_id JOIN tooling_kinds k ON k.id = COALESCE(i.kind_id, tp.kind_id)`
 
 // sinceSharp: beendete Einsätze x desselben Werkzeugs seit dem letzten Schärfen.
 const sinceSharp = `x.item_id = u.item_id AND x.id <> u.id AND x.voided_at IS NULL AND x.ended_at IS NOT NULL AND (i.sharp_since IS NULL OR x.started_at >= i.sharp_since)`
@@ -173,13 +177,13 @@ const localDay = ` AT TIME ZONE 'Europe/Berlin')::date`
 // (tooling_uses) und p (tooling_places), Platzhalter ab $2.
 func OpenStates(ctx context.Context, q Querier, to time.Time, cond string, args ...any) ([]UseState, error) {
 	args = append([]any{to}, args...)
-	rows, err := q.Query(ctx, `SELECT u.id::text, u.item_id::text, u.place_id::text, u.infrastructure_id::text, u.started_at, COALESCE(i.every_days, k.every_days),
+	rows, err := q.Query(ctx, `SELECT u.id::text, COALESCE(u.item_id::text, ''), COALESCE(u.part_id::text, ''), u.place_id::text, u.infrastructure_id::text, u.started_at, COALESCE(i.every_days, k.every_days),
 			GREATEST(0, ($1::timestamptz`+localDay+` - (u.started_at`+localDay+`)
 				+ COALESCE((SELECT SUM((x.ended_at`+localDay+` - (x.started_at`+localDay+`) FROM tooling_uses x WHERE `+sinceSharp+`), 0)::int,
 			COALESCE(s.set_day, u.due_on), k.warn_percent, k.make_task, COALESCE(u.change_task_id::text, ''),
 			COALESCE(CASE WHEN p.responsible_to IS NULL AND p.responsible_group_id IS NULL THEN k.responsible_to ELSE p.responsible_to END::text, ''),
 			COALESCE(CASE WHEN p.responsible_to IS NULL AND p.responsible_group_id IS NULL THEN k.responsible_group_id ELSE p.responsible_group_id END::text, '')
-		FROM tooling_uses u JOIN tooling_items i ON i.id = u.item_id JOIN tooling_places p ON p.id = u.place_id JOIN tooling_kinds k ON k.id = i.kind_id
+		FROM tooling_uses u `+useKind+` JOIN tooling_places p ON p.id = u.place_id
 		LEFT JOIN due_shifts s ON s.ref_type = '`+duedate.Tooling+`' AND s.ref_id = u.id AND s.planned_day = u.due_on
 		WHERE `+openUse+` AND (`+cond+`) ORDER BY u.id`, args...)
 	if err != nil {
@@ -190,7 +194,7 @@ func OpenStates(ctx context.Context, q Querier, to time.Time, cond string, args 
 	at := map[string]int{}
 	for rows.Next() {
 		var s UseState
-		if err := rows.Scan(&s.UseID, &s.ItemID, &s.PlaceID, &s.InfraID, &s.StartedAt, &s.EveryDays, &s.DaysUsed, &s.DueOn, &s.Warn, &s.MakeTask,
+		if err := rows.Scan(&s.UseID, &s.ItemID, &s.PartID, &s.PlaceID, &s.InfraID, &s.StartedAt, &s.EveryDays, &s.DaysUsed, &s.DueOn, &s.Warn, &s.MakeTask,
 			&s.TaskID, &s.Resp, &s.Group); err != nil {
 			return nil, err
 		}
@@ -205,8 +209,8 @@ func OpenStates(ctx context.Context, q Querier, to time.Time, cond string, args 
 			(SELECT COUNT(*) FROM tooling_uses x JOIN tooling_use_values v ON v.use_id = x.id AND v.unit_id = n.id WHERE `+sinceSharp+`),
 			(SELECT COUNT(*) FROM tooling_uses x WHERE `+sinceSharp+` AND NOT EXISTS (`+finalValue+`)),
 			hv.value::float8, hv.noted_at, COALESCE(ps.field_id::text, ''), COALESCE(fd.unit, ''), m.used, COALESCE(m.exact, false), COALESCE(m.start_id::text, ''), m.start_at, COALESCE(m.end_id::text, ''), m.end_at
-		FROM tooling_uses u JOIN tooling_items i ON i.id = u.item_id JOIN tooling_places p ON p.id = u.place_id
-		JOIN tooling_kind_units ku ON ku.kind_id = i.kind_id JOIN tooling_units n ON n.id = ku.unit_id
+		FROM tooling_uses u `+useKind+` JOIN tooling_places p ON p.id = u.place_id
+		JOIN tooling_kind_units ku ON ku.kind_id = k.id JOIN tooling_units n ON n.id = ku.unit_id
 		LEFT JOIN tooling_item_units iu ON iu.item_id = i.id AND iu.unit_id = n.id
 		LEFT JOIN tooling_use_values hv ON hv.use_id = u.id AND hv.unit_id = n.id
 		LEFT JOIN tooling_place_sources ps ON ps.place_id = p.id AND ps.unit_id = n.id
@@ -378,8 +382,8 @@ func Later(noted, at time.Time) bool {
 // laterValues: Liegt ein Zwischenstand nach dem Ausbau (rückdatiert), sagt er nichts über den Endstand. Dann muss die Person
 // ihn angeben.
 func laterValues(ctx context.Context, tx pgx.Tx, use string, at time.Time, vals Values) error {
-	rows, err := tx.Query(ctx, `SELECT v.unit_id::text, v.noted_at FROM tooling_use_values v JOIN tooling_uses u ON u.id = v.use_id JOIN tooling_items i ON i.id = u.item_id
-		JOIN tooling_kind_units ku ON ku.kind_id = i.kind_id AND ku.unit_id = v.unit_id WHERE v.use_id = $1::uuid`, use)
+	rows, err := tx.Query(ctx, `SELECT v.unit_id::text, v.noted_at FROM tooling_use_values v JOIN tooling_uses u ON u.id = v.use_id `+useKind+`
+		JOIN tooling_kind_units ku ON ku.kind_id = k.id AND ku.unit_id = v.unit_id WHERE v.use_id = $1::uuid`, use)
 	if err != nil {
 		return err
 	}
@@ -456,17 +460,16 @@ type NoteInput struct {
 // NoteValues trägt die Laufleistung eines Einsatzes ein: ein Zwischenstand, solange er läuft, sonst ein Nachtrag.
 // Unveränderte Werte behalten Herkunft und Zeitpunkt.
 func NoteValues(ctx context.Context, tx pgx.Tx, in NoteInput) error {
-	var item string
 	var ended *time.Time
-	err := tx.QueryRow(ctx, `SELECT COALESCE(item_id::text, ''), ended_at FROM tooling_uses WHERE id = $1::uuid AND voided_at IS NULL FOR UPDATE`, in.UseID).Scan(&item, &ended)
+	err := tx.QueryRow(ctx, `SELECT ended_at FROM tooling_uses WHERE id = $1::uuid AND voided_at IS NULL FOR UPDATE`, in.UseID).Scan(&ended)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return refuse("Diesen Einsatz gibt es nicht mehr.")
 	}
 	if err != nil {
 		return err
 	}
-	rows, err := tx.Query(ctx, `SELECT ku.unit_id::text, v.value::float8, v.noted_at FROM tooling_items i JOIN tooling_kind_units ku ON ku.kind_id = i.kind_id
-		LEFT JOIN tooling_use_values v ON v.use_id = $1::uuid AND v.unit_id = ku.unit_id WHERE i.id = NULLIF($2, '')::uuid`, in.UseID, item)
+	rows, err := tx.Query(ctx, `SELECT ku.unit_id::text, v.value::float8, v.noted_at FROM tooling_uses u `+useKind+` JOIN tooling_kind_units ku ON ku.kind_id = k.id
+		LEFT JOIN tooling_use_values v ON v.use_id = u.id AND v.unit_id = ku.unit_id WHERE u.id = $1::uuid`, in.UseID)
 	if err != nil {
 		return err
 	}
@@ -540,7 +543,7 @@ func NoteValues(ctx context.Context, tx pgx.Tx, in NoteInput) error {
 func RefreshDue(ctx context.Context, tx pgx.Tx, cond string, args ...any) error {
 	rows, err := tx.Query(ctx, `WITH o AS (SELECT u.id, (u.started_at`+localDay+` + COALESCE(i.every_days, k.every_days)
 				- COALESCE((SELECT SUM((x.ended_at`+localDay+` - (x.started_at`+localDay+`) FROM tooling_uses x WHERE `+sinceSharp+`), 0)::int AS due
-			FROM tooling_uses u JOIN tooling_items i ON i.id = u.item_id JOIN tooling_kinds k ON k.id = i.kind_id WHERE `+openUse+` AND (`+cond+`))
+			FROM tooling_uses u `+useKind+` WHERE `+openUse+` AND (`+cond+`))
 		UPDATE tooling_uses u SET due_on = o.due FROM o WHERE u.id = o.id AND u.due_on IS DISTINCT FROM o.due RETURNING u.id::text`, args...)
 	if err != nil {
 		return err

@@ -1,0 +1,75 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Werkzeugarchiv: ein Kleinteil mit seinen vier Beständen, Einsätzen und Schritten (tooling_parts_page.go). */}}
+{{$u := .P.URL}}
+<div class="lb-page" style="display:flex;flex-direction:column;gap:var(--sp-3);max-width:1100px">
+  <div class="tl-head"><h2 class="wt-dtitle">{{.P.Number}} · {{.P.Name}}</h2><span class="badge b-gray">{{.P.Kind}}</span>{{if not .P.Active}} <span class="badge b-gray">{{t "inaktiv"}}</span>{{end}}</div>
+  {{template "tooling-msgs" .}}
+  <div class="rec-tabs" role="tablist">
+    <a class="rec-tab{{if eq .Tab "overview"}} active{{end}}" href="{{$u}}"><i class="ti ti-info-circle" aria-hidden="true"></i> {{t "Übersicht"}}</a>
+    <a class="rec-tab{{if eq .Tab "uses"}} active{{end}}" href="{{$u}}?tab=uses"><i class="ti ti-replace" aria-hidden="true"></i> {{t "Einsätze"}}{{if .Uses}} <b>{{len .Uses}}</b>{{end}}</a>
+    <a class="rec-tab{{if eq .Tab "history"}} active{{end}}" href="{{$u}}?tab=history"><i class="ti ti-history" aria-hidden="true"></i> {{t "Verlauf"}}{{if .Events}} <b>{{len .Events}}</b>{{end}}</a>
+  </div>
+  {{if eq .Tab "overview"}}
+  {{if .Action}}<div id="aktion">{{template "tooling-part-action" .}}</div>{{end}}
+  <div class="card">{{template "tooling-part-counts" .P}}
+    {{with .Mounted}}<p class="tl-warn" style="margin:var(--sp-3) 0 0">{{t "An den Einsatzstellen sind eingebaut:"}} {{.}}. {{t "Das weicht vom Bestand „im Einsatz“ ab, zum Beispiel nach einer Inventur. Bitte den Bestand an diesem Lagerort im Lager auf die eingebaute Menge korrigieren; was wirklich fehlt, danach beim Ausbau als ausgemustert oder verbraucht eintragen."}}</p>{{end}}
+    <p class="rec-sub" style="margin:var(--sp-3) 0 0">{{t "Wechsel gesamt"}}: <b>{{.Planned}}</b> {{t "planmäßig"}} · <b>{{.Unplanned}}</b> {{t "außerplanmäßig"}}{{if .SeeCost}} · {{t "Schärfkosten"}}: <b>{{with .Costs}}{{.}} €{{else}}–{{end}}</b>{{end}}</p></div>
+  <div class="card"><div class="card-title"><span><i class="ti ti-building-warehouse" aria-hidden="true"></i> {{t "Lagerorte"}}</span></div>
+    {{if .Places}}<div class="lb-scroll"><table class="lb-table tl-row"><thead><tr><th>{{t "Lagerort"}}</th><th>{{t "Zustand"}}</th><th class="lb-num">{{t "Menge"}}</th></tr></thead>
+      <tbody>{{range .Places}}<tr><td class="lb-wrap" data-label="{{t "Lagerort"}}">{{.Path}}</td><td data-label="{{t "Zustand"}}"><span class="badge {{.RoleClass}}">{{t .RoleLabel}}</span></td><td class="lb-num" data-label="{{t "Menge"}}">{{.Text}}</td></tr>{{end}}</tbody></table></div>
+    {{else}}<p class="rec-sub">{{t "Kein Bestand an einem Lagerort."}}</p>{{end}}</div>
+  {{if .Items}}<div class="card"><div class="card-title"><span><i class="ti ti-blade" aria-hidden="true"></i> {{t "Daraus entstandene Einzelwerkzeuge"}}</span></div>
+    <ul style="margin:0;padding-left:1.2em">{{range .Items}}<li><a href="{{.URL}}">{{.Number}} · {{.Name}}</a> <span class="badge {{.StateClass}}">{{t .StateLabel}}</span></li>{{end}}</ul></div>{{end}}
+  {{if .Can.Edit}}<div class="card"><div class="card-title"><span>{{t "Warnung „zu wenig einsatzbereit“"}}</span></div>
+    <form method="post" action="{{$u}}/bereit" class="tl-btns" data-band-action><input class="form-input" name="ready_min" value="{{.P.ReadyOwnQ}}" inputmode="decimal" maxlength="12" autocomplete="off" style="max-width:10em" aria-label="{{t "Mindestens einsatzbereit"}}"{{with .P.ReadyKindQ}} placeholder="{{.}}"{{end}}><span>{{.P.Unit}}</span><button type="submit" class="btn">{{t "Speichern"}}</button></form>
+    <p class="rec-sub" style="margin:var(--sp-2) 0 0">{{if not .P.ReadyWarn}}<b>{{t "Bei der Art dieses Teils ist die Warnung ausgeschaltet."}}</b> {{end}}{{t "Leer heißt: Zahl der Art. 0 heißt: für dieses Teil keine Warnung. Gezählt werden nur scharfe Teile im Lager; der Mindestbestand am Ersatzteil zählt dagegen alle, auch eingebaute, stumpfe und versendete."}}</p></div>
+  <div class="card"><div class="card-title"><span>{{t "Werkzeugart"}}</span></div>
+    <div class="tl-btns"><form method="post" action="{{$u}}/art" class="tl-btns" data-band-action><select class="form-input" name="kind_id" required style="width:auto;max-width:100%" aria-label="{{t "Werkzeugart"}}">{{range .Kinds}}<option value="{{.Value}}"{{if eq .Value $.P.KindID}} selected{{end}}>{{.Label}}</option>{{end}}</select><button type="submit" class="btn">{{t "Art ändern"}}</button></form>
+    <form method="post" action="{{$u}}/art" data-band-action data-pdh-confirm="{{t "Dieses Teil aus dem Werkzeugarchiv nehmen? Im Lager bleibt es unverändert."}}"><button type="submit" class="btn"><i class="ti ti-x" aria-hidden="true"></i> {{t "Aus dem Werkzeugarchiv nehmen"}}</button></form></div></div>{{end}}
+  {{else if eq .Tab "uses"}}
+    {{with .Note}}<form id="werte" method="post" action="/werkzeuge/einsaetze/{{.ID}}/werte" class="card" data-band-save>
+      <div class="card-title"><span>{{if .Open}}{{t "Zwischenstand eintragen"}}{{else}}{{t "Laufleistung nachtragen"}}{{end}}</span></div>
+      <p class="rec-sub">{{.Infra}}{{with .Place}} · {{.}}{{end}} · {{.Start}}{{with .End}} – {{.}}{{end}}. {{t "Leistung dieses Einsatzes, nicht der Stand des Zählers. Ein leeres Feld heißt unbekannt."}}</p>
+      <input type="hidden" name="stand" value="{{$.NoteStamp}}">
+      {{if $.NoteUnits}}{{template "tooling-values" (dict "Units" $.NoteUnits "F" nil)}}
+      <div class="tl-btns" style="margin-top:var(--sp-3)"><button type="submit" class="btn btn-primary"><i class="ti ti-check" aria-hidden="true"></i> {{t "Speichern"}}</button><a class="btn" href="{{$u}}?tab=uses">{{t "Schließen"}}</a></div>
+      {{else}}<p>{{t "Für diese Art ist keine Einheit eingestellt."}}</p>{{end}}</form>{{end}}
+    {{$note := ""}}{{if .Can.Change}}{{$note = $u}}{{end}}
+    {{template "tooling-uses" (dict "Uses" .Uses "Item" true "Place" true "Note" $note)}}
+  {{else}}
+    {{if .Undo}}<div id="aktion"><form method="post" action="{{$u}}/zurueck" class="card tl-form" data-band-action data-refuse-stay>
+      <input type="hidden" name="once" value="{{.Once}}"><input type="hidden" name="event" value="{{.Undo.ID}}">
+      <div class="card-title tl-wide"><span>{{t "Schritt zurücknehmen"}}</span></div>
+      <p class="tl-wide" style="margin:0"><b>{{t .Undo.Label}}</b> · {{.Undo.Qty}} · {{.Undo.At}} · {{.Undo.By}}<br><span class="rec-sub">{{t "Der Schritt bleibt durchgestrichen im Verlauf stehen. Die Lagerbewegungen werden zurückgebucht."}}</span></p>
+      <label class="tl-f tl-wide"><span>{{t "Grund"}} *</span><input class="form-input" name="note" maxlength="2000" required></label>
+      <div class="tl-wide tl-btns"><button type="submit" class="btn btn-primary"><i class="ti ti-check" aria-hidden="true"></i> {{t "Buchen"}}</button><a class="btn" href="{{$u}}?tab=history">{{t "Abbrechen"}}</a></div></form></div>{{end}}
+    {{if .Events}}<div class="card"><ul style="list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--sp-3)">
+      {{range .Events}}<li><span{{if .Undone}} class="tl-undone"{{end}}><b>{{or .At "–"}}</b> · {{t .Label}} · <b>{{.Qty}}</b>{{with .Split}} ({{.}}){{end}}{{with .Infra}} · {{.}}{{end}}{{with .Reason}} · {{.}}{{end}}{{with .Partner}} · {{.}}{{end}}{{with .Cost}} · {{.}} €{{end}}{{with .Note}} · {{.}}{{end}}</span>
+        <div class="rec-sub">{{.By}}{{if or .From .To}} · {{or .From "–"}}{{with .To}} → {{.}}{{end}}{{end}}{{with .Recorded}} · {{t "eingetragen am"}} {{.}}{{end}}{{if .Undone}} · {{if .Hidden}}{{t "zurückgenommen"}}{{else}}{{t "zurückgenommen am"}} {{.Undone}} {{.UndoneBy}}{{end}}{{with .UndoNote}}: {{.}}{{end}}{{end}}
+        {{if .CanUndo}} <a class="btn btn-small" href="{{$u}}?aktion=zurueck&amp;schritt={{.ID}}#aktion"><i class="ti ti-arrow-back-up" aria-hidden="true"></i> {{t "Zurücknehmen"}}</a>{{end}}</div></li>{{end}}</ul></div>
+    {{else}}<p class="rec-sub">{{t "Noch keine Einträge."}}</p>{{end}}
+  {{end}}
+</div>
+<script src="{{uiURL "pdh-tooling.js"}}"></script>
+{{end}}
+
+{{define "tooling-part-action"}}
+{{$a := .Action}}
+<form method="post" action="{{.P.URL}}/{{$a}}" class="card tl-form" data-band-action data-refuse-stay>
+  <input type="hidden" name="once" value="{{.Once}}"><input type="hidden" name="at0" value="{{.Now}}">
+  <div class="card-title tl-wide"><span>{{if eq $a "versenden"}}{{t "Zum Schärfen versenden"}}{{else if eq $a "geschaerft"}}{{t "Geschärft zurück"}}{{else if eq $a "stumpf"}}{{t "Ungeschärft zurück"}}{{else}}{{t "Ausmustern"}}{{end}}</span></div>
+  {{if not .From}}<p class="tl-wide" style="margin:0">{{t "Dafür liegt nichts an einem Lagerort, an dem du buchen darfst."}}</p>
+  <div class="tl-wide"><a class="btn" href="{{.P.URL}}">{{t "Schließen"}}</a></div>{{else}}
+  <label class="tl-f"><span>{{t "Woher"}} *</span><select class="form-input" name="von" required>{{if gt (len .From) 1}}<option value="">{{t "– auswählen –"}}</option>{{end}}{{range .From}}<option value="{{.Node}}">{{t .RoleLabel}} · {{.Path}} ({{.Text}})</option>{{end}}</select></label>
+  <label class="tl-f"><span>{{t "Menge"}} ({{.P.Unit}}) *</span><input class="form-input" name="qty" inputmode="decimal" maxlength="14" required></label>
+  <label class="tl-f"><span>{{t "Zeitpunkt"}}</span><input class="form-input" type="datetime-local" name="at" value="{{.Now}}" data-pp-default max="{{.Now}}"></label>
+  {{if eq $a "geschaerft"}}<div class="tl-f"><span>{{t "Lagerort für die scharfen Teile"}} *</span>{{template "tooling-storage" (dict "Options" .Storages "Value" "" "Empty" "– auswählen –")}}</div>
+  <label class="tl-f"><span>{{t "Kosten (€)"}}</span><input class="form-input" name="cost" inputmode="decimal" maxlength="12"></label>{{end}}
+  {{if or (eq $a "versenden") (eq $a "geschaerft")}}<div>{{template "directory-picker" (dict "CanAdd" $.CanDirectoryEdit "Label" (t "Schärfdienst") "TargetID" "tl-part-partner" "Name" "partner_id" "Kind" "all" "Value" "")}}</div>{{end}}
+  {{if eq $a "ausmustern"}}<div class="tl-f"><span>{{t "Grund"}} *</span>{{template "tooling-select" (dict "ID" "tooling-retire" "Name" "reason_id" "Label" "Grund" "Options" .RetireReasons "Value" "" "Required" true "CanAdd" .CanAddReason "URL" "/werkzeuge/gruende?use=retire")}}</div>
+  <div class="tl-f"><span>{{t "Verbraucht an Anlage"}}</span>{{template "infra-tree-picker" (dict "Compact" true "TargetID" "tlp-infra" "SelectedLabelID" "tlp-infra-label" "Label" (t "Anlage") "Value" .LastInfraID "SelectedLabel" .LastInfra)}}<small class="rec-sub">{{t "Vorschlag: letzter Einsatzort. Leer = ohne Anlage."}}</small></div>{{end}}
+  <label class="tl-f tl-wide"><span>{{t "Bemerkung"}}</span><input class="form-input" name="note" maxlength="2000"></label>
+  <div class="tl-wide tl-btns"><button type="submit" class="btn btn-primary"><i class="ti ti-check" aria-hidden="true"></i> {{t "Buchen"}}</button><a class="btn" href="{{.P.URL}}">{{t "Abbrechen"}}</a></div>{{end}}
+</form>
+{{end}}

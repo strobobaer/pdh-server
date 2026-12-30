@@ -589,7 +589,8 @@ func TestConstructionProxyPrefixesComplete(t *testing.T) {
 		}
 	}
 	// Jeder ReverseProxy gehört zu einem der bekannten Dienste.
-	known := map[string]bool{"admin_tools_proxy.go": true, "codeserver_proxy.go": true, "grafana_proxy.go": true}
+	known := map[string]bool{"admin_tools_proxy.go": true, "codeserver_proxy.go": true, "grafana_proxy.go": true,
+		"relay.go": true} // internal/inet: läuft als eigener Dienst des Servers (Internetzugang), kein Weg im PDH
 	for _, p := range constructionGoFiles(t) {
 		src, err := os.ReadFile(p)
 		if err != nil {

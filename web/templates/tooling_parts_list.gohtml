@@ -1,0 +1,35 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Werkzeugarchiv: Kleinteile als Menge (tooling_parts_page.go). */}}
+<div class="lb-page" style="display:flex;flex-direction:column;gap:var(--sp-3);max-width:1200px">
+  {{template "tooling-msgs" .}}
+  {{if .NoRoles}}<div class="alert alert-warning" role="note">{{t "Noch ist kein Lagerort für „im Einsatz“ festgelegt. Ohne ihn lassen sich keine Kleinteile einbauen."}} <a href="/werkzeuge/einstellungen#lagerorte">{{t "Lagerorte für Kleinteile"}}</a></div>{{end}}
+  {{if and .CanEdit .ShowNew}}<form id="neu" method="post" action="/werkzeuge/kleinteile" class="card" data-band-action>
+    <div class="card-title"><span><i class="ti ti-components" aria-hidden="true"></i> {{t "Kleinteil aufnehmen"}}</span></div>
+    <p class="rec-sub" style="margin:0 0 var(--sp-2)">{{t "Das Teil bleibt im Lager und bekommt eine Werkzeugart. Danach lässt es sich an den Einsatzstellen dieser Art wechseln."}}</p>
+    <div class="tl-form">
+      <div class="tl-f"><span>{{t "Ersatzteil"}} *</span>{{template "tooling-part-search" (dict "Name" "part_id" "Value" (.F.Get "part_id") "Label" .PickLabel "Go" false)}}</div>
+      <label class="tl-f"><span>{{t "Art"}} *</span><select class="form-input" name="kind_id" required><option value="">{{t "– auswählen –"}}</option>{{$k := .F.Get "kind_id"}}{{range .AddKinds}}<option value="{{.Value}}"{{if eq .Value $k}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+        <small class="rec-sub">{{if .AddKinds}}{{t "Nur Arten, die als Menge geführt werden."}}{{else}}{{t "Noch keine Art wird als Menge geführt."}}{{end}} <a href="/werkzeuge/einstellungen">{{t "Einstellungen"}}</a></small></label>
+    </div>
+    <div class="tl-btns" style="margin-top:var(--sp-3)"><button type="submit" class="btn btn-primary"><i class="ti ti-check" aria-hidden="true"></i> {{t "Aufnehmen"}}</button><a class="btn" href="/werkzeuge/kleinteile">{{t "Schließen"}}</a></div>
+  </form>{{end}}
+  <form class="lb-filter" method="get" action="/werkzeuge/kleinteile" aria-label="{{t "Filter"}}">
+    <label class="lb-f"><span>{{t "Suche"}}</span><input class="form-input" type="search" name="q" value="{{.Q}}" maxlength="100"></label>
+    <label class="lb-f"><span>{{t "Art"}}</span><select class="form-input" name="art"><option value="">{{t "alle"}}</option>{{range .Kinds}}<option value="{{.Value}}"{{if eq .Value $.Kind}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+    <label class="lb-f"><span>{{t "Zustand"}}</span><select class="form-input" name="zustand"><option value="">{{t "alle"}}</option><option value="scharf"{{if eq .State "scharf"}} selected{{end}}>{{t "scharf"}}</option><option value="einsatz"{{if eq .State "einsatz"}} selected{{end}}>{{t "im Einsatz"}}</option><option value="stumpf"{{if eq .State "stumpf"}} selected{{end}}>{{t "stumpf"}}</option><option value="ausser"{{if eq .State "ausser"}} selected{{end}}>{{t "außer Haus"}}</option><option value="knapp"{{if eq .State "knapp"}} selected{{end}}>{{t "zu wenig einsatzbereit"}}</option></select></label>
+    <div class="lb-btns"><button type="submit" class="btn btn-primary"><i class="ti ti-filter" aria-hidden="true"></i> {{t "Anwenden"}}</button><a class="btn" href="/werkzeuge/kleinteile"><i class="ti ti-x" aria-hidden="true"></i> {{t "Zurücksetzen"}}</a></div>
+  </form>
+  {{template "list-tools" .Tools}}
+  <div class="card" style="padding:0;overflow-x:auto"><table data-list-cols="kleinteile" class="lb-table tl-row">
+    <thead><tr><th>{{t "Teilenummer"}}</th><th>{{t "Bezeichnung"}}</th><th data-col="art">{{t "Art"}}</th><th class="lb-num">{{t "scharf"}}</th><th class="lb-num" data-col="bereit">{{t "Mindestens einsatzbereit"}}</th><th class="lb-num">{{t "im Einsatz"}}</th><th class="lb-num">{{t "stumpf"}}</th><th class="lb-num">{{t "außer Haus"}}</th><th data-col="einheit">{{t "Einheit"}}</th></tr></thead>
+    <tbody>{{range .Rows}}<tr>
+      <td data-label="{{t "Teilenummer"}}"><a href="{{.URL}}">{{.Number}}</a></td>
+      <td class="lb-wrap" data-label="{{t "Bezeichnung"}}">{{.Name}}{{if not .Active}} <span class="badge b-gray">{{t "inaktiv"}}</span>{{end}}{{template "tooling-part-ready" .}}</td>
+      <td data-col="art" data-label="{{t "Art"}}">{{.Kind}}</td>
+      <td class="lb-num" data-label="{{t "scharf"}}">{{.Q .Sharp}}</td><td class="lb-num" data-col="bereit" data-label="{{t "Mindestens einsatzbereit"}}">{{or .ReadyMinQ "–"}}</td><td class="lb-num" data-label="{{t "im Einsatz"}}">{{.Q .InUse}}</td><td class="lb-num" data-label="{{t "stumpf"}}">{{.Q .Blunt}}</td><td class="lb-num" data-label="{{t "außer Haus"}}">{{.Q .Away}}</td>
+      <td data-col="einheit" data-label="{{t "Einheit"}}">{{.Unit}}</td></tr>{{end}}</tbody></table>
+    {{if not .Rows}}<div class="lb-empty">{{t "Keine Kleinteile mit diesem Filter."}}</div>{{end}}
+  </div>
+</div>
+{{end}}

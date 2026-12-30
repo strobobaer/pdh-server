@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -34,6 +35,9 @@ type sshFakeCF struct {
 	noAUD    bool            // neue Anwendungen ohne AUD
 	nextID   int
 	hook     func(key string)                // bei jedem schreibenden Aufruf und „GET apps“
+	rules    []cloudflare.CustomRule         // eigene Sperrregeln der Zone
+	afterPut func()                          // nach dem Speichern der Tunnel-Ziele
+	authRule bool                            // dem Token fehlt das Recht dafür
 	tunnels  map[string][]cloudflare.Ingress // weitere Tunnel; alle anderen gibt es nicht (404)
 }
 
@@ -106,6 +110,33 @@ func (f *sshFakeCF) handler(t *testing.T) http.Handler {
 				}
 			}
 			ok(w, map[string]string{"id": id})
+		case strings.HasPrefix(p, "/zones/z1/rulesets") && f.authRule:
+			deny(w, 403, "Authentication error")
+		case p == "/zones/z1/rulesets/phases/http_request_firewall_custom/entrypoint":
+			if f.rules == nil {
+				deny(w, 404, "kein Regelsatz")
+				return
+			}
+			ok(w, map[string]any{"id": "rs1", "rules": f.rules})
+		case (p == "/zones/z1/rulesets" || p == "/zones/z1/rulesets/rs1/rules") && r.Method == http.MethodPost:
+			f.log("POST rule")
+			var v struct {
+				cloudflare.CustomRule
+				Rules []cloudflare.CustomRule `json:"rules"`
+			}
+			_ = json.Unmarshal(body, &v)
+			x := v.CustomRule
+			if p == "/zones/z1/rulesets" {
+				x = v.Rules[0]
+			}
+			f.nextID++
+			x.ID = "rule" + strconv.Itoa(f.nextID)
+			f.rules = append(f.rules, x)
+			ok(w, map[string]string{"id": "rs1"})
+		case strings.HasPrefix(p, "/zones/z1/rulesets/rs1/rules/") && r.Method == http.MethodDelete:
+			f.log("DELETE rule")
+			f.rules = slices.DeleteFunc(f.rules, func(x cloudflare.CustomRule) bool { return strings.HasSuffix(p, "/"+x.ID) })
+			ok(w, map[string]string{"id": "rs1"})
 		case p == "/accounts/acc1/cfd_tunnel/tun1/configurations":
 			if r.Method == http.MethodPut {
 				key = "PUT tunnel"
@@ -121,6 +152,9 @@ func (f *sshFakeCF) handler(t *testing.T) http.Handler {
 				}
 				_ = json.Unmarshal(body, &v)
 				f.ingress = v.Config.Ingress
+				if f.afterPut != nil {
+					f.afterPut()
+				}
 			}
 			ok(w, map[string]any{"config": map[string]any{"ingress": f.ingress}})
 		case strings.HasPrefix(p, "/accounts/acc1/cfd_tunnel/"):

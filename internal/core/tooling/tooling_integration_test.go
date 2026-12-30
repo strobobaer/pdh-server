@@ -435,7 +435,7 @@ func TestCreateMountedAndDelete(t *testing.T) {
 	a := e.item(NewItem{PlaceID: e.place, Since: ago(24 * 90), StartSharpenings: 4})
 	e.wantStatus(a, InUse)
 	del := func(id string) error {
-		return e.tx(func(tx pgx.Tx) error { return Delete(ctx, tx, id) })
+		return e.tx(func(tx pgx.Tx) error { _, err := Delete(ctx, tx, id, e.user); return err })
 	}
 	if err := del(a); !refused(err) {
 		t.Fatalf("Werkzeug mit Einsatz gelöscht: %v", err)

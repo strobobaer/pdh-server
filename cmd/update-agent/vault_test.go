@@ -83,6 +83,7 @@ func newVaultFixture(t *testing.T, installed bool) *vaultFixture {
 	f.db.Role, f.db.Exists = installed, installed
 	_ = os.MkdirAll(f.real("/run"), 0o755)
 	a.vault.active = func(context.Context) bool { return !f.down }
+	a.vault.tunUp = func(context.Context, int, string) bool { return !f.down && a.vaultTunnelPort() != 0 }
 	a.vault.reach = func(context.Context, string) bool { return !f.down && (f.open || len(a.vaultOwnSites()) > 0) }
 	run := a.certs.run
 	a.certs.run = func(ctx context.Context, name string, args ...string) (string, error) {
@@ -345,7 +346,7 @@ func TestVaultSiteKeepsForeignPages(t *testing.T) {
 }
 
 func TestVaultSiteConf(t *testing.T) {
-	c := vaultSiteConf("tresor.example.org", 8222, true)
+	c := vaultSiteConf("tresor.example.org", 8222, 0, true)
 	if strings.Count(c, "location ~* ^/+admin { return 404; }") != 2 || strings.Count(c, "location ~* ^/+api/+public { return 404; }") != 2 {
 		t.Error("Sperre fehlt an einem Eingang")
 	}
@@ -366,7 +367,7 @@ func TestVaultSiteConf(t *testing.T) {
 	if strings.Count(c, "Upgrade $http_upgrade") != 1 {
 		t.Error("Live-Abgleich ohne Upgrade")
 	}
-	if strings.Contains(vaultSiteConf("a.b.c", 1, false), "[::]") {
+	if strings.Contains(vaultSiteConf("a.b.c", 1, 0, false), "[::]") {
 		t.Error("IPv6 trotz v6=false")
 	}
 }

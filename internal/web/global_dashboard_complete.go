@@ -75,7 +75,8 @@ func (h *Handler) GlobalDashboardCompleteStart(w http.ResponseWriter, r *http.Re
 		writeGlobalBoardError(w, http.StatusForbidden, tr(h.requestLang(r), msgBoardNoRight))
 		return
 	}
-	token, err := h.users.IssueToken(actor, boardCompleteTTL, map[string]interface{}{"scope": boardCompleteScope, "ref": in.Type + ":" + in.ID})
+	token, err := h.users.IssueToken(actor, boardCompleteTTL, map[string]interface{}{"scope": boardCompleteScope, "ref": in.Type + ":" + in.ID,
+		"picked": how == "Auswahl"}) // nur gewählt: eigene Zeiten bleiben verborgen (completionTimeDay)
 	if err != nil {
 		writeGlobalBoardError(w, http.StatusInternalServerError, "Fertigmeldung konnte nicht gestartet werden")
 		return
@@ -131,7 +132,8 @@ func (h *Handler) boardCompleteClaims(r *http.Request) jwt.MapClaims {
 	base := "/complete/" + typ + "/" + id
 	// dazu die Meldungen dieses Vorgangs (Lesebereich: lesen, ergänzen, weitere laden)
 	feed := "/work/" + typ + "/" + id + "/feed"
-	if !ok || (r.URL.Path != base && !strings.HasPrefix(r.URL.Path, base+"/steps/") && r.URL.Path != feed) {
+	day := r.Method == http.MethodGet && r.URL.Path == base+"/time-day" // Vorschau zu Überschneidungen (CompletionTimeDayWeb)
+	if !ok || (r.URL.Path != base && !strings.HasPrefix(r.URL.Path, base+"/steps/") && r.URL.Path != feed && !day) {
 		return nil
 	}
 	// Token eines Terminals (Vorgaenge): nur an dessen Geraetesitzung (und Kartenperson), einmalig

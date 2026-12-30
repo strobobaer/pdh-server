@@ -10,6 +10,100 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.518] – 2026-12-30
+
+### Neu
+
+- Internetzugang: Geht der Server nur über einen Proxy ins Internet, trägst du ihn jetzt auf der Seite „Internetzugang“ ein, mit oder ohne Benutzer und Kennwort. Er gilt für den ganzen Server: PDH und Updates, Betriebssystem, Nextcloud, ESPHome und Docker (nach dessen Neustart).
+- „Prüfen“ zeigt vorher, welche Ziele über den Proxy ankommen; ohne Bestätigung innerhalb von 5 Minuten oder bei einer Verschlechterung gilt wieder der alte Stand.
+- Ausnahmen für den Proxy: Das eigene Netz geht immer direkt, weitere Namen und Netze trägst du selbst ein; Namen aus den Einstellungen, die ins eigene Netz zeigen, schlägt das PDH vor.
+- Das Widget „Internetzugang“ zeigt den Proxy und meldet, wenn die Verbindung dorthin nicht läuft.
+- „Update prüfen“ und der Start eines Updates nennen den Proxy, wenn GitHub seinetwegen nicht erreichbar ist.
+
+### Geändert
+
+- Ein von Hand oder bei der Installation eingetragener Proxy wird auf der Seite „Internetzugang“ angezeigt und nie überschrieben; eigene Ausnahmen in Nextcloud bleiben stehen.
+- Zusatzdienste: „Neue Versionen prüfen“ geht jetzt auch über den Proxy des Servers.
+
+### Behoben
+
+- ESPHome ließ sich hinter einem Proxy nicht über das PDH einrichten.
+
+### Sicherheit
+
+- Das Kennwort des Proxys liest nur der Server selbst; es steht nie in Anzeige, Protokoll, Docker oder Nextcloud und kommt nicht in Sicherung und Spiegelung. Nach einer Wiederherstellung bitte neu eintragen.
+- Über die Verbindung zum Proxy erreicht der Server nur Ziele im Internet; Namen aus dem eigenen Netz gehören in die Ausnahmen.
+
+## [0.82.517] – 2026-12-30
+
+### Neu
+- Kennwort-Tresor: Unter „Kennwörter“ holt sich jede berechtigte Person ihren Zugang selbst: Hinweis lesen, bestätigen, Einladung per E-Mail. Die Seite zeigt den nächsten Schritt, die Adresse als QR-Code und die Links zu Apps und Erweiterungen.
+- Kennwort-Tresor: „Tresor verwalten“ zeigt, wer einen Zugang hat, wem der zweite Faktor oder die Kontowiederherstellung fehlt und wer auf Bestätigung wartet, je nach Recht für alle oder nur für die eigene Abteilung.
+- Kennwort-Tresor: Das PDH legt je Abteilung eine Gruppe im Tresor an und hält ihre Mitglieder aktuell. So bekommt eine Abteilung ihre gemeinsamen Kennwörter.
+- Kennwort-Tresor: Konten lassen sich erneut einladen, zuordnen, überall abmelden, sperren und entsperren; der Bereichsadministrator kann außerdem den zweiten Faktor zurücksetzen und Konten löschen.
+- Kennwort-Tresor: Kommt jemand mit einem neuen PDH-Konto zurück, kann der Bereichsadministrator das frühere Konto im Tresor übergeben. Der persönliche Tresor bleibt erhalten.
+- Kennwort-Tresor: Mit „Zugang von außen“ ist der Tresor auch unterwegs ohne VPN erreichbar, über den Cloudflare-Tunnel. Ab Werk ist das aus; die Karte nennt, was zum Einschalten noch fehlt.
+- Neues Widget „Kennwörter“ mit dem eigenen nächsten Schritt, für Verwalter mit den offenen Punkten.
+
+### Sicherheit
+- Kennwort-Tresor: Scheidet jemand aus, sperrt das PDH das Konto im Tresor von selbst und legt eine Aufgabe „Gemeinsame Kennwörter ändern“ an. Nach 90 Tagen fragt es, ob das Konto gelöscht werden soll; von selbst löscht es nichts.
+- Kennwort-Tresor: Konten, die nicht das PDH eingeladen hat, rührt es nicht an. Verlören auf einmal viele Personen den Zugang, hält es an, nennt die Namen und fragt den Bereichsadministrator.
+- Kennwort-Tresor: Lässt sich das Konto eines Ausgeschiedenen nicht sicher zuordnen, meldet es das PDH, statt zu raten. Auch wenn nur noch ein oder kein Hauptverwalter Zugang hat, kommt gleich eine Meldung; den letzten Besitzer sperrt das PDH nie von selbst, es meldet ihn aber täglich und hält den Zugang von außen so lange zu.
+- Kennwort-Tresor: Ist der Zugang von außen eingeschaltet, prüft das PDH alle sechs Stunden von außen, dass die Verwaltungsseite gesperrt ist, und schließt ihn sonst sofort; gelingt die Prüfung 24 Stunden lang nicht, schließt es ihn auch. Führt im Tunnel ein anderes Ziel zum Tresor, bleibt er zu. Nach einem Wechsel des aktiven Servers bleibt er zu, bis ihn jemand wieder einschaltet.
+- Kennwort-Tresor: Eingeladen wird erst, wenn die Aufklärung bestätigt ist und die vier Richtlinien im Tresor eingeschaltet sind, darunter zweiter Faktor und Kontowiederherstellung.
+
+## [0.82.516] – 2026-12-30
+
+### Neu
+
+- Werkzeuge: **Kleinteile als Menge**. Zerspanermesser und andere Kleinteile bleiben Ersatzteile im Lager und lassen sich trotzdem an der Einsatzstelle wechseln. Die neue Seite „Kleinteile“ zeigt je Teil, wie viele scharf, im Einsatz, stumpf und außer Haus sind (nur neuer Rahmen).
+- Werkzeugwechsel mit Kleinteilen: Beim Einbau trägst du die Stückzahl ein, beim Ausbau, wie viele stumpf, unbenutzt zurück oder ausgemustert sind. Das Lager bucht dabei von selbst mit.
+- Kleinteile versenden, geschärft oder ungeschärft zurücknehmen und ausmustern; jeder Schritt steht im Verlauf und lässt sich mit Grund zurücknehmen.
+- Neues Werkzeug „Aus dem Lager übernehmen“: Liegt es schon als Ersatzteil im Lager, kommen die Angaben von dort, und ein Stück wird ausgebucht.
+- Arten und Gründe: Je Art ist wählbar, ob sie als Einzelstück, als Menge oder beides geführt wird. Dazu legst du die Lagerorte für „im Einsatz“, „stumpf“ und „außer Haus“ fest.
+- Am Ersatzteil, am Lagerort und an der Anlage steht, welche Kleinteile im Einsatz sind. Neues Widget „Kleinteile nach Zustand“; Strg+K findet Kleinteile.
+- Warnung „zu wenig einsatzbereit“: Je Werkzeugart schaltest du sie ein und legst fest, wie viele scharfe Stück von jedem Teil da sein sollen; am einzelnen Teil lässt sich die Zahl ändern. Sie steht in der Liste, am Teil, im Lager und im Widget, und die Zuständigen bekommen eine Nachricht. Ab Werk ist sie aus, der Mindestbestand zählt unverändert alle Teile.
+
+### Geändert
+
+- Lagerbewegungen aus dem Werkzeugarchiv lassen sich nicht im Lager stornieren, sondern nur am Werkzeug oder Kleinteil zurücknehmen. So bleiben Einsatz und Bestand gleich.
+- Am Lagerort „im Einsatz“ bucht nur noch der Werkzeugwechsel. Weicht der Bestand dort nach einer Inventur ab, sagt ein Hinweis am Kleinteil, wie du ihn berichtigst.
+- Am Terminal lassen sich Kleinteile nicht wechseln; dort steht ein Hinweis, das am PC zu tun.
+
+## [0.82.515] – 2026-12-30
+
+### Geändert
+
+- Ausdruck der Startseite: Kacheln mit einer Liste zeigen auf dem Papier alle Zeilen der Kachel statt nur der sichtbaren.
+- Ausdruck am PC: Zeitstrahl, Boards und Tabellen in schmalen Kacheln werden verkleinert, bis sie auf das Blatt passen; reicht das nicht, steht es über der Vorschau.
+- Ausdruck: „Neue Messstelle“, das „×“ an zuständigen Personen, die Kataloge unter der Anlagenliste (Meldetexte, Stillstandsgründe, Rüsttasten) und „Einträge heute“ bei den Zeitbuchungen stehen nicht mehr auf dem Papier. Eine Auswahl in einer Tabelle steht dort als ganzer Text (z. B. „noch offen“ statt „noch of“).
+- Etikettenvorschau am Handy: Breite Etiketten und Bögen sind ganz zu sehen, gedruckt wird in voller Größe.
+- Terminal, Werkzeugwechsel: Ist die Laufleistung keine Zahl, sagt es schon „Weiter“ und markiert das Feld.
+- Datennetz: Gilt die Anmeldung eines Servers im Tailnet nicht mehr, steht das mit dem nächsten Schritt auf der Seite, statt alle 5 Sekunden im Server-Protokoll.
+- Zustellregeln: Hat der Drucker einen Auftrag sicher nicht angenommen (nicht erreichbar oder abgelehnt), heißt es „Nicht gedruckt“ und das PDH versucht es später noch einmal; „unklar“ steht nur noch da, wenn wirklich offen ist, ob gedruckt wurde.
+- Fertigstellen am Terminal und am Leitstand: Wer sich mit Karte oder Kennwort anmeldet, sieht im Schritt „Zeit“ die eigenen belegten Zeiten und Lücken; bei einer nur ausgewählten Person sagt ein Hinweis, dass erst beim Speichern geprüft wird.
+
+### Behoben
+
+- Ausfallschutz: Die Spalte „Wege“ zeigt beim anderen Server nicht mehr die eigene Adresse; hat er die Verbindung aufgebaut, steht dort „eingehende Verbindung“.
+- Verbund: Nach einem Rollentausch kommt kein falscher Alarm „Daten unsicher. Neu kopieren …“ mehr, während der Spiegel noch hochfährt.
+- Ausfallschutz: Bleibt der Spiegel nach einer Wiederanbindung beim Hochfahren hängen, hilft „sudo pdh-ha rejoin“ jetzt wirklich: Der Befehl stoppt die Datenbank und kopiert sie neu vom aktiven Server.
+- Verbund: Ein Server prüft unmittelbar vor der Übernahme noch einmal, ob er übernehmen darf und seine Daten aktuell sind.
+- Terminal: Nach „PDH öffnen“ bleibt die Sitzung bestehen; bisher konnte sie gleich nach dem Laden der ersten Seite enden.
+- Server-Protokoll: Eine abgebrochene Anfrage eines Terminals steht nicht mehr als Fehler da.
+- Druckvorschau: Ein anderes Format zu wählen zählt nicht mehr als ungespeicherte Änderung der Seite.
+- Drucker anlegen: Nach „Abbrechen“ bleibt die Fehlermeldung nicht mehr in der Statusleiste stehen.
+
+### Sicherheit
+
+- Datennetz: Der Anmeldelink für das Tailnet steht nicht mehr im Server-Protokoll.
+
+## [0.82.514] – 2026-12-30
+
+### Geändert
+
+- Supportvertrag: Abschnitt „Haftung“ sagt gleich am Anfang ausdrücklich, dass der Anbieter keine Haftung übernimmt; danach stehen die Fälle, die das Gesetz davon ausnimmt.
+
 ## [0.82.513] – 2026-12-30
 
 ### Behoben

@@ -276,7 +276,7 @@ func (h *Handler) deliverFormPrint(ctx context.Context, owner *http.Request, fi 
 	}
 	if _, err := sendToNetworkPrinter(ctx, pr.Config, "Formular "+fi.DocNumber, pdf, tg.Copies); err != nil {
 		componentLog("formulare").Warn().Err(err).Msg("druck gescheitert")
-		return delivUnclear("Druck unklar: Der Auftrag ist vielleicht angekommen (" + plainErr(err) + "). Vor einem neuen Versuch am Drucker nachsehen.")
+		return delivPrintError(err)
 	}
 	return nil
 }

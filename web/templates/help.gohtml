@@ -1406,7 +1406,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Speichern.</b> Jedes Ziel wird je Protokoll höchstens einmal bedient; ein Fehler bei einem Ziel hält die anderen nicht auf.</li>
     </ol>
     Den <b>Anhang an der Anlage</b> gibt es nur für <b>Wartungsprotokolle</b>; hat das Wartungsprotokoll seine Kopie an der Anlage schon, legt die Regel keine zweite ab. Liegt die freigegebene Kopie noch nicht da, wartet das Ziel kurz und meldet danach einen Fehler mit Wiederholung. Als <b>Netzlaufwerk</b> stehen nur Laufwerke zur Verfügung, die für <b>Import &amp; Export</b> freigegeben und nicht nur lesend sind; ein neues Laufwerk legen, das Pfadmuster ändern oder das Laufwerk entfernen darf nur, wer Netzlaufwerke verwalten darf. Ist ein eingetragenes Laufwerk nicht mehr freigegeben, steht es mit dem Zusatz „nicht mehr freigegeben“ in der Auswahl, und die Regel lässt sich nur mit einem anderen Laufwerk speichern. Vorhandene Dateien werden nie überschrieben. In der Regelliste siehst du unter „Letzter Lauf“, wie viele Zustellungen im <b>Fehler</b>, <b>unklar</b> oder <b>abgelehnt</b> sind.
-    Im Pfadmuster sind nur die Platzhalter <code>{Art}</code>, <code>{Jahr}</code>, <code>{Monat}</code>, <code>{Anlage}</code>, <code>{Nummer}</code> erlaubt; „..“ und absolute Pfade werden abgelehnt. Gedruckt wird nur auf dem festgelegten Netzwerkdrucker, höchstens <b>200 Kopien</b> je Regel, und nur mit dem Recht <b>Formulare drucken</b>. Bei einem eindeutigen Fehler (zum Beispiel Mailserver oder Laufwerk nicht erreichbar) versucht das PDH es nach 15 Minuten, 1, 6 und 24 Stunden erneut, danach nicht mehr. Fehlt der Person der Regel ein Recht, wird das Ziel übersprungen und nicht wiederholt. Ist der Ausgang unklar (<b>unklar</b>, z. B. Druck oder Mail ohne Rückmeldung), versucht es nie von selbst ein zweites Mal.
+    Im Pfadmuster sind nur die Platzhalter <code>{Art}</code>, <code>{Jahr}</code>, <code>{Monat}</code>, <code>{Anlage}</code>, <code>{Nummer}</code> erlaubt; „..“ und absolute Pfade werden abgelehnt. Gedruckt wird nur auf dem festgelegten Netzwerkdrucker, höchstens <b>200 Kopien</b> je Regel, und nur mit dem Recht <b>Formulare drucken</b>. Bei einem eindeutigen Fehler (zum Beispiel Mailserver, Laufwerk oder Drucker nicht erreichbar) versucht das PDH es nach 15 Minuten, 1, 6 und 24 Stunden erneut, danach nicht mehr. Fehlt der Person der Regel ein Recht, wird das Ziel übersprungen und nicht wiederholt. Ist der Ausgang unklar (<b>unklar</b>, z. B. eine beim Senden abgebrochene Übertragung zum Drucker oder Mail ohne Rückmeldung), versucht es nie von selbst ein zweites Mal.
     Ein Versand-Trigger an <b>Adressen außerhalb der Benutzerliste</b> braucht zusätzlich das Recht <b>Formulare freigeben</b> – beim Speichern und bei jedem Lauf; fehlt es der Person, wird nichts gesendet und die Regel ruht mit Grund. Jede Regel läuft mit den Rechten der Person, die sie zuletzt gespeichert hat. Ist diese deaktiviert oder darf sie es nicht mehr (auch: nicht mehr versenden), ruht die Regel und zeigt den Grund. Gibt es für Regel, Person bzw. Gruppe und Zeitraum schon ein Protokoll, entsteht kein zweites. Am Spiegelserver und in der Wartung läuft nichts.</div>
   <p><b>Sehen darfst du ein Protokoll</b> nur mit dem Recht <b>Formulare lesen und verwenden</b> (oder als verantwortliche Person) <b>und</b> wenn du die Daten darin sehen darfst (beim Wartungsprotokoll: <b>Wartung ansehen</b> in der Abteilung des Auftrags oder am Auftrag beteiligt). Zeitprotokolle enthalten Arbeitszeiten von Personen – vor dem Einsatz der selbsttätigen Regeln mit dem Betriebsrat abstimmen.</p>
   {{template "hb-shots" (dict "Ref" (index $s "protokolle") "Can" $can)}}
@@ -2390,7 +2390,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   {{template "hb-shots" (dict "Ref" (index $s "betriebsmittel") "Can" $can)}}
 </section>
 
-<section class="hb-ch" id="werkzeuge" data-title="Werkzeuge: Sägen, Bohrer, Fräser, Zerspaner" data-pages="tooling tooling-change tooling-places tooling-sharpen tooling-settings tooling-labels">
+<section class="hb-ch" id="werkzeuge" data-title="Werkzeuge: Sägen, Bohrer, Fräser, Zerspaner" data-pages="tooling tooling-change tooling-places tooling-parts tooling-sharpen tooling-settings tooling-labels">
   <h2><i class="ti ti-blade"></i> Werkzeuge: Sägen, Bohrer, Fräser, Zerspaner</h2>
   <p>Im Bereich <b>Werkzeuge</b> hat jedes Sägeband, Sägeblatt, jeder Bohrer, Fräser und Zerspaner eine eigene Akte. Sie zeigt, wo das Werkzeug war, wie oft es geschärft wurde und warum es gewechselt wurde. Jedes Werkzeug bekommt automatisch eine Nummer.</p>
   <div class="hb-howto"><b><i class="ti ti-list-numbers"></i> So fängst du an</b>
@@ -2502,6 +2502,34 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Grund wählen und buchen. Datum und Name stehen danach im Verlauf.</li>
     </ol>
     Ausmustern braucht ein eigenes Recht. Ohne dieses Recht machst du einen <b>Vorschlag</b>. Er steht unter <b>Schärfen</b> und in den Widgets, bis jemand mit dem Recht ausmustert oder ablehnt.</div>
+  <div class="hb-howto"><b><i class="ti ti-settings"></i> So richtest du Kleinteile ein (z. B. Zerspanermesser)</b>
+    <ol class="hb-steps">
+      <li>Im Lager drei eigene Lagerorte anlegen: für Teile <b>im Einsatz</b>, <b>stumpfe</b> Teile und Teile <b>außer Haus</b>.</li>
+      <li><b>Arten und Gründe</b> öffnen. Bei der Art die <b>Führung</b> auf „Menge“ oder „beides“ stellen. Weiter unten unter <b>Lagerorte für Kleinteile</b> die drei Orte festlegen, für alle oder je Abteilung.</li>
+      <li><b>Kleinteile</b> im Menü des Bereichs öffnen, <b>Kleinteil aufnehmen</b> wählen, das Ersatzteil suchen und ihm die Art geben.</li>
+    </ol>
+    Kleinteile haben keine Einzelakte. Es zählt nur, wie viele wo liegen: Was nicht an einem der drei Orte liegt, gilt als scharf. Den Ort „im Einsatz“ füllt und leert nur der Werkzeugwechsel; das Lager lehnt andere Buchungen dort ab. Eine Inventur bucht, was gezählt wurde. Weicht das von der eingebauten Menge ab, steht am Kleinteil ein Hinweis: Korrigiere den Bestand im Lager auf die eingebaute Menge und trage beim Ausbau als <b>ausgemustert</b> oder <b>verbraucht</b> ein, was wirklich fehlt.</div>
+  <div class="hb-howto"><b><i class="ti ti-components"></i> So wechselst und schärfst du Kleinteile</b>
+    <ol class="hb-steps">
+      <li><b>Werkzeugwechsel</b> wie sonst öffnen. Bei <b>Rein</b> das Teil mit seinem Lagerort wählen und die <b>Stückzahl</b> eintragen.</li>
+      <li>Beim nächsten Wechsel teilst du bei <b>Raus</b> die Menge auf: stumpf, unbenutzt zurück, ausgemustert. Die Summe muss stimmen.</li>
+      <li>Stumpfe Teile verschickst du auf der Seite des Kleinteils mit <b>Versenden</b>. Kommen sie zurück, buchst du <b>Geschärft zurück</b> mit Menge, Lagerort und Kosten.</li>
+    </ol>
+    Das Lager bucht jedes Mal mit; du brauchst dafür auch das Recht <b>Lager buchen</b>. Am Terminal geht das nicht. Falsch gebucht? Auf der Seite des Kleinteils im Reiter <b>Verlauf</b> auf <b>Zurücknehmen</b>. Im Lager lassen sich diese Bewegungen nicht stornieren.</div>
+  <div class="hb-howto"><b><i class="ti ti-bell"></i> So lässt du dich warnen, wenn zu wenig einsatzbereit ist</b>
+    <ol class="hb-steps">
+      <li><b>Arten und Gründe</b> öffnen und bei der Art die Warnung „zu wenig einsatzbereit“ auf <b>an</b> stellen.</li>
+      <li>Bei <b>Mindestens einsatzbereit</b> eintragen, wie viele scharfe Stück von jedem Teil da sein sollen. Die Zahl gilt für jedes Teil dieser Art einzeln.</li>
+      <li>Braucht ein Teil eine andere Zahl, trägst du sie auf seiner Seite ein. Leer heißt: Zahl der Art. 0 heißt: für dieses Teil keine Warnung.</li>
+    </ol>
+    Die Warnung steht in der Liste der Kleinteile (Filter <b>Zustand</b> → „zu wenig einsatzbereit“), am Kleinteil, am Ersatzteil im Lager und im Widget „Kleinteile nach Zustand“. Dazu bekommen die Zuständigen der Art eine Nachricht, ohne Zuständige der Einkäufer des Teils. Sie kommt einmal je Unterschreiten, nicht bei jeder Buchung. Reservierte Teile zählen nicht als einsatzbereit.<br>
+    Der <b>Mindestbestand</b> am Ersatzteil ist etwas anderes: Er zählt alle Teile, die dir gehören, auch eingebaute, stumpfe und versendete.</div>
+  <div class="hb-howto"><b><i class="ti ti-package"></i> So übernimmst du ein Werkzeug aus dem Lager</b>
+    <ol class="hb-steps">
+      <li><b>Neues Werkzeug</b> öffnen, <b>Aus dem Lager übernehmen</b> aufklappen und das Ersatzteil suchen.</li>
+      <li>Bezeichnung, Hersteller, Typ und Preis sind ausgefüllt. Lagerort wählen, von dem das Stück kommt, den Rest ergänzen und <b>Anlegen</b>.</li>
+    </ol>
+    Dabei wird ein Stück aus dem Lager ausgebucht, damit es nicht doppelt zählt. Löscht der Bereichsadministrator das Werkzeug wieder, kommt das Stück ins Lager zurück.</div>
   <div class="hb-howto"><b><i class="ti ti-arrow-back-up"></i> Falsch gebucht?</b>
     <ol class="hb-steps">
       <li>Die Akte öffnen und <b>Zurücknehmen</b> wählen. Es geht immer der letzte Schritt.</li>
@@ -2512,12 +2540,12 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <li><b>Liste und Baum:</b> Links stehen die Werkzeuge nach Art und Hersteller oder <b>Nach Einsatzort</b>. Ausgemusterte sind ausgeblendet; die Suche findet auch sie. <b>Strg+K</b> findet Nummer, Gravur, Bezeichnung und Seriennummer, dazu Schärfaufträge über ihre Nummer oder die Sendungsnummer.</li>
     <li><b>Buchungen:</b> Der Reiter in der Akte zeigt die Schärfaufträge und Sendungen des Werkzeugs und die Zeit darauf. Die Zeit einer Aufgabe verteilt sich gleichmäßig auf ihre Werkzeuge. Kommt auf jedes weniger als eine Minute, steht dort „unter 1 min“.</li>
     <li><b>Kosten</b> sieht nur, wer an dem Werkzeug schärfen oder es pflegen darf.</li>
-    <li><b>An der Anlage</b> zeigt der Reiter <b>Werkzeuge</b> alle Einsatzstellen samt Unteranlagen, was eingebaut ist und die beendeten Einsätze. Auch Hersteller, Lieferanten und Lagerorte haben diesen Reiter. Am Lagerort stehen alle Werkzeuge, die dort ihren Stammplatz haben, auch wenn sie gerade eingebaut sind.</li>
+    <li><b>An der Anlage</b> zeigt der Reiter <b>Werkzeuge</b> alle Einsatzstellen samt Unteranlagen, was eingebaut ist und die beendeten Einsätze. Auch Hersteller, Lieferanten und Lagerorte haben diesen Reiter. Am Lagerort stehen alle Werkzeuge, die dort ihren Stammplatz haben, auch wenn sie gerade eingebaut sind, dazu die Kleinteile, die dort liegen. Am Ersatzteil zeigt die Karte <b>Werkzeugarchiv</b> die vier Mengen und die Zahl der Wechsel.</li>
     <li><b>Zähler der Anlage:</b> An der Einsatzstelle kannst du je Einheit einen Zähler wählen, den die Anlage unter „Messwerte“ hat. Wählbar sind nur Zähler in derselben Einheit. Er liefert nur einen Vorschlag; gespeichert wird immer, was du einträgst. Gezählt wird ab dem ersten Stand nach dem Einbau, deshalb steht dort „mindestens“, dazu das Datum beider Stände. Nur wenn genau zum Einbau ein Stand erfasst ist, zählt alles.</li>
     <li><b>„Laut Zähler voraussichtlich fällig“</b> heißt: Der Zähler hat das Intervall erreicht, aber es ist noch kein Wert eingetragen. Als fällig gilt der Wechsel erst mit einem eingetragenen Wert.</li>
     <li><b>Anlage einer anderen Abteilung:</b> War dein Werkzeug an einer Anlage, die du nicht siehst, steht im Verlauf nur, dass es dort war. Zeiten, Namen, Bemerkungen und einzelne Werte fehlen. In der Gesamtleistung zählen beendete Einsätze mit.</li>
     <li><b>Stillgelegte Anlage:</b> Die Einsatzstelle und das Werkzeug bleiben sichtbar. Du kannst das Werkzeug noch ausbauen und danach ausmustern, aber keines mehr einbauen.</li>
-    <li><b>Startseite:</b> Es gibt die Widgets „Werkzeuge nach Zustand“, „Werkzeuge: wartet auf Schärfen“, „Werkzeuge beim Schärfen“, „Schärfkosten fehlen“, „Letzte Werkzeugwechsel“ und „Außerplanmäßige Werkzeugwechsel“.</li>
+    <li><b>Startseite:</b> Es gibt die Widgets „Werkzeuge nach Zustand“, „Kleinteile nach Zustand“, „Werkzeuge: wartet auf Schärfen“, „Werkzeuge beim Schärfen“, „Schärfkosten fehlen“, „Letzte Werkzeugwechsel“ und „Außerplanmäßige Werkzeugwechsel“.</li>
     <li><b>Einsatzstellen</b> werden nicht gelöscht, sondern stillgelegt. So bleiben die Einsätze erhalten. An einer stillgelegten Einsatzstelle lässt sich nichts wechseln.</li>
   </ul>
   <p><b>Wer was darf:</b> <b>ansehen</b>, <b>Wechsel buchen</b>, <b>Schärfen buchen</b>, <b>ausmustern</b> und <b>anlegen und pflegen</b> sind eigene Rechte. Der <b>Bereichsadministrator</b> löscht endgültig. Alle Rechte gelten überall oder nur in einer Abteilung. Ein Werkzeug gehört zu seiner eigenen Abteilung, sonst zu der seines Einsatzorts oder Lagerorts. Arten und Gründe gelten für alle Abteilungen; ändern kann sie nur, wer das Recht überall hat. Sitzt an deiner Anlage ein Werkzeug einer fremden Abteilung, steht dort „Werkzeug einer anderen Abteilung“.</p>
@@ -2766,7 +2794,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <p>Die Kachel <b>Vorgänge</b> (Seite <b>Neu</b>, Schalter <b>Vorgänge</b>, Grundwert an) zeigt die offenen <b>Störungen, Tickets und Aufgaben</b> der Anlage des Terminals und ihrer Unteranlagen mit dem Stand <b>Offen</b>, <b>In Arbeit</b> oder <b>Wartet</b>. Aufgaben erscheinen, wenn der Terminal-Benutzer <code>tasks.view</code> hat.</p>
   <ul>
     <li><b>Starten:</b> Einen offenen oder wartenden Vorgang antippen. Im Fenster wählst du die Mitarbeitenden (mehrere möglich) und tippst <b>Starten</b>. Zur Auswahl stehen die Personen der <b>Abteilungen des Terminals</b> und die weiteren Quellen (siehe „Wer am Terminal auswählbar ist“, immer dabei: die Instandhaltung); der Vorgang geht auf „In Arbeit“ und die gewählten Personen werden zugewiesen. Eine per Karte angemeldete Person ist schon angehakt.</li>
-    <li><b>Beenden oder Warten:</b> Einen laufenden Vorgang antippen. Bei <b>Warten</b> tippst du <b>Morgen</b>, <b>1 Woche</b> oder <b>2 Wochen</b> an – der Vorgang steht dann auf „Wartet“ mit <a href="#wiedervorlage">Wiedervorlage</a>, die Zuweisung bleibt. <b>Beenden</b> öffnet bei Störungen und Tickets den gewohnten Abschluss-Assistenten (Material, Zeit, Wer war dabei, Kommentar, Fertig, „geht noch weiter“ oder „Warten“ mit Wiedervorlage), bei Aufgaben ist sie danach erledigt.</li>
+    <li><b>Beenden oder Warten:</b> Einen laufenden Vorgang antippen. Bei <b>Warten</b> tippst du <b>Morgen</b>, <b>1 Woche</b> oder <b>2 Wochen</b> an – der Vorgang steht dann auf „Wartet“ mit <a href="#wiedervorlage">Wiedervorlage</a>, die Zuweisung bleibt. <b>Beenden</b> öffnet bei Störungen und Tickets den gewohnten Abschluss-Assistenten (Material, Zeit, Wer war dabei, Kommentar, Fertig, „geht noch weiter“ oder „Warten“ mit Wiedervorlage), bei Aufgaben ist sie danach erledigt. Im Schritt <b>Zeit</b> siehst du deine belegten Zeiten, wenn du mit Karte oder Kennwort angemeldet bist; bist du nur ausgewählt, prüft das PDH erst beim Speichern.</li>
     <li><b>Karte vorhalten:</b> Auf der Seite <b>Vorgänge</b> zeigt die Karte den Stand der Person: ihre laufenden Vorgänge mit <b>Beenden</b> und <b>Warten</b> gleich zur Hand; sie ist in der Auswahl vorgewählt. (Ist die Vorgangsleiste an, bleibt die Karte auf der Startseite und markiert dort ihre Vorgänge.)</li>
   </ul>
   <h3>Vorgangsleiste auf der Startseite</h3>
@@ -3722,7 +3750,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     PDH druckt und speichert nichts, bevor du es gesehen hast – bei Listen, Berichten, Protokollen, Scheinen, Etiketten und Kanban-Karten.
     <ol class="hb-steps">
       <li><b>Drucken</b> oder <b>PDF</b> wählen. Es öffnet sich die Vorschau mit dem fertigen Druckbild.</li>
-      <li>Oben einstellen, was es gerade gibt: <b>Drucker</b>, <b>Anzahl</b>, <b>Vorlage</b> und <b>Format</b> (hoch oder quer). Das Bild passt sich an. Passt die Anzahl nicht, steht der Hinweis am Feld. Vorgewählt ist der eingerichtete <b>Standarddrucker</b> für diesen Ausdruck; gibt es keinen, <b>Dieses Gerät</b>.</li>
+      <li>Oben einstellen, was es gerade gibt: <b>Drucker</b>, <b>Anzahl</b>, <b>Vorlage</b> und <b>Format</b> (hoch oder quer). Das Bild passt sich an; am Handy ist ein breites Etikett verkleinert zu sehen, gedruckt wird es in voller Größe. Passt die Anzahl nicht, steht der Hinweis am Feld. Vorgewählt ist der eingerichtete <b>Standarddrucker</b> für diesen Ausdruck; gibt es keinen, <b>Dieses Gerät</b>.</li>
       <li><b>Drucken</b>, <b>Als PDF speichern</b> oder <b>Abbrechen</b> (auch mit der Taste <b>Esc</b>). Die Knöpfe gehen, sobald das Bild zu sehen ist. Beim Abbrechen bleibt nichts zurück: Es wird nichts gedruckt, abgelegt oder vermerkt.</li>
     </ol>
     <ul>
@@ -3732,7 +3760,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Ein gesendeter Auftrag lässt sich nicht zurückholen. <b>Abbrechen</b> schließt dann nur die Vorschau; beim nächsten Öffnen steht dort, was daraus geworden ist.</li>
       <li>Auf Dymo zählt die Vorschau mit („3 von 10 Etiketten gedruckt“). Bricht der Druck ab, druckst du mit <b>Rest drucken</b> weiter oder mit <b>Von vorn drucken</b> alles neu. Ist bei einem Etikett unklar, ob es gedruckt wurde, fragt die Vorschau: am Drucker nachsehen und <b>Gedruckt</b> oder <b>Nicht gedruckt</b> wählen. Ein Auftrag druckt immer nur aus einem Fenster; ein zweites zeigt nur den Stand.</li>
       <li>Gedruckt wird genau das gezeigte Bild. Steht dort „Die Vorschau ist nicht mehr aktuell“, haben sich die Daten geändert oder die Vorschau war lange offen: <b>Vorschau neu laden</b> und noch einmal ansehen. Unterlagen über 32 MB sind für die Vorschau zu groß: Eine einzelne kannst du mit <b>PDF öffnen</b> ansehen und daraus drucken oder mit <b>Als PDF speichern</b> ablegen, mehrere Protokolle speicherst du mit <b>Einzeln speichern (ZIP)</b>. Heißt es „Gerade werden mehrere große Unterlagen übertragen“, warte kurz und wähle <b>Neu versuchen</b>.</li>
-      <li>Listen und Seiten zeigen das Druckbild in einem Fenster. Knöpfe, Reiter und Filter stehen nicht auf dem Papier; wonach gefiltert ist, steht oben als Zeile <b>Filter</b> (nur Filter, die schon angewandt sind). Gespeicherte Angaben in Formularen werden mitgedruckt, leere Eingabeformulare nicht. Ist eine Tabelle breiter als das Blatt, wird alles kleiner, bis alle Spalten darauf passen; größer wird es mit <b>A4 quer</b>. Passt sie selbst dann nicht, steht über der Vorschau, dass rechts etwas fehlt. Am Handy und Tablet druckt das Gerät die Seite selbst, dort wird nicht verkleinert. Lassen sich die Meldungen eines Vorgangs nicht laden, steht das über der Vorschau und auf dem Blatt; <b>Neu laden</b> versucht es noch einmal. Drucker und „Als PDF speichern“ wählst du danach im Druckdialog.</li>
+      <li>Listen und Seiten zeigen das Druckbild in einem Fenster. Knöpfe, Reiter und Filter stehen nicht auf dem Papier; wonach gefiltert ist, steht oben als Zeile <b>Filter</b> (nur Filter, die schon angewandt sind). Gespeicherte Angaben in Formularen werden mitgedruckt, leere Eingabeformulare nicht. Ist eine Tabelle breiter als das Blatt, wird alles kleiner, bis alle Spalten darauf passen; größer wird es mit <b>A4 quer</b>. Zeitstrahl, Boards und Tabellen in schmalen Kacheln werden für sich verkleinert, und Kacheln der Startseite wachsen, bis alle ihre Zeilen zu sehen sind. Passt etwas selbst dann nicht, steht über der Vorschau, dass rechts etwas fehlt. Am Handy und Tablet druckt das Gerät die Seite selbst, dort wird nicht verkleinert. Lassen sich die Meldungen eines Vorgangs nicht laden, steht das über der Vorschau und auf dem Blatt; <b>Neu laden</b> versucht es noch einmal. Drucker und „Als PDF speichern“ wählst du danach im Druckdialog.</li>
       <li>Manche Unterlagen kannst du aus der Vorschau <b>ablegen</b>, z. B. das Laborprotokoll am Auftrag. Druckst oder speicherst du sie vorher, trägt jede Seite den Aufdruck <b>Entwurf</b>. Liegt dasselbe Protokoll schon am Auftrag, sagt PDH das und legt es nicht doppelt ab.</li>
       <li>Protokolle darf jeder ansehen, der sie öffnen darf. Zum Drucken und Speichern (auch als Word oder Excel) braucht es das Recht <b>Formulare drucken</b>, außer du bist für das Protokoll verantwortlich.</li>
       <li>Word, Excel und CSV laden wie bisher direkt. Was PDH von selbst verschickt oder druckt (Zeitplan, E-Mail, Zustellung nach der Freigabe), läuft ohne Vorschau weiter.</li>
@@ -4970,8 +4998,8 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   {{template "hb-shots" (dict "Ref" (index $s "tailnet") "Can" $can)}}
 </section>
 
-<section class="hb-ch" id="internetzugang" data-title="Internetzugang (Firewall &amp; Stammzertifikat)" data-pages="server-config">
-  <h2><i class="ti ti-world-check"></i> Internetzugang (Firewall &amp; Stammzertifikat)</h2>
+<section class="hb-ch" id="internetzugang" data-title="Internetzugang (Firewall, Proxy &amp; Stammzertifikat)" data-pages="server-config">
+  <h2><i class="ti ti-world-check"></i> Internetzugang (Firewall, Proxy &amp; Stammzertifikat)</h2>
   <p>Updates, E-Mail über Microsoft 365, Copilot, Push und andere Dienste brauchen das Internet. Steht eine Firewall davor, siehst du unter <b>Verwaltung → Einstellbaum → Netzwerk &amp; Fernzugang → Internetzugang</b>, was durchkommt und was nicht. Die Seite gibt es nur in der neuen Oberfläche und nur für <b>Administratoren</b> mit dem Recht „Server-Einstellungen“ ohne Abteilungsgrenze. Ab Werk ist nichts eingetragen; ohne Firewall brauchst du hier nichts zu tun.</p>
   <h3>Was die Firewall tun kann</h3>
   <ul>
@@ -5000,24 +5028,39 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Laufen Zusatzdienste in Docker, entscheidest du mit <b>Docker gleich mit neu starten</b>: Nur dann lädt Docker neue Versionen über die Firewall. Grafana, n8n und pgAdmin sind dabei kurz weg. Nimmt der Server die Änderung zurück, startet Docker noch einmal neu.</li>
       <li>Kennwort eingeben, <b>Anwenden</b>. Das PDH startet neu, das dauert etwa eine halbe Minute.</li>
       <li>Danach hast du <b>5 Minuten</b> für <b>Änderung behalten</b>. Ohne Bestätigung stellt der Server den alten Stand von selbst wieder her, auch nach einem Stromausfall. Ist danach weniger erreichbar als vorher oder startet ein Dienst nicht, nimmt er die Änderung sofort zurück.</li>
-      <li>Alle Administratoren bekommen eine Nachricht mit Name und Fingerabdruck, sobald jemand ein Zertifikat einträgt oder entfernt.</li>
+      <li>Alle Administratoren bekommen eine Nachricht mit Name und Fingerabdruck, sobald jemand ein Zertifikat einträgt oder entfernt. Beim Proxy gilt dasselbe.</li>
     </ol></div>
+  <div class="hb-howto"><b><i class="ti ti-route"></i> So trägst du einen Proxy ein</b>
+    <ol class="hb-steps">
+      <li>Nur nötig, wenn der Server nicht direkt ins Internet darf. Den Betreuer nach <b>Adresse und Port</b> fragen und danach, ob eine <b>Anmeldung</b> nötig ist. Am besten bekommt der Server ein eigenes Konto.</li>
+      <li>Unter <b>Proxy</b> auf <b>Proxy eintragen …</b> gehen und die Adresse eingeben, zum Beispiel <code>http://proxy.firma.local:3128</code>. Benutzer und Kennwort kommen in die eigenen Felder, nie in die Adresse.</li>
+      <li>Bei <b>Ausnahmen</b> stehen Namen, die direkt gehen sollen. Das eigene Netz und der Server selbst gehen immer direkt. Namen aus deinen Einstellungen, die ins eigene Netz zeigen, schlägt das PDH vor.</li>
+      <li><b>Prüfen</b>: Der Server probiert jedes Ziel über den Proxy aus. Geändert ist noch nichts. Die geprüften Angaben gelten zehn Minuten.</li>
+      <li>Läuft Docker, entscheide über <b>Docker gleich mit neu starten</b>. Ohne Neustart lädt Docker womöglich keine neuen Versionen.</li>
+      <li>Kennwort eingeben, <b>Anwenden</b> und innerhalb von <b>5 Minuten</b> mit <b>Änderung behalten</b> bestätigen. Sonst gilt von selbst wieder der alte Stand.</li>
+    </ol></div>
+  <p>Der Proxy gilt für PDH, Updates, Betriebssystem, Nextcloud, ESPHome und Docker. <b>Programme in Docker</b>, zum Beispiel Abläufe in n8n, stellt das PDH nicht um. Cloudflare-Tunnel, Tailscale, E-Mail-Versand (SMTP) und MQTT gehen nie über den Proxy; ihre Freigaben stehen auf der Freigabeliste.</p>
+  <p><b>Kennwort des Proxys:</b> Es lässt sich nur setzen, nie anzeigen. Lässt du das Feld beim Ändern leer, bleibt das eingetragene; bei anderer Adresse oder anderem Benutzer musst du es neu eingeben. Es kommt in keine Sicherung: Nach einer Wiederherstellung trägst du es neu ein. Bei <code>http://</code> ist es auf dem Weg zur Firewall lesbar, auch schon beim Prüfen. Nimm <code>https://</code>, wenn der Proxy es anbietet. Nach <b>Änderung behalten</b> hebt der Server ein altes Kennwort nicht auf; ein geänderter oder entfernter Proxy lässt sich dann nicht mehr mit <code>zurueck</code> zurückholen.</p>
+  <p>Steht dort „<b>Am Server ist schon ein Proxy von Hand eingetragen</b>“, nennt die Seite die Stellen. Das PDH überschreibt sie nie. Erst wenn sie am Server bereinigt sind, lässt sich der Proxy hier eintragen. Hat Nextcloud schon einen eigenen Proxy, bleibt auch der, mit einem Hinweis. Eigene Ausnahmen in Nextcloud (<code>proxyexclude</code>) bleiben ebenfalls stehen; das PDH ergänzt und entfernt nur seine eigenen.</p>
+  <p><b>„Das Ziel steht im eigenen Netz und geht nicht über den Proxy“:</b> Über diese Verbindung gehen nur Ziele im Internet. Trage den Namen bei <b>Ausnahmen</b> ein, dann geht er direkt. Kennt der DNS-Server im Haus keine Internetnamen, prüft nur noch der Proxy die Namen; nur Namen aus der eigenen Domäne des Servers bleiben auch dann gesperrt. Bitte deshalb den Betreuer, für den Server am Proxy die Netze im Haus zu sperren.</p>
+  <p><b>„Die Verbindung zum Proxy läuft nicht“:</b> Bei einem Proxy mit Anmeldung oder mit <code>https://</code> hält der Dienst <code>pdh-internet</code> am Server die Verbindung. Steht er, kommt der Server nicht ins Internet. <code>systemctl status pdh-internet</code> am Server nennt den Grund. „<b>Die Verbindung zum Proxy startet auf diesem Server nicht</b>“ erscheint zum Beispiel in manchen LXC-Containern: Dort geht nur ein Proxy mit <code>http://</code> und ohne Anmeldung.</p>
+  <p><b>Updates hinter dem Proxy:</b> Finden „Update prüfen“ oder ein Update GitHub nicht, nennt die Meldung den Proxy, wenn es an ihm liegt. Geht das PDH auf eine ältere Fassung zurück, bleibt die Verbindung zum Proxy bestehen, auch wenn die ältere Fassung sie nicht anzeigt.</p>
   <p>Steht unter dem Zertifikat „<b>kein Stammzertifikat, sondern ein Zwischenzertifikat</b>“, bitte den Betreuer um das oberste Zertifikat. Mit dem Zwischenzertifikat kann die Prüfung gut aussehen, während einzelne Programme trotzdem scheitern.</p>
   <p><b>Andere Aufträge:</b> Läuft gerade ein Update, eine Sicherung oder eine Einrichtung, lässt sich nichts anwenden. Umgekehrt starten solche Aufträge nicht, solange eine Änderung auf Bestätigung wartet. Eine Rücknahme wartet mit dem Neustart, bis ein laufender Auftrag fertig ist; abgebrochen wird er nie.</p>
   <p><b>„Die Rücknahme ist noch nicht fertig“</b> heißt: Der Server versucht es alle paar Sekunden selbst weiter. Mit <b>Zurücknehmen</b> stößt du es gleich noch einmal an. Updates und Sicherungen warten so lange, höchstens 24 Stunden. <b>„Nextcloud vertraut dem Zertifikat noch“</b> heißt: Nextcloud hat nicht geantwortet; der Server holt es etwa einen Tag lang nach.</p>
   <p>Das Zertifikat gilt für den <b>ganzen Server</b>: PDH, Betriebssystem-Updates, Nextcloud und ESPHome, Docker nach seinem Neustart. Damit kann die Firewall alles mitlesen, auch Kennwörter und Zugangsschlüssel. Trage deshalb nur ein Zertifikat ein, dessen Fingerabdruck du verglichen hast.</p>
   <h3>Ablauf und Wechsel</h3>
-  <p>60, 30 und 7 Tage vor dem Ablauf und am Ablauftag bekommen die Administratoren eine Nachricht. Das neue Zertifikat trägst du <b>zusätzlich</b> ein, beide gelten nebeneinander. Das alte entfernst du später über <b>Entfernen …</b>. Läuft Docker, setze dabei <b>Docker gleich mit neu starten</b>: Ohne Neustart vertraut Docker dem alten Zertifikat weiter. Das Widget <b>Internetzugang</b> auf der Startseite zeigt Ablauf, letzte Prüfung und eine wartende Änderung.</p>
+  <p>60, 30 und 7 Tage vor dem Ablauf und am Ablauftag bekommen die Administratoren eine Nachricht. Das neue Zertifikat trägst du <b>zusätzlich</b> ein, beide gelten nebeneinander. Das alte entfernst du später über <b>Entfernen …</b>. Läuft Docker, setze dabei <b>Docker gleich mit neu starten</b>: Ohne Neustart vertraut Docker dem alten Zertifikat weiter. Das Widget <b>Internetzugang</b> auf der Startseite zeigt Ablauf, Proxy, letzte Prüfung und eine wartende Änderung.</p>
   <div class="hb-howto"><b><i class="ti ti-lifebuoy"></i> Notausgang: Das PDH ist nicht erreichbar</b>
     <ol class="hb-steps">
       <li>Am Server anmelden (Bildschirm oder SSH). Internet und PDH werden dafür nicht gebraucht.</li>
       <li><code>sudo pdh-internet status</code> zeigt den Stand.</li>
       <li><code>sudo pdh-internet zurueck</code> nimmt die letzte Änderung zurück.</li>
-      <li><code>sudo pdh-internet aus</code> entfernt alle Stammzertifikate, die das PDH eingetragen hat. Von Hand eingetragene bleiben. </li>
+      <li><code>sudo pdh-internet aus</code> entfernt alle Stammzertifikate und den Proxy, die das PDH eingetragen hat. Von Hand Eingetragenes bleibt. Das ist auch der Weg, wenn der Server ohne Proxy gar nicht ins Internet kommt: Auf der Seite nähme er das Entfernen von selbst zurück.</li>
       <li>Docker startet bei beiden Befehlen nur mit <code>--docker</code> am Ende neu. Ohne diesen Zusatz übernimmt Docker die Änderung erst mit seinem nächsten Neustart. Nur eine noch nicht bestätigte Änderung mit gesetztem Docker-Häkchen nimmt <code>zurueck</code> samt Docker-Neustart zurück.</li>
     </ol>
-    <p>Den Befehl gibt es, sobald das erste Mal ein Zertifikat angewendet wurde.</p></div>
-  <p><b>Grenzen:</b> Im <b>Verbund</b> mit zwei Servern und im Docker-Testsystem lassen sich noch keine Zertifikate eintragen; prüfen und die Freigabeliste drucken geht dort. Eine Proxy-Adresse mit Anmeldung lässt sich hier noch nicht einstellen. Kopien des Zertifikats auf Handys, PCs und Terminals richtet das PDH nicht ein.</p>
+    <p>Den Befehl gibt es, sobald das erste Mal ein Zertifikat oder ein Proxy angewendet wurde. Läuft gerade eine ältere Fassung des PDH, die noch keinen Proxy kennt, entfernt ihn <code>sudo bash /usr/local/lib/pdh-internet/pdh-internet aus</code>.</p></div>
+  <p><b>Grenzen:</b> Im <b>Verbund</b> mit zwei Servern und im Docker-Testsystem lassen sich noch weder Zertifikate noch ein Proxy eintragen; prüfen und die Freigabeliste drucken geht dort. Bei der Anmeldung am Proxy kann das PDH nur die Art „Basic“, nicht NTLM oder Kerberos, und keine SOCKS-Proxys. Kopien des Zertifikats auf Handys, PCs und Terminals richtet das PDH nicht ein.</p>
   {{template "hb-shots" (dict "Ref" (index $s "internetzugang") "Can" $can)}}
 </section>
 
@@ -6128,7 +6171,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <div class="hb-howto"><b><i class="ti ti-certificate"></i> Rechte für Zertifikate</b>
     <ul>
       <li><b>„Zertifikate verwalten (Let's Encrypt)“</b> (<code>system.certs</code>): Karte über <b>Zertifikate laden</b> öffnen, Namen eintragen, Zertifikate holen und erneuern, Full (strict) ein- und ausschalten (dafür zusätzlich „Cloudflare verwalten (DNS, Proxy, Tunnel)“) (<a href="#hb-zertifikate">mehr</a>).</li>
-      <li><b>„Kennwort-Tresor“</b> (Gruppe „Dienste“, vier Rechte): <code>vault.view</code> zeigt die Karte, <code>vault.admin</code> richtet ein, aktualisiert, sichert und schaltet ab – beide zusammen mit den Server-Einstellungen. <code>vault.use</code> (eigener Zugang, ab Werk niemand) und <code>vault.manage</code> wirken erst mit der Seite „Kennwörter“, die später kommt (<a href="#hb-kennwort-tresor">mehr</a>).</li>
+      <li><b>„Kennwort-Tresor“</b> (Gruppe „Dienste“, vier Rechte): <code>vault.view</code> zeigt die Karte, <code>vault.admin</code> richtet ein, aktualisiert, sichert und schaltet ab – beide zusammen mit den Server-Einstellungen. Den Zugang von außen schaltet nur, wer dazu <b>„Cloudflare verwalten“</b> hat. <code>vault.use</code> gibt den eigenen Zugang (ab Werk niemand), <code>vault.manage</code> betreut die Personen, auch nur für eine Abteilung (<a href="#kennwoerter">mehr</a>).</li>
       <li><b>„Zertifikate: entfernen und widerrufen (Bereichsadministrator)“</b> (<code>system.certs_admin</code>): von den Zertifikat-Rechten allein genug, um die Karte zu sehen und zu bedienen, und als Einziges berechtigt, Namen zu entfernen – auch ohne Cloudflare-API-Token.</li>
       <li><b>„Namen im Haus eintragen (UniFi)“</b> (<code>system.unifi</code>): die UniFi-Anbindung im Reiter <b>UniFi</b> der Server-Einstellungen einrichten und Namen im Haus eintragen, auch die IPv6-Einträge (Typ AAAA) und beide Knöpfe „Überschreiben“.</li>
     </ul>
@@ -6213,7 +6256,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     </ol>
     Der Hinweis an jeder Karte nennt, was die Seite braucht: keine Anmeldung (Leitstand), Anmeldung oder Karte, oder die Terminal-Kopplung. Die Adresse nimmt das PDH in dieser Reihenfolge (nie aus dem Aufruf der Seite): <b>Öffentliche Adresse</b> aus den Server-Einstellungen (<code>PDH_PUBLIC_URL</code>), dann der <b>Cloudflare-Name</b>. Kennt das PDH mehrere, wählst du oben die passende (z. B. im Haus oder von außen) – alle Karten zeigen dann diese Adresse. Ist keine feste Adresse bekannt, trägst du sie unter <b>Verwaltung → Server-Einstellungen</b> im Feld <b>Öffentliche Adresse</b> ein, z. B. <code>https://pdh.firma.de</code>; die Seite weist darauf hin.</div>
   <h3 id="support"><i class="ti ti-lifebuoy"></i> Support: Vertrag ansehen und anfragen</h3>
-  <p>Wer PDH selbst installiert und wartet, nutzt es kostenlos; eine Spende ist freiwillig. Kosten entstehen nur mit einem <b>Supportvertrag</b>. Die Seite <b>Verwaltung → Support</b> (im Einstellbaum unter <b>Updates &amp; Sicherung</b>) zeigt die drei Stufen und markiert die, die zur heutigen Zahl aktiver Benutzer passt (ohne System- und Terminalkonten). Dort stehen auch der <b>Supportvertrag</b> und der <b>Haftungsausschluss</b> – zum Lesen, <b>Drucken</b> und als <b>PDF</b>. Beim Vertrag trägt das PDH den Betrieb aus den Firmenstammdaten als Kunde ein; was fehlt, bleibt eine Leerzeile. Zum Öffnen der Seite braucht es das Recht „Support: Vertrag ansehen und Supportvertrag anfragen“; nach dem Update hat es nur die Rolle Administrator.</p>
+  <p>Wer PDH selbst installiert und wartet, nutzt es kostenlos; eine Spende ist freiwillig. Kosten entstehen nur mit einem <b>Supportvertrag</b>. Die Seite <b>Verwaltung → Support</b> (im Einstellbaum unter <b>Updates &amp; Sicherung</b>) zeigt die drei Stufen und markiert die, die zur heutigen Zahl aktiver Benutzer passt (ohne System- und Terminalkonten). Dort stehen auch der <b>Supportvertrag</b> und der <b>Haftungsausschluss</b> – zum Lesen, <b>Drucken</b> und als <b>PDF</b>. Beim Vertrag trägt das PDH den Betrieb aus den Firmenstammdaten als Kunde ein; was fehlt, bleibt eine Leerzeile. Abschnitt 6 stellt klar, dass der Anbieter keine Haftung übernimmt, und nennt die Fälle, die das Gesetz davon ausnimmt. Zum Öffnen der Seite braucht es das Recht „Support: Vertrag ansehen und Supportvertrag anfragen“; nach dem Update hat es nur die Rolle Administrator.</p>
   <div class="hb-howto"><b><i class="ti ti-send"></i> So geht's: Supportvertrag anfragen</b>
     <ol class="hb-steps">
       <li><b>Verwaltung → Support</b> öffnen, Vertrag und Haftungsausschluss lesen.</li>
@@ -7713,6 +7756,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <tr><td>Datennetz nicht verbunden</td><td>Der PDH-Server hat noch keine Verbindung zum Tailnet.</td><td>Schlüssel für den Server prüfen (neu erzeugen und eintragen) und warten, bis der Zustand <b>Läuft</b> zeigt.</td></tr>
     <tr><td>Client nicht gefunden</td><td>Der Client wurde entfernt.</td><td>Einen anderen Client als Weg wählen.</td></tr>
     <tr><td>Client gesperrt</td><td>Der Client ist gesperrt.</td><td>Neuen Client anlegen und im Werk installieren.</td></tr>
+    <tr><td>Zustand „Wartet auf einen Einmal-Schlüssel“, daneben „nicht (mehr) angemeldet“</td><td>Die Anmeldung dieses Servers im Tailnet ist abgelaufen, oder das Gerät wurde dort entfernt.</td><td>Bei tailscale.com einen neuen Einmal-Schlüssel für den Server erzeugen (Tag <code>tag:pdh</code>), bei <b>Datennetz des PDH</b> eintragen und speichern. Damit das nicht wiederkommt, dort beim Gerät die Ablauffrist abschalten (<i>Disable key expiry</i>).</td></tr>
     <tr><td>Client offline (noch nie gemeldet)</td><td>Der Client wurde angelegt, im Werk aber noch nicht gestartet.</td><td>Installation im Werk durchführen, Token und Einmal-Schlüssel prüfen.</td></tr>
     <tr><td>Client offline (letzter Kontakt …)</td><td>Der Client meldet sich nicht mehr.</td><td>Läuft der Rechner im Werk? Dienst und Internetzugang prüfen; Freigabe-Zeile im Tailnet prüfen.</td></tr>
     <tr><td>Port … bietet der Client nicht an</td><td>Der Port der Verbindung gehört nicht zu den Zielen des Clients.</td><td>Port der Verbindung prüfen oder den Client mit dem passenden <code>--target</code> neu installieren.</td></tr>
@@ -7893,11 +7937,11 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <h2><i class="ti ti-lock-password"></i> Kennwort-Tresor</h2>
   <p>Der <b>Kennwort-Tresor</b> ist ein eigener Dienst auf deinem Server. Personen legen dort ihre Kennwörter verschlüsselt ab und nutzen sie mit App oder Browser-Erweiterung. Er ist ein <b>Zusatz</b> und ab Werk aus: Ohne ihn läuft das PDH genauso.</p>
   <p><b>Das PDH kann die Kennwörter nie lesen.</b> Jede Person hat ein eigenes Master-Kennwort, das nur sie kennt. Der Dienst heißt Vaultwarden, ist freie Software (Lizenz AGPL-3.0) und arbeitet mit den Bitwarden-Apps zusammen; er gehört nicht zu Bitwarden Inc.</p>
-  <p><b>Stand dieser Version:</b> Du kannst den Dienst einrichten, prüfen, aktualisieren und sichern. Das Einladen von Personen und gemeinsame Kennwörter je Abteilung kommen später. Dateianhänge sind im Tresor vorerst ausgeschaltet.</p>
+  <p>Dieses Kapitel beschreibt den Dienst selbst: einrichten, prüfen, aktualisieren, sichern. Wie Personen einen Zugang bekommen und wie gemeinsame Kennwörter je Abteilung entstehen, steht unter <a href="#kennwoerter">Kennwörter</a>. Dateianhänge sind im Tresor vorerst ausgeschaltet.</p>
   <div class="hb-howto"><b><i class="ti ti-info-circle"></i> Was du vorher brauchst</b>
     <ul>
       <li>Einen Server mit systemd (kein Docker). Mit zwei Servern im Ausfallschutz richtest du ihn am <b>aktiven</b> Server ein; siehe „Mit zwei Servern“.</li>
-      <li>Eine <b>eigene Unteradresse</b>, zum Beispiel <code>tresor.example.org</code>, die im Haus auf diesen Server zeigt. Von außen über Cloudflare ist der Tresor noch nicht erreichbar.</li>
+      <li>Eine <b>eigene Unteradresse</b>, zum Beispiel <code>tresor.example.org</code>, die im Haus auf diesen Server zeigt. Soll der Tresor auch unterwegs erreichbar sein, muss sie in deiner Cloudflare-Domain liegen; siehe <a href="#hb-tresor-aussen">Zugang von außen</a>.</li>
       <li>Ein <b>eigenes Postfach</b> nur für den Tresor (Mail-Server, Benutzer, Kennwort). Darüber gehen Einladungen und Codes hinaus.</li>
       <li>Einen <b>direkten Weg ins Internet</b>. Kommt der Server nur über einen Proxy hinaus, lässt sich der Tresor noch nicht einrichten.</li>
       <li>Das Recht <b>„Kennwort-Tresor: Bereichsadministrator“</b> (<code>vault.admin</code>) und die Server-Einstellungen. Für „Zertifikat holen“ zusätzlich „Zertifikate verwalten“, für Updates „Zusatzdienste aktualisieren“.</li>
@@ -7910,7 +7954,30 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Testmail senden</b>. Erst wenn sie gelingt, geht es weiter.</li>
       <li><b>Zertifikat holen</b> und warten, bis „Gültig bis …“ dasteht.</li>
       <li><b>Einschalten</b>. Das PDH prüft vorher, dass die Verwaltungsseite des Dienstes von außen gesperrt ist. Danach steht die Adresse auf der Karte.</li>
+      <li>Weiter geht es mit <b>Tresor verwalten</b>: Hauptverwalter wählen und Personen einladen, siehe <a href="#kennwoerter">Kennwörter</a>.</li>
     </ol></div>
+  <div class="hb-howto" id="hb-tresor-aussen"><b><i class="ti ti-world"></i> So machst du den Tresor von unterwegs erreichbar</b>
+    <p>Ab Werk ist der Tresor nur im Haus und im Tailnet erreichbar. Mit <b>Zugang von außen</b> erreichen ihn alle Personen auch unterwegs ohne VPN, über den <b>Cloudflare-Tunnel</b> des PDH. Danach kann jeder im Internet die Anmeldeseite aufrufen. Geschützt sind die Konten durch Master-Kennwort und zweiten Faktor.</p>
+    <ol class="hb-steps">
+      <li>Zuerst den Cloudflare-Tunnel des PDH einrichten. Der Name des Tresors muss in derselben Domain liegen.</li>
+      <li>Unter <b>Tresor verwalten</b> die Organisation verbinden und alle vier Richtlinien einschalten. Jeder Hauptverwalter braucht einen zweiten Faktor.</li>
+      <li>Auf der Karte unter <b>7. Zugang von außen</b> nachsehen. Fehlt noch etwas, steht es dort.</li>
+      <li>Dein PDH-Kennwort eingeben und <b>Einschalten</b> drücken. Das dauert bis zu drei Minuten. „Eingeschaltet“ steht erst da, wenn die Prüfung von außen gelungen ist. Gelingt sie nicht, nimmt das PDH alles zurück.</li>
+      <li>In Apps und Erweiterungen bleibt die Adresse dieselbe wie im Haus.</li>
+    </ol>
+    <ul>
+      <li><b>Wer darf das?</b> Der Bereichsadministrator des Tresors mit den Server-Einstellungen, der auch <b>Cloudflare verwalten</b> darf. Das gilt auch fürs Ausschalten und Prüfen.</li>
+      <li><b>Prüfung:</b> Das PDH prüft alle sechs Stunden von außen, ob die Verwaltungsseite gesperrt ist. Ist sie es nicht, schließt es den Zugang sofort und meldet es. Gelingt die Prüfung nur nicht, etwa bei einer Störung im Netz, versucht es das PDH alle zehn Minuten wieder; nach <b>24 Stunden</b> ohne gelungene Prüfung schließt es den Zugang. Mit <b>Von außen prüfen</b> geht es auch gleich.</li>
+      <li><b>Von selbst geschlossen</b> wird auch, wenn eine Richtlinie im Tresor ausgeschaltet wird oder ein Hauptverwalter keinen zweiten Faktor mehr hat, wenn der letzte Besitzer ausgeschieden ist, wenn die Sperrprüfung am Server scheitert oder der Abgleich der Personen 24 Stunden lang nicht gelingt. Die Karte nennt den Grund.</li>
+      <li><b>Mit zwei Servern:</b> Nach einem Wechsel des aktiven Servers ist der Zugang von außen zu. Auch jedes PDH-Update im Verbund tauscht die Rollen. Von selbst öffnet ihn das PDH nie; schalte ihn dann wieder ein.</li>
+      <li><b>Neue Versionen</b> sind jetzt besonders wichtig. Bleibt eine sieben Tage liegen, rät dir das PDH, den Zugang so lange auszuschalten.</li>
+      <li><b>Viele gescheiterte Anmeldungen</b> in einer Stunde meldet das PDH den Bereichsadministratoren.</li>
+      <li><b>Was Cloudflare sieht:</b> Der Verkehr läuft über Cloudflare und wird dort entschlüsselt. Cloudflare kann sehen, wer sich wann von welcher Internetadresse verbindet, dazu die umgerechneten Anmeldewerte und Sitzungszeichen. Dein Master-Kennwort und die gespeicherten Kennwörter im Klartext sieht es nicht: Sie sind schon auf deinem Gerät verschlüsselt.</li>
+      <li><b>„Führt an der Sperre vorbei“:</b> Im Tunnel gibt es ein anderes Ziel, das unmittelbar zum Tresor führt. Solange es besteht, bleibt der Zugang zu. Das PDH fasst es nicht an; lösche es unter „Cloudflare-Tunnel“ oder bei Cloudflare.</li>
+      <li><b>Das Schließen kommt nicht voran?</b> Der Eingang am Server ist meist schon zu. Kommt das PDH nicht mehr an Cloudflare heran, weil der Token fehlt oder zu einem anderen Konto gehört, lösche dort das Ziel im Tunnel und den DNS-Eintrag selbst und drücke <b>Von Hand erledigt</b>.</li>
+      <li><b>Sperrregel bei Cloudflare:</b> Sie ist eine zweite Schranke. Fehlt dem Token das Recht „Zone WAF: Bearbeiten“, steht das auf der Karte; die Sperre am Server gilt trotzdem.</li>
+      <li><b>„Lässt sich nicht eindeutig zuordnen“:</b> Das PDH löscht bei Cloudflare nur, was sicher von ihm stammt. Den Rest prüfst und entfernst du dort selbst.</li>
+    </ul></div>
   <div class="hb-howto"><b><i class="ti ti-server-2"></i> Mit zwei Servern (Ausfallschutz)</b>
     <p>Der Tresor läuft immer nur auf dem <b>aktiven</b> Server und zieht beim Wechsel mit um. Die Personen merken davon höchstens eine kurze Pause; Apps zeigen so lange, was auf dem Gerät gespeichert ist.</p>
     <ol class="hb-steps">
@@ -7956,6 +8023,71 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <p>Prüfe, ob jemand die nginx-Einstellungen des Servers geändert hat, und drücke dann <b>Einschalten</b>.</p></div>
   <p>Meldungen des Dienstes findest du unter <b>Server-Protokoll ansehen</b>, Quelle „Kennwort-Tresor“. Die Quelle erscheint nur, wenn der Tresor eingerichtet und nicht abgeschaltet ist; Schlüssel und Kennwörter sind dort ausgeblendet.</p>
   {{template "hb-shots" (dict "Ref" (index $s "kennwort-tresor") "Can" $can)}}
+</section>
+
+<section class="hb-ch" id="kennwoerter" data-title="Kennwörter" data-pages="vault vault-admin vault-person">
+  <h2><i class="ti ti-lock-password"></i> Kennwörter</h2>
+  <p>Unter <b>Kennwörter</b> bekommst du deinen Zugang zum <b>Kennwort-Tresor</b>. Dort liegen deine eigenen Kennwörter und die gemeinsamen deiner Abteilung, verschlüsselt auf dem eigenen Server. Den Menüpunkt gibt es nur in der neuen Oberfläche, nur bei eingeschaltetem Tresor und nur mit dem Recht <b>„Kennwort-Tresor: eigenen Zugang nutzen“</b>.</p>
+  <p><b>Das PDH kann deine Kennwörter nicht lesen.</b> Die Hauptverwalter können aber dein Konto zurücksetzen und damit auch deinen persönlichen Tresor öffnen. Du bekommst dann eine E-Mail. Lege private Kennwörter besser woanders ab.</p>
+  <div class="hb-howto"><b><i class="ti ti-user-plus"></i> So bekommst du deinen Zugang</b>
+    <ol class="hb-steps">
+      <li><b>Kennwörter</b> öffnen, den Hinweis lesen und <b>Bestätigen und Einladung anfordern</b> drücken. Erst danach verschickt das PDH eine Einladung.</li>
+      <li>Dem Link in der E-Mail folgen und ein <b>Master-Kennwort</b> mit mindestens 14 Zeichen wählen. Nimm einen Satz, den du dir merken kannst. Du brauchst ihn jedes Mal, und niemand kann ihn nachsehen.</li>
+      <li>Als <b>zweiten Faktor</b> schickt der Tresor zuerst Codes per E-Mail. Besser ist eine App wie Microsoft Authenticator: im Tresor unter <b>Einstellungen › Sicherheit › Zwei-Faktor-Authentifizierung</b> einrichten. Den <b>Wiederherstellungscode</b> aufschreiben und sicher aufbewahren.</li>
+      <li>Die Einladung in die Organisation annehmen. Danach vergleicht ein Hauptverwalter mit dir den <b>Fingerabdruck</b> deines Kontos (Einstellungen › Mein Konto) und bestätigt dich.</li>
+      <li>App oder Browser-Erweiterung einrichten: vor dem Anmelden <b>„Selbst gehostet“</b> wählen und die Adresse des Tresors eintragen. Der QR-Code auf der Seite enthält sie. Daneben steht, ob der Tresor auch unterwegs erreichbar ist oder nur im Haus.</li>
+    </ol>
+    <p>Die Seite zeigt immer, bei welchem Schritt du gerade bist. Bis zu einer Viertelstunde kann es dauern, bis ein erledigter Schritt dort erscheint.</p></div>
+  <div class="hb-howto"><b><i class="ti ti-lifebuoy"></i> Wenn etwas schiefgeht</b>
+    <ul>
+      <li><b>Master-Kennwort vergessen:</b> Melde dich bei einem Hauptverwalter. Er setzt dein Konto im Tresor zurück. Das geht nur, wenn die Kontowiederherstellung bei dir eingerichtet ist.</li>
+      <li><b>Zweiten Faktor verloren:</b> Nimm den Wiederherstellungscode. Fehlt er, setzt der Bereichsadministrator den zweiten Faktor zurück.</li>
+      <li><b>Gerät verloren:</b> Sofort dem Verwalter sagen. Er meldet dich überall ab. Ändere danach dein Master-Kennwort.</li>
+      <li><b>Keine E-Mail da:</b> Im Spam-Ordner nachsehen. Der Verwalter kann dich erneut einladen.</li>
+    </ul></div>
+  <h3>Tresor verwalten</h3>
+  <p>Die Seite <b>Tresor verwalten</b> zeigt, wer einen Zugang hat und was noch offen ist. Mit dem Recht <b>„Zustand ansehen“</b> siehst du sie, je nach Recht für alle oder nur für deine Abteilung. Zum Handeln brauchst du zusätzlich <b>„Zugänge der Personen verwalten“</b>.</p>
+  <div class="hb-howto"><b><i class="ti ti-tools"></i> So richtest du Personen und Abteilungen ein</b>
+    <ol class="hb-steps">
+      <li>Den Personen das Recht <b>„Kennwort-Tresor: eigenen Zugang nutzen“</b> geben, am besten über eine Rolle. Auch die Hauptverwalter brauchen es, und jede Person eine eigene E-Mail-Adresse.</li>
+      <li><b>Hauptverwalter wählen</b>, am besten zwei oder drei. Sie sehen später alle gemeinsamen Kennwörter und können Konten zurücksetzen. Der Tresor startet dabei kurz neu.</li>
+      <li>Die Hauptverwalter holen sich ihren Zugang wie oben. Einer legt im Tresor eine <b>Organisation</b> an und schaltet unter Einstellungen › Richtlinien in dieser Reihenfolge ein: <b>Einzelne Organisation</b>, <b>Kontowiederherstellungsverwaltung</b> mit automatischer Registrierung, <b>Zwei-Faktor-Authentifizierung verlangen</b>, <b>Master-Passwort-Anforderungen</b> mit mindestens 14 Zeichen.</li>
+      <li>Den API-Schlüssel der Organisation (Einstellungen › Organisationsinformationen › API-Schlüssel anzeigen) auf der Seite eintragen und <b>Verbinden</b> drücken. Erst wenn alle vier Richtlinien an sind, lädt das PDH weitere Personen ein. Was fehlt, steht oben auf der Seite.</li>
+      <li>Den zweiten Hauptverwalter im Tresor auf die Rolle <b>Besitzer</b> setzen. Gibt es nur einen und fällt er aus, kann niemand mehr Konten wiederherstellen. Gesperrte zählen nicht mit. Sperrst du den letzten, warnt das PDH vorher. Mach den zweiten rechtzeitig zum Besitzer: Das kann im Tresor nur ein Besitzer.</li>
+      <li><b>Der letzte Besitzer scheidet aus:</b> Das PDH sperrt ihn nicht von selbst, sondern meldet es jeden Tag und schließt den Zugang von außen. Am besten ernennt er im Haus noch jemand anderen zum Besitzer, dann sperrt ihn das PDH. Für ihn erledigen lässt sich das nicht: Das PDH kann es bisher nicht, und die Verwaltungsseite des Tresors ist gesperrt. Geht es nicht mehr, sperrst du ihn auf seiner Seite von Hand. Danach kann niemand mehr Personen bestätigen oder Konten wiederherstellen. Entsperren lässt er sich nur, wenn er im PDH wieder aktiv ist.</li>
+      <li>Wer die Einladung angenommen hat, wartet auf <b>Bestätigung</b>. Das macht ein Hauptverwalter im Tresor unter Mitglieder. Vorher den Fingerabdruck mit der Person vergleichen.</li>
+    </ol></div>
+  <div class="hb-howto"><b><i class="ti ti-folders"></i> So bekommt eine Abteilung gemeinsame Kennwörter</b>
+    <ol class="hb-steps">
+      <li>Das PDH legt je Abteilung eine <b>Gruppe</b> im Tresor an, sobald die erste Person bestätigt ist, und hält die Mitglieder aktuell.</li>
+      <li>Ein Hauptverwalter legt im Tresor eine <b>Sammlung</b> mit dem Namen der Abteilung an und gibt der Gruppe Zugriff. Das PDH kann es nicht, weil der Name verschlüsselt ist.</li>
+      <li>Der Abteilungsverwalter bekommt an dieser Sammlung <b>„Sammlung verwalten“</b>. Seine Rolle im Tresor bleibt „Benutzer“.</li>
+    </ol>
+    <p>Wechselt jemand die Abteilung, wechselt auch die Gruppe. Die alte endet erst, wenn der Zugang zur neuen besteht. Was von Hand an einer Sammlung freigegeben wurde, bleibt; das PDH erinnert die Verwalter daran.</p></div>
+  <div class="hb-howto"><b><i class="ti ti-user-off"></i> Wenn jemand ausscheidet</b>
+    <ul>
+      <li>Wird das PDH-Konto deaktiviert oder entfernt, <b>sperrt das PDH das Konto im Tresor</b> beim nächsten Abgleich, meist innerhalb einer Minute. Gelingt es nicht, versucht es das PDH weiter und meldet es.</li>
+      <li>Hatte die Person Zugang zu gemeinsamen Kennwörtern, entsteht eine <b>Aufgabe „Gemeinsame Kennwörter ändern“</b> – auch wenn du das Konto schon vorher von Hand gesperrt hast. Ein Gerät ohne Netz behält nämlich seine Kopie.</li>
+      <li>Das gesperrte Konto bleibt <b>90 Tage</b>. Danach fragt das PDH, ob du es löschen oder behalten willst. <b>Von selbst löscht es nichts.</b></li>
+      <li>Verlören <b>viele auf einmal</b> den Zugang (mehr als fünf und mehr als ein Drittel, gerechnet über 24 Stunden), hält das PDH an. Das gilt für Ausgeschiedene, für entzogene Rechte und für fehlende Abteilungen zusammen. Wer aus einer Gruppe fällt, zählt mit. Bis dahin bleiben auch die Gruppen, wie sie sind. Die Seite nennt die Namen; der Bereichsadministrator prüft und bestätigt genau diese Personen.</li>
+      <li>Nimmst du nur das Recht „Kennwort-Tresor: eigenen Zugang nutzen“ weg, endet der Zugang zu den gemeinsamen Kennwörtern. Das eigene Konto bleibt der Person.</li>
+      <li>Konten, die nicht das PDH eingeladen hat, rührt es nicht an. Du kannst sie einer Person <b>zuordnen</b>.</li>
+      <li>Kann das PDH das Konto eines Ausgeschiedenen <b>nicht sicher zuordnen</b>, sperrt es nichts, sondern meldet es. Prüfe es unter <b>Tresor verwalten</b> und drücke <b>Konto zuordnen</b>, dann wird es gesperrt. Kennt das PDH die Person gar nicht mehr, steht das Konto dort unter <b>„Konten ohne Person“</b>.</li>
+    </ul></div>
+  <div class="hb-howto"><b><i class="ti ti-user-check"></i> Wenn jemand wiederkommt</b>
+    <ul>
+      <li><b>Dasselbe PDH-Konto wieder aktiv:</b> Der Bereichsadministrator drückt <b>Konto entsperren</b>. Den Zugang zu den gemeinsamen Kennwörtern gibt danach der Abgleich zurück.</li>
+      <li><b>Neues PDH-Konto mit derselben E-Mail-Adresse:</b> Die Person bestätigt zuerst unter „Kennwörter“ die Aufklärung. Dann drückt der Bereichsadministrator bei ihr <b>Früheres Konto übernehmen</b> und gibt sein Kennwort ein. Der persönliche Tresor bleibt erhalten. Was jemand von Hand gesperrt oder entzogen hat, bleibt so. Das Recht brauchst du auch für die Abteilung des früheren Kontos. Vorher sicher klären, dass es derselbe Mensch ist.</li>
+      <li><b>Zugang entzogen:</b> Hat der Tresor ihn genommen, weil der zweite Faktor fehlte, kommt er mit dem neuen Faktor von selbst zurück. Ist nicht sicher, wer ihn entzogen hat, gilt er als von Hand entzogen; dann drückst du <b>Zugang zurückgeben</b>.</li>
+    </ul></div>
+  <div class="hb-howto"><b><i class="ti ti-user-cog"></i> Was du bei einer Person tun kannst</b>
+    <ul>
+      <li>Mit „Zugänge der Personen verwalten“: erneut einladen, zuordnen, überall abmelden, sperren und einen von Hand entzogenen Zugang zurückgeben. <b>Erneut einladen</b> geht nur, solange das Konto noch nicht eingerichtet ist. Steht die Person schon in der Organisation, geht es nur im Tresor: unter Mitglieder <b>Einladung erneut senden</b>.</li>
+      <li>Beim Zuordnen und Übernehmen steht die Adresse des Kontos dabei. Hat sich inzwischen etwas geändert, führt das PDH nichts aus und bittet dich, noch einmal nachzusehen.</li>
+      <li>Nur als <b>Bereichsadministrator</b>: entsperren, ein früheres Konto übernehmen, zweiten Faktor zurücksetzen und löschen, dazu alles bei Hauptverwaltern. Für Übernehmen, Zurücksetzen und Löschen gibst du dein Kennwort ein. <b>Löschen</b> nimmt den ganzen persönlichen Tresor mit und lässt sich nicht zurücknehmen.</li>
+    </ul></div>
+  <p>Das Widget <b>„Kennwörter“</b> zeigt auf der Startseite deinen nächsten Schritt; Verwalter sehen dazu, was offen ist und ob der Zugang von unterwegs an ist.</p>
+  {{template "hb-shots" (dict "Ref" (index $s "kennwoerter") "Can" $can)}}
 </section>
 
 <section class="hb-ch" id="spiegelbetrieb" data-title="Ausfallschutz mit zwei Servern" data-pages="server-config">
@@ -8140,7 +8272,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Restrisiko:</b> Geht genau in der Rücknahme der Herzschlag des Partners verloren, können beide Server kurz schreibbar sein – meist 1 bis 2 Sekunden, beim Start von Nextcloud bis 10 Sekunden länger. Im <b>Duo</b> (ohne Zeuge) reicht für die Rücknahme das erreichbare Gateway; dann kann es so lange dauern wie die Unterbrechung zwischen den Servern. Im synchronen Betrieb hängen Speicherungen in dieser Zeit, Dateien schützt das aber nicht. Darum ist ein Zeuge empfohlen.</li>
       <li><b>Rollenskripte</b> laufen nur bei einem echten Rollenwechsel, nicht beim Neustart von <code>pdh-ha</code> oder nach einem Update ohne Wechsel.</li>
       <li><b>Alarm zu einem offenen Update-Auftrag am passiven Server:</b> Der Partner ist schon aktiv und führt diesen Auftrag nicht. Am passiven Server <code>sudo pdh-ha update abort</code> ausführen. Ist der Partner älter, ihn zuerst aktualisieren. Ist die Datenbank dort danach gestoppt (eingefrorener Rückfallstand), bindet sie sich nicht von selbst an: den Stand behalten (nichts tun) oder <code>sudo pg_ctlcluster &lt;Version&gt; &lt;Name&gt; start</code> (startet nur lesend), dann <code>sudo pdh-ha rejoin</code>. Bleibt sie gestoppt, kommt nach einer Minute ein Alarm und eine dauerhafte Warnung.</li>
-      <li><b>Abgebrochenes Zurückspulen (pg_rewind):</b> Der Datenordner kann halb zurückgespult sein und startet nicht. Weg: <code>sudo pdh-ha rejoin</code> – das kopiert die Datenbank neu vom Partner. Ist kein Partner erreichbar, bleibt nur die Wiederherstellung aus der Sicherung; <code>pdh-restore.sh</code> entfernt dabei die Markierung <code>&lt;Datenordner&gt;.rewind-laeuft</code> selbst.</li>
+      <li><b>Abgebrochenes Zurückspulen (pg_rewind):</b> Der Datenordner kann halb zurückgespult sein und startet nicht, oder der Spiegel bleibt beim Hochfahren hängen. Weg: <code>sudo pdh-ha rejoin</code> – das stoppt die Datenbank, falls sie noch hochfährt, und kopiert sie neu vom Partner. Es beginnt nur, solange der Partner als aktiver Server zu sehen ist. Ist kein Partner erreichbar, bleibt nur die Wiederherstellung aus der Sicherung; <code>pdh-restore.sh</code> entfernt dabei die Markierung <code>&lt;Datenordner&gt;.rewind-laeuft</code> selbst.</li>
     </ul></div>
   <h3 id="hb-verbund-update"><i class="ti ti-refresh"></i> Update im Verbund und Wartungsfenster</h3>
   <p>Mit zwei Servern (und Zeuge) bringt <b>ein Auslöser alle Rechner auf denselben Stand</b>: per Knopf in den Core-Einstellungen oder automatisch im Wartungsfenster. Geht etwas schief, setzt das System <b>immer auf den bisherigen Stand zurück</b> – auch nach Datenbank-Änderungen, ohne Datenverlust.</p>
@@ -8258,7 +8390,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <ul>
       <li><b>Rolle:</b> <i>aktiv</i> arbeitet, <i>passiv</i> wartet bereit, <i>abgeschaltet</i> hat sich selbst abgeschaltet, <i>wiedereingliederung</i> kommt gerade zurück, <i>zeuge</i> ist der Zeuge.</li>
       <li><b>Amtszeit:</b> Zähler, der bei jedem Wechsel des aktiven Servers steigt. Die höhere Amtszeit gilt.</li>
-      <li><b>Wege:</b> Jeder Teilnehmer ist über LAN und WireGuard verbunden. Grün heißt: Nachrichten kommen an. Ist nur ein Weg rot, gilt der Partner noch als erreichbar.</li>
+      <li><b>Wege:</b> Jeder Teilnehmer ist über LAN und WireGuard verbunden. Grün heißt: Nachrichten kommen an. Ist nur ein Weg rot, gilt der Partner noch als erreichbar. <i>eingehende Verbindung</i> heißt: Der andere hat die Verbindung aufgebaut, dieser Server hat sie angenommen.</li>
       <li><b>Gateway:</b> Zeigt, ob der Server sein Netz (Router) erreicht. „nein“ heißt: der Fehler liegt eher bei diesem Server als beim Partner.</li>
       <li><b>Zuletzt gesehen:</b> Wann zuletzt eine Nachricht kam. „Uhrzeit prüfen“ warnt, wenn die Uhren zu stark abweichen.</li>
       <li><b>Datenbank:</b> <i>schreibend</i> ist die Datenbank des aktiven Servers, darunter „synchron“ oder „asynchron“ und der Rückstand des Partners. <i>Standby</i> ist der Spiegel, „nicht aktuell“ heißt: ihm fehlen Speicherungen, er übernimmt nicht automatisch.</li>

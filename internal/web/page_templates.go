@@ -82,7 +82,7 @@ func pageTemplateLabel(t pageTemplate) string {
 var pageTemplateOf = map[string]pageTemplate{
 	// Cockpit
 	"dashboard": tplCockpit, "leitstand": tplCockpit, "plantwatch": tplCockpit, "chamberstats": tplCockpit, "equipment": tplBaum, "equipment-deadlines": tplListe, "equipment-capture": tplAktion, "equipment-readings": tplListe, "statistics": tplCockpit,
-	"tooling": tplBaum, "tooling-change": tplAktion, "tooling-places": tplListe, "tooling-sharpen": tplListe, "tooling-settings": tplListe,
+	"tooling": tplBaum, "tooling-change": tplAktion, "tooling-places": tplListe, "tooling-parts": tplListe, "tooling-sharpen": tplListe, "tooling-settings": tplListe,
 	// Liste
 	"assignments": tplListe, "chat": tplListe, "tickets": tplListe, "faults": tplListe, "maintenance": tplListe,
 	"tasks": tplListe, "projects": tplListe, "kvp": tplListe, "setup": tplListe, "downtime": tplListe, "duedates": tplListe, "time": tplListe,
@@ -109,6 +109,7 @@ var pageTemplateOf = map[string]pageTemplate{
 	"infrastructure": tplBaum, "storage": tplBaum, "orgchart": tplBaum,
 	// Dienst
 	"nextcloud": tplDienst, "hostterm": tplDienst,
+	"vault": tplListe, "vault-admin": tplListe,
 	// Aktion
 	"assign": tplAktion,
 	// Tabelle/Zuordnung
@@ -157,6 +158,7 @@ var pageExtraUses = []pageUse{
 	{"tooling-detail", "Werkzeug", "tooling", "/werkzeuge/{id}", "tooling", tplDetail},
 	{"tooling-new", "Werkzeug anlegen", "tooling", "/werkzeuge/neu", "tooling", tplDetail},
 	{"tooling-place", "Einsatzstelle", "tooling-places", "/werkzeuge/stellen/{id}", "tooling-places", tplDetail},
+	{"tooling-part", "Kleinteil", "tooling-parts", "/werkzeuge/kleinteile/{id}", "tooling-parts", tplDetail},
 	{"tooling-order", "Schärfauftrag", "tooling-sharpen", "/werkzeuge/auftraege/{id}", "tooling-sharpen", tplDetail},
 	{"tooling-row", "Mehrere Werkzeuge anlegen", "tooling", "/werkzeuge/reihe", "tooling", tplAktion},
 	{"lab-detail", "Prüfauftrag", "lab", "/lab/{id}", "lab", tplDetail},
@@ -181,6 +183,7 @@ var pageExtraUses = []pageUse{
 	{"kanban-print", "Kanban-Karte", "procurement", "/procurement/kanban/{id}/print", "procurement", tplDruck},
 	{"kvp-print", "KVP-Vorschlag drucken", "kvp", "/kvp/{id}/print", "kvp", tplDruck},
 	{"legal-print", "Rechtskataster drucken", "legal", "/rechtsquellen/druck", "legal", tplDruck},
+	{"vault-person", "Kennwort-Tresor: Person", "vault-person", "/kennwoerter/verwalten/{id}", "vault-admin", tplDetail},
 	{"legal-company", "Betriebliche Pflichten", "legal", "/rechtsquellen/betrieb", "legal", tplListe},
 	{"legal-company-duty", "Betriebliche Pflicht", "legal", "/rechtsquellen/betrieb/{id}", "legal", tplDetail},
 	{"legal-company-new", "Betriebliche Pflicht anlegen", "legal", "/rechtsquellen/betrieb/neu", "legal", tplAktion},
