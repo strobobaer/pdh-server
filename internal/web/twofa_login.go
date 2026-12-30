@@ -325,7 +325,7 @@ func (h *Handler) loginWithFactor(w http.ResponseWriter, r *http.Request, p *pen
 	if due, why := h.passwordChangeDue(r, u); due {
 		// Pflichtwechsel erst nach dem zweiten Schritt; das Wechsel-Token trägt den Nachweis, dass er geschafft ist
 		authLog(r, true, method, u.Username, u.ID, name, "passwortwechsel noetig: "+why)
-		target, err := h.passwordChangeTarget(w, u, next, true)
+		target, err := h.passwordChangeTarget(r.Context(), w, u, next, true)
 		if err != nil {
 			h.render(w, "login", h.loginDataFor(r, "Anmeldung fehlgeschlagen"))
 			return

@@ -31,6 +31,7 @@ input{width:100%;background:var(--bg3);border:1px solid var(--border);border-rad
 input:focus{border-color:var(--accent)}
 .btn{width:100%;background:var(--accent);border:0;border-radius:8px;padding:10px;color:var(--on-accent);font-size:14px;font-family:var(--font);cursor:pointer;margin-top:4px}
 .btn:hover{opacity:.9}
+.btn-later{background:var(--bg3);color:var(--text);border:1px solid var(--border);margin-top:10px}
 .langs{display:flex;gap:6px;justify-content:flex-end;margin:-14px -10px 14px 0}
 .langs button{background:none;border:1px solid transparent;border-radius:6px;padding:4px;cursor:pointer;line-height:0}
 .langs button.on,.langs button:hover{border-color:var(--accent)}
@@ -148,6 +149,7 @@ html[data-style="fiori"] .sso-btn:hover,html[data-style="fiori"] .sso-btn:focus-
   {{if .Notice}}<div class="notice">{{.Notice}}</div>{{end}}
   {{if .Error}}<div class="error">{{.Error}}</div>{{end}}
   {{if .Self}}<p class="hint">{{t "Gib dein aktuelles Passwort und zweimal das neue ein. Du bleibst auf diesem Gerät angemeldet, auf allen anderen meldest du dich neu an."}}</p>
+  {{else if .Later}}<p class="hint">{{t "Vergib jetzt ein neues Passwort oder verschiebe den Wechsel. Lässt er sich nicht mehr verschieben, ist er Pflicht."}}</p>
   {{else}}<p class="hint">{{t "Erst mit dem neuen Passwort geht es weiter. Merke es dir gut – ab jetzt meldest du dich damit an."}}</p>{{end}}
   <form method="POST" action="{{if .Self}}/account/password{{else}}/login/change{{end}}">
     <input type="hidden" name="next" value="{{.Next}}">
@@ -168,7 +170,11 @@ html[data-style="fiori"] .sso-btn:hover,html[data-style="fiori"] .sso-btn:focus-
   </form>
   {{if .Self}}<a class="link" id="pw-cancel" href="{{.Next}}">← {{t "Abbrechen"}}</a>
   <script>document.addEventListener('keydown',function(e){if(e.key==='Escape'){location.href=document.getElementById('pw-cancel').getAttribute('href');}});</script>
-  {{else}}<a class="link" href="/login">← {{t "Zurück zur Anmeldung"}}</a>{{end}}
+  {{else}}{{with .Later}}<form method="POST" action="/login/change" onsubmit="this.querySelector('button').disabled=true">
+    <input type="hidden" name="later" value="1">
+    <input type="hidden" name="next" value="{{$.Next}}">
+    <button type="submit" class="btn btn-later">{{.}}</button>
+  </form>{{end}}<a class="link" href="/login">← {{t "Zurück zur Anmeldung"}}</a>{{end}}
   {{else}}
   <h2>{{t "Anmelden"}}</h2>
   {{if .Mirror}}<div class="error">{{t "Am Spiegel melden sich nur Administratoren an. Anmeldedaten ungültig oder bitte den aktiven Server nutzen"}}{{with .MirrorURL}}: <a href="{{.}}">{{.}}</a>{{else}}.{{end}}</div>{{end}}

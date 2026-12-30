@@ -567,7 +567,7 @@ func TestSaverPassRejectedByEveryChecker(t *testing.T) {
 		t.Errorf("terminalUserID aus dem Ausweis: %q", id)
 	}
 	// 7. Passwortwechsel (zweckgebundenes Token im eigenen Cookie)
-	if u, mfa := h.pwChangeState(req("GET", "/login/change", "pwchange")); u != nil || mfa {
+	if u, mfa, _ := h.pwChangeState(req("GET", "/login/change", "pwchange")); u != nil || mfa {
 		t.Error("pwChangeState nimmt den Ausweis an")
 	}
 	// 8. App (/api/app/v1): nur „PDHApp pdha_…“, als Bearer oder PDHApp → 401

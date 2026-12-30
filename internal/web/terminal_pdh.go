@@ -231,11 +231,38 @@ func (h *Handler) pdhHandoffGate(w http.ResponseWriter, r *http.Request) (term, 
 		http.Error(w, "Hier ist nur die Anmeldung per SSO erlaubt. Zum Öffnen des PDH bitte mit der Karte anmelden.", http.StatusForbidden)
 		return
 	}
+	// Fälliger Passwortwechsel (password_policy.go): Mit Kennwort begonnen, öffnet die Sitzung das PDH erst nach dem Wechsel;
+	// stempeln und buchen geht weiter. „Später“ gibt es nur auf der Anmeldeseite, hier zählt nur der erledigte Wechsel.
+	// Die Karte braucht kein Passwort. Stand nicht lesbar: ablehnen.
+	if viaPW {
+		if st := h.users.PasswordState(r.Context(), p.ID); st.Err != nil {
+			componentLog("terminal").Error().Err(st.Err).Msg("passwortwechsel nicht lesbar")
+			http.Error(w, "Daten nicht verfügbar", http.StatusServiceUnavailable)
+			return
+		} else if st.Required() {
+			authLog(r, false, "terminal-pdh", "PDH öffnen", p.ID, "", "passwortwechsel fällig: kennwort-sitzung öffnet kein pdh")
+			terminalPDHRefuse(w, h.requestLang(r), msgTerminalPwChange)
+			return
+		}
+	}
 	// wie die Kartenanmeldung an der PDH-Anmeldeseite: Spiegel-Regel C
 	if h.mirrorLoginRefused(w, r, p, "rfid-terminal", "PDH öffnen") {
 		return
 	}
 	return term, p.ID, deviceID, true
+}
+
+const msgTerminalPwChange = "Dein Passwort muss geändert werden, bevor du das PDH öffnen kannst. Melde dich an einem PC oder Handy im PDH an und vergib ein neues Passwort – oder melde dich hier mit deiner Karte an. Stempeln und Buchen am Terminal geht weiter."
+
+// terminalPDHRefuse: „PDH öffnen“ geht nicht – der Grund und der Weg zurück (am Terminal gibt es keinen Zurück-Knopf).
+func terminalPDHRefuse(w http.ResponseWriter, lang, msg string) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusForbidden)
+	_, _ = w.Write([]byte(`<!DOCTYPE html><html lang="` + html.EscapeString(lang) + `"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">` +
+		`<meta name="color-scheme" content="dark"><title>` + html.EscapeString(tr(lang, "PDH öffnen")) + `</title></head>` +
+		`<body style="font:1.4em/1.5 system-ui,sans-serif;max-width:32em;margin:10vh auto;padding:0 1em"><p role="alert">` + html.EscapeString(tr(lang, msg)) + `</p>` +
+		`<form method="get" action="/terminal"><button type="submit" style="font:inherit;padding:.8em 1.2em">` + html.EscapeString(tr(lang, "Zurück zum Terminal")) + `</button></form></body></html>`))
 }
 
 // TerminalPDHStart: POST /terminal/pdh (optional next = Ziel in PDH)

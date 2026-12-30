@@ -68,7 +68,7 @@ func (s *Service) Register(ctx context.Context, in *CreateUserInput) (*User, err
 	}
 	if in.Password != "" {
 		// Erstanmeldung: das vom Administrator vergebene Passwort muss geaendert werden
-		if err := s.repo.storePassword(ctx, u.ID, u.PasswordHash, policy.ChangeOnFirstLogin && !in.IsSystemUser); err != nil {
+		if err := s.repo.storePassword(ctx, u.ID, u.PasswordHash, policy.ChangeOnFirstLogin && !in.IsSystemUser, true); err != nil {
 			return nil, fmt.Errorf("passwort speichern: %w", err)
 		}
 	}
@@ -186,7 +186,7 @@ func (s *Service) UpdateWithPassword(ctx context.Context, u *User, password stri
 	if err := s.repo.Update(ctx, u); err != nil {
 		return err
 	}
-	return s.repo.storePassword(ctx, u.ID, u.PasswordHash, policy.ChangeAfterAdminReset && !u.IsSystemUser)
+	return s.repo.storePassword(ctx, u.ID, u.PasswordHash, policy.ChangeAfterAdminReset && !u.IsSystemUser, true)
 }
 
 // UpdateExternal speichert eine Zeitarbeitskraft; ein gesetztes Kennwort folgt der Richtlinie und muss je nach
@@ -208,7 +208,7 @@ func (s *Service) UpdateExternal(ctx context.Context, u *User, password string) 
 		return ok, err
 	}
 	if password != "" {
-		if err := s.repo.storePassword(ctx, u.ID, string(hash), policy.ChangeAfterAdminReset); err != nil {
+		if err := s.repo.storePassword(ctx, u.ID, string(hash), policy.ChangeAfterAdminReset, true); err != nil {
 			return true, fmt.Errorf("passwort speichern: %w", err)
 		}
 	}
@@ -240,7 +240,7 @@ func (s *Service) SetPassword(ctx context.Context, id, password string) error {
 	if err != nil {
 		return fmt.Errorf("passwort hash: %w", err)
 	}
-	return s.repo.storePassword(ctx, id, string(hash), false)
+	return s.repo.storePassword(ctx, id, string(hash), false, false)
 }
 
 // Policy, SavePolicy, PasswordState, SetMustChange: siehe password_policy.go.
@@ -253,6 +253,10 @@ func (s *Service) PasswordState(ctx context.Context, id string) PasswordState {
 }
 func (s *Service) SetMustChange(ctx context.Context, id string, on bool) error {
 	return s.repo.SetMustChange(ctx, id, on)
+}
+func (s *Service) RequireChangeAll(ctx context.Context) error { return s.repo.RequireChangeAll(ctx) }
+func (s *Service) UseLater(ctx context.Context, id string, seen int) (bool, error) {
+	return s.repo.UseLater(ctx, id, seen, s.repo.LoadPolicy(ctx))
 }
 
 // ErrWrongPassword: aktuelles Passwort stimmt nicht (Passwort aendern).
