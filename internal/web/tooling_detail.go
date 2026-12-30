@@ -17,6 +17,7 @@ import (
 
 	"pdh/internal/core/tooling"
 	"pdh/internal/modules/attachments"
+	"pdh/internal/modules/inventory"
 )
 
 // Werkzeugarchiv: Akte (Reiter Übersicht, Stammdaten, Einsätze, Schärfungen, Buchungen, Dokumente, Änderungen), Anlegen,
@@ -25,6 +26,7 @@ import (
 // toolingUseRow: ein Einsatz.
 type toolingUseRow struct {
 	ID, ItemID, Item, ItemName, PlaceID, Place, InfraID, Infra string
+	PartID                                                     string // Kleinteile als Menge: statt ItemID, Item = Stückzahl und Teilenummer
 	Start, End, By, EndBy, Note, Reason, FaultID, Fault        string
 	Unplanned, Open                                            bool
 	Hidden                                                     bool // an einer Anlage, die die Person nicht sieht: ohne Zeiten, Personen und Werte
@@ -32,7 +34,11 @@ type toolingUseRow struct {
 	StartedAt                                                  time.Time
 	EndedAt                                                    *time.Time
 	Values                                                     []toolingUseValue // Laufleistung je Einheit
+	foreign                                                    bool              // Kleinteile einer anderen Abteilung: ohne Name, Bemerkung und Werte
 }
+
+func (u toolingUseRow) ItemURL() string   { return toolingItemURL(u.ItemID, u.PartID) }
+func (u toolingUseRow) ItemLabel() string { return joinSub(u.Item, u.ItemName) }
 
 // toolingEventRow: ein Schritt des Verlaufs.
 type toolingEventRow struct {
@@ -105,9 +111,9 @@ func (h *Handler) toolingUsesBy(ctx context.Context, places toolingPlaces, order
 	rows, err := h.db.Query(ctx, `SELECT u.id::text, COALESCE(u.item_id::text, ''), COALESCE(i.number, ''), COALESCE(i.name, ''), p.id::text, p.name,
 			u.infrastructure_id::text, u.started_at, u.ended_at, COALESCE(TRIM(su.first_name || ' ' || su.last_name), ''),
 			COALESCE(TRIM(eu.first_name || ' ' || eu.last_name), ''), u.start_note, u.end_note, COALESCE(r.name, ''), u.unplanned,
-			COALESCE(u.fault_id::text, ''), COALESCE(f.title, '')
+			COALESCE(u.fault_id::text, ''), COALESCE(f.title, ''), COALESCE(u.part_id::text, ''), COALESCE(u.qty, 0)::float8, COALESCE(sp.unit, ''), COALESCE(sp.part_number, ''), COALESCE(sp.name, '')
 		FROM tooling_uses u JOIN tooling_places p ON p.id = u.place_id
-		LEFT JOIN tooling_items i ON i.id = u.item_id
+		LEFT JOIN tooling_items i ON i.id = u.item_id LEFT JOIN spare_parts sp ON sp.id = u.part_id
 		LEFT JOIN users su ON su.id = u.started_by LEFT JOIN users eu ON eu.id = u.ended_by
 		LEFT JOIN tooling_reasons r ON r.id = u.reason_id LEFT JOIN faults f ON f.id = u.fault_id
 		WHERE u.voided_at IS NULL AND `+cond+` ORDER BY `+order+` LIMIT `+strconv.Itoa(limit), args...)
@@ -118,19 +124,25 @@ func (h *Handler) toolingUsesBy(ctx context.Context, places toolingPlaces, order
 	var out []toolingUseRow
 	for rows.Next() {
 		var u toolingUseRow
-		var startNote, endNote string
+		var startNote, endNote, unit, number, part string
+		var qty float64
 		if err := rows.Scan(&u.ID, &u.ItemID, &u.Item, &u.ItemName, &u.PlaceID, &u.Place, &u.InfraID, &u.StartedAt, &u.EndedAt, &u.By, &u.EndBy,
-			&startNote, &endNote, &u.Reason, &u.Unplanned, &u.FaultID, &u.Fault); err != nil {
+			&startNote, &endNote, &u.Reason, &u.Unplanned, &u.FaultID, &u.Fault, &u.PartID, &qty, &unit, &number, &part); err != nil {
 			return nil, err
 		}
 		u.Start, u.End, u.Open, u.Note = toolingAt(&u.StartedAt), toolingAt(u.EndedAt), u.EndedAt == nil, joinSub(startNote, endNote)
+		if u.PartID != "" {
+			if u.Item, u.ItemName = toolingQty(qty, unit)+" "+number, part; !places.parts[u.PartID] {
+				u.PartID, u.Item, u.ItemName, u.Note, u.foreign = "", "", tr(places.lang, toolingPartForeign), "", true
+			}
+		}
 		end := time.Now()
 		if u.EndedAt != nil {
 			end = *u.EndedAt
 		}
 		u.Days = max(0, int(end.Sub(u.StartedAt).Hours()/24))
 		if u.Infra = places.infraName(u.InfraID); !places.sees(u.InfraID) {
-			u = toolingUseRow{ID: u.ID, ItemID: u.ItemID, Item: u.Item, ItemName: u.ItemName, InfraID: u.InfraID, Infra: u.Infra, Unplanned: u.Unplanned, Open: u.Open, Hidden: true}
+			u = toolingUseRow{ID: u.ID, ItemID: u.ItemID, PartID: u.PartID, Item: u.Item, ItemName: u.ItemName, foreign: u.foreign, InfraID: u.InfraID, Infra: u.Infra, Unplanned: u.Unplanned, Open: u.Open, Hidden: true}
 		}
 		out = append(out, u)
 	}
@@ -889,30 +901,42 @@ func (h *Handler) ToolingDeleteWeb(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	var number string
 	var files attachments.Removed
-	err := h.toolingBook(ctx, nil, toolingBasis{items: []string{id}}, allowed, func(tx pgx.Tx) error {
-		if err := tx.QueryRow(ctx, `SELECT number FROM tooling_items WHERE id = $1::uuid`, id).Scan(&number); err != nil {
-			if errors.Is(err, pgx.ErrNoRows) {
-				return errors.New("Dieses Werkzeug gibt es nicht mehr.")
-			}
-			return err
-		}
-		if err := tooling.Delete(ctx, tx, id, ""); err != nil {
-			return err
-		}
-		for _, table := range []string{"record_field_values", "record_field_sets"} {
-			if _, err := tx.Exec(ctx, `DELETE FROM `+table+` WHERE module = $1 AND record_id = $2::uuid`, toolingRef, id); err != nil {
+	var moves []*inventory.StockMovement
+	basis, err := h.toolingOriginBasis(ctx, id)
+	if err == nil {
+		gate := allowed
+		allowed = func() error {
+			if err := gate(); err != nil {
 				return err
 			}
+			return h.toolingPartNodesAllowed(r, basis.moved)
 		}
-		var err error
-		files, err = attachments.DeleteRecordRows(ctx, tx, toolingRef, id)
-		return err
-	})
+		err = h.toolingBook(ctx, nil, basis.toolingBasis, allowed, func(tx pgx.Tx) error {
+			if err := tx.QueryRow(ctx, `SELECT number FROM tooling_items WHERE id = $1::uuid`, id).Scan(&number); err != nil {
+				if errors.Is(err, pgx.ErrNoRows) {
+					return errors.New("Dieses Werkzeug gibt es nicht mehr.")
+				}
+				return err
+			}
+			var err error
+			if moves, err = tooling.Delete(ctx, tx, id, getUser(r).ID); err != nil {
+				return err
+			}
+			for _, table := range []string{"record_field_values", "record_field_sets"} {
+				if _, err := tx.Exec(ctx, `DELETE FROM `+table+` WHERE module = $1 AND record_id = $2::uuid`, toolingRef, id); err != nil {
+					return err
+				}
+			}
+			files, err = attachments.DeleteRecordRows(ctx, tx, toolingRef, id)
+			return err
+		})
+	}
 	if err != nil {
 		http.Redirect(w, r, toolingURL+"/"+id+"?fehler="+url.QueryEscape(toolingErr(lang, err)), http.StatusSeeOther)
 		return
 	}
 	attachments.RemoveFiles(ctx, h.db, files)
+	inventory.PublishBooked(moves...)
 	http.Redirect(w, r, toolingURL+"?liste=1&msg="+url.QueryEscape(fmt.Sprintf(tr(lang, "%s gelöscht."), number)), http.StatusSeeOther)
 }
 

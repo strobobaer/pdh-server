@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"pdh/internal/core/tooling"
+	"pdh/internal/modules/inventory"
 )
 
 // Werkzeugarchiv: Assistent „Werkzeugwechsel“ (/werkzeuge/wechsel). Schritt 1 wählt die Einsatzstelle, danach steht
@@ -36,6 +37,9 @@ type toolingChangeData struct {
 	OutOnly       string // Hinweis: hier lässt sich nur noch ausbauen
 	Step          string // Schritt mit dem Fehler (tooling.StepOf)
 	Stock         []toolingItem
+	OutPart       *toolingPartOut    // eingebaute Kleinteile
+	StockParts    []toolingPartStock // scharfe Kleinteile je Lagerort
+	Split         string             // Ergebnis: Aufteilung der ausgebauten Menge
 	ChangeReasons []partnerOption
 	RetireReasons []partnerOption
 	Storages      []partnerOption
@@ -53,6 +57,11 @@ type toolingChangeData struct {
 	Msg, Err string
 
 	in func(infraID string) bool // nur Einsatzstellen dieser Anlagen (Terminal); nil = alle
+}
+
+// PartChange: Beim gerade gebuchten Wechsel waren Kleinteile dabei.
+func (d toolingChangeData) PartChange() bool {
+	return d.P.PartID != "" || (d.Removed != nil && d.Removed.PartID != "")
 }
 
 // ToolingChangePage: GET /werkzeuge/wechsel?stelle=&anlage=&rein=.
@@ -114,6 +123,12 @@ func (h *Handler) toolingChangeLoad(r *http.Request, d *toolingChangeData, place
 		if !p.Usable() || (d.in != nil && !d.in(p.InfraID)) || !can(p.InfraID) {
 			continue
 		}
+		if d.in != nil && (p.Parts || p.Tracking == tooling.TrackQuantity) { // Mengen teilt nur der Assistent am PC auf
+			if p.ID == placeID {
+				placeID, d.Err = "", errToolingPartsTerminal.Error()
+			}
+			continue
+		}
 		p.CanChange = true
 		if p.ID == placeID {
 			d.P = &p
@@ -142,6 +157,11 @@ func (h *Handler) toolingChangeLoad(r *http.Request, d *toolingChangeData, place
 	if d.P.ItemID != "" {
 		d.Out = at[d.P.ItemID]
 	}
+	if d.P.PartID != "" {
+		if d.OutPart, err = h.toolingPartOut(r, *d.P); err != nil {
+			return status, err
+		}
+	}
 	if d.P.UseID != "" {
 		if d.Stamp, err = tooling.UseStamp(ctx, h.db, d.P.UseID); err != nil {
 			return status, err
@@ -157,6 +177,9 @@ func (h *Handler) toolingChangeLoad(r *http.Request, d *toolingChangeData, place
 		d.OutOnly = tr(lang, "Die Einsatzstelle ist stillgelegt. Das Werkzeug lässt sich hier nur noch ausbauen.")
 	}
 	sight, err := h.stockScopeFor(r, permToolingChange)
+	if err == nil && d.OutOnly == "" && d.in == nil {
+		d.StockParts, err = h.toolingPartStocks(r, places, d.P.KindID)
+	}
 	if err == nil && d.OutOnly == "" {
 		d.Stock, err = h.toolingItems(ctx, sight, `i.status = 'stock' AND i.kind_id = $2::uuid`, d.P.KindID)
 	}
@@ -180,6 +203,14 @@ func (h *Handler) toolingChangeLoad(r *http.Request, d *toolingChangeData, place
 				d.F.Set("ziel", tooling.ToStock)
 			}
 		}
+		if x := d.OutPart; x != nil { // übliche Aufteilung: stumpf, ohne Schärfen verbraucht
+			key := "qty_blunt"
+			if !x.Sharpenable {
+				key = "qty_gone"
+			}
+			d.F.Set(key, toolingNum(&x.Qty))
+			d.F.Set("storage_node_id", x.From)
+		}
 		if d.OutOnly != "" {
 			d.F.Set("nichts", "1")
 		}
@@ -189,7 +220,7 @@ func (h *Handler) toolingChangeLoad(r *http.Request, d *toolingChangeData, place
 			d.Once = o
 		}
 	}
-	if d.Out != nil {
+	if d.Out != nil || d.OutPart != nil {
 		when, err := toolingWhen(d.F.Get("at"), d.Now)
 		if err != nil {
 			when = time.Now()
@@ -233,10 +264,10 @@ func (h *Handler) ToolingSuggestWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, toolingErr(lang, err), http.StatusUnprocessableEntity)
 		return
 	}
-	var infra, use, item string
-	err = h.db.QueryRow(ctx, `SELECT u.infrastructure_id::text, u.id::text, COALESCE(u.item_id::text, '') FROM tooling_uses u
-		WHERE u.place_id = $1::uuid AND u.ended_at IS NULL AND u.voided_at IS NULL AND u.parent_use_id IS NULL`, place).Scan(&infra, &use, &item)
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && (item == "" || !h.toolingAtInfra(r, permToolingChange, infra) || !h.toolingCan(r, permToolingChange, item))) {
+	var infra, use, item, part string
+	err = h.db.QueryRow(ctx, `SELECT u.infrastructure_id::text, u.id::text, COALESCE(u.item_id::text, ''), COALESCE(u.part_id::text, '') FROM tooling_uses u
+		WHERE u.place_id = $1::uuid AND u.ended_at IS NULL AND u.voided_at IS NULL AND u.parent_use_id IS NULL`, place).Scan(&infra, &use, &item, &part)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && (!h.toolingAtInfra(r, permToolingChange, infra) || !((item != "" && h.toolingCan(r, permToolingChange, item)) || (part != "" && h.canSeePart(r, part))))) {
 		deny()
 		return
 	}
@@ -273,6 +304,12 @@ func (h *Handler) toolingChangeResult(r *http.Request, d *toolingChangeData, pla
 	if err != nil {
 		componentLog("werkzeuge").Error().Err(err).Msg("ergebnis laden")
 		return
+	}
+	if len(uses) == 1 && uses[0].PartID != "" {
+		d.Removed = &uses[0]
+		if d.Split, err = h.toolingPartSplit(r.Context(), d.Lang, uses[0].ID); err != nil {
+			componentLog("werkzeuge").Error().Err(err).Msg("aufteilung laden")
+		}
 	}
 	if len(uses) == 1 && at[uses[0].ItemID] != nil {
 		d.Removed = &uses[0]
@@ -318,7 +355,28 @@ func toolingChangeInput(f url.Values, uid string) (tooling.ChangeInput, error) {
 	} else {
 		in.FaultID = ""
 	}
-	if in.OutTo == tooling.ToRetire || in.OutTo == tooling.ToPropose {
+	if part, ok := strings.CutPrefix(in.In, toolingPartPick); ok {
+		in.In = ""
+		in.InPart, in.InNode, _ = strings.Cut(part, ":")
+		if !bareUUIDRe.MatchString(in.InPart) || !bareUUIDRe.MatchString(in.InNode) {
+			return in, errors.New("Ungültige Auswahl.")
+		}
+	}
+	var qtyErr error
+	if in.ExpectUse != "" {
+		for _, q := range []struct {
+			field, label string
+			to           *float64
+		}{{"qty_blunt", "stumpf", &in.OutBlunt}, {"qty_back", "unbenutzt zurück", &in.OutBack}, {"qty_gone", "ausgemustert", &in.OutGone}} {
+			v, err := toolingPosNum(get(q.field), q.label)
+			if err != nil && qtyErr == nil {
+				qtyErr = tooling.At(tooling.StepOut, inField(q.field, err))
+			} else if v != nil {
+				*q.to = *v
+			}
+		}
+	}
+	if in.OutTo == tooling.ToRetire || in.OutTo == tooling.ToPropose || in.OutGone > 0 {
 		in.RetireReasonID = get("retire_reason_id")
 	}
 	if in.ExpectUse == "" { // Einsatzstelle war leer: nichts kommt heraus
@@ -339,6 +397,9 @@ func toolingChangeInput(f url.Values, uid string) (tooling.ChangeInput, error) {
 	case (in.OutTo == tooling.ToRetire || in.OutTo == tooling.ToPropose) && in.RetireReasonID == "":
 		return in, tooling.At(tooling.StepOut, inField("retire_reason_id", errors.New("Bitte einen Grund für das Ausmustern wählen.")))
 	}
+	if qtyErr != nil {
+		return in, qtyErr
+	}
 	var err error // in der Reihenfolge der Schritte
 	if in.At, err = toolingWhen(f.Get("at"), f.Get("at0")); err != nil {
 		return in, tooling.At(tooling.StepWhen, err)
@@ -350,7 +411,16 @@ func toolingChangeInput(f url.Values, uid string) (tooling.ChangeInput, error) {
 		}
 	}
 	if get("nichts") == "1" {
-		in.In = ""
+		in.In, in.InPart, in.InNode = "", "", ""
+	} else if in.InPart != "" {
+		n, err := toolingPosNum(get("in_qty"), "Stückzahl")
+		if err == nil && (n == nil || *n == 0) {
+			err = errors.New("Bitte angeben, wie viele Stück eingebaut werden.")
+		}
+		if err != nil {
+			return in, tooling.At(tooling.StepIn, inField("in_qty", err))
+		}
+		in.InQty = *n
 	} else if in.In == "" {
 		return in, tooling.At(tooling.StepIn, inField("rein", errors.New("Bitte ein Werkzeug zum Einbauen wählen oder „Nichts einbauen“ ankreuzen.")))
 	}
@@ -367,12 +437,17 @@ func (h *Handler) toolingChangeAllowed(r *http.Request, in tooling.ChangeInput) 
 	if infra == "" || !h.toolingAtInfra(r, permToolingChange, infra) {
 		return errors.New("An dieser Einsatzstelle darfst du nicht wechseln.")
 	}
+	if in.InPart != "" && !h.canSeePart(r, in.InPart) {
+		return tooling.At(tooling.StepIn, inField("rein", errors.New("Diese Kleinteile darfst du nicht einbauen.")))
+	}
 	if in.In != "" && !h.toolingCan(r, permToolingChange, in.In) {
 		return tooling.At(tooling.StepIn, inField("rein", errors.New("Dieses Werkzeug darfst du nicht einbauen.")))
 	}
 	if in.ExpectUse != "" {
-		var out string
-		err := h.db.QueryRow(ctx, `SELECT COALESCE(item_id::text, '') FROM tooling_uses WHERE id = $1::uuid AND place_id = $2::uuid`, in.ExpectUse, in.PlaceID).Scan(&out)
+		var out, part string
+		var sharpenable bool
+		err := h.db.QueryRow(ctx, `SELECT COALESCE(u.item_id::text, ''), COALESCE(u.part_id::text, ''), k.sharpenable FROM tooling_uses u JOIN tooling_places p ON p.id = u.place_id
+			JOIN tooling_kinds k ON k.id = p.kind_id WHERE u.id = $1::uuid AND u.place_id = $2::uuid`, in.ExpectUse, in.PlaceID).Scan(&out, &part, &sharpenable)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return tooling.ErrStale
 		}
@@ -382,12 +457,30 @@ func (h *Handler) toolingChangeAllowed(r *http.Request, in tooling.ChangeInput) 
 		if out != "" && !h.toolingCan(r, permToolingChange, out) {
 			return errors.New("Das eingebaute Werkzeug gehört zu einer anderen Abteilung. Du darfst es nicht ausbauen.")
 		}
-		if in.OutTo == tooling.ToRetire && !h.toolingCan(r, permToolingRetire, out) {
+		if part != "" {
+			if !h.canSeePart(r, part) {
+				return errors.New("Die eingebauten Kleinteile gehören zu einer anderen Abteilung. Du darfst sie nicht ausbauen.")
+			}
+			if in.OutGone > 0 && sharpenable && !h.toolingAtInfra(r, permToolingRetire, infra) {
+				return tooling.At(tooling.StepOut, inField("qty_gone", errors.New("Ausmustern darfst du nicht. Bitte die Teile als stumpf eintragen.")))
+			}
+		}
+		if out != "" && in.OutTo == tooling.ToRetire && !h.toolingCan(r, permToolingRetire, out) {
 			return tooling.At(tooling.StepOut, errors.New("Ausmustern darfst du nicht. Bitte „Ausmustern vorschlagen“ wählen."))
 		}
 	}
-	if err := h.toolingNodeAllowed(r, permToolingChange, in.StorageID); err != nil {
-		return tooling.At(tooling.StepOut, err)
+	for _, n := range in.Nodes {
+		if err := h.toolingPartNodesAllowed(r, []tooling.PartNode{n}); err != nil {
+			if n.Part == in.InPart && n.Node == in.InNode {
+				return tooling.At(tooling.StepIn, inField("rein", err))
+			}
+			return tooling.At(tooling.StepOut, err)
+		}
+	}
+	if in.StorageID != "" && len(in.Nodes) == 0 {
+		if err := h.toolingNodeAllowed(r, permToolingChange, in.StorageID); err != nil {
+			return tooling.At(tooling.StepOut, err)
+		}
 	}
 	if in.FaultID != "" {
 		return tooling.At(tooling.StepOut, h.toolingFaultOK(ctx, r, in.FaultID, infra))
@@ -395,20 +488,29 @@ func (h *Handler) toolingChangeAllowed(r *http.Request, in tooling.ChangeInput) 
 	return nil
 }
 
-// toolingChangeItems: beide Werkzeuge des Wechsels.
-func (h *Handler) toolingChangeItems(ctx context.Context, in tooling.ChangeInput) (ids []string, err error) {
+// toolingChangeItems: beide Werkzeuge und die Kleinteile des Wechsels.
+func (h *Handler) toolingChangeItems(ctx context.Context, in tooling.ChangeInput) (ids, parts []string, err error) {
 	if in.In != "" {
 		ids = append(ids, in.In)
 	}
+	if in.InPart != "" {
+		parts = append(parts, in.InPart)
+	}
 	if in.ExpectUse == "" {
-		return ids, nil
+		return ids, parts, nil
 	}
-	var out string
-	err = h.db.QueryRow(ctx, `SELECT COALESCE(item_id::text, '') FROM tooling_uses WHERE id = $1::uuid`, in.ExpectUse).Scan(&out)
+	var out, part string
+	err = h.db.QueryRow(ctx, `SELECT COALESCE(item_id::text, ''), COALESCE(part_id::text, '') FROM tooling_uses WHERE id = $1::uuid`, in.ExpectUse).Scan(&out, &part)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return ids, tooling.ErrStale
+		return ids, parts, tooling.ErrStale
 	}
-	return append(ids, out), err
+	if part != "" {
+		parts = append(parts, part)
+	}
+	if out != "" {
+		ids = append(ids, out)
+	}
+	return ids, parts, err
 }
 
 // toolingChangeBook liest das Formular und bucht den Wechsel – Assistent und Terminal. r trägt die Person, path die Seite.
@@ -421,8 +523,19 @@ func (h *Handler) toolingChangeBook(r *http.Request, f url.Values, uid, path str
 		return in, res, err
 	}
 	basis := toolingBasis{places: []string{in.PlaceID}, nodes: []string{in.StorageID}}
-	if basis.items, err = h.toolingChangeItems(ctx, in); err != nil {
+	if basis.items, basis.parts, err = h.toolingChangeItems(ctx, in); err != nil {
 		return in, res, err
+	}
+	if len(basis.parts) > 0 {
+		if within != nil { // Terminal
+			return in, res, errToolingPartsTerminal
+		}
+		if err = tooling.ResolveParts(ctx, h.db, &in); err != nil {
+			return in, res, err
+		}
+		for _, n := range in.Nodes {
+			basis.nodes = append(basis.nodes, n.Node)
+		}
 	}
 	allowed := func() error { return h.toolingChangeAllowed(r, in) }
 	err = h.toolingBook(ctx, toolingOnce("tooling-change", path, uid, f.Get("once")), basis, allowed, func(tx pgx.Tx) error {
@@ -435,6 +548,9 @@ func (h *Handler) toolingChangeBook(r *http.Request, f url.Values, uid, path str
 		res, err = tooling.Change(ctx, tx, in)
 		return err
 	})
+	if err == nil {
+		inventory.PublishBooked(res.Moves...)
+	}
 	return in, res, err
 }
 

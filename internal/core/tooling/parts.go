@@ -62,7 +62,7 @@ func qtyText(v float64) string {
 const deptChain = `WITH RECURSIVE d AS (%s UNION ALL SELECT p.parent_id, d.depth + 1 FROM d JOIN departments p ON p.id = d.id WHERE p.parent_id IS NOT NULL AND d.depth < 50)`
 
 const pickRole = ` SELECT r.storage_node_id::text FROM tooling_stock_roles r JOIN storage_nodes n ON n.id = r.storage_node_id AND n.active
-	LEFT JOIN d ON d.id = r.department_id WHERE r.role = $2 AND (r.department_id IS NULL OR d.id IS NOT NULL) ORDER BY d.depth NULLS LAST, r.id LIMIT 1`
+	LEFT JOIN d ON d.id = r.department_id WHERE r.role = $2 AND (r.department_id IS NULL OR d.id IS NOT NULL) ORDER BY d.depth NULLS LAST, r.id LIMIT 1 FOR SHARE OF r` // die Einstellungen sperren die Zeile FOR UPDATE
 
 var roleNames = map[string]string{RoleInUse: "im Einsatz", RoleBlunt: "stumpf", RoleAway: "außer Haus"}
 
@@ -329,6 +329,9 @@ func unmountPart(ctx context.Context, tx pgx.Tx, p changePlan, infra string, at 
 		reason = in.ReasonID
 	}
 	if in.OutGone > 0 && info.sharpenable {
+		if in.RetireReasonID == "" {
+			return nil, refuseAt("retire_reason_id", "Bitte einen Grund für das Ausmustern wählen.")
+		}
 		if err := checkReason(ctx, tx, "retire", in.RetireReasonID); err != nil {
 			return nil, err
 		}

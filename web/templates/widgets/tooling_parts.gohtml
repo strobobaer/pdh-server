@@ -45,7 +45,7 @@
 {{if .Uses}}<div class="lb-scroll"><table class="lb-table tl-row">
   <thead><tr>{{if $i}}<th>{{t "Werkzeug"}}</th>{{end}}{{if $p}}<th>{{t "Einsatzort"}}</th>{{end}}<th>{{t "Eingebaut"}}</th><th>{{t "Ausgebaut"}}</th><th class="lb-num">{{t "Tage"}}</th><th>{{t "Laufleistung"}}</th><th>{{t "Wechsel"}}</th><th>{{t "Bemerkung"}}</th></tr></thead>
   <tbody>{{range .Uses}}<tr>
-    {{if $i}}<td data-label="{{t "Werkzeug"}}" class="lb-wrap">{{if .ItemID}}<a href="/werkzeuge/{{.ItemID}}">{{.Item}} · {{.ItemName}}</a>{{else}}{{.ItemName}}{{end}}</td>{{end}}
+    {{if $i}}<td data-label="{{t "Werkzeug"}}" class="lb-wrap">{{if .ItemURL}}<a href="{{.ItemURL}}">{{.ItemLabel}}</a>{{else}}{{.ItemName}}{{end}}</td>{{end}}
     {{if $p}}<td data-label="{{t "Einsatzort"}}" class="lb-wrap">{{.Infra}}{{if .Place}} · <a href="/werkzeuge/stellen/{{.PlaceID}}">{{.Place}}</a>{{end}}</td>{{end}}
     {{if .Hidden}}<td data-label="{{t "Eingebaut"}}">–</td><td data-label="{{t "Ausgebaut"}}">{{if .Open}}<span class="badge b-blue">{{t "im Einsatz"}}</span>{{else}}–{{end}}</td><td data-label="{{t "Tage"}}" class="lb-num">–</td><td data-label="{{t "Laufleistung"}}">–</td><td data-label="{{t "Wechsel"}}">–</td><td data-label="{{t "Bemerkung"}}">–</td>{{else}}
     <td data-label="{{t "Eingebaut"}}">{{.Start}}{{with .By}}<br><small class="rec-sub">{{.}}</small>{{end}}</td>
@@ -67,7 +67,7 @@
     <tbody>{{range .Places}}<tr>
       {{if $.MultiInfra}}<td data-label="{{t "Anlage"}}" class="lb-wrap">{{.Infra}}</td>{{end}}
       <td data-label="{{t "Einsatzstelle"}}" class="lb-wrap"><a href="{{.URL}}">{{.Name}}</a> <small class="rec-sub">{{.Kind}}</small></td>
-      <td data-label="{{t "Eingebaut"}}" class="lb-wrap">{{if .ItemID}}<a href="/werkzeuge/{{.ItemID}}">{{.Item}} · {{.ItemName}}</a>{{else if .UseID}}{{.ItemName}}{{else}}<span class="rec-sub">{{t "leer"}}</span>{{end}}</td>
+      <td data-label="{{t "Eingebaut"}}" class="lb-wrap">{{if .ItemURL}}<a href="{{.ItemURL}}">{{.ItemLabel}}</a>{{else if .UseID}}{{.ItemName}}{{else}}<span class="rec-sub">{{t "leer"}}</span>{{end}}</td>
       <td data-label="{{t "seit"}}">{{or .SinceText "–"}}</td>
       <td data-label="{{t "Laufleistung"}}" class="lb-wrap">{{template "tooling-due" .Due}}</td>
       <td>{{if .CanChange}}<a class="btn btn-small" href="/werkzeuge/wechsel?stelle={{.ID}}"><i class="ti ti-replace" aria-hidden="true"></i> {{t "Wechseln"}}</a>{{end}}</td>

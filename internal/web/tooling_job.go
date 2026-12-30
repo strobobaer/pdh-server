@@ -125,7 +125,10 @@ type toolingReceiver struct {
 // der Sperre werden Stand, Zuständige und die Abteilungen von Anlage und Werkzeug neu gelesen. Hat sich etwas geändert, wartet
 // alles auf den nächsten Lauf. Ein Recht, das genau in diesem Augenblick entzogen wird, wirkt erst bei der nächsten Meldung.
 func (h *Handler) toolingAlert(ctx context.Context, s tooling.UseState, now time.Time) error {
-	basis := toolingBasis{places: []string{s.PlaceID}, items: []string{s.ItemID}, infras: []string{s.InfraID}}
+	basis := toolingBasis{places: []string{s.PlaceID}, infras: []string{s.InfraID}}
+	if s.ItemID != "" {
+		basis.items = []string{s.ItemID}
+	}
 	before, err := basis.read(ctx, h.db)
 	if err != nil {
 		return err
@@ -142,8 +145,8 @@ func (h *Handler) toolingAlert(ctx context.Context, s tooling.UseState, now time
 		}
 		var infra, place, number, name string
 		// Sperre am Einsatz: Ein gleichzeitiger Wechsel beendet ihn entweder vorher oder sieht die Aufgabe
-		err := tx.QueryRow(ctx, `SELECT f.name, p.name, i.number, i.name FROM tooling_uses u JOIN tooling_places p ON p.id = u.place_id
-			JOIN infrastructure f ON f.id = u.infrastructure_id JOIN tooling_items i ON i.id = u.item_id
+		err := tx.QueryRow(ctx, `SELECT f.name, p.name, COALESCE(i.number, sp.part_number, ''), COALESCE(i.name, sp.name, '') FROM tooling_uses u JOIN tooling_places p ON p.id = u.place_id
+			JOIN infrastructure f ON f.id = u.infrastructure_id LEFT JOIN tooling_items i ON i.id = u.item_id LEFT JOIN spare_parts sp ON sp.id = u.part_id
 			WHERE u.id = $1::uuid AND u.ended_at IS NULL AND u.voided_at IS NULL FOR UPDATE OF u`, s.UseID).Scan(&infra, &place, &number, &name)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
@@ -155,7 +158,7 @@ func (h *Handler) toolingAlert(ctx context.Context, s tooling.UseState, now time
 		if err != nil || len(fresh) == 0 {
 			return err
 		}
-		if f := fresh[0]; f.Resp != s.Resp || f.Group != s.Group || f.InfraID != s.InfraID || f.ItemID != s.ItemID {
+		if f := fresh[0]; f.Resp != s.Resp || f.Group != s.Group || f.InfraID != s.InfraID || f.ItemID != s.ItemID || f.PartID != s.PartID {
 			return nil
 		}
 		if now, err := basis.read(ctx, tx); err != nil || now != before {
@@ -260,7 +263,7 @@ func (h *Handler) toolingReceivers(ctx context.Context, s tooling.UseState) ([]t
 		p := toolingReceiver{ID: uid}
 		if r, ok := h.toolingAsUser(ctx, uid); ok {
 			p.Sees = h.toolingAtInfra(r, permToolingView, s.InfraID)
-			p.Item = p.Sees && h.toolingCan(r, permToolingView, s.ItemID)
+			p.Item = p.Sees && ((s.ItemID != "" && h.toolingCan(r, permToolingView, s.ItemID)) || (s.PartID != "" && h.canSeePart(r, s.PartID)))
 		}
 		out = append(out, p)
 	}

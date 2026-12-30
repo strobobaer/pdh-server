@@ -32,7 +32,7 @@ type toolingSharpenData struct {
 	Tab, Action       string // Reiter; auftrag, versand oder zurueck
 	Orders            []toolingOrderRow
 	Count             map[string]int // offene Aufträge je Reiter
-	Users, Selected   []UserOption // Auswahl der Zuständigen; nach einem Fehler die gewählten
+	Users, Selected   []UserOption   // Auswahl der Zuständigen; nach einem Fehler die gewählten
 	Groups            []partnerOption
 	Services          []partnerOption
 	Last              map[string]string // letzter Schritt je wartendem Werkzeug

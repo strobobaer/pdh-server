@@ -171,7 +171,7 @@ func (h *Handler) toolingDues(ctx context.Context, lang string, to time.Time, co
 func (h *Handler) toolingPlaceDues(ctx context.Context, lang string, list []toolingPlaceRow) error {
 	var ids []string
 	for _, p := range list {
-		if p.UseID != "" && p.ItemID != "" {
+		if p.UseID != "" && (p.ItemID != "" || p.PartID != "") {
 			ids = append(ids, p.UseID)
 		}
 	}
@@ -194,7 +194,7 @@ func (h *Handler) toolingUseValues(ctx context.Context, lang string, uses []tool
 	at := map[string]int{}
 	ids := make([]string, 0, len(uses))
 	for i, u := range uses {
-		if u.Hidden {
+		if u.Hidden || u.foreign {
 			continue
 		}
 		at[u.ID] = i
@@ -347,14 +347,17 @@ func (h *Handler) ToolingValuesWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, tr(lang, "Die Eingabe konnte nicht gelesen werden."), http.StatusBadRequest)
 		return
 	}
-	var item, infra, place string
-	err := h.db.QueryRow(ctx, `SELECT COALESCE(item_id::text, ''), infrastructure_id::text, place_id::text FROM tooling_uses WHERE id = $1::uuid`, id).Scan(&item, &infra, &place)
+	var item, part, infra, place string
+	err := h.db.QueryRow(ctx, `SELECT COALESCE(item_id::text, ''), COALESCE(part_id::text, ''), infrastructure_id::text, place_id::text FROM tooling_uses WHERE id = $1::uuid`, id).Scan(&item, &part, &infra, &place)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		componentLog("werkzeuge").Error().Err(err).Msg("einsatz laden")
 		http.Error(w, tr(lang, "Das Werkzeug konnte gerade nicht geladen werden."), http.StatusInternalServerError)
 		return
 	}
-	if err != nil || item == "" || !h.toolingCan(r, permToolingChange, item) || !h.toolingAtInfra(r, permToolingChange, infra) {
+	may := func() bool {
+		return (item != "" && h.toolingCan(r, permToolingChange, item)) || (part != "" && h.canSeePart(r, part))
+	}
+	if err != nil || !may() || !h.toolingAtInfra(r, permToolingChange, infra) {
 		http.Error(w, tr(lang, "Keine Berechtigung."), http.StatusForbidden)
 		return
 	}
@@ -362,12 +365,16 @@ func (h *Handler) ToolingValuesWeb(w http.ResponseWriter, r *http.Request) {
 	in.Values, err = toolingValues(r.PostForm, true)
 	if err == nil {
 		allowed := func() error {
-			if !h.toolingCan(r, permToolingChange, item) || !h.toolingAtInfra(r, permToolingChange, infra) {
+			if !may() || !h.toolingAtInfra(r, permToolingChange, infra) {
 				return errors.New("Keine Berechtigung.")
 			}
 			return nil
 		}
-		err = h.toolingBook(ctx, nil, toolingBasis{places: []string{place}, items: []string{item}, infras: []string{infra}}, allowed,
+		basis := toolingBasis{places: []string{place}, infras: []string{infra}}
+		if item != "" {
+			basis.items = []string{item}
+		}
+		err = h.toolingBook(ctx, nil, basis, allowed,
 			func(tx pgx.Tx) error { return tooling.NoteValues(ctx, tx, in) })
 	}
 	q := url.Values{"tab": {"uses"}, "einsatz": {id}, "msg": {joinSub(tr(lang, "Gespeichert."), h.toolingTooLong(ctx, lang, id, in.Values))}}
@@ -375,7 +382,7 @@ func (h *Handler) ToolingValuesWeb(w http.ResponseWriter, r *http.Request) {
 		q.Del("msg")
 		q.Set("fehler", toolingErr(lang, err))
 	}
-	http.Redirect(w, r, toolingURL+"/"+item+"?"+q.Encode()+"#werte", http.StatusSeeOther)
+	http.Redirect(w, r, toolingItemURL(item, part)+"?"+q.Encode()+"#werte", http.StatusSeeOther)
 }
 
 // toolingTooLong: Hinweis (kein Verbot), wenn eine Laufleistung in Stunden höher ist als die Zeit seit dem Einbau.
@@ -402,8 +409,8 @@ func (h *Handler) toolingTooLong(ctx context.Context, lang, use string, values t
 
 // toolingNoteUnits: Felder für „Laufleistung eintragen“ an einem Einsatz des Werkzeugs, mit den gespeicherten Werten.
 func (h *Handler) toolingNoteUnits(ctx context.Context, lang, use string, open bool) ([]toolingUnitView, error) {
-	rows, err := h.db.Query(ctx, `SELECT n.id::text, n.name, n.short, v.value::float8 FROM tooling_uses u JOIN tooling_items i ON i.id = u.item_id
-		JOIN tooling_kind_units ku ON ku.kind_id = i.kind_id JOIN tooling_units n ON n.id = ku.unit_id
+	rows, err := h.db.Query(ctx, `SELECT n.id::text, n.name, n.short, v.value::float8 FROM tooling_uses u LEFT JOIN tooling_items i ON i.id = u.item_id
+		LEFT JOIN tooling_parts tp ON tp.part_id = u.part_id JOIN tooling_kind_units ku ON ku.kind_id = COALESCE(i.kind_id, tp.kind_id) JOIN tooling_units n ON n.id = ku.unit_id
 		LEFT JOIN tooling_use_values v ON v.use_id = u.id AND v.unit_id = n.id WHERE u.id = $1::uuid ORDER BY ku.main DESC, n.sort, lower(n.name)`, use)
 	if err != nil {
 		return nil, err

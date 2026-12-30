@@ -33,7 +33,8 @@ import (
 //	tooling_labels.go    Etikett „Werkzeug“ (Paket 4)
 //	tooling_scan.go      Scannen: QR-Code, Nummer, Gravur (Paket 4)
 //	terminal_tooling.go  Werkzeugwechsel am Terminal (Paket 4)
-//	tooling_settings.go  Arten, Einheiten und Gründe
+//	tooling_parts.go     Kleinteile als Menge: Rechte, Liste, Seite, Schritte, „Aus dem Lager übernehmen“ (Paket 5)
+//	tooling_settings.go  Arten, Einheiten, Gründe und Lagerorte für Kleinteile
 //	tooling_usage.go     Laufleistung, Intervalle, Zähler der Anlage (Paket 2)
 //	tooling_job.go       Meldungen und Aufgaben zu fälligen Wechseln
 //	tooling_widgets.go   Startseite des Bereichs, Widgets, Strg+K
@@ -55,6 +56,7 @@ const (
 	toolingChangeURL   = "/werkzeuge/wechsel"
 	toolingPlacesURL   = "/werkzeuge/stellen"
 	toolingSharpenURL  = "/werkzeuge/schaerfen"
+	toolingPartsURL    = "/werkzeuge/kleinteile"
 	toolingSettingsURL = "/werkzeuge/einstellungen"
 	overviewToolingURL = "/uebersicht/werkzeuge"
 
@@ -305,7 +307,8 @@ type toolingPlaces struct {
 	storageHidden map[string]bool
 	gone          map[string]bool // stillgelegte Anlagen mit Einsatzstellen
 	lang          string
-	cut           bool // toolingSome: es gibt mehr Werkzeuge als geladen
+	cut           bool            // toolingSome: es gibt mehr Werkzeuge als geladen
+	parts         map[string]bool // Kleinteile, die die Person sieht (tooling.view und ein Lagerrecht am Teil)
 }
 
 func (h *Handler) toolingPlacesFor(r *http.Request, sight stockScope) toolingPlaces {
@@ -314,6 +317,10 @@ func (h *Handler) toolingPlacesFor(r *http.Request, sight stockScope) toolingPla
 	p.storages, p.storagePath, p.storageHidden = h.stockVisiblePaths(r.Context(), sight)
 	if err := h.toolingGonePlaces(r, sight, &p); err != nil {
 		componentLog("werkzeuge").Error().Err(err).Msg("stillgelegte anlagen laden")
+	}
+	var err error
+	if p.parts, err = h.toolingPartsSeen(r); err != nil {
+		componentLog("werkzeuge").Error().Err(err).Msg("sichtbare kleinteile laden")
 	}
 	return p
 }
@@ -527,7 +534,7 @@ type toolingTabData struct {
 	Show   bool
 	Rows   []toolingItem
 	Orders []toolingOrderRow // Sendungen (nur am Partner)
-	Hint   string // was mitzählt
+	Hint   string            // was mitzählt
 	Err    string
 }
 
