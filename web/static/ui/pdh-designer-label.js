@@ -414,23 +414,34 @@
     }
     return { x: b.x + (b.w - w) / 2, y: b.y + (b.h - h) / 2, w: w, h: h };
   }
-  // QR-Code und Kasten bleiben an derselben Stelle des sichtbaren Bilds: neue Lagen von from nach to.
-  // Beschneidet „Füllen“ diese Stelle, rücken sie an den Rand der Bildfläche area – ein QR-Code verschwindet nie vom Blatt.
-  function followImage(body, from, to, area) {
-    var k = Math.min(to.w / from.w, to.h / from.h);
+  // QR-Code und Kasten bleiben an derselben Stelle des sichtbaren Bilds: neue Lagen von from nach to (area = Bildfläche).
+  // Die Größe hängt nur an der kürzeren Seite des sichtbaren Bilds, nicht am Weg dorthin: Kommt das alte Bild wieder, kommt auch die alte
+  // Größe wieder. Größer als auf der leeren Fläche werden sie nie, und beschneidet „Füllen“ ihre Stelle, rücken sie an deren Rand – ein
+  // QR-Code verschwindet nie vom Blatt. memo merkt sich dafür je Objekt die Ausgangslage (rec); sie gilt, solange es niemand bewegt hat.
+  function followImage(body, from, to, area, memo) {
+    memo = memo || {};
+    function short(r) { return Math.min(r.w, r.h); }
+    function same(a, b) { return ['x', 'y', 'w', 'h'].every(function (d) { return Math.abs(a[d] - b[d]) <= 0.02; }); }
     return body.filter(function (o) {
+      var m = memo[o.id];
+      if (m && same(m.at, o) && same(m.on, from)) return true;
+      delete memo[o.id];
       var x = o.x + o.w / 2, y = o.y + o.h / 2;
-      return (o.type === 'lqr' || o.type === 'lbox') && x >= from.x && x <= from.x + from.w && y >= from.y && y <= from.y + from.h;
+      if (!(o.type === 'lqr' || o.type === 'lbox') || x < from.x || x > from.x + from.w || y < from.y || y > from.y + from.h) return false;
+      memo[o.id] = { cx: (x - from.x) / from.w, cy: (y - from.y) / from.h, w: o.w, h: o.h, side: short(from),
+        most: m && Math.abs(m.at.w - o.w) > 0.02 ? Math.max(m.most, o.w) : o.w * Math.max(1, short(area) / short(from)) }; // von Hand geändert: nicht hochrechnen
+      return true;
     }).map(function (o) {
-      var s = area ? Math.min(k, area.w / o.w, area.h / o.h) : k, w = o.w * s, h = o.h * s;
-      var x = to.x + (o.x + o.w / 2 - from.x) / from.w * to.w - w / 2, y = to.y + (o.y + o.h / 2 - from.y) / from.h * to.h - h / 2;
-      if (area) { x = clamp(x, area.x, area.x + area.w - w); y = clamp(y, area.y, area.y + area.h - h); }
-      return { id: o.id, x: r2(x), y: r2(y), w: r2(w), h: r2(h) };
-    }).filter(function (n) {
-      var o = body.filter(function (b) { return b.id === n.id; })[0];
-      return ['x', 'y', 'w', 'h'].some(function (d) { return Math.abs(o[d] - n[d]) > 0.01; });
-    });
+      var r = memo[o.id], full = r.most / r.w;
+      var s = Math.min(short(to) / r.side, full, area.w / r.w, area.h / r.h), w = r.w * s, h = r.h * s;
+      var x = clamp(to.x + r.cx * to.w - w / 2, area.x, area.x + area.w - w), y = clamp(to.y + r.cy * to.h - h / 2, area.y, area.y + area.h - h);
+      r.on = to; r.at = { id: o.id, x: r2(x), y: r2(y), w: r2(w), h: r2(h) };
+      r.small = o.type === 'lqr' && !o.hidden && s < 0.6 * full ? { mm: Math.round(Math.min(w, h)), full: Math.round(Math.min(r.w, r.h) * full) } : null;
+      return o;
+    }).filter(function (o) { return !same(memo[o.id].at, o); }).map(function (o) { return copy(memo[o.id].at); });
   }
+  // Der QR-Code, der auf diesem Bild viel kleiner ist als auf der leeren Fläche: { mm, full }, sonst null.
+  function smallQR(memo) { return Object.keys(memo).map(function (id) { return memo[id].small; }).filter(Boolean)[0] || null; }
   // Größe wechseln: Elemente maßstäblich umrechnen (wie scaleLayout auf dem Server).
   function scaleElements(els, from, to) {
     var sx = to.w / from.w, sy = to.h / from.h, k = Math.min(sx, sy);
@@ -451,7 +462,7 @@
     });
   }
 
-  var pure = { code128: code128, PATTERNS: PATTERNS, toKern: toKern, toElements: toElements, scaleElements: scaleElements, shownRect: shownRect, followImage: followImage, fitText: fitText, clipText: clipText, maxPt: maxPt, PT: PT, TYPES: TYPES };
+  var pure = { code128: code128, PATTERNS: PATTERNS, toKern: toKern, toElements: toElements, scaleElements: scaleElements, shownRect: shownRect, followImage: followImage, smallQR: smallQR, fitText: fitText, clipText: clipText, maxPt: maxPt, PT: PT, TYPES: TYPES };
   G.PDHLabelDesigner = pure;
   if (typeof module === 'object' && module && module.exports) module.exports = pure;
 
@@ -743,16 +754,19 @@
     im.onerror = function () { cb(0); };
     im.src = '/design/assets/' + encodeURIComponent(id);
   }
-  // Bild oder Anpassung wechseln: QR-Code und Kasten wandern mit dem sichtbaren Bild.
+  // Bild oder Anpassung wechseln oder das Bild entfernen: QR-Code und Kasten wandern mit dem sichtbaren Bild, alles in einem Schritt.
+  var follow = {}; // Ausgangslagen je Bild (followImage)
   function changeImage(o, p) {
     ratioOf(o.asset, function (before) {
-      ratioOf(p.asset || o.asset, function (after) {
+      ratioOf(own(p, 'asset') ? p.asset : o.asset, function (after) {
         var cur = api.get(o.id);
         if (!cur) return;
-        var moves = followImage(api.serialize().pages[0].body, shownRect(cur, before, cur.fit), shownRect(cur, after, p.fit || cur.fit), cur);
-        patch(cur, p);
-        moves.forEach(function (m) { api.update([m.id], { x: m.x, y: m.y, w: m.w, h: m.h }); });
+        var memo = follow[o.id] = follow[o.id] || {};
+        var moves = followImage(api.serialize().pages[0].body, shownRect(cur, before, cur.fit), shownRect(cur, after, p.fit || cur.fit), cur, memo);
+        api.updateEach([[cur.id, p]].concat(moves.map(function (m) { return [m.id, { x: m.x, y: m.y, w: m.w, h: m.h }]; })), own(p, 'asset') ? 'Bild' : 'Anpassung');
         render();
+        var small = after > 0 && smallQR(memo);
+        if (small) say(T('Auf diesem Bild ist der QR-Code nur noch {n} mm groß statt {m} mm. Ein Bild in der Form der Bildfläche oder „Füllen“ gibt ihm mehr Platz.').replace('{n}', small.mm).replace('{m}', small.full), true);
       });
     });
   }
@@ -830,7 +844,7 @@
     if (o.type === 'lfield') panel.appendChild(fieldRow(T('Sichtbar'), inp('checkbox', !o.hidden, function (v) { patch(o, { hidden: !v }); })));
     if (o.type === 'image') {
       panel.appendChild(btn(T('Bild auswählen'), 'ti-photo', function () { setImage(o); }));
-      if (o.asset) panel.appendChild(btn(T('Bild entfernen'), 'ti-photo-off', function () { patch(o, { asset: null, style: { bg: null } }); render(); }));
+      if (o.asset) panel.appendChild(btn(T('Bild entfernen'), 'ti-photo-off', function () { changeImage(o, { asset: null, style: { bg: null } }); }));
       panel.appendChild(fieldRow(T('Anpassung'), sel([['contain', T('Einpassen (ganz sichtbar)')], ['cover', T('Füllen')], ['fill', T('Strecken')]], o.fit || 'contain', function (v) { changeImage(o, { fit: v }); })));
       panel.appendChild(el('p', 'dl-hint', T('Das Bild drucken dieses Gerät, Netzwerkdrucker und die PDF-Datei, Zebra und DYMO nicht.')));
     }

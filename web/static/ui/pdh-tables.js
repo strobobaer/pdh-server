@@ -20,6 +20,9 @@
 
   function said(el) { return el ? clean(el.getAttribute('aria-label') || el.getAttribute('title')) : ''; }
 
+  // Überschrift einer Spalte. Steht darin nur ein Kästchen samt Beschriftung („Alle ankreuzen“), hat die Spalte keine: Der Text gehört dem Kästchen
+  function headName(text, labels) { return labels && clean(text) === clean(labels) ? '' : clean(text); }
+
   // Titelspalte: festgelegt, sonst nach der Überschrift, sonst die Spalte mit dem meisten Text.
   // heads: Überschriften je Spalte; fixed: festgelegte Spalte oder -1; length: mittlere Textlänge je Spalte (-1 = Bedienung)
   function pick(heads, fixed, length, words) {
@@ -56,8 +59,13 @@
     if (/flex/.test(cs.display)) return /^row/.test(cs.flexDirection) ? 'wrap' : 'in';
     return /^(table|inline$|contents|none)/.test(cs.display) ? '' : 'in';
   }
-  if (W.__PDHTablesTest) { W.__PDHTablesTest.fitHow = fitHow; W.__PDHTablesTest.pick = pick; W.__PDHTablesTest.kind = kind; W.__PDHTablesTest.over = over; return; }
+  if (W.__PDHTablesTest) { W.__PDHTablesTest.fitHow = fitHow; W.__PDHTablesTest.pick = pick; W.__PDHTablesTest.kind = kind; W.__PDHTablesTest.over = over; W.__PDHTablesTest.headName = headName; return; }
 
+  function boxOf(c) { return c.querySelector('input[type=checkbox]'); }
+  function headText(c) {
+    var b = boxOf(c);
+    return headName(c.textContent, b && b.labels ? Array.prototype.map.call(b.labels, function (l) { return l.textContent; }).join(' ') : '');
+  }
   function headRow(t) {
     if (t.tHead && t.tHead.rows.length) return t.tHead.rows[t.tHead.rows.length - 1];
     var r = t.rows[0];
@@ -92,8 +100,8 @@
       Array.prototype.forEach.call(t.rows, function (r) { markRow(t, r); });
       return;
     }
-    var cols = columns(head), names = cols.map(function (c) { return clean(c.textContent) || said(c); });
-    var heads = cols.map(function (c) { return clean(c.textContent); }), rows = [], length = heads.map(function () { return 0; }), n = 0;
+    var cols = columns(head), names = cols.map(function (c) { return headText(c) || said(c); });
+    var heads = cols.map(headText), rows = [], length = heads.map(function () { return 0; }), n = 0;
     Array.prototype.forEach.call(t.tBodies, function (b) { Array.prototype.forEach.call(b.rows, function (r) { if (r !== head) rows.push(r); }); });
     if (t.tFoot) rows.push.apply(rows, t.tFoot.rows);
     if (t.__spTitle === undefined || t.__spCols !== heads.length) {
@@ -109,12 +117,12 @@
     role(t, 'table');
     role(head, 'row'); set(head, 'data-sp-head', '');
     var sorts = false;
-    cols.forEach(function (c) {
+    cols.forEach(function (c, i) {
       role(c, 'columnheader');
       var on = c.matches(SORT) || !!c.querySelector(SORT) || c.hasAttribute('hx-get');
       set(c, 'data-sp-k', on ? 'sort' : null);
-      set(c, 'data-sp-l', on && !clean(c.textContent) ? said(c) || said(c.querySelector('[aria-label],[title]')) || null : null); // nur ein Kästchen: „alle“ dazuschreiben
-      if (on && clean(c.textContent)) sorts = true;
+      set(c, 'data-sp-l', on && !heads[i] && !clean(c.innerText) ? said(c) || said(c.querySelector('[aria-label],[title]')) || null : null); // nur ein Kästchen: „alle“ dazuschreiben
+      if (on && heads[i]) sorts = true;
     });
     set(head, 'data-sp-l', sorts ? T('Sortieren') : null);
     t.__sp = { head: head, names: names, heads: heads };

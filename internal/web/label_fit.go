@@ -617,7 +617,7 @@ func drawFitPDF(p *fpdf.Fpdf, e labelElement, t, family, style string, x, y floa
 	p.SetFont(family, style, f.Size)
 	mm := f.Size * labelPtMM
 	for i, ln := range f.Lines {
-		s := pdfText(p, ln)
+		s := labelPDFText(p, ln)
 		tx := x
 		switch e.Align {
 		case "center":

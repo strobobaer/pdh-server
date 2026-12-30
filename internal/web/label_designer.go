@@ -342,10 +342,10 @@ func drawElementPDF(p *fpdf.Fpdf, e labelElement, it labelItem, x0, y0 float64) 
 		}
 		p.SetFont(family, style, e.Size)
 		if isPathKey(e.Key) { // der Pfad soll ganz zu lesen sein
-			for size := e.Size; size > 3.5 && p.GetStringWidth(pdfText(p, t)) > e.W; size -= 0.25 {
+			for size := e.Size; size > 3.5 && p.GetStringWidth(labelPDFText(p, t)) > e.W; size -= 0.25 {
 				p.SetFontSize(size - 0.25)
 			}
-			if p.GetStringWidth(pdfText(p, t)) > e.W && e.wrapsPath(t) {
+			if p.GetStringWidth(labelPDFText(p, t)) > e.W && e.wrapsPath(t) {
 				drawPathPDF(p, t, x, y, e.W, 2, e.H)
 				return
 			}
@@ -359,13 +359,12 @@ func drawElementPDF(p *fpdf.Fpdf, e labelElement, it labelItem, x0, y0 float64) 
 		maxLines := e.lineCount(t)
 		if maxLines <= 1 {
 			p.SetXY(x, y)
-			p.CellFormat(e.W, math.Min(e.H, lh), pdfText(p, fitPDF(p, t, e.W)), border, 0, align, false, 0, "")
+			p.CellFormat(e.W, math.Min(e.H, lh), labelPDFText(p, fitPDF(p, t, e.W)), border, 0, align, false, 0, "")
 			return
 		}
 		var lines []string
 		for _, seg := range strings.Split(t, "\n") { // feste Umbrüche (Alt+Enter) zuerst, dann nach Breite
-			// SplitText schlägt Zeichen als Zahl nach: vorher auf Latin-1 bringen
-			part := p.SplitText(pdfLatin1(seg), e.W)
+			part := labelSplitPDF(p, seg, e.W)
 			if len(part) == 0 {
 				part = []string{""}
 			}
@@ -381,7 +380,7 @@ func drawElementPDF(p *fpdf.Fpdf, e labelElement, it labelItem, x0, y0 float64) 
 			if i == len(lines)-1 {
 				b = border
 			}
-			p.CellFormat(e.W, lh, pdfText(p, ln), b, 0, align, false, 0, "")
+			p.CellFormat(e.W, lh, labelPDFText(p, ln), b, 0, align, false, 0, "")
 		}
 	}
 }

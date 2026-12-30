@@ -16,7 +16,7 @@
     {{with .Mounted}}<p class="tl-warn" style="margin:var(--sp-3) 0 0">{{t "An den Einsatzstellen sind eingebaut:"}} {{.}}. {{t "Das weicht vom Bestand „im Einsatz“ ab, zum Beispiel nach einer Inventur. Bitte den Bestand an diesem Lagerort im Lager auf die eingebaute Menge korrigieren; was wirklich fehlt, danach beim Ausbau als ausgemustert oder verbraucht eintragen."}}</p>{{end}}
     <p class="rec-sub" style="margin:var(--sp-3) 0 0">{{t "Wechsel gesamt"}}: <b>{{.Planned}}</b> {{t "planmäßig"}} · <b>{{.Unplanned}}</b> {{t "außerplanmäßig"}}{{if .SeeCost}} · {{t "Schärfkosten"}}: <b>{{with .Costs}}{{.}} €{{else}}–{{end}}</b>{{end}}</p></div>
   <div class="card"><div class="card-title"><span><i class="ti ti-building-warehouse" aria-hidden="true"></i> {{t "Lagerorte"}}</span></div>
-    {{if .Places}}<div class="lb-scroll"><table class="lb-table tl-row"><thead><tr><th>{{t "Lagerort"}}</th><th>{{t "Zustand"}}</th><th class="lb-num">{{t "Menge"}}</th></tr></thead>
+    {{if .Places}}<div class="lb-scroll"><table class="lb-table tl-row"><thead><tr><th data-split-title>{{t "Lagerort"}}</th><th>{{t "Zustand"}}</th><th class="lb-num">{{t "Menge"}}</th></tr></thead>
       <tbody>{{range .Places}}<tr><td class="lb-wrap" data-label="{{t "Lagerort"}}">{{.Path}}</td><td data-label="{{t "Zustand"}}"><span class="badge {{.RoleClass}}">{{t .RoleLabel}}</span></td><td class="lb-num" data-label="{{t "Menge"}}">{{.Text}}</td></tr>{{end}}</tbody></table></div>
     {{else}}<p class="rec-sub">{{t "Kein Bestand an einem Lagerort."}}</p>{{end}}</div>
   {{if .Items}}<div class="card"><div class="card-title"><span><i class="ti ti-blade" aria-hidden="true"></i> {{t "Daraus entstandene Einzelwerkzeuge"}}</span></div>

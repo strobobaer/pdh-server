@@ -114,7 +114,7 @@ func TestToolingHeadSetWeb(t *testing.T) {
 	wantCode(t, "fremde Person", e.knives(e.foreignUser, url.Values{"rein": {e.set}}), 403)
 	answer(t, "einsetzen", e.knives(e.full, url.Values{"rein": {e.set}}), true)
 
-	wantBody(t, "Kopf mit Satz", e.get(e.full, head), []string{setNo, set, "Messer tauschen", "Messertausche: <b>0</b>"}, []string{"Der Kopf ist leer."})
+	wantBody(t, "Kopf mit Satz", e.get(e.full, head), []string{setNo, set, "Messer tauschen", "Messer eingesetzt", "Messertausche: <b>0</b>"}, []string{"Der Kopf ist leer.", "Messer getauscht"})
 	wantBody(t, "Satz im Kopf", e.get(e.full, set), []string{"im Kopf " + headNo, head, "Dieser Schritt gehört zu einem Kopf. Bitte ihn dort zurücknehmen."}, []string{`href="` + set + `?aktion=zurueck`})
 	wantBody(t, "Liste", e.get(e.full, toolingURL+"?liste=1"), []string{"im Kopf " + headNo}, nil)
 	answer(t, "Satz im Kopf ausmustern", e.step(e.full, e.set, "vorschlag", url.Values{"once": {newBookOnce()}, "reason_id": {e.reason("retire")}}), false)
@@ -126,7 +126,7 @@ func TestToolingHeadSetWeb(t *testing.T) {
 	answer(t, "melden", e.report(e.full), true)
 	answer(t, "noch einmal melden", e.report(e.full), false)
 	wantBody(t, "gemeldet", e.get(e.full, head), []string{"Messer als scharf gemeldet", "scharf gemeldet</span>"}, []string{"Messer nicht gemeldet", "?aktion=scharf"})
-	wantBody(t, "Kopf frei", e.get(e.full, "/werkzeuge/wechsel?stelle="+e.station), []string{`value="` + e.head + `"`}, []string{"data-tl-blocked"})
+	wantBody(t, "Kopf frei", e.get(e.full, "/werkzeuge/wechsel?stelle="+e.station), []string{`value="` + e.head + `"`, `data-tl-knives="` + setNo + " · "}, []string{"data-tl-blocked"})
 	wantCode(t, "Einbau", e.swap(e.head, nil), 303)
 	wantBody(t, "Einsatzstelle", e.get(e.full, "/werkzeuge/stellen/"+e.station), []string{headNo, setNo, "Laufleistung der Messer"}, nil)
 	wantBody(t, "Einsatzstellen", e.get(e.full, "/werkzeuge/stellen"), []string{setNo}, nil)

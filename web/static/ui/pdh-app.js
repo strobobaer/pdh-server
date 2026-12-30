@@ -91,7 +91,9 @@ function lookSet(k, v) { lookDraft[k] = v; lookApply(); }
 // sichtbar bleiben und man die Größe zurückstellen kann.
 let lookWin = window.innerWidth; // gemerkt: das Abfragen nach jeder Änderung rechnete beim Gedrückthalten jedes Mal die ganze Seite
 function lookFit() {
-  document.documentElement.classList.toggle('ui-tiny', lookWin / (lookEffective('scale') / 100) <= 240);
+  const wide = lookWin / (lookEffective('scale') / 100);
+  document.documentElement.classList.toggle('ui-tiny', wide <= 240);
+  document.documentElement.classList.toggle('menu-wide', wide >= 510); // Benutzermenü zweispaltig (frame.css)
 }
 window.addEventListener('resize', () => { lookWin = window.innerWidth; lookFit(); });
 // Größe und Zeilenhöhe: 70 bis 200 % in Schritten von 1 % (Grenzen wie appearance.go; gedrückt halten: pdh-hold.js)

@@ -88,10 +88,14 @@
       if (form.querySelector('[name=ziel]')) rows.push([T('Raus'), join(text('warum'), text('reason_id'), text('ziel'), text('retire_reason_id'))]);
       rows.push([T('Wann'), text('at')]);
       var run = all('[data-tl-unit]', form).filter(function (x) { return x.value; });
-      if (run.length) rows.push([T('Laufleistung'), run.map(function (x) { return x.value + ' ' + x.getAttribute('data-tl-unit'); }).join(', ')]);
+      var knife = function (x) { return x.name.indexOf('w_m_') === 0; };
+      [[T(form.querySelector('[name=messer_einsatz]') ? 'Laufleistung Kopf' : 'Laufleistung'), run.filter(function (x) { return !knife(x); })], [T('Laufleistung Messer'), run.filter(knife)]].forEach(function (g) {
+        if (g[1].length) rows.push([g[0], g[1].map(function (x) { return x.value + ' ' + x.getAttribute('data-tl-unit'); }).join(', ')]);
+      });
       var inQty = form.querySelector('[name=in_qty]'), part = form.querySelector('[name=rein]:checked');
       var count = inQty && part && !inQty.closest('[data-tl-when]').hidden && inQty.value ? inQty.value.trim() + ' ' + (part.getAttribute('data-tl-of') || '') : '';
-      rows.push([T('Rein'), text('nichts') || join(count, text('rein')) || '–']);
+      var inside = part && !part.disabled && part.getAttribute('data-tl-knives'); // nur an Köpfen; leer = ohne Messer
+      rows.push([T('Rein'), text('nichts') || join(count, text('rein'), inside ? T('Messer') + ': ' + inside : inside === '' && T('ohne Messer')) || '–']);
       if (text('note')) rows.push([T('Bemerkung'), text('note')]);
       rows.forEach(function (r) {
         var d = document.createElement('div'), a = document.createElement('dt'), b = document.createElement('dd');

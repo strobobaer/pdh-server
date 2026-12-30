@@ -301,8 +301,8 @@ func TestLabelWidthsMatchPDF(t *testing.T) {
 	p := fpdf.New("P", "pt", "A4", "")
 	for i, style := range []string{"", "B"} {
 		p.SetFont("Helvetica", style, 1000)
-		for _, s := range []string{"Rillenkugellager 6205-2RSH/C3", "ÄÖÜäöüß éçñ § 4,5 µm", "WWW iii @%&"} {
-			if got, want := labelTextW([]rune(s), i == 1, false), p.GetStringWidth(pdfText(p, s)); math.Abs(float64(got)-want) > 0.5 {
+		for _, s := range []string{"Rillenkugellager 6205-2RSH/C3", "ÄÖÜäöüß éçñ § 4,5 µm", "WWW iii @%&", "Halle 3 – Tor — außen"} {
+			if got, want := labelTextW([]rune(s), i == 1, false), p.GetStringWidth(labelPDFText(p, s)); math.Abs(float64(got)-want) > 0.5 {
 				t.Errorf("%q %q: %d statt %.0f", s, style, got, want)
 			}
 		}
@@ -321,7 +321,7 @@ func labelSpill(p *fpdf.Fpdf, e labelElement, t string) (cut bool, bad string) {
 	}
 	p.SetFont(family, style, f.Size)
 	for _, ln := range f.Lines {
-		if w := p.GetStringWidth(pdfText(p, ln)); w > e.W {
+		if w := p.GetStringWidth(labelPDFText(p, ln)); w > e.W {
 			return f.Cut, fmt.Sprintf("Zeile %q ist %.1f mm breit, das Feld %.1f", ln, w, e.W)
 		}
 	}

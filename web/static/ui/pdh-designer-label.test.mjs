@@ -108,13 +108,51 @@ test('Anderes Bild oder andere Anpassung: der QR-Code bleibt an derselben Stelle
   assert.deepEqual(L.shownRect(box, 1, 'fill'), box);
   assert.deepEqual(L.shownRect(box, 0, 'contain'), box); // noch kein Bild
   const on = [{ id: 'q', type: 'lqr', x: 105, y: 148.5, w: 42, h: 42 }, { id: 't', type: 'lfield', x: 8, y: 150, w: 100, h: 7 }, { id: 'u', type: 'lbox', x: 0, y: 290, w: 10, h: 5 }];
-  // vorher füllte das Bild die Seite, jetzt ist es quadratisch: Mitte bei 0,6 / 0,5707, Größe mit dem kleineren Faktor
-  assert.deepEqual(L.followImage(on.slice(0, 2), box, L.shownRect(box, 1, 'contain')), [{ id: 'q', x: 111.15, y: 148.5, w: 29.7, h: 29.7 }]);
-  assert.deepEqual(L.followImage(on, box, box), []);
+  // vorher füllte das Bild die Seite, jetzt ist es quadratisch: Mitte bei 0,6 / 0,5707, Größe nach der kürzeren Seite (bleibt 210)
+  assert.deepEqual(L.followImage(on.slice(0, 2), box, L.shownRect(box, 1, 'contain'), box), [{ id: 'q', x: 105, y: 142.35, w: 42, h: 42 }]);
+  assert.deepEqual(L.followImage(on, box, box, box), []);
   // „Füllen“ mit breitem Bild: Der QR-Code bliebe außerhalb des Blatts, er muss ganz in der Fläche liegen
   const wide = L.followImage([{ id: 'q', type: 'lqr', x: 150, y: 140, w: 17, h: 17 }], L.shownRect(box, 1600 / 600, 'contain'), L.shownRect(box, 1600 / 600, 'cover'), box)[0];
   assert.ok(wide.x >= 0 && wide.y >= 0 && wide.x + wide.w <= 210 && wide.y + wide.h <= 297, JSON.stringify(wide));
   assert.equal(wide.w, wide.h);
+});
+
+test('Bildtausch: Mit dem alten Bild kommt auch die alte Größe des QR-Codes wieder, Umwege summieren sich nicht', () => {
+  const box = { x: 0, y: 0, w: 210, h: 297 }, a4 = 877 / 1241, quer = 2.85;
+  const start = { id: 'q', type: 'lqr', x: 119.7, y: 110.1, w: 75.4, h: 75.4 };
+  const go = (steps, reload) => {
+    let q = { ...start }, memo = {}, from = box, small = null;
+    for (const [ratio, fit] of steps) {
+      if (reload) memo = {};
+      const to = L.shownRect(box, ratio, fit);
+      const m = L.followImage([q], from, to, box, memo)[0];
+      if (m) q = { ...q, ...m };
+      from = to; small = L.smallQR(memo);
+    }
+    return { q, small };
+  };
+  const near = (a, b) => ['x', 'y', 'w', 'h'].forEach((d) => assert.ok(Math.abs(a[d] - b[d]) < 0.12, d + ': ' + JSON.stringify(a)));
+  const once = go([[a4, 'contain'], [quer, 'contain']]);
+  assert.ok(once.q.w > 20 && once.q.w < 40, 'auf dem Querbild: ' + once.q.w);
+  assert.deepEqual(once.small, { mm: Math.round(once.q.w), full: 75 });
+  // zurück, auch nach mehreren Fehlgriffen und nach dem erneuten Öffnen der Seite
+  for (const reload of [false, true]) {
+    const back = go([[a4, 'contain'], [quer, 'contain'], [3.5, 'contain'], [quer, 'contain'], [a4, 'contain']], reload);
+    near(back.q, start);
+    assert.equal(back.small, null);
+  }
+  // „Füllen“ rückt den QR-Code an den Rand; „Einpassen“ holt ihn zurück. Nie größer als auf der leeren Fläche.
+  const cover = go([[quer, 'contain'], [quer, 'cover']]);
+  assert.ok(cover.q.w <= 75.5 && cover.q.x + cover.q.w <= 210.01, JSON.stringify(cover.q));
+  near(go([[quer, 'contain'], [quer, 'cover'], [quer, 'contain'], [0, 'contain']]).q, start);
+  // von Hand verschoben: Das gilt als neue Ausgangslage
+  const memo = {}, to = L.shownRect(box, quer, 'contain');
+  const m = L.followImage([start], box, to, box, memo)[0];
+  const moved = L.followImage([{ ...start, ...m, x: 5 }], to, box, box, memo)[0];
+  assert.ok(moved.x < 5.1 && Math.abs(moved.w - 75.4) < 0.1, JSON.stringify(moved));
+  // von Hand vergrößert: wächst danach nicht über die frühere Größe hinaus
+  const big = L.followImage([{ ...start, ...m, w: 50, h: 50 }], to, box, box, { q: { ...memo.q, on: to, at: m } })[0];
+  assert.ok(Math.abs(big.w - 75.4) < 0.1, JSON.stringify(big));
 });
 
 test('Pfeiltasten bewegen Etikettenobjekte in Schritten von 0,1 mm', async () => {

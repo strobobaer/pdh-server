@@ -13,7 +13,7 @@
 <div class="t-none"><i class="ti ti-lock" aria-hidden="true"></i><p>Keine Berechtigung</p><small>Du darfst keine Werkzeuge wechseln.</small></div>
 {{else if $d}}
 <div class="t-rz tlt" data-erf-hide>
-  {{if $d.Msg}}<div class="t-rznote" role="status">{{$d.Msg}}</div>{{end}}
+  {{if $d.Msg}}<div class="t-rznote ok" role="status">{{$d.Msg}}</div>{{end}}
   {{if $d.Err}}<div class="t-rznote bad" role="alert">{{$d.Err}}</div>{{end}}
   {{if $d.Done}}{{template "terminal-tooling-done" $d}}
   {{else if $d.P}}{{template "terminal-tooling-form" (dict "D" $d "Person" $x.PersonID)}}
@@ -74,7 +74,7 @@
     {{if .OutOnly}}<p>{{.OutOnly}}</p>
     {{else if .Stock}}<div class="tlt-scan" data-tl-scanrow hidden><label class="t-rzname">Werkzeug scannen oder antippen<input type="text" id="tl-scan" data-tl-filter placeholder="Nummer oder Gravur"></label>{{template "terminal-tooling-scan" (dict "Fill" "tl-scan")}}</div>
     <div class="t-rznote bad" role="status" data-tl-nohit hidden>Kein passendes Werkzeug: Es liegt nicht scharf im Lager oder passt nicht zu dieser Einsatzstelle.</div>
-    <div class="t-rzgrid" data-tl-list>{{$v := $f.Get "rein"}}{{range .Stock}}<label class="t-opt" data-tl-find="{{.Number}} {{.Engraved}} {{.Name}} {{.Model}}" data-tl-num="{{.Number}}" data-tl-eng="{{.Engraved}}"><input type="radio" name="rein" value="{{.ID}}" data-tl-label="{{.Number}} · {{.Name}}"{{if .KnivesOpen}} disabled data-tl-blocked{{else if eq .ID $v}} checked{{end}}><span class="tlt-tool"><b>{{.Number}}{{with .Engraved}} ({{.}}){{end}}</b>{{.Name}}<small>{{.Dims}}{{if and .Dims .StoragePath}} · {{end}}{{.StoragePath}}</small>{{if .IsHead}}<small>{{with .Inside}}Messer: {{.Label}}{{if .Open}} – nicht als scharf gemeldet, bitte am PC melden{{end}}{{else}}ohne Messer{{end}}</small>{{end}}{{if .AtLimit}}<small>Schärfgrenze erreicht</small>{{end}}</span></label>{{end}}</div>
+    <div class="t-rzgrid" data-tl-list>{{$v := $f.Get "rein"}}{{range .Stock}}<label class="t-opt" data-tl-find="{{.Number}} {{.Engraved}} {{.Name}} {{.Model}}" data-tl-num="{{.Number}}" data-tl-eng="{{.Engraved}}"><input type="radio" name="rein" value="{{.ID}}" data-tl-label="{{.Number}} · {{.Name}}"{{if .IsHead}} data-tl-knives="{{with .Inside}}{{.Label}}{{end}}"{{end}}{{if .KnivesOpen}} disabled data-tl-blocked{{else if eq .ID $v}} checked{{end}}><span class="tlt-tool"><b>{{.Number}}{{with .Engraved}} ({{.}}){{end}}</b>{{.Name}}<small>{{.Dims}}{{if and .Dims .StoragePath}} · {{end}}{{.StoragePath}}</small>{{if .IsHead}}<small>{{with .Inside}}Messer: {{.Label}}{{if .Open}} – nicht als scharf gemeldet, bitte am PC melden{{end}}{{else}}ohne Messer{{end}}</small>{{end}}{{if .AtLimit}}<small>Schärfgrenze erreicht</small>{{end}}</span></label>{{end}}</div>
     {{else}}<div class="t-empty off">Kein scharfes Werkzeug dieser Art im Lager</div>{{end}}
     {{if $out}}<label class="t-opt"><input type="checkbox" name="nichts" value="1" data-tl-none data-tl-label="nichts"{{if eq ($f.Get "nichts") "1"}} checked{{end}}><span>Nichts einbauen</span></label>
     {{else}}<label class="t-rzname">Bemerkung (freiwillig)<input type="text" name="note" value="{{$f.Get "note"}}" maxlength="2000"></label>{{end}}

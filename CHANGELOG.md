@@ -10,6 +10,27 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.525] – 2026-12-30
+
+### Geändert
+
+- Werkzeugwechsel, Schritt „Prüfen“ (PC und Terminal): Die Laufleistung steht für Kopf und Messer getrennt, und beim neuen Kopf stehen die Messer dabei, die darin stecken.
+- Verlauf eines Kopfs: Das erste Einsetzen heißt „Messer eingesetzt“ und das Leeren „Messer herausgenommen“; „Messer getauscht“ steht nur noch, wenn wirklich getauscht wurde.
+- Personen: Der Knopf im Menüband heißt jetzt „Passwortwechsel …“ und sagt im Tooltip, dass der Wechsel erst im Reiter Stammdaten verlangt wird.
+- Benutzermenü (neue Oberfläche): Die Darstellung steht am PC neben den anderen Einträgen, damit Größe und „Speichern“ auch bei großer Schrift sichtbar bleiben.
+
+### Behoben
+
+- Design, Aushang: Tauschst du das Bild, bekommt der QR-Code bei einem passenden Bild seine alte Größe zurück und wird nicht mehr mit jedem Wechsel kleiner; wird er klein, sagt das PDH es dazu.
+- Design, Aushang: „Rückgängig“ nimmt einen Bildwechsel in einem Schritt zurück.
+- Design, Aushang ohne Bild: Der QR-Code verdeckt den Hinweis „noch kein Bild“ nicht mehr.
+- Etiketten als PDF: Gedankenstriche bleiben Gedankenstriche und werden nicht mehr zu kurzen Bindestrichen.
+- Werkzeuge auf Handy und Tablet: In den geteilten Tabellen steht das Werkzeug oben in der Zeile, und die Kästchen zum Ankreuzen sind richtig beschriftet.
+- Bereichsleiste bei großer Schrift: Unter dem Benutzerknopf schaut kein abgeschnittener Eintrag mehr hervor.
+- Server-Einstellungen → Passwörter: Ein leeres Feld „Wechsel verschieben“ behält die bisherige Zahl und wird nicht mehr still zu 0.
+- Anmeldung und Passwortwechsel im Stil Fluent: Die Hinweistexte sind heller und besser lesbar.
+- Terminal, Werkzeugwechsel: Die Meldung „Wechsel gespeichert.“ hat einen grünen statt eines orangen Rahmens.
+
 ## [0.82.524] – 2026-12-30
 
 ### Neu

@@ -17,7 +17,7 @@
   </form>
   {{template "list-tools" .Tools}}
   <div class="card" style="padding:0;overflow-x:auto"><table data-list-cols="einsatzstellen" class="lb-table tl-row">
-    <thead><tr><th>{{t "Anlage"}}</th><th>{{t "Einsatzstelle"}}</th><th data-col="art">{{t "Art"}}</th><th>{{t "Eingebaut"}}</th><th data-col="seit">{{t "seit"}}</th><th data-col="lauf">{{t "Laufleistung"}}</th><th data-col="wer">{{t "Zuständig"}}</th><th></th></tr></thead>
+    <thead><tr><th>{{t "Anlage"}}</th><th data-split-title>{{t "Einsatzstelle"}}</th><th data-col="art">{{t "Art"}}</th><th>{{t "Eingebaut"}}</th><th data-col="seit">{{t "seit"}}</th><th data-col="lauf">{{t "Laufleistung"}}</th><th data-col="wer">{{t "Zuständig"}}</th><th></th></tr></thead>
     <tbody>{{range .Rows}}<tr>
       <td class="lb-wrap" data-label="{{t "Anlage"}}">{{.Infra}}</td>
       <td class="lb-wrap" data-label="{{t "Einsatzstelle"}}"><a href="{{.URL}}">{{.Name}}</a>{{if not .Active}} <span class="badge b-gray">{{t "stillgelegt"}}</span>{{end}}</td>
