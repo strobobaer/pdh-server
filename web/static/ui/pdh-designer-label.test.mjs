@@ -151,8 +151,59 @@ test('Bildtausch: Mit dem alten Bild kommt auch die alte Größe des QR-Codes wi
   const moved = L.followImage([{ ...start, ...m, x: 5 }], to, box, box, memo)[0];
   assert.ok(moved.x < 5.1 && Math.abs(moved.w - 75.4) < 0.1, JSON.stringify(moved));
   // von Hand vergrößert: wächst danach nicht über die frühere Größe hinaus
-  const big = L.followImage([{ ...start, ...m, w: 50, h: 50 }], to, box, box, { q: { ...memo.q, on: to, at: m } })[0];
+  const again = {};
+  L.followImage([start], box, to, box, again);
+  const big = L.followImage([{ ...start, ...m, w: 50, h: 50 }], to, box, box, again)[0];
   assert.ok(Math.abs(big.w - 75.4) < 0.1, JSON.stringify(big));
+});
+
+test('Bildtausch: Nach „Rückgängig“ gilt die Ausgangslage zum wiederhergestellten Stand', () => {
+  const box = { x: 0, y: 0, w: 210, h: 297 }, pano = 2.85, memo = {};
+  const [fit, cover, fill] = ['contain', 'cover', 'fill'].map((f) => L.shownRect(box, pano, f));
+  const q0 = { id: 'q', type: 'lqr', x: 5, y: 140, w: 17, h: 17 };
+  const step = (q, from, to, m) => ({ ...q, ...L.followImage([q], from, to, box, m)[0] });
+  const inCover = step(q0, fit, cover, memo); // geklemmt am linken Rand
+  assert.equal(inCover.x, 0);
+  step(inCover, cover, fit, memo); // „Einpassen“, danach rückgängig: wieder inCover
+  const direct = step(q0, fit, fill, {});
+  assert.deepEqual(step(inCover, cover, fill, memo), direct);
+  // ganz zurück und über eine Handverschiebung hinweg zurück
+  assert.deepEqual(step(q0, fit, fill, memo), direct);
+  const hand = { ...inCover, x: 100 };
+  step(hand, cover, fit, memo);
+  assert.deepEqual(step(inCover, cover, fill, memo), direct);
+  // Hinweis nur für den heutigen Stand: Objekt nicht mehr da
+  step(q0, fit, L.shownRect(box, 12, 'contain'), memo);
+  assert.ok(L.smallQR(memo));
+  L.followImage([], fit, cover, box, memo);
+  assert.equal(L.smallQR(memo), null);
+});
+
+test('Bildtausch: Schnelle Änderungen hintereinander – die ältere Anfrage überholt die jüngere nicht', () => {
+  const img = { id: 'b', asset: 'alt', fit: 'contain' }, wait = [], done = [];
+  const change = L.imageChanges(() => img, (asset, cb) => wait.push([asset, cb]), (cur, p, before, after) => { done.push([p, before, after]); Object.assign(img, p); });
+  const answer = (i, v) => wait.splice(i, 1)[0][1](v);
+  change('b', { fit: 'cover' });
+  change('b', { fit: 'fill' });
+  answer(1, 2); answer(1, 2); // die jüngere wird zuerst fertig
+  answer(0, 2); answer(0, 2);
+  assert.deepEqual(done, [[{ fit: 'fill' }, 2, 2]]);
+  assert.equal(wait.length, 0);
+  // ein eben gewähltes Bild geht durch die nächste Anpassung nicht verloren
+  change('b', { asset: 'neu' });
+  change('b', { fit: 'contain' });
+  assert.deepEqual(wait.map((w) => w[0]), ['alt', 'alt']);
+  answer(0, 2); answer(0, 2); assert.deepEqual(wait.map((w) => w[0]), ['neu', 'neu']);
+  answer(0, 3); answer(0, 3);
+  assert.deepEqual(done[1], [{ asset: 'neu', fit: 'contain' }, 2, 3]);
+  assert.equal(done.length, 2);
+  // währenddessen das Bild rückgängig gemacht: mit dem Verhältnis des wirklichen Bilds
+  change('b', { fit: 'cover' });
+  img.asset = 'alt';
+  answer(0, 3); answer(0, 3);
+  assert.equal(done.length, 2);
+  answer(0, 2); answer(0, 2);
+  assert.deepEqual(done[2], [{ fit: 'cover' }, 2, 2]);
 });
 
 test('Pfeiltasten bewegen Etikettenobjekte in Schritten von 0,1 mm', async () => {
