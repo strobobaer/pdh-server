@@ -3,6 +3,7 @@ package web
 import (
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -79,10 +80,18 @@ func TestTablesSplitWiring(t *testing.T) {
 			t.Errorf("Regel ohne Bezug auf geteilte Tabellen: %s", line)
 		}
 	}
-	if !strings.Contains(css, "table.pdh-split{display:block!important;position:relative;") {
+	if !strings.Contains(css, "html.frame-ui table.pdh-split{position:relative;") {
 		t.Error("ohne Bezug an der Tabelle schiebt der versteckte Tabellenkopf die ganze Seite samt Kopfleiste nach oben")
 	}
+	if regexp.MustCompile(`display:(block|flex|grid)!important`).MatchString(css) || !strings.Contains(css, "table.pdh-split:not([hidden])") || !strings.Contains(css, "tr[data-sp-head]:not([hidden])") {
+		t.Error("eine ausgeblendete Tabelle oder Kopfzeile bliebe geteilt zu sehen")
+	}
 	js := readStatic(t, "../../web/static/ui/pdh-tables.js")
+	for _, want := range []string{"attributeFilter: ['class', 'hidden', 'open', 'style']", "W.PDH_HOLDING", "'pdh-hold-end'", "markRow(t, r)"} {
+		if !strings.Contains(js, want) {
+			t.Errorf("pdh-tables.js ohne %s", want)
+		}
+	}
 	for _, cls := range []string{"sg-grid", "pl-grid", "mt-cal", "mt-year", "cal-grid", "pm", "tm", "lab-matrix"} {
 		if !strings.Contains(js, "."+cls) {
 			t.Errorf("Raster .%s wird geteilt", cls)
@@ -94,7 +103,7 @@ func TestTablesSplitWiring(t *testing.T) {
 // bleiben erreichbar, sonst käme man nicht zurück.
 func TestLookTinyKeepsClockAndMenu(t *testing.T) {
 	app, css := readStatic(t, "../../web/static/ui/pdh-app.js"), readStatic(t, "../../web/static/ui/pdh.css")
-	if !strings.Contains(app, "classList.toggle('ui-tiny', window.innerWidth / (lookEffective('scale') / 100) <= 240)") || strings.Count(app, "lookFit()") < 3 {
+	if !strings.Contains(app, "classList.toggle('ui-tiny', lookWin / (lookEffective('scale') / 100) <= 240)") || strings.Count(app, "lookFit()") < 3 {
 		t.Error("pdh-app.js: ui-tiny wird nicht beim Laden und bei jeder Änderung gesetzt")
 	}
 	for _, want := range []string{"html.ui-tiny .ft-top{", "html.ui-tiny .topbar-user{", "html.ui-tiny #user-menu{left:8px;min-width:0!important}", "html.ui-tiny .look-menu .look-step{"} {

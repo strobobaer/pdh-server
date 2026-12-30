@@ -89,10 +89,11 @@ function lookSet(k, v) { lookDraft[k] = v; lookApply(); }
 // Medienabfragen kennen nur das Fenster, nicht die Größe: Bleiben bei großer Schrift am Handy höchstens 240 Punkte Breite,
 // rücken Kopfzeile, Bereichsleiste und Darstellungsmenü zusammen (html.ui-tiny in pdh.css), damit Uhr und Benutzermenü ganz
 // sichtbar bleiben und man die Größe zurückstellen kann.
+let lookWin = window.innerWidth; // gemerkt: das Abfragen nach jeder Änderung rechnete beim Gedrückthalten jedes Mal die ganze Seite
 function lookFit() {
-  document.documentElement.classList.toggle('ui-tiny', window.innerWidth / (lookEffective('scale') / 100) <= 240);
+  document.documentElement.classList.toggle('ui-tiny', lookWin / (lookEffective('scale') / 100) <= 240);
 }
-window.addEventListener('resize', lookFit);
+window.addEventListener('resize', () => { lookWin = window.innerWidth; lookFit(); });
 // Größe und Zeilenhöhe: 70 bis 200 % in Schritten von 1 % (Grenzen wie appearance.go; gedrückt halten: pdh-hold.js)
 function lookClamp(v) { return Math.max(70, Math.min(200, v)); }
 function lookStep(d) { lookDraft.scale = lookClamp(lookEffective('scale') + d); lookApply(); }

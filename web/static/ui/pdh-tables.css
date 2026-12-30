@@ -1,10 +1,12 @@
 /* Geteilte Tabellen (pdh-tables.js, neuer Rahmen): je Eintrag oben der Titel, darunter die Felder in Spalten, die umbrechen.
-   Nur am Bildschirm – auf dem Papier bleibt die Tabelle eine Tabelle. Die Anzeige von Zeilen steht in :where(), damit jede
+   Nur am Bildschirm – auf dem Papier bleibt die Tabelle eine Tabelle. Die Anzeige von Tabelle, Kopf und Zeilen steht in :where(), damit jede
    Regel, die etwas ausblendet (Filter, Spaltenwahl), stärker bleibt. */
 @media screen{
 :where(html.frame-ui table.pdh-split>:is(thead,tbody,tfoot):not([hidden])){display:block}
 :where(html.frame-ui table.pdh-split>:is(thead,tbody,tfoot)>tr:not([hidden])){display:grid}
-html.frame-ui table.pdh-split{display:block!important;position:relative;width:100%!important;min-width:0!important;max-width:100%!important;overflow:visible!important}
+:where(html.frame-ui table.pdh-split:not([hidden])){display:block}
+:where(html.frame-ui table.pdh-split tr[data-sp-head]:not([hidden])){display:flex}
+html.frame-ui table.pdh-split{position:relative;width:100%!important;min-width:0!important;max-width:100%!important;overflow:visible!important}
 html.frame-ui table.pdh-split>:is(tbody,tfoot)>tr{grid-template-columns:repeat(auto-fill,minmax(min(100%,10em),1fr));gap:var(--sp-2) var(--sp-3);align-items:start;position:relative;
   padding:var(--sp-3);border-bottom:1px solid var(--border)}
 html.frame-ui table.pdh-split>:is(tbody,tfoot)>tr[data-sp-sel]{padding-left:44px}
@@ -18,7 +20,7 @@ html.frame-ui table.pdh-split>:is(tbody,tfoot)>tr>[data-sp-k=empty]{display:none
 html.frame-ui table.pdh-split>:is(tbody,tfoot)>tr>[data-sp-k=sel]{position:absolute!important;left:var(--sp-3);top:var(--sp-3)}
 html.frame-ui table.pdh-split>:is(tbody,tfoot)>tr>:is(td,th) :is(input,select,textarea,.btn){max-width:100%}
 /* Kopfzeile: nur was sich bedienen lässt (Sortieren, alle auswählen) */
-html.frame-ui table.pdh-split tr[data-sp-head]{display:flex!important;flex-wrap:wrap;align-items:center;gap:var(--sp-1) var(--sp-3);padding:var(--sp-2) var(--sp-3);border-bottom:1px solid var(--border)}
+html.frame-ui table.pdh-split tr[data-sp-head]{flex-wrap:wrap;align-items:center;gap:var(--sp-1) var(--sp-3);padding:var(--sp-2) var(--sp-3);border-bottom:1px solid var(--border)}
 html.frame-ui table.pdh-split tr[data-sp-head]:not(:has(>[data-sp-k=sort])){position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%)}
 html.frame-ui table.pdh-split tr[data-sp-head]>th{width:auto!important;min-width:0!important;padding:var(--sp-1) 0!important;border:0!important;position:static!important;background:none!important;white-space:normal}
 html.frame-ui table.pdh-split tr[data-sp-head]:has(>[data-sp-k=sort])>th:not([data-sp-k=sort]){display:none}

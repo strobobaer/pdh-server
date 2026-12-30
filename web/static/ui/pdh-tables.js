@@ -13,6 +13,7 @@
   var OFF = '.sg-grid,.pl-grid,.mt-cal,.mt-year,.cal-grid,.pm,.tm,.lab-matrix,.ms-tab,[data-split="off"]';
   var AREA = '[contenteditable="true"],.pp-doc,[data-split-area="off"]';
   var SORT = 'a,button,input,select,[onclick],[data-sort]';
+  var SHOWN = 'img,svg,canvas,i,button,a[href],input:not([type=hidden]),select,textarea,progress,meter,[aria-label],[title],[role],[class]';
   var LONG = 80, WORDS = null;
   function T(s) { return typeof W.pdhT === 'function' ? W.pdhT(s) : s; }
   function clean(s) { return (s || '').replace(/[▲▼△▽↑↓⇅↕]/g, '').replace(/\s+/g, ' ').trim(); }
@@ -36,7 +37,7 @@
     return best;
   }
   // Was eine Zelle ist: sel = Auswahlkästchen, title, acts = Bedienung ohne Spaltenname, wide = braucht die ganze Breite,
-  // empty = nichts darin, '' = Feld
+  // empty = nichts darin (auch kein Symbol, das erst das CSS zeichnet), '' = Feld
   function kind(c) {
     if (c.pick && !c.text && !c.head) return 'sel';
     if (c.title) return 'title';
@@ -80,12 +81,15 @@
   function set(el, name, v) { if (v === null) { if (el.hasAttribute(name)) el.removeAttribute(name); } else if (el.getAttribute(name) !== v) el.setAttribute(name, v); }
   function role(el, v) { if (!el.hasAttribute('role')) el.setAttribute('role', v); } // als Kästen verlöre die Tabelle sonst ihre Bedeutung für Vorleseprogramme
 
-  // Spaltennamen und Arten der Zellen eintragen
+  // Spaltennamen und Arten der Zellen eintragen. Was für die ganze Tabelle gilt, steht danach in __sp: Ändert sich später
+  // eine Zeile, wird nur sie neu eingetragen (markRow).
   function mark(t) {
     var head = headRow(t);
+    t.__sp = null;
     if (!head) { // ohne Spaltennamen: die erste Zelle oben, die anderen darunter
       role(t, 'table');
-      Array.prototype.forEach.call(t.rows, function (r) { role(r, 'row'); Array.prototype.forEach.call(r.cells, function (c, i) { role(c, 'cell'); set(c, 'data-sp-k', i ? 'full' : 'title'); }); });
+      t.__sp = { head: null };
+      Array.prototype.forEach.call(t.rows, function (r) { markRow(t, r); });
       return;
     }
     var cols = columns(head), names = cols.map(function (c) { return clean(c.textContent) || said(c); });
@@ -113,23 +117,27 @@
       if (on && clean(c.textContent)) sorts = true;
     });
     set(head, 'data-sp-l', sorts ? T('Sortieren') : null);
-    rows.forEach(function (r) {
-      role(r, 'row');
-      var sel = false;
-      eachCell(r, function (c, i) {
-        role(c, 'cell');
-        if (c.colSpan > 1 && c.colSpan >= cols.length - 1) { set(c, 'data-sp-k', 'full'); set(c, 'data-sp-l', null); return; }
-        var ctl = c.querySelectorAll('a.btn,button,input:not([type=hidden]):not([hidden]),select,textarea');
-        var k = kind({
-          pick: ctl.length === 1 && /^(checkbox|radio)$/.test(ctl[0].type || ''), text: clean(c.textContent), head: heads[i] || '', title: i === t.__spTitle,
-          content: !!c.querySelector('img,svg,canvas,i,input:not([type=hidden]),select,textarea,progress,meter') || c.matches('[onclick],[hx-get],[contenteditable],[data-edit]'), controls: ctl.length
-        });
-        if (k === 'sel') sel = true;
-        set(c, 'data-sp-k', k || null);
-        set(c, 'data-sp-l', k === 'title' || k === 'sel' ? null : names[i] || null);
+    t.__sp = { head: head, names: names, heads: heads };
+    rows.forEach(function (r) { markRow(t, r); });
+  }
+  function markRow(t, r) {
+    var sp = t.__sp, sel = false;
+    if (!sp || r === sp.head || r.parentElement === t.tHead) return;
+    role(r, 'row');
+    if (!sp.head) { Array.prototype.forEach.call(r.cells, function (c, i) { role(c, 'cell'); set(c, 'data-sp-k', i ? 'full' : 'title'); }); return; }
+    eachCell(r, function (c, i) {
+      role(c, 'cell');
+      if (c.colSpan > 1 && c.colSpan >= sp.heads.length - 1) { set(c, 'data-sp-k', 'full'); set(c, 'data-sp-l', null); return; }
+      var ctl = c.querySelectorAll('a.btn,button,input:not([type=hidden]):not([hidden]),select,textarea');
+      var k = kind({
+        pick: ctl.length === 1 && /^(checkbox|radio)$/.test(ctl[0].type || ''), text: clean(c.textContent), head: sp.heads[i] || '', title: i === t.__spTitle,
+        content: !!c.querySelector(SHOWN) || c.matches('[onclick],[hx-get],[contenteditable],[data-edit],[aria-label],[title]'), controls: ctl.length
       });
-      set(r, 'data-sp-sel', sel ? '' : null);
+      if (k === 'sel') sel = true;
+      set(c, 'data-sp-k', k || null);
+      set(c, 'data-sp-l', k === 'title' || k === 'sel' ? null : sp.names[i] || null);
     });
+    set(r, 'data-sp-sel', sel ? '' : null);
   }
 
   function inner(el) { // rechte Innenkante in Bildschirmpunkten, die Seite kann vergrößert sein
@@ -153,7 +161,7 @@
   // Was neben den Tabellen nicht passt (Filterzeilen, Formulare, Kacheln), bricht um: Nur wenn ein Kasten der Seite überläuft,
   // bekommt der Weg zu dem, was übersteht, data-fit (fitHow).
   // Was in einem eigenen Kasten rollt (Reiterleisten, Raster, Quelltext), bleibt.
-  var BOX = '.main,.wt-main,.dw-body,.lb-scroll,dialog[open]', fits = new Set();
+  var BOX = '.main,.wt-main,.dw-body,.lb-scroll,.frame-dialog,dialog[open]', fits = new Set();
   function unfit() { fits.forEach(function (e) { e.removeAttribute('data-fit'); }); fits.clear(); }
   function fitBox(box) {
     for (var round = 0; round < 6; round++) {
@@ -188,7 +196,10 @@
   }
   function fit() { D.querySelectorAll(BOX).forEach(fitBox); }
 
-  var known = new Set(), seen = W.ResizeObserver ? new WeakMap() : null, raf = 0, queued = new Set(), all = false, still = false;
+  // Was zu tun ist: all = alles neu messen (Breite, Größe, Schrift), queued = diese Tabellen neu messen (Spalten geändert),
+  // rows = nur diese Zeilen neu eintragen, blind = beim Messen nicht zu sehen, later = Tabellen, deren Umfang sich stark geändert hat
+  var known = new Set(), seen = W.ResizeObserver ? new WeakMap() : null, raf = 0, queued = new Set(), rows = new Map(), blind = new Set(), later = new Set();
+  var all = false, still = false, pause = 0;
   var ro = seen && new ResizeObserver(function (list) {
     var hit = false;
     list.forEach(function (e) {
@@ -202,54 +213,107 @@
   function noted(el) { if (seen && el) seen.set(el, Math.round(el.clientWidth)); }
   function split(t, on) { if (t.classList.contains('pdh-split') !== on) t.classList.toggle('pdh-split', on); }
 
+  function rollAt() { // Rollstellen der Seite, bevor sich Höhen ändern
+    var at = new Map();
+    D.querySelectorAll(BOX).forEach(function (el) { for (; el && !at.has(el); el = el.parentElement) at.set(el, el.scrollTop); });
+    return function () { at.forEach(function (y, el) { if (y && el.scrollTop !== y) el.scrollTop = y; }); };
+  }
   function run() {
     raf = 0;
-    if (still) return;
+    if (still || W.PDH_HOLDING) return; // beim Gedrückthalten von − und + erst nach dem Loslassen (pdh-hold.js)
     var fresh = all;
     if (all) D.querySelectorAll('table').forEach(function (t) { queued.add(t); });
     all = false;
     known.forEach(function (t) { if (!t.isConnected) known.delete(t); });
-    var list = [];
+    blind.forEach(function (t) { if (!t.isConnected) blind.delete(t); else if (t.offsetWidth) queued.add(t); });
+    // Nur Zeilen geändert: geteilt bleibt geteilt und bekommt die Namen dieser Zeilen, sonst genügt ein Blick auf die Breite
+    rows.forEach(function (set, t) {
+      if (!t.isConnected || queued.has(t)) return;
+      if (!t.classList.contains('pdh-split')) { if (usable(t) && tooWide(t)) queued.add(t); return; }
+      set.forEach(function (r) { if (r.isConnected && r.closest('table') === t) markRow(t, r); });
+    });
+    rows.clear();
+    if (!fresh && !queued.size) { // kommt nur etwas dazu, genügt es, das Neue anzusehen
+      var keep = rollAt();
+      fit(); keep(); mo.takeRecords();
+      return;
+    }
+    var list = [], back = rollAt();
     queued.forEach(function (t) {
+      later.delete(t);
       if (!t.isConnected) return;
       if (!usable(t)) { split(t, false); return; }
       if (!known.has(t)) { known.add(t); watch(t.parentElement); watch(t.closest('.wt-main')); watch(t.closest('.main,dialog')); }
       list.push(t);
     });
     queued.clear();
-    if (fresh || list.length) unfit(); // kommt nur etwas dazu, genügt es, das Neue anzusehen
-    if (!list.length) { fit(); return; }
-    // alle erst ungeteilt messen, dann gemeinsam teilen; eine Rollstelle der Seite bleibt, wo sie ist
-    var was = list.map(function (t) { return t.classList.contains('pdh-split'); }), roll = [];
-    list.forEach(function (t, i) {
-      if (!was[i]) return;
-      for (var el = t.parentElement; el; el = el.parentElement) if (el.scrollTop && !roll.some(function (r) { return r[0] === el; })) roll.push([el, el.scrollTop]);
-      split(t, false);
-    });
+    unfit();
+    // alle erst ungeteilt messen, dann gemeinsam teilen
+    var was = list.map(function (t) { return t.classList.contains('pdh-split'); });
+    list.forEach(function (t) { split(t, false); });
     var wide = list.map(tooWide);
     function put(t, i) {
       var on = wide[i] === null ? was[i] : wide[i];
+      if (wide[i] === null) blind.add(t); else blind.delete(t);
       if (on) mark(t);
       split(t, on);
+      t.__spRows = t.rows.length;
     }
     list.forEach(put);
     // Der Rollbalken, den eine geteilte (höhere) Tabelle bringt, nimmt den anderen etwas Breite
     if (wide.indexOf(true) >= 0) list.forEach(function (t, i) { if (wide[i] === false && tooWide(t)) { wide[i] = true; put(t, i); } });
     fit();
     known.forEach(function (t) { [t.parentElement, t.closest('.wt-main'), t.closest('.main,dialog')].forEach(noted); }); // die eigene Wirkung löst nichts Neues aus
-    roll.forEach(function (r) { if (r[0].scrollTop !== r[1]) r[0].scrollTop = r[1]; });
+    back();
     mo.takeRecords();
   }
   function queue(every) { if (every) all = true; if (!raf) raf = requestAnimationFrame(run); }
+  // Filter oder Nachladen: Vielleicht passt die geteilte Tabelle jetzt wieder. Das misst die ganze Tabelle, deshalb erst in Ruhe
+  function afterwards(t) {
+    later.add(t);
+    clearTimeout(pause);
+    pause = setTimeout(function () { later.forEach(function (x) { queued.add(x); }); later.clear(); queue(false); }, 600);
+  }
 
+  function shown(style) { var m = /(?:^|;)\s*display\s*:\s*([\w-]+)/.exec(style || ''); return m ? m[1] : ''; }
+  // Betroffene Zeile bei ihrer Tabelle vormerken, auch bei Tabellen außen herum
+  function touch(el) {
+    var tr = el.closest('tr');
+    for (; tr; tr = tr.parentElement.closest('tr')) {
+      var t = tr.closest('table');
+      if (!t) return;
+      if (t.__sp && t.__sp.head === tr || tr.parentElement === t.tHead) queued.add(t);
+      else { if (!rows.has(t)) rows.set(t, new Set()); rows.get(t).add(tr); }
+    }
+  }
   var mo = new MutationObserver(function (list) {
     var hit = false;
     list.forEach(function (m) {
       var el = m.target.nodeType === 1 ? m.target : m.target.parentElement;
-      if (!el) return;
-      if (m.type === 'attributes' && !/^(TH|TD|TABLE)$/.test(el.tagName)) return; // Spalte ein- oder ausgeblendet
-      var t = el.closest('table');
-      for (; t; t = t.parentElement && t.parentElement.closest('table')) { queued.add(t); hit = true; }
+      if (!el || !el.isConnected) return;
+      if (m.type === 'attributes') {
+        if (m.attributeName === 'style' && shown(m.oldValue) === shown(el.getAttribute('style'))) return; // nur ein- und ausblenden zählt
+        if (m.attributeName === 'class' && m.oldValue === el.getAttribute('class')) return;
+        if (el.tagName === 'TABLE') queued.add(el);
+        else if (/^(TH|TD)$/.test(el.tagName)) touch(el);
+        else if (el.closest('tr') || !(el.closest(BOX) || el.querySelector(BOX))) return;
+        hit = true; // ein Kasten kann aufgegangen sein: blind und fit()
+        return;
+      }
+      if (el.closest('tr')) { touch(el); hit = true; }
+      else if (/^(TABLE|THEAD|TBODY|TFOOT)$/.test(el.tagName) && m.type === 'childList') {
+        var t = el.closest('table');
+        if (el.tagName === 'THEAD') queued.add(t);
+        else {
+          m.addedNodes.forEach(function (n) {
+            if (n.nodeType !== 1) return;
+            if (n.tagName === 'THEAD' || n.querySelector('[rowspan]')) queued.add(t);
+            else (n.tagName === 'TR' ? [n] : n.querySelectorAll('tr')).forEach(touch);
+          });
+          if (t.classList.contains('pdh-split') && Math.abs(t.rows.length - t.__spRows) > Math.max(3, t.__spRows / 4)) afterwards(t);
+        }
+        hit = true;
+      }
       if (m.type === 'childList') m.addedNodes.forEach(function (n) {
         if (n.nodeType !== 1) return;
         if (el.closest(BOX)) hit = true;
@@ -260,7 +324,7 @@
     if (hit) queue(false);
   });
   function init() {
-    mo.observe(D.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'hidden'] });
+    mo.observe(D.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeOldValue: true, attributeFilter: ['class', 'hidden', 'open', 'style'] });
     // Größe, Zeilenhöhe, Schrift und Stil stehen an <html>
     var look = '';
     new MutationObserver(function () {
@@ -269,6 +333,7 @@
     }).observe(D.documentElement, { attributes: true, attributeFilter: ['style', 'data-style'] });
     if (D.fonts) { D.fonts.ready.then(function () { queue(true); }); D.fonts.addEventListener('loadingdone', function () { queue(true); }); }
     W.addEventListener('resize', function () { queue(true); });
+    D.addEventListener('pdh-hold-end', function () { queue(true); });
     // Auf dem Papier steht die ganze Tabelle; Druckvorschau und Druck richten sie selbst ein (pdh-print.js)
     W.addEventListener('beforeprint', function () { still = true; known.forEach(function (t) { split(t, false); }); unfit(); }, true);
     W.addEventListener('afterprint', function () { still = false; all = true; run(); });

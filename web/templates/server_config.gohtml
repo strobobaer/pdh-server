@@ -523,7 +523,10 @@
       root.style.setProperty('--font', f[0]);
       if(f[1]){ let l = document.getElementById('pdh-font'); if(!l){ l = document.createElement('link'); l.rel = 'stylesheet'; l.id = 'pdh-font'; document.head.appendChild(l); } l.href = f[1]; }
     }
-    if(scaleSel.checkValidity()) root.style.setProperty('--ui-scale', (parseInt(scaleSel.value, 10) / 100).toFixed(2));
+    if(scaleSel.checkValidity()){ // „1.2e2“ ist für das Zahlenfeld 120: so auch anzeigen und speichern
+      const v = String(Number(scaleSel.value)); if(scaleSel.value !== v) scaleSel.value = v;
+      root.style.setProperty('--ui-scale', (Number(v) / 100).toFixed(2));
+    }
   }
   fontSel.addEventListener('change', previewText);
   scaleSel.addEventListener('change', previewText);
