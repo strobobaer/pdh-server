@@ -409,7 +409,7 @@ func Change(ctx context.Context, tx pgx.Tx, in ChangeInput) (ChangeResult, error
 			return res, At(StepIn, refuse("Dieses Werkzeug passt nicht zur Art der Einsatzstelle."))
 		}
 		if it.Parent != "" {
-			return res, At(StepIn, it.inHead(ctx, tx))
+			return res, At(StepIn, refuse(inHead))
 		}
 		content := inside[in.In]
 		if set := items[content.Set]; (set != nil && set.Status != Stock) || content.Loose.Worn {
@@ -712,7 +712,7 @@ func Move(ctx context.Context, tx pgx.Tx, itemID, expect, to, storageID, note, b
 		return err
 	}
 	if it.Parent != "" {
-		return it.inHead(ctx, tx)
+		return refuse(inHead)
 	}
 	if at, err = itemTime(ctx, tx, it.id, at); err != nil {
 		return err

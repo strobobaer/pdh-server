@@ -148,7 +148,9 @@ func TestTerminalTooling(t *testing.T) {
 	// Kopf mit Messern: Inhalt sichtbar, beim Ausbau gelten die Messer als stumpf, danach lässt er sich nicht einbauen
 	e.exec(`UPDATE tooling_items SET status = 'retired', storage_node_id = NULL WHERE id = $1::uuid`, one)
 	shelf := e.id(`INSERT INTO storage_nodes (name, type, department_id, created_by) VALUES ('Regal T ' || $1::text, 'regal', $2::uuid, $3::uuid) RETURNING id::text`, e.sfx, v.dept, card)
-	t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM storage_nodes WHERE id = $1::uuid`, shelf) })
+	t.Cleanup(func() {
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM storage_nodes WHERE id = $1::uuid`, shelf)
+	})
 	head := e.id(`INSERT INTO tooling_items (name, kind_id, department_id, build, storage_node_id) VALUES ('Kopf T ' || $1::text, $2::uuid, $3::uuid, 'head', $4::uuid) RETURNING id::text`, e.sfx, kind, v.dept, shelf)
 	set := e.id(`INSERT INTO tooling_items (name, kind_id, department_id, build, parent_id, storage_node_id) VALUES ('Satz T ' || $1::text, $2::uuid, $3::uuid, 'set', $4::uuid, $5::uuid) RETURNING id::text`, e.sfx, kind, v.dept, head, shelf)
 	captureText(t, "Satz gescannt", get("?code="+url.QueryEscape("https://pdh.example/werkzeuge/"+set)).Body.String(), []string{"stecken in einem Kopf"}, nil)

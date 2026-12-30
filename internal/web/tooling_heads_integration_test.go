@@ -170,6 +170,14 @@ func TestToolingHeadSetWeb(t *testing.T) {
 	if list, err = loadListToolingHeads(e.h, e.req("GET", "/", e.foreignUser, nil).Context(), e.foreignUser, WidgetInstance{}, nil); err != nil || len(list.([]listItem)) != 0 {
 		t.Errorf("Widget fremd: %+v %v", list, err)
 	}
+	// Schärfen-Seite: der wartende Satz steht mit seinem Kopf da und geht nicht in einen Auftrag oder Versand
+	wantBody(t, "Schärfen", e.get(e.full, toolingSharpenURL), []string{setNo, "im Kopf " + headNo, "gehen nicht in einen Auftrag oder Versand"}, nil)
+	w = e.do("POST", toolingSharpenURL, e.full, url.Values{"once": {newBookOnce()}, "aktion": {"auftrag"}, "ids": {e.set}, "letzter_" + e.set: {e.last(e.set)}})
+	if w.Code != 422 || !strings.Contains(w.Body.String(), "Die Messer stecken in einem Kopf.") {
+		t.Errorf("Satz im Kopf im Schärfauftrag: %d", w.Code)
+	}
+	// Etikett von Kopf und Satz
+	wantBody(t, "Etiketten", e.get(e.full, toolingLabelsURL+"?werkzeug="+e.head+"&werkzeug="+e.set), []string{headNo, setNo}, nil)
 	// im Kopf geschärft: Er lässt sich wieder einbauen
 	answer(t, "im Kopf geschärft", e.step(e.full, e.set, "geschaerft", url.Values{"once": {newBookOnce()}}), true)
 	wantCode(t, "wieder einbauen", e.swap(e.head, nil), 303)

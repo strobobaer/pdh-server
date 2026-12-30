@@ -196,7 +196,7 @@ func (t toolingItem) IsHead() bool       { return t.Build == tooling.BuildHead }
 
 // Blunt: Kopf mit stumpfen Messern – so lässt er sich nicht einbauen.
 func (t toolingItem) Blunt() bool { return t.Inside != nil && t.Inside.Blunt }
-func (t toolingItem) IsSet() bool        { return t.Build == tooling.BuildSet }
+func (t toolingItem) IsSet() bool { return t.Build == tooling.BuildSet }
 
 // PiecesText: „6“ oder leer.
 func (t toolingItem) PiecesText() string { return toolingInt(t.Pieces) }

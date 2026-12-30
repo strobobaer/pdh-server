@@ -28,6 +28,7 @@ const (
 
 const (
 	knivesBlunt = "Die Messer in diesem Kopf sind stumpf. Bitte zuerst die Messer tauschen oder schärfen."
+	inHead      = "Die Messer stecken in einem Kopf. Bitte sie dort herausnehmen."
 	knivesIn    = "In diesem Kopf stecken noch Messer. Bitte sie zuerst herausnehmen."
 )
 
@@ -92,7 +93,7 @@ func childUse(ctx context.Context, q Querier, use string) (string, error) {
 // apart: Schritte, bei denen das Werkzeug das Haus oder den Bestand verlässt, gehen nur für sich allein – nicht im Kopf und nicht mit Messern.
 func (it *item) apart(ctx context.Context, tx pgx.Tx) error {
 	if it.Parent != "" {
-		return it.inHead(ctx, tx)
+		return refuse(inHead)
 	}
 	if it.build != BuildHead {
 		return nil
@@ -102,14 +103,6 @@ func (it *item) apart(ctx context.Context, tx pgx.Tx) error {
 		err = refuse(knivesIn)
 	}
 	return err
-}
-
-func (it *item) inHead(ctx context.Context, tx pgx.Tx) error {
-	var head string
-	if err := tx.QueryRow(ctx, `SELECT number FROM tooling_items WHERE id = $1::uuid`, it.Parent).Scan(&head); err != nil {
-		return err
-	}
-	return refuse("Die Messer stecken im Kopf " + head + ". Bitte sie dort zuerst herausnehmen.")
 }
 
 // lockWithContent sperrt Werkzeuge samt dem Inhalt der Köpfe nach Kennung. Ohne Sperre gelesen, danach noch einmal verglichen.
@@ -543,7 +536,7 @@ func (h *headStep) loadSet(ctx context.Context, tx pgx.Tx, set *item, use, place
 	}
 	switch {
 	case set.Parent != "":
-		return set.inHead(ctx, tx)
+		return refuse(inHead)
 	case set.build != BuildSet || set.kind != kind:
 		return refuseAt("rein", knivesWrong)
 	case set.Status != Stock:
@@ -695,7 +688,7 @@ func undoLinked(ctx context.Context, tx pgx.Tx, items map[string]*item, main Ste
 			return nil, err
 		}
 		if last.main != main.ID {
-			return nil, refuse("Mit den Messern " + it.number + " ist inzwischen etwas geschehen. Bitte dort zuerst den letzten Schritt zurücknehmen.")
+			return nil, refuse("Mit den Messern ist inzwischen etwas geschehen. Bitte in ihrer Akte zuerst den letzten Schritt zurücknehmen.")
 		}
 		if err := it.undoStep(ctx, tx, last, in); err != nil {
 			return nil, err

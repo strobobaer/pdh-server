@@ -123,6 +123,11 @@ func (h *Handler) toolingSharpenRender(w http.ResponseWriter, r *http.Request, f
 
 func (toolingSharpenData) Tabs() []workTab { return toolingSharpenTabs }
 
+// InHead: Wartet ein Messersatz, der noch in einem Kopf steckt?
+func (d toolingSharpenData) InHead() bool {
+	return slices.ContainsFunc(d.Waiting, func(t toolingItem) bool { return t.Parent != "" })
+}
+
 // toolingSharpenOrders lädt die offenen Aufträge, zählt sie je Reiter und behält die des gewählten.
 func (h *Handler) toolingSharpenOrders(r *http.Request, d *toolingSharpenData, places toolingPlaces) error {
 	sight, err := h.toolingSight(r)

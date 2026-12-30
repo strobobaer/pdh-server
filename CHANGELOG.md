@@ -10,6 +10,21 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.518] – 2026-12-30
+
+### Neu
+
+- Werkzeuge: **Zerspanerköpfe mit Messern**. Ein Kopf zeigt in seiner Akte, welche Messer darin stecken, seit wann und wie lange sie schon laufen (nur neuer Rahmen).
+- Kopf und Messer gehen beim Werkzeugwechsel zusammen hinein und heraus, am PC und am Terminal. Kopf und Messer zählen ihre Laufleistung getrennt.
+- „Messer tauschen“ am Kopf: Der Kopf darf dabei eingebaut bleiben. Alte Messer gehen ins Lager oder warten auf Schärfen, der Tausch steht im Verlauf von Kopf und Messern.
+- Messersätze haben eine eigene Akte. Mit „Messer ersetzen“ hältst du fest, wenn einzelne Messer erneuert wurden, auf Wunsch mit Entnahme aus dem Lager.
+- Beim Anlegen eines Werkzeugs wählst du die Ausführung: Werkzeug, Messersatz oder Kopf für Messer. Die Vorgabe dafür steht bei der Art.
+- Neues Widget „Köpfe und Messer“: Köpfe mit stumpfen, fälligen oder fehlenden Messern stehen oben.
+
+### Geändert
+
+- Ein Kopf mit stumpfen Messern lässt sich nicht einbauen; das PDH sagt, dass die Messer zuerst getauscht oder geschärft werden müssen.
+
 ## [0.82.515] – 2026-12-30
 
 ### Neu

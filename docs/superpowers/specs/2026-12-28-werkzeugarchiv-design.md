@@ -327,4 +327,15 @@ Sie gehen den Abschnitten 7, 9 und 12 vor.
 - **Kosten** des Schärfens stehen am Kleinteil, nicht in der Summe der Anlage: Dort ist nicht bekannt, welche Stücke geschärft wurden. **[F]**
 - **Rechte:** kein neues. Kleinteile sieht, wer Werkzeuge ansehen und das Ersatzteil im Lager sehen darf; Buchen braucht zusätzlich „Lager buchen“ an jedem beteiligten Ort. **[F]**
 - **Aus dem Lager übernehmen:** nur von Orten für scharfe Teile, ein Stück je Werkzeug, nicht in der Reihenerfassung. Löschen des Werkzeugs bucht das Stück zurück und braucht dafür das Lagerrecht. **[F]**
-- **Offen (5b):** Kopf, Messersatz und einzelne Messer im Kopf (`parent_use_id`), Ausführung beim Anlegen.
+- Kopf, Messersatz und einzelne Messer im Kopf: Abschnitt 22.
+
+## 22. Festlegungen aus Paket 5b (30.12.2026)
+- **Ausführung** (Werkzeug, Messersatz, Kopf) steht am Werkzeug, die Art gibt sie nur vor. Ändern geht, solange es nicht eingebaut ist und es noch keinen Messertausch gab. **[F]**
+- **Inhalt eines Kopfs:** höchstens ein Satz oder eine Sorte loser Messer. Welche Art hineingehört, steht an der Art des Kopfs. **[F]**
+- **Laufleistung:** Der Inhalt hat einen eigenen Einsatz (`parent_use_id`); Kopf und Messer zählen und werden fällig jeder für sich.
+- **Ausbau eines Kopfs:** Vorgabe „ins Lager“; die Messer bleiben darin und gelten als stumpf, außer der Haken „noch scharf“ ist gesetzt. Einbau mit stumpfen Messern wird abgelehnt. **[F]**
+- **Messertausch** nur am PC. Das Terminal wechselt den Kopf samt Inhalt. **[F]**
+- **Satz im Kopf** lässt sich dort schärfen, sonst nicht einzeln bewegen, beauftragen, versenden, ausmustern oder löschen. Sein Lagerort bleibt der Stammplatz. **[F]**
+- **Einzelne Messer ersetzen:** Der Satz behält Laufleistung und Zahl der Schärfungen. **[F]**
+- **Rechte:** kein neues. Für mitgehende Messer genügt das Wechselrecht am Kopf; Herausnehmen und Einsetzen verlangt es auch an den Messern, bei losen Messern dazu „Lager buchen“. **[F]**
+- **Zurücknehmen** nur am Kopf, immer Kopf und Messer zusammen.
