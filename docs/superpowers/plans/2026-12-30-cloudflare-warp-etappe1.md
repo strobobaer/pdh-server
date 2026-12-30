@@ -22,7 +22,7 @@ Migrationen 650–659. Kein echtes Cloudflare-Konto: geprüft wird gegen ein nac
 
 9. **Anmeldung bleibt stehen** (nach der Codex-Prüfung): Ausschalten und Abbau entfernen nur Ziel und DNS-Name. Anwendung, Regel und Geräteprüfung schützen
    den reservierten Namen weiter, werden beim Wiedereinschalten benutzt und gehen erst mit „Namen freigeben“ (Kennwort). Ob noch ein anderer Weg zum
-   Server führt, kann das PDH nicht sicher sehen; das sieht der Mensch bei Cloudflare nach. Passende Platzhalter (Tunnel-Ziel, CNAME auf einen Tunnel) und frühere Tunnel samt Domain prüft es beim Freigeben. Es liest erst alles, nimmt der Anwendung dann ihre Regeln (sie lässt niemanden mehr herein), löscht Regel und Geräteprüfung und zuletzt die Anwendung.
+   Server führt, kann das PDH nicht sicher sehen; das sieht der Mensch bei Cloudflare nach. Passende Platzhalter (Tunnel-Ziel, DNS-Eintrag A, AAAA oder CNAME) und frühere Tunnel samt Domain prüft es beim Freigeben. Es liest erst alles, nimmt der Anwendung dann ihre Regeln (sie lässt niemanden mehr herein), löscht Regel und Geräteprüfung und zuletzt die Anwendung.
 
 ## Schritte (je ein Commit)
 

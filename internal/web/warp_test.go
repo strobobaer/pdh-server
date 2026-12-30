@@ -155,6 +155,13 @@ func (f *warpFake) serve(w http.ResponseWriter, r *http.Request, body []byte, ok
 		}
 		f.apps = append(f.apps, a)
 		ok(a)
+	case strings.HasPrefix(p, "/access/apps/") && !strings.HasSuffix(p, "/policies") && r.Method == http.MethodGet:
+		i := slices.IndexFunc(f.apps, func(x cloudflare.AccessApp) bool { return x.ID == id })
+		if i < 0 {
+			deny(404, "unbekannt")
+			return true
+		}
+		ok(f.apps[i])
 	case strings.HasPrefix(p, "/access/apps/") && r.Method == http.MethodPut:
 		if write("PUT app") {
 			var v struct {

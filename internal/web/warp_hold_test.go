@@ -305,9 +305,18 @@ func TestWarpKeepsLogin(t *testing.T) {
 		"Platzhalter im DNS": {
 			func(f *warpFake) { f.records = append(f.records, rec("CNAME", "*.firma.de", "tun1.cfargotunnel.com")) },
 			func(f *warpFake) { f.records = f.records[:1] }, "", "DNS-Eintrag „*.firma.de“"},
+		"Platzhalter auf eine Adresse": {
+			func(f *warpFake) { f.records = append(f.records, rec("A", "*.firma.de", "192.0.2.1")) },
+			func(f *warpFake) { f.records = f.records[:1] }, "", "DNS-Eintrag „*.firma.de“ (A)"},
+		"Platzhalter auf eine IPv6-Adresse": {
+			func(f *warpFake) { f.records = append(f.records, rec("AAAA", "*.firma.de", "2001:db8::1")) },
+			func(f *warpFake) { f.records = f.records[:1] }, "", "DNS-Eintrag „*.firma.de“ (AAAA)"},
+		"Platzhalter auf einen fremden Namen": {
+			func(f *warpFake) { f.records = append(f.records, rec("CNAME", "*.firma.de", "x.anders.org")) },
+			func(f *warpFake) { f.records = f.records[:1] }, "", "DNS-Eintrag „*.firma.de“ (CNAME)"},
 		"Platzhalter anderswohin": {
 			func(f *warpFake) {
-				f.records = append(f.records, rec("CNAME", "*.wiki.firma.de", "tun1.cfargotunnel.com"), rec("CNAME", "*.firma.de", "x.anders.org"))
+				f.records = append(f.records, rec("CNAME", "*.wiki.firma.de", "tun1.cfargotunnel.com"), rec("TXT", "*.firma.de", "v=spf1 -all"))
 				f.ingress = append([]cloudflare.Ingress{{Hostname: "*.wiki.firma.de", Service: "http://localhost:8090"}, {Hostname: "*.firma.de", Service: "http_status:404"}}, f.ingress...)
 			},
 			func(f *warpFake) { f.records, f.ingress = f.records[:1], f.ingress[2:] }, "", ""},

@@ -152,13 +152,22 @@ func (c *Client) CreateAccessAppWith(ctx context.Context, account string, app Ac
 }
 
 // DetachAccessApp nimmt einer eigenen Anwendung alle Regeln ab. Ohne Regel lässt Access niemanden herein; so bleibt sie als Sperre
-// stehen, während ihre Regeln gelöscht werden.
-func (c *Client) DetachAccessApp(ctx context.Context, account string, app AccessApp) error {
-	body := map[string]any{"name": app.Name, "domain": app.Domain, "type": app.Type, "policies": []string{}, "app_launcher_visible": false}
-	if app.SessionDuration != "" {
-		body["session_duration"] = app.SessionDuration
+// stehen, während ihre Regeln gelöscht werden (eine benutzte Regel soll laut Cloudflare vorher aus der Anwendung). Ein PUT ersetzt die
+// ganze Anwendung, deshalb geht alles andere so zurück, wie es gelesen wurde.
+func (c *Client) DetachAccessApp(ctx context.Context, account, id string) error {
+	path := acc(account) + "/access/apps/" + url.PathEscape(id)
+	var app map[string]json.RawMessage
+	if _, err := c.do(ctx, http.MethodGet, path, nil, &app); err != nil {
+		return err
 	}
-	_, err := c.do(ctx, http.MethodPut, acc(account)+"/access/apps/"+url.PathEscape(app.ID), body, nil)
+	if len(app) == 0 {
+		return errors.New("Cloudflare: unerwartete Antwort (keine Anwendung)")
+	}
+	for _, k := range []string{"id", "aud", "created_at", "updated_at"} { // vergibt Cloudflare
+		delete(app, k)
+	}
+	app["policies"] = json.RawMessage("[]")
+	_, err := c.do(ctx, http.MethodPut, path, app, nil)
 	return err
 }
 
