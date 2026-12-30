@@ -65,10 +65,14 @@ type vaultPeopleState struct {
 	Owners     int                  `json:"owners,omitempty"`      // „Owner“ in der Organisation
 	OwnersOpen int                  `json:"owners_open,omitempty"` // … ohne zweiten Faktor
 	Orgs       int                  `json:"orgs,omitempty"`
+	PolMiss    []string             `json:"pol_miss,omitempty"` // Richtlinien, die im Tresor nicht wirken
 	Told       map[string]time.Time `json:"told,omitempty"`
 }
 
 func (h *Handler) vaultPeopleLoad(ctx context.Context) (s vaultPeopleState) {
+	if h.db == nil {
+		return s
+	}
 	_ = json.Unmarshal([]byte(h.appSetting(ctx, vaultSetPeople, "")), &s)
 	return s
 }
@@ -384,6 +388,7 @@ func (h *Handler) vaultMeasured(ctx context.Context, st *vaultPeopleState, ps []
 			}
 		}
 	}
+	st.PolMiss = vaultpeople.MissingPolicies(snap.Policies)
 	st.Halt, st.HeldLock, st.GroupBad, st.NoShare = plan.Halt, plan.HeldLock, plan.GroupBad, nil
 	for _, o := range snap.Orgs {
 		if o.ID == st.Org {

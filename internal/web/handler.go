@@ -579,6 +579,14 @@ type Handler struct {
 	vaultPeopleWarn atomic.Value // string: Warnung für die Statusleiste, "" = keine
 	vaultOnAt       atomic.Value // vaultOnCache: Tresor eingeschaltet?
 	vaultKickHook   func()       // nur Tests: statt des Durchgangs im Hintergrund
+	// Zugang zum Kennwort-Tresor über Cloudflare (vault_cf.go)
+	vaultCFMu      sync.Mutex                                               // Öffnen, Schließen und der Lauf nie gleichzeitig
+	vaultCFWarn    atomic.Value                                             // string: Warnung für die Statusleiste
+	vaultCFStop    atomic.Int32 // > 0: jemand will schließen, ein laufendes Öffnen bricht ab
+	vaultCFLooked  time.Time                                                // zuletzt nach fremden Zielen gesehen; unter vaultCFMu
+	vaultCFOutHook func(ctx context.Context, host string) vaultOutside      // nur Tests: statt der Prüfung von außen
+	vaultCFTell    func(ctx context.Context, body string)                   // nur Tests: statt der Nachricht
+	vaultCFStore   func(set *vaultCF) (vaultCF, error)                      // nur Tests: statt der Datenbank (nil = lesen)
 	svuWarn atomic.Value // string: Hinweis „Update verfügbar für Zusatzdienste“ für die Statusleiste, "" = keiner
 	svuOKAt atomic.Int64 // Zeitpunkt (UnixNano) der letzten gültigen Antwort des Agenten
 	// SSH-Zugang über Cloudflare (ssh_cloudflare.go): Warnung der Statusleiste und Nähte für Tests (nil = echt)

@@ -220,6 +220,7 @@ var outboundCallSites = map[string]string{
 	"internal/web/mailin_graph.go":                   "festes Ziel Microsoft Graph (microsoftGraphBase), nie eine nutzerbestimmte Adresse",
 	"internal/core/addins/addins.go":                 "Zusatzmodule: Adresse legt der Administrator fest; der Server setzt den geschützten Client (NewFirmennetzClient, siehe TestServerWiresGuardedClients)",
 	"internal/core/messenger/telegram.go":            "festes Ziel api.telegram.org; der Server setzt den geschützten Client (msgrHTTP), nur Tests nutzen eine Attrappe",
+	"internal/web/vault_cf_outside.go": "feste Ziele: cloudflare-dns.com und der eigene Name des Kennwort-Tresors, nur an eine öffentliche Adresse, ohne Umleitung",
 	"internal/integrations/cloudflare/cloudflare.go": "festes Ziel api.cloudflare.com",
 	"internal/integrations/nextcloud/deck.go":        "Nextcloud-Adresse vom Administrator",
 	"internal/integrations/nextcloud/provision.go":   "Nextcloud-Adresse vom Administrator",

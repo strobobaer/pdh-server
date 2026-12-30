@@ -392,6 +392,7 @@ func main() {
 		webHandler.StartBackupSystem(context.Background())
 		webHandler.StartCloudflaredWatch(context.Background()) // cloudflared: Warnung „Tunnel gestört“, Lauf im Protokoll
 		webHandler.StartServiceUpdateWatch(context.Background()) // Zusatzdienste: Warnung „gestört“, Schild „Update verfügbar“, Lauf im Protokoll
+		webHandler.StartVaultCF(context.Background())    // … Zugang über Cloudflare: schließen, aufräumen, von außen prüfen
 		webHandler.StartVaultWatch(context.Background()) // Kennwort-Tresor: neue Versionen und Störungen melden (ohne Tresor geschieht nichts)
 		webHandler.StartVaultPeople(context.Background()) // Kennwort-Tresor: Personen und Abteilungen abgleichen (ohne Tresor geschieht nichts)
 		webHandler.StartSSHWatch(context.Background()) // SSH-Zugang über Cloudflare: Frist, Warnung, Aufräumen

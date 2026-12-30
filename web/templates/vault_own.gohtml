@@ -40,6 +40,7 @@
           <button class="btn" type="button" id="vp-copy" data-url="{{.URL}}"><i class="ti ti-copy" aria-hidden="true"></i> <span>{{t "Adresse kopieren"}}</span></button>
           <a class="btn" href="https://bitwarden.com/download/" target="_blank" rel="noopener"><i class="ti ti-device-mobile" aria-hidden="true"></i> {{t "Apps und Erweiterungen"}}</a></div>
         <p class="vp-note" style="margin-top:var(--sp-3)">{{t "In App und Erweiterung vor dem Anmelden „Selbst gehostet“ wählen und diese Adresse eintragen."}}</p>
+        <p class="vp-note"><i class="ti {{if .Outside}}ti-world{{else}}ti-building{{end}}" aria-hidden="true"></i> {{if .Outside}}{{t "Der Tresor ist auch von unterwegs erreichbar, ohne VPN."}}{{else}}{{t "Der Tresor ist nur im Haus erreichbar oder über das Tailnet. Unterwegs zeigt die App, was auf dem Gerät gespeichert ist."}}{{end}}</p>
       </div>
     </div>
   </section>

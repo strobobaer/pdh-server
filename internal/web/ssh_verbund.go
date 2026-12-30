@@ -226,6 +226,29 @@ func (h *Handler) sshSendTo(ctx context.Context, by, body string) {
 	h.systemNotify(ctx, ids, body)
 }
 
+// cfLookAround liest DNS-Einträge und Tunnel-Ziele, um nach Eigenem zu sehen. a = nil: Cloudflare ist nicht eingerichtet, es
+// gibt nichts zu tun.
+func (h *Handler) cfLookAround(ctx context.Context) (a *cfAccess, zone *cloudflare.Zone, recs []cloudflare.Record, cfg *cloudflare.TunnelConfig, err error) {
+	a, err = h.sshAccess(ctx)
+	var missing cfNotSetUp
+	switch {
+	case errors.As(err, &missing) || err == nil && a.tunnel == "":
+		return nil, nil, nil, nil, h.cfSettingsErr(ctx) // nicht eingetragen – oder nur nicht lesbar?
+	case err != nil:
+		return nil, nil, nil, nil, err
+	}
+	if zone, err = a.client.ZoneByName(ctx, a.zone); err != nil {
+		return nil, nil, nil, nil, err
+	}
+	if recs, err = a.client.Records(ctx, zone.ID); err != nil {
+		return nil, nil, nil, nil, err
+	}
+	if cfg, err = a.client.TunnelConfig(ctx, a.account, a.tunnel); err != nil {
+		return nil, nil, nil, nil, err
+	}
+	return a, zone, recs, cfg, nil
+}
+
 // sshScan sieht bei Cloudflare nach Zugängen des PDH in diesem Tunnel. own nennt je Name nur, was belegt vom PDH stammt:
 // den DNS-Eintrag mit dem Vermerk „PDH: SSH“ auf diesen Tunnel (ohne weiteren Eintrag und ohne anderes Ziel zum Namen);
 // das Ziel ssh://127.0.0.1 und die Access-Anwendung nur zusammen, wenn das Ziel die Kennung (AUD) der Anwendung „PDH: SSH
@@ -233,24 +256,8 @@ func (h *Handler) sshSendTo(ctx context.Context, by, body string) {
 // SSH-Ziel an diesen Rechner; das wird nur gemeldet. Namen eines anderen Tunnels (zweites PDH derselben Domain) zählen
 // nicht. Ohne eingerichtetes Cloudflare gibt es nichts zu tun.
 func (h *Handler) sshScan(ctx context.Context) (own []sshSaved, rest []string, err error) {
-	a, err := h.sshAccess(ctx)
-	var missing cfNotSetUp
-	switch {
-	case errors.As(err, &missing) || err == nil && a.tunnel == "":
-		return nil, nil, h.cfSettingsErr(ctx) // nicht eingetragen – oder nur nicht lesbar?
-	case err != nil:
-		return nil, nil, err
-	}
-	zone, err := a.client.ZoneByName(ctx, a.zone)
-	if err != nil {
-		return nil, nil, err
-	}
-	recs, err := a.client.Records(ctx, zone.ID)
-	if err != nil {
-		return nil, nil, err
-	}
-	cfg, err := a.client.TunnelConfig(ctx, a.account, a.tunnel)
-	if err != nil {
+	a, zone, recs, cfg, err := h.cfLookAround(ctx)
+	if err != nil || a == nil {
 		return nil, nil, err
 	}
 	apps, err := a.client.AccessApps(ctx, a.account)
@@ -439,6 +446,7 @@ func (h *Handler) SSHCloseHA(w http.ResponseWriter, r *http.Request) {
 	if why == sshnode.CloseGive { // vor der Sperre: Eine laufende Freischaltung bricht dann ab und räumt selbst auf
 		h.sshGiveUntil.Store(h.sshNow().Add(sshGiveBlock).UnixNano())
 	}
+	h.vaultCFSwap(why == sshnode.CloseGive) // nur anstoßen: Der Rollentausch wartet nie auf den Kennwort-Tresor
 	ctx, cancel := context.WithTimeout(r.Context(), sshHookBudget)
 	defer cancel()
 	locked := false

@@ -63,6 +63,9 @@ var targets = []Target{
 	// Kennwort-Tresor (core/vaultdist): Abbild von ghcr.io (Dateien über *.githubusercontent.com, oben), Herkunftsprüfung über Sigstore
 	{Key: "vault-registry", Host: "ghcr.io", Port: https, Purpose: "Kennwort-Tresor", Feature: Vault, Probe: "https://ghcr.io/v2/"},
 	{Key: "vault-origin", Host: "tuf-repo-cdn.sigstore.dev", Port: https, Purpose: "Kennwort-Tresor", Feature: Vault, Probe: "https://tuf-repo-cdn.sigstore.dev/"},
+	// Zugang von außen: Adresse an der eigenen Namensauflösung vorbei, dann die Prüfung der Sperre (web/vault_cf_outside.go)
+	{Key: "vault-dns", Host: "cloudflare-dns.com", Port: https, Purpose: "Kennwort-Tresor (Zugang von außen)", Feature: Vault, Probe: "https://cloudflare-dns.com/"},
+	{Key: "vault-outside", Host: "eigene Adresse des Kennwort-Tresors", Port: https, Purpose: "Kennwort-Tresor (Zugang von außen)", Feature: Vault},
 	{Key: "nc-download", Host: "download.nextcloud.com", Port: https, Purpose: "Nextcloud-Updates", Feature: Nextcloud, Probe: "https://download.nextcloud.com/"},
 	{Key: "nc-apps", Host: "apps.nextcloud.com", Port: https, Purpose: "Nextcloud-Updates", Feature: Nextcloud, Probe: "https://apps.nextcloud.com/"},
 	{Key: "pypi", Host: "pypi.org", Port: https, Purpose: "ESPHome (ESPPDH)", Feature: ESPHome, Probe: "https://pypi.org/simple/pip/"},

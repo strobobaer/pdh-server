@@ -67,7 +67,7 @@ func TestVaultRights(t *testing.T) {
 			t.Errorf("%s: Karte %d", c.name, w.Code)
 		}
 		for _, a := range vaultActions {
-			may := c.act && a != "update" && a != "cert" // die brauchen ein Recht mehr
+			may := c.act && a != "update" && a != "cert" && !strings.HasPrefix(a, "cf") // die brauchen ein Recht mehr
 			if w := vaultPost(h, a, c.role, nil); (w.Code != http.StatusForbidden) != may {
 				t.Errorf("%s: %s %d", c.name, a, w.Code)
 			}

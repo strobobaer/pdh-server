@@ -243,28 +243,60 @@ type MTLSRule struct {
 // MTLSRules liest die Custom-WAF-Regeln der Zone, deren Ausdruck cf.tls_client_auth enthält.
 // Ohne Regelsatz (404) ist die Liste leer. Nur lesen.
 func (c *Client) MTLSRules(ctx context.Context, zoneID string) ([]MTLSRule, error) {
-	var r struct {
-		Rules []struct {
-			Description string `json:"description"`
-			Action      string `json:"action"`
-			Expression  string `json:"expression"`
-			Enabled     *bool  `json:"enabled"`
-		} `json:"rules"`
-	}
-	if _, err := c.do(ctx, http.MethodGet, "/zones/"+url.PathEscape(zoneID)+"/rulesets/phases/http_request_firewall_custom/entrypoint", nil, &r); err != nil {
-		if errors.Is(err, ErrNotFound) {
-			return nil, nil
-		}
+	_, rules, err := c.CustomRules(ctx, zoneID)
+	if err != nil {
 		return nil, err
 	}
 	var out []MTLSRule
-	for _, x := range r.Rules {
+	for _, x := range rules {
 		if !strings.Contains(x.Expression, "cf.tls_client_auth") {
 			continue
 		}
 		out = append(out, MTLSRule{Description: x.Description, Action: x.Action, Expression: x.Expression, Enabled: x.Enabled == nil || *x.Enabled})
 	}
 	return out, nil
+}
+
+// CustomRule: eine eigene Sperrregel der Zone (Custom WAF).
+type CustomRule struct {
+	ID          string `json:"id,omitempty"`
+	Description string `json:"description"`
+	Action      string `json:"action"`
+	Expression  string `json:"expression"`
+	Enabled     *bool  `json:"enabled,omitempty"`
+}
+
+const customRulesPhase = "http_request_firewall_custom"
+
+// CustomRules liest die eigenen Sperrregeln der Zone samt Kennung ihres Regelsatzes (beides leer = noch keiner da).
+func (c *Client) CustomRules(ctx context.Context, zoneID string) (set string, rules []CustomRule, err error) {
+	var r struct {
+		ID    string       `json:"id"`
+		Rules []CustomRule `json:"rules"`
+	}
+	if _, err := c.do(ctx, http.MethodGet, "/zones/"+url.PathEscape(zoneID)+"/rulesets/phases/"+customRulesPhase+"/entrypoint", nil, &r); err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return "", nil, nil
+		}
+		return "", nil, err
+	}
+	return r.ID, r.Rules, nil
+}
+
+// AddCustomRule hängt eine Regel an; set = "" legt den Regelsatz der Zone an. Vorhandene Regeln bleiben unberührt.
+func (c *Client) AddCustomRule(ctx context.Context, zoneID, set string, rule CustomRule) error {
+	base := "/zones/" + url.PathEscape(zoneID) + "/rulesets"
+	if set == "" {
+		_, err := c.do(ctx, http.MethodPost, base, map[string]any{"name": "default", "kind": "zone", "phase": customRulesPhase, "rules": []CustomRule{rule}}, nil)
+		return err
+	}
+	_, err := c.do(ctx, http.MethodPost, base+"/"+url.PathEscape(set)+"/rules", rule, nil)
+	return err
+}
+
+func (c *Client) DeleteCustomRule(ctx context.Context, zoneID, set, id string) error {
+	_, err := c.do(ctx, http.MethodDelete, "/zones/"+url.PathEscape(zoneID)+"/rulesets/"+url.PathEscape(set)+"/rules/"+url.PathEscape(id), nil, nil)
+	return err
 }
 
 // Ingress: ein Ziel im Tunnel (öffentlicher Hostname → Dienst am Server).

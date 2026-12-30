@@ -261,6 +261,10 @@ type vaultStatus struct {
 	} `json:"state"`
 	Backups []vaultBackupRow `json:"backups"`
 	Job     vaultJob         `json:"job"`
+
+	Tunnel    int  `json:"tunnel"`     // Eingang für Cloudflare auf 127.0.0.1; 0 = zu
+	FailsHour int  `json:"fails_hour"` // gescheiterte Anmeldungen der letzten Stunde
+	Outside   bool `json:"-"`          // Zugang von außen eingeschaltet (vault_cf.go)
 }
 
 // vaultPartner: der andere Server im Ausfallschutz-Verbund.
@@ -313,10 +317,11 @@ type vaultPanel struct {
 	To                              string // Vorschlag für die Testmail
 	St                              vaultStatus
 	Cert                            vaultCert
+	CF                              vaultCFView
 	Msg, Err                        string
 }
 
-func (p vaultPanel) Polling() bool { return p.St.Job.Running || p.Cert.Running }
+func (p vaultPanel) Polling() bool { return p.St.Job.Running || p.Cert.Running || p.CF.Running }
 
 // Usable: Knöpfe gibt es nur am aktiven Einzelserver mit Agent und dem Recht.
 func (p vaultPanel) Usable() bool {
@@ -419,6 +424,7 @@ func (h *Handler) vaultPanelFor(r *http.Request) vaultPanel {
 		p.Dirty = st.Installed && st.State.Rev != p.Rec.fingerprint(pwEnc)
 		h.vaultReconcile(ctx, &p.Rec, st)
 		p.Cert = h.vaultCertFor(ctx, p.Rec.Name)
+		p.CF = h.vaultCFViewFor(r, p)
 	}
 	return p
 }
@@ -481,7 +487,7 @@ func (h *Handler) VaultPanelWeb(w http.ResponseWriter, r *http.Request) {
 }
 
 // vaultActions: die Aufträge der Karte.
-var vaultActions = []string{"settings", "setup", "testmail", "cert", "enable", "disable", "update", "backup", "restore", "check", "remove"}
+var vaultActions = []string{"settings", "setup", "testmail", "cert", "enable", "disable", "update", "backup", "restore", "check", "remove", "cfopen", "cfclose", "cfcheck"}
 
 // VaultActionWeb: POST /admin/server-config/vault/{aktion}.
 func (h *Handler) VaultActionWeb(w http.ResponseWriter, r *http.Request) {
@@ -496,6 +502,8 @@ func (h *Handler) VaultActionWeb(w http.ResponseWriter, r *http.Request) {
 		may = may && h.hasPermEverywhere(r, permServiceUpdateRun)
 	case "cert":
 		may = may && h.certCanManage(r)
+	case "cfopen", "cfclose", "cfcheck":
+		may = may && h.canCloudflare(r)
 	}
 	if !may {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
@@ -518,6 +526,8 @@ func (h *Handler) VaultActionWeb(w http.ResponseWriter, r *http.Request) {
 		err = errVaultAgent
 	case act == "cert":
 		msg, err = h.vaultCertGet(r)
+	case strings.HasPrefix(act, "cf"):
+		msg, err = h.vaultCFAction(r, act)
 	default:
 		msg, err = h.vaultOrder(r, act)
 	}
@@ -668,6 +678,9 @@ func (h *Handler) vaultOrder(r *http.Request, act string) (string, error) {
 	defer cancel()
 	if err := h.agentJSON(actx, http.MethodPost, "/v1/vault/"+act, body, nil); err != nil {
 		return "", err
+	}
+	if act == "disable" || act == "remove" { // der Agent schließt seinen Eingang selbst; hier folgen Ziel und Name bei Cloudflare
+		h.vaultCFCloseStart(ctx, "Der Tresor wurde abgeschaltet")
 	}
 	if act == "setup" { // ab jetzt sieht der Wächter hin; ob es gelang, sagt der Agent
 		if err := h.vaultMark(ctx, true, false); err != nil {

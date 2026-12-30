@@ -167,6 +167,7 @@ type VaultOwnData struct {
 	Consent, ConsentRev string
 	URL                 string
 	QR                  template.HTML
+	Outside             bool // auch von unterwegs erreichbar (vault_cf.go)
 	Halt                bool // Einladungen ruhen gerade
 	Mirror              bool
 	Msg, Err            string
@@ -222,7 +223,7 @@ func (h *Handler) VaultOwnPage(w http.ResponseWriter, r *http.Request) {
 	rec := h.vaultRecordLoad(ctx)
 	first := st.Org == "" && slices.ContainsFunc(rec.Owners, func(o vaultOwner) bool { return o.ID == d.Me.User }) // Hauptverwalter kommen vor der Organisation
 	d.Halt = d.Me.ConsentAt != nil && d.Me.Account == "" && len(st.Halt) > 0 && !first
-	d.URL = "https://" + rec.Name
+	d.URL, d.Outside = "https://"+rec.Name, h.vaultOutsideOn(ctx)
 	if svg, err := qrSVG(d.URL); err == nil {
 		d.QR = template.HTML(svg) //nolint:gosec // eigener Zeichner
 	}
@@ -839,6 +840,21 @@ func loadListVault(h *Handler, ctx context.Context, uid string, _ WidgetInstance
 			if a := vaultPeopleAlarm(h.vaultPeopleLoad(ctx), ps, time.Now()); a != "" {
 				out = append(out, listItem{Icon: "ti-shield-exclamation", Title: tr(lang, "Kennwort-Tresor"), Sub: a, URL: vaultAdminURL, Badge: tr(lang, "prüfen"), BadgeClass: "b-red"})
 			}
+		}
+		if all {
+			it := listItem{Icon: "ti-world", Title: tr(lang, "Zugang von unterwegs"), URL: "/admin/server-config?tab=vault", Badge: tr(lang, "aus"), BadgeClass: "b-gray"}
+			if !h.vaultMaySee(r) {
+				it.URL = vaultAdminURL
+			}
+			switch c := h.vaultCFLoad(ctx); {
+			case c.Open() && c.CheckErr != "":
+				it.Badge, it.BadgeClass = tr(lang, "prüfen"), "b-amber"
+			case c.Open():
+				it.Badge, it.BadgeClass = tr(lang, "an"), "b-green"
+			case c.Active():
+				it.Badge, it.BadgeClass = tr(lang, "wird umgestellt"), "b-amber"
+			}
+			out = append(out, it)
 		}
 		if wait > 0 {
 			out = append(out, listItem{Icon: "ti-user-check", Title: tr(lang, "Warten auf Bestätigung"), URL: vaultAdminURL + "?offen=1", Badge: itoa(wait), BadgeClass: "b-amber"})
