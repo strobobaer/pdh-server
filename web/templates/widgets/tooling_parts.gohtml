@@ -39,6 +39,10 @@
     {{$d := .F.Get "department_id"}}{{range .Depts}}<option value="{{.Value}}"{{if eq .Value $d}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
 {{end}}
 
+{{/* Ausführung und Zahl der Messer; FromKind = leere Wahl anbieten (Vorgabe der Art) */}}
+{{define "tooling-build"}}{{$b := .D.F.Get "build"}}<label class="tl-f"><span>{{t "Ausführung"}}</span><select class="form-input" name="build">{{if .FromKind}}<option value="">{{t "– wie bei der Art eingestellt –"}}</option>{{end}}{{range .D.Builds}}<option value="{{.Value}}"{{if eq .Value $b}} selected{{end}}>{{t .Label}}</option>{{end}}</select></label>
+  <label class="tl-f"><span>{{t "Anzahl der Messer"}}</span><input class="form-input" name="pieces" value="{{.D.F.Get "pieces"}}" inputmode="numeric" maxlength="3"><small class="rec-sub">{{t "beim Messersatz: Messer im Satz, beim Kopf: Plätze für Messer"}}</small></label>{{end}}
+
 {{define "tooling-more"}}
   <div>{{template "directory-picker" (dict "CanAdd" $.CanDirectoryEdit "Label" (t "Lieferant") "TargetID" "tl-supplier" "Name" "supplier_id" "Kind" "supplier" "Value" (.F.Get "supplier_id") "SelectedLabel" (.F.Get "supplier_label"))}}</div>
   <label class="tl-f"><span>{{t "Kaufdatum"}}</span><input class="form-input" type="date" name="purchased_on" value="{{.F.Get "purchased_on"}}"></label>
@@ -75,7 +79,7 @@
     <tbody>{{range .Places}}<tr>
       {{if $.MultiInfra}}<td data-label="{{t "Anlage"}}" class="lb-wrap">{{.Infra}}</td>{{end}}
       <td data-label="{{t "Einsatzstelle"}}" class="lb-wrap"><a href="{{.URL}}">{{.Name}}</a> <small class="rec-sub">{{.Kind}}</small></td>
-      <td data-label="{{t "Eingebaut"}}" class="lb-wrap">{{if .ItemURL}}<a href="{{.ItemURL}}">{{.ItemLabel}}</a>{{else if .UseID}}{{.ItemName}}{{else}}<span class="rec-sub">{{t "leer"}}</span>{{end}}</td>
+      <td data-label="{{t "Eingebaut"}}" class="lb-wrap">{{if .ItemURL}}<a href="{{.ItemURL}}">{{.ItemLabel}}</a>{{else if .UseID}}{{.ItemName}}{{else}}<span class="rec-sub">{{t "leer"}}</span>{{end}}{{template "tooling-inside" .Inside}}</td>
       <td data-label="{{t "seit"}}">{{or .SinceText "–"}}</td>
       <td data-label="{{t "Laufleistung"}}" class="lb-wrap">{{template "tooling-due" .Due}}</td>
       <td>{{if .CanChange}}<a class="btn btn-small" href="/werkzeuge/wechsel?stelle={{.ID}}"><i class="ti ti-replace" aria-hidden="true"></i> {{t "Wechseln"}}</a>{{end}}</td>
@@ -83,7 +87,7 @@
   {{else}}<p class="rec-sub">{{t "Noch keine Einsatzstelle. Eine Einsatzstelle ist der Platz, an dem ein Werkzeug sitzt, z. B. „Bandsäge 1 – Band“."}}</p>{{end}}
   <div class="tl-btns">
     {{if .CanEdit}}<a class="btn" href="/werkzeuge/stellen?neu=1&amp;anlage={{.InfraID}}#neu"><i class="ti ti-plus" aria-hidden="true"></i> {{t "Einsatzstelle anlegen"}}</a>{{end}}
-    <span class="rec-sub">{{t "Wechsel gesamt"}}: <b>{{.Planned}}</b> {{t "planmäßig"}} · <b>{{.Unplanned}}</b> {{t "außerplanmäßig"}}{{with .SharpCost}} · {{t "Schärfkosten"}}: <b>{{.}} €</b>{{end}}</span>
+    <span class="rec-sub">{{t "Wechsel gesamt"}}: <b>{{.Planned}}</b> {{t "planmäßig"}} · <b>{{.Unplanned}}</b> {{t "außerplanmäßig"}}{{with .Knives}} · {{t "Messertausche"}}: <b>{{.}}</b>{{end}}{{with .SharpCost}} · {{t "Schärfkosten"}}: <b>{{.}} €</b>{{end}}</span>
     <a class="btn btn-small" href="/time?anlage={{.InfraID}}"><i class="ti ti-clock" aria-hidden="true"></i> {{t "Zeiten der Anlage"}}</a>
   </div>
   {{if .Uses}}<h4 style="margin:0">{{t "Beendete Einsätze"}}</h4>{{template "tooling-uses" (dict "Uses" .Uses "Item" true "Place" true)}}
@@ -147,13 +151,13 @@
 {{define "tooling-due"}}{{template "tooling-badges" .}}{{or .Text "–"}}{{end}}
 {{define "tooling-badges"}}{{range .Labels}}<span class="badge {{$.Class}}">{{t .}}</span> {{end}}{{end}}
 
-{{/* Felder für die Laufleistung: Units, F (Formularwerte oder nil → gespeicherter Wert). u_ = Vorschlag übernommen (pdh-tooling.js) */}}
-{{define "tooling-values"}}{{$f := .F}}
-<div class="tl-form">{{range .Units}}<div class="tl-f"><label for="tl-w-{{.UnitID}}">{{.Name}} ({{.Short}})</label>
-  <input class="form-input" id="tl-w-{{.UnitID}}" name="w_{{.UnitID}}" inputmode="decimal" maxlength="14" autocomplete="off" data-tl-unit="{{.Short}}" value="{{if $f}}{{$f.Get (printf "w_%s" .UnitID)}}{{else}}{{.Value}}{{end}}">
-  <input type="hidden" name="u_{{.UnitID}}" value="{{if $f}}{{$f.Get (printf "u_%s" .UnitID)}}{{end}}">
-  <span class="tl-btns" data-tl-suggest="{{.UnitID}}"{{if not .Suggest}} hidden style="display:none"{{end}}><small class="rec-sub">{{.Hint}}</small>
-    <button type="button" class="btn btn-small" data-tl-take="{{.UnitID}}" data-value="{{.Suggest}}" hidden>{{t "Übernehmen"}}</button></span></div>{{end}}</div>
+{{/* Felder für die Laufleistung: Units, F (Formularwerte oder nil → gespeicherter Wert), Pre („m_“ für die Messer im Kopf). u_ = Vorschlag übernommen (pdh-tooling.js) */}}
+{{define "tooling-values"}}{{$f := .F}}{{$p := or .Pre ""}}
+<div class="tl-form">{{range .Units}}<div class="tl-f">{{$k := printf "%s%s" $p .UnitID}}<label for="tl-w-{{$k}}">{{.Name}} ({{.Short}})</label>
+  <input class="form-input" id="tl-w-{{$k}}" name="w_{{$k}}" inputmode="decimal" maxlength="14" autocomplete="off" data-tl-unit="{{.Short}}" value="{{if $f}}{{$f.Get (printf "w_%s" $k)}}{{else}}{{.Value}}{{end}}">
+  <input type="hidden" name="u_{{$k}}" value="{{if $f}}{{$f.Get (printf "u_%s" $k)}}{{end}}">
+  <span class="tl-btns" data-tl-suggest="{{$k}}"{{if not .Suggest}} hidden style="display:none"{{end}}><small class="rec-sub">{{.Hint}}</small>
+    <button type="button" class="btn btn-small" data-tl-take="{{$k}}" data-value="{{.Suggest}}" hidden>{{t "Übernehmen"}}</button></span></div>{{end}}</div>
 {{end}}
 
 {{/* tooling-costs: Schärfkosten nachtragen – toolingCostForm (tooling_costs.go), Akte und Auftrag. */}}

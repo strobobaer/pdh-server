@@ -35,6 +35,7 @@ import (
 //	tooling_scan.go      Scannen: QR-Code, Nummer, Gravur (Paket 4)
 //	terminal_tooling.go  Werkzeugwechsel am Terminal (Paket 4)
 //	tooling_parts.go     Kleinteile als Menge: Rechte, Auswahl im Assistenten, „Aus dem Lager übernehmen“ (Paket 5)
+//	tooling_heads.go     Kopf, Messersatz und lose Messer: Inhalt, Messertausch, einzelne Messer ersetzen (Paket 5)
 //	tooling_parts_page.go  Seiten „Kleinteile“ und „Kleinteil“ mit ihren Schritten
 //	tooling_settings.go  Arten, Einheiten, Gründe und Lagerorte für Kleinteile
 //	tooling_usage.go     Laufleistung, Intervalle, Zähler der Anlage (Paket 2)
@@ -110,9 +111,13 @@ type toolingItem struct {
 	UseID, PlaceID, PlaceName, InfraID              string
 	Since                                           *time.Time
 	UpdatedAt                                       time.Time
+	Pieces                                          *int   // Messer im Satz bzw. Plätze im Kopf
+	Parent, ParentNo                                string // Kopf, in dem der Satz steckt
+	KnifeKind                                       string // Kopf: Art seiner Messer
 
 	// für die Anzeige (toolingPlaces.fill)
 	StoragePath, InfraPath, LastInfraPath string
+	Inside                                *toolingInside // Messer im Kopf (toolingInsides)
 }
 
 func (t toolingItem) StateLabel() string { l, _, _ := toolingState(t.Status); return l }
@@ -131,10 +136,13 @@ func (t toolingItem) SinceText() string { return toolingAt(t.Since) }
 
 // Where: wo das Werkzeug gerade ist.
 func (t toolingItem) Where() string {
+	where := t.StoragePath
 	if t.UseID != "" {
-		return joinSub(t.InfraPath, t.PlaceName)
+		where = joinSub(t.InfraPath, t.PlaceName)
+	} else if t.Parent != "" { // sein Lagerort ist nur der Stammplatz
+		where = ""
 	}
-	return t.StoragePath
+	return joinSub(t.ParentNo, where)
 }
 
 func toolingAt(t *time.Time) string {
@@ -160,7 +168,7 @@ const toolingSelect = `SELECT i.id::text, i.number, i.engraved_no, i.name, i.kin
 		i.price::float8, i.purchased_on, i.sharp_since, COALESCE(r.name, ''), i.proposed_note,
 		COALESCE(TRIM(pu.first_name || ' ' || pu.last_name), ''), i.proposed_at,
 		COALESCE(u.id::text, ''), COALESCE(p.id::text, ''), COALESCE(p.name, ''), COALESCE(u.infrastructure_id::text, ''), u.started_at, i.updated_at,
-		i.every_days, COALESCE(i.every_days, k.every_days)
+		i.every_days, COALESCE(i.every_days, k.every_days), i.pieces, COALESCE(i.parent_id::text, ''), COALESCE(k.insert_kind_id::text, '')
 	FROM tooling_items i
 	JOIN tooling_kinds k ON k.id = i.kind_id
 	LEFT JOIN business_partners m ON m.id = i.manufacturer_id
@@ -180,7 +188,7 @@ func scanTooling(row pgx.Row) (toolingItem, error) {
 		&t.MaxEff, &t.MinOwn, &t.MinEff, &t.LastSize,
 		&t.Price, &t.PurchasedOn, &t.SharpSince, &t.PropReason, &t.PropNote,
 		&t.PropBy, &t.PropAt,
-		&t.UseID, &t.PlaceID, &t.PlaceName, &t.InfraID, &t.Since, &t.UpdatedAt, &t.DaysOwn, &t.DaysEff)
+		&t.UseID, &t.PlaceID, &t.PlaceName, &t.InfraID, &t.Since, &t.UpdatedAt, &t.DaysOwn, &t.DaysEff, &t.Pieces, &t.Parent, &t.KnifeKind)
 	return t, err
 }
 
@@ -309,12 +317,13 @@ type toolingPlaces struct {
 	storageHidden map[string]bool
 	gone          map[string]bool // stillgelegte Anlagen mit Einsatzstellen
 	lang          string
+	sight         stockScope
 	cut           bool            // toolingSome: es gibt mehr Werkzeuge als geladen
 	parts         map[string]bool // Kleinteile, die die Person sieht (tooling.view und ein Lagerrecht am Teil)
 }
 
 func (h *Handler) toolingPlacesFor(r *http.Request, sight stockScope) toolingPlaces {
-	p := toolingPlaces{lang: h.requestLang(r)}
+	p := toolingPlaces{lang: h.requestLang(r), sight: sight}
 	p.infra, p.infraPath, p.infraHidden = h.infraPlacesFor(r.Context(), "werkzeuge", sight, h.infraTreeFor(r))
 	p.storages, p.storagePath, p.storageHidden = h.stockVisiblePaths(r.Context(), sight)
 	if err := h.toolingGonePlaces(r, sight, &p); err != nil {
@@ -528,6 +537,9 @@ func (h *Handler) toolingLoad(r *http.Request, limit int) ([]toolingItem, toolin
 	for i := range list {
 		places.fill(&list[i])
 	}
+	if err == nil {
+		err = h.toolingContents(r.Context(), places, list)
+	}
 	return list, places, err
 }
 
@@ -573,6 +585,9 @@ func (h *Handler) toolingTab(r *http.Request, newFrame bool, cond, id string) (d
 		}
 		for i := range d.Rows {
 			places.fill(&d.Rows[i])
+		}
+		if err := h.toolingContents(r.Context(), places, d.Rows); err != nil {
+			componentLog("werkzeuge").Error().Err(err).Msg("messer in köpfen laden")
 		}
 	}
 	return d

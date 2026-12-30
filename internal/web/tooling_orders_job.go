@@ -16,7 +16,7 @@ import (
 // Werkzeugarchiv im Hintergrund: Schärfauftrag von selbst, sobald genug Werkzeuge einer Art und Abteilung warten
 // (tooling_kinds.auto_order_from, Vorgabe aus), und eine Meldung je überfälliger Sendung. Läuft mit StartToolingAlerts.
 
-// toolingAutoItems: wartende Werkzeuge, die ein Auftrag von selbst mitnimmt. Nicht dabei sind solche an der Schärfgrenze (darüber
+// toolingAutoItems: wartende Werkzeuge, die ein Auftrag von selbst mitnimmt. Nicht dabei sind Köpfe mit Messern, Messer im Kopf, solche an der Schärfgrenze (darüber
 // entscheidet ein Mensch) und solche, die gerade erst ungeschärft zurückkamen oder deren Auftrag gelöscht oder zurückgenommen
 // wurde – sonst entstünde derselbe Auftrag sofort wieder. dept: alle Abteilungen des Werkzeugs, damit nichts gemischt wird.
 const toolingAutoItems = `SELECT k.id::text AS kind, COALESCE((SELECT string_agg(d.department_id::text, ',' ORDER BY d.department_id) FROM tooling_department d WHERE d.item_id = i.id), '') AS dept,
@@ -25,6 +25,7 @@ const toolingAutoItems = `SELECT k.id::text AS kind, COALESCE((SELECT string_agg
 	LEFT JOIN LATERAL (SELECT e.id, e.action FROM tooling_events e WHERE e.item_id = i.id AND e.undone_at IS NULL AND e.action NOT IN ('create', 'cost') ORDER BY e.seq DESC LIMIT 1) l ON true
 	LEFT JOIN LATERAL (SELECT e.action, e.undone_at FROM tooling_events e WHERE e.item_id = i.id AND e.action <> 'cost' ORDER BY e.seq DESC LIMIT 1) z ON true
 	WHERE k.auto_order_from IS NOT NULL AND k.active AND k.sharpenable AND i.status = 'waiting'
+		AND i.parent_id IS NULL AND NOT EXISTS (SELECT 1 FROM tooling_items x WHERE x.parent_id = i.id) AND NOT EXISTS (SELECT 1 FROM tooling_head_parts x WHERE x.head_id = i.id)
 		AND COALESCE(l.action, '') NOT IN ('order_cancel', 'back_blunt') AND NOT (z.undone_at IS NOT NULL AND z.action IN ('sharpen_start', 'send'))
 		AND (COALESCE(i.max_sharpenings, k.max_sharpenings) IS NULL OR i.start_sharpenings + i.sharpen_count < COALESCE(i.max_sharpenings, k.max_sharpenings))
 		AND (COALESCE(i.min_size, k.min_size) IS NULL OR i.last_size IS NULL OR i.last_size > COALESCE(i.min_size, k.min_size))`

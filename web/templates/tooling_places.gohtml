@@ -22,7 +22,7 @@
       <td class="lb-wrap" data-label="{{t "Anlage"}}">{{.Infra}}</td>
       <td class="lb-wrap" data-label="{{t "Einsatzstelle"}}"><a href="{{.URL}}">{{.Name}}</a>{{if not .Active}} <span class="badge b-gray">{{t "stillgelegt"}}</span>{{end}}</td>
       <td data-col="art" data-label="{{t "Art"}}">{{.Kind}}</td>
-      <td class="lb-wrap" data-label="{{t "Eingebaut"}}">{{if .ItemURL}}<a href="{{.ItemURL}}">{{.ItemLabel}}</a>{{else if .UseID}}{{.ItemName}}{{else}}<span class="rec-sub">{{t "leer"}}</span>{{end}}</td>
+      <td class="lb-wrap" data-label="{{t "Eingebaut"}}">{{if .ItemURL}}<a href="{{.ItemURL}}">{{.ItemLabel}}</a>{{else if .UseID}}{{.ItemName}}{{else}}<span class="rec-sub">{{t "leer"}}</span>{{end}}{{template "tooling-inside" .Inside}}</td>
       <td data-col="seit" data-label="{{t "seit"}}">{{or .SinceText "–"}}</td>
       <td data-col="lauf" class="lb-wrap" data-label="{{t "Laufleistung"}}">{{template "tooling-due" .Due}}</td>
       <td data-col="wer" data-label="{{t "Zuständig"}}">{{or .Responsible "–"}}</td>

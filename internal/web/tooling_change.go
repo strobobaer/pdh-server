@@ -34,8 +34,10 @@ type toolingChangeData struct {
 	Out           *toolingItem // sichtbares eingebautes Werkzeug
 	Stamp         string       // Stand des laufenden Einsatzes (tooling.UseStamp)
 	Units         []toolingUnitView
-	OutOnly       string // Hinweis: hier lässt sich nur noch ausbauen
-	Step          string // Schritt mit dem Fehler (tooling.StepOf)
+	Inside        *toolingInside // Messer im eingebauten Kopf
+	RemovedKnives *toolingUseRow // Messer, die mit dem Kopf herauskamen
+	OutOnly       string         // Hinweis: hier lässt sich nur noch ausbauen
+	Step          string         // Schritt mit dem Fehler (tooling.StepOf)
 	Stock         []toolingItem
 	OutPart       *toolingPartOut    // eingebaute Kleinteile
 	StockParts    []toolingPartStock // scharfe Kleinteile je Lagerort
@@ -157,6 +159,9 @@ func (h *Handler) toolingChangeLoad(r *http.Request, d *toolingChangeData, place
 	if d.P.ItemID != "" {
 		d.Out = at[d.P.ItemID]
 	}
+	if d.Out != nil {
+		d.Inside = d.Out.Inside
+	}
 	if d.P.PartID != "" {
 		if d.OutPart, err = h.toolingPartOut(r, *d.P); err != nil {
 			return status, err
@@ -167,7 +172,14 @@ func (h *Handler) toolingChangeLoad(r *http.Request, d *toolingChangeData, place
 			return status, err
 		}
 	}
-	if d.F != nil && (d.F.Get("einsatz") != d.P.UseID || d.F.Get("stand") != d.Stamp) { // die Eingaben gehören zu einem alten Stand
+	if err := h.toolingInsideUse(ctx, lang, d.Inside, time.Now()); err != nil {
+		return status, err
+	}
+	knives := toolingInside{}
+	if d.Inside != nil {
+		knives = *d.Inside
+	}
+	if d.F != nil && (d.F.Get("einsatz") != d.P.UseID || d.F.Get("stand") != d.Stamp || d.F.Get("messer_einsatz") != knives.UseID || d.F.Get("messer_stand") != knives.Stamp) { // die Eingaben gehören zu einem alten Stand
 		d.F, d.Step, d.ErrField, d.Err, status = nil, "", "", tr(lang, plainErr(tooling.ErrStale)), http.StatusConflict
 	}
 	switch {
@@ -181,7 +193,7 @@ func (h *Handler) toolingChangeLoad(r *http.Request, d *toolingChangeData, place
 		d.StockParts, err = h.toolingPartStocks(r, places, d.P.KindID)
 	}
 	if err == nil && d.OutOnly == "" {
-		d.Stock, err = h.toolingItems(ctx, sight, `i.status = 'stock' AND i.kind_id = $2::uuid`, d.P.KindID)
+		d.Stock, err = h.toolingItems(ctx, sight, `i.status = 'stock' AND i.parent_id IS NULL AND i.kind_id = $2::uuid`, d.P.KindID)
 	}
 	if err != nil {
 		return status, err
@@ -189,6 +201,7 @@ func (h *Handler) toolingChangeLoad(r *http.Request, d *toolingChangeData, place
 	d.Stock = slices.DeleteFunc(d.Stock, func(t toolingItem) bool { return at[t.ID] == nil }) // nur, was sie auch lesen darf
 	for i := range d.Stock {
 		places.fill(&d.Stock[i])
+		d.Stock[i].Inside = at[d.Stock[i].ID].Inside
 	}
 	d.Clock = toolingNow()
 	d.ChangeReasons, d.RetireReasons = toolingReasonOptions(h, ctx, "change"), toolingReasonOptions(h, ctx, "retire")
@@ -204,7 +217,7 @@ func (h *Handler) toolingChangeLoad(r *http.Request, d *toolingChangeData, place
 		d.F = url.Values{"rein": {d.In}, "ziel": {tooling.ToWaiting}, "at": {d.Now}}
 		if d.Out != nil {
 			d.F.Set("storage_node_id", d.Out.StorageID)
-			if !d.Out.Sharpenable {
+			if !d.Out.Sharpenable || d.Out.IsHead() { // stumpf werden die Messer, nicht der Kopf
 				d.F.Set("ziel", tooling.ToStock)
 			}
 		}
@@ -235,6 +248,9 @@ func (h *Handler) toolingChangeLoad(r *http.Request, d *toolingChangeData, place
 			return status, err
 		}
 		d.Units = dues[d.P.UseID].Units
+		if err := h.toolingInsideUse(ctx, lang, d.Inside, when); err != nil {
+			return status, err
+		}
 	}
 	return status, nil
 }
@@ -250,6 +266,8 @@ func toolingChangeScan(lang string, all []toolingItem, code string) (place, in, 
 		return "", "", tr(lang, "Diese Gravur haben mehrere Werkzeuge. Bitte die Nummer WZ-… eingeben.")
 	case hits[0].PlaceID != "":
 		return hits[0].PlaceID, "", ""
+	case hits[0].Parent != "":
+		return "", "", tr(lang, "Diese Messer stecken in einem Kopf. Gewechselt wird der Kopf – bitte ihn scannen.")
 	case hits[0].Status == tooling.Stock:
 		return "", hits[0].ID, ""
 	}
@@ -288,6 +306,19 @@ func (h *Handler) ToolingSuggestWeb(w http.ResponseWriter, r *http.Request) {
 		for _, u := range dues[use].Units {
 			out = append(out, unit{u.UnitID, u.Suggest, u.Hint})
 		}
+		var child, childItem, childPart string // Messer im Kopf
+		if err == nil {
+			err = h.db.QueryRow(ctx, `SELECT id::text, COALESCE(item_id::text, ''), COALESCE(part_id::text, '') FROM tooling_uses WHERE parent_use_id = $1::uuid AND ended_at IS NULL AND voided_at IS NULL`, use).Scan(&child, &childItem, &childPart)
+			if errors.Is(err, pgx.ErrNoRows) {
+				err = nil
+			}
+		}
+		if err == nil && ((childItem != "" && h.toolingCan(r, permToolingView, childItem)) || (childPart != "" && h.canSeePart(r, childPart))) {
+			dues, err = h.toolingDues(ctx, lang, at, `u.id = $2::uuid`, child)
+			for _, u := range dues[child].Units {
+				out = append(out, unit{toolingInsidePre + u.UnitID, u.Suggest, u.Hint})
+			}
+		}
 	}
 	if err != nil {
 		componentLog("werkzeuge").Error().Err(err).Msg("vorschlag laden")
@@ -320,6 +351,20 @@ func (h *Handler) toolingChangeResult(r *http.Request, d *toolingChangeData, pla
 		d.Removed = &uses[0]
 		t := at[uses[0].ItemID]
 		d.OutState, d.OutClass = t.StateLabel(), t.StateClass()
+		if !t.IsHead() {
+			return
+		}
+		knives, err := h.toolingUses(r.Context(), places, `u.parent_use_id = $1::uuid`, 1, id) // die zuletzt darin waren
+		if err != nil {
+			componentLog("werkzeuge").Error().Err(err).Msg("messer des wechsels laden")
+		} else if len(knives) == 1 {
+			seen := map[string]bool{}
+			for id := range at {
+				seen[id] = true
+			}
+			h.toolingUsesShown(r, knives, seen, d.Lang)
+			d.RemovedKnives = &knives[0]
+		}
 	}
 }
 
@@ -410,8 +455,11 @@ func toolingChangeInput(f url.Values, uid string) (tooling.ChangeInput, error) {
 		return in, tooling.At(tooling.StepWhen, err)
 	}
 	if in.ExpectUse != "" {
-		in.Taken = toolingTaken(f)
-		if in.Values, err = toolingValues(f, false); err != nil {
+		in.Taken = toolingTaken(f, "")
+		if in.Values, err = toolingValues(f, "", false); err != nil {
+			return in, tooling.At(tooling.StepRun, err)
+		}
+		if in.Inside, err = toolingInsideInput(f); err != nil {
 			return in, tooling.At(tooling.StepRun, err)
 		}
 	}
@@ -494,8 +542,17 @@ func (h *Handler) toolingChangeAllowed(r *http.Request, in tooling.ChangeInput) 
 	return nil
 }
 
-// toolingChangeItems: beide Werkzeuge und die Kleinteile des Wechsels.
+// toolingChangeItems: beide Werkzeuge, die Messersätze in ihnen und die Kleinteile des Wechsels.
 func (h *Handler) toolingChangeItems(ctx context.Context, in tooling.ChangeInput) (ids, parts []string, err error) {
+	defer func() {
+		for _, id := range slices.Clone(ids) {
+			var c tooling.Content
+			if err == nil {
+				c, err = tooling.ContentOf(ctx, h.db, id)
+			}
+			ids = append(ids, toolingFilled(c.Set)...)
+		}
+	}()
 	if in.In != "" {
 		ids = append(ids, in.In)
 	}

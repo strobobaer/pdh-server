@@ -126,7 +126,7 @@ func (e *tlEnv) status(id string) string {
 }
 
 func (e *tlEnv) openUse(place string) string {
-	return e.str(`SELECT COALESCE((SELECT id::text FROM tooling_uses WHERE place_id = $1::uuid AND ended_at IS NULL AND voided_at IS NULL), '')`, place)
+	return e.str(`SELECT COALESCE((SELECT id::text FROM tooling_uses WHERE place_id = $1::uuid AND ended_at IS NULL AND voided_at IS NULL AND parent_use_id IS NULL), '')`, place)
 }
 
 func (e *tlEnv) change(uid, place, use, in, once string, more url.Values) *httptest.ResponseRecorder {

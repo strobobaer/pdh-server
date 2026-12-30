@@ -670,8 +670,8 @@ func UndoTouch(ctx context.Context, q Querier, event string) ([]PartNode, error)
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[PartNode])
 }
 
-// linkedItems: Werkzeuge, deren Schritt an diesem hängt.
-func linkedItems(ctx context.Context, q Querier, event string) ([]string, error) {
+// LinkedItems: Werkzeuge, deren Schritt an diesem hängt.
+func LinkedItems(ctx context.Context, q Querier, event string) ([]string, error) {
 	rows, err := q.Query(ctx, `SELECT item_id::text FROM tooling_events WHERE main_event_id = $1::uuid AND undone_at IS NULL ORDER BY action, item_id`, event) // load vor unload
 	if err != nil {
 		return nil, err
@@ -681,7 +681,7 @@ func linkedItems(ctx context.Context, q Querier, event string) ([]string, error)
 
 // undoLinked nimmt zurück, was zu einem Schritt am Kopf gehört: erst, was hineinkam, dann, was herauskam.
 func undoLinked(ctx context.Context, tx pgx.Tx, items map[string]*item, main Step, in UndoInput) ([]*inventory.StockMovement, error) {
-	ids, err := linkedItems(ctx, tx, main.ID)
+	ids, err := LinkedItems(ctx, tx, main.ID)
 	if err != nil {
 		return nil, err
 	}

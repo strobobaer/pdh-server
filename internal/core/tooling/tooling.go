@@ -754,7 +754,7 @@ func Undo(ctx context.Context, tx pgx.Tx, in UndoInput) ([]*inventory.StockMovem
 		WHERE e.id = $1::uuid) FOR UPDATE`, in.EventID); err != nil {
 		return nil, err
 	}
-	linked, err := linkedItems(ctx, tx, in.EventID)
+	linked, err := LinkedItems(ctx, tx, in.EventID)
 	if err != nil {
 		return nil, err
 	}
