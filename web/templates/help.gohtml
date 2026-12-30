@@ -5017,13 +5017,13 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   </ul>
   <h3>Im Betrieb</h3>
   <ul>
-    <li><b>Person entfernen:</b> <b>Entfernen</b> drücken. Im PDH gilt das sofort, bei Cloudflare gleich danach. Wird ein Konto gesperrt oder ändert sich seine E-Mail-Adresse, zählt die Person von selbst nicht mehr.</li>
+    <li><b>Person entfernen:</b> <b>Entfernen</b> drücken. Im PDH gilt das sofort (am anderen Server im Verbund nach wenigen Sekunden), bei Cloudflare gleich danach. Auch offene Live-Verbindungen der Person, etwa der Chat, enden. Wird ein Konto gesperrt oder ändert sich seine E-Mail-Adresse, zählt die Person von selbst nicht mehr.</li>
     <li><b>Gerät verloren:</b> die Person entfernen, dann das Gerät bei Cloudflare unter den Geräten widerrufen. Danach die Person wieder zulassen.</li>
-    <li><b>Ausschalten:</b> Der Zugang ist sofort zu. Danach räumt das PDH bei Cloudflare auf, was es selbst angelegt hat. Ist Cloudflare gestört, versucht es das jede Minute erneut.</li>
+    <li><b>Ausschalten:</b> Der Zugang ist sofort zu, offene Live-Verbindungen enden. Danach räumt das PDH bei Cloudflare auf, was es selbst angelegt hat. Führt dort noch etwas Fremdes unter dem Namen zum PDH, bleibt die Anmeldung davor stehen, und die Seite nennt, was du von Hand entfernen musst. Ist Cloudflare gestört, versucht es das jede Minute erneut.</li>
     <li>Das PDH liest die Zugriffsregel alle fünf Minuten nach und prüft alle sechs Stunden von außen. Ist der Schutz bei Cloudflare <b>gelockert</b>, schließt es den Zugang selbst und meldet es. Wieder einschalten geht nur von Hand.</li>
     <li>Wurden bei Cloudflare nur die <b>Personen</b> geändert, meldet es das. Mit <b>Regel neu schreiben</b> gilt wieder die Liste im PDH.</li>
     <li>Lässt sich der Schutz bei Cloudflare 15 Minuten lang nicht nachlesen oder misslingt die Probe von außen dreimal, <b>ruht</b> der Zugang: Es kommt niemand herein, bis eine Prüfung wieder gelingt.</li>
-    <li>Nach dem Ausschalten bleibt der eigene Name <b>reserviert</b>. Willst du ihn anders verwenden, drücke <b>Namen freigeben</b>.</li>
+    <li>Nach dem Ausschalten bleibt der eigene Name <b>reserviert</b> und lässt sich auch nicht als Adresse des PDH eintragen. Willst du ihn anders verwenden, drücke <b>Namen freigeben</b>.</li>
     <li>Im <b>Verbund</b> gilt der Zugang für beide Server. Nach einem Rollentausch geht er am anderen Server weiter.</li>
     <li>Das Widget <b>Cloudflare-Geräte</b> zeigt auf der Startseite, ob der Zugang offen ist und wie viele Plätze belegt sind.</li>
   </ul>
@@ -5031,6 +5031,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <ul>
       <li><b>„Kein Zugang“ mit dem Satz „Du bist im PDH für diesen Zugang nicht zugelassen“:</b> Die Person ist nicht zugelassen oder hat bei Cloudflare eine andere E-Mail-Adresse benutzt als im PDH.</li>
       <li><b>Cloudflare meldet, dass du keinen Zugriff hast:</b> Die App ist nicht verbunden, oder das Gerät ist nicht in der Organisation angemeldet. App einschalten und die Seite neu laden.</li>
+      <li><b>„Eine Bot-Prüfung oder Firewall-Regel bei Cloudflare hält die Probe an“:</b> Bei Cloudflare unter Sicherheit eine Ausnahme für den eigenen Namen anlegen und <b>Jetzt prüfen</b> drücken.</li>
       <li><b>Es kommt kein Code:</b> Die Adresse ist nicht zugelassen, oder die E-Mail liegt im Spam.</li>
       <li><b>„Der Nachweis von Cloudflare lässt sich gerade nicht prüfen“:</b> Der Server erreicht <code>&lt;team&gt;.cloudflareaccess.com</code> nicht. Die Firewall muss die Ziele der <a href="#internetzugang">Freigabeliste</a> durchlassen.</li>
     </ul></div>

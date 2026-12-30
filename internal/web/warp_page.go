@@ -127,7 +127,7 @@ func (h *Handler) warpRender(w http.ResponseWriter, r *http.Request, errText, ho
 			d.Block = h.warpBlock(context.WithValue(ctx, langCtxKey{}, lang), people)
 		}
 	}
-	if a, err := h.sshAccess(ctx); err == nil {
+	if a, err := h.warpAccess(ctx); err == nil {
 		d.Zone = a.zone
 	}
 	icons := map[string]string{"ok": "ti-circle-check", "warn": "ti-alert-triangle", "err": "ti-circle-x", "unknown": "ti-help-circle"}
@@ -268,7 +268,7 @@ func (h *Handler) warpCheckNow(ctx context.Context) error {
 		if c.Busy() {
 			return warpErr(ctx, errWarpBusy.Error())
 		}
-		if _, err := h.sshAccess(ctx); err != nil {
+		if _, err := h.warpAccess(ctx); err != nil {
 			return err
 		}
 		now := time.Now()
@@ -295,7 +295,7 @@ func (h *Handler) warpWriteAll(ctx context.Context, c *warpState) error {
 	if err != nil {
 		return warpErr(ctx, "Die zugelassenen Personen sind gerade nicht lesbar.")
 	}
-	a, err := h.sshAccess(ctx)
+	a, err := h.warpAccess(ctx)
 	if err != nil {
 		return err
 	}

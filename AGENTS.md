@@ -733,7 +733,9 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     die Tunnel-Ziele oder DNS schreiben, fragen `warpGuard`. Den Stand schreibt nur `warpSave` (bedingt über `Rev`, `errWarpMoved` = andere sind weiter);
     vor jedem Schreiben bei Cloudflare `warpStill`/`warpMine`. Benutzte Namen bleiben reserviert bis „Namen freigeben“; bei seit dem Start unlesbarem Stand
     ist über Cloudflare alles außer `PublicURL` zu. Ausschalten gilt erst als erfolgt, wenn es gespeichert ist (`warpShut`). Anwendung nur löschen, wenn sie
-    für keinen weiteren Namen gilt (`onlyOurs`), Regel nur ändern oder löschen, wenn keine andere Anwendung sie benutzt.
+    für keinen weiteren Namen gilt (`onlyOurs`) und am Namen nichts mehr hierher führt (`warpLeadsHere`), Regel nur ändern oder löschen, wenn keine andere Anwendung sie benutzt. Offene
+    Verbindungen enden mit der Zulassung (`warpHold`): Neue Dauerverbindungen achten auf den Kontext der Anfrage; wer etwas ändert, das die Zulassung
+    betrifft, ruft `warpGateForget`.
 
 ### Wartet auf den Anwender
 

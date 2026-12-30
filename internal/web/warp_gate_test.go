@@ -385,6 +385,32 @@ func TestWarpProbeOutside(t *testing.T) {
 			t.Errorf("%s: %+v", name, g)
 		}
 	}
+	block := func(head, body string) func(http.ResponseWriter, *http.Request) {
+		return func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("CF-Ray", "x")
+			w.Header().Set("Cf-Mitigated", head)
+			w.WriteHeader(403)
+			_, _ = w.Write([]byte(body))
+		}
+	}
+	for name, fn := range map[string]func(http.ResponseWriter, *http.Request){
+		"Bot-Prüfung": block("challenge", "Just a moment"), "Firewall-Regel": block("", `<div id="cf-error-details">Sorry</div>`), "kurze Sperre": block("", "error code: 1020"),
+	} {
+		answer = fn
+		if g := h.warpProbe(context.Background(), c); g.Open || !strings.Contains(g.Err, "Firewall-Regel") {
+			t.Errorf("%s: %+v", name, g)
+		}
+	}
+	answer = func(w http.ResponseWriter, r *http.Request) { // Bot-Prüfung vorn, aber ein Weg ist offen
+		if r.URL.Path == "/mcp" {
+			w.Header().Set("CF-Ray", "x")
+			return
+		}
+		block("challenge", "")(w, r)
+	}
+	if g := h.warpProbe(context.Background(), c); !g.Open {
+		t.Errorf("offener Weg hinter der Bot-Prüfung übersehen: %+v", g)
+	}
 	answer = func(w http.ResponseWriter, _ *http.Request) { w.Header().Set("CF-Ray", "x"); w.WriteHeader(530) }
 	if g := h.warpProbe(context.Background(), c); g.Open || g.Err == "" {
 		t.Errorf("Störung: %+v", g)

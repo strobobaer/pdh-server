@@ -572,6 +572,9 @@ func (h *Handler) ServerConfigSaveWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	updates, err := collectEnvUpdates(r, *group)
+	if err == nil {
+		err = h.warpAddressErr(r.Context(), updates)
+	}
 	if err == nil && group.Key == "security" && r.FormValue("new_jwt") == "1" && !config.FromProcessEnv("PDH_AUTH_JWTSECRET") {
 		updates["PDH_AUTH_JWTSECRET"] = config.RandomSecret(32)
 	}

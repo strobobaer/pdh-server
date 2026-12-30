@@ -1,6 +1,7 @@
 package web
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"encoding/json"
@@ -109,6 +110,19 @@ func warpFromAccess(resp *http.Response, team string) bool {
 	return false
 }
 
+// warpEdgeBlock: Cloudflare hat die Anfrage selbst angehalten (Bot-Prüfung, Firewall-Regel, Sperrseite). Das sagt nichts darüber, ob
+// die Anmeldung davor steht: Die Probe ist nicht bestanden, der Zugang aber auch nicht nachweislich offen.
+func warpEdgeBlock(resp *http.Response) bool {
+	if resp.Header.Get("CF-Ray") == "" || resp.StatusCode < 400 {
+		return false
+	}
+	if resp.Header.Get("Cf-Mitigated") != "" {
+		return true
+	}
+	b, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+	return bytes.Contains(b, []byte("cf-error-details")) || bytes.HasPrefix(bytes.TrimSpace(b), []byte("error code: 1"))
+}
+
 // warpProbe prüft einmal.
 func (h *Handler) warpProbe(ctx context.Context, c warpState) (g warpOutside) {
 	if h.warpOutHook != nil {
@@ -136,9 +150,12 @@ func (h *Handler) warpProbe(ctx context.Context, c warpState) (g warpOutside) {
 			}
 			return warpOutside{Err: "Cloudflare antwortet unter diesem Namen noch nicht"}
 		}
+		block := warpEdgeBlock(resp)
 		_ = resp.Body.Close()
 		switch {
 		case warpFromAccess(resp, c.Team):
+		case block:
+			g.Err = firstNonEmpty(g.Err, "Eine Bot-Prüfung oder Firewall-Regel bei Cloudflare hält die Probe an (HTTP "+strconv.Itoa(resp.StatusCode)+"). Bitte dort für diesen Namen ausnehmen")
 		case resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500:
 			// 5xx ohne Anmeldung: Die Anfrage kam an Access vorbei bis zum Tunnel oder Cloudflare ist gestört – nie „bestanden“
 			g.Err = firstNonEmpty(g.Err, "Cloudflare antwortet nicht wie erwartet (HTTP "+strconv.Itoa(resp.StatusCode)+")")

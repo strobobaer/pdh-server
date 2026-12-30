@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -61,7 +62,7 @@ func (h *Handler) warpOpenStart(ctx context.Context, by, hostIn string, password
 	if why := h.warpBlock(ctx, people); len(why) > 0 {
 		return errors.New(strings.Join(why, "\n"))
 	}
-	a, err := h.sshAccess(ctx)
+	a, err := h.warpAccess(ctx)
 	if err != nil {
 		return err
 	}
@@ -167,7 +168,7 @@ func (h *Handler) warpOpenSteps(ctx context.Context, c *warpState, emails []stri
 		return h.warpSave(ctx, c)
 	}
 	// Vorher nachsehen: Steht unter dem Namen schon etwas, wird gar nichts angelegt
-	a, err := h.sshAccess(ctx)
+	a, err := h.warpAccess(ctx)
 	if err != nil {
 		return err
 	}
@@ -322,13 +323,17 @@ func (h *Handler) warpOpenSteps(ctx context.Context, c *warpState, emails []stri
 }
 
 func (h *Handler) warpAddIngress(ctx context.Context, a *cfAccess, c warpState) error {
-	origin := cloudflare.AccessOrigin(c.Team, c.AUD)
-	if origin == nil {
-		return errors.New("Die Prüfung am Tunnel lässt sich nicht einrichten")
-	}
 	service := cfOriginDef
 	if v, _ := h.nextStartValue(ctx, cfOriginKey); strings.TrimSpace(v) != "" {
 		service = strings.TrimSpace(v)
+	}
+	return h.warpPutIngress(ctx, a, c, service)
+}
+
+func (h *Handler) warpPutIngress(ctx context.Context, a *cfAccess, c warpState, service string) error {
+	origin := cloudflare.AccessOrigin(c.Team, c.AUD)
+	if origin == nil {
+		return errors.New("Die Prüfung am Tunnel lässt sich nicht einrichten")
 	}
 	cfTunnelMu.Lock()
 	defer cfTunnelMu.Unlock()
@@ -338,6 +343,16 @@ func (h *Handler) warpAddIngress(ctx context.Context, a *cfAccess, c warpState) 
 	}
 	if msg := sshIngressTaken(defaultLang, cfg.Ingress, c.Host); msg != "" {
 		return errors.New(msg)
+	}
+	if strings.HasPrefix(service, "https://") { // das Zertifikat am Server ist selbst ausgestellt, wie beim Ziel des PDH (cfWantedTargets)
+		var o map[string]json.RawMessage
+		if err := json.Unmarshal(origin, &o); err != nil {
+			return err
+		}
+		o["noTLSVerify"] = json.RawMessage("true")
+		if origin, err = json.Marshal(o); err != nil {
+			return err
+		}
 	}
 	cfg.Ingress = cfSetIngress(cfg.Ingress, "", cloudflare.Ingress{Hostname: c.Host, Service: service, OriginRequest: origin})
 	return a.client.PutTunnelConfig(ctx, c.Account, c.Tunnel, cfg)
@@ -476,6 +491,7 @@ func (h *Handler) warpClose(ctx context.Context, c *warpState, why string) error
 			return err
 		case err != nil: // Der Eingang bleibt hier zu, bis es gespeichert ist; bei Cloudflare wird trotzdem geschlossen
 			h.warpShut.CompareAndSwap(0, time.Now().UnixNano())
+			h.warpGateForget()
 			lg.Error().Str("fehler", plainErr(err)).Msg("„wird geschlossen“ merken")
 		default:
 			h.warpShut.Store(0)
@@ -488,7 +504,7 @@ func (h *Handler) warpClose(ctx context.Context, c *warpState, why string) error
 		}
 	}
 	if c.Ingress || c.DNS || c.App || c.Policy || c.Posture {
-		a, err := h.sshAccess(ctx)
+		a, err := h.warpAccess(ctx)
 		if err == nil && a.account != c.Account {
 			err = errors.New("Der Tunnel-Token gehört zu einem anderen Cloudflare-Konto als beim Einschalten")
 		}
@@ -552,6 +568,17 @@ func (h *Handler) warpDrop(ctx context.Context, a *cfAccess, c *warpState, add f
 	}
 	if c.Ingress || c.DNS { // solange der Name noch irgendwohin führt, bleibt die Anmeldung davor stehen
 		return nil
+	}
+	if c.App || c.Policy { // Das Eigene ist weg. Führt trotzdem noch etwas unter dem Namen hierher, bleibt die Anmeldung davor stehen
+		left, err := c.warpLeadsHere(ctx, a)
+		if err != nil {
+			add("Cloudflare", err)
+			return nil
+		}
+		if len(left) > 0 {
+			add("Bitte bei Cloudflare von Hand entfernen", errors.New(strings.Join(left, ", ")))
+			return left
+		}
 	}
 	gone := func(err error) bool { return err == nil || errors.Is(err, cloudflare.ErrNotFound) }
 	apps, err := a.client.AccessApps(ctx, c.Account)
@@ -651,6 +678,44 @@ func (h *Handler) warpDrop(ctx context.Context, a *cfAccess, c *warpState, add f
 	return rest
 }
 
+// warpLeadsHere sucht am Namen, nicht am Kennzeichen: Ziele in diesem Tunnel und DNS-Einträge auf ihn.
+func (c warpState) warpLeadsHere(ctx context.Context, a *cfAccess) ([]string, error) {
+	cfg, err := a.client.TunnelConfig(ctx, c.Account, c.Tunnel)
+	if errors.Is(err, cloudflare.ErrNotFound) { // den Tunnel gibt es nicht mehr
+		cfg, err = &cloudflare.TunnelConfig{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	zone, err := a.client.ZoneByName(ctx, c.Zone)
+	if err != nil {
+		return nil, err
+	}
+	recs, err := a.client.Records(ctx, zone.ID)
+	if err != nil {
+		return nil, err
+	}
+	return warpPaths([]string{c.Host}, cfg.Ingress, recs, c.Tunnel), nil
+}
+
+// warpPaths nennt, was unter einem der Namen zu diesem Tunnel führt.
+func warpPaths(names []string, in []cloudflare.Ingress, recs []cloudflare.Record, tunnel string) (out []string) {
+	ours := func(host string) bool {
+		return slices.ContainsFunc(names, func(n string) bool { return cfSameHost(n, host) })
+	}
+	for _, x := range in {
+		if ours(x.Hostname) {
+			out = append(out, "Ziel im Tunnel „"+x.Hostname+x.Path+"“")
+		}
+	}
+	for _, r := range recs {
+		if ours(r.Name) && cfSameHost(r.Content, tunnel+cfTunnelSuffix) {
+			out = append(out, "DNS-Eintrag „"+r.Name+"“")
+		}
+	}
+	return out
+}
+
 // warpUsedElsewhere: Nutzt eine andere Anwendung die Regel oder Geräteprüfung?
 func warpUsedElsewhere(apps []cloudflare.AccessApp, c warpState, uses func(cloudflare.AccessPolicy) bool) bool {
 	return slices.ContainsFunc(apps, func(x cloudflare.AccessApp) bool { return !c.onlyOurs(x) && slices.ContainsFunc(x.Policies, uses) })
@@ -661,6 +726,7 @@ func warpUsedElsewhere(apps []cloudflare.AccessApp, c warpState, uses func(cloud
 func (h *Handler) warpCloseStart(ctx context.Context, why string) error {
 	h.warpShut.Store(time.Now().UnixNano())
 	h.warpStop.Add(1)
+	h.warpGateForget() // offene Verbindungen enden sofort
 	ctx = context.WithoutCancel(ctx)
 	if err := h.warpCloseWant(ctx, why); err != nil {
 		h.warpStop.Add(-1)
@@ -812,7 +878,7 @@ func (h *Handler) warpRuleCheck(ctx context.Context, c *warpState, now time.Time
 		return
 	}
 	c.RuleTry = now
-	a, err := h.sshAccess(ctx)
+	a, err := h.warpAccess(ctx)
 	g := warpRule{err: err}
 	if err == nil {
 		g = h.warpReadRule(ctx, a, *c, true)
@@ -892,6 +958,11 @@ func (h *Handler) warpRestNote(ctx context.Context, c *warpState, now time.Time)
 			rest = append(rest, "Ziel im Tunnel „"+x.Hostname+"“")
 		}
 	}
+	named := c.reserved()
+	if c.Active() { // das Eigene des laufenden Zugangs prüft warpReadRule
+		named = warpFormer(*c, c.Host)
+	}
+	rest = append(rest, warpPaths(named, cfg.Ingress, recs, a.tunnel)...) // ohne Kennzeichen, aber unter einem reservierten Namen
 	apps, err := a.client.AccessApps(ctx, a.account)
 	if err != nil {
 		return
@@ -920,10 +991,11 @@ func (h *Handler) warpRestNote(ctx context.Context, c *warpState, now time.Time)
 		}
 	}
 	slices.Sort(rest)
+	rest = slices.Compact(rest)
 	fresh := len(rest) > 0 && !slices.Equal(rest, c.Rest)
 	c.Rest, c.RestAt = rest, now
 	if err := h.warpSave(ctx, c); err == nil && fresh {
-		h.warpSay(ctx, *c, "⚠️ **Cloudflare-Geräte:** Bei Cloudflare steht noch etwas mit dem Kennzeichen des PDH, das nicht zum jetzigen Zugang gehört: "+strings.Join(rest, ", ")+". Das PDH löscht es nicht. Bitte dort prüfen; gehört es zu keinem anderen PDH, von Hand entfernen.")
+		h.warpSay(ctx, *c, "⚠️ **Cloudflare-Geräte:** Bei Cloudflare steht noch etwas mit dem Kennzeichen oder unter einem reservierten Namen des PDH, das nicht zum jetzigen Zugang gehört: "+strings.Join(rest, ", ")+". Das PDH löscht es nicht. Bitte dort prüfen; gehört es zu keinem anderen PDH, von Hand entfernen.")
 	}
 }
 

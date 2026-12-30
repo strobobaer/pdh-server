@@ -43,6 +43,7 @@ var (
 type Claims struct {
 	Email   string
 	Subject string
+	Until   time.Time // Ende der Gültigkeit samt Uhr-Toleranz: So lange nimmt Verify den Nachweis an
 }
 
 // Verifier prüft Nachweise einer Organisation. Er ist für gleichzeitige Nutzung gedacht.
@@ -100,7 +101,7 @@ func (v *Verifier) Verify(ctx context.Context, token, aud string) (Claims, error
 	case c.Type != "app" || c.Subject == "" || strings.TrimSpace(c.Email) == "":
 		return Claims{}, fmt.Errorf("%w: keine angemeldete Person", ErrInvalid)
 	}
-	return Claims{Email: strings.ToLower(strings.TrimSpace(c.Email)), Subject: c.Subject}, nil
+	return Claims{Email: strings.ToLower(strings.TrimSpace(c.Email)), Subject: c.Subject, Until: c.ExpiresAt.Add(Leeway)}, nil
 }
 
 // key liefert den Schlüssel zur Kennung. Ein unbekannter lädt nach (Schlüsselwechsel), höchstens alle 30 Sekunden. Nach einer

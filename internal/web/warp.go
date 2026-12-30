@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -431,14 +432,42 @@ func (h *Handler) warpBlock(ctx context.Context, people []warpPerson) (out []str
 	add(h.MaintLocked(), "Während der Wartung lässt sich nichts einschalten.")
 	add(node.Cluster && !node.Sure(), "Dieser Server ist im Ausfallschutz-Verbund nicht sicher der aktive.")
 	add(h.sshGiving(), "Der Server gibt gerade die Rolle ab.")
-	switch a, err := h.sshAccess(ctx); {
+	switch a, err := h.warpAccess(ctx); {
 	case err != nil:
-		add(true, "Cloudflare ist noch nicht eingerichtet: API-Token und Domain fehlen (Server-Einstellungen › Cloudflare-Tunnel).")
+		add(true, warpNoSetup)
 	case a.tunnel == "":
 		add(true, "Es ist noch kein Tunnel-Token eingetragen (Server-Einstellungen › Cloudflare-Tunnel).")
 	}
 	add(len(warpEmails(people)) == 0, "Es ist noch niemand zugelassen. Bitte zuerst Personen hinzufügen.")
 	return out
+}
+
+const warpNoSetup = "Cloudflare ist noch nicht eingerichtet: API-Token und Domain fehlen (Server-Einstellungen › Cloudflare-Tunnel)."
+
+// warpAccess: wie sshAccess, mit einem Hinweis, der auf jeder Seite stimmt („oben eintragen“ gilt nur in den Server-Einstellungen).
+func (h *Handler) warpAccess(ctx context.Context) (*cfAccess, error) {
+	a, err := h.sshAccess(ctx)
+	if _, no := errors.AsType[cfNotSetUp](err); no {
+		err = warpErr(ctx, warpNoSetup)
+	}
+	return a, err
+}
+
+// warpAddressErr: Ein Name der Cloudflare-Geräte lässt sich nicht als Adresse des PDH eintragen; dort käme niemand herein.
+func (h *Handler) warpAddressErr(ctx context.Context, updates map[string]string) error {
+	for _, k := range []string{cfHostKey, "PDH_PUBLIC_URL"} {
+		host := updates[k]
+		if u, err := url.Parse(host); err == nil && u.Hostname() != "" {
+			host = u.Hostname()
+		}
+		if host == "" {
+			continue
+		}
+		if err := h.warpGuard(ctx, host, ""); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // warpHostTaken: Der Name darf keiner sein, unter dem das PDH oder ein anderer Dienst schon läuft.

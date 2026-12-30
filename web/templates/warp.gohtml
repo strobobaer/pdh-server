@@ -48,7 +48,7 @@
   {{if .C.CloseErr}}<p class="wp-note wp-warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{t "Noch offen:"}} {{.C.CloseErr}}. {{t "Das PDH versucht es jede Minute erneut."}}</p>{{end}}
   {{if .C.RuleNote}}<p class="wp-note wp-warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{t .C.RuleNote}}. {{t "Ins PDH kommt weiter nur, wer hier zugelassen ist."}}</p>
   {{else if .Stale}}<p class="wp-note wp-warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{t "In der Zugriffsregel bei Cloudflare fehlt noch jemand, der hier zugelassen ist."}}</p>{{end}}
-  {{if .C.Rest}}<div class="wp-note wp-warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{t "Bei Cloudflare steht noch etwas mit dem Kennzeichen des PDH, das nicht zum jetzigen Zugang gehört. Das PDH löscht es nicht. Bitte dort prüfen; gehört es zu keinem anderen PDH, von Hand entfernen:"}}<ul>{{range .C.Rest}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
+  {{if .C.Rest}}<div class="wp-note wp-warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{t "Bei Cloudflare steht noch etwas mit dem Kennzeichen oder unter einem reservierten Namen des PDH, das nicht zum jetzigen Zugang gehört. Das PDH löscht es nicht. Bitte dort prüfen; gehört es zu keinem anderen PDH, von Hand entfernen:"}}<ul>{{range .C.Rest}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
   {{if and .Can (not .C.Active)}}
     {{if .Block}}<ul class="wp-list">{{range .Block}}<li><i class="ti ti-info-circle" aria-hidden="true"></i><span>{{.}}</span></li>{{end}}</ul>
     {{else if .LoginHint}}<p class="wp-note wp-warn">{{t .LoginHint}}</p>

@@ -454,7 +454,7 @@ func (h *Handler) CloudflareDNSWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 40*time.Second)
 	defer cancel()
-	a, err := h.cfAccess(ctx)
+	a, err := h.sshAccess(ctx)
 	var zone *cloudflare.Zone
 	if err == nil {
 		zone, err = a.client.ZoneByName(ctx, a.zone)
@@ -483,6 +483,9 @@ func (h *Handler) CloudflareDNSWeb(w http.ResponseWriter, r *http.Request) {
 	switch r.FormValue("action") {
 	case "delete":
 		rec, err := find()
+		if err == nil {
+			err = h.warpGuard(ctx, "", rec.Name)
+		}
 		if err == nil {
 			err = a.client.DeleteRecord(ctx, zone.ID, id)
 		}
@@ -513,6 +516,19 @@ func (h *Handler) CloudflareDNSWeb(w http.ResponseWriter, r *http.Request) {
 		h.cfDone(w, r, "Proxy für "+rec.Name+" "+state, a.client.UpdateRecord(ctx, zone.ID, id, *rec))
 	case "save":
 		rec, err := cfRecordFrom(r.FormValue("type"), r.FormValue("name"), r.FormValue("content"), r.FormValue("proxied") == "on", zone.Name)
+		if err != nil {
+			h.cfDone(w, r, "DNS-Eintrag", err)
+			return
+		}
+		old := &cloudflare.Record{}
+		if id != "" {
+			if old, err = find(); err == nil {
+				rec.Comment = old.Comment // Cloudflare ersetzt den ganzen Eintrag; am Vermerk erkennt das PDH seine eigenen
+			}
+		}
+		if err == nil {
+			err = h.warpGuard(ctx, rec.Name, old.Name)
+		}
 		if err != nil {
 			h.cfDone(w, r, "DNS-Eintrag", err)
 			return

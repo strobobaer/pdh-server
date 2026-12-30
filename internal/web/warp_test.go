@@ -34,6 +34,18 @@ type warpFake struct {
 }
 
 func (f *warpFake) serve(w http.ResponseWriter, r *http.Request, body []byte, ok func(any), deny func(int, string)) bool {
+	if id, dns := strings.CutPrefix(r.URL.Path, "/zones/z1/dns_records/"); dns && r.Method == http.MethodPut {
+		f.log("PUT dns")
+		for i := range f.records {
+			if f.records[i].ID == id {
+				f.records[i] = cloudflare.Record{} // wie bei Cloudflare: Was fehlt, ist danach leer
+				_ = json.Unmarshal(body, &f.records[i])
+				f.records[i].ID = id
+			}
+		}
+		ok(nil)
+		return true
+	}
 	p, isPath := strings.CutPrefix(r.URL.Path, "/accounts/acc1")
 	if !isPath {
 		return false
