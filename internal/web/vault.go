@@ -552,6 +552,9 @@ func (h *Handler) vaultSettings(r *http.Request) (string, error) {
 	if slices.Contains(h.vaultTakenNames(ctx), next.Name) {
 		return "", errors.New("Unter dieser Adresse läuft schon das PDH oder Nextcloud. Der Tresor braucht eine eigene Unteradresse.")
 	}
+	if err := h.warpGuard(ctx, next.Name, ""); err != nil {
+		return "", err
+	}
 	next.Bind = vaultBind(next.Host, next.User)
 	pw := r.FormValue("password")
 	if pw != "" {

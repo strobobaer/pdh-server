@@ -137,7 +137,7 @@ func i18nKeys(t *testing.T) map[string][]string {
 	}
 	for _, tg := range inet.Targets() { // Internetzugang: Zweck und Ziele in Worten
 		add(tg.Purpose, "inet.Targets")
-		if !strings.Contains(tg.Host, ".") {
+		if !strings.ContainsAny(tg.Host, ".:") {
 			add(tg.Host, "inet.Targets")
 		}
 	}
@@ -197,6 +197,21 @@ func i18nKeys(t *testing.T) map[string][]string {
 		add(snmp.Config{Host: snmpValidateHostStub, Port: 161, Mode: snmp.ModeV2c, Community: com}.Validate().Error(), "snmpErrors")
 	}
 	add(snmp.Config{Host: snmpValidateHostStub, Port: 161, Mode: "x"}.Validate().Error(), "snmpErrors")
+	for _, m := range warpCheckTexts { // Zugang für Cloudflare-Geräte (warp*.go): Prüfliste, Meldungen und alles, was die Seite mit t zeigt
+		add(m, "warpCheckTexts")
+	}
+	for _, m := range warpNotices {
+		add(m, "warpNotices")
+	}
+	warpRe := regexp.MustCompile(`(?:warpErr\(ctx, |errors\.New\(|\bstep\(|\badd\(.*, |warpClose\(ctx, &?c, |\bStep: +|\bbad: |\bnote: |\bErr: |return |\bw = |warpNo\w+ +=  ?)"([A-ZÄÖÜ](?:[^"\\]|\\.)*)"(,|\)|\}|$)`)
+	for _, f := range []string{"warp.go", "warp_gate.go", "warp_run.go", "warp_outside.go"} {
+		b, _ := os.ReadFile(f)
+		for _, line := range strings.Split(strings.ReplaceAll(string(b), "\r\n", "\n"), "\n") {
+			for _, m := range warpRe.FindAllStringSubmatch(line, -1) {
+				add(strings.ReplaceAll(m[1], `\"`, `"`), f)
+			}
+		}
+	}
 	for _, m := range identityNotes { // Geräteidentitäten (device_identity_page.go): Meldungen, mit t im Template
 		add(m, "identityNotes")
 	}

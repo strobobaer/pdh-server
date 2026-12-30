@@ -115,7 +115,7 @@ func apiV1Middlewares(h *Handler) []func(http.Handler) http.Handler {
 }
 
 var apiV1MainUses = []string{
-	"chimw.RequestID, webHandler.RequestLogger, chimw.Recoverer, webHandler.SecurityMiddleware, webHandler.CORSMiddleware",
+	"chimw.RequestID, webHandler.RequestLogger, chimw.Recoverer, webHandler.SecurityMiddleware, webHandler.WarpMiddleware, webHandler.CORSMiddleware",
 	"web.NonCanonicalUUIDPathMiddleware", "webHandler.TwoFactorMiddleware", "web.GuestAccountGuardMiddleware", "webHandler.MaintLockMiddleware", "webHandler.StreamsMiddleware", "webHandler.MirrorMiddleware",
 	"webHandler.PermissionGateMiddleware", "webHandler.ConstructionWriteGuard", "webHandler.ConstructionForgetMiddleware", "webHandler.ArchivedWriteGuard", "webHandler.ChangeTrackingMiddleware",
 }

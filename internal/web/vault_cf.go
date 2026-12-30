@@ -308,6 +308,9 @@ func (h *Handler) vaultCFBlock(ctx context.Context, st vaultStatus, node sshHA, 
 	case !strings.HasSuffix(name, "."+a.zone):
 		out = append(out, fmt.Sprintf("Der Tresor heißt %s, bei Cloudflare ist aber die Domain %s eingetragen.", name, a.zone))
 	}
+	if err := h.warpGuard(ctx, st.State.Name, ""); err != nil {
+		out = append(out, err.Error())
+	}
 	return out
 }
 

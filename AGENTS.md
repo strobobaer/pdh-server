@@ -764,6 +764,22 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     (10 s); ein Tunnel ohne Daten endet nach 10 Minuten. Nextcloud ändert das Skript nur, wenn es den jetzigen Stand lesen kann (`nc_get`).
     `ALL_PROXY` wird nie gesetzt, `pdh-ha` bekommt keinen Proxy.
 
+36. **Cloudflare WARP** (Entwurf `2026-12-30-cloudflare-warp-design.md`, sechs Etappen, neben Tailscale nutzbar): **Etappe 1** (Handys und PCs über den
+    vorhandenen Tunnel, Seite „Cloudflare-Geräte“) mit 0.82.519 gebaut (Migrationen 650/651, `warp*.go`, `core/cfaccess`,
+    `integrations/cloudflare/devices.go`), gegen ein nachgestelltes Cloudflare geprüft; offen Probe mit echtem Konto und Geräten (Anwender). Danach Etappe 2
+    (Terminals mit eigenem Zugang, Karten nur gekoppelt). Dauerregeln: Von selbst wird nur geschlossen oder verengt, nie geöffnet; Eingang im PDH erst nach
+    Regel und Probe von außen, beim Ausschalten zuerst zu. Jede Anfrage unter dem internen Namen prüft `WarpMiddleware` (Nachweis über
+    `cfaccess.Verify`, Person aus `warp_people`), im Zweifel zu; die Herkunft `viaWarp` ist immer außerhalb. Bei Cloudflare gilt als eigen nur Name samt
+    Marke (Tunnel-Ziel: Name samt AUD); anderes nur melden. Kontoweite Einstellungen liest das PDH nur. Ein Rollentausch wartet nie auf Cloudflare. Neue Wege,
+    die Tunnel-Ziele oder DNS schreiben, fragen `warpGuard` **und** `vaultCFGuard` (Tunnel: `sshGuardTunnelEdit`, DNS: `cfGuardRecord`); ein Name gehört nur einem der beiden Zugänge. Den Stand schreibt nur `warpSave` (bedingt über `Rev`, `errWarpMoved` = andere sind weiter);
+    vor jedem Schreiben bei Cloudflare `warpStill`/`warpMine`. Benutzte Namen bleiben reserviert bis „Namen freigeben“; bei seit dem Start unlesbarem Stand
+    ist über Cloudflare alles außer `PublicURL` zu. Ausschalten gilt erst als erfolgt, wenn es gespeichert ist (`warpShut`). Ausschalten entfernt nur
+    Tunnel-Ziel und DNS-Name; Anwendung und Regel bleiben als Schutz des Namens stehen (`Kept`) und werden beim Wiedereinschalten benutzt (`warpHave`). Entfernt werden
+    sie nur in `warpRelease` („Namen freigeben“, Kennwort): im Konto, in der Domain und im Tunnel, zu denen sie gehören, nur das eindeutig Eigene (`onlyOurs`). Offene
+    Verbindungen enden mit der Zulassung (`warpHold`): Neue Dauerverbindungen achten auf den Kontext der Anfrage; wer etwas ändert, das die Zulassung
+    betrifft, ruft `warpGateForget`. Eine Zulassung ist Konto samt Zeitpunkt (`warpWho`, `Since`): Wer entfernt und neu zugelassen wird, braucht eine neue Verbindung;
+    unlesbarer Stand beendet sie. Ob sonst noch ein Weg hierher führt, beurteilt das PDH nie (`warpPaths` nennt nur Einträge genau unter dem Namen); danach sieht der Mensch.
+
 ### Wartet auf den Anwender
 
 1. Alte Editoren und `label_templates`: Claude testet (automatisch und im Browser an lokaler Testinstanz) und legt eine
