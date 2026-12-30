@@ -82,9 +82,10 @@ eq(people('', '__keep__'), 'weg weg weg', 'niemand zuständig');
 eq(people('', 'gruppe-1'), 'da weg da', 'nur die Gruppe gesetzt');
 
 // Rollende Kästen mit Tabelle zeigen auf dem Papier alles; andere und bloße Zellen bleiben, wie sie sind
-function rolled(css, wider, low) {
+function rolled(css, wider, low, tile) {
   const set = {}, box = new El('DIV', {}, { scrollWidth: wider ? 900 : 300, clientWidth: 300, scrollHeight: 900, clientHeight: low ? 0 : 300, style: { setProperty: (n, v, p) => { set[n] = v + ' ' + p; } } });
   const body = new El('BODY'), table = new El('TABLE');
+  table.closest = (q) => (tile && q === '.dw' ? box : null);
   table.parentElement = box; box.parentElement = body;
   const W = { location: { search: '', pathname: '/' }, addEventListener() {}, pdhT: (s) => s };
   new Function('window', 'document', 'navigator', src)(W, { readyState: 'complete', querySelector: () => null, querySelectorAll: () => [] }, { userAgent: '' });
@@ -98,20 +99,22 @@ eq(rolled({ overflowX: 'visible', overflowY: 'auto' }), full, 'nur nach unten ge
 eq(rolled({ overflowX: 'hidden', overflowY: 'hidden' }, true), full, 'abgeschnittene Karte');
 eq(rolled({ overflowX: 'visible', overflowY: 'visible' }), '||', 'nichts gerollt');
 eq(rolled({ overflowX: 'hidden', overflowY: 'hidden' }, true, true), '||', 'zugeklappt bleibt zu');
+eq(rolled({ overflowX: 'auto', overflowY: 'auto' }, true, false, true), '||', 'Kachel der Startseite bleibt in ihrer Höhe');
 
 // Meldungen: nachladen, auch ein zweites Mal; fehlen sie, steht das auf dem Blatt statt „werden geladen…“
-function messages(answers) { // answers: je Anfrage true = kommt an
-  let now = [], sent = 0;
+function messages(answers, other) { // answers: je Anfrage true = kommt an; other: Meldung einer anderen Stelle währenddessen
+  let now = [], sent = 0, state = 'ok';
   const sub = { textContent: 'Meldungen werden geladen…', matches: (s) => s === '.rec-sub' };
   const el = { children: [sub], firstElementChild: sub, classList: { contains: () => false }, getClientRects: () => [1], getAttribute: () => '/work/ticket/1/feed?view=msgs' };
   const ask = () => { if (answers[sent++]) { el.children = [1, 2]; el.firstElementChild = null; } };
-  const W = { location: { search: '', pathname: '/' }, addEventListener() {}, pdhT: (s) => s, setTimeout: (f) => now.push(f), htmx: { trigger() {}, ajax: (m, u, o) => { if (m === 'GET' && o.target === el) ask(); } } };
-  const D = { readyState: 'complete', querySelector: (s) => (s === '.pp-dlg' ? {} : null), querySelectorAll: (s) => (s.startsWith('.rec-msgs') ? [el] : []) };
+  const W = { location: { search: '', pathname: '/' }, addEventListener() {}, pdhT: (s) => s, setTimeout: (f) => now.push(f), setGlobalStatus: (s) => { state = s; }, htmx: { trigger() { if (other) state = other; }, ajax: (m, u, o) => { if (m === 'GET' && o.target === el) ask(); } } };
+  const D = { readyState: 'complete', getElementById: () => ({ classList: { contains: (c) => c === state } }), querySelector: (s) => (s === '.pp-dlg' ? {} : null), querySelectorAll: (s) => (s.startsWith('.rec-msgs') ? [el] : []) };
   new Function('window', 'document', 'navigator', src)(W, D, { userAgent: '' });
   W.pdhPrint.page();
   for (let i = 0; now.length && i < 100; i++) now.shift()();
-  return el.children.length > 1 ? 'da' : sub.textContent;
+  return (el.children.length > 1 ? 'da' : sub.textContent) + '|' + state;
 }
-eq(messages([true]), 'da', 'Meldungen nachgeladen');
-eq(messages([false]), 'Die Meldungen fehlen hier: Sie ließen sich nicht laden.', 'Meldungen fehlen');
+eq(messages([true]), 'da|ok', 'Meldungen nachgeladen');
+eq(messages([false]), 'Die Meldungen fehlen hier: Sie ließen sich nicht laden.|ok', 'Meldungen fehlen');
+eq(messages([true], 'error'), 'da|error', 'Fehlermeldung bleibt stehen');
 process.exit(fails ? 1 : 0);

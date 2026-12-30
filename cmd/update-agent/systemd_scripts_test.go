@@ -21,6 +21,9 @@ var systemdScriptExempt = map[string]string{
 	"netApplyScript":   "äußeres Skript: bash ersetzt selbst, systemd-run bekommt nur Pfad und Werte",
 	"netConfirmScript": "wie netApplyScript", "netDNSResultScript": "wie netApplyScript",
 	"netResumeScript": "wie netApplyScript", "netMaintOffScript": "wie netApplyScript",
+	"drEnableScript": "läuft direkt per nsenter (hostCommandEnv)", "drDisableScript": "wie drEnableScript",
+	"drRefreshScript": "wie drEnableScript",
+	"drGuardProtect":  "liegt als Datei auf dem Server, kommt über die Umgebung dorthin",
 	"ncFind": "läuft direkt per nsenter", "ncCountScript": "läuft direkt per nsenter",
 	"Ollama": "Abfrage direkt per nsenter (svcShell)",
 }

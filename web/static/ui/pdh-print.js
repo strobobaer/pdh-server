@@ -796,6 +796,9 @@
       if (tries === 1) still.forEach(function (el) { if (!el.classList.contains('htmx-request')) W.htmx.ajax('GET', el.getAttribute('hx-get'), { source: el, target: el, swap: 'innerHTML' }); });
       if (still.length && ++tries <= 30) { W.setTimeout(wait, 100); return; }
       still.forEach(function (el) { el.firstElementChild.textContent = T('Die Meldungen fehlen hier: Sie ließen sich nicht laden.'); });
+      // Das Nachladen gilt als still und meldet kein „Fertig“; eine inzwischen gezeigte Meldung bleibt stehen
+      var bar = D.getElementById('global-status-footer');
+      if (W.setGlobalStatus && bar && bar.classList.contains('busy')) W.setGlobalStatus('ok', 'Bereit');
       then(still.length > 0);
     })();
   }
@@ -810,6 +813,7 @@
   // Auf dem Papier lässt sich nichts rollen: Kästen um eine Tabelle zeigen alles, erst dann wird gemessen und verkleinert
   function unroll(doc) {
     Array.prototype.forEach.call(doc.querySelectorAll('table'), function (t) {
+      if (t.closest('.dw')) return; // Kachel mit fester Höhe: geöffnet läge die Tabelle über den nächsten Kacheln
       for (var el = t.parentElement; el && el !== doc.body; el = el.parentElement) {
         var css = doc.defaultView.getComputedStyle(el), roll = /auto|scroll/;
         if (el.clientHeight < 5) continue; // zugeklappt oder nur für Vorleseprogramme
