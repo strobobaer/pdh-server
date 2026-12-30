@@ -12,7 +12,7 @@
   {{if .St.HeldLock}}<section class="card">
     <h2>{{t "Viele verlören auf einmal den Zugang"}}</h2>
     <p>{{t "%d Personen sind im PDH nicht mehr aktiv oder haben dort das Recht oder die Abteilung verloren. Stimmt das? Falls beim Verzeichnisabgleich etwas schiefging, erst dort nachsehen. Bis dahin ändert das PDH an ihnen und an den Gruppen nichts." .St.HeldLock}}</p>
-    <ul class="vp-held">{{range .Held}}<li>{{or .Name "–"}}{{with .DeptName}} <span class="vp-note">{{.}}</span>{{end}}{{with .Gone}} <span class="vp-note">{{t .}}</span>{{end}}</li>{{end}}</ul>
+    <ul class="vp-held">{{range .Held}}<li>{{or .Name "–"}}{{with .DeptName}} <span class="vp-note">{{.}}</span>{{end}}{{with .Gone}} <span class="vp-note">· {{t .}}</span>{{end}}</li>{{end}}</ul>
     {{if .CanAdmin}}<form method="post" action="/kennwoerter/verwalten/aktion/massensperre" data-band-action data-pdh-confirm="{{t "Den genannten Personen jetzt den Zugang nehmen? Konten von Ausgeschiedenen werden gesperrt."}}">
       <input type="hidden" name="stand" value="{{.HeldSum}}"><button class="btn btn-danger" type="submit"{{if .Mirror}} disabled{{end}}><i class="ti ti-lock" aria-hidden="true"></i> {{t "%d Personen den Zugang nehmen" .St.HeldLock}}</button></form>
     {{else}}<p class="vp-note">{{t "Bestätigen kann es nur der Bereichsadministrator des Kennwort-Tresors."}}</p>{{end}}
