@@ -17,17 +17,17 @@
   <form class="lb-filter" method="get" action="/werkzeuge/kleinteile" aria-label="{{t "Filter"}}">
     <label class="lb-f"><span>{{t "Suche"}}</span><input class="form-input" type="search" name="q" value="{{.Q}}" maxlength="100"></label>
     <label class="lb-f"><span>{{t "Art"}}</span><select class="form-input" name="art"><option value="">{{t "alle"}}</option>{{range .Kinds}}<option value="{{.Value}}"{{if eq .Value $.Kind}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
-    <label class="lb-f"><span>{{t "Zustand"}}</span><select class="form-input" name="zustand"><option value="">{{t "alle"}}</option><option value="scharf"{{if eq .State "scharf"}} selected{{end}}>{{t "scharf"}}</option><option value="einsatz"{{if eq .State "einsatz"}} selected{{end}}>{{t "im Einsatz"}}</option><option value="stumpf"{{if eq .State "stumpf"}} selected{{end}}>{{t "stumpf"}}</option><option value="ausser"{{if eq .State "ausser"}} selected{{end}}>{{t "außer Haus"}}</option></select></label>
+    <label class="lb-f"><span>{{t "Zustand"}}</span><select class="form-input" name="zustand"><option value="">{{t "alle"}}</option><option value="scharf"{{if eq .State "scharf"}} selected{{end}}>{{t "scharf"}}</option><option value="einsatz"{{if eq .State "einsatz"}} selected{{end}}>{{t "im Einsatz"}}</option><option value="stumpf"{{if eq .State "stumpf"}} selected{{end}}>{{t "stumpf"}}</option><option value="ausser"{{if eq .State "ausser"}} selected{{end}}>{{t "außer Haus"}}</option><option value="knapp"{{if eq .State "knapp"}} selected{{end}}>{{t "zu wenig einsatzbereit"}}</option></select></label>
     <div class="lb-btns"><button type="submit" class="btn btn-primary"><i class="ti ti-filter" aria-hidden="true"></i> {{t "Anwenden"}}</button><a class="btn" href="/werkzeuge/kleinteile"><i class="ti ti-x" aria-hidden="true"></i> {{t "Zurücksetzen"}}</a></div>
   </form>
   {{template "list-tools" .Tools}}
   <div class="card" style="padding:0;overflow-x:auto"><table data-list-cols="kleinteile" class="lb-table tl-row">
-    <thead><tr><th>{{t "Teilenummer"}}</th><th>{{t "Bezeichnung"}}</th><th data-col="art">{{t "Art"}}</th><th class="lb-num">{{t "scharf"}}</th><th class="lb-num">{{t "im Einsatz"}}</th><th class="lb-num">{{t "stumpf"}}</th><th class="lb-num">{{t "außer Haus"}}</th><th data-col="einheit">{{t "Einheit"}}</th></tr></thead>
+    <thead><tr><th>{{t "Teilenummer"}}</th><th>{{t "Bezeichnung"}}</th><th data-col="art">{{t "Art"}}</th><th class="lb-num">{{t "scharf"}}</th><th class="lb-num" data-col="bereit">{{t "Mindestens einsatzbereit"}}</th><th class="lb-num">{{t "im Einsatz"}}</th><th class="lb-num">{{t "stumpf"}}</th><th class="lb-num">{{t "außer Haus"}}</th><th data-col="einheit">{{t "Einheit"}}</th></tr></thead>
     <tbody>{{range .Rows}}<tr>
       <td data-label="{{t "Teilenummer"}}"><a href="{{.URL}}">{{.Number}}</a></td>
-      <td class="lb-wrap" data-label="{{t "Bezeichnung"}}">{{.Name}}{{if not .Active}} <span class="badge b-gray">{{t "inaktiv"}}</span>{{end}}</td>
+      <td class="lb-wrap" data-label="{{t "Bezeichnung"}}">{{.Name}}{{if not .Active}} <span class="badge b-gray">{{t "inaktiv"}}</span>{{end}}{{template "tooling-part-ready" .}}</td>
       <td data-col="art" data-label="{{t "Art"}}">{{.Kind}}</td>
-      <td class="lb-num" data-label="{{t "scharf"}}">{{.Q .Sharp}}</td><td class="lb-num" data-label="{{t "im Einsatz"}}">{{.Q .InUse}}</td><td class="lb-num" data-label="{{t "stumpf"}}">{{.Q .Blunt}}</td><td class="lb-num" data-label="{{t "außer Haus"}}">{{.Q .Away}}</td>
+      <td class="lb-num" data-label="{{t "scharf"}}">{{.Q .Sharp}}</td><td class="lb-num" data-col="bereit" data-label="{{t "Mindestens einsatzbereit"}}">{{or .ReadyMinQ "–"}}</td><td class="lb-num" data-label="{{t "im Einsatz"}}">{{.Q .InUse}}</td><td class="lb-num" data-label="{{t "stumpf"}}">{{.Q .Blunt}}</td><td class="lb-num" data-label="{{t "außer Haus"}}">{{.Q .Away}}</td>
       <td data-col="einheit" data-label="{{t "Einheit"}}">{{.Unit}}</td></tr>{{end}}</tbody></table>
     {{if not .Rows}}<div class="lb-empty">{{t "Keine Kleinteile mit diesem Filter."}}</div>{{end}}
   </div>

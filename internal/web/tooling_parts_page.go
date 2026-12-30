@@ -24,6 +24,8 @@ type toolingPartRow struct {
 	ID, Number, Name, Unit, KindID, Kind string
 	Sharpenable, Active                  bool
 	Sharp, InUse, Blunt, Away            float64
+	ReadyWarn                            bool     // Warnung „zu wenig einsatzbereit“ der Art (tooling_ready.go)
+	ReadyKind, ReadyOwn                  *float64 // Mindestzahl der Art und des Teils
 }
 
 func (p toolingPartRow) URL() string           { return toolingPartsURL + "/" + p.ID }
@@ -31,7 +33,7 @@ func (p toolingPartRow) Q(v float64) string    { return toolingNum(&v) }
 func (p toolingPartRow) QtyU(v float64) string { return toolingQty(v, p.Unit) }
 
 const toolingPartSelect = `SELECT s.id::text, s.part_number, s.name, s.unit, k.id::text, k.name, k.sharpenable, s.active,
-		COALESCE(q.sharp, 0)::float8, COALESCE(q.in_use, 0)::float8, COALESCE(q.blunt, 0)::float8, COALESCE(q.away, 0)::float8
+		COALESCE(q.sharp, 0)::float8, COALESCE(q.in_use, 0)::float8, COALESCE(q.blunt, 0)::float8, COALESCE(q.away, 0)::float8, k.ready_warn, k.ready_min::float8, t.ready_min::float8
 	FROM tooling_parts t JOIN spare_parts s ON s.id = t.part_id JOIN tooling_kinds k ON k.id = t.kind_id
 	LEFT JOIN (SELECT b.part_id, SUM(b.qty) FILTER (WHERE r.role IS NULL) AS sharp, SUM(b.qty) FILTER (WHERE r.role = 'in_use') AS in_use,
 			SUM(b.qty) FILTER (WHERE r.role = 'blunt') AS blunt, SUM(b.qty) FILTER (WHERE r.role = 'away') AS away
@@ -55,7 +57,7 @@ func (h *Handler) toolingPartRows(ctx context.Context, seen map[string]bool, con
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (p toolingPartRow, err error) {
-		return p, row.Scan(&p.ID, &p.Number, &p.Name, &p.Unit, &p.KindID, &p.Kind, &p.Sharpenable, &p.Active, &p.Sharp, &p.InUse, &p.Blunt, &p.Away)
+		return p, row.Scan(&p.ID, &p.Number, &p.Name, &p.Unit, &p.KindID, &p.Kind, &p.Sharpenable, &p.Active, &p.Sharp, &p.InUse, &p.Blunt, &p.Away, &p.ReadyWarn, &p.ReadyKind, &p.ReadyOwn)
 	})
 }
 
@@ -113,7 +115,7 @@ func (h *Handler) toolingPartsRender(w http.ResponseWriter, r *http.Request, for
 	for _, p := range all {
 		has := map[string]float64{"scharf": p.Sharp, "einsatz": p.InUse, "stumpf": p.Blunt, "ausser": p.Away}
 		v, filter := has[d.State]
-		if (d.Kind != "" && p.KindID != d.Kind) || (filter && v == 0) || (d.Q != "" && !strings.Contains(strings.ToLower(p.Number+" "+p.Name), strings.ToLower(d.Q))) {
+		if (d.Kind != "" && p.KindID != d.Kind) || (filter && v == 0) || (d.State == "knapp" && !p.ReadyShort()) || (d.Q != "" && !strings.Contains(strings.ToLower(p.Number+" "+p.Name), strings.ToLower(d.Q))) {
 			continue
 		}
 		d.Rows = append(d.Rows, p)
@@ -146,10 +148,10 @@ func toolingPartsCSV(w http.ResponseWriter, list []toolingPartRow, lang string) 
 	l := func(s string) string { return tr(lang, s) }
 	rows := make([][]string, 0, len(list))
 	for _, p := range list {
-		rows = append(rows, []string{p.Number, p.Name, p.Kind, p.Q(p.Sharp), p.Q(p.InUse), p.Q(p.Blunt), p.Q(p.Away), p.Unit})
+		rows = append(rows, []string{p.Number, p.Name, p.Kind, p.Q(p.Sharp), p.Q(p.InUse), p.Q(p.Blunt), p.Q(p.Away), p.Unit, p.ReadyMinQ()})
 	}
 	writeListCSV(w, "kleinteile_"+listToday().Format("2006-01-02")+".csv",
-		[]string{l("Teilenummer"), l("Bezeichnung"), l("Art"), l("scharf"), l("im Einsatz"), l("stumpf"), l("außer Haus"), l("Einheit")}, rows)
+		[]string{l("Teilenummer"), l("Bezeichnung"), l("Art"), l("scharf"), l("im Einsatz"), l("stumpf"), l("außer Haus"), l("Einheit"), l("Mindestens einsatzbereit")}, rows)
 }
 
 // ToolingPartSearchWeb: GET /werkzeuge/kleinteile/suche?q= – Ersatzteile zum Aufnehmen und zum Übernehmen aus dem Lager.
@@ -163,6 +165,11 @@ func (h *Handler) ToolingPartSearchWeb(w http.ResponseWriter, r *http.Request) {
 
 // toolingPartKind: Teil einer Werkzeugart zuordnen (kind leer = herausnehmen).
 func (h *Handler) toolingPartKind(r *http.Request, part, kind string) error {
+	return h.toolingPartEdit(r, part, kind, func(tx pgx.Tx) error { return tooling.SetPartKind(r.Context(), tx, part, kind, getUser(r).ID) })
+}
+
+// toolingPartEdit prüft Teil und Recht und führt do in einer Buchung aus.
+func (h *Handler) toolingPartEdit(r *http.Request, part, kind string, do func(pgx.Tx) error) error {
 	if !bareUUIDRe.MatchString(part) {
 		return inField("part_id", errors.New("Bitte ein Ersatzteil wählen."))
 	}
@@ -175,9 +182,7 @@ func (h *Handler) toolingPartKind(r *http.Request, part, kind string) error {
 		}
 		return nil
 	}
-	return h.toolingBook(r.Context(), nil, toolingBasis{parts: []string{part}}, allowed, func(tx pgx.Tx) error {
-		return tooling.SetPartKind(r.Context(), tx, part, kind, getUser(r).ID)
-	})
+	return h.toolingBook(r.Context(), nil, toolingBasis{parts: []string{part}}, allowed, do)
 }
 
 // ToolingPartAddWeb: POST /werkzeuge/kleinteile.

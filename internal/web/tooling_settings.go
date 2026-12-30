@@ -30,6 +30,8 @@ type toolingKindRow struct {
 	Tracking                      string // Führung: single, quantity, both
 	Build, Insert                 string // Vorgabe der Ausführung; bei Köpfen Art der passenden Messer
 	Auto                          string // Schärfauftrag von selbst ab so vielen wartenden Werkzeugen
+	ReadyWarn                     bool   // Kleinteile: Warnung „zu wenig einsatzbereit“
+	ReadyMin                      string
 }
 
 type toolingReasonRow struct {
@@ -84,7 +86,7 @@ func (h *Handler) toolingSettingsLoad(r *http.Request, d *toolingSettingsData) e
 		return err
 	}
 	rows, err := h.db.Query(ctx, `SELECT k.id::text, k.name, k.sharpenable, k.max_sharpenings, k.min_size::float8, k.min_size_label, k.active, k.sort,
-			k.tracking, k.every_days, k.warn_percent, k.make_task, k.auto_order_from, COALESCE(k.responsible_to::text, ''), COALESCE(k.responsible_group_id::text, ''), k.build, COALESCE(k.insert_kind_id::text, ''),
+			k.tracking, k.every_days, k.warn_percent, k.make_task, k.auto_order_from, k.ready_warn, k.ready_min::float8, COALESCE(k.responsible_to::text, ''), COALESCE(k.responsible_group_id::text, ''), k.build, COALESCE(k.insert_kind_id::text, ''),
 			(SELECT COUNT(*) FROM tooling_items i WHERE i.kind_id = k.id AND `+toolingVisibleSQL("i", 1)+`) FROM tooling_kinds k ORDER BY k.active DESC, k.sort, lower(k.name)`, sight.Arg())
 	if err != nil {
 		return err
@@ -93,15 +95,15 @@ func (h *Handler) toolingSettingsLoad(r *http.Request, d *toolingSettingsData) e
 	for rows.Next() {
 		var k toolingKindRow
 		var most, days, auto *int
-		var least *float64
+		var least, ready *float64
 		if err := rows.Scan(&k.ID, &k.Name, &k.Sharpenable, &most, &least, &k.SizeLabel, &k.Active, &k.Sort,
-			&k.Tracking, &days, &k.Warn, &k.Task, &auto, &k.Resp, &k.Group, &k.Build, &k.Insert, &k.Items); err != nil {
+			&k.Tracking, &days, &k.Warn, &k.Task, &auto, &k.ReadyWarn, &ready, &k.Resp, &k.Group, &k.Build, &k.Insert, &k.Items); err != nil {
 			return err
 		}
 		if k.Min = toolingNum(least); most != nil {
 			k.Max = strconv.Itoa(*most)
 		}
-		k.Days, k.Auto = toolingInt(days), toolingInt(auto)
+		k.Days, k.Auto, k.ReadyMin = toolingInt(days), toolingInt(auto), toolingNum(ready)
 		d.Kinds = append(d.Kinds, k)
 	}
 	if err := rows.Err(); err != nil {

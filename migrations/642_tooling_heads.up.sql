@@ -1,4 +1,4 @@
--- 641_tooling_heads.up.sql
+-- 642_tooling_heads.up.sql
 -- Werkzeugarchiv, Paket 5b (Entwurf 2026-12-28-werkzeugarchiv-design, Abschnitt 6): Zerspaner mit Kopf und Messern. Ein Messersatz
 -- steckt über tooling_items.parent_id im Kopf, lose Messer stehen in tooling_head_parts. Ist der Kopf eingebaut, hat sein Inhalt einen
 -- eigenen Einsatz (tooling_uses.parent_use_id). Nur hinzufügend: Vorhandene Werkzeuge und Einsätze bleiben unverändert.

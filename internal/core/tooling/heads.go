@@ -13,7 +13,7 @@ import (
 	"pdh/internal/modules/inventory"
 )
 
-// Zerspaner (Paket 5b, Migration 641): Ein Kopf nimmt entweder einen Messersatz (tooling_items.parent_id) oder lose Messer als Menge
+// Zerspaner (Paket 5b, Migration 642): Ein Kopf nimmt entweder einen Messersatz (tooling_items.parent_id) oder lose Messer als Menge
 // (tooling_head_parts) auf. Gewechselt wird an der Maschine der Kopf; sein Inhalt geht immer mit und hat dabei einen eigenen Einsatz
 // (tooling_uses.parent_use_id) mit eigener Laufleistung. Messer tauschen (HeadChange) geht am eingebauten Kopf und in der Werkstatt.
 // Jeder Schritt am Kopf ist die Hauptbuchung; was dabei mit dem Inhalt geschah, hängt über main_event_id daran und wird nur mit ihm

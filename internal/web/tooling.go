@@ -939,6 +939,7 @@ func (h *Handler) toolingRoutes(r chi.Router) {
 	r.Get("/werkzeuge/kleinteile/suche", h.ToolingPartSearchWeb)
 	r.Get("/werkzeuge/kleinteile/{id}", h.ToolingPartPage)
 	r.Post("/werkzeuge/kleinteile/{id}/art", h.ToolingPartKindWeb)
+	r.Post("/werkzeuge/kleinteile/{id}/bereit", h.ToolingPartReadyWeb)
 	r.Post("/werkzeuge/kleinteile/{id}/{schritt}", h.ToolingPartStepWeb)
 	r.Post("/werkzeuge/lagerorte", h.ToolingRoleWeb)
 	r.Post("/werkzeuge/lagerorte/{id}", h.ToolingRoleWeb)

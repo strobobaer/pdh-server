@@ -64,8 +64,11 @@ func loadStatToolingParts(h *Handler, ctx context.Context, uid string, _ WidgetI
 		return statData{}, err
 	}
 	lang := ctxLang(ctx)
-	var blunt, away, use, none int
+	var blunt, away, use, none, short int
 	for _, p := range list {
+		if p.ReadyShort() {
+			short++
+		}
 		for n, v := range map[*int]float64{&blunt: p.Blunt, &away: p.Away, &use: p.InUse} {
 			if v > 0 {
 				*n++
@@ -79,7 +82,12 @@ func loadStatToolingParts(h *Handler, ctx context.Context, uid string, _ WidgetI
 	if none > 0 {
 		sub = append([]string{countText(lang, none, "Teil ohne scharfen Bestand", "Teile ohne scharfen Bestand")}, sub...)
 	}
-	return statData{Value: countText(lang, blunt, "Teil stumpf", "Teile stumpf"), Sub: strings.Join(sub, " · "), Color: "var(--accent)", URL: toolingPartsURL, Warn: none > 0}, nil
+	to := toolingPartsURL
+	if short > 0 {
+		sub = append([]string{countText(lang, short, "Teil zu wenig einsatzbereit", "Teile zu wenig einsatzbereit")}, sub...)
+		to += "?zustand=knapp"
+	}
+	return statData{Value: countText(lang, blunt, "Teil stumpf", "Teile stumpf"), Sub: strings.Join(sub, " · "), Color: "var(--accent)", URL: to, Warn: none > 0 || short > 0}, nil
 }
 
 // toolingDuePlaces: Einsatzstellen, an denen ein Wechsel fällig oder bald fällig ist oder der Stand fehlt.

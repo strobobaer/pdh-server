@@ -2,7 +2,7 @@
 
 Grundlage: `../specs/2026-12-28-werkzeugarchiv-design.md`, Abschnitte 5 bis 7 und 21.
 
-## Modell (Migration 641)
+## Modell (Migration 642)
 
 - **Ausführung** (`tooling_items.build`: Werkzeug, Messersatz, Kopf) wählt man beim Anlegen; die Art gibt sie vor. `pieces` = Messer im Satz bzw. Plätze im Kopf. Die Art eines Kopfs nennt die Art seiner Messer (`tooling_kinds.insert_kind_id`).
 - **Satz im Kopf:** `tooling_items.parent_id`, höchstens ein Satz je Kopf. **Lose Messer im Kopf:** `tooling_head_parts`, eine Sorte je Kopf; ihr Bestand liegt am Ort „im Einsatz“, auch wenn der Kopf in der Werkstatt steht.
