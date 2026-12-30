@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -278,28 +279,38 @@ func TestWarpKeepsLogin(t *testing.T) {
 	}
 	for name, c := range map[string]struct {
 		change, undo func(f *warpFake)
-		want         string // "" = das PDH sieht es nicht
+		want         string // Meldung des Laufs; "" = keine
+		refuse       string // Ablehnung beim Freigeben, "" = keine
 	}{
 		"Ziel ohne Prüfung": {
 			func(f *warpFake) { f.ingress[1].OriginRequest = nil },
-			func(f *warpFake) { f.ingress = append(f.ingress[:1:1], f.ingress[2:]...) }, "Ziel im Tunnel „intern.firma.de“"},
+			func(f *warpFake) { f.ingress = append(f.ingress[:1:1], f.ingress[2:]...) }, "Ziel im Tunnel „intern.firma.de“", "Ziel im Tunnel „intern.firma.de“"},
 		"DNS ohne Vermerk": {
 			func(f *warpFake) { f.records[1].Comment = "" },
-			func(f *warpFake) { f.records = f.records[:1] }, "DNS-Eintrag „intern.firma.de“"},
+			func(f *warpFake) { f.records = f.records[:1] }, "DNS-Eintrag „intern.firma.de“", "DNS-Eintrag „intern.firma.de“"},
 		"Adresse des Servers": {
 			func(f *warpFake) { f.records = append(f.records[:1:1], rec("AAAA", "intern.firma.de", "2001:db8::1")) },
-			func(f *warpFake) { f.records = f.records[:1] }, "DNS-Eintrag „intern.firma.de“"},
+			func(f *warpFake) { f.records = f.records[:1] }, "DNS-Eintrag „intern.firma.de“", "DNS-Eintrag „intern.firma.de“"},
 		"Umweg über fremde Domain": {
 			func(f *warpFake) {
 				f.records = append(f.records[:1:1], rec("CNAME", "intern.firma.de", "x.anders.org"))
 			},
-			func(f *warpFake) { f.records = f.records[:1] }, "DNS-Eintrag „intern.firma.de“"},
+			func(f *warpFake) { f.records = f.records[:1] }, "DNS-Eintrag „intern.firma.de“", "DNS-Eintrag „intern.firma.de“"},
 		"Platzhalter": {
 			func(f *warpFake) {
 				f.records = append(f.records, rec("A", "*.firma.de", "192.0.2.1"))
 				f.ingress = append([]cloudflare.Ingress{{Hostname: "*.firma.de", Service: "http://localhost:8090"}}, f.ingress...)
 			},
-			func(f *warpFake) { f.records, f.ingress = f.records[:1], f.ingress[1:] }, ""},
+			func(f *warpFake) { f.records, f.ingress = f.records[:1], f.ingress[1:] }, "", "Ziel im Tunnel „*.firma.de“"},
+		"Platzhalter im DNS": {
+			func(f *warpFake) { f.records = append(f.records, rec("CNAME", "*.firma.de", "tun1.cfargotunnel.com")) },
+			func(f *warpFake) { f.records = f.records[:1] }, "", "DNS-Eintrag „*.firma.de“"},
+		"Platzhalter anderswohin": {
+			func(f *warpFake) {
+				f.records = append(f.records, rec("CNAME", "*.wiki.firma.de", "tun1.cfargotunnel.com"), rec("CNAME", "*.firma.de", "x.anders.org"))
+				f.ingress = append([]cloudflare.Ingress{{Hostname: "*.wiki.firma.de", Service: "http://localhost:8090"}, {Hostname: "*.firma.de", Service: "http_status:404"}}, f.ingress...)
+			},
+			func(f *warpFake) { f.records, f.ingress = f.records[:1], f.ingress[2:] }, "", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			l := newWarpLab(t)
@@ -314,9 +325,14 @@ func TestWarpKeepsLogin(t *testing.T) {
 			if s := l.now(); s.Active() || len(l.f.apps) != 1 || len(l.f.reusable) != 1 || strings.Join(s.Rest, "|") != c.want {
 				t.Fatalf("Anmeldung entfernt oder nicht gemeldet: %+v, Anwendungen %+v", s, l.f.apps)
 			}
-			if c.want != "" {
-				if err := l.release(); err == nil || !strings.Contains(err.Error(), c.want) || len(l.f.apps) != 1 || len(l.now().reserved()) != 1 {
+			if c.refuse != "" {
+				if err := l.release(); err == nil || !strings.Contains(err.Error(), c.refuse) || len(l.f.apps) != 1 || len(l.now().reserved()) != 1 {
 					t.Errorf("freigegeben: %v %+v", err, l.now())
+				}
+			}
+			if c.refuse == "" { // Fremdes steht noch da und stört nicht
+				if err := l.release(); err != nil || len(l.f.apps) != 0 {
+					t.Errorf("nicht freigegeben: %v", err)
 				}
 			}
 			do(c.undo)
@@ -348,6 +364,39 @@ func TestWarpReleaseNeedsLook(t *testing.T) {
 	l.set(func(c *warpState) { c.Kept[0].Account, c.Kept[0].Zone = "acc1", "alt.org" })
 	stays("Domain nicht lesbar")
 	l.set(func(c *warpState) { c.Kept[0].Zone, c.Kept[0].Tunnel = "firma.de", "weg" }) // im richtigen Konto gibt es ihn nicht mehr
+	l.clean(t)
+}
+
+// Wechselt der Tunnel zwischen zwei Einschaltungen, zählt beim Freigeben auch der frühere.
+func TestWarpReleaseFormerTunnel(t *testing.T) {
+	l := newWarpLab(t)
+	shut := func() {
+		_ = l.h.warpCloseStart(context.Background(), "")
+		l.wait()
+	}
+	if err := l.open(t); err != nil {
+		t.Fatal(err)
+	}
+	shut()
+	l.set(func(c *warpState) { c.Kept[0].Tunnel, c.Kept[0].Zone = "frueher", "alt.org" })
+	for range 2 {
+		if err := l.open(t); err != nil || !l.now().Open() {
+			t.Fatal(err, l.now())
+		}
+		shut()
+	}
+	k := l.now().Kept
+	if len(k) != 2 || len(l.f.apps) != 1 || !slices.ContainsFunc(k, func(k warpState) bool { return k.Tunnel == "frueher" && k.Zone == "alt.org" && k.Mark == "" }) {
+		t.Fatalf("früherer Tunnel vergessen: %+v", k)
+	}
+	if err := l.release(); err == nil || len(l.f.apps) != 1 || len(l.now().reserved()) != 1 { // die frühere Domain ist nicht lesbar
+		t.Errorf("freigegeben, ohne den früheren Ort anzusehen: %v", err)
+	}
+	l.set(func(c *warpState) {
+		for i := range c.Kept {
+			c.Kept[i].Zone = "firma.de"
+		}
+	})
 	l.clean(t)
 }
 

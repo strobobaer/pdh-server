@@ -103,7 +103,9 @@ type warpState struct {
 	OldAUD []string `json:"old_aud,omitempty"` // Kennungen früherer eigener Anwendungen
 	// Anwendung, Regel und Geräteprüfung ausgeschalteter Zugänge. Sie bleiben als Schutz vor den reservierten Namen stehen, bis
 	// jemand „Namen freigeben“ drückt; Wiedereinschalten benutzt sie weiter.
+	// Ein Eintrag ohne Marke nennt nur einen früheren Ort (Tunnel und Domain), an dem beim Freigeben auch nachzusehen ist.
 	Kept []warpState `json:"kept,omitempty"`
+	Cut  bool        `json:"cut,omitempty"` // nur in Kept: Das Freigeben hat bei Cloudflare schon begonnen
 }
 
 func (c warpState) Active() bool { return c.Phase != "" }
@@ -136,6 +138,16 @@ func (c warpState) keep() []warpState {
 			PolicyID: c.PolicyID, PostureID: c.PostureID, App: c.App, Policy: c.Policy, Posture: c.Posture})
 	}
 	return out
+}
+
+// place: nur der Ort eines früheren Zugangs.
+func (c warpState) place() warpState {
+	return warpState{Host: c.Host, Zone: c.Zone, Account: c.Account, Tunnel: c.Tunnel}
+}
+
+// Cutting: Ein Freigeben ist nicht fertig geworden.
+func (c warpState) Cutting() bool {
+	return slices.ContainsFunc(c.Kept, func(k warpState) bool { return k.Cut })
 }
 
 func (c warpState) appName() string  { return warpNamePrefix + c.Host + " · " + c.Mark }

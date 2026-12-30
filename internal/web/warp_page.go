@@ -81,7 +81,7 @@ var warpNotices = map[string]string{
 	"person":   "Die Person ist zugelassen.",
 	"weg":      "Die Person ist nicht mehr zugelassen.",
 	"plaetze":  "Gespeichert.",
-	"frei":     "Die Namen sind freigegeben. Das PDH achtet nicht mehr auf sie. Sieh jetzt bei Cloudflare nach, ob dort noch etwas anderes zu diesem Server führt.",
+	"frei":     "Die Namen sind freigegeben. Das PDH achtet nicht mehr auf sie.",
 }
 
 // WarpPage: GET /admin/network/cloudflare-geraete
@@ -323,7 +323,11 @@ func (h *Handler) warpRelease(ctx context.Context, passwordOK func() error) erro
 		case a == nil:
 			return warpErr(ctx, "Zum Freigeben muss das PDH bei Cloudflare nachsehen. Bitte dafür API-Token, Domain und Tunnel-Token eintragen (Server-Einstellungen › Cloudflare-Tunnel).")
 		}
-		left := warpPaths(c.reserved(), cfg.Ingress, recs)
+		names := c.reserved()
+		look := func(in []cloudflare.Ingress, recs []cloudflare.Record) []string {
+			return append(warpPaths(names, in, recs), warpWild(names, in, recs)...)
+		}
+		left := look(cfg.Ingress, recs)
 		for _, k := range c.Kept {
 			if k.Account != a.account { // dort gälte alles als „nicht vorhanden“
 				return warpErr(ctx, "%s ist in einem anderen Cloudflare-Konto eingerichtet als dem jetzigen. Bitte zum Freigeben die Zugangsdaten des früheren Kontos eintragen.", k.Host)
@@ -331,7 +335,7 @@ func (h *Handler) warpRelease(ctx context.Context, passwordOK func() error) erro
 			if k.Tunnel != a.tunnel {
 				old, err := a.client.TunnelConfig(ctx, k.Account, k.Tunnel)
 				if err == nil {
-					left = append(left, warpPaths([]string{k.Host}, old.Ingress, nil)...)
+					left = append(left, look(old.Ingress, nil)...)
 				} else if !errors.Is(err, cloudflare.ErrNotFound) { // im eigenen Konto nicht gefunden: Den Tunnel gibt es nicht mehr
 					return err
 				}
@@ -345,7 +349,7 @@ func (h *Handler) warpRelease(ctx context.Context, passwordOK func() error) erro
 				if err != nil {
 					return err
 				}
-				left = append(left, warpPaths([]string{k.Host}, nil, more)...)
+				left = append(left, look(nil, more)...)
 			}
 		}
 		if len(left) > 0 {
@@ -357,12 +361,27 @@ func (h *Handler) warpRelease(ctx context.Context, passwordOK func() error) erro
 		if err := h.warpStill(ctx, *c); err != nil {
 			return err
 		}
-		rest, err := h.warpUnguard(ctx, a, c.Kept)
+		began := false
+		rest, err := h.warpUnguard(ctx, a, c.Kept, func() error {
+			for i := range c.Kept {
+				c.Kept[i].Cut = c.Kept[i].Mark != ""
+			}
+			err := h.warpSave(ctx, c)
+			began = err == nil
+			return err
+		})
 		if err != nil {
-			return errors.New(tr(ctxLang(ctx), "Bei Cloudflare ließ sich nicht alles entfernen. Die Namen bleiben reserviert:") + " " + plainErr(err))
+			if !began { // noch nichts geändert
+				return err
+			}
+			return h.warpUnguardErr(ctx, a, c.Kept, err)
 		}
+		kept := c.Kept
 		c.Host, c.Names, c.Kept, c.Rest, c.RestAt = "", nil, nil, rest, time.Time{}
-		return h.warpSave(ctx, c)
+		if err := h.warpSave(ctx, c); err != nil {
+			return h.warpUnguardErr(ctx, a, kept, err)
+		}
+		return nil
 	})
 }
 

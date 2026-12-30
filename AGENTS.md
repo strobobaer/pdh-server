@@ -778,7 +778,7 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     sie nur in `warpRelease` („Namen freigeben“, Kennwort): im Konto, in der Domain und im Tunnel, zu denen sie gehören, nur das eindeutig Eigene (`onlyOurs`). Offene
     Verbindungen enden mit der Zulassung (`warpHold`): Neue Dauerverbindungen achten auf den Kontext der Anfrage; wer etwas ändert, das die Zulassung
     betrifft, ruft `warpGateForget`. Eine Zulassung ist Konto samt Zeitpunkt (`warpWho`, `Since`): Wer entfernt und neu zugelassen wird, braucht eine neue Verbindung;
-    unlesbarer Stand beendet sie. Ob sonst noch ein Weg hierher führt, beurteilt das PDH nie (`warpPaths` nennt nur Einträge genau unter dem Namen); danach sieht der Mensch.
+    unlesbarer Stand beendet sie. Ob sonst noch ein Weg hierher führt, beurteilt das PDH nie (`warpPaths` nennt Einträge genau unter dem Namen, `warpWild` beim Freigeben auch passende Platzhalter); den Rest sieht der Mensch nach. `warpUnguard` liest erst alles, nimmt der Anwendung dann die Regeln und löscht sie zuletzt.
 
 ### Wartet auf den Anwender
 

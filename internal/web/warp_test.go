@@ -155,6 +155,20 @@ func (f *warpFake) serve(w http.ResponseWriter, r *http.Request, body []byte, ok
 		}
 		f.apps = append(f.apps, a)
 		ok(a)
+	case strings.HasPrefix(p, "/access/apps/") && r.Method == http.MethodPut:
+		if write("PUT app") {
+			var v struct {
+				Policies *[]struct{ ID string }
+			}
+			_ = json.Unmarshal(body, &v)
+			if v.Policies != nil {
+				f.links[id] = nil
+				for _, l := range *v.Policies {
+					f.links[id] = append(f.links[id], l.ID)
+				}
+			}
+			ok(nil)
+		}
 	case strings.HasPrefix(p, "/access/apps/") && r.Method == http.MethodDelete:
 		if !write("DELETE app") {
 			return true
@@ -366,7 +380,7 @@ func TestWarpOpenAndClose(t *testing.T) {
 	l.h.warpCloseStart(context.Background(), "")
 	l.wait()
 	l.clean(t)
-	if got := strings.Join(f.calls, ","); got != "PUT tunnel,DELETE dns,DELETE app,DELETE rule,DELETE posture" {
+	if got := strings.Join(f.calls, ","); got != "PUT tunnel,DELETE dns,PUT app,DELETE rule,DELETE posture,DELETE app" {
 		t.Errorf("Reihenfolge beim Freigeben: %s", got)
 	}
 }
@@ -631,7 +645,7 @@ func TestWarpCloseRetries(t *testing.T) {
 
 // Scheitert das Freigeben, bleiben die Namen reserviert; noch einmal drücken holt es nach.
 func TestWarpReleaseRetries(t *testing.T) {
-	for _, key := range []string{"DELETE app", "DELETE rule", "DELETE posture", "GET posture"} {
+	for _, key := range []string{"PUT app", "DELETE app", "DELETE rule", "DELETE posture", "GET posture"} {
 		l := newWarpLab(t)
 		if err := l.open(t); err != nil {
 			t.Fatal(err)
@@ -639,12 +653,48 @@ func TestWarpReleaseRetries(t *testing.T) {
 		l.h.warpCloseStart(context.Background(), "")
 		l.wait()
 		l.f.fail[key] = true
-		if err := l.release(); err == nil || len(l.now().Kept) != 1 || len(l.now().reserved()) != 1 {
-			t.Errorf("%s: %v %+v", key, err, l.now())
+		err := l.release()
+		if err == nil || len(l.now().Kept) != 1 || len(l.now().reserved()) != 1 || len(l.f.apps) != 1 { // die Anwendung geht zuletzt
+			t.Errorf("%s: %v %+v %+v", key, err, l.now(), l.f.apps)
+			continue
+		}
+		for what, there := range map[string]bool{"Anwendung": true, "Zugriffsregel": len(l.f.reusable) == 1, "Geräteprüfung": len(l.f.posture) == 1} {
+			if key != "GET posture" && strings.Contains(err.Error(), what+" „") != there {
+				t.Errorf("%s: Meldung zu %s (steht noch: %v): %v", key, what, there, err)
+			}
+		}
+		if key == "GET posture" && (l.f.count("PUT app")+l.f.count("DELETE app")+l.f.count("DELETE rule") != 0 || l.now().Kept[0].Cut) {
+			t.Error("gelöscht, bevor alles gelesen war")
 		}
 		l.f.fail[key] = false
 		l.clean(t)
 	}
+}
+
+// Lässt sich nach dem Entfernen nicht speichern, sagt die Meldung, dass bei Cloudflare nichts mehr davon steht.
+func TestWarpReleaseNotSaved(t *testing.T) {
+	l := newWarpLab(t)
+	if err := l.open(t); err != nil {
+		t.Fatal(err)
+	}
+	l.h.warpCloseStart(context.Background(), "")
+	l.wait()
+	l.f.hook = func(key string) {
+		if key == "DELETE app" {
+			l.mu.Lock()
+			l.fail = errors.New("Datenbank weg")
+			l.mu.Unlock()
+		}
+	}
+	err := l.release()
+	l.f.hook = nil
+	l.mu.Lock()
+	l.fail = nil
+	l.mu.Unlock()
+	if err == nil || !strings.Contains(err.Error(), "nichts mehr") || len(l.now().reserved()) != 1 || len(l.now().Kept) != 1 || !l.now().Kept[0].Cut {
+		t.Errorf("%v %+v", err, l.now())
+	}
+	l.clean(t)
 }
 
 func TestWarpStopWhileOpening(t *testing.T) {
