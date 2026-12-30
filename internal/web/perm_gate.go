@@ -666,6 +666,8 @@ var gateRules = []gateRule{
 	// cloudflared auf diesem Server: prüfen, aktualisieren, zurück, neu starten (cloudflared_update.go); die
 	// Prüfung „überall“ und system.server_config macht der Handler
 	gr(wPost, permCloudflare, gateEverywhere, false, `^/admin/server-config/cloudflared/(?:check|install|rollback|restart|ask-cancel)$`),
+	// Zugang für Cloudflare-Geräte: außer zum Ausschalten verlangt der Handler zusätzlich system.cloudflare (warp_page.go)
+	gr(wPost, permWarp, gateEverywhere, false, `^/admin/network/cloudflare-geraete/[a-z]+$`),
 	gr(wPost, permSSO, gateEverywhere, false, `^/admin/sso(?:/.*)?$`),
 	gr(wPost, permSecurity, gateEverywhere, false, `^/admin/security(/smtp-tls|/unassigned-open)?$`),
 	gr(wPost, permAttachCleanup, gateEverywhere, false, `^/admin/anhaenge/?$`),                                                     // zusätzlich nur Administratoren ohne Stammabteilungsgrenze (attachments_cleanup.go)

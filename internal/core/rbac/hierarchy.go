@@ -113,6 +113,7 @@ var permImplies = map[string][]string{
 	"system.snmp_admin": {"system.snmp"}, "system.file_mirror_admin": {"system.file_mirror"},
 	"system.nextcloud_drives_write": {"system.nextcloud_drives"},
 	"system.service_update_run":     {"system.service_update"}, // Zusatzdienste aktualisieren schließt das Sehen der Updates ein
+	"system.warp":                   {"system.network"},        // Zugang für Cloudflare-Geräte schalten schließt die Seite ein
 	"system.load_manage":            {"system.load_view"},      // Warnungen einstellen schließt das Ansehen der Auslastung ein
 	// Messenger: Einrichten und Sperren schließen das Ansehen der Kopplungen ein (messenger.use ist eigenständig)
 	"vault.manage":    {"vault.view"}, // Zugänge verwalten schließt das Ansehen des Zustands ein
