@@ -74,6 +74,7 @@ function lookApply() {
   const row = lookEffective('row');
   root.style.setProperty('--row-scale', (row / 100).toFixed(2));
   const rp = document.getElementById('look-row'); if(rp) rp.textContent = row + ' %';
+  lookFit();
   if(window.pdhTopbarFitSoon) pdhTopbarFitSoon();
   root.dataset.style = window.PDH_LOOK_ALLOW && lookDraft.style ? lookDraft.style : window.PDH_LOOK_DEFAULT.style;
   document.querySelectorAll('[data-style-pick]').forEach(b => { const on = b.dataset.stylePick === root.dataset.style; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
@@ -85,8 +86,17 @@ function lookApply() {
   const msg = document.getElementById('look-msg'); if(msg && dirty) msg.textContent = 'Vorschau – zum Behalten speichern';
 }
 function lookSet(k, v) { lookDraft[k] = v; lookApply(); }
-function lookStep(d) { lookDraft.scale = Math.max(70, Math.min(160, lookEffective('scale') + d)); lookApply(); }
-function lookRowStep(d) { lookDraft.row = Math.max(70, Math.min(150, lookEffective('row') + d)); lookApply(); }
+// Medienabfragen kennen nur das Fenster, nicht die Größe: Bleiben bei großer Schrift am Handy höchstens 240 Punkte Breite,
+// rücken Kopfzeile, Bereichsleiste und Darstellungsmenü zusammen (html.ui-tiny in pdh.css), damit Uhr und Benutzermenü ganz
+// sichtbar bleiben und man die Größe zurückstellen kann.
+function lookFit() {
+  document.documentElement.classList.toggle('ui-tiny', window.innerWidth / (lookEffective('scale') / 100) <= 240);
+}
+window.addEventListener('resize', lookFit);
+// Größe und Zeilenhöhe: 70 bis 200 % in Schritten von 1 % (Grenzen wie appearance.go; gedrückt halten: pdh-hold.js)
+function lookClamp(v) { return Math.max(70, Math.min(200, v)); }
+function lookStep(d) { lookDraft.scale = lookClamp(lookEffective('scale') + d); lookApply(); }
+function lookRowStep(d) { lookDraft.row = lookClamp(lookEffective('row') + d); lookApply(); }
 function lookReset() { lookDraft.palette = ''; lookDraft.font = ''; lookDraft.style = ''; lookDraft.scale = 0; lookDraft.row = 0; lookDraft.mark = null; lookApply(); }
 // Bildschirmschoner: eine nicht gespeicherte Vorschau der Darstellung zählt als nicht gespeicherte Arbeit
 (window.pdhDirtyChecks = window.pdhDirtyChecks || []).push(function() {
@@ -157,6 +167,7 @@ function pdhTopbarFit() {
     e.classList.add('tb-auto-off');
     html.classList.add('tb-off-' + e.dataset.tbHide);
   }
+  if(tight()) html.classList.add('tb-off-name'); // zuletzt: vom Benutzermenü bleibt das Symbol, der Name steht im Menü
 }
 (function(){
   let t = 0;
@@ -175,6 +186,7 @@ function cycleThemeMode() {
   const index = THEME_MODES.indexOf(current);
   applyThemeMode(THEME_MODES[(index + 1) % THEME_MODES.length]);
 }
+lookFit();
 document.addEventListener('DOMContentLoaded', () => applyThemeMode(localStorage.getItem('pdh_theme') || 'system'));
 if(window.matchMedia) {
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {

@@ -1,0 +1,36 @@
+/* Geteilte Tabellen (pdh-tables.js, neuer Rahmen): je Eintrag oben der Titel, darunter die Felder in Spalten, die umbrechen.
+   Nur am Bildschirm – auf dem Papier bleibt die Tabelle eine Tabelle. Die Anzeige von Zeilen steht in :where(), damit jede
+   Regel, die etwas ausblendet (Filter, Spaltenwahl), stärker bleibt. */
+@media screen{
+:where(html.frame-ui table.pdh-split>:is(thead,tbody,tfoot):not([hidden])){display:block}
+:where(html.frame-ui table.pdh-split>:is(thead,tbody,tfoot)>tr:not([hidden])){display:grid}
+html.frame-ui table.pdh-split{display:block!important;width:100%!important;min-width:0!important;max-width:100%!important;overflow:visible!important}
+html.frame-ui table.pdh-split>:is(tbody,tfoot)>tr{grid-template-columns:repeat(auto-fill,minmax(min(100%,10em),1fr));gap:var(--sp-2) var(--sp-3);align-items:start;position:relative;
+  padding:var(--sp-3);border-bottom:1px solid var(--border)}
+html.frame-ui table.pdh-split>:is(tbody,tfoot)>tr[data-sp-sel]{padding-left:44px}
+html.frame-ui table.pdh-split>:is(tbody,tfoot)>tr>:is(td,th){width:auto!important;min-width:0!important;max-width:none!important;height:auto;padding:0!important;border:0!important;
+  background:none!important;box-shadow:none!important;text-align:start!important;white-space:normal!important;overflow-wrap:anywhere;position:static}
+html.frame-ui table.pdh-split>:is(tbody,tfoot)>tr>[data-sp-l]::before{content:attr(data-sp-l);display:block;font-size:var(--fs-xs);font-weight:400;color:var(--muted);line-height:1.3}
+html.frame-ui table.pdh-split>:is(tbody,tfoot)>tr>:is([data-sp-k=title],[data-sp-k=wide],[data-sp-k=acts],[data-sp-k=full]){grid-column:1/-1}
+html.frame-ui table.pdh-split>:is(tbody,tfoot)>tr>[data-sp-k=title]{order:-1;font-size:var(--fs-md);font-weight:600}
+html.frame-ui table.pdh-split>:is(tbody,tfoot)>tr>[data-sp-k=acts]{order:1}
+html.frame-ui table.pdh-split>:is(tbody,tfoot)>tr>[data-sp-k=empty]{display:none}
+html.frame-ui table.pdh-split>:is(tbody,tfoot)>tr>[data-sp-k=sel]{position:absolute!important;left:var(--sp-3);top:var(--sp-3)}
+html.frame-ui table.pdh-split>:is(tbody,tfoot)>tr>:is(td,th) :is(input,select,textarea,.btn){max-width:100%}
+/* Kopfzeile: nur was sich bedienen lässt (Sortieren, alle auswählen) */
+html.frame-ui table.pdh-split tr[data-sp-head]{display:flex!important;flex-wrap:wrap;align-items:center;gap:var(--sp-1) var(--sp-3);padding:var(--sp-2) var(--sp-3);border-bottom:1px solid var(--border)}
+html.frame-ui table.pdh-split tr[data-sp-head]:not(:has(>[data-sp-k=sort])){position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%)}
+html.frame-ui table.pdh-split tr[data-sp-head]>th{width:auto!important;min-width:0!important;padding:var(--sp-1) 0!important;border:0!important;position:static!important;background:none!important;white-space:normal}
+html.frame-ui table.pdh-split tr[data-sp-head]:has(>[data-sp-k=sort])>th:not([data-sp-k=sort]){display:none}
+html.frame-ui table.pdh-split tr[data-sp-head][data-sp-l]::before{content:attr(data-sp-l) ":";font-size:var(--fs-xs);color:var(--muted)}
+html.frame-ui table.pdh-split tr[data-sp-head]>th[data-sp-l]::after{content:" " attr(data-sp-l);font-size:var(--fs-xs)}
+/* Farben, die sonst an den Zellen hängen, trägt hier die Zeile */
+html.frame-ui table.pdh-split>tbody>.wa-alt{background:var(--row-alt)}
+html.frame-ui table.pdh-split>tbody>.is-done:not(.wa-open){background:var(--done-tint,var(--ok-soft))}
+html.frame-ui table.pdh-split>tbody>:is(.st-stale,.st-dirty){background:var(--warn-soft)}
+html.frame-ui table.pdh-split>tbody>:is(.is-new,.st-bad){background:var(--err-soft)}
+html.frame-ui table.pdh-split>tbody>tr:not([data-sp-head]):is(:hover,.wa-open,.rx-open){background:var(--fill-hover)}
+html.frame-ui table.pdh-split>tbody>:is(.is-selected,.pdh-drop-over,[aria-current=true],[aria-selected=true]){background:var(--info-soft)}
+html.frame-ui table.pdh-split>tbody>:is(.lb-sel,.mb-on,.st-on){box-shadow:inset var(--sp-1) 0 0 var(--accent)}
+html.frame-ui table.pdh-split>tbody>tr:last-child{border-bottom:0}
+}

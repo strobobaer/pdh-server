@@ -764,6 +764,11 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     (10 s); ein Tunnel ohne Daten endet nach 10 Minuten. Nextcloud ändert das Skript nur, wenn es den jetzigen Stand lesen kann (`nc_get`).
     `ALL_PROXY` wird nie gesetzt, `pdh-ha` bekommt keinen Proxy.
 
+38. **Größe 70–200 % und geteilte Tabellen** (Anwender 30.12.2026): mit 0.82.522 gebaut, keine Migration (`pdh-tables.js`/`.css`, `pdh-hold.js`);
+    offen Browserprüfung am Testverbund und echte Handys. Dauerregeln: Listen brauchen nichts Eigenes, sie teilen sich von selbst nach gemessener Breite; ein neues Raster
+    (Kalender, Matrix) kommt in `OFF` oder bekommt `data-split="off"`, eine falsch gewählte Titelspalte `data-split-title` an der Überschrift. Neue
+    −/+-Knöpfe bekommen `data-hold`. Unter 240 px wirksamer Breite gilt `html.ui-tiny`: Uhr und Benutzerknopf bleiben ganz sichtbar.
+
 ### Wartet auf den Anwender
 
 1. Alte Editoren und `label_templates`: Claude testet (automatisch und im Browser an lokaler Testinstanz) und legt eine

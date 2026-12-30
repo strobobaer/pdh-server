@@ -10,6 +10,22 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.522] – 2026-12-30
+
+### Neu
+
+- Tabellen (neue Oberfläche): Passt eine Liste nicht in die Breite – halbes Fenster, große Schrift, Handy –, teilt sich jeder Eintrag: oben über die ganze Breite der Titel, darunter die übrigen Angaben mit ihrem Spaltennamen in Spalten. Seitwärts rollen ist nicht mehr nötig; Schichtplan, Planer, Kalender und Kreuztabellen bleiben ein Raster.
+- Darstellung: − und + bei Größe und Zeilenhöhe zählen beim Gedrückthalten von selbst weiter, auch mit der Leertaste.
+
+### Geändert
+
+- Darstellung: Größe und Zeilenhöhe gehen jetzt von 70 bis 200 % in Schritten von 1 %, ebenso die Größe am Leitstand und die Vorgabe der Firma.
+
+### Behoben
+
+- Am Handy war das Benutzermenü rechts abgeschnitten; Uhr und Benutzermenü sind jetzt auch bei 200 % ganz zu sehen und zu bedienen.
+- Klassische Oberfläche bei starker Vergrößerung: Das Benutzermenü ragte unten aus dem Fenster, am Handy lag ein unsichtbarer Griff über dem Benutzerknopf.
+
 ## [0.82.518] – 2026-12-30
 
 ### Neu

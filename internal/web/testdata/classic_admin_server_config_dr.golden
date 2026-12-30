@@ -1805,8 +1805,8 @@ html[data-theme="dark"] .ha-mirror-acts .btn-primary,html[data-theme="dark"] .ha
         <select class="form-input" name="font" id="th-font"><option value="dm-sans" selected>DM Sans (Standard)</option><option value="system" >System (wie das Gerät)</option><option value="inter" >Inter</option><option value="roboto" >Roboto (wie Home Assistant)</option><option value="atkinson" >Atkinson Hyperlegible (besonders gut lesbar)</option><option value="source-sans" >Source Sans 3</option><option value="verdana" >Verdana (breit, klar)</option></select>
         <div class="help">Webschriften werden von Google Fonts geladen; „System“ und „Verdana“ nutzen die Schrift des Geräts.</div></div>
       <div class="sc-f"><label>Größe</label>
-        <select class="form-input" name="scale" id="th-scale"><option value="70" >70 %</option><option value="80" >80 %</option><option value="90" >90 %</option><option value="100" selected>100 % (normal)</option><option value="110" >110 %</option><option value="120" >120 %</option><option value="130" >130 %</option><option value="140" >140 %</option><option value="150" >150 %</option><option value="160" >160 %</option></select>
-        <div class="help">vergrößert oder verkleinert die ganze Oberfläche – z. B. 120 % für Terminals in der Halle</div></div>
+        <input class="form-input" type="number" name="scale" id="th-scale" min="70" max="200" step="1" required value="100">
+        <div class="help">in Prozent, 70 bis 200 (100 = normal): vergrößert oder verkleinert die ganze Oberfläche – z. B. 120 für Terminals in der Halle</div></div>
     </div>
     <label style="font-weight:400;font-size:13px"><input type="checkbox" name="theme_user" value="1" > Benutzer dürfen im Benutzermenü ein eigenes Farbschema, einen eigenen Design-Stil und eine eigene Schrift wählen <span class="sc-sub">(die Größe darf jeder anpassen)</span></label>
     <div class="sc-actions"><button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button></div>
@@ -2457,7 +2457,7 @@ html[data-theme="dark"] .ha-mirror-acts .btn-primary,html[data-theme="dark"] .ha
       root.style.setProperty('--font', f[0]);
       if(f[1]){ let l = document.getElementById('pdh-font'); if(!l){ l = document.createElement('link'); l.rel = 'stylesheet'; l.id = 'pdh-font'; document.head.appendChild(l); } l.href = f[1]; }
     }
-    root.style.setProperty('--ui-scale', (parseInt(scaleSel.value, 10) / 100).toFixed(2));
+    if(scaleSel.checkValidity()) root.style.setProperty('--ui-scale', (parseInt(scaleSel.value, 10) / 100).toFixed(2));
   }
   fontSel.addEventListener('change', previewText);
   scaleSel.addEventListener('change', previewText);

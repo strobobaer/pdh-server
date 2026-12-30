@@ -1686,3 +1686,30 @@ td>small.tl-err{display:block;margin-top:var(--sp-1)}
 .snmp-open label{display:flex;gap:8px;align-items:flex-start;font-size:13px}
 .snmp-open input{flex:none;margin-top:2px}
 .snmp-open .ti{color:var(--warn)}
+
+/* Große Schrift: Benutzermenü nie höher als das Fenster, langer Name gibt nach, der Griff der (eingeklappten) Navigation liegt
+   am Handy nicht über der Kopfleiste */
+html:not(.frame-ui) #user-menu{max-height:calc(100vh / var(--ui-scale, 1) - 104px);overflow-y:auto}
+html.tb-off-name .topbar .tu-name{display:none}
+@media (max-width:760px){.pdh-resizer{display:none}}
+
+/* Sehr wenig Breite (Handy mit großer Schrift, lookFit in pdh-app.js): Uhr und Benutzermenü bleiben ganz sichtbar, die Regler
+   im Darstellungsmenü erreichbar. Beide Rahmen; unter 240 Punkten Breite, sonst ändert sich nichts. */
+html.ui-tiny .topbar{padding:0 var(--sp-1);gap:2px}
+html.ui-tiny .topbar>div{gap:2px!important}
+html.ui-tiny .topbar .topbar-clock{padding:0 2px}
+html.ui-tiny .topbar .topbar-burger{width:34px;min-width:34px}
+html.ui-tiny .topbar-user{padding:0 var(--sp-1)}
+html.ui-tiny .topbar-user .ti-chevron-down{display:none}
+html.ui-tiny .ft-top{gap:var(--sp-1);padding:0 var(--sp-2)}
+html.ui-tiny .ft-top :is(.ft-logo b,.topbar-clock i){display:none}
+html.ui-tiny #user-menu{left:8px;min-width:0!important}
+html.ui-tiny #user-menu .menu-item{white-space:normal;overflow-wrap:anywhere}
+html.ui-tiny .look-menu{min-width:0;padding-inline:var(--sp-1)}
+html.ui-tiny .look-menu .look-row{gap:var(--sp-1)}
+html.ui-tiny .look-menu .look-row>i{flex:none;margin:0}
+html.ui-tiny .look-menu .look-pct{min-width:0;flex:1}
+html.ui-tiny .look-menu .look-step{width:30px;flex:none}
+html.ui-tiny .look-menu .look-actions{flex-wrap:wrap}
+html.ui-tiny .rail:not(.open) :is(.rail-area span,.ft-uname),html.ui-tiny .ft-ver{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+html.ui-tiny .rail:not(.open) .rail-area,html.ui-tiny .ft-user-btn{width:100%;min-width:0;padding:0}
