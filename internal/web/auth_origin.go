@@ -15,6 +15,7 @@ const (
 	viaDirect     originVia = "direkt"            // direkt von einer Adresse im Netz
 	viaProxy      originVia = "proxy"             // über den eigenen Proxy (nginx) auf diesem Rechner
 	viaCloudflare originVia = "cloudflare"        // über den Cloudflare-Tunnel
+	viaWarp       originVia = "cloudflare-geraet" // Gerät mit der Cloudflare-App, Nachweis geprüft (warp_gate.go)
 	viaForeign    originVia = "fremde-kopfzeilen" // fremder Absender mit Weiterleitungs-Kopfzeilen
 	viaUnknown    originVia = "unbekannt"         // Adresse nicht bestimmbar
 )
@@ -140,6 +141,9 @@ func originAddr(r *http.Request) (netip.Addr, originVia) {
 		}
 	}
 	if cf {
+		if _, ok := warpVisitOf(r); ok {
+			return addr, viaWarp
+		}
 		return addr, viaCloudflare
 	}
 	if !addr.IsValid() {

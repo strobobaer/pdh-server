@@ -41,6 +41,7 @@ var ssoPasswordRules = map[string]bool{
 	adminHomeMethod:        false, // Abteilung freigeben (admin_home.go): bestätigt nur die eigene, schon angemeldete Sitzung
 	"connector-freigabe":   true,  // Claude verbinden (mcp_oauth.go): Freigabe mit Kennwort, bei „Nur SSO“ nur für Ausnahmen
 	"ki-loeschung":         true,  // Löschantrag der KI bestätigen (mcp_delete.go): Kennwort jedes Mal, bei „Nur SSO“ nur Ausnahmen
+	"cloudflare-geraete":   true,  // Zugang für Cloudflare-Geräte schalten, Personen zulassen (warp_page.go); wie „it-loeschung“
 	"it-loeschung":         true,  // IT-Assets löschen oder vormerken (it_deletion_web.go); bei „Nur SSO“ nur Ausnahmen, sonst frische Anmeldung
 	hostTermPasswordMethod: true,  // Terminal zum Host: Kennwort vor jedem Öffnen; bei „Nur SSO“ nur Ausnahmen, sonst SSO-Neuanmeldung
 }

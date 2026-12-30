@@ -351,7 +351,7 @@ type requestOrigin struct {
 	Net     string // Name des Netzes (längster passender Bereich)
 }
 
-// classifyOrigin teilt eine Anfrage ein. Im Zweifel außerhalb: Cloudflare, fremde
+// classifyOrigin teilt eine Anfrage ein. Im Zweifel außerhalb: Cloudflare (auch geprüfte Cloudflare-Geräte), fremde
 // Kopfzeilen, unbekannter Weg, ungültige Adresse oder gestörte Einstellungen ergeben
 // nie innen, Kartennetz oder Tailnet. Nur der Server selbst (Loopback ohne
 // Weiterleitung) ist innen.
@@ -427,6 +427,8 @@ func (o requestOrigin) Label(lang string) string {
 			return tr(lang, "außerhalb über Cloudflare")
 		}
 		return tr(lang, "außerhalb über Cloudflare (%s)", addr)
+	case o.Via == viaWarp:
+		return tr(lang, "außerhalb, Cloudflare-Gerät")
 	case addr == "" || o.Via == viaUnknown:
 		return tr(lang, "außerhalb (Herkunft unbekannt)")
 	case o.Inside && o.Net == autoNetName:

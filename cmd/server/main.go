@@ -394,6 +394,7 @@ func main() {
 		webHandler.StartServiceUpdateWatch(context.Background()) // Zusatzdienste: Warnung „gestört“, Schild „Update verfügbar“, Lauf im Protokoll
 		webHandler.StartVaultWatch(context.Background()) // Kennwort-Tresor: neue Versionen und Störungen melden (ohne Tresor geschieht nichts)
 		webHandler.StartSSHWatch(context.Background()) // SSH-Zugang über Cloudflare: Frist, Warnung, Aufräumen
+		webHandler.StartWarp(context.Background()) // Geräte über Cloudflare: Regel nachsehen, melden, schließen (ohne Einrichtung geschieht nichts)
 		webHandler.StartChangeNotifier(context.Background())
 		webHandler.StartSync(context.Background())                            // Abgleich mit Fremdsystemen (optional): ohne scharfes Profil geschieht nichts
 		maintSvc.StartScheduler(context.Background(), webHandler.MaintLocked) // je Wartungsplan genau ein offener Auftrag (stuendlich)
@@ -497,7 +498,7 @@ func main() {
 
 	r := chi.NewRouter()
 	// RequestID vor dem Protokoll, damit jede Zeile ihre Request-ID traegt
-	r.Use(chimw.RequestID, webHandler.RequestLogger, chimw.Recoverer, webHandler.SecurityMiddleware, webHandler.CORSMiddleware)
+	r.Use(chimw.RequestID, webHandler.RequestLogger, chimw.Recoverer, webHandler.SecurityMiddleware, webHandler.WarpMiddleware, webHandler.CORSMiddleware)
 	// Kennungen in ungewöhnlicher Schreibweise (32 Hexziffern, Klammern, urn:uuid:) abweisen,
 	// bevor Abteilungs- und Rechteprüfung den Pfad ansehen (uuid_path.go)
 	r.Use(web.NonCanonicalUUIDPathMiddleware)

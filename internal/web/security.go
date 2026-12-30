@@ -471,7 +471,7 @@ func (h *Handler) HealthDetailAllowed(r *http.Request) bool {
 		return true
 	}
 	a, via := originAddr(r)
-	if !a.IsValid() || via == viaCloudflare || via == viaForeign || via == viaUnknown {
+	if !a.IsValid() || via == viaCloudflare || via == viaWarp || via == viaForeign || via == viaUnknown {
 		return false
 	}
 	a = normAddr(a)

@@ -1,0 +1,850 @@
+package web
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"net/http"
+	"slices"
+	"strings"
+	"time"
+
+	"pdh/internal/integrations/cloudflare"
+)
+
+// Zugang für Cloudflare-Geräte: Einschalten, Ausschalten und der Lauf jede Minute (Grundsätze: warp.go).
+
+const (
+	warpTick      = time.Minute
+	warpOpenMax   = 9 * time.Minute
+	warpCloseMax  = 3 * time.Minute
+	warpRuleEvery = 5 * time.Minute
+	warpProbeAll  = 6 * time.Hour
+	warpProbeBad  = 10 * time.Minute
+	warpRestEvery = 24 * time.Hour
+	warpListEvery = 6 * time.Hour
+)
+
+var errWarpBusy = errors.New("Am Zugang wird gerade gearbeitet. Bitte einen Moment warten.")
+
+// warpErr: ein Fehler in der Sprache der Person.
+func warpErr(ctx context.Context, format string, a ...any) error {
+	return errors.New(tr(ctxLang(ctx), format, a...))
+}
+
+// ── Einschalten ───────────────────────────────────────────────────────────
+
+// warpOpenStart prüft Voraussetzungen und Bestätigung und stößt das Einschalten an; den Verlauf zeigt die Seite.
+func (h *Handler) warpOpenStart(ctx context.Context, by, hostIn string, passwordOK func() error) error {
+	if !h.warpMu.TryLock() {
+		return warpErr(ctx, errWarpBusy.Error())
+	}
+	started := false
+	defer func() {
+		if !started {
+			h.warpMu.Unlock()
+		}
+	}()
+	c, err := h.warpLoadE(ctx)
+	if err != nil {
+		return warpErr(ctx, "Der Stand des Zugangs ist gerade nicht lesbar.")
+	}
+	if c.Active() {
+		return warpErr(ctx, "Der Zugang ist schon eingeschaltet oder wird gerade geschlossen.")
+	}
+	people, err := h.warpPeople(ctx)
+	if err != nil {
+		return warpErr(ctx, "Die zugelassenen Personen sind gerade nicht lesbar.")
+	}
+	if why := h.warpBlock(ctx, people); len(why) > 0 {
+		return errors.New(strings.Join(why, "\n"))
+	}
+	a, err := h.sshAccess(ctx)
+	if err != nil {
+		return err
+	}
+	host, err := warpHostIn(ctxLang(ctx), hostIn, a.zone)
+	if err != nil {
+		return err
+	}
+	if h.warpHostTaken(ctx, host) {
+		return warpErr(ctx, "Unter %s läuft schon etwas anderes. Bitte einen eigenen Namen nur für die Geräte wählen.", host)
+	}
+	if err := passwordOK(); err != nil { // zuletzt: Ein Fehlversuch zählt nur, wenn sonst alles stimmt
+		return err
+	}
+	mark := make([]byte, 6)
+	if _, err := rand.Read(mark); err != nil {
+		return err
+	}
+	node := h.sshHAState(ctx)
+	c = warpState{Phase: warpOpening, Host: host, Zone: a.zone, Account: a.account, Tunnel: a.tunnel, Mark: hex.EncodeToString(mark), By: by, At: time.Now(),
+		Step: "Prüfen", List: c.List, ListAt: c.ListAt, Seats: c.Seats, OldAUD: c.OldAUD}
+	if node.Cluster {
+		c.Binding = node.Key()
+	}
+	if err := h.warpSave(ctx, c); err != nil {
+		return err
+	}
+	started = true
+	bg := context.WithoutCancel(ctx)
+	go func() {
+		defer h.warpMu.Unlock()
+		h.warpOpenRun(bg, c, warpEmails(people))
+	}()
+	return nil
+}
+
+// warpStopped: Das Einschalten bricht ab, sobald jemand ausschalten will oder der Server die Rolle abgibt.
+func (h *Handler) warpStopped() error {
+	switch {
+	case h.warpStop.Load() > 0:
+		return errors.New("Das Einschalten wurde abgebrochen")
+	case h.sshGiving():
+		return errors.New("Der Server gibt gerade die Rolle ab")
+	}
+	return nil
+}
+
+// warpOpenRun (unter warpMu) schaltet Schritt für Schritt ein; bei jedem Fehler baut es alles wieder ab.
+func (h *Handler) warpOpenRun(ctx context.Context, c warpState, emails []string) {
+	lg := componentLog("warp")
+	octx, cancel := context.WithTimeout(ctx, warpOpenMax)
+	err := h.warpOpenSteps(octx, &c, emails)
+	cancel()
+	if err == nil {
+		lg.Info().Str("name", c.Host).Msg("zugang für cloudflare-geräte eingeschaltet")
+		h.warpWarnSet(c)
+		h.warpSay(ctx, c, "📱 **Cloudflare-Geräte:** Zugelassene Personen erreichen das PDH jetzt mit der Cloudflare-App unter "+c.URL()+". Ausschalten: Netzwerk › Cloudflare-Geräte.")
+		return
+	}
+	lg.Warn().Str("name", c.Host).Str("schritt", c.Step).Str("fehler", plainErr(err)).Msg("zugang für cloudflare-geräte nicht eingeschaltet")
+	c.Phase, c.Err = warpOpening, plainErr(err) // auch wenn „offen“ schon gespeichert war
+	_ = h.warpClose(ctx, &c, "Das Einschalten ist nicht gelungen")
+}
+
+func warpRights(err error, right string) error {
+	if errors.Is(err, cloudflare.ErrAuth) {
+		return errors.New("Dem API-Token fehlt bei Cloudflare das Recht „" + right + "“")
+	}
+	return err
+}
+
+const (
+	warpRightApps    = "Konto › Zugriff: Apps und Richtlinien › Bearbeiten"
+	warpRightOrg     = "Konto › Zugriff: Organisationen, Identitätsanbieter und Gruppen › Lesen"
+	warpRightDevices = "Konto › Zero Trust › Bearbeiten"
+)
+
+func (h *Handler) warpOpenSteps(ctx context.Context, c *warpState, emails []string) error {
+	step := func(s string) error {
+		if err := h.warpStopped(); err != nil {
+			return err
+		}
+		c.Step = s
+		return h.warpSave(ctx, *c)
+	}
+	// Vorher nachsehen: Steht unter dem Namen schon etwas, wird gar nichts angelegt
+	a, err := h.sshAccess(ctx)
+	if err != nil {
+		return err
+	}
+	if a.account != c.Account || a.tunnel != c.Tunnel {
+		return errors.New("Die Angaben zu Cloudflare haben sich gerade geändert")
+	}
+	zone, err := a.client.ZoneByName(ctx, c.Zone)
+	if err != nil {
+		return err
+	}
+	recs, err := a.client.Records(ctx, zone.ID)
+	if err != nil {
+		return err
+	}
+	for _, r := range recs {
+		if cfSameHost(r.Name, c.Host) && (r.Type == "A" || r.Type == "AAAA" || r.Type == "CNAME") {
+			return fmt.Errorf("Bei Cloudflare gibt es für %s schon einen DNS-Eintrag (%s). Bitte einen anderen Namen wählen oder ihn dort zuerst entfernen", c.Host, r.Type)
+		}
+	}
+	cfg, err := a.client.TunnelConfig(ctx, c.Account, c.Tunnel)
+	if err != nil {
+		return err
+	}
+	if msg := sshIngressTaken(defaultLang, cfg.Ingress, c.Host); msg != "" {
+		return errors.New(msg)
+	}
+	if c.Team, err = a.client.AccessTeamName(ctx, c.Account); err != nil {
+		return warpRights(err, warpRightOrg)
+	}
+	idps, err := a.client.IdentityProviders(ctx, c.Account)
+	if err != nil {
+		return warpRights(err, warpRightOrg)
+	}
+	i := slices.IndexFunc(idps, func(p cloudflare.IdentityProvider) bool { return p.Type == "onetimepin" })
+	if i < 0 {
+		return errors.New("Bei Cloudflare ist die Anmeldung mit Code per E-Mail nicht eingerichtet. Bitte dort unter Zero Trust › Einstellungen › Authentifizierung „One-time PIN“ hinzufügen")
+	}
+	idp := idps[i].ID
+	apps, err := a.client.AccessApps(ctx, c.Account)
+	if err != nil {
+		return warpRights(err, warpRightApps)
+	}
+	if msg, err := h.sshConflict(ctx, a, c.Account, apps, c.Host, "", false); err != nil {
+		return err
+	} else if msg != "" {
+		return errors.New(msg)
+	}
+
+	// Geräteprüfung: eine vorhandene derselben Art genügt
+	rules, err := a.client.PostureRules(ctx, c.Account)
+	if err != nil {
+		return warpRights(err, warpRightDevices)
+	}
+	if i := slices.IndexFunc(rules, func(p cloudflare.PostureRule) bool { return p.Type == cloudflare.PostureGateway && p.ID != "" }); i >= 0 {
+		c.PostureID = rules[i].ID
+		if err := step("Geräteprüfung bei Cloudflare"); err != nil {
+			return err
+		}
+	} else {
+		c.Posture = true
+		if err := step("Geräteprüfung bei Cloudflare"); err != nil {
+			return err
+		}
+		p, err := a.client.CreatePostureRule(ctx, c.Account, cloudflare.PostureRule{Name: c.markName(), Type: cloudflare.PostureGateway, Description: "Gerät ist in dieser Organisation angemeldet"})
+		if err != nil {
+			return warpRights(err, warpRightDevices)
+		}
+		c.PostureID = p.ID
+	}
+
+	c.Policy, c.Emails = true, emails
+	if err := step("Zugriffsregel bei Cloudflare"); err != nil {
+		return err
+	}
+	pol, err := a.client.CreateReusablePolicy(ctx, c.Account, c.policy(emails))
+	if err != nil {
+		return warpRights(err, warpRightApps)
+	}
+	c.PolicyID = pol.ID
+
+	c.App = true
+	if err := step("Anwendung bei Cloudflare"); err != nil {
+		return err
+	}
+	app, err := a.client.CreateAccessAppWith(ctx, c.Account, cloudflare.AccessApp{Name: c.appName(), Domain: c.Host, Type: "self_hosted", SessionDuration: "24h"}, c.PolicyID, idp)
+	if err != nil {
+		return warpRights(err, warpRightApps)
+	}
+	if c.AppID, c.AUD = app.ID, app.AUD; c.AppID == "" || c.AUD == "" {
+		return errors.New("Cloudflare liefert für die Anwendung keine Kennung (AUD)")
+	}
+	if err := step("Zugriffsregel nachsehen"); err != nil { // so gelesen, wie sie wirklich dasteht
+		return err
+	}
+	if g := h.warpReadRule(ctx, a, *c, false); g.err != nil {
+		return g.err
+	} else if g.bad != "" || g.note != "" {
+		return errors.New("Die Zugriffsregel steht bei Cloudflare nicht so da wie angelegt: " + firstNonEmpty(g.bad, g.note))
+	}
+
+	c.DNS = true
+	if err := step("DNS-Name"); err != nil {
+		return err
+	}
+	if _, err := a.client.CreateRecord(ctx, zone.ID, cloudflare.Record{Type: "CNAME", Name: c.Host, Content: c.Tunnel + cfTunnelSuffix, Proxied: true, TTL: 1, Comment: c.markName()}); err != nil {
+		return err
+	}
+
+	// Erste Probe: Noch gibt es kein Ziel, ein Fehler hier zeigt nichts vom PDH
+	if err := step("Probe von außen"); err != nil {
+		return err
+	}
+	if g, err := h.warpProbeWait(ctx, *c, warpTries, h.warpStopped); err != nil {
+		return err
+	} else if g.Err != "" {
+		return errors.New("Probe von außen nicht bestanden: " + g.Err)
+	}
+
+	c.Ingress = true
+	if err := step("Ziel im Tunnel"); err != nil {
+		return err
+	}
+	if err := h.warpAddIngress(ctx, a, *c); err != nil {
+		return err
+	}
+	if err := step("Zweite Probe von außen"); err != nil {
+		return err
+	}
+	if g, err := h.warpProbeWait(ctx, *c, 3, h.warpStopped); err != nil {
+		return err
+	} else if g.Err != "" {
+		return errors.New("Zweite Probe von außen nicht bestanden: " + g.Err)
+	}
+	if g := h.warpReadRule(ctx, a, *c, true); g.err != nil {
+		return g.err
+	} else if g.bad != "" {
+		return errors.New(g.bad)
+	}
+
+	if node := h.sshHAState(ctx); node.Cluster && (!node.Sure() || node.Key() != c.Binding) || !node.Cluster && c.Binding != "" {
+		return errors.New("Der Server ist im Verbund nicht mehr sicher der aktive")
+	}
+	now := time.Now()
+	c.Phase, c.Step, c.Err, c.CheckAt, c.RuleAt, c.RuleTry = warpOpen, "", "", now, now, now
+	if err := h.warpSave(ctx, *c); err != nil {
+		return err
+	}
+	return h.warpStopped() // zuletzt: Wer danach ausschalten will, findet „offen“ gespeichert
+}
+
+func (h *Handler) warpAddIngress(ctx context.Context, a *cfAccess, c warpState) error {
+	origin := cloudflare.AccessOrigin(c.Team, c.AUD)
+	if origin == nil {
+		return errors.New("Die Prüfung am Tunnel lässt sich nicht einrichten")
+	}
+	service := cfOriginDef
+	if v, _ := h.nextStartValue(ctx, cfOriginKey); strings.TrimSpace(v) != "" {
+		service = strings.TrimSpace(v)
+	}
+	cfTunnelMu.Lock()
+	defer cfTunnelMu.Unlock()
+	cfg, err := a.client.TunnelConfig(ctx, c.Account, c.Tunnel)
+	if err != nil {
+		return err
+	}
+	if msg := sshIngressTaken(defaultLang, cfg.Ingress, c.Host); msg != "" {
+		return errors.New(msg)
+	}
+	cfg.Ingress = cfSetIngress(cfg.Ingress, "", cloudflare.Ingress{Hostname: c.Host, Service: service, OriginRequest: origin})
+	return a.client.PutTunnelConfig(ctx, c.Account, c.Tunnel, cfg)
+}
+
+// ── Zugriffsregel nachsehen ───────────────────────────────────────────────
+
+// warpRule: err = nicht lesbar; bad = gelockert oder weg, der Zugang wird geschlossen; note = nur die Personen weichen ab.
+type warpRule struct {
+	err       error
+	bad, note string
+}
+
+// warpReadRule liest alles, wovon der Schutz bei Cloudflare abhängt. target: auch das Ziel im Tunnel.
+func (h *Handler) warpReadRule(ctx context.Context, a *cfAccess, c warpState, target bool) warpRule {
+	if a.account != c.Account || a.tunnel != c.Tunnel {
+		return warpRule{err: errors.New("Der Tunnel-Token gehört nicht mehr zu dem Tunnel, in dem der Zugang eingerichtet ist")}
+	}
+	apps, err := a.client.AccessApps(ctx, c.Account)
+	if err != nil {
+		return warpRule{err: warpRights(err, warpRightApps)}
+	}
+	i := slices.IndexFunc(apps, func(x cloudflare.AccessApp) bool { return x.ID == c.AppID })
+	if i < 0 {
+		return warpRule{bad: "Die Anwendung ist bei Cloudflare nicht mehr da"}
+	}
+	if why := c.warpAppBad(apps[i]); why != "" {
+		return warpRule{bad: why}
+	}
+	ps, err := a.client.AccessAppPolicies(ctx, c.Account, c.AppID)
+	if err != nil {
+		return warpRule{err: warpRights(err, warpRightApps)}
+	}
+	why, emails := warpPolicyBad(ps, c.PostureID)
+	if why != "" {
+		return warpRule{bad: why}
+	}
+	rules, err := a.client.PostureRules(ctx, c.Account)
+	if err != nil {
+		return warpRule{err: warpRights(err, warpRightDevices)}
+	}
+	if !slices.ContainsFunc(rules, func(p cloudflare.PostureRule) bool { return p.ID == c.PostureID && p.Type == cloudflare.PostureGateway }) {
+		return warpRule{bad: "Die Geräteprüfung ist bei Cloudflare nicht mehr da"}
+	}
+	if msg, err := h.sshConflict(ctx, a, c.Account, apps, c.Host, c.AppID, false); err != nil {
+		return warpRule{err: err}
+	} else if msg != "" {
+		return warpRule{bad: msg}
+	}
+	if target {
+		cfg, err := a.client.TunnelConfig(ctx, c.Account, c.Tunnel)
+		if err != nil {
+			return warpRule{err: err}
+		}
+		own := 0
+		for _, x := range cfg.Ingress {
+			if !cfSameHost(x.Hostname, c.Host) || x.Hostname == "" {
+				continue
+			}
+			if !c.ownIngress(x) || x.Access().TeamName != c.Team {
+				return warpRule{bad: "Im Tunnel führt ein Ziel ohne die Prüfung von Cloudflare Access zu diesem Namen"}
+			}
+			own++
+		}
+		if own == 0 {
+			return warpRule{bad: "Das Ziel im Tunnel ist nicht mehr da"}
+		}
+	}
+	if !slices.Equal(emails, c.Emails) {
+		return warpRule{note: "Die Personen in der Zugriffsregel wurden bei Cloudflare geändert"}
+	}
+	return warpRule{}
+}
+
+// warpWriteRule schreibt die Personenliste in die eigene Regel. Alles andere daran bleibt so, wie das PDH es anlegt.
+func (h *Handler) warpWriteRule(ctx context.Context, a *cfAccess, c *warpState, emails []string) error {
+	if len(emails) == 0 {
+		return errors.New("Es ist niemand mehr zugelassen")
+	}
+	ps, err := a.client.ReusablePolicies(ctx, c.Account)
+	if err != nil {
+		return warpRights(err, warpRightApps)
+	}
+	if !slices.ContainsFunc(ps, func(p cloudflare.ReusablePolicy) bool { return p.ID == c.PolicyID && c.ownPolicy(p) }) {
+		return errors.New("Die Zugriffsregel des PDH ist bei Cloudflare nicht mehr eindeutig zu finden")
+	}
+	if err := a.client.UpdateReusablePolicy(ctx, c.Account, c.PolicyID, c.policy(emails)); err != nil {
+		return warpRights(err, warpRightApps)
+	}
+	c.Emails, c.RuleNote, c.RuleTold = emails, "", false
+	return h.warpSave(ctx, *c)
+}
+
+// ── Ausschalten ───────────────────────────────────────────────────────────
+
+// warpClose (unter warpMu): zuerst der Eingang im PDH (mit dem Speichern von „wird geschlossen“), dann Ziel im Tunnel, DNS-Name,
+// Anwendung, Regel, Geräteprüfung. Erst wenn alles nachgesehen ist, gilt der Zugang als aus; sonst wiederholt es der Lauf.
+func (h *Handler) warpClose(ctx context.Context, c *warpState, why string) error {
+	lg := componentLog("warp")
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), warpCloseMax)
+	defer cancel()
+	wasOpen := c.Phase == warpOpen
+	if c.Phase != warpClosing {
+		c.Phase, c.Why, c.Step = warpClosing, why, ""
+		if err := h.warpSave(ctx, *c); err != nil { // trotzdem bei Cloudflare schließen; der Lauf findet „offen“ und holt es nach
+			lg.Error().Str("fehler", plainErr(err)).Msg("„wird geschlossen“ merken")
+		}
+	}
+	var errs, rest []string
+	add := func(what string, err error) {
+		if err != nil {
+			errs = append(errs, what+": "+plainErr(err))
+		}
+	}
+	if c.Ingress || c.DNS || c.App || c.Policy || c.Posture {
+		a, err := h.sshAccess(ctx)
+		if err == nil && a.account != c.Account {
+			err = errors.New("Der Tunnel-Token gehört zu einem anderen Cloudflare-Konto als beim Einschalten")
+		}
+		if err != nil {
+			add("Cloudflare", err)
+		} else {
+			rest = h.warpDrop(ctx, a, c, add)
+		}
+	}
+	if len(errs) > 0 {
+		msg, told := strings.Join(errs, "; "), c.CloseTold
+		c.CloseErr, c.CloseTold = msg, true
+		_ = h.warpSave(ctx, *c)
+		h.warpWarnSet(*c)
+		lg.Warn().Str("grund", c.Why).Str("fehler", msg).Msg("zugang für cloudflare-geräte wird noch geschlossen")
+		if !told {
+			h.warpSay(ctx, *c, "⚠️ **Cloudflare-Geräte:** Der Zugang ist im PDH geschlossen, bei Cloudflare aber noch nicht ganz abgebaut. Offen ist: "+msg+". Das PDH versucht es jede Minute erneut.")
+		}
+		return errors.New(msg)
+	}
+	next := warpState{Host: c.Host, Err: c.Err, ClosedAt: time.Now(), ClosedWhy: c.Why, Rest: rest, RestAt: c.RestAt, List: c.List, ListAt: c.ListAt, Seats: c.Seats, SeatAt: c.SeatAt, OldAUD: c.OldAUD}
+	if c.AUD != "" && !slices.Contains(next.OldAUD, c.AUD) {
+		if next.OldAUD = append(slices.Clone(next.OldAUD), c.AUD); len(next.OldAUD) > 10 {
+			next.OldAUD = next.OldAUD[1:]
+		}
+	}
+	if err := h.warpSave(ctx, next); err != nil {
+		h.warpWarnSet(*c)
+		return err
+	}
+	lg.Info().Str("grund", c.Why).Msg("zugang für cloudflare-geräte geschlossen")
+	if (wasOpen || c.CloseTold) && c.Why != "" {
+		h.warpSay(ctx, *c, "🔒 **Cloudflare-Geräte:** Der Zugang ist geschlossen. Grund: "+c.Why+". Im Haus und im Tailnet läuft das PDH weiter wie bisher. Wieder einschalten geht nur von Hand: Netzwerk › Cloudflare-Geräte.")
+	}
+	*c = next
+	h.warpWarnSet(next)
+	return nil
+}
+
+// warpDrop entfernt bei Cloudflare, was belegt vom PDH stammt. rest: was deshalb stehen bleibt.
+func (h *Handler) warpDrop(ctx context.Context, a *cfAccess, c *warpState, add func(string, error)) (rest []string) {
+	if c.Ingress {
+		err := cfDropIngress(ctx, a, c.Tunnel, c.ownIngress)
+		if add("Ziel im Tunnel", err); err == nil {
+			c.Ingress = false
+		}
+	}
+	if c.DNS {
+		err := cfDropDNS(ctx, a, c.Zone, c.ownRecord)
+		if add("DNS-Name", err); err == nil {
+			c.DNS = false
+		}
+	}
+	if c.Ingress || c.DNS { // solange der Name noch irgendwohin führt, bleibt die Anmeldung davor stehen
+		return nil
+	}
+	gone := func(err error) bool { return err == nil || errors.Is(err, cloudflare.ErrNotFound) }
+	apps, err := a.client.AccessApps(ctx, c.Account)
+	if err != nil {
+		add("Anwendung", warpRights(err, warpRightApps))
+		return nil
+	}
+	if c.App {
+		ok := true
+		for _, x := range apps {
+			switch {
+			case c.ownApp(x):
+				if err := a.client.DeleteAccessApp(ctx, c.Account, x.ID); !gone(err) {
+					add("Anwendung", warpRights(err, warpRightApps))
+					ok = false
+				}
+			case c.AppID != "" && x.ID == c.AppID:
+				rest = append(rest, "Anwendung „"+x.Name+"“")
+			}
+		}
+		if !ok {
+			return rest
+		}
+		c.App = false
+	}
+	ps, err := a.client.ReusablePolicies(ctx, c.Account)
+	if err != nil {
+		add("Zugriffsregel", warpRights(err, warpRightApps))
+		return rest
+	}
+	if c.Policy {
+		ok := true
+		for _, p := range ps {
+			switch own := c.ownPolicy(p); {
+			case own && warpUsedElsewhere(apps, *c, func(x cloudflare.AccessPolicy) bool { return x.ID == p.ID }):
+				rest = append(rest, "Zugriffsregel „"+p.Name+"“")
+			case own:
+				if err := a.client.DeleteReusablePolicy(ctx, c.Account, p.ID); !gone(err) {
+					if p.AppCount > 0 { // hängt noch an einer Anwendung, die hier nicht zu sehen ist
+						rest = append(rest, "Zugriffsregel „"+p.Name+"“")
+						continue
+					}
+					add("Zugriffsregel", warpRights(err, warpRightApps))
+					ok = false
+				}
+			case c.PolicyID != "" && p.ID == c.PolicyID:
+				rest = append(rest, "Zugriffsregel „"+p.Name+"“")
+			}
+		}
+		if !ok {
+			return rest
+		}
+		c.Policy = false
+	}
+	if c.Posture {
+		rules, err := a.client.PostureRules(ctx, c.Account)
+		if err != nil {
+			add("Geräteprüfung", warpRights(err, warpRightDevices))
+			return rest
+		}
+		for _, p := range rules {
+			if !c.ownPosture(p) {
+				if c.PostureID != "" && p.ID == c.PostureID {
+					rest = append(rest, "Geräteprüfung „"+p.Name+"“")
+				}
+				continue
+			}
+			uses := func(x cloudflare.AccessPolicy) bool {
+				return slices.ContainsFunc(slices.Concat(x.Include, x.Require, x.Exclude), func(r cloudflare.AccessRule) bool { return r.PostureOf() == p.ID })
+			}
+			if warpUsedElsewhere(apps, *c, uses) || slices.ContainsFunc(ps, func(x cloudflare.ReusablePolicy) bool { return !c.ownPolicy(x) && uses(x.AccessPolicy) }) {
+				rest = append(rest, "Geräteprüfung „"+p.Name+"“")
+				continue
+			}
+			if err := a.client.DeletePostureRule(ctx, c.Account, p.ID); !gone(err) {
+				add("Geräteprüfung", warpRights(err, warpRightDevices))
+				return rest
+			}
+		}
+		c.Posture = false
+	}
+	return rest
+}
+
+// warpUsedElsewhere: Nutzt eine andere Anwendung die Regel oder Geräteprüfung?
+func warpUsedElsewhere(apps []cloudflare.AccessApp, c warpState, uses func(cloudflare.AccessPolicy) bool) bool {
+	return slices.ContainsFunc(apps, func(x cloudflare.AccessApp) bool { return !c.ownApp(x) && slices.ContainsFunc(x.Policies, uses) })
+}
+
+// warpCloseStart stößt das Ausschalten an. Der Eingang im PDH geht sofort zu, auch wenn gerade noch etwas anderes läuft.
+func (h *Handler) warpCloseStart(ctx context.Context, why string) {
+	h.warpStop.Add(1)
+	ctx = context.WithoutCancel(ctx)
+	go func() {
+		h.warpMu.Lock()
+		defer h.warpMu.Unlock()
+		h.warpStop.Add(-1)
+		c, err := h.warpLoadE(ctx)
+		if err != nil {
+			componentLog("warp").Error().Err(err).Msg("ausschalten: stand lesen")
+			return
+		}
+		if c.Active() {
+			_ = h.warpClose(ctx, &c, why)
+		}
+	}()
+}
+
+// ── Lauf ──────────────────────────────────────────────────────────────────
+
+// StartWarp: jede Minute; ohne eingerichteten Zugang geschieht nichts.
+func (h *Handler) StartWarp(ctx context.Context) {
+	go func() {
+		t := time.NewTicker(warpTick)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				h.warpOnce(ctx, time.Now())
+			}
+		}
+	}()
+}
+
+// warpOnce hält den Zugang geschlossen, wo er geschlossen gehört, und verengt die Regel. Er öffnet und erweitert nie.
+func (h *Handler) warpOnce(ctx context.Context, now time.Time) {
+	if h.db == nil && h.warpStore == nil || h.Mirror().On || h.MaintLocked() {
+		return
+	}
+	if !h.warpMu.TryLock() { // Ein- oder Ausschalten läuft
+		return
+	}
+	defer h.warpMu.Unlock()
+	c, err := h.warpLoadE(ctx)
+	if err != nil {
+		componentLog("warp").Warn().Err(err).Msg("stand lesen")
+		return
+	}
+	defer func() { h.warpWarnSet(c) }()
+	if !c.Active() && c.Host == "" { // nie eingeschaltet
+		return
+	}
+	if node := h.sshHAState(ctx); node.Cluster && !node.Sure() || h.sshGiving() {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, 4*time.Minute)
+	defer cancel()
+	switch c.Phase {
+	case warpOpening: // niemand arbeitet mehr daran
+		c.Err = "Das Einschalten wurde unterbrochen (Neustart oder Serverwechsel)"
+		_ = h.warpClose(ctx, &c, "Das Einschalten wurde unterbrochen")
+		return
+	case warpClosing:
+		_ = h.warpClose(ctx, &c, c.Why)
+		return
+	case warpOpen:
+		if now.Sub(c.RuleTry) >= warpRuleEvery || !h.warpNarrow(ctx, c) {
+			h.warpRuleCheck(ctx, &c, now)
+			if !c.Open() {
+				return
+			}
+		}
+		every := warpProbeAll
+		if c.CheckErr != "" {
+			every = warpProbeBad
+		}
+		if now.Sub(c.CheckAt) >= every {
+			h.warpProbeNote(ctx, &c, now)
+			if !c.Open() {
+				return
+			}
+		}
+		if now.Sub(c.ListAt) >= warpListEvery {
+			h.warpListNote(ctx, &c, now)
+		}
+	}
+	if now.Sub(c.RestAt) >= warpRestEvery {
+		h.warpRestNote(ctx, &c, now)
+	}
+}
+
+// warpNarrow: Stehen in der Regel nur noch Personen, die auch zugelassen sind?
+func (h *Handler) warpNarrow(ctx context.Context, c warpState) bool {
+	ps, err := h.warpPeople(ctx)
+	if err != nil {
+		return true // beim nächsten Mal; der Eingang im PDH lässt ohne lesbare Liste niemanden herein
+	}
+	ok := warpEmails(ps)
+	return !slices.ContainsFunc(c.Emails, func(e string) bool { return !slices.Contains(ok, e) })
+}
+
+// warpRuleCheck (unter warpMu) sieht die Zugriffsregel nach, nimmt nicht mehr Zugelassene heraus und schließt, wenn sie gelockert ist.
+func (h *Handler) warpRuleCheck(ctx context.Context, c *warpState, now time.Time) {
+	ps, err := h.warpPeople(ctx)
+	if err != nil {
+		return
+	}
+	ok := warpEmails(ps)
+	if len(ok) == 0 {
+		_ = h.warpClose(ctx, c, "Es ist niemand mehr zugelassen")
+		return
+	}
+	c.RuleTry = now
+	a, err := h.sshAccess(ctx)
+	g := warpRule{err: err}
+	if err == nil {
+		g = h.warpReadRule(ctx, a, *c, true)
+	}
+	switch {
+	case g.err != nil:
+		c.RuleErr = plainErr(g.err)
+	case g.bad != "":
+		_ = h.warpClose(ctx, c, "Der Schutz bei Cloudflare ist verändert worden. "+g.bad)
+		return
+	default:
+		c.RuleAt, c.RuleErr, c.RuleNote = now, "", g.note
+		if g.note == "" {
+			c.RuleTold = false
+			less := slices.DeleteFunc(slices.Clone(c.Emails), func(e string) bool { return !slices.Contains(ok, e) })
+			switch {
+			case len(less) == 0:
+				_ = h.warpClose(ctx, c, "In der Zugriffsregel steht niemand mehr, der zugelassen ist")
+				return
+			case len(less) < len(c.Emails):
+				if err := h.warpWriteRule(ctx, a, c, less); err != nil {
+					c.RuleErr = plainErr(err)
+				}
+			}
+		}
+	}
+	tell := c.RuleNote != "" && !c.RuleTold
+	c.RuleTold = c.RuleTold || tell
+	if err := h.warpSave(ctx, *c); err == nil && tell {
+		h.warpSay(ctx, *c, "⚠️ **Cloudflare-Geräte:** "+c.RuleNote+". Ins PDH kommt weiter nur, wer hier zugelassen ist. Mit „Regel neu schreiben“ (Netzwerk › Cloudflare-Geräte) gilt wieder die Liste des PDH.")
+	}
+}
+
+// warpProbeNote (unter warpMu) prüft von außen. Kam eine Antwort ohne Anmeldung, wird sofort geschlossen.
+func (h *Handler) warpProbeNote(ctx context.Context, c *warpState, now time.Time) {
+	g := h.warpProbe(ctx, *c)
+	c.CheckAt, c.CheckErr = now, g.Err
+	if g.Err == "" {
+		c.CheckBad = 0
+	} else {
+		c.CheckBad++
+	}
+	if g.Open {
+		_ = h.warpClose(ctx, c, g.Err)
+		return
+	}
+	if err := h.warpSave(ctx, *c); err == nil && c.CheckBad == 3 {
+		h.warpSay(ctx, *c, "⚠️ **Cloudflare-Geräte:** Die Probe von außen gelingt nicht: "+g.Err+". Bitte unter Netzwerk › Cloudflare-Geräte nachsehen.")
+	}
+}
+
+// ── Reste ─────────────────────────────────────────────────────────────────
+
+// warpRestNote (unter warpMu) sucht bei Cloudflare nach Teilen mit dem Kennzeichen des PDH, die nicht zum jetzigen Zugang gehören,
+// etwa nach einem Ausfall mitten im Einschalten. Sie werden nur gemeldet.
+func (h *Handler) warpRestNote(ctx context.Context, c *warpState, now time.Time) {
+	a, _, recs, _, err := h.cfLookAround(ctx)
+	if err != nil || a == nil {
+		return
+	}
+	var rest []string
+	away := map[string]bool{} // Marken eines anderen PDH in derselben Domain (anderer Tunnel): gehen dieses nichts an
+	mark := func(name string) string { return name[strings.LastIndex(name, " ")+1:] }
+	for _, r := range recs {
+		if strings.HasPrefix(r.Comment, warpMarkPrefix) && !cfSameHost(r.Content, a.tunnel+cfTunnelSuffix) {
+			away[mark(r.Comment)] = true
+		}
+	}
+	for _, r := range recs {
+		if strings.HasPrefix(r.Comment, warpMarkPrefix) && cfSameHost(r.Content, a.tunnel+cfTunnelSuffix) && !(c.Active() && c.ownRecord(r)) {
+			rest = append(rest, "DNS-Eintrag „"+r.Name+"“")
+		}
+	}
+	apps, err := a.client.AccessApps(ctx, a.account)
+	if err != nil {
+		return
+	}
+	for _, x := range apps {
+		if strings.HasPrefix(x.Name, warpNamePrefix) && !away[mark(x.Name)] && !(c.Active() && c.ownApp(x)) {
+			rest = append(rest, "Anwendung „"+x.Name+"“")
+		}
+	}
+	ps, err := a.client.ReusablePolicies(ctx, a.account)
+	if err != nil {
+		return
+	}
+	for _, p := range ps {
+		if strings.HasPrefix(p.Name, warpNamePrefix) && !away[mark(p.Name)] && !(c.Active() && c.ownPolicy(p)) {
+			rest = append(rest, "Zugriffsregel „"+p.Name+"“")
+		}
+	}
+	rules, err := a.client.PostureRules(ctx, a.account)
+	if err != nil {
+		return
+	}
+	for _, p := range rules {
+		if strings.HasPrefix(p.Name, warpMarkPrefix) && !away[mark(p.Name)] && !(c.Active() && (c.ownPosture(p) || p.ID == c.PostureID)) {
+			rest = append(rest, "Geräteprüfung „"+p.Name+"“")
+		}
+	}
+	slices.Sort(rest)
+	fresh := len(rest) > 0 && !slices.Equal(rest, c.Rest)
+	c.Rest, c.RestAt = rest, now
+	if err := h.warpSave(ctx, *c); err == nil && fresh {
+		h.warpSay(ctx, *c, "⚠️ **Cloudflare-Geräte:** Bei Cloudflare steht noch etwas mit dem Kennzeichen des PDH, das nicht zum jetzigen Zugang gehört: "+strings.Join(rest, ", ")+". Das PDH löscht es nicht. Bitte dort prüfen; gehört es zu keinem anderen PDH, von Hand entfernen.")
+	}
+}
+
+// ── Meldungen ─────────────────────────────────────────────────────────────
+
+// warpWarnSet hält die Warnung der Statusleiste aktuell.
+func (h *Handler) warpWarnSet(c warpState) {
+	w := ""
+	switch {
+	case c.Phase == warpClosing && c.CloseErr != "":
+		w = "Cloudflare-Geräte: Der Zugang ist zu, bei Cloudflare aber noch nicht ganz abgebaut."
+	case c.Resting(time.Now()):
+		w = "Cloudflare-Geräte: Der Zugang ruht, die Zugriffsregel ist nicht lesbar."
+	case c.Open() && c.RuleNote != "":
+		w = "Cloudflare-Geräte: Die Zugriffsregel wurde bei Cloudflare geändert."
+	case c.Open() && c.CheckBad >= 3:
+		w = "Cloudflare-Geräte: Die Probe von außen gelingt nicht."
+	case len(c.Rest) > 0:
+		w = "Cloudflare-Geräte: Bei Cloudflare steht noch ein unklarer Rest."
+	}
+	h.warpWarn.Store(w)
+}
+
+// warpWarnFor: die Warnung nur für Personen, die die Seite sehen dürfen.
+func (h *Handler) warpWarnFor(r *http.Request) string {
+	w, _ := h.warpWarn.Load().(string)
+	if w == "" {
+		return ""
+	}
+	u := h.cfdSessionUser(r)
+	if u == nil || !h.warpMayView(r.WithContext(context.WithValue(r.Context(), "user", u))) {
+		return ""
+	}
+	return tr(gateLang(r), w)
+}
+
+// warpSay: Nachricht an alle, die den Zugang schalten dürfen, und an die Person, die eingeschaltet hat.
+func (h *Handler) warpSay(ctx context.Context, c warpState, body string) {
+	if h.warpTell != nil {
+		h.warpTell(ctx, body)
+		return
+	}
+	if h.db == nil {
+		return
+	}
+	ids := h.usersWithPerm(ctx, permWarp, "")
+	if c.By != "" {
+		ids = append(ids, c.By)
+	}
+	h.systemNotify(ctx, uniqueStrings(ids), body)
+}

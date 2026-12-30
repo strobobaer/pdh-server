@@ -21,6 +21,7 @@ const (
 	DeepL      Feature = "deepl"
 	Cloudflare Feature = "cloudflare"
 	Tunnel     Feature = "tunnel" // cloudflared
+	Warp       Feature = "warp"   // Zugang für Cloudflare-Geräte
 	ACME       Feature = "acme"
 	Tailscale  Feature = "tailscale"
 	Push       Feature = "push"
@@ -76,6 +77,8 @@ var targets = []Target{
 	{Key: "deepl", Host: "api.deepl.com", Port: https, Purpose: "Übersetzung (DeepL)", Feature: DeepL, Probe: "https://api.deepl.com/"},
 	{Key: "deepl-free", Host: "api-free.deepl.com", Port: https, Purpose: "Übersetzung (DeepL)", Feature: DeepL, Probe: "https://api-free.deepl.com/"},
 	{Key: "cloudflare", Host: "api.cloudflare.com", Port: https, Purpose: "Cloudflare (Verwaltung)", Feature: Cloudflare, Probe: "https://api.cloudflare.com/"},
+	{Key: "warp-access", Host: "*.cloudflareaccess.com", Port: https, Purpose: "Cloudflare-Geräte (Prüfung der Anmeldung)", Feature: Warp},
+	{Key: "warp-dns", Host: "cloudflare-dns.com", Port: https, Purpose: "Cloudflare-Geräte (Probe von außen)", Feature: Warp, Probe: "https://cloudflare-dns.com/"},
 	{Key: "acme", Host: "acme-v02.api.letsencrypt.org", Port: https, Purpose: "Zertifikate (Let's Encrypt)", Feature: ACME, Probe: "https://acme-v02.api.letsencrypt.org/directory"},
 	{Key: "tailscale-api", Host: "api.tailscale.com", Port: https, Purpose: "Tailscale (Verwaltung)", Feature: Tailscale, Probe: "https://api.tailscale.com/"},
 
@@ -91,6 +94,9 @@ var targets = []Target{
 
 	{Key: "tunnel-1", Host: "region1.v2.argotunnel.com", Port: "7844 TCP + UDP", Purpose: "Cloudflare-Tunnel", Feature: Tunnel, Direct: true},
 	{Key: "tunnel-2", Host: "region2.v2.argotunnel.com", Port: "7844 TCP + UDP", Purpose: "Cloudflare-Tunnel", Feature: Tunnel, Direct: true},
+	{Key: "warp-app-api", Host: "api.devices.cloudflare.com", Port: https, Purpose: "Cloudflare-App auf Handys und PCs im Haus", Feature: Warp, Direct: true},
+	{Key: "warp-app-4", Host: "162.159.197.0/24", Port: "443 UDP + TCP", Purpose: "Cloudflare-App auf Handys und PCs im Haus", Feature: Warp, Direct: true},
+	{Key: "warp-app-6", Host: "2606:4700:102::/48", Port: "443 UDP + TCP", Purpose: "Cloudflare-App auf Handys und PCs im Haus", Feature: Warp, Direct: true},
 	{Key: "tailscale", Host: "*.tailscale.com", Port: "443 TCP, 3478 UDP", Purpose: "Tailscale", Feature: Tailscale, Direct: true},
 	{Key: "tailscale-peer", Host: "beliebig", Port: "41641 UDP", Purpose: "Tailscale (Direktverbindung, freiwillig)", Feature: Tailscale, Direct: true},
 	{Key: "smtp", Host: "eigener Mailserver", Port: "587 oder 465 TCP", Purpose: "E-Mail-Versand (SMTP)", Feature: MailSMTP, Direct: true},
