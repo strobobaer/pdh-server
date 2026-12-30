@@ -187,6 +187,8 @@ set_proxy $Q labor "$PW" '' >/dev/null; is "Proxy allein" "$(until_phase wait)" 
 is "wird aufgebrochen" "$(probe)" '"state":"broken"'
 add "$CA" >/dev/null; is "Zertifikat dazu" "$(until_phase wait)" wait; confirm; ready
 is "beides wirkt" "$(probe)" '"state":"broken_ok"'; is "curl" "$(web)" 200; BOTH=$(etc)
+is "Zertifikat auch nach dem Bestätigen zurück" "$(x 'pdh-internet zurueck 2>&1')" "vorige Stand gilt wieder"; ready; is "Proxy bleibt, Kennwort liegt nur dort" "$(relay)$(printf %s "$PW" | leaks | grep -v credentials)" active/etc/pdh-internet/login
+add "$CA" >/dev/null; until_phase wait >/dev/null; confirm; ready; is "Stand wie vorher" "$(etc)" "$BOTH"
 Z=$(mk "Zweite CA" -days 20 -addext keyUsage=critical,keyCertSign); add "$Z" >/dev/null; until_phase wait >/dev/null; short 1
 is "Zertifikat zurück, Proxy bleibt" "$(until_phase restored 90)$(relay)" restoredactive; ready; is "Stand wie vorher" "$(etc)" "$BOTH"
 is "status am Server" "$(x 'pdh-internet status')" "mit Anmeldung"

@@ -98,9 +98,13 @@ watch_off() {
   rm -f /etc/systemd/system/pdh-internet-wecker.service /etc/systemd/system/pdh-internet-wecker.timer
   systemctl daemon-reload
 }
-forget_login() { # nach dem Abschluss: kein altes Kennwort aufheben. Zurücknehmen lässt sich so eine Änderung dann nicht mehr.
+forget_login() { # nach dem Abschluss: kein altes Kennwort aufheben. Ein geänderter Proxy lässt sich dann nicht mehr zurücknehmen.
   if [[ -f $VAR/alt/proxy/login ]]; then
-    rm -rf /var/lib/pdh-internet/alt
+    if cmp -s "$VAR/alt/proxy/conf" "$PROXY/conf" && cmp -s "$VAR/alt/proxy/login" "$PROXY/login"; then
+      rm -rf /var/lib/pdh-internet/alt/proxy # nur Zertifikate geändert: Beim Zurücknehmen bleibt der Proxy, wie er ist
+    else
+      rm -rf /var/lib/pdh-internet/alt
+    fi
   fi
   if [[ -f $VAR/alt.vor/proxy/login || -f $VAR/alt.neu/proxy/login ]]; then
     rm -rf /var/lib/pdh-internet/alt.vor /var/lib/pdh-internet/alt.neu
