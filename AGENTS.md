@@ -732,11 +732,12 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     Marke (Tunnel-Ziel: Name samt AUD); anderes nur melden. Kontoweite Einstellungen liest das PDH nur. Ein Rollentausch wartet nie auf Cloudflare. Neue Wege,
     die Tunnel-Ziele oder DNS schreiben, fragen `warpGuard`. Den Stand schreibt nur `warpSave` (bedingt über `Rev`, `errWarpMoved` = andere sind weiter);
     vor jedem Schreiben bei Cloudflare `warpStill`/`warpMine`. Benutzte Namen bleiben reserviert bis „Namen freigeben“; bei seit dem Start unlesbarem Stand
-    ist über Cloudflare alles außer `PublicURL` zu. Ausschalten gilt erst als erfolgt, wenn es gespeichert ist (`warpShut`). Anwendung nur löschen, wenn sie
-    für keinen weiteren Namen gilt (`onlyOurs`) und am Namen nichts mehr hierher führt (`warpLeadsHere`), Regel nur ändern oder löschen, wenn keine andere Anwendung sie benutzt. Offene
+    ist über Cloudflare alles außer `PublicURL` zu. Ausschalten gilt erst als erfolgt, wenn es gespeichert ist (`warpShut`). Ausschalten entfernt nur
+    Tunnel-Ziel und DNS-Name; Anwendung und Regel bleiben als Schutz des Namens stehen (`Kept`) und werden beim Wiedereinschalten benutzt (`warpHave`). Entfernt werden
+    sie nur in `warpRelease` („Namen freigeben“, Kennwort): im Konto, in der Domain und im Tunnel, zu denen sie gehören, nur das eindeutig Eigene (`onlyOurs`). Offene
     Verbindungen enden mit der Zulassung (`warpHold`): Neue Dauerverbindungen achten auf den Kontext der Anfrage; wer etwas ändert, das die Zulassung
     betrifft, ruft `warpGateForget`. Eine Zulassung ist Konto samt Zeitpunkt (`warpWho`, `Since`): Wer entfernt und neu zugelassen wird, braucht eine neue Verbindung;
-    unlesbarer Stand beendet sie. Wege zum Tunnel (Platzhalter, Umwege) beurteilt nur `warpPaths`.
+    unlesbarer Stand beendet sie. Ob sonst noch ein Weg hierher führt, beurteilt das PDH nie (`warpPaths` nennt nur Einträge genau unter dem Namen); danach sieht der Mensch.
 
 ### Wartet auf den Anwender
 

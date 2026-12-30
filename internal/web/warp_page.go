@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"pdh/internal/integrations/cloudflare"
 )
 
 // Seite „Cloudflare-Geräte“ (/admin/network/cloudflare-geraete). Ansehen: system.network. Schalten und Personen zulassen:
@@ -73,13 +75,13 @@ func (c warpState) ClosedText() string { return warpTimeText(c.ClosedAt) }
 
 var warpNotices = map[string]string{
 	"ein":      "Der Zugang wird eingeschaltet. Das dauert einige Minuten; der Verlauf steht unten.",
-	"aus":      "Der Zugang ist geschlossen und wird bei Cloudflare abgebaut.",
+	"aus":      "Der Zugang ist geschlossen; Ziel und DNS-Name werden bei Cloudflare entfernt.",
 	"geprueft": "Geprüft.",
 	"regel":    "Die Zugriffsregel ist neu geschrieben.",
 	"person":   "Die Person ist zugelassen.",
 	"weg":      "Die Person ist nicht mehr zugelassen.",
 	"plaetze":  "Gespeichert.",
-	"frei":     "Die Namen sind freigegeben.",
+	"frei":     "Die Namen sind freigegeben. Das PDH achtet nicht mehr auf sie. Sieh jetzt bei Cloudflare nach, ob dort noch etwas anderes zu diesem Server führt.",
 }
 
 // WarpPage: GET /admin/network/cloudflare-geraete
@@ -306,28 +308,60 @@ func (h *Handler) warpWriteAll(ctx context.Context, c *warpState) error {
 	return h.warpWriteRule(ctx, a, c, warpEmails(ps))
 }
 
-// warpRelease gibt die reservierten Namen eines ausgeschalteten Zugangs frei. Führt bei Cloudflare noch einer hierher, bleibt er zu.
+// warpRelease gibt die reservierten Namen eines ausgeschalteten Zugangs frei und entfernt bei Cloudflare die Anwendungen und Regeln,
+// die bis dahin davor stehen. Dafür muss das PDH bei Cloudflare nachsehen können: im Konto und in der Domain, in denen sie angelegt
+// sind, im Tunnel von damals und im jetzigen. Steht unter einem der Namen noch ein Ziel oder DNS-Eintrag, bleibt alles, wie es ist.
 func (h *Handler) warpRelease(ctx context.Context, passwordOK func() error) error {
 	return h.warpLocked(ctx, func(ctx context.Context, c *warpState) error {
 		if c.Active() {
 			return warpErr(ctx, "Der Zugang ist schon eingeschaltet oder wird gerade geschlossen.")
 		}
-		a, zone, recs, cfg, err := h.cfLookAround(ctx)
-		if err != nil {
+		a, _, recs, cfg, err := h.cfLookAround(ctx)
+		switch {
+		case err != nil:
 			return err
+		case a == nil:
+			return warpErr(ctx, "Zum Freigeben muss das PDH bei Cloudflare nachsehen. Bitte dafür API-Token, Domain und Tunnel-Token eintragen (Server-Einstellungen › Cloudflare-Tunnel).")
 		}
-		for _, n := range c.reserved() {
-			if a != nil && len(warpPaths([]string{n}, zone.Name, cfg.Ingress, recs, a.tunnel)) > 0 {
-				return warpErr(ctx, "Bei Cloudflare führt %s noch zu diesem PDH. Bitte zuerst dort entfernen.", n)
+		left := warpPaths(c.reserved(), cfg.Ingress, recs)
+		for _, k := range c.Kept {
+			if k.Account != a.account { // dort gälte alles als „nicht vorhanden“
+				return warpErr(ctx, "%s ist in einem anderen Cloudflare-Konto eingerichtet als dem jetzigen. Bitte zum Freigeben die Zugangsdaten des früheren Kontos eintragen.", k.Host)
 			}
+			if k.Tunnel != a.tunnel {
+				old, err := a.client.TunnelConfig(ctx, k.Account, k.Tunnel)
+				if err == nil {
+					left = append(left, warpPaths([]string{k.Host}, old.Ingress, nil)...)
+				} else if !errors.Is(err, cloudflare.ErrNotFound) { // im eigenen Konto nicht gefunden: Den Tunnel gibt es nicht mehr
+					return err
+				}
+			}
+			if !cfSameHost(k.Zone, a.zone) {
+				zone, err := a.client.ZoneByName(ctx, k.Zone)
+				if err != nil {
+					return err
+				}
+				more, err := a.client.Records(ctx, zone.ID)
+				if err != nil {
+					return err
+				}
+				left = append(left, warpPaths([]string{k.Host}, nil, more)...)
+			}
+		}
+		if len(left) > 0 {
+			return warpErr(ctx, "Bei Cloudflare steht unter einem der Namen noch etwas: %s. Bitte zuerst dort entfernen.", strings.Join(uniqueStrings(left), ", "))
 		}
 		if err := passwordOK(); err != nil {
 			return err
 		}
-		if a == nil && len(c.Rest) > 0 { // nachsehen geht gerade nicht: Der Lauf sucht später weiter unter diesen Namen
-			c.Look = uniqueStrings(append(c.Look, c.reserved()...))
+		if err := h.warpStill(ctx, *c); err != nil {
+			return err
 		}
-		c.Host, c.Names, c.RestAt = "", nil, time.Time{} // der Lauf sieht gleich nach, ob gemeldete Reste noch da sind
+		rest, err := h.warpUnguard(ctx, a, c.Kept)
+		if err != nil {
+			return errors.New(tr(ctxLang(ctx), "Bei Cloudflare ließ sich nicht alles entfernen. Die Namen bleiben reserviert:") + " " + plainErr(err))
+		}
+		c.Host, c.Names, c.Kept, c.Rest, c.RestAt = "", nil, nil, rest, time.Time{}
 		return h.warpSave(ctx, c)
 	})
 }

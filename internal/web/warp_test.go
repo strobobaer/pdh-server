@@ -280,10 +280,20 @@ func (l *warpLab) wait() {
 	l.h.warpMu.Unlock()
 }
 
-// foreign prüft, dass Fremdes unberührt ist, und clean, dass vom Zugang nichts übrig ist.
+func (l *warpLab) release() error {
+	return l.h.warpRelease(context.Background(), func() error { return nil })
+}
+
+// clean: Der Weg ins PDH ist weg, Fremdes unberührt, und nach „Namen freigeben“ ist vom Zugang nichts übrig.
 func (l *warpLab) clean(t *testing.T) {
 	t.Helper()
 	f := l.f
+	if len(f.records) != 1 || len(f.ingress) != 2 {
+		t.Errorf("Weg steht noch: DNS %+v, Ziele %+v", f.records, f.ingress)
+	}
+	if err := l.release(); err != nil {
+		t.Error("freigeben:", err)
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if len(f.apps)+len(f.reusable)+len(f.posture) != 0 || len(f.records) != 1 || f.records[0].ID != "fremd" || len(f.ingress) != 2 || f.ingress[0].Hostname != "pdh.firma.de" {
@@ -335,8 +345,86 @@ func TestWarpOpenAndClose(t *testing.T) {
 	if c := l.now(); c.Active() || !slices.Equal(c.OldAUD, []string{l.saves[len(l.saves)-2].AUD}) {
 		t.Errorf("nicht aus: %+v", c)
 	}
-	if got := strings.Join(f.calls, ","); got != "PUT tunnel,DELETE dns,DELETE app,DELETE rule,DELETE posture" {
+	if got := strings.Join(f.calls, ","); got != "PUT tunnel,DELETE dns" {
 		t.Errorf("Reihenfolge beim Ausschalten: %s", got)
+	}
+	l.h.warpOnce(context.Background(), time.Now())
+	if k := l.now().Kept; len(k) != 1 || len(f.apps) != 1 || len(f.reusable) != 1 || len(f.posture) != 1 || len(l.now().Rest) != 0 {
+		t.Errorf("Schutz des Namens: %+v, Rest %v", k, l.now().Rest)
+	}
+
+	// Wieder einschalten benutzt Anwendung und Regel weiter; die Regel bekommt die heutigen Personen
+	f.calls = nil
+	l.setPeople("b@firma.de")
+	if err := l.open(t); err != nil || !l.now().Open() || l.now().AUD != c.AUD || l.now().AppID != c.AppID || len(l.now().Kept) != 0 {
+		t.Fatalf("wieder einschalten: %v %+v", err, l.now())
+	}
+	if got := strings.Join(f.calls, ","); got != "PUT rule,POST dns,PUT tunnel" || len(f.reusable[0].Include) != 1 {
+		t.Errorf("beim Wiedereinschalten: %s, Regel %+v", got, f.reusable)
+	}
+	f.calls = nil
+	l.h.warpCloseStart(context.Background(), "")
+	l.wait()
+	l.clean(t)
+	if got := strings.Join(f.calls, ","); got != "PUT tunnel,DELETE dns,DELETE app,DELETE rule,DELETE posture" {
+		t.Errorf("Reihenfolge beim Freigeben: %s", got)
+	}
+}
+
+// Beim Wiedereinschalten zählt nur, was eindeutig das Eigene ist; mehrere Namen teilen sich eine Geräteprüfung und gehen zusammen.
+func TestWarpReopen(t *testing.T) {
+	for name, tc := range map[string]struct {
+		change func(f *warpFake)
+		want   string // "" = gelingt
+	}{
+		"Anwendung gelöscht":  {func(f *warpFake) { delete(f.links, f.apps[0].ID); f.apps = nil }, ""},
+		"alles gelöscht":      {func(f *warpFake) { f.links = map[string][]string{}; f.apps, f.reusable, f.posture = nil, nil, nil }, ""},
+		"Regel gelockert":     {func(f *warpFake) { f.reusable[0].Require = nil }, ""},
+		"Anwendung erweitert": {func(f *warpFake) { f.apps[0].SelfHostedDomains = append(f.apps[0].SelfHostedDomains, "wiki.firma.de") }, "verändert"},
+		"Regel gelöscht":      {func(f *warpFake) { f.links[f.apps[0].ID] = nil; f.reusable = nil }, "fehlt"},
+		"Regel geteilt":       {func(f *warpFake) { f.links["fremd"] = []string{f.reusable[0].ID} }, "eindeutig"},
+		"weitere Regel": {func(f *warpFake) {
+			f.reusable = append(f.reusable, cloudflare.ReusablePolicy{AccessPolicy: cloudflare.AccessPolicy{ID: "r2", Name: "Service", Decision: "bypass"}})
+			f.links[f.apps[0].ID] = append(f.links[f.apps[0].ID], "r2")
+		}, "ohne Anmeldung"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			l := newWarpLab(t)
+			if err := l.open(t); err != nil {
+				t.Fatal(err)
+			}
+			l.h.warpCloseStart(context.Background(), "")
+			l.wait()
+			tc.change(l.f)
+			apps := len(l.f.apps)
+			_ = l.open(t)
+			c := l.now()
+			if tc.want == "" {
+				if !c.Open() || len(l.f.apps) != 1 || len(l.f.reusable) != 1 || len(l.f.posture) != 1 || len(l.f.reusable[0].Require) != 1 {
+					t.Errorf("%+v, Anwendungen %+v", c, l.f.apps)
+				}
+				l.h.warpCloseStart(context.Background(), "")
+				l.wait()
+				l.clean(t)
+				return
+			}
+			if c.Active() || !strings.Contains(c.Err, tc.want) || len(l.f.apps) != apps || len(c.Kept) != 1 || len(l.f.ingress) != 2 || len(l.f.records) != 1 {
+				t.Errorf("%+v, Anwendungen %+v", c, l.f.apps)
+			}
+		})
+	}
+	l := newWarpLab(t)
+	for _, n := range []string{"intern", "mobil"} {
+		if err := l.h.warpOpenStart(context.Background(), "a1", n, func() error { return nil }); err != nil {
+			t.Fatal(err)
+		}
+		l.wait()
+		l.h.warpCloseStart(context.Background(), "")
+		l.wait()
+	}
+	l.h.warpOnce(context.Background(), time.Now())
+	if c := l.now(); len(c.Kept) != 2 || len(l.f.apps) != 2 || len(l.f.posture) != 1 || len(c.Rest) != 0 {
+		t.Errorf("zwei Namen: %+v", c)
 	}
 	l.clean(t)
 }
@@ -497,6 +585,9 @@ func TestWarpCloseLeavesUnclear(t *testing.T) {
 	l.f.mu.Unlock()
 	l.h.warpCloseStart(context.Background(), "")
 	l.wait()
+	if err := l.release(); err != nil {
+		t.Fatal(err)
+	}
 	c := l.now()
 	if c.Active() || len(l.f.apps) != 1 || len(l.f.reusable) != 1 || len(l.f.posture) != 1 || len(c.Rest) != 2 {
 		t.Errorf("Rest %v, Anwendungen %+v, Regeln %+v, Prüfungen %+v", c.Rest, l.f.apps, l.f.reusable, l.f.posture)
@@ -508,7 +599,7 @@ func TestWarpCloseLeavesUnclear(t *testing.T) {
 
 // Ist Cloudflare beim Ausschalten gestört, ist der Eingang trotzdem zu; der Lauf räumt nach. Gemeldet wird einmal.
 func TestWarpCloseRetries(t *testing.T) {
-	for _, key := range []string{"PUT tunnel", "DELETE dns", "DELETE app", "DELETE rule", "DELETE posture"} {
+	for _, key := range []string{"PUT tunnel", "DELETE dns"} {
 		t.Run(key, func(t *testing.T) {
 			l := newWarpLab(t)
 			if err := l.open(t); err != nil {
@@ -525,9 +616,6 @@ func TestWarpCloseRetries(t *testing.T) {
 			if key != "PUT tunnel" && len(l.f.ingress) != 2 {
 				t.Error("Ziel steht noch")
 			}
-			if (key == "PUT tunnel" || key == "DELETE dns") && len(l.f.apps) != 1 {
-				t.Error("Anmeldung vor dem Weg entfernt")
-			}
 			if n := strings.Count(l.say(), "noch nicht ganz abgebaut"); n != 1 {
 				t.Errorf("%d Meldungen", n)
 			}
@@ -538,6 +626,24 @@ func TestWarpCloseRetries(t *testing.T) {
 			}
 			l.clean(t)
 		})
+	}
+}
+
+// Scheitert das Freigeben, bleiben die Namen reserviert; noch einmal drücken holt es nach.
+func TestWarpReleaseRetries(t *testing.T) {
+	for _, key := range []string{"DELETE app", "DELETE rule", "DELETE posture", "GET posture"} {
+		l := newWarpLab(t)
+		if err := l.open(t); err != nil {
+			t.Fatal(err)
+		}
+		l.h.warpCloseStart(context.Background(), "")
+		l.wait()
+		l.f.fail[key] = true
+		if err := l.release(); err == nil || len(l.now().Kept) != 1 || len(l.now().reserved()) != 1 {
+			t.Errorf("%s: %v %+v", key, err, l.now())
+		}
+		l.f.fail[key] = false
+		l.clean(t)
 	}
 }
 

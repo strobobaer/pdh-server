@@ -20,6 +20,10 @@ Migrationen 650–659. Kein echtes Cloudflare-Konto: geprüft wird gegen ein nac
    aktive Server ab. Hintergrundläufe öffnen nie.
 8. **Passkeys** gelten am internen Namen ohne weitere Einstellung, sobald der Nachweis stimmt; jede Person legt dort einen eigenen an.
 
+9. **Anmeldung bleibt stehen** (nach der Codex-Prüfung): Ausschalten und Abbau entfernen nur Ziel und DNS-Name. Anwendung, Regel und Geräteprüfung schützen
+   den reservierten Namen weiter, werden beim Wiedereinschalten benutzt und gehen erst mit „Namen freigeben“ (Kennwort). Ob noch ein anderer Weg zum
+   Server führt, kann das PDH nicht sicher sehen; das sieht der Mensch bei Cloudflare nach.
+
 ## Schritte (je ein Commit)
 
 1. `internal/integrations/cloudflare`: Geräteprüfungen, wiederverwendbare Regeln, Anwendung mit Regel, Anmeldeverfahren, Prüflisten-Daten.

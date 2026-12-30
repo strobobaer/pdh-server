@@ -101,7 +101,9 @@ type warpState struct {
 	SeatAt bool        `json:"seat_told,omitempty"` // knappe Plätze sind gemeldet
 
 	OldAUD []string `json:"old_aud,omitempty"` // Kennungen früherer eigener Anwendungen
-	Look   []string `json:"look,omitempty"`    // freigegebene Namen, unter denen noch nachzusehen ist, weil Cloudflare beim Freigeben nicht eingerichtet war
+	// Anwendung, Regel und Geräteprüfung ausgeschalteter Zugänge. Sie bleiben als Schutz vor den reservierten Namen stehen, bis
+	// jemand „Namen freigeben“ drückt; Wiedereinschalten benutzt sie weiter.
+	Kept []warpState `json:"kept,omitempty"`
 }
 
 func (c warpState) Active() bool { return c.Phase != "" }
@@ -122,6 +124,16 @@ func (c warpState) reserved() []string {
 		if n = strings.ToLower(n); n != "" && !slices.Contains(out, n) {
 			out = append(out, n)
 		}
+	}
+	return out
+}
+
+// keep: was nach dem Ausschalten als Schutz des Namens stehen bleibt.
+func (c warpState) keep() []warpState {
+	out := slices.Clone(c.Kept)
+	if c.App || c.Policy || c.Posture {
+		out = append(out, warpState{Host: c.Host, Zone: c.Zone, Account: c.Account, Tunnel: c.Tunnel, Mark: c.Mark, AppID: c.AppID, AUD: c.AUD,
+			PolicyID: c.PolicyID, PostureID: c.PostureID, App: c.App, Policy: c.Policy, Posture: c.Posture})
 	}
 	return out
 }

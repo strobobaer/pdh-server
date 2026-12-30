@@ -224,11 +224,9 @@ var (
 // Person entfernt, Nachweis abgelaufen, Stand nicht lesbar. Ereignisströme und WebSockets enden damit (wie bei cutStreams). Eine
 // gewöhnliche Anfrage wird erst nach einer Minute nachgesehen. ok = false: Die Zulassung gilt schon nicht mehr, die Seite startet nicht.
 func (h *Handler) warpHold(r *http.Request, v warpGateView, c cfaccess.Claims) (_ context.Context, done func(), ok bool) {
-	live, end := isStreamRequest(r), c.Until
-	if grace := time.Now().Add(warpHoldGrace); !live && end.Before(grace) {
-		end = grace
-	}
-	ctx, cancel := context.WithDeadline(r.Context(), end) // der Ablauf wartet auf kein Lesen
+	// Der Ablauf wartet auf kein Lesen und gilt für jede Anfrage. Auch ein eben begonnenes Speichern behält Zeit: Cloudflare lässt mit
+	// abgelaufener Anmeldung nichts mehr durch, hier zählt der Nachweis noch cfaccess.Leeway länger.
+	ctx, cancel := context.WithDeadline(r.Context(), c.Until)
 	still := func() bool {
 		return !h.warpClosingNow() && time.Now().Before(c.Until) && v.still(h.warpGateNow(ctx), c.Email) && !h.warpClosingNow()
 	}
@@ -253,7 +251,7 @@ func (h *Handler) warpHold(r *http.Request, v warpGateView, c cfaccess.Claims) (
 			}
 		}
 	}
-	if live {
+	if isStreamRequest(r) {
 		go watch(wake)
 		return ctx, cancel, true
 	}

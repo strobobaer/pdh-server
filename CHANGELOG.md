@@ -26,7 +26,7 @@ im Kapitel „Versionen & Updates“ an.
 
 - Cloudflare-Geräte: Herein kommt nur, wer im PDH zugelassen ist, ein Gerät der eigenen Cloudflare-Organisation benutzt und sich dort mit einem Code per E-Mail angemeldet hat. Das PDH prüft den Nachweis bei jeder Anfrage selbst und zählt den Zugang immer als außerhalb; mit Karte anmelden geht darüber nicht.
 - Cloudflare-Geräte: Ist der Schutz bei Cloudflare gelockert oder kommt von außen eine Antwort ohne Anmeldung, schließt das PDH den Zugang selbst und meldet es. Lässt sich der Schutz mehrmals nicht prüfen, kommt niemand herein, bis eine Prüfung wieder gelingt.
-- Cloudflare-Geräte: Der eigene Name bleibt nach dem Ausschalten reserviert und gesperrt, bis er mit „Namen freigeben“ gelöst wird.
+- Cloudflare-Geräte: Der eigene Name bleibt nach dem Ausschalten reserviert und gesperrt, und die Anmeldung bei Cloudflare bleibt davor stehen, bis er mit „Namen freigeben“ gelöst wird.
 - Cloudflare-Geräte: Wird der Zugang ausgeschaltet, eine Person entfernt oder läuft ihre Anmeldung ab, enden auch ihre offenen Live-Verbindungen.
 - Neues Recht „Cloudflare-Geräte: Zugang für Handys und PCs schalten, Personen zulassen“ (`system.warp`), ab Werk nur für Administratoren.
 

@@ -122,7 +122,7 @@ func TestWarpTwoServersOpening(t *testing.T) {
 	if got := a.f.calls[before:]; len(got) != 0 {
 		t.Errorf("der alte Server ändert noch bei Cloudflare: %v", got)
 	}
-	a.clean(t)
+	b.clean(t)
 }
 
 // Nur der sicher aktive Server lässt herein und schreibt.
@@ -183,13 +183,18 @@ func TestWarpKeepsWidenedApp(t *testing.T) {
 			l.f.mu.Lock()
 			change(&l.f.apps[0])
 			l.f.mu.Unlock()
-			l.h.warpOnce(context.Background(), time.Now().Add(6*time.Minute))
+			for range 2 { // schließen, dann nach Resten sehen
+				l.h.warpOnce(context.Background(), time.Now().Add(6*time.Minute))
+			}
 			c := l.now()
 			if c.Active() || len(l.f.ingress) != 2 || len(l.f.records) != 1 {
 				t.Errorf("nicht geschlossen: %+v", c)
 			}
 			if len(l.f.apps) != 1 || len(l.f.reusable) != 1 || !slices.ContainsFunc(c.Rest, func(s string) bool { return strings.Contains(s, "Anwendung") }) {
 				t.Errorf("fremder Schutz gelöscht: %+v %+v %v", l.f.apps, l.f.reusable, c.Rest)
+			}
+			if err := l.release(); err != nil || len(l.f.apps) != 1 || len(l.f.reusable) != 1 || len(l.now().Rest) == 0 {
+				t.Errorf("beim Freigeben: %v %+v %+v", err, l.f.apps, l.now().Rest)
 			}
 		})
 	}
@@ -217,6 +222,9 @@ func TestWarpKeepsSharedRule(t *testing.T) {
 	}
 	l.h.warpCloseStart(context.Background(), "")
 	l.wait()
+	if err := l.release(); err != nil {
+		t.Error(err)
+	}
 	if l.f.count("DELETE rule") != 0 || l.now().Active() {
 		t.Error("gemeinsame Regel gelöscht oder nicht geschlossen")
 	}

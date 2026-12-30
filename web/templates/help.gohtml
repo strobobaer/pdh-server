@@ -4991,7 +4991,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Unter <b>Zugelassene Personen</b> eine Person wählen und <b>Zulassen</b> drücken. Zur Wahl stehen aktive Konten mit E-Mail-Adresse.</li>
       <li>Den <b>eigenen Namen</b> prüfen. Er steht genau eine Ebene vor deiner Domain und darf noch nicht benutzt sein.</li>
       <li>Kennwort eingeben und <b>Einschalten</b> drücken. Das dauert einige Minuten; der Schritt steht unter <b>Zustand</b>.</li>
-      <li>Das PDH prüft von außen, dass ohne Anmeldung niemand durchkommt. Erst danach öffnet es. Gelingt ein Schritt nicht, baut es alles wieder ab und nennt den Grund.</li>
+      <li>Das PDH prüft von außen, dass ohne Anmeldung niemand durchkommt. Erst danach öffnet es. Gelingt ein Schritt nicht, schließt es den Zugang wieder und nennt den Grund.</li>
     </ol></div>
   <h3>Auf Handy und PC einrichten</h3>
   <div class="hb-howto"><b><i class="ti ti-device-mobile"></i> So geht's: Handy oder Tablet</b>
@@ -5019,11 +5019,12 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <ul>
     <li><b>Person entfernen:</b> <b>Entfernen</b> drücken. Im PDH gilt das sofort (am anderen Server im Verbund nach wenigen Sekunden), bei Cloudflare gleich danach. Auch offene Live-Verbindungen der Person, etwa der Chat, enden. Kann das PDH den Stand gerade nicht lesen, enden sie ebenfalls; lade die Seite dann neu. Wird ein Konto gesperrt oder ändert sich seine E-Mail-Adresse, zählt die Person von selbst nicht mehr.</li>
     <li><b>Gerät verloren:</b> die Person entfernen, dann das Gerät bei Cloudflare unter den Geräten widerrufen. Danach die Person wieder zulassen.</li>
-    <li><b>Ausschalten:</b> Der Zugang ist sofort zu, offene Live-Verbindungen enden. Danach räumt das PDH bei Cloudflare auf, was es selbst angelegt hat. Führt dort noch etwas Fremdes unter dem Namen zum PDH, bleibt die Anmeldung davor stehen, und die Seite nennt, was du von Hand entfernen musst. Das gilt auch für Platzhalter wie <code>*.meine-domain.de</code> und für Umwege über andere Namen. Ist Cloudflare gestört, versucht es das jede Minute erneut.</li>
+    <li><b>Ausschalten:</b> Der Zugang ist sofort zu, offene Live-Verbindungen enden. Danach entfernt das PDH bei Cloudflare sein Ziel im Tunnel und den DNS-Namen. Die Anwendung mit der Zugriffsregel bleibt als Schutz vor dem Namen stehen; beim Wiedereinschalten benutzt das PDH sie weiter. Ist Cloudflare gestört, versucht es das jede Minute erneut.</li>
     <li>Das PDH liest die Zugriffsregel alle fünf Minuten nach und prüft alle sechs Stunden von außen. Ist der Schutz bei Cloudflare <b>gelockert</b>, schließt es den Zugang selbst und meldet es. Wieder einschalten geht nur von Hand.</li>
     <li>Wurden bei Cloudflare nur die <b>Personen</b> geändert, meldet es das. Mit <b>Regel neu schreiben</b> gilt wieder die Liste im PDH.</li>
     <li>Lässt sich der Schutz bei Cloudflare 15 Minuten lang nicht nachlesen oder misslingt die Probe von außen dreimal, <b>ruht</b> der Zugang: Es kommt niemand herein, bis eine Prüfung wieder gelingt.</li>
-    <li>Nach dem Ausschalten bleibt der eigene Name <b>reserviert</b> und lässt sich auch nicht als Adresse des PDH eintragen. Willst du ihn anders verwenden, drücke <b>Namen freigeben</b>.</li>
+    <li>Nach dem Ausschalten bleibt der eigene Name <b>reserviert</b> und lässt sich auch nicht als Adresse des PDH eintragen.</li>
+    <li><b>Namen freigeben:</b> Nur nötig, wenn du den Namen anders verwenden willst. Dann entfernt das PDH bei Cloudflare auch die Anwendung und die Zugriffsregel und achtet nicht mehr auf den Namen. Sieh deshalb vorher und nachher bei Cloudflare nach, ob noch etwas zu diesem Server führt: DNS-Einträge (A, AAAA, CNAME, auch Platzhalter wie <code>*.meine-domain.de</code>), Worker und Weiterleitungen, weitere Tunnel. Steht unter dem Namen selbst noch ein DNS-Eintrag oder ein Ziel im Tunnel, lehnt das PDH ab. Zum Freigeben müssen die Zugangsdaten des Cloudflare-Kontos eingetragen sein, in dem der Zugang eingerichtet wurde.</li>
     <li>Im <b>Verbund</b> gilt der Zugang für beide Server. Nach einem Rollentausch geht er am anderen Server weiter.</li>
     <li>Das Widget <b>Cloudflare-Geräte</b> zeigt auf der Startseite, ob der Zugang offen ist und wie viele Plätze belegt sind.</li>
   </ul>
