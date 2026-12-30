@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -511,6 +512,7 @@ type Handler struct {
 	mirrorPeerFetch   func(context.Context) (haStatus, error) // pdh-ha-Status; nil → Socket (Tests tauschen aus)
 	mirrorPeerC       mirrorCache[mirrorPeer]
 	peerServersC      mirrorCache[[]haNode] // andere Server im Verbund (printer_conn.go)
+	peerAddrsC        mirrorCache[[]net.IP] // deren Adressen, Namen aufgelöst
 	mirrorLagFetch    func(context.Context) (time.Duration, time.Time, error) // Rückstand; nil → mirror.ReplayLag (Tests tauschen aus)
 	mirrorLagC        mirrorCache[mirrorLag]
 	mirrorCurFetch    func(context.Context) (bool, error)                               // Spiegel auf Stand; nil → mirror.Current (Tests tauschen aus)

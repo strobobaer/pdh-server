@@ -9963,5 +9963,9 @@
  "Am Auftrag liegt schon ein früher abgelegtes Protokoll. Ob es denselben Inhalt hat, kann das PDH nicht feststellen – bitte zuerst dort nachsehen (Reiter „Protokoll“).": "The order already has a report filed earlier. The PDH cannot tell whether it has the same content – please check there first (“Report” tab).",
  "Trotzdem noch einmal ablegen": "File it again anyway",
  "Die Server vertreten einander. Bitte alle Freigaben für jeden dieser Server eintragen.": "The servers stand in for each other. Please enter all rules for each of these servers.",
- "Dieser Server gehört zu einem Verbund, die Adresse des anderen Servers ist gerade nicht bekannt. Bitte sie von Hand ergänzen: Beide brauchen dieselben Freigaben.": "This server belongs to a cluster; the address of the other server is not known at the moment. Please add it by hand: both need the same rules."
+ "Dieser Server gehört zu einem Verbund, die Adresse des anderen Servers ist gerade nicht bekannt. Bitte sie von Hand ergänzen: Beide brauchen dieselben Freigaben.": "This server belongs to a cluster; the address of the other server is not known at the moment. Please add it by hand: both need the same rules.",
+ "Die Meldungen fehlen hier: Sie ließen sich nicht laden.": "The messages are missing here: they could not be loaded.",
+ "Die Meldungen ließen sich nicht laden und fehlen auf dem Ausdruck.": "The messages could not be loaded and are missing on the printout.",
+ "Zu breit für das Blatt: Rechts fehlt etwas. Bitte „A4 quer“ wählen.": "Too wide for the sheet: something is missing on the right. Please choose “A4 landscape”.",
+ "Zu breit für das Blatt, auch im Querformat: Rechts fehlt etwas.": "Too wide for the sheet, even in landscape: something is missing on the right."
 }

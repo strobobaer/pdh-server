@@ -86,7 +86,7 @@
 <div class="card" style="margin-bottom:14px"><div class="rec-sub"><i class="ti ti-info-circle"></i> Noch keine Drucker eingerichtet. Oben den passenden Typ wählen.</div></div>
 {{end}}
 
-<div class="card" id="pr-form-card" hidden>
+<div class="card" id="pr-form-card" data-stay-new hidden>
   <div class="card-title"><span id="pr-form-title">Drucker hinzufügen</span><button class="btn btn-small" type="button" onclick="prClose()">Abbrechen</button></div>
   <form method="POST" action="/admin/printers" id="pr-form" data-refuse-stay>
     <input type="hidden" name="printer_id" id="pr-id">
@@ -152,15 +152,21 @@ function prOpen(title){
   c.hidden = false; c.scrollIntoView({behavior: 'smooth', block: 'start'});
   setTimeout(() => document.getElementById('pr-name').focus(), 250);
 }
-function prClose(){ document.getElementById('pr-form-card').hidden = true; }
-function prNew(kind){
+// Eingaben und rote Markierung der letzten Ablehnung weg
+function prReset(){
   const f = document.getElementById('pr-form'); f.reset();
+  f.querySelectorAll('[aria-invalid]').forEach(el => { el.removeAttribute('aria-invalid'); el.removeAttribute('aria-describedby'); });
+  return f;
+}
+function prClose(){ prReset(); document.getElementById('pr-form-card').hidden = true; }
+function prNew(kind){
+  prReset();
   document.getElementById('pr-id').value = '';
   const k = document.getElementById('pr-kind'); k.value = kind; k.disabled = false;
   prKind(); prOpen('Drucker hinzufügen');
 }
 function prEdit(btn){
-  const f = document.getElementById('pr-form'); f.reset();
+  const f = prReset();
   const kind = btn.dataset.kind;
   let cfg = {}; try{ cfg = JSON.parse(btn.dataset.p); }catch(e){}
   document.getElementById('pr-id').value = btn.dataset.id;

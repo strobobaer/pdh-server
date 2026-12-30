@@ -9963,5 +9963,9 @@
  "Am Auftrag liegt schon ein früher abgelegtes Protokoll. Ob es denselben Inhalt hat, kann das PDH nicht feststellen – bitte zuerst dort nachsehen (Reiter „Protokoll“).": "La comandă există deja un raport arhivat anterior. PDH nu poate stabili dacă are același conținut – verificați mai întâi acolo (fila „Protocol”).",
  "Trotzdem noch einmal ablegen": "Arhivează totuși încă o dată",
  "Die Server vertreten einander. Bitte alle Freigaben für jeden dieser Server eintragen.": "Serverele se înlocuiesc reciproc. Introduceți toate permisiunile pentru fiecare dintre aceste servere.",
- "Dieser Server gehört zu einem Verbund, die Adresse des anderen Servers ist gerade nicht bekannt. Bitte sie von Hand ergänzen: Beide brauchen dieselben Freigaben.": "Acest server face parte dintr-un cluster, iar adresa celuilalt server nu este cunoscută momentan. Completați-o manual: ambele au nevoie de aceleași permisiuni."
+ "Dieser Server gehört zu einem Verbund, die Adresse des anderen Servers ist gerade nicht bekannt. Bitte sie von Hand ergänzen: Beide brauchen dieselben Freigaben.": "Acest server face parte dintr-un cluster, iar adresa celuilalt server nu este cunoscută momentan. Completați-o manual: ambele au nevoie de aceleași permisiuni.",
+ "Die Meldungen fehlen hier: Sie ließen sich nicht laden.": "Mesajele lipsesc aici: nu au putut fi încărcate.",
+ "Die Meldungen ließen sich nicht laden und fehlen auf dem Ausdruck.": "Mesajele nu au putut fi încărcate și lipsesc de pe foaia tipărită.",
+ "Zu breit für das Blatt: Rechts fehlt etwas. Bitte „A4 quer“ wählen.": "Prea lat pentru foaie: în dreapta lipsește ceva. Alegeți „A4 landscape”.",
+ "Zu breit für das Blatt, auch im Querformat: Rechts fehlt etwas.": "Prea lat pentru foaie, chiar și orizontal: în dreapta lipsește ceva."
 }

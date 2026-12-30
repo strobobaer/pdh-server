@@ -617,7 +617,9 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     **Browserprüfung 0.82.508** (30.12.2026): Funde mit 0.82.513 behoben, keine Migration; offen Browserprüfung am Testverbund und echte Drucker. Dauerregeln:
     Hängt SQL-Text von einem Fall ab, werden die Werte mit dem Text zusammen angehängt (Wächter `TestSQLFixedArgsAlwaysUsed`, Ausnahmen dort begründet); jeden
     KVP-Übergang prüft `TestKVPEveryStep`. Ein Filter, den nur die Adresse kennt, bekommt `data-pp-filter` (Filterzeile); gemeinsame Vorlagen
-    des klassischen Rahmens bleiben unverändert, dort blendet `pdh-print.css`/`offPaper` über vorhandene Klassen aus. Adressen des anderen Servers kennt `haPeerServers`.
+    des klassischen Rahmens bleiben unverändert, dort blendet `pdh-print.css`/`offPaper` über vorhandene Klassen aus. Adressen des anderen Servers kennt `haPeerServers`
+    (für die Druckersperre samt Namen und IPv6: `learnClusterPeers`). Rollende Kästen mit Tabelle öffnet im Druckbild nur `unroll` (`pdh-print.js`), vor dem Messen.
+    Eine Ausnahme des Wächters gilt für genau eine Abfrage samt Prüfsumme ihrer Textteile: Ändert sie sich, neu prüfen.
 
 28. **IT-Assets samt Vorgängen löschen** (Entwurf und Plan `2026-12-29-it-assets-loeschen`): mit 0.82.501 gebaut (Migrationen 570–574,
     `core/itdelete`, `it_deletion*.go`), im Browser geprüft 29.12.; offen Probe mit zwei Servern. Dauerregeln: Gelöscht wird nur über einen

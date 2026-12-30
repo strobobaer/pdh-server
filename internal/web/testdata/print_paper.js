@@ -80,4 +80,38 @@ const group = (value) => new El('DIV', {}, { querySelectorAll: (q) => (q === 'se
 const people = (...vals) => { const g = vals.map(group), f = form([input('text', 'x')], { method: 'post', 'hx-post': '/records/project/1/people' }, { querySelectorAll: (q) => (q === '.form-group' ? g : []) }); print([f]); return [f, ...g].map((e) => (e.hasAttribute('data-pp-off') ? 'weg' : 'da')).join(' '); };
 eq(people('', '__keep__'), 'weg weg weg', 'niemand zuständig');
 eq(people('', 'gruppe-1'), 'da weg da', 'nur die Gruppe gesetzt');
+
+// Rollende Kästen mit Tabelle zeigen auf dem Papier alles; andere und bloße Zellen bleiben, wie sie sind
+function rolled(css, wider, low) {
+  const set = {}, box = new El('DIV', {}, { scrollWidth: wider ? 900 : 300, clientWidth: 300, scrollHeight: 900, clientHeight: low ? 0 : 300, style: { setProperty: (n, v, p) => { set[n] = v + ' ' + p; } } });
+  const body = new El('BODY'), table = new El('TABLE');
+  table.parentElement = box; box.parentElement = body;
+  const W = { location: { search: '', pathname: '/' }, addEventListener() {}, pdhT: (s) => s };
+  new Function('window', 'document', 'navigator', src)(W, { readyState: 'complete', querySelector: () => null, querySelectorAll: () => [] }, { userAgent: '' });
+  W.pdhPrint.unroll({ body, defaultView: { getComputedStyle: () => css }, querySelectorAll: () => [table] });
+  return [set.overflow, set['max-height'], set.height].join('|');
+}
+const full = 'visible important|none important|auto important';
+eq(rolled({ overflowX: 'auto', overflowY: 'visible' }), full, 'overflow-x:auto');
+eq(rolled({ overflowX: 'scroll', overflowY: 'auto' }), full, 'overflow:scroll');
+eq(rolled({ overflowX: 'visible', overflowY: 'auto' }), full, 'nur nach unten gerollt');
+eq(rolled({ overflowX: 'hidden', overflowY: 'hidden' }, true), full, 'abgeschnittene Karte');
+eq(rolled({ overflowX: 'visible', overflowY: 'visible' }), '||', 'nichts gerollt');
+eq(rolled({ overflowX: 'hidden', overflowY: 'hidden' }, true, true), '||', 'zugeklappt bleibt zu');
+
+// Meldungen: nachladen, auch ein zweites Mal; fehlen sie, steht das auf dem Blatt statt „werden geladen…“
+function messages(answers) { // answers: je Anfrage true = kommt an
+  let now = [], sent = 0;
+  const sub = { textContent: 'Meldungen werden geladen…', matches: (s) => s === '.rec-sub' };
+  const el = { children: [sub], firstElementChild: sub, classList: { contains: () => false }, getClientRects: () => [1], getAttribute: () => '/work/ticket/1/feed?view=msgs' };
+  const ask = () => { if (answers[sent++]) { el.children = [1, 2]; el.firstElementChild = null; } };
+  const W = { location: { search: '', pathname: '/' }, addEventListener() {}, pdhT: (s) => s, setTimeout: (f) => now.push(f), htmx: { trigger() {}, ajax: (m, u, o) => { if (m === 'GET' && o.target === el) ask(); } } };
+  const D = { readyState: 'complete', querySelector: (s) => (s === '.pp-dlg' ? {} : null), querySelectorAll: (s) => (s.startsWith('.rec-msgs') ? [el] : []) };
+  new Function('window', 'document', 'navigator', src)(W, D, { userAgent: '' });
+  W.pdhPrint.page();
+  for (let i = 0; now.length && i < 100; i++) now.shift()();
+  return el.children.length > 1 ? 'da' : sub.textContent;
+}
+eq(messages([true]), 'da', 'Meldungen nachgeladen');
+eq(messages([false]), 'Die Meldungen fehlen hier: Sie ließen sich nicht laden.', 'Meldungen fehlen');
 process.exit(fails ? 1 : 0);

@@ -9963,5 +9963,9 @@
  "Am Auftrag liegt schon ein früher abgelegtes Protokoll. Ob es denselben Inhalt hat, kann das PDH nicht feststellen – bitte zuerst dort nachsehen (Reiter „Protokoll“).": "Siparişte daha önce kaydedilmiş bir rapor var. PDH içeriğin aynı olup olmadığını belirleyemiyor – lütfen önce oraya bakın (“Protokol” sekmesi).",
  "Trotzdem noch einmal ablegen": "Yine de tekrar kaydet",
  "Die Server vertreten einander. Bitte alle Freigaben für jeden dieser Server eintragen.": "Sunucular birbirinin yerine geçer. Lütfen tüm izinleri bu sunucuların her biri için girin.",
- "Dieser Server gehört zu einem Verbund, die Adresse des anderen Servers ist gerade nicht bekannt. Bitte sie von Hand ergänzen: Beide brauchen dieselben Freigaben.": "Bu sunucu bir kümeye ait; diğer sunucunun adresi şu anda bilinmiyor. Lütfen elle ekleyin: her ikisinin de aynı izinlere ihtiyacı var."
+ "Dieser Server gehört zu einem Verbund, die Adresse des anderen Servers ist gerade nicht bekannt. Bitte sie von Hand ergänzen: Beide brauchen dieselben Freigaben.": "Bu sunucu bir kümeye ait; diğer sunucunun adresi şu anda bilinmiyor. Lütfen elle ekleyin: her ikisinin de aynı izinlere ihtiyacı var.",
+ "Die Meldungen fehlen hier: Sie ließen sich nicht laden.": "Mesajlar burada eksik: yüklenemedi.",
+ "Die Meldungen ließen sich nicht laden und fehlen auf dem Ausdruck.": "Mesajlar yüklenemedi ve çıktıda yer almıyor.",
+ "Zu breit für das Blatt: Rechts fehlt etwas. Bitte „A4 quer“ wählen.": "Sayfa için çok geniş: sağ tarafta bir şey eksik. Lütfen “A4 yatay” seçin.",
+ "Zu breit für das Blatt, auch im Querformat: Rechts fehlt etwas.": "Sayfa için yatayda bile çok geniş: sağ tarafta bir şey eksik."
 }

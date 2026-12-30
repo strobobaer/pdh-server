@@ -143,6 +143,13 @@ func TestInternetProbeAndSheet(t *testing.T) {
 	if s := sheet(); !strings.Contains(s, "server-zwei") || !strings.Contains(s, "10.77.0.6") || strings.Contains(s, "10.77.0.7") || !strings.Contains(s, "Die Server vertreten einander") {
 		t.Error("zweiter Server fehlt auf dem Blatt oder der Zeuge steht darauf")
 	}
+	// der andere Server steht darauf, aber ohne Adresse: Auch das sagt das Blatt
+	f.h.mirrorPeerFetch = func(context.Context) (haStatus, error) {
+		return haStatus{Peers: []haNode{{ID: "server-zwei", Kind: "server"}}}, nil
+	}
+	if s := sheet(); !strings.Contains(s, "server-zwei") || !strings.Contains(s, "gehört zu einem Verbund") {
+		t.Error("Hinweis fehlt, dass die Adresse des zweiten Servers nicht bekannt ist")
+	}
 	f.h.mirrorPeerFetch = nil
 	f.st.Cluster = false
 	if strings.Contains(s, "api.telegram.org") {

@@ -487,6 +487,15 @@ func TestLabFourEyesAndProtocol(t *testing.T) {
 		t.Errorf("Protokoll ohne lab.release: %d", w.Code)
 	}
 	// Die Vorschau legt nichts ab, ohne Kennung führt der Weg dorthin
+	// Die Auswertung nimmt nur im neuen Rahmen die ganze Breite; die Seite des klassischen Rahmens bleibt, wie sie war
+	for _, frame := range []string{"classic", "new"} {
+		e.exec(`UPDATE users SET ui_frame = $2 WHERE id = $1::uuid`, r2, frame)
+		e.warm()
+		s := e.serve("/lab/{id}", e.h.LabOrderPage, e.req("GET", "/lab/"+o, r2, nil)).Body.String()
+		if !strings.Contains(s, `id="bewertung"`) || strings.Contains(s, `id="bewertung" style=`) != (frame == "new") {
+			t.Errorf("Karte „Bewertung“ im Rahmen %s", frame)
+		}
+	}
 	pre := e.serve("/lab/{id}/protocol", e.h.printPreview(e.h.LabProtocolPreview), e.req("GET", "/lab/"+o+"/protocol", r2, nil))
 	if pre.Code != http.StatusOK || !strings.HasPrefix(pre.Body.String(), "%PDF") {
 		t.Fatalf("Vorschau: %d %.200s", pre.Code, pre.Body)

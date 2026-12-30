@@ -9963,5 +9963,9 @@
  "Am Auftrag liegt schon ein früher abgelegtes Protokoll. Ob es denselben Inhalt hat, kann das PDH nicht feststellen – bitte zuerst dort nachsehen (Reiter „Protokoll“).": "Кај налогот веќе има порано зачуван извештај. PDH не може да утврди дали содржината е иста – прво проверете таму (картичка „Протокол“).",
  "Trotzdem noch einmal ablegen": "Сепак зачувај повторно",
  "Die Server vertreten einander. Bitte alle Freigaben für jeden dieser Server eintragen.": "Серверите се заменуваат меѓусебно. Внесете ги сите дозволи за секој од овие сервери.",
- "Dieser Server gehört zu einem Verbund, die Adresse des anderen Servers ist gerade nicht bekannt. Bitte sie von Hand ergänzen: Beide brauchen dieselben Freigaben.": "Овој сервер припаѓа на кластер, а адресата на другиот сервер моментално не е позната. Додајте ја рачно: на двата им требаат истите дозволи."
+ "Dieser Server gehört zu einem Verbund, die Adresse des anderen Servers ist gerade nicht bekannt. Bitte sie von Hand ergänzen: Beide brauchen dieselben Freigaben.": "Овој сервер припаѓа на кластер, а адресата на другиот сервер моментално не е позната. Додајте ја рачно: на двата им требаат истите дозволи.",
+ "Die Meldungen fehlen hier: Sie ließen sich nicht laden.": "Пораките недостасуваат овде: не можеа да се вчитаат.",
+ "Die Meldungen ließen sich nicht laden und fehlen auf dem Ausdruck.": "Пораките не можеа да се вчитаат и недостасуваат на отпечатокот.",
+ "Zu breit für das Blatt: Rechts fehlt etwas. Bitte „A4 quer“ wählen.": "Прешироко за листот: десно недостасува нешто. Изберете „A4 хоризонтално“.",
+ "Zu breit für das Blatt, auch im Querformat: Rechts fehlt etwas.": "Прешироко за листот, и хоризонтално: десно недостасува нешто."
 }

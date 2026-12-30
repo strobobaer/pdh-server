@@ -4,12 +4,15 @@ package web
 // und die Auskunft, ob der Drucker etwas bekommen haben kann. Der technische Wortlaut steht nur im Protokoll.
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
 	"net"
 	"net/http"
+	"slices"
+	"strings"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -56,15 +59,49 @@ func (h *Handler) haPeerServers(ctx context.Context) []haNode {
 	})
 }
 
+// peerLookup löst einen Namen auf; Tests setzen eigene Antworten.
+var peerLookup = net.DefaultResolver.LookupIPAddr
+
+// learnClusterPeers merkt sich alle Adressen der anderen Server: die Wege des Ausfallschutzes (auch als Name) und was der
+// Server über seine Netzwerkkarte meldet (IPv4 und IPv6). Ist noch nie ein Stand angekommen, sperrt es nichts; vor jedem
+// Drucken fragt es wieder nach.
 func (h *Handler) learnClusterPeers(ctx context.Context) {
-	list := []net.IP{}
-	for _, n := range h.haPeerServers(ctx) {
-		for _, p := range n.Paths {
-			if ip := net.ParseIP(hostOnly(p.Addr)); ip != nil {
-				list = append(list, ip)
+	peers := h.haPeerServers(ctx)
+	list := h.peerAddrsC.get(clusterPeersTTL, 24*time.Hour, func() ([]net.IP, bool) {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+		defer cancel()
+		out, ok := []net.IP{}, true
+		for _, n := range peers {
+			var addrs []string
+			for _, p := range n.Paths {
+				addrs = append(addrs, hostOnly(p.Addr))
+			}
+			if n.Net != nil {
+				addrs = append(append(addrs, n.Net.Addr), n.Net.IPv6...)
+			}
+			for _, a := range addrs {
+				a, _, _ = strings.Cut(a, "/") // Adresse mit Präfix
+				if a == "" {
+					continue
+				}
+				if ip := net.ParseIP(a); ip != nil {
+					out = append(out, ip)
+					continue
+				}
+				ips, err := peerLookup(ctx, a)
+				ok = ok && err == nil
+				for _, ip := range ips {
+					out = append(out, ip.IP)
+				}
 			}
 		}
-	}
+		if old := clusterPeers.Load(); !ok && old != nil { // Name gerade nicht auflösbar: Bekanntes gilt weiter
+			out = append(out, *old...)
+			slices.SortFunc(out, func(a, b net.IP) int { return bytes.Compare(a.To16(), b.To16()) })
+			out = slices.CompactFunc(out, net.IP.Equal)
+		}
+		return out, true
+	})
 	clusterPeers.Store(&list)
 }
 

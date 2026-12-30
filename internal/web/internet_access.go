@@ -637,6 +637,10 @@ func inetSheetServers(self inetSheetServer, peers []haNode) []inetSheetServer {
 				addrs = append(addrs, a)
 			}
 		}
+		if len(addrs) == 0 && n.Net != nil && n.Net.Addr != "" {
+			a, _, _ := strings.Cut(n.Net.Addr, "/")
+			addrs = []string{a}
+		}
 		out = append(out, inetSheetServer{n.ID, strings.Join(addrs, ", ")})
 	}
 	return out
@@ -647,7 +651,7 @@ type inetSheet struct {
 	Switch            string // dieselbe Liste mit bzw. ohne die ausgeschalteten Funktionen
 	Lang, Printed, By string
 	Servers           []inetSheetServer // dieser Server, im Verbund auch der andere
-	PeerMissing       bool              // Verbund, aber der andere Server ist gerade nicht bekannt
+	PeerMissing       bool              // Verbund, aber der andere Server oder seine Adresse ist gerade nicht bekannt
 	Rows, Direct      []inetSheetRow
 	All               bool
 	AptMissing        bool // der Update-Agent war nicht erreichbar: Paketserver fehlen
@@ -696,7 +700,7 @@ func (h *Handler) InternetSheetPage(w http.ResponseWriter, r *http.Request) {
 	host, _ := os.Hostname()
 	d := inetSheet{Print: h.orientedPrintView(r), Lang: lang, Printed: time.Now().Format("02.01.2006 15:04"), By: ssoActorName(getUser(r)), Servers: inetSheetServers(inetSheetServer{host, inetOwnAddr()}, h.haPeerServers(ctx)),
 		All: r.URL.Query().Get("alle") == "1", AptMissing: err != nil}
-	d.PeerMissing = st.Cluster && len(d.Servers) == 1
+	d.PeerMissing = st.Cluster && (len(d.Servers) == 1 || slices.ContainsFunc(d.Servers[1:], func(s inetSheetServer) bool { return s.Addr == "" }))
 	q := url.Values{printBackParam: {d.Print.Back}} // „Abbrechen“ führt auch nach dem Umschalten zurück
 	if !d.All {
 		q.Set("alle", "1")

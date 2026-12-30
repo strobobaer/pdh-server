@@ -780,15 +780,24 @@
     return '<!DOCTYPE html>' + copy.outerHTML;
   }
 
-  // Teile, die erst beim Hinblättern laden (Meldungen), vor dem Druckbild holen; höchstens 3 s warten
+  // Teile, die erst beim Hinblättern laden (Meldungen), vor dem Druckbild holen; höchstens 3 s warten. Kommen sie nicht,
+  // sagt es das Blatt, und then bekommt true.
   function loadRest(then) {
     function open() { // darin steht noch nur der Ladehinweis
       return Array.prototype.filter.call(D.querySelectorAll('.rec-msgs[hx-get]'), function (el) { return el.getClientRects().length && el.children.length === 1 && el.firstElementChild.matches('.rec-sub'); });
     }
     var left = open(), tries = 0;
-    if (!left.length || !W.htmx) { then(); return; }
+    if (!left.length || !W.htmx) { then(false); return; }
+    if (W.setGlobalStatus) W.setGlobalStatus('busy', T('Meldungen werden geladen…'));
     left.forEach(function (el) { W.htmx.trigger(el, 'intersect'); });
-    (function wait() { if (!open().length || ++tries > 30) then(); else W.setTimeout(wait, 100); })();
+    (function wait() {
+      var still = open();
+      // „intersect“ wirkt nur einmal: Ist die erste Anfrage gescheitert, selbst fragen
+      if (tries === 1) still.forEach(function (el) { if (!el.classList.contains('htmx-request')) W.htmx.ajax('GET', el.getAttribute('hx-get'), { source: el, target: el, swap: 'innerHTML' }); });
+      if (still.length && ++tries <= 30) { W.setTimeout(wait, 100); return; }
+      still.forEach(function (el) { el.firstElementChild.textContent = T('Die Meldungen fehlen hier: Sie ließen sich nicht laden.'); });
+      then(still.length > 0);
+    })();
   }
 
   // cls: Klasse an <html>, die nur für das Druckbild gilt (nur ein Teil der Seite)
@@ -796,9 +805,22 @@
   function page(cls) {
     if (opening) return;
     opening = true;
-    loadRest(function () { opening = false; show(cls); });
+    loadRest(function (missing) { opening = false; show(cls, missing); });
   }
-  function show(cls) {
+  // Auf dem Papier lässt sich nichts rollen: Kästen um eine Tabelle zeigen alles, erst dann wird gemessen und verkleinert
+  function unroll(doc) {
+    Array.prototype.forEach.call(doc.querySelectorAll('table'), function (t) {
+      for (var el = t.parentElement; el && el !== doc.body; el = el.parentElement) {
+        var css = doc.defaultView.getComputedStyle(el), roll = /auto|scroll/;
+        if (el.clientHeight < 5) continue; // zugeklappt oder nur für Vorleseprogramme
+        if (!roll.test(css.overflowX) && !roll.test(css.overflowY) && !(/hidden|clip/.test(css.overflowX) && el.scrollWidth > el.clientWidth)) continue;
+        el.style.setProperty('overflow', 'visible', 'important');
+        el.style.setProperty('max-height', 'none', 'important');
+        if (el.scrollHeight > el.clientHeight) el.style.setProperty('height', 'auto', 'important');
+      }
+    });
+  }
+  function show(cls, missing) {
     if (D.querySelector('.pp-dlg')) return;
     var mark = function (on) { if (cls) D.documentElement.classList.toggle(cls, on); };
     mark(true);
@@ -830,7 +852,15 @@
     var note = D.createElement('p');
     note.className = 'pp-note';
     note.textContent = T('Drucker, Anzahl und „Als PDF speichern“ wählst du danach im Druckdialog des Geräts.');
-    bar.append(title, lab, acts, note);
+    function hint() { var p = D.createElement('p'); p.className = 'pp-msg'; p.dataset.state = 'err'; p.setAttribute('role', 'status'); return p; }
+    var wideMsg = hint(), gone = hint();
+    bar.append(title, lab, acts, note, wideMsg, gone);
+    if (missing) {
+      var again = D.createElement('button');
+      again.type = 'button'; again.className = 'pp-btn'; again.textContent = T('Neu laden');
+      again.addEventListener('click', function () { close(); page(cls); });
+      gone.append(T('Die Meldungen ließen sich nicht laden und fehlen auf dem Ausdruck.'), ' ', again);
+    }
     var scroll = D.createElement('div'), hold = D.createElement('div'), paper = D.createElement('div'), frame = D.createElement('iframe');
     scroll.className = 'pp-scroll'; paper.className = 'pp-paper';
     hold.style.display = 'inline-block';
@@ -849,11 +879,14 @@
       paper.style.padding = EDGE + 'mm';
       frame.style.width = inner + 'px';
       rule();
+      unroll(doc);
       // Steht eine Tabelle über den Rand hinaus, alles verkleinern, statt Spalten abzuschneiden
-      for (var i = 0; i < 4 && zoom > 0.4 && (need = doc.documentElement.scrollWidth) > Math.ceil(inner); i++) {
+      for (var i = 0; i < 6 && zoom > 0.4 && (need = doc.documentElement.scrollWidth) > Math.ceil(inner); i++) {
         zoom = Math.max(0.4, zoom * inner / need - 0.002);
         rule();
       }
+      wideMsg.textContent = doc.documentElement.scrollWidth <= Math.ceil(inner) + 1 ? '' :
+        T(wide ? 'Zu breit für das Blatt, auch im Querformat: Rechts fehlt etwas.' : 'Zu breit für das Blatt: Rechts fehlt etwas. Bitte „A4 quer“ wählen.');
       frame.style.height = '0';
       frame.style.height = Math.max((wide ? 190 : 277) * MM, doc.documentElement.scrollHeight, doc.body.scrollHeight) + 'px';
       var k = Math.min(1, (scroll.clientWidth - 24) / w);
@@ -900,7 +933,7 @@
     wait();
   }
 
-  W.pdhPrint = { page: page };
+  W.pdhPrint = { page: page, unroll: unroll };
 
   function init() {
     var bar = D.querySelector('.pp-bar[data-pp]');
