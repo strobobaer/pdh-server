@@ -443,8 +443,9 @@ func (h *Handler) toolingChangeAllowed(r *http.Request, in tooling.ChangeInput) 
 	if in.In != "" && !h.toolingCan(r, permToolingChange, in.In) {
 		return tooling.At(tooling.StepIn, inField("rein", errors.New("Dieses Werkzeug darfst du nicht einbauen.")))
 	}
+	var out string // eingebautes Einzelwerkzeug
 	if in.ExpectUse != "" {
-		var out, part string
+		var part string
 		var sharpenable bool
 		err := h.db.QueryRow(ctx, `SELECT COALESCE(u.item_id::text, ''), COALESCE(u.part_id::text, ''), k.sharpenable FROM tooling_uses u JOIN tooling_places p ON p.id = u.place_id
 			JOIN tooling_kinds k ON k.id = p.kind_id WHERE u.id = $1::uuid AND u.place_id = $2::uuid`, in.ExpectUse, in.PlaceID).Scan(&out, &part, &sharpenable)
@@ -477,7 +478,7 @@ func (h *Handler) toolingChangeAllowed(r *http.Request, in tooling.ChangeInput) 
 			return tooling.At(tooling.StepOut, err)
 		}
 	}
-	if in.StorageID != "" && len(in.Nodes) == 0 {
+	if in.StorageID != "" && out != "" { // bei Kleinteilen steht der Ort in in.Nodes
 		if err := h.toolingNodeAllowed(r, permToolingChange, in.StorageID); err != nil {
 			return tooling.At(tooling.StepOut, err)
 		}

@@ -113,6 +113,7 @@ type StockMovement struct {
 	UserName          string       `json:"user_name,omitempty"`
 
 	stornoDelta float64 // nur Storno: Bestandsänderung der Gegenbuchung (vorzeichenbehaftet)
+	tooling     bool    // Schritt des Werkzeugarchivs: darf am Ort „im Einsatz“ buchen (checkToolingInUse)
 	priceFixed  bool    // der Preis (auch „keiner“) ist vorgegeben – bookTx liest dann nicht den Stammpreis
 }
 
@@ -221,6 +222,7 @@ type BookMovementInput struct {
 	InfrastructureID  string       `json:"infrastructure_id,omitempty"`
 	Reason            string       `json:"reason,omitempty"` // Grund; bei einer Korrektur Pflicht (die Schnittstelle nimmt ersatzweise notes)
 	NoNegative        bool         `json:"-"`
+	Tooling           bool         `json:"-"` // Schritt des Werkzeugarchivs (checkToolingInUse)
 }
 
 type CreateFieldDefInput struct {
@@ -472,6 +474,12 @@ func bookTx(ctx context.Context, tx pgx.Tx, m *StockMovement) error {
 		return &NegativeStockError{Have: current, Would: newQty}
 	}
 	m.QtyAfter = newQty
+	// Inventuren (auch ihr Storno) buchen, was gezählt wurde
+	if !neutral && !m.tooling && m.Type != MovementInventory && m.StocktakeID == "" {
+		if err := checkToolingInUse(ctx, tx, m.PartID, m.StorageNodeID, current, newQty); err != nil {
+			return err
+		}
+	}
 
 	// Stückpreis zum Buchungszeitpunkt (FE-22): vorgegeben (Ausgabe, Rückgabe, Storno) oder der Stammpreis
 	if m.UnitPrice == nil && m.PriceSource == "" && !m.priceFixed {
@@ -555,6 +563,31 @@ func bookTx(ctx context.Context, tx pgx.Tx, m *StockMovement) error {
 		UPDATE spare_parts SET stock_qty = COALESCE((SELECT SUM(qty) FROM spare_part_stock WHERE part_id=$1), 0), updated_at=NOW()
 		WHERE id=$1`, m.PartID); err != nil {
 		return err
+	}
+	return nil
+}
+
+// checkToolingInUse: Den Bestand der Kleinteile an einem Lagerort „im Einsatz“ ändern nur Einbau und Ausbau (internal/core/tooling).
+// Sonst gälten eingebaute Teile als frei oder freie als eingebaut. Erlaubt bleibt, was eine Abweichung zur eingebauten Menge
+// verkleinert – etwa nach einer Inventur.
+func checkToolingInUse(ctx context.Context, tx pgx.Tx, part, node string, before, after float64) error {
+	var known bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM tooling_parts WHERE part_id = $1::uuid)`, part).Scan(&known); err != nil || !known {
+		return err
+	}
+	// Die Einstellungen sperren den Lagerort FOR UPDATE, bevor sie seine Aufgabe ändern
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM storage_nodes WHERE id = $1::uuid FOR SHARE`, node); err != nil {
+		return err
+	}
+	var inUse bool
+	var open float64
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM tooling_node_roles WHERE storage_node_id = $2::uuid AND role = 'in_use'),
+			COALESCE((SELECT SUM(u.qty) FROM tooling_uses u JOIN tooling_part_events e ON e.use_id = u.id AND e.action = 'mount' AND e.undone_at IS NULL
+				WHERE u.part_id = $1::uuid AND u.ended_at IS NULL AND u.voided_at IS NULL AND e.to_node_id = $2::uuid), 0)::float8`, part, node).Scan(&inUse, &open); err != nil {
+		return err
+	}
+	if inUse && math.Abs(after-open) > math.Abs(before-open)+0.0005 {
+		return ErrToolingInUse
 	}
 	return nil
 }

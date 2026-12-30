@@ -37,6 +37,8 @@ type TransferOpts struct {
 	// MaxItems hebt die Grenze MaxTransferItems an, wenn der Aufrufer die Positionen selbst bildet
 	// (eine Bestellung kann aus vielen Fächern kommen).
 	MaxItems int
+	// Tooling: Schritt des Werkzeugarchivs, darf am Ort „im Einsatz“ buchen (checkToolingInUse).
+	Tooling bool
 }
 
 // TransferRefused: Eine Position lässt sich nicht umbuchen (Bestand, Inventur, Lagerort) – der Text ist für die Person bestimmt.
@@ -192,7 +194,7 @@ func (p transferPlan) book(ctx context.Context, tx pgx.Tx, userID string, opts T
 	moves := make([]*StockMovement, 2*len(items))
 	order := make([]int, len(moves))
 	for i, it := range items {
-		base := StockMovement{PartID: it.PartID, Qty: it.Qty, Reference: opts.Reference, Notes: opts.Notes, TransferID: id, TransferPos: i + 1, CreatedBy: userID}
+		base := StockMovement{PartID: it.PartID, Qty: it.Qty, Reference: opts.Reference, Notes: opts.Notes, TransferID: id, TransferPos: i + 1, CreatedBy: userID, tooling: opts.Tooling}
 		src, dst := base, base
 		src.Type, src.StorageNodeID, src.NoNegative = MovementTransfer, it.FromNodeID, true
 		dst.Type, dst.StorageNodeID = MovementIn, it.ToNodeID

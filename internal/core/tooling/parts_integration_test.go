@@ -302,13 +302,63 @@ func TestPartsStockSideGuards(t *testing.T) {
 	if _, err := e.svc().Storno(ctx, r.Moves[0].ID, "Test", e.user, inventory.StornoOpts{}); !errors.Is(err, inventory.ErrToolingMove) {
 		t.Fatalf("Storno im Lager: %v", err)
 	}
-	// Bestand „im Einsatz“ von Hand weggebucht: Ausbau wird abgelehnt, nicht ins Minus
-	if _, err := e.svc().Book(ctx, &inventory.BookMovementInput{PartID: e.part, Type: inventory.MovementOut, Qty: 2, StorageNodeID: e.inUse, Reference: "Test"}, e.user); err != nil {
-		t.Fatal(err)
+	// Der Bestand „im Einsatz“ folgt nur den Einsätzen: von Hand weder weg noch dazu
+	manual := func(typ inventory.MovementType, qty float64) error {
+		_, err := e.svc().Book(ctx, &inventory.BookMovementInput{PartID: e.part, Type: typ, Qty: qty, StorageNodeID: e.inUse, Reference: "Test", Reason: "Test"}, e.user)
+		return err
 	}
+	guarded := func(what string, err error) {
+		t.Helper()
+		if !errors.Is(err, inventory.ErrToolingInUse) {
+			t.Fatalf("%s: %v", what, err)
+		}
+	}
+	move := func(from, to string) error {
+		_, _, err := e.svc().Transfer(ctx, []inventory.TransferItem{{PartID: e.part, FromNodeID: from, ToNodeID: to, Qty: 1}}, e.user, inventory.TransferOpts{})
+		return err
+	}
+	guarded("Ausgang", manual(inventory.MovementOut, 2))
+	guarded("Zugang", manual(inventory.MovementIn, 1))
+	guarded("Korrektur", manual(inventory.MovementCorrect, 3))
+	guarded("Umbuchung weg", move(e.inUse, e.sharp))
+	guarded("Umbuchung hin", move(e.sharp, e.inUse))
+	e.wantStock(6, 4, 0, 0)
+	// Die Inventur bucht, was gezählt wurde. Danach geht der Ausbau erst, wenn der Bestand wieder zum Einsatz passt.
+	count := func(qty float64) string {
+		t.Helper()
+		session, _, err := e.svc().CreateStocktake(ctx, &inventory.CreateStocktakeInput{FromNodeID: e.inUse, ToNodeID: e.inUse}, e.user, func([]string) error { return nil })
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := e.svc().SubmitCounts(ctx, session.ID, &inventory.SubmitCountsInput{Items: []inventory.CountItemInput{{ItemID: e.id(`SELECT id::text FROM inventory_session_items WHERE session_id = $1 AND part_id = $2`, session.ID, e.part), CountedQty: &qty}}}, e.user); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.svc().BookStocktakeChecked(ctx, session.ID, e.user, func([]inventory.PartAtNode) error { return nil }, inventory.BookStocktakeOpts{WithoutConfirmationReason: "Test ohne Bestätigung"}); err != nil {
+			t.Fatal(err)
+		}
+		return session.ID
+	}
+	first := count(2)
+	e.wantStock(6, 2, 0, 0)
 	_, err := e.swap(ChangeInput{ExpectUse: r.InUse, OutBlunt: 4})
 	wantRefused(t, err, "Ausbau ohne Bestand")
-	e.bookIn(e.inUse, 2)
+	guarded("noch weiter weg", manual(inventory.MovementOut, 1))
+	guarded("zu viel zurück", manual(inventory.MovementIn, 5))
+	if err := manual(inventory.MovementCorrect, 4); err != nil {
+		t.Fatal(err)
+	}
+	second := count(7)
+	if err := move(e.inUse, e.sharp); err != nil { // Überzähliges darf weg
+		t.Fatal(err)
+	}
+	if err := manual(inventory.MovementOut, 2); err != nil {
+		t.Fatal(err)
+	}
+	guarded("wieder passend", manual(inventory.MovementOut, 1))
+	if err := testdb.PurgeStock(ctx, e.pool, testdb.Scope{Sessions: []string{first, second}}); err != nil {
+		t.Fatal(err)
+	}
+	e.exec(`UPDATE spare_part_stock SET qty = CASE WHEN storage_node_id = $2 THEN 4 ELSE 6 END WHERE part_id = $1 AND storage_node_id IN ($2, $3)`, e.part, e.inUse, e.sharp)
 	// laufende Inventur am Zielort
 	e.bookIn(e.blunt, 1)
 	session, _, err := e.svc().CreateStocktake(ctx, &inventory.CreateStocktakeInput{FromNodeID: e.blunt, ToNodeID: e.blunt}, e.user, func([]string) error { return nil })
@@ -478,4 +528,53 @@ func TestPartRoles(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.exec(`UPDATE tooling_stock_roles SET storage_node_id = $2 WHERE id = $1`, inUse, e.inUse)
+}
+
+// Nach dem letzten Ausbau darf der Ort „im Einsatz“ wechseln. Zurücknehmen geht dann nicht mehr: Die Teile gälten am alten Ort als scharf.
+func TestPartsUndoNeedsRole(t *testing.T) {
+	e := newPartEnv(t, 10)
+	free := e.id(`INSERT INTO storage_nodes (name, type, created_by) VALUES ('WZ frei '||gen_random_uuid(), 'regal', $1) RETURNING id::text`, e.user)
+	t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM storage_nodes WHERE id = $1`, free) })
+	role := func(role, node string) {
+		t.Helper()
+		id := e.id(`SELECT id::text FROM tooling_stock_roles WHERE department_id = $1 AND role = $2`, e.dept, role)
+		if err := e.tx(func(tx pgx.Tx) error { return SetRole(context.Background(), tx, RoleInput{ID: id, NodeID: node, By: e.user}) }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := e.mustSwap(ChangeInput{InPart: e.part, InNode: e.sharp, InQty: 4, At: ago(9)})
+	e.mustSwap(ChangeInput{ExpectUse: r.InUse, OutBlunt: 4, At: ago(5)})
+	role(RoleInUse, free)
+	wantRefused(t, e.undoLast(false), "Ausbau zurück an einen Ort für scharfe Teile")
+	e.wantStock(6, 0, 4, 0)
+	if e.id(`SELECT (ended_at IS NOT NULL)::text FROM tooling_uses WHERE id = $1`, r.InUse) != "true" {
+		t.Fatal("Einsatz läuft wieder")
+	}
+	role(RoleInUse, e.inUse)
+	if err := e.undoLast(false); err != nil {
+		t.Fatal(err)
+	}
+	e.mustSwap(ChangeInput{ExpectUse: r.InUse, OutBlunt: 4, At: ago(4)})
+	// stumpf → außer Haus; danach steht der alte Ort für nichts mehr
+	if err := e.step(PartStepInput{Action: PartSend, FromNode: e.blunt, Qty: 4}); err != nil {
+		t.Fatal(err)
+	}
+	role(RoleBlunt, free)
+	wantRefused(t, e.undoLast(false), "Versand zurück an einen Ort für scharfe Teile")
+	e.wantStock(6, 0, 0, 4)
+	role(RoleBlunt, e.blunt)
+	if err := e.undoLast(false); err != nil {
+		t.Fatal(err)
+	}
+	e.wantStock(6, 0, 4, 0)
+}
+
+// Ein Ersatzteil, das schon an einem Ort „im Einsatz“ liegt, wird kein Kleinteil: Es gälte als eingebaut.
+func TestPartKindNotInUseNode(t *testing.T) {
+	e := newPartEnv(t, 0)
+	if err := e.tx(func(tx pgx.Tx) error { return SetPartKind(context.Background(), tx, e.part, "", e.user) }); err != nil {
+		t.Fatal(err)
+	}
+	e.bookIn(e.inUse, 3)
+	wantField(t, e.tx(func(tx pgx.Tx) error { return SetPartKind(context.Background(), tx, e.part, e.kind, e.user) }), "part_id")
 }

@@ -732,6 +732,15 @@ func (h *Handler) toolingPartUndo(r *http.Request, once func(context.Context, pg
 		case u.Use == "" && !u.Gone && !h.toolingPartCan(r, permToolingSharpen, id):
 			return errors.New("Keine Berechtigung.")
 		}
+		perm := permToolingSharpen // wie beim Buchen: das Werkzeugrecht an jedem Lagerort
+		if u.Gone {
+			perm = permToolingRetire
+		}
+		for _, n := range u.Nodes {
+			if u.Use == "" && !h.bookAllowedAt(r, perm, id, n.Node) {
+				return errors.New("Für diesen Lagerort fehlt dir das Recht.")
+			}
+		}
 		return h.toolingPartNodesAllowed(r, u.Nodes)
 	}
 	in.Admin = u.Gone // allowed hat das Recht geprüft

@@ -13,7 +13,7 @@
   {{if eq .Tab "overview"}}
   {{if .Action}}<div id="aktion">{{template "tooling-part-action" .}}</div>{{end}}
   <div class="card">{{template "tooling-part-counts" .P}}
-    {{with .Mounted}}<p class="tl-warn" style="margin:var(--sp-3) 0 0">{{t "An den Einsatzstellen sind eingebaut:"}} {{.}}. {{t "Das weicht vom Bestand „im Einsatz“ ab. Bitte im Lager prüfen, ob dort umgebucht wurde."}}</p>{{end}}
+    {{with .Mounted}}<p class="tl-warn" style="margin:var(--sp-3) 0 0">{{t "An den Einsatzstellen sind eingebaut:"}} {{.}}. {{t "Das weicht vom Bestand „im Einsatz“ ab, zum Beispiel nach einer Inventur. Bitte den Bestand an diesem Lagerort im Lager auf die eingebaute Menge korrigieren; was wirklich fehlt, danach beim Ausbau als ausgemustert oder verbraucht eintragen."}}</p>{{end}}
     <p class="rec-sub" style="margin:var(--sp-3) 0 0">{{t "Wechsel gesamt"}}: <b>{{.Planned}}</b> {{t "planmäßig"}} · <b>{{.Unplanned}}</b> {{t "außerplanmäßig"}}{{if .SeeCost}} · {{t "Schärfkosten"}}: <b>{{with .Costs}}{{.}} €{{else}}–{{end}}</b>{{end}}</p></div>
   <div class="card"><div class="card-title"><span><i class="ti ti-building-warehouse" aria-hidden="true"></i> {{t "Lagerorte"}}</span></div>
     {{if .Places}}<div class="lb-scroll"><table class="lb-table tl-row"><thead><tr><th>{{t "Lagerort"}}</th><th>{{t "Zustand"}}</th><th class="lb-num">{{t "Menge"}}</th></tr></thead>

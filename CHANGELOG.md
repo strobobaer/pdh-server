@@ -24,6 +24,7 @@ im Kapitel „Versionen & Updates“ an.
 ### Geändert
 
 - Lagerbewegungen aus dem Werkzeugarchiv lassen sich nicht im Lager stornieren, sondern nur am Werkzeug oder Kleinteil zurücknehmen. So bleiben Einsatz und Bestand gleich.
+- Am Lagerort „im Einsatz“ bucht nur noch der Werkzeugwechsel. Weicht der Bestand dort nach einer Inventur ab, sagt ein Hinweis am Kleinteil, wie du ihn berichtigst.
 - Am Terminal lassen sich Kleinteile nicht wechseln; dort steht ein Hinweis, das am PC zu tun.
 
 ## [0.82.513] – 2026-12-30

@@ -56,6 +56,9 @@ type StornoOpts struct {
 // ErrToolingMove: die Buchung gehört zu einem Schritt des Werkzeugarchivs (tooling_stock_moves).
 var ErrToolingMove = errors.New("Diese Buchung gehört zum Werkzeugarchiv. Bitte dort den Schritt zurücknehmen (Werkzeuge → Kleinteile oder Akte des Werkzeugs).")
 
+// ErrToolingInUse: Der Bestand „im Einsatz“ folgt nur den Einsätzen (checkToolingInUse).
+var ErrToolingInUse = errors.New("Diese Teile sind laut Werkzeugarchiv eingebaut. Bitte den Werkzeugwechsel buchen – im Lager lässt sich hier nur eine Abweichung zur eingebauten Menge berichtigen.")
+
 // Storno storniert die Buchung id (bei einer Umlagerung beide Seiten) und liefert die neuen
 // Stornobuchungen. Fehler: ErrStornoReason, ErrNotStornable, ErrAlreadyStorniert,
 // *AreaLockedError (Lagerort in einer laufenden Inventur), *NegativeStockError (Bestand reicht
@@ -151,6 +154,7 @@ func stornoTx(ctx context.Context, tx pgx.Tx, id, reason, userID string, opts St
 			return nil, err
 		}
 		m := counterMovement(o, reason, userID, opts.AllowNegative)
+		m.tooling = opts.Tooling
 		if strings.TrimSpace(o.Reference) == "" {
 			m.Reference = "Storno"
 		}

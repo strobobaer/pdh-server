@@ -913,6 +913,14 @@ func Delete(ctx context.Context, tx pgx.Tx, id, by string) ([]*inventory.StockMo
 	if used {
 		return nil, refuse("Das Werkzeug hatte schon einen Einsatz, eine Schärfung oder einen Schärfauftrag. Bitte ausmustern statt löschen.")
 	}
+	var other bool // Das Stück lag scharf im Lager und muss dort wieder als scharf zählen
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM tooling_stock_moves t JOIN stock_movements m ON m.id = t.movement_id
+		JOIN tooling_node_roles r ON r.storage_node_id = m.storage_node_id WHERE t.item_id = $1::uuid)`, id).Scan(&other); err != nil {
+		return nil, err
+	}
+	if other {
+		return nil, refuse("Der Lagerort, aus dem dieses Werkzeug kam, ist inzwischen kein Lagerort für scharfe Teile mehr. Bitte ausmustern statt löschen.")
+	}
 	moves, err := reverseMoves(ctx, tx, "item_id", id, "Werkzeug gelöscht", by)
 	if err != nil {
 		return nil, err
