@@ -60,6 +60,16 @@ var kvpStatuses = []kvpStatusDef{
 	{"parked", "Zurückgestellt", "ti-player-pause", "b-gray"},
 }
 
+// StatusText nennt den gefilterten Stand für die Filterzeile im Ausdruck; leer bei einer Sammelauswahl (die nennt ihre Taste).
+func (f kvpFilter) StatusText() string {
+	for _, s := range kvpStatuses {
+		if s.Key == f.Status {
+			return s.Label
+		}
+	}
+	return ""
+}
+
 func kvpStatus(key string) kvpStatusDef {
 	for _, s := range kvpStatuses {
 		if s.Key == key {
@@ -476,7 +486,7 @@ func kvpRedirect(w http.ResponseWriter, r *http.Request, target, msg string, err
 		sep = "&"
 	}
 	if err != nil {
-		target += sep + "err=" + url.QueryEscape(err.Error())
+		target += sep + "err=" + url.QueryEscape(plainErr(err)) // nie der Wortlaut der Datenbank
 	} else if msg != "" {
 		target += sep + "msg=" + url.QueryEscape(msg)
 	}
@@ -1498,13 +1508,17 @@ func (h *Handler) KVPAdvanceWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := getUser(r).ID
-	set := "status=$1, updated_at=NOW()"
+	set, args := "status=$1, updated_at=NOW()", []any{to, k.ID}
+	arg := func(v any) string { // je Schritt nur die Werte mitgeben, die der Text auch nennt
+		args = append(args, v)
+		return "$" + strconv.Itoa(len(args))
+	}
 	switch to {
 	case "review":
-		set += ", reviewer_id=COALESCE(reviewer_id, $3::uuid)"
+		set += ", reviewer_id=COALESCE(reviewer_id, " + arg(nullID(u)) + "::uuid)"
 	case "plan", "rejected", "parked":
 		if k.Undecided() || k.Status == "parked" {
-			set += ", decided_at=NOW(), decided_by=$3::uuid, decision_note=$4"
+			set += ", decided_at=NOW(), decided_by=" + arg(nullID(u)) + "::uuid, decision_note=" + arg(note)
 		}
 		if to == "plan" && k.Status == "check" {
 			// neuer PDCA-Zyklus: Pruefergebnis zuruecksetzen, Begruendung bleibt in der Historie
@@ -1516,7 +1530,7 @@ func (h *Handler) KVPAdvanceWeb(w http.ResponseWriter, r *http.Request) {
 	case "done":
 		set += ", closed_at=NOW(), archived_at=NOW()"
 	}
-	_, err := h.db.Exec(ctx, `UPDATE kvp_ideas SET `+set+` WHERE id=$2::uuid`, to, k.ID, nullID(u), note)
+	_, err := h.db.Exec(ctx, `UPDATE kvp_ideas SET `+set+` WHERE id=$2::uuid`, args...)
 	if err != nil {
 		kvpRedirect(w, r, back, "", err)
 		return

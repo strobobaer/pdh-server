@@ -9681,7 +9681,7 @@
  "beliebig": "any",
  "eigener Mailserver": "own mail server",
  "eigener Broker": "own broker",
- "Zeitserver oder Zeitserver im Haus": "time server or in-house time server",
+ "Zeitserver im Internet oder im Haus": "time server on the internet or in-house",
  "DNS-Server, der Internetnamen auflöst": "DNS server that resolves internet names",
  "Die Datei ist leer. Bitte die Zertifikatsdatei des Betreuers wählen (.crt, .cer oder .pem).": "The file is empty. Please choose the certificate file from the firewall administrator (.crt, .cer or .pem).",
  "Die Datei enthält einen privaten Schlüssel. Er gehört nicht hierher: Bitte beim Betreuer nur das Stammzertifikat ohne Schlüssel anfordern.": "The file contains a private key. It does not belong here: please ask the firewall administrator for the root certificate only, without a key.",
@@ -9961,7 +9961,7 @@
  "Dieses Protokoll ist schon am Auftrag abgelegt, seitdem hat sich nichts geändert. Ohne den Aufdruck „Entwurf“ druckst du es aus der abgelegten Datei am Auftrag, Reiter „Protokoll“.": "This report is already filed with the order and nothing has changed since. To print it without the “Draft” mark, use the filed document on the order, “Report” tab.",
  "Dieses Protokoll ist schon am Auftrag abgelegt, seitdem hat sich nichts geändert. Es wurde keine zweite Datei angelegt.": "This report is already filed with the order and nothing has changed since. No second file was created.",
  "Die Druckeradresse ist ungültig": "The printer address is invalid",
- "Die Druckeradresse ist nicht erlaubt (Firmennetz ja; der Server selbst, link-local und Metadaten-Adressen nie)": "The printer address is not allowed (company network yes; the server itself, link-local and metadata addresses never)",
+ "Die Druckeradresse ist nicht erlaubt (Firmennetz ja; der Server selbst, der andere Server im Verbund, link-local und Metadaten-Adressen nie)": "The printer address is not allowed (company network yes; the server itself, the other server in the cluster, link-local and metadata addresses never)",
  "Der Name des Druckers ist im Netz nicht bekannt": "The printer's name is not known on the network",
  "Der Drucker nimmt an dieser Adresse und diesem Port keine Verbindung an": "The printer does not accept connections at this address and port",
  "Der Drucker antwortet nicht": "The printer does not respond",
@@ -10024,5 +10024,11 @@
  "Den Gesamtbetrag kannst du hier nicht verteilen: Zum Auftrag gehören Werkzeuge, bei denen du keine Kosten eintragen darfst. Bitte die Beträge einzeln eintragen.": "You cannot distribute the total here: the order includes tools for which you may not enter costs. Please enter the amounts individually.",
  "Einen Gesamtbetrag gibt es hier nicht: Zum Auftrag gehören Werkzeuge, bei denen du keine Kosten eintragen darfst.": "No total is available here: the order includes tools for which you may not enter costs.",
  "Inzwischen geändert. Im Feld steht der neue Betrag. Deine Eingabe, nicht gespeichert:": "Changed in the meantime. The field shows the new amount. Your entry, not saved:",
- "die ganze Rechnung: schon eingetragene Beträge werden abgezogen, der Rest verteilt sich auf die Werkzeuge ohne Betrag": "the whole invoice: amounts already entered are deducted, the rest is spread over the tools without an amount"
+ "die ganze Rechnung: schon eingetragene Beträge werden abgezogen, der Rest verteilt sich auf die Werkzeuge ohne Betrag": "the whole invoice: amounts already entered are deducted, the rest is spread over the tools without an amount",
+ "Die Server vertreten einander. Bitte alle Freigaben für jeden dieser Server eintragen.": "The servers stand in for each other. Please enter all rules for each of these servers.",
+ "Dieser Server gehört zu einem Verbund, die Adresse des anderen Servers ist gerade nicht bekannt. Bitte sie von Hand ergänzen: Beide brauchen dieselben Freigaben.": "This server belongs to a cluster; the address of the other server is not known at the moment. Please add it by hand: both need the same rules.",
+ "Die Meldungen fehlen hier: Sie ließen sich nicht laden.": "The messages are missing here: they could not be loaded.",
+ "Die Meldungen ließen sich nicht laden und fehlen auf dem Ausdruck.": "The messages could not be loaded and are missing on the printout.",
+ "Zu breit für das Blatt: Rechts fehlt etwas. Bitte „A4 quer“ wählen.": "Too wide for the sheet: something is missing on the right. Please choose “A4 landscape”.",
+ "Zu breit für das Blatt, auch im Querformat: Rechts fehlt etwas.": "Too wide for the sheet, even in landscape: something is missing on the right."
 }

@@ -19,7 +19,7 @@
   </div>
 </div>{{end}}
 {{if .Gone}}<div class="rec-msg err" role="alert" style="margin-bottom:var(--sp-3)">{{t "Dieses IT-Asset gibt es nicht mehr. Wahrscheinlich wurde es gelöscht."}}{{if .CanLog}} <a href="/it/loeschungen">{{t "Zum Protokoll der Löschungen"}}</a>{{end}}</div>{{end}}
-<div class="stats" style="grid-template-columns:repeat(4,1fr);margin-bottom:18px">
+{{if .NewFrame}}{{with .FilterLabel}}<span data-pp-filter="{{t "Kategorie"}}: {{t .}}" hidden></span>{{end}}{{if eq .NetFilter "offline"}}<span data-pp-filter="{{t "Nur offline"}}" hidden></span>{{end}}{{end}}<div class="stats" style="grid-template-columns:repeat(4,1fr);margin-bottom:18px">
   <div class="stat s-blue"><div class="stat-label">Gesamt</div><div class="stat-val">{{.Stats.total}}</div></div>
   <div class="stat s-green"><div class="stat-label">Aktiv</div><div class="stat-val">{{.Stats.active}}</div></div>
   <div class="stat s-amber"><div class="stat-label">Server</div><div class="stat-val">{{.Stats.servers}}</div></div>

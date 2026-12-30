@@ -109,7 +109,7 @@ const json = (status, o) => ({ status, body: JSON.stringify(o) });
 
   // Anzahl ungültig: Hinweis am Feld, gesendet wird nichts; nach der Korrektur geht es weiter
   for (const v of ['', '0']) {
-    const n = el({}); n.value = v; n.min = '1'; n.max = '50'; n.focus = () => {}; n.checkValidity = () => n.value !== '0';
+    const n = el({}); n.value = v; n.min = '1'; n.max = '50'; let focus = 0; n.focus = () => { focus++; }; n.checkValidity = () => n.value !== '0';
     const hints = []; n.parentNode = { querySelector: () => hints[0] || null, appendChild: (k) => { k.remove = () => hints.pop(); hints.push(k); } };
     p = open({}, [json(200, { state: 'ok', message: 'gesendet' })], [], null, null, { numbers: [n] });
     p.main.click();
@@ -117,7 +117,10 @@ const json = (status, o) => ({ status, body: JSON.stringify(o) });
     eq(p.posts.length, 0, 'Anzahl „' + v + '“: nicht gesendet');
     eq((hints[0] || {}).textContent, 'Bitte eine ganze Zahl eingeben: 1–50', 'Anzahl „' + v + '“: Hinweis');
     eq(p.main.disabled, true, 'Anzahl „' + v + '“: Drucken gesperrt');
-    n.value = '3'; n.on.input(); p.bar.on.input({ target: { matches: () => true } });
+    const type = () => { if (n.on.input) n.on.input(); p.bar.on.input({ target: { matches: () => true } }); }, before = focus;
+    type(); // weiter unten getippt, dieses Feld ist noch falsch
+    eq(focus, before, 'Anzahl „' + v + '“: der Fokus springt beim Tippen nicht zurück');
+    n.value = '3'; type();
     eq(p.main.disabled, false, 'Anzahl berichtigt: Drucken frei');
     n.attrs['data-pp-bad'] = ''; p.bar.on.input({ target: { matches: () => true } }); // vom Server abgelehnt: erst neu laden
     eq(p.main.disabled, true, 'Anzahl vom Server abgelehnt: gesperrt');

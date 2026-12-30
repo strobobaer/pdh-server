@@ -9,8 +9,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"pdh/internal/hostnet"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestPrintCount(t *testing.T) {
@@ -62,6 +64,88 @@ func TestPrinterFaults(t *testing.T) {
 	if got := printerErrText("", errors.New("dial tcp 10.0.0.1:9100: refused")); strings.Contains(got, "dial") {
 		t.Errorf("technischer Text: %q", got)
 	}
+}
+
+// Im Verbund ist auch der andere Server kein Drucker (nach einem Rollentausch wäre er der Server selbst); der Zeuge zählt nicht.
+func TestPrinterClusterPeerAddress(t *testing.T) {
+	old := ifaceAddrs
+	t.Cleanup(func() { ifaceAddrs = old; clusterPeers.Store(nil) })
+	ifaceAddrs = func() ([]net.Addr, error) { return nil, nil }
+	fail := false
+	h := &Handler{mirrorPeerFetch: func(context.Context) (haStatus, error) {
+		if fail {
+			return haStatus{}, errors.New("weg")
+		}
+		return haStatus{Peers: []haNode{
+			{ID: "zwei", Kind: "server", Paths: []haPath{{Addr: "10.77.0.6:8095"}, {Addr: "10.78.0.6:8095"}}},
+			{ID: "zeuge", Kind: "witness", Paths: []haPath{{Addr: "10.77.0.7:8095"}}},
+		}}, nil
+	}}
+	h.learnClusterPeers(context.Background())
+	fail = true
+	h.peerServersC.at = time.Time{} // Ausfallschutz antwortet gerade nicht: der letzte Stand gilt weiter
+	h.learnClusterPeers(context.Background())
+	for host, blocked := range map[string]bool{"10.77.0.6": true, "10.78.0.6": true, "::ffff:10.77.0.6": true, "10.77.0.7": false, "10.77.0.8": false} {
+		for _, kind := range []string{"network", "zebra"} {
+			err := validatePrinterConfig(kind, map[string]string{"host": host, "protocol": "ipp", "label_width_mm": "100", "label_height_mm": "50"})
+			if (err != nil) != blocked {
+				t.Errorf("%s %s: %v", kind, host, err)
+			}
+			if blocked && (err.Error() != msgPrinterAddr || errField(err) != kind+"_host") {
+				t.Errorf("%s %s: %v Feld %q", kind, host, err, errField(err))
+			}
+		}
+	}
+	if err := outboundHostOK("10.77.0.6", outboundPolicy{AllowPrivate: true}); err != nil {
+		t.Errorf("andere Verbindungen zum zweiten Server bleiben erlaubt: %v", err)
+	}
+}
+
+// Der Partner steht im Ausfallschutz auch als Name, und er hat mehr Adressen als die gemeldeten Wege. War noch nie ein Stand
+// da, bleibt jeder Drucker erlaubt – geprüft wird beim nächsten Drucken wieder.
+func TestPrinterClusterPeerNames(t *testing.T) {
+	oldIf, oldLook := ifaceAddrs, peerLookup
+	t.Cleanup(func() { ifaceAddrs, peerLookup = oldIf, oldLook; clusterPeers.Store(nil) })
+	ifaceAddrs = func() ([]net.Addr, error) { return nil, nil }
+	names := map[string][]net.IPAddr{"zwei.werk": {{IP: net.ParseIP("10.77.0.6")}, {IP: net.ParseIP("fd12::6")}}}
+	peerLookup = func(_ context.Context, name string) ([]net.IPAddr, error) {
+		if a := names[name]; a != nil {
+			return a, nil
+		}
+		return nil, errors.New("unbekannt")
+	}
+	fail := true
+	h := &Handler{mirrorPeerFetch: func(context.Context) (haStatus, error) {
+		if fail {
+			return haStatus{}, errors.New("weg")
+		}
+		return haStatus{Peers: []haNode{{ID: "zwei", Kind: "server", Paths: []haPath{{Addr: "zwei.werk:8095"}},
+			Net: &hostnet.Summary{Addr: "10.79.0.6/24", IPv6: []string{"fd13::6/64", "fd14::6"}}}}}, nil
+	}}
+	ctx := context.Background()
+	learn := func() {
+		h.peerServersC.at, h.peerAddrsC.at = time.Time{}, time.Time{}
+		h.learnClusterPeers(ctx)
+	}
+	check := func(when string, want bool) {
+		t.Helper()
+		for _, host := range []string{"10.77.0.6", "fd12::6", "10.79.0.6", "fd13::6", "fd14::6"} {
+			if blocked := printerHostOK(ctx, host) != nil; blocked != want {
+				t.Errorf("%s: %s gesperrt = %v", when, host, blocked)
+			}
+		}
+		if err := printerHostOK(ctx, "10.77.0.8"); err != nil {
+			t.Errorf("%s: anderer Drucker: %v", when, err)
+		}
+	}
+	learn()
+	check("noch nie ein Stand", false)
+	fail = false
+	learn()
+	check("Partner bekannt", true)
+	names = nil // Namensdienst gerade weg: die zuletzt aufgelösten Adressen gelten weiter
+	learn()
+	check("Name gerade nicht auflösbar", true)
 }
 
 // Auch die eigenen Adressen des Servers im Netz sind nie ein Drucker: beim Speichern, Prüfen und Verbinden (RAW, Zebra, IPP).
