@@ -10,6 +10,12 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.514] – 2026-12-30
+
+### Geändert
+
+- Supportvertrag: Abschnitt „Haftung“ sagt gleich am Anfang ausdrücklich, dass der Anbieter keine Haftung übernimmt; danach stehen die Fälle, die das Gesetz davon ausnimmt.
+
 ## [0.82.513] – 2026-12-30
 
 ### Behoben

@@ -68,17 +68,19 @@ ohne Gewähr; maßgeblich sind die amtlichen Texte.
 
 ## § 6 Haftung
 
-1. Der Anbieter haftet unbeschränkt bei Vorsatz und grober Fahrlässigkeit, bei Verletzung des Lebens, des
-   Körpers oder der Gesundheit, nach dem Produkthaftungsgesetz und im Umfang einer übernommenen Garantie.
-2. Bei einfacher Fahrlässigkeit haftet er nur bei Verletzung wesentlicher Vertragspflichten (Pflichten, deren
-   Erfüllung den Vertrag erst ermöglicht und auf die der Kunde vertrauen darf), begrenzt auf den
+1. **Der Anbieter übernimmt keine Haftung**, soweit die Absätze 2 und 3 nichts anderes bestimmen. Ausgeschlossen
+   ist die Haftung insbesondere für Produktionsausfall, Stillstand, entgangenen Gewinn, Datenverlust,
+   ausgebliebene oder falsche Meldungen, Termine und Erinnerungen sowie für mittelbare Schäden.
+2. Gesetzlich nicht ausschließbar und davon ausgenommen ist die Haftung bei Vorsatz und grober Fahrlässigkeit,
+   bei Verletzung des Lebens, des Körpers oder der Gesundheit, bei arglistig verschwiegenen Mängeln, nach dem
+   Produkthaftungsgesetz und im Umfang einer übernommenen Garantie.
+3. Bei einfacher Fahrlässigkeit haftet der Anbieter nur bei Verletzung wesentlicher Vertragspflichten (Pflichten,
+   deren Erfüllung den Vertrag erst ermöglicht und auf die der Kunde vertrauen darf), begrenzt auf den
    vertragstypischen, vorhersehbaren Schaden, höchstens auf das Entgelt eines Vertragsjahres.
-3. Im Übrigen ist die Haftung bei einfacher Fahrlässigkeit ausgeschlossen, insbesondere für entgangenen
-   Gewinn, Produktionsausfall und mittelbare Schäden.
-4. Bei Datenverlust ist die Haftung auf den Aufwand begrenzt, der bei ordnungsgemäßer Datensicherung nach § 4
-   für die Wiederherstellung nötig gewesen wäre.
-5. Die Beschränkungen gelten auch für Erfüllungsgehilfen. Ansprüche nach den Absätzen 2 bis 4 verjähren in
-   einem Jahr ab Kenntnis.
+4. Haftet der Anbieter nach Absatz 3 für einen Datenverlust, ist die Haftung auf den Aufwand begrenzt, der bei
+   ordnungsgemäßer Datensicherung nach § 4 für die Wiederherstellung nötig gewesen wäre.
+5. Ausschluss und Beschränkungen gelten auch für Erfüllungsgehilfen. Ansprüche nach den Absätzen 3 und 4 verjähren
+   in einem Jahr ab Kenntnis.
 
 ## § 7 Datenschutz und Vertraulichkeit
 

@@ -54,7 +54,7 @@ func TestSupportDocsKeepSourceText(t *testing.T) {
 
 func TestSupportDocsContent(t *testing.T) {
 	all := supportDocs[0].md + supportDocs[1].md
-	for _, want := range []string{"Strobl-Elektrotechnik e.K.", "Am Vogelherd 7A, 86920 Denklingen", "HRA 16703"} {
+	for _, want := range []string{"Strobl-Elektrotechnik e.K.", "Am Vogelherd 7A, 86920 Denklingen", "HRA 16703", "**Der Anbieter übernimmt keine Haftung**"} {
 		if !strings.Contains(all, want) {
 			t.Errorf("Vorlage ohne %q", want)
 		}
