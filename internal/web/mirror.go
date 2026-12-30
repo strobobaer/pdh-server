@@ -9,12 +9,14 @@ import (
 	"net"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"pdh/internal/core/users"
+	"pdh/internal/hostnet"
 	"pdh/internal/mirror"
 	"pdh/internal/schoner"
 	"pdh/pkg/database"
@@ -332,7 +334,7 @@ func mirrorPeerPaths(st haStatus) mirrorPeer {
 		if n.Role != "aktiv" || n.Kind == "witness" {
 			continue
 		}
-		addr := peerAddr(n.Paths)
+		addr := peerAddr(n, st.Self.Net)
 		if n.Seen {
 			return mirrorPeer{Known: true, ActiveSeen: true, ActiveAddr: addr}
 		}
@@ -343,17 +345,38 @@ func mirrorPeerPaths(st haStatus) mirrorPeer {
 	return p
 }
 
-// peerAddr: erster lebender Pfad, sonst der erste.
-func peerAddr(paths []haPath) string {
-	for _, pa := range paths {
-		if pa.Alive {
-			return hostOnly(pa.Addr)
-		}
+// peerAddr: Adresse, die der andere Server selbst meldet; sonst ein Weg zu ihm (lebende zuerst). Baut der andere
+// Server die Verbindung auf, stehen in den Wegen die eigenen Adressen – die eigene zählt deshalb nie.
+func peerAddr(n haNode, own *hostnet.Summary) string {
+	if a := netHost(n.Net); a != "" {
+		return a
 	}
-	if len(paths) > 0 {
-		return hostOnly(paths[0].Addr)
+	if as := peerPathAddrs(n, own); len(as) > 0 {
+		return as[0]
 	}
 	return ""
+}
+
+// peerPathAddrs: Adressen aus den Wegen ohne die eigene, lebende zuerst.
+func peerPathAddrs(n haNode, own *hostnet.Summary) []string {
+	var out []string
+	for _, alive := range []bool{true, false} {
+		for _, pa := range n.Paths {
+			if a := hostOnly(pa.Addr); pa.Alive == alive && a != "" && a != netHost(own) && !slices.Contains(out, a) {
+				out = append(out, a)
+			}
+		}
+	}
+	return out
+}
+
+// netHost: Adresse ohne Präfix, "" wenn nicht gemeldet.
+func netHost(n *hostnet.Summary) string {
+	if n == nil {
+		return ""
+	}
+	a, _, _ := strings.Cut(n.Addr, "/")
+	return a
 }
 
 func hostOnly(addr string) string {
