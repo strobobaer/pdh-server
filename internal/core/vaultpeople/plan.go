@@ -118,10 +118,17 @@ func Make(in Input) Plan {
 	for _, x := range in.People {
 		note := func(n Note) { p.Notes[x.User] = append(p.Notes[x.User], n) }
 		step := func(k StepKind, a, mail string) { p.Steps = append(p.Steps, Step{k, x.User, a, mail}) }
-		if x.Gone != "" {
+		a, has := acc[x.Account]
+		if x.Gone != "" { // gesperrt ist das Konto schon oder gleich; dazu endet der Zugang zu den gemeinsamen Kennwörtern
+			if x.Account != "" && !has {
+				note(NoteMissing)
+			}
+			m, is := mem[x.Account]
+			if mail := Email(a.Email); has && is && !m.Revoked() && m.Role == RoleUser && mail != "" && p.OrgHalt == "" && p.HeldLock == 0 {
+				step(StepRevoke, a.ID, mail)
+			}
 			continue
 		}
-		a, has := acc[x.Account]
 		switch {
 		case x.Account != "" && !has:
 			note(NoteMissing)
@@ -147,7 +154,8 @@ func Make(in Input) Plan {
 			}
 			continue
 		}
-		if x.Email != "" && x.Email != strings.ToLower(a.Email) {
+		moved := x.Email != "" && x.Email != strings.ToLower(a.Email)
+		if moved { // Einladen und Zurückgeben warten, bis die Adressen wieder gleich sind
 			note(NoteMail)
 		}
 		if !a.Enabled {
@@ -164,7 +172,7 @@ func Make(in Input) Plan {
 		case !is && x.MemberSeen:
 			note(NoteLeft)
 		case !is:
-			if mail != "" && x.Consent && len(p.Halt) == 0 {
+			if mail != "" && !moved && x.Consent && len(p.Halt) == 0 {
 				step(StepInvite, a.ID, mail)
 			}
 		case !x.May && !m.Revoked():
@@ -187,7 +195,7 @@ func Make(in Input) Plan {
 				note(NoteHand)
 			case !a.TwoFA && m.Status != StatusInvited-128: // der Tresor nähme den Zugang gleich wieder weg
 				note(NoteTwoFA)
-			case mail != "" && len(p.Halt) == 0:
+			case mail != "" && !moved && len(p.Halt) == 0:
 				step(StepRestore, a.ID, mail)
 			}
 		case !m.Revoked():

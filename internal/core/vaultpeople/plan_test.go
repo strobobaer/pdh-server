@@ -44,11 +44,15 @@ func TestPlanPerson(t *testing.T) {
 		rev   string // erwarteter neuer Grund, "-" = keiner
 	}{
 		{"alles gut", func(*Input, *Person, *Account, *Member) {}, "", "", "-"},
-		{"ausgeschieden", func(_ *Input, x *Person, _ *Account, _ *Member) { x.Gone = "inaktiv" }, "sperren", "", "-"},
+		{"ausgeschieden", func(_ *Input, x *Person, _ *Account, _ *Member) { x.Gone = "inaktiv" }, "sperren entziehen", "", "-"},
+		{"ausgeschieden, Hauptverwalter", func(_ *Input, x *Person, _ *Account, m *Member) { x.Gone, m.Role = "inaktiv", RoleOwner }, "sperren", "", "-"},
+		{"Recht zurück, andere Adresse", func(_ *Input, x *Person, _ *Account, m *Member) {
+			x.Revoked, x.Email, m.Status = RevokedPDH, "neu@example.org", -126
+		}, "", NoteMail, "-"},
 		{"ausgeschieden ohne Organisation", func(in *Input, x *Person, _ *Account, _ *Member) {
 			x.Gone, in.Org, in.Snap.Live, in.Snap.Policies = "inaktiv", "", false, nil
 		}, "sperren", "", "-"},
-		{"schon gesperrt", func(_ *Input, x *Person, a *Account, _ *Member) { x.Gone, a.Enabled = "inaktiv", false }, "", "", "-"},
+		{"schon gesperrt", func(_ *Input, x *Person, a *Account, _ *Member) { x.Gone, a.Enabled = "inaktiv", false }, "entziehen", "", "-"},
 		{"wieder da", func(_ *Input, _ *Person, a *Account, _ *Member) { a.Enabled = false }, "", NoteLocked, "-"},
 		{"Recht weg", func(_ *Input, x *Person, _ *Account, _ *Member) { x.May = false }, "entziehen", "", "-"},
 		{"Recht weg, Verwalter", func(_ *Input, x *Person, _ *Account, m *Member) { x.May, m.Role = false, RoleAdmin }, "", NoteStaysHigh, "-"},
@@ -146,7 +150,7 @@ func TestPlanBrake(t *testing.T) {
 	}
 	in.LocksOK = 0
 	in.People[5].Gone = ""
-	if p := Make(in); p.HeldLock != 0 || strings.Count(kinds(p), "sperren") != 5 {
+	if p := Make(in); p.HeldLock != 0 || strings.Count(kinds(p), "sperren") != 5 || strings.Count(kinds(p), "entziehen") != 5 {
 		t.Fatal("fünf Sperren dürfen nicht warten")
 	}
 }

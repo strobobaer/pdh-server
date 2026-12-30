@@ -1,0 +1,181 @@
+package web
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"pdh/internal/core/vaultpeople"
+)
+
+// Meldungen zum Abgleich des Kennwort-Tresors. Sie nennen Zahlen, keine Namen; wer gemeint ist, steht auf der Seite „Tresor
+// verwalten“. Gemerkt wird je Art, wann zuletzt gemeldet wurde.
+
+const (
+	vaultTellDay  = 24 * time.Hour
+	vaultTellWeek = 7 * 24 * time.Hour
+	vaultErrAfter = time.Hour // so lange darf der Abgleich stehen, bevor jemand davon hört
+)
+
+// vaultPeopleMsg: eine Meldung. Owners = an die Hauptverwalter (sonst an den Bereichsadministrator).
+type vaultPeopleMsg struct {
+	Key    string
+	Owners bool
+	Text   string
+	Every  time.Duration
+}
+
+func vaultCount(n int, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return fmt.Sprintf(many, n)
+}
+
+// vaultPeopleAlarm: was sofort jemand sehen muss (auch in der Statusleiste); "" = nichts.
+func vaultPeopleAlarm(st vaultPeopleState, ps []vaultPerson, now time.Time) string {
+	if st.HeldLock > 0 {
+		return fmt.Sprintf("Auf einmal wären %d Konten zu sperren. Das PDH hält deshalb an. Bitte unter „Tresor verwalten“ prüfen und bestätigen.", st.HeldLock)
+	}
+	n := 0
+	for _, p := range ps {
+		if p.LockPending() && now.Sub(*p.LockSince) >= vaultLockAlarm {
+			n++
+		}
+	}
+	if n > 0 {
+		return vaultCount(n, "Das Konto einer ausgeschiedenen Person ist im Tresor noch nicht gesperrt.", "%d Konten ausgeschiedener Personen sind im Tresor noch nicht gesperrt.") +
+			" Das PDH versucht es weiter."
+	}
+	return ""
+}
+
+// vaultPeopleDue: was gerade zu melden wäre; ob es schon gesagt ist, prüft vaultPeopleTell.
+func vaultPeopleDue(st vaultPeopleState, ps []vaultPerson, now time.Time) (out []vaultPeopleMsg) {
+	add := func(key string, owners bool, every time.Duration, text string) {
+		out = append(out, vaultPeopleMsg{key, owners, text, every})
+	}
+	if a := vaultPeopleAlarm(st, ps, now); a != "" {
+		add("alarm", false, vaultTellDay, a)
+	}
+	if st.Err != "" && !st.ErrSince.IsZero() && now.Sub(st.ErrSince) >= vaultErrAfter {
+		add("fehler", false, vaultTellDay, "Der Abgleich der Personen steht: "+st.Err)
+	}
+	wait, invite, norec, old := 0, 0, 0, 0
+	for _, p := range ps {
+		switch {
+		case p.Gone == "" && p.Status != nil && *p.Status == vaultpeople.StatusAccepted:
+			wait++
+		case p.Gone == "" && p.May && p.ConsentAt != nil && p.Account == "" && p.RowID != "" && len(p.Notes) == 0:
+			invite++
+		}
+		if slices.Contains(p.Notes, string(vaultpeople.NoteNoReset)) && (p.Role == nil || *p.Role != vaultpeople.RoleOwner) {
+			norec++
+		}
+		if p.keepOver(now) {
+			old++
+		}
+	}
+	if wait > 0 {
+		add("warten", true, vaultTellDay, vaultCount(wait, "Eine Person wartet auf Bestätigung.", "%d Personen warten auf Bestätigung.")+
+			" Bitte im Tresor unter Mitglieder den Fingerabdruck vergleichen und bestätigen.")
+	}
+	if invite > 0 && len(st.Halt) > 0 && st.Org != "" {
+		add("halt", false, vaultTellDay, vaultCount(invite, "Eine Person wartet auf ihre Einladung.", "%d Personen warten auf ihre Einladung.")+" "+strings.Join(st.Halt, " "))
+	}
+	if st.Org != "" && st.OwnersOpen > 0 {
+		add("faktor", true, vaultTellWeek, "Mindestens ein Hauptverwalter hat keinen zweiten Faktor. Der Tresor verlangt ihn von Hauptverwaltern nicht von selbst. Bitte einrichten.")
+	}
+	if st.Org != "" && st.Err == "" && st.Owners == 1 {
+		add("einer", false, vaultTellWeek, "Es gibt nur einen Hauptverwalter mit der Rolle „Eigentümer“. Fällt er aus, kann niemand Konten wiederherstellen. Bitte im Tresor einen zweiten ernennen.")
+	}
+	if norec > 0 {
+		add("wiederherstellung", false, vaultTellWeek, vaultCount(norec, "Bei einer Person fehlt die Kontowiederherstellung.", "Bei %d Personen fehlt die Kontowiederherstellung.")+
+			" Sie muss selbst zustimmen: im Tresor bei der Organisation „Kontowiederherstellung“ wählen.")
+	}
+	if len(st.GroupBad) > 0 {
+		add("gruppen", false, vaultTellWeek, "Diese Gruppen gleicht das PDH nicht ab, weil im Tresor jemand Unbekanntes darin steht: "+strings.Join(st.GroupBad, ", ")+".")
+	}
+	if old > 0 {
+		add("alt", false, 0, vaultCount(old, "Ein Konto ist seit mehr als 90 Tagen gesperrt.", "%d Konten sind seit mehr als 90 Tagen gesperrt.")+" Bitte löschen oder behalten. Von selbst löscht das PDH nichts.")
+	}
+	return out
+}
+
+// keepOver: seit 90 Tagen gesperrt und seit 30 Tagen nicht erinnert.
+func (p vaultPerson) keepOver(now time.Time) bool {
+	return p.Account != "" && p.LockedAt != nil && now.Sub(*p.LockedAt) >= vaultpeople.KeepLocked && (p.RemindedAt == nil || now.Sub(*p.RemindedAt) >= 30*vaultTellDay)
+}
+
+func (h *Handler) vaultPeopleTell(ctx context.Context, st *vaultPeopleState, ps []vaultPerson, now time.Time) {
+	h.vaultPeopleWarn.Store(vaultPeopleAlarm(*st, ps, now))
+	due := vaultPeopleDue(*st, ps, now)
+	told := map[string]time.Time{}
+	var send []vaultPeopleMsg
+	for _, m := range due {
+		if at, ok := st.Told[m.Key]; ok && m.Every > 0 && now.Sub(at) < m.Every {
+			told[m.Key] = at
+			continue
+		}
+		told[m.Key] = now
+		send = append(send, m)
+	}
+	st.Told = told // was behoben ist, wird beim nächsten Mal sofort wieder gemeldet
+	if len(send) == 0 {
+		return
+	}
+	// erst merken, dann melden: scheitert das Merken, käme die Meldung sonst bei jedem Durchgang
+	if err := h.vaultPeopleSave(ctx, *st); err != nil {
+		componentLog("tresor").Warn().Err(err).Msg("meldung merken")
+		return
+	}
+	for _, p := range ps {
+		if p.keepOver(now) {
+			if _, err := h.db.Exec(ctx, `UPDATE vault_people SET reminded_at = $2 WHERE id = $1::uuid`, p.RowID, now); err != nil {
+				componentLog("tresor").Warn().Err(err).Msg("erinnerung merken")
+				return
+			}
+		}
+	}
+	admins := h.usersWithPerm(ctx, permVaultAdmin, "")
+	owners := vaultOwnerUsers(ps)
+	for _, m := range send {
+		to := admins
+		if m.Owners && len(owners) > 0 {
+			to = owners
+		}
+		h.systemNotify(ctx, to, "🔐 **Kennwort-Tresor:** "+m.Text+" [Tresor verwalten]("+vaultAdminURL+")")
+	}
+}
+
+// vaultOwnerUsers: Personen, die im Tresor „Owner“ oder „Admin“ sind.
+func vaultOwnerUsers(ps []vaultPerson) (ids []string) {
+	for _, p := range ps {
+		if p.Role != nil && *p.Role <= vaultpeople.RoleAdmin && p.Gone == "" && p.Status != nil && *p.Status == vaultpeople.StatusConfirmed && p.User != "" {
+			ids = append(ids, p.User)
+		}
+	}
+	return ids
+}
+
+// vaultTellMove: Nach einem Abteilungswechsel erinnert das PDH die Verwalter der bisherigen Sammlungen. Was sie einer Person von
+// Hand gegeben haben, nimmt der Abgleich nicht weg.
+func (h *Handler) vaultTellMove(ctx context.Context, p vaultPerson, snap vaultpeople.Snapshot, ps []vaultPerson) {
+	var to []string
+	for _, g := range snap.OrgGroup {
+		if g.External != vaultpeople.GroupPrefix+p.OldDeptID {
+			continue
+		}
+		for _, x := range ps {
+			if x.Account != "" && x.User != "" && x.User != p.User && x.Gone == "" && slices.Contains(g.Managers, x.Account) {
+				to = append(to, x.User)
+			}
+		}
+	}
+	if len(to) == 0 {
+		to = h.vaultDeptManagers(ctx, p.OldDeptID)
+	}
+	h.systemNotify(ctx, to, "🔐 **Kennwort-Tresor:** "+p.Name+" hat die Abteilung "+p.OldDept+" verlassen. Der Zugang über die Gruppe ist beendet. Was von Hand an einer Sammlung freigegeben wurde, bleibt: Bitte im Tresor nachsehen.")
+}
