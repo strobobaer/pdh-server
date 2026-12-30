@@ -164,7 +164,7 @@ x 'systemctl stop docker docker.socket containerd' 2>/dev/null
 
 echo "13. Rücknahme wartet auf einen laufenden Auftrag des Agenten"
 add "$Z" >/dev/null; until_phase wait >/dev/null; ready; P=$(pid pdh-update-agent)
-x 'bash -c "echo \$\$ >/sys/fs/cgroup$(systemctl show -p ControlGroup --value pdh-update-agent)/cgroup.procs; exec sleep 50"' &
+x 'bash -c "echo \$\$ >/sys/fs/cgroup$(systemctl show -p ControlGroup --value pdh-update-agent)/cgroup.procs; exec sleep 80"' &
 sleep 2; short 1; sleep 40
 is "Agent läuft weiter" "$(pid pdh-update-agent)" "$P"
 is "Meldung" "$(msg)" "wartet mit dem Neustart"

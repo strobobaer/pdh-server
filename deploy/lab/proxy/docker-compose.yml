@@ -30,7 +30,7 @@ services:
     networks: {labor: {ipv4_address: 172.31.77.4}}
   db:
     image: postgres:17
-    cpus: 0.1
+    cpus: 0.3
     environment: {POSTGRES_PASSWORD: labor, POSTGRES_DB: pdh}
     healthcheck: {test: [CMD, pg_isready, -h, 172.31.77.5, -U, postgres], interval: 2s, retries: 60}
     networks: {labor: {ipv4_address: 172.31.77.5}}
