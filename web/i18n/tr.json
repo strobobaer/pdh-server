@@ -9671,7 +9671,7 @@
  "beliebig": "herhangi biri",
  "eigener Mailserver": "kendi posta sunucunuz",
  "eigener Broker": "kendi aracınız",
- "Zeitserver oder Zeitserver im Haus": "zaman sunucusu veya kurum içi zaman sunucusu",
+ "Zeitserver im Internet oder im Haus": "internetteki veya kurum içi zaman sunucusu",
  "DNS-Server, der Internetnamen auflöst": "internet adlarını çözümleyen DNS sunucusu",
  "Die Datei ist leer. Bitte die Zertifikatsdatei des Betreuers wählen (.crt, .cer oder .pem).": "Dosya boş. Lütfen yöneticiden gelen sertifika dosyasını seçin (.crt, .cer veya .pem).",
  "Die Datei enthält einen privaten Schlüssel. Er gehört nicht hierher: Bitte beim Betreuer nur das Stammzertifikat ohne Schlüssel anfordern.": "Dosya bir özel anahtar içeriyor. Buraya ait değildir: lütfen yöneticiden yalnızca anahtarsız kök sertifikayı isteyin.",
@@ -9941,7 +9941,7 @@
  "Dieses Protokoll ist schon am Auftrag abgelegt, seitdem hat sich nichts geändert. Ohne den Aufdruck „Entwurf“ druckst du es aus der abgelegten Datei am Auftrag, Reiter „Protokoll“.": "Bu rapor zaten siparişe eklendi ve o zamandan beri hiçbir şey değişmedi. “Taslak” ibaresi olmadan yazdırmak için siparişteki “Protokol” sekmesindeki kayıtlı dosyayı kullanın.",
  "Dieses Protokoll ist schon am Auftrag abgelegt, seitdem hat sich nichts geändert. Es wurde keine zweite Datei angelegt.": "Bu rapor zaten siparişe eklendi ve o zamandan beri hiçbir şey değişmedi. İkinci bir dosya oluşturulmadı.",
  "Die Druckeradresse ist ungültig": "Yazıcı adresi geçersiz",
- "Die Druckeradresse ist nicht erlaubt (Firmennetz ja; der Server selbst, link-local und Metadaten-Adressen nie)": "Yazıcı adresine izin verilmiyor (şirket ağı evet; sunucunun kendisi, link-local ve meta veri adresleri asla)",
+ "Die Druckeradresse ist nicht erlaubt (Firmennetz ja; der Server selbst, der andere Server im Verbund, link-local und Metadaten-Adressen nie)": "Yazıcı adresine izin verilmiyor (şirket ağı evet; sunucunun kendisi, kümedeki diğer sunucu, link-local ve meta veri adresleri asla)",
  "Der Name des Druckers ist im Netz nicht bekannt": "Yazıcının adı ağda bilinmiyor",
  "Der Drucker nimmt an dieser Adresse und diesem Port keine Verbindung an": "Yazıcı bu adres ve bağlantı noktasında bağlantı kabul etmiyor",
  "Der Drucker antwortet nicht": "Yazıcı yanıt vermiyor",
@@ -9961,5 +9961,7 @@
  "Die Seite konnte nicht angezeigt werden.": "Sayfa görüntülenemedi.",
  "Der Drucker hat Angaben des Auftrags nicht übernommen. Bitte am Drucker prüfen, ob die Anzahl stimmt.": "Yazıcı işin bazı ayarlarını uygulamadı. Lütfen adedin doğru olup olmadığını yazıcıda kontrol edin.",
  "Am Auftrag liegt schon ein früher abgelegtes Protokoll. Ob es denselben Inhalt hat, kann das PDH nicht feststellen – bitte zuerst dort nachsehen (Reiter „Protokoll“).": "Siparişte daha önce kaydedilmiş bir rapor var. PDH içeriğin aynı olup olmadığını belirleyemiyor – lütfen önce oraya bakın (“Protokol” sekmesi).",
- "Trotzdem noch einmal ablegen": "Yine de tekrar kaydet"
+ "Trotzdem noch einmal ablegen": "Yine de tekrar kaydet",
+ "Die Server vertreten einander. Bitte alle Freigaben für jeden dieser Server eintragen.": "Sunucular birbirinin yerine geçer. Lütfen tüm izinleri bu sunucuların her biri için girin.",
+ "Dieser Server gehört zu einem Verbund, die Adresse des anderen Servers ist gerade nicht bekannt. Bitte sie von Hand ergänzen: Beide brauchen dieselben Freigaben.": "Bu sunucu bir kümeye ait; diğer sunucunun adresi şu anda bilinmiyor. Lütfen elle ekleyin: her ikisinin de aynı izinlere ihtiyacı var."
 }

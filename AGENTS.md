@@ -614,6 +614,10 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     mit echtem Telefon, IT-Löschen ohne `it.admin`, mit SSO, Tageslauf, Rollentausch währenddessen. Dauerregeln: gefüllte Knöpfe nur mit `--ok-fill`/`--err-fill` samt `--on-fill`; „Endgültig löschen“ nennt den
     Namen (`askNamed`, `TestFinalDeleteAsksWithName`); „sch“, „ch“ und „ck“ trennt nur die gemeinsame Regel in `labelSyllable` und `syllable`;
     „aufgehoben“ bei Vormerkungen steht nirgends in der Tabelle, sondern kommt aus dem heutigen Stand (`it_deletion_state.go`).
+    **Browserprüfung 0.82.508** (30.12.2026): Funde mit 0.82.513 behoben, keine Migration; offen Browserprüfung am Testverbund und echte Drucker. Dauerregeln:
+    Hängt SQL-Text von einem Fall ab, werden die Werte mit dem Text zusammen angehängt (Wächter `TestSQLFixedArgsAlwaysUsed`, Ausnahmen dort begründet); jeden
+    KVP-Übergang prüft `TestKVPEveryStep`. Ein Filter, den nur die Adresse kennt, bekommt `data-pp-filter` (Filterzeile); gemeinsame Vorlagen
+    des klassischen Rahmens bleiben unverändert, dort blendet `pdh-print.css`/`offPaper` über vorhandene Klassen aus. Adressen des anderen Servers kennt `haPeerServers`.
 
 28. **IT-Assets samt Vorgängen löschen** (Entwurf und Plan `2026-12-29-it-assets-loeschen`): mit 0.82.501 gebaut (Migrationen 570–574,
     `core/itdelete`, `it_deletion*.go`), im Browser geprüft 29.12.; offen Probe mit zwei Servern. Dauerregeln: Gelöscht wird nur über einen

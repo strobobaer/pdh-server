@@ -10,6 +10,34 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.513] – 2026-12-30
+
+### Geändert
+
+- Ausdruck von Seiten: Ist eine Tabelle breiter als das Blatt, wird das Druckbild verkleinert, statt Spalten abzuschneiden.
+- Ausdruck: Filterfelder im Kalender, Reiter der Betriebsmittelausgabe, leere Auswahlfelder bei Wartung und Projekt, Kästchen der Protokollliste sowie „auf-/zuklappen“ und „Verlauf“ stehen nicht mehr auf dem Papier. Die Meldungen eines Vorgangs werden vor dem Drucken geladen.
+- Ausdruck der IT-Liste und der KVP-Liste: Kategorie und Status, nach denen gefiltert ist, stehen oben in der Zeile „Filter“.
+- Freigabeliste für die Firewall: Im Verbund stehen beide Server darauf; ist die Adresse des anderen gerade nicht bekannt, steht das dabei.
+- Server-Einstellungen: „Speichern“ und „Verwerfen“ im Menüband sind grau, wenn es auf dem Reiter nichts zu speichern gibt.
+- Druckerliste: Die Symbole zum Bearbeiten und Löschen haben eine Erklärung.
+- KVP: Die Buchstaben P, D, C und A sind besser lesbar.
+
+### Behoben
+
+- KVP: Vorschläge lassen sich wieder durch alle Schritte führen (Bewertung beginnen, Umsetzung starten, Check, Act, Abschließen, Zurückstellen und wieder aufnehmen).
+- Etikettenvorschau: Beim Tippen springt der Cursor nicht mehr in ein anderes Feld mit einer falschen Zahl zurück.
+- Prüfauftrag (Labor): Die Spalte „Ergebnis“ ist wieder auf dem Ausdruck.
+- Zeitbuchungen: Die Druckvorschau im Hochformat zeigt die Spalte „Dauer“.
+- Drucker anlegen: Lehnt das PDH eine Angabe ab, bleiben alle Eingaben und die Druckerart stehen, und das Feld ist markiert.
+- Etiketten-Designer: Eine ungültige Breite oder Höhe wird am Feld gemeldet und nicht mehr still geändert.
+- Projekt: Gibt es keine freie Aufgabe zum Zuordnen, steht das jetzt da statt „Fehler beim Laden“.
+- „Endgültig löschen“ im Menüband: Der Knopf der Rückfrage heißt „Löschen“ statt „Ausführen“.
+- Dateinamen von Arbeitsscheinen enthalten keine mehrfachen Leerzeichen mehr.
+
+### Sicherheit
+
+- Drucker: Im Verbund lehnt das PDH auch die Adressen des anderen Servers als Druckerziel ab.
+
 ## [0.82.508] – 2026-12-29
 
 ### Geändert

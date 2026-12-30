@@ -10,6 +10,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
@@ -21,6 +22,50 @@ var printerAllowLoopback = false
 // nie – die Adresse trägt ein Administrator ein, sie darf nicht den Server selbst treffen.
 func printerPolicy() outboundPolicy {
 	return outboundPolicy{AllowPrivate: true, allowLoopback: printerAllowLoopback, denyOwn: true}
+}
+
+// clusterPeers: Adressen der anderen Server im Verbund, wie der Ausfallschutz sie zuletzt gemeldet hat. Nach einem
+// Rollentausch wäre ein Drucker mit dieser Adresse der Server selbst; sie gelten deshalb wie die eigenen (ipOwn).
+var clusterPeers atomic.Pointer[[]net.IP]
+
+const clusterPeersTTL = 30 * time.Second
+
+// haPeerServers: die anderen Server im Verbund (ohne Zeugen); nil = kein Verbund oder nicht bekannt.
+func (h *Handler) haPeerServers(ctx context.Context) []haNode {
+	return h.peerServersC.get(clusterPeersTTL, 24*time.Hour, func() ([]haNode, bool) {
+		fetch := h.mirrorPeerFetch
+		if fetch == nil {
+			if !haInstalled() {
+				return nil, true
+			}
+			fetch = h.haStatusFetch
+		}
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), mirrorPeerTimeout)
+		defer cancel()
+		st, err := fetch(ctx)
+		if err != nil {
+			return nil, false
+		}
+		var out []haNode
+		for _, n := range st.Peers {
+			if n.Kind != "witness" {
+				out = append(out, n)
+			}
+		}
+		return out, true
+	})
+}
+
+func (h *Handler) learnClusterPeers(ctx context.Context) {
+	list := []net.IP{}
+	for _, n := range h.haPeerServers(ctx) {
+		for _, p := range n.Paths {
+			if ip := net.ParseIP(hostOnly(p.Addr)); ip != nil {
+				list = append(list, ip)
+			}
+		}
+	}
+	clusterPeers.Store(&list)
 }
 
 // printerHostOK prüft die Adresse beim Speichern. Ein Name wird aufgelöst; ist er gerade nicht bekannt, darf er gespeichert
@@ -35,7 +80,7 @@ func printerHostOK(ctx context.Context, host string) error {
 }
 
 const (
-	msgPrinterAddr    = "Die Druckeradresse ist nicht erlaubt (Firmennetz ja; der Server selbst, link-local und Metadaten-Adressen nie)"
+	msgPrinterAddr    = "Die Druckeradresse ist nicht erlaubt (Firmennetz ja; der Server selbst, der andere Server im Verbund, link-local und Metadaten-Adressen nie)"
 	msgPrinterName    = "Der Name des Druckers ist im Netz nicht bekannt"
 	msgPrinterRefused = "Der Drucker nimmt an dieser Adresse und diesem Port keine Verbindung an"
 	msgPrinterSilent  = "Der Drucker antwortet nicht"
@@ -128,7 +173,7 @@ func printerFailed(lang, name string, err error) error {
 func netErrText(err error) string {
 	switch netCauseOf(err) {
 	case netBlocked:
-		return "Adresse nicht erlaubt (der Server selbst, link-local und Metadaten-Adressen)"
+		return "Adresse nicht erlaubt (der Server selbst, der andere Server im Verbund, link-local und Metadaten-Adressen)"
 	case netUnknownName:
 		return "Name nicht bekannt"
 	case netRefused:

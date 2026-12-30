@@ -9671,7 +9671,7 @@
  "beliebig": "oricare",
  "eigener Mailserver": "server de e-mail propriu",
  "eigener Broker": "broker propriu",
- "Zeitserver oder Zeitserver im Haus": "server de timp sau server de timp intern",
+ "Zeitserver im Internet oder im Haus": "server de timp pe internet sau intern",
  "DNS-Server, der Internetnamen auflöst": "server DNS care rezolvă nume din internet",
  "Die Datei ist leer. Bitte die Zertifikatsdatei des Betreuers wählen (.crt, .cer oder .pem).": "Fișierul este gol. Alegeți fișierul certificatului de la administrator (.crt, .cer sau .pem).",
  "Die Datei enthält einen privaten Schlüssel. Er gehört nicht hierher: Bitte beim Betreuer nur das Stammzertifikat ohne Schlüssel anfordern.": "Fișierul conține o cheie privată. Ea nu are ce căuta aici: cereți administratorului numai certificatul rădăcină, fără cheie.",
@@ -9941,7 +9941,7 @@
  "Dieses Protokoll ist schon am Auftrag abgelegt, seitdem hat sich nichts geändert. Ohne den Aufdruck „Entwurf“ druckst du es aus der abgelegten Datei am Auftrag, Reiter „Protokoll“.": "Acest raport este deja arhivat la comandă și de atunci nu s-a schimbat nimic. Fără mențiunea „Ciornă” îl tipăriți din fișierul arhivat la comandă, fila „Protocol”.",
  "Dieses Protokoll ist schon am Auftrag abgelegt, seitdem hat sich nichts geändert. Es wurde keine zweite Datei angelegt.": "Acest raport este deja arhivat la comandă și de atunci nu s-a schimbat nimic. Nu a fost creat un al doilea fișier.",
  "Die Druckeradresse ist ungültig": "Adresa imprimantei nu este validă",
- "Die Druckeradresse ist nicht erlaubt (Firmennetz ja; der Server selbst, link-local und Metadaten-Adressen nie)": "Adresa imprimantei nu este permisă (rețeaua firmei da; serverul însuși, adresele link-local și de metadate niciodată)",
+ "Die Druckeradresse ist nicht erlaubt (Firmennetz ja; der Server selbst, der andere Server im Verbund, link-local und Metadaten-Adressen nie)": "Adresa imprimantei nu este permisă (rețeaua firmei da; serverul însuși, celălalt server din cluster, adresele link-local și de metadate niciodată)",
  "Der Name des Druckers ist im Netz nicht bekannt": "Numele imprimantei nu este cunoscut în rețea",
  "Der Drucker nimmt an dieser Adresse und diesem Port keine Verbindung an": "Imprimanta nu acceptă conexiuni la această adresă și acest port",
  "Der Drucker antwortet nicht": "Imprimanta nu răspunde",
@@ -9961,5 +9961,7 @@
  "Die Seite konnte nicht angezeigt werden.": "Pagina nu a putut fi afișată.",
  "Der Drucker hat Angaben des Auftrags nicht übernommen. Bitte am Drucker prüfen, ob die Anzahl stimmt.": "Imprimanta nu a preluat unele setări ale comenzii. Verificați la imprimantă dacă numărul de exemplare este corect.",
  "Am Auftrag liegt schon ein früher abgelegtes Protokoll. Ob es denselben Inhalt hat, kann das PDH nicht feststellen – bitte zuerst dort nachsehen (Reiter „Protokoll“).": "La comandă există deja un raport arhivat anterior. PDH nu poate stabili dacă are același conținut – verificați mai întâi acolo (fila „Protocol”).",
- "Trotzdem noch einmal ablegen": "Arhivează totuși încă o dată"
+ "Trotzdem noch einmal ablegen": "Arhivează totuși încă o dată",
+ "Die Server vertreten einander. Bitte alle Freigaben für jeden dieser Server eintragen.": "Serverele se înlocuiesc reciproc. Introduceți toate permisiunile pentru fiecare dintre aceste servere.",
+ "Dieser Server gehört zu einem Verbund, die Adresse des anderen Servers ist gerade nicht bekannt. Bitte sie von Hand ergänzen: Beide brauchen dieselben Freigaben.": "Acest server face parte dintr-un cluster, iar adresa celuilalt server nu este cunoscută momentan. Completați-o manual: ambele au nevoie de aceleași permisiuni."
 }

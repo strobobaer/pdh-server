@@ -70,9 +70,9 @@
       <form method="POST" action="/admin/printers/{{.ID}}/check" onsubmit="prBusy(this,'Prüfe…')"><button class="btn btn-small" type="submit"><i class="ti ti-stethoscope"></i> Prüfen</button></form>
       <form method="POST" action="/admin/printers/{{.ID}}/test" onsubmit="prBusy(this,'Sende…')"><button class="btn btn-small" type="submit"><i class="ti ti-printer"></i> Testdruck</button></form>
       {{end}}
-      <button class="btn btn-small" type="button" onclick="prEdit(this)" data-p='{{.ConfigJSON}}' data-id="{{.ID}}" data-kind="{{.Kind}}" data-name="{{.Name}}" data-location="{{.Location}}" data-enabled="{{.Enabled}}"><i class="ti ti-edit"></i></button>
-      {{if not .IsDefault}}<form method="POST" action="/admin/printers/{{.ID}}/default"><button class="btn btn-small" type="submit" title="Standard für {{.KindLabel}}"><i class="ti ti-star"></i></button></form>{{end}}
-      <form method="POST" action="/admin/printers/{{.ID}}/delete" data-pdh-confirm="Drucker „{{.Name}}“ löschen?"><button class="btn btn-small" type="submit" style="color:var(--red)"><i class="ti ti-trash"></i></button></form>
+      <button class="btn btn-small" type="button" onclick="prEdit(this)" data-p='{{.ConfigJSON}}' data-id="{{.ID}}" data-kind="{{.Kind}}" data-name="{{.Name}}" data-location="{{.Location}}" data-enabled="{{.Enabled}}" title="Bearbeiten" aria-label="Drucker „{{.Name}}“ bearbeiten"><i class="ti ti-edit" aria-hidden="true"></i></button>
+      {{if not .IsDefault}}<form method="POST" action="/admin/printers/{{.ID}}/default"><button class="btn btn-small" type="submit" title="Standard für {{.KindLabel}}" aria-label="„{{.Name}}“ als Standard für {{.KindLabel}}"><i class="ti ti-star" aria-hidden="true"></i></button></form>{{end}}
+      <form method="POST" action="/admin/printers/{{.ID}}/delete" data-pdh-confirm="Drucker „{{.Name}}“ löschen?"><button class="btn btn-small" type="submit" style="color:var(--red)" title="Löschen" aria-label="Drucker „{{.Name}}“ löschen"><i class="ti ti-trash" aria-hidden="true"></i></button></form>
     </div>
   </div>
   <div class="pr-body" id="pb-{{.ID}}" {{if not .Check}}hidden{{end}}>
@@ -88,7 +88,7 @@
 
 <div class="card" id="pr-form-card" hidden>
   <div class="card-title"><span id="pr-form-title">Drucker hinzufügen</span><button class="btn btn-small" type="button" onclick="prClose()">Abbrechen</button></div>
-  <form method="POST" action="/admin/printers" id="pr-form">
+  <form method="POST" action="/admin/printers" id="pr-form" data-refuse-stay>
     <input type="hidden" name="printer_id" id="pr-id">
     <div class="grid2" style="gap:10px">
       <div class="form-group"><label class="form-label">Typ</label><select class="form-input" name="kind" id="pr-kind" onchange="prKind()">{{range .Kinds}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select></div>
@@ -139,6 +139,8 @@
 {{define "scripts"}}
 {{template "dymo-connect-js"}}
 <script>
+// Nach dem Speichern zum Drucker springen (beim Senden ohne Seitenwechsel geht der Anker der Weiterleitung verloren)
+if(!location.hash){ const zu = new URLSearchParams(location.search).get('zu'); if(/^p-[\w-]+$/.test(zu || '')) location.hash = zu; }
 function prBusy(form, text){ const b = form.querySelector('button'); b.disabled = true; b.innerHTML = '<i class="ti ti-loader-2"></i> ' + text; }
 function prKind(){
   const k = document.getElementById('pr-kind').value;

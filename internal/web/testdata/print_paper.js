@@ -24,13 +24,13 @@ const select = (opts, attrs) => { // opts: [Wert, vom Server gewählt]
 };
 const text = () => new El('TEXTAREA', {}, { type: 'textarea', name: 'text', value: '', defaultValue: '' });
 
-function print(forms, search, links) {
+function print(forms, search, links, marks) {
   const on = {}, out = {};
   const main = new El('MAIN');
   main.querySelector = () => ({ after: (p) => { out.line = p.textContent; } });
-  main.querySelectorAll = (s) => (s === 'form' ? forms : s.startsWith('a.active') ? links || [] : []);
+  main.querySelectorAll = (s) => (s === 'form' ? forms : s.startsWith('a.active') ? links || [] : s === '[data-pp-filter]' ? marks || [] : s === 'form[hx-post$="/people"]' ? forms.filter((f) => f.hasAttribute('hx-post')) : []);
   const W = { location: { search: search || '', pathname: '/liste' }, addEventListener: (n, f) => { on[n] = f; }, pdhT: (s) => s };
-  const D = { readyState: 'complete', getElementById: () => null, querySelector: (s) => (s === '.frame-main,.main' ? main : null), querySelectorAll: () => [], createElement: (t) => new El(t) };
+  const D = { readyState: 'complete', getElementById: () => null, querySelector: (s) => (s === '.frame-main,.main' ? main : null), querySelectorAll: () => [], createElement: (t) => new El(t), createTreeWalker: () => ({ nextNode: () => false }) };
   new Function('window', 'document', 'navigator', src)(W, D, { userAgent: '' });
   on.beforeprint();
   return out.line || '';
@@ -64,4 +64,20 @@ const link = (href, t) => { const [p, q] = href.split('?'); return new El('A', {
 eq(print([], '?role=admin', [link('/liste?role=admin', 'Administrator')]), 'Filter: Administrator', 'Filter über Link');
 eq(print([], '', [link('/liste?role=admin', 'Administrator')]), '', 'Link ohne Filter in der Adresse');
 eq(print([], '?tab=x', [link('/liste?tab=x', 'Reiter')]), '', 'Reiter ist kein Filter');
+eq(print([], '?type=server', [], [new El('SPAN', { 'data-pp-filter': 'Kategorie: Server' })]), 'Filter: Kategorie: Server', 'Filter nur in der Adresse');
+
+// Kalender: 17 Filterfelder, alle mit Werten – trotzdem Bedienung
+const many = get(Array.from({ length: 17 }, (_, i) => named(check(true), 'Art ' + i)));
+print([many]);
+eq(many.hasAttribute('data-pp-off'), true, 'großer Filter');
+const big = form(Array.from({ length: 17 }, () => input('text', '')));
+print([big]);
+eq(big.hasAttribute('data-pp-off'), false, 'großes Formular zum Ausfüllen bleibt');
+
+// Zuständigkeit: nur gesetzte Felder; TreeWalker des Browsers gibt es hier nicht, das Feld hat sonst keinen Text
+global.NodeFilter = { SHOW_ELEMENT: 1, SHOW_TEXT: 4, FILTER_REJECT: 2, FILTER_ACCEPT: 1 };
+const group = (value) => new El('DIV', {}, { querySelectorAll: (q) => (q === 'select' ? [{ value }] : []) });
+const people = (...vals) => { const g = vals.map(group), f = form([input('text', 'x')], { method: 'post', 'hx-post': '/records/project/1/people' }, { querySelectorAll: (q) => (q === '.form-group' ? g : []) }); print([f]); return [f, ...g].map((e) => (e.hasAttribute('data-pp-off') ? 'weg' : 'da')).join(' '); };
+eq(people('', '__keep__'), 'weg weg weg', 'niemand zuständig');
+eq(people('', 'gruppe-1'), 'da weg da', 'nur die Gruppe gesetzt');
 process.exit(fails ? 1 : 0);

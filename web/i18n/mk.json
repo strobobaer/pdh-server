@@ -9671,7 +9671,7 @@
  "beliebig": "која било",
  "eigener Mailserver": "сопствен сервер за пошта",
  "eigener Broker": "сопствен брокер",
- "Zeitserver oder Zeitserver im Haus": "сервер за време или внатрешен сервер за време",
+ "Zeitserver im Internet oder im Haus": "сервер за време на интернет или внатрешен",
  "DNS-Server, der Internetnamen auflöst": "DNS-сервер што разрешува имиња од интернет",
  "Die Datei ist leer. Bitte die Zertifikatsdatei des Betreuers wählen (.crt, .cer oder .pem).": "Датотеката е празна. Изберете ја датотеката со сертификат од администраторот (.crt, .cer или .pem).",
  "Die Datei enthält einen privaten Schlüssel. Er gehört nicht hierher: Bitte beim Betreuer nur das Stammzertifikat ohne Schlüssel anfordern.": "Датотеката содржи приватен клуч. Тој не припаѓа тука: побарајте од администраторот само коренски сертификат без клуч.",
@@ -9941,7 +9941,7 @@
  "Dieses Protokoll ist schon am Auftrag abgelegt, seitdem hat sich nichts geändert. Ohne den Aufdruck „Entwurf“ druckst du es aus der abgelegten Datei am Auftrag, Reiter „Protokoll“.": "Овој извештај веќе е зачуван кај налогот и оттогаш ништо не е сменето. Без ознаката „Нацрт“ го печатите од зачуваната датотека кај налогот, картичка „Протокол“.",
  "Dieses Protokoll ist schon am Auftrag abgelegt, seitdem hat sich nichts geändert. Es wurde keine zweite Datei angelegt.": "Овој извештај веќе е зачуван кај налогот и оттогаш ништо не е сменето. Не е создадена втора датотека.",
  "Die Druckeradresse ist ungültig": "Адресата на печатачот е неважечка",
- "Die Druckeradresse ist nicht erlaubt (Firmennetz ja; der Server selbst, link-local und Metadaten-Adressen nie)": "Адресата на печатачот не е дозволена (мрежа на фирмата да; самиот сервер, link-local и метаподаточни адреси никогаш)",
+ "Die Druckeradresse ist nicht erlaubt (Firmennetz ja; der Server selbst, der andere Server im Verbund, link-local und Metadaten-Adressen nie)": "Адресата на печатачот не е дозволена (мрежа на фирмата да; самиот сервер, другиот сервер во кластерот, link-local и метаподаточни адреси никогаш)",
  "Der Name des Druckers ist im Netz nicht bekannt": "Името на печатачот не е познато во мрежата",
  "Der Drucker nimmt an dieser Adresse und diesem Port keine Verbindung an": "Печатачот не прифаќа врска на оваа адреса и порта",
  "Der Drucker antwortet nicht": "Печатачот не одговара",
@@ -9961,5 +9961,7 @@
  "Die Seite konnte nicht angezeigt werden.": "Страницата не може да се прикаже.",
  "Der Drucker hat Angaben des Auftrags nicht übernommen. Bitte am Drucker prüfen, ob die Anzahl stimmt.": "Печатачот не презеде дел од поставките на налогот. Проверете кај печатачот дали бројот на примероци е точен.",
  "Am Auftrag liegt schon ein früher abgelegtes Protokoll. Ob es denselben Inhalt hat, kann das PDH nicht feststellen – bitte zuerst dort nachsehen (Reiter „Protokoll“).": "Кај налогот веќе има порано зачуван извештај. PDH не може да утврди дали содржината е иста – прво проверете таму (картичка „Протокол“).",
- "Trotzdem noch einmal ablegen": "Сепак зачувај повторно"
+ "Trotzdem noch einmal ablegen": "Сепак зачувај повторно",
+ "Die Server vertreten einander. Bitte alle Freigaben für jeden dieser Server eintragen.": "Серверите се заменуваат меѓусебно. Внесете ги сите дозволи за секој од овие сервери.",
+ "Dieser Server gehört zu einem Verbund, die Adresse des anderen Servers ist gerade nicht bekannt. Bitte sie von Hand ergänzen: Beide brauchen dieselben Freigaben.": "Овој сервер припаѓа на кластер, а адресата на другиот сервер моментално не е позната. Додајте ја рачно: на двата им требаат истите дозволи."
 }

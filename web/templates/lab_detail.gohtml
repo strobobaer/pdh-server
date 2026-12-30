@@ -49,7 +49,7 @@
         {{if .O.ProposedBy}}<p class="rec-sub">{{t "Vorgeschlagen von"}} {{.O.ProposedBy}} {{.O.ProposedText}}{{if .O.EvaluatedBy}} · {{t "Freigegeben von"}} {{.O.EvaluatedBy}} {{.O.EvaluatedText}}{{end}}</p>
         {{else if .O.EvaluatedBy}}<p class="rec-sub">{{t "Bewertet von"}} {{.O.EvaluatedBy}} {{.O.EvaluatedText}}</p>{{end}}
       </div>
-      <div class="card" id="bewertung">
+      <div class="card" id="bewertung"{{if .Verdicts}} style="grid-column:1/-1"{{end}}>
         <h2 style="font-size:var(--fs-lg);margin:0 0 var(--sp-2)">{{t "Bewertung"}}</h2>
         {{template "lab-verdicts" .}}
         <div style="display:flex;gap:var(--sp-2);flex-wrap:wrap;align-items:flex-start">

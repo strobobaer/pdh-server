@@ -51,7 +51,8 @@
     if (state) m.setAttribute('data-state', state); else m.removeAttribute('data-state');
   }
 
-  // Anzahl und freie Felder: Was nicht passt, wird am Feld gemeldet, nie still geändert. false = nicht weitermachen
+  // Anzahl und freie Felder: Was nicht passt, wird am Feld gemeldet, nie still geändert. false = nicht weitermachen.
+  // quiet: beim Tippen und Verlassen eines Felds – der Fokus bleibt, wo die Person ihn hingesetzt hat
   function amounts(bar, quiet) {
     var bad = null;
     bar.querySelectorAll('input[type=number]').forEach(function (el) {
@@ -64,7 +65,6 @@
       hint.textContent = T('Bitte eine ganze Zahl eingeben:') + ' ' + el.min + '–' + el.max;
       el.setAttribute('aria-invalid', 'true');
       el.parentNode.appendChild(hint);
-      el.addEventListener('input', function () { amounts(bar); });
     });
     if (!quiet && bad && bad !== D.activeElement) bad.focus();
     return !bad;
@@ -544,12 +544,12 @@
         W.setTimeout(function () { W.print(); }, 50);
       }
     });
-    function reload() { if (!amounts(bar)) return; W.location.replace(bar.getAttribute('action') + '?' + new URLSearchParams(new FormData(bar))); }
+    function reload(quiet) { if (!amounts(bar, quiet)) return; W.location.replace(bar.getAttribute('action') + '?' + new URLSearchParams(new FormData(bar))); }
     bar.addEventListener('submit', function (e) { e.preventDefault(); reload(); });
     bar.addEventListener('change', function (e) {
       if (!e.target.closest('[data-pp-auto]')) return;
       if (e.target.hasAttribute('data-pp-tpl') && bar.elements.size) bar.elements.size.value = '';
-      reload();
+      reload(true);
     });
     bar.querySelector('[data-pp-print]').addEventListener('click', function () {
       if (bar.dataset.mirror) { W.print(); return; }
@@ -612,9 +612,18 @@
     main.querySelectorAll('form').forEach(function (f) {
       if (!shown(f) || f.closest('td,li') || f.querySelector('table,ul,ol,dl,canvas,[data-pp-keep]') || f.hasAttribute('data-band-save')) return;
       var list = Array.prototype.filter.call(f.elements, function (el) { return /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) && el.type !== 'hidden' && shown(el); });
-      if (!list.length || list.length > 12) return;
       var filter = f.getAttribute('method') && f.method === 'get' && !f.matches('[hx-post],[hx-put],[hx-patch]');
+      if (!list.length || (list.length > 12 && !filter)) return;
       if (filter || (list.some(asks) && list.every(untouched))) { off(f); touched.push(f); }
+    });
+    // Zuständigkeit am Vorgang: nur Felder, in denen etwas gewählt ist
+    main.querySelectorAll('form[hx-post$="/people"]').forEach(function (f) {
+      var left = false;
+      f.querySelectorAll('.form-group').forEach(function (g) {
+        var set = Array.prototype.some.call(g.querySelectorAll('select'), function (s) { return s.value && s.value !== '__keep__'; });
+        if (set || rest(g, 'label,.form-label')) left = true; else off(g);
+      });
+      if (!left) off(f);
     });
     // Auswahl ohne Formular: „Aufgabe wählen …“
     main.querySelectorAll('select').forEach(function (s) { if (shown(s) && !s.closest('form,td') && !s.value && asks(s)) { off(s); touched.push(s); } });
@@ -707,6 +716,7 @@
     main.querySelectorAll('.list-tabs a.active').forEach(function (a) { // Reiter mit Anzahl: „Offen 3“
       addLink(a);
     });
+    main.querySelectorAll('[data-pp-filter]').forEach(function (el) { add(el.getAttribute('data-pp-filter')); }); // Filter aus der Adresse, der sonst nirgends steht
     main.querySelectorAll('.plan-sel b').forEach(function (b) { add(b.textContent); }); // Auswahl im Baum
     if (!parts.length) return;
     var p = D.createElement('p');
@@ -770,8 +780,25 @@
     return '<!DOCTYPE html>' + copy.outerHTML;
   }
 
+  // Teile, die erst beim Hinblättern laden (Meldungen), vor dem Druckbild holen; höchstens 3 s warten
+  function loadRest(then) {
+    function open() { // darin steht noch nur der Ladehinweis
+      return Array.prototype.filter.call(D.querySelectorAll('.rec-msgs[hx-get]'), function (el) { return el.getClientRects().length && el.children.length === 1 && el.firstElementChild.matches('.rec-sub'); });
+    }
+    var left = open(), tries = 0;
+    if (!left.length || !W.htmx) { then(); return; }
+    left.forEach(function (el) { W.htmx.trigger(el, 'intersect'); });
+    (function wait() { if (!open().length || ++tries > 30) then(); else W.setTimeout(wait, 100); })();
+  }
+
   // cls: Klasse an <html>, die nur für das Druckbild gilt (nur ein Teil der Seite)
+  var opening = false;
   function page(cls) {
+    if (opening) return;
+    opening = true;
+    loadRest(function () { opening = false; show(cls); });
+  }
+  function show(cls) {
     if (D.querySelector('.pp-dlg')) return;
     var mark = function (on) { if (cls) D.documentElement.classList.toggle(cls, on); };
     mark(true);
@@ -817,10 +844,16 @@
     function layout() {
       var doc = frame.contentDocument, wide = orient.value === 'landscape';
       if (!doc || !doc.body) return;
-      if (pageRule) pageRule.textContent = '@page{size:A4 ' + orient.value + ';margin:' + EDGE + 'mm}html{zoom:' + (wide ? 1 : ((210 - 2 * EDGE) * MM / NARROW).toFixed(3)) + '}';
-      var w = (wide ? 297 : 210) * MM, inner = w - 2 * EDGE * MM;
+      function rule() { if (pageRule) pageRule.textContent = '@page{size:A4 ' + orient.value + ';margin:' + EDGE + 'mm}html{zoom:' + zoom.toFixed(3) + '}'; }
+      var w = (wide ? 297 : 210) * MM, inner = w - 2 * EDGE * MM, zoom = wide ? 1 : inner / NARROW, need;
       paper.style.padding = EDGE + 'mm';
       frame.style.width = inner + 'px';
+      rule();
+      // Steht eine Tabelle über den Rand hinaus, alles verkleinern, statt Spalten abzuschneiden
+      for (var i = 0; i < 4 && zoom > 0.4 && (need = doc.documentElement.scrollWidth) > Math.ceil(inner); i++) {
+        zoom = Math.max(0.4, zoom * inner / need - 0.002);
+        rule();
+      }
       frame.style.height = '0';
       frame.style.height = Math.max((wide ? 190 : 277) * MM, doc.documentElement.scrollHeight, doc.body.scrollHeight) + 'px';
       var k = Math.min(1, (scroll.clientWidth - 24) / w);

@@ -25,6 +25,7 @@ func TestPrinterRoutes(t *testing.T) {
 	})
 	h := &Handler{db: e.pool, rbac: e.rb, tmpl: loadTestTemplates(t), jwtSecret: matSecret, users: users.NewService(users.NewRepository(e.pool), matSecret, 1)}
 	gate := h.PermissionGateMiddleware(h.Routes())
+	field := "" // beanstandetes Feld der letzten Antwort
 	post := func(path string, form url.Values) (notice, fail string) {
 		t.Helper()
 		req := httptest.NewRequest("POST", path, strings.NewReader(form.Encode()))
@@ -35,6 +36,7 @@ func TestPrinterRoutes(t *testing.T) {
 		if w.Code != http.StatusSeeOther {
 			t.Fatalf("%s: HTTP %d %.300s", path, w.Code, w.Body)
 		}
+		field = locQuery(w, "feld")
 		return locQuery(w, "notice"), locQuery(w, "err")
 	}
 	for kind, form := range map[string]url.Values{
@@ -67,8 +69,8 @@ func TestPrinterRoutes(t *testing.T) {
 		if kind != "dymo" { // der Server selbst ist kein Drucker, egal über welches Protokoll
 			for _, host := range []string{"127.0.0.1", "localhost", "::1", "169.254.169.254", "0.0.0.0"} {
 				form.Set(kind+"_host", host)
-				if _, fail := post("/admin/printers", form); !strings.Contains(fail, "nicht erlaubt") {
-					t.Errorf("%s mit Adresse %s: %q", kind, host, fail)
+				if _, fail := post("/admin/printers", form); !strings.Contains(fail, "nicht erlaubt") || field != kind+"_host" {
+					t.Errorf("%s mit Adresse %s: %q Feld %q", kind, host, fail, field)
 				}
 			}
 		}

@@ -228,7 +228,7 @@
 {{else}}
 {{template "kvp-onlymine" .}}
 {{if .LoadError}}<div class="kvp-msg err" role="alert"><i class="ti ti-alert-circle"></i> {{t .LoadError}}</div>{{end}}
-<div class="kvp-chips">{{template "kvp-chips" .}}</div>
+{{with .Filter.StatusText}}<span data-pp-filter="{{t "Status"}}: {{t .}}" hidden></span>{{end}}<div class="kvp-chips">{{template "kvp-chips" .}}</div>
 <form method="get" action="/kvp" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
   <input type="hidden" name="tab" value="ideas">
   {{if .Filter.Status}}<input type="hidden" name="status" value="{{.Filter.Status}}">{{end}}
