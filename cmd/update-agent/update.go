@@ -265,6 +265,20 @@ func (a *updateAgent) takeUpdateRelease() func() {
 }
 
 func (a *updateAgent) runUpdateHook(args []string) {
+	if op, commit := opOfArgs(args); op == "rollback" {
+		// Am Ende dieses Laufs startet der alte Agent
+		done, err := a.drBeforeRollback(commit, time.Now())
+		if err != nil {
+			a.refuseUpdate(err)
+			return
+		}
+		defer func() {
+			a.mu.RLock()
+			ok := a.status.Success
+			a.mu.RUnlock()
+			done(ok)
+		}()
+	}
 	if a.updateRun != nil {
 		a.updateRun(args)
 		a.mu.Lock()
@@ -274,6 +288,19 @@ func (a *updateAgent) runUpdateHook(args []string) {
 		return
 	}
 	a.runUpdate(args)
+}
+
+// refuseUpdate beendet den angemeldeten Lauf, ohne etwas zu starten; der Auftraggeber bekommt den Grund.
+func (a *updateAgent) refuseUpdate(err error) {
+	a.mu.Lock()
+	a.updGuard = nil
+	a.status.Running, a.status.Success = false, false
+	a.status.Output = err.Error() + "\n"
+	a.status.FinishedAt = time.Now().UTC()
+	a.saveUpdateStatus()
+	release := a.takeUpdateRelease()
+	a.mu.Unlock()
+	release()
 }
 
 func (a *updateAgent) runUpdate(args []string) {

@@ -10,6 +10,31 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.510] – 2026-12-30
+
+### Neu
+- Ausfallschutz: Fehlt das Netzlaufwerk länger, hält das PDH die Sicherung der Datenbank-Änderungen an, bevor der Datenträger des Servers voll ist. PDH und Spiegelung laufen weiter; vorher kommt eine Meldung mit dem freien Platz.
+- Ausfallschutz: Ist das Netzlaufwerk wieder da, geht es von selbst weiter, und eine neue Grundsicherung beginnt sofort.
+- Ausfallschutz: Die Karte zeigt „Lücken in der Aufzeichnung“ – Zeiten, auf die sich nicht zurückgehen lässt. Bis zur neuen Grundsicherung gilt die Sicherung nicht als in Ordnung.
+
+### Geändert
+- Ausfallschutz: Ausschalten der Sicherung startet die Datenbank nicht mehr neu.
+- Ausfallschutz: Eine Meldung kommt nur noch einmal je Zustand, nicht bei jeder neuen Zahl darin.
+- Wiederaufbau: `pdh-restore.sh` lehnt einen Zeitpunkt in einer Lücke ab und nennt die Sicherung für den letzten Stand davor. Reicht die Aufzeichnung nicht bis zum Zeitpunkt, bricht es gleich ab statt nach 30 Minuten.
+- Ausfallschutz: Fehlt im Archiv eine Datei, bemerkt das PDH das selbst, zeigt es als Lücke und beginnt eine neue Grundsicherung.
+- Ausfallschutz: Ausschalten geht auch, wenn das Netzlaufwerk gerade hängt.
+- Ausfallschutz: Setzt sich ein Update selbst zurück, läuft die Sicherung der Datenbank-Änderungen auch mit der älteren Version weiter; war sie unterbrochen, zeigt die Karte es. Lässt sich das nicht sicherstellen, hält das Zurücksetzen mit einer Meldung an.
+- Wiederaufbau: `pdh-restore.sh` nennt am Ende die Zeit der letzten Änderung in der Datenbank und warnt, wenn das Ende der Aufzeichnung fehlt.
+
+### Behoben
+- Ausfallschutz: Nach dem Aus- und wieder Einschalten beginnt sofort eine neue Grundsicherung; bisher fehlten bis zur Nacht unbemerkt Änderungen.
+- Ausfallschutz: Bricht das Aus- oder Einschalten mittendrin ab oder ändert jemand die Datenbank-Einstellung, stellt das PDH sie selbst wieder her und meldet die Lücke.
+- Wiederaufbau: `pdh-restore.sh` meldet nur noch Erfolg, wenn wirklich die wiederhergestellte Datenbank antwortet.
+- Ausfallschutz mit zwei Servern: Eine ausgeschaltete Sicherung lief nach einem Rollentausch auf dem anderen Server weiter.
+
+### Sicherheit
+- Ausfallschutz: Der Update-Agent überträgt und löscht im Zwischenspeicher nur noch echte Datenbank-Dateien und folgt keinen Verknüpfungen.
+
 ## [0.82.509] – 2026-12-30
 
 ### Neu
