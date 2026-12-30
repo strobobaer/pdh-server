@@ -456,6 +456,29 @@ func TestToolingRowHundred(t *testing.T) {
 	}
 }
 
+// Wird ein altes Formular noch einmal gesendet, zeigt die Seite seine eigene Reihe – nicht die neuere mit demselben Namen: Sonst kämen
+// deren Etiketten auf die falschen Werkzeuge.
+func TestToolingRowAgain(t *testing.T) {
+	e := newTLEnv(t)
+	uid := e.newFrameUser("tlrowag", "tooling.view@"+e.dA, "tooling.edit@"+e.dA)
+	row := func(once, engraved string) url.Values {
+		return url.Values{"name": {"Gleich " + e.sfx}, "kind_id": {e.kind}, "storage_node_id": {e.ownShelf()}, "department_id": {e.dA}, "r_engraved": {engraved}, "once": {once + e.sfx}}
+	}
+	first := func(w *httptest.ResponseRecorder) string {
+		wantCode(t, "Reihe", w, 303)
+		loc, err := url.Parse(w.Header().Get("Location"))
+		e.must(err)
+		return e.str(`SELECT COALESCE((SELECT engraved_no FROM tooling_items WHERE id = NULLIF($1, '')::uuid), '-')`, loc.Query().Get("neu"))
+	}
+	one := row("ra1", "R1")
+	if got := first(e.do("POST", "/werkzeuge/reihe", uid, one)) + first(e.do("POST", "/werkzeuge/reihe", uid, row("ra2", "R2"))); got != "R1R2" {
+		t.Fatal(got)
+	}
+	if got := first(e.do("POST", "/werkzeuge/reihe", uid, one)); got != "R1" {
+		t.Fatalf("Etiketten von %s statt R1", got)
+	}
+}
+
 func TestToolingMasterAndSharpen(t *testing.T) {
 	e := newTLEnv(t)
 	uid := e.newFrameUser("tledit", "tooling.view@"+e.dA, "tooling.edit@"+e.dA, "tooling.sharpen@"+e.dA)
@@ -1179,13 +1202,22 @@ func TestToolingDueWidget(t *testing.T) {
 // wird sie abgeschlossen. So liegt die Änderung sicher zwischen Rechteprüfung und Buchung.
 func (e *tlEnv) whileHeld(req func(), hold ...string) {
 	e.t.Helper()
+	e.whileHeldTx(req, func(tx pgx.Tx) error {
+		for _, q := range hold {
+			if _, err := tx.Exec(e.ctx, q); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+func (e *tlEnv) whileHeldTx(req func(), hold func(pgx.Tx) error) {
+	e.t.Helper()
 	tx, err := e.pool.Begin(e.ctx)
 	e.must(err)
 	defer tx.Rollback(e.ctx) //nolint:errcheck // nach dem Commit ohne Wirkung
-	for _, q := range hold {
-		_, err := tx.Exec(e.ctx, q)
-		e.must(err)
-	}
+	e.must(hold(tx))
 	var pid int32
 	e.must(tx.QueryRow(e.ctx, `SELECT pg_backend_pid()`).Scan(&pid))
 	done := make(chan struct{})

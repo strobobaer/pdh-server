@@ -10,6 +10,11 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"pdh/internal/core/tooling"
 )
 
 func (e *tlEnv) costSeen(event string) string {
@@ -153,6 +158,72 @@ func TestToolingCostsWholeInvoice(t *testing.T) {
 	if got := e.costsOf(e1, e2, e3, e.last(t4)); got != "10.00 25.00 - -" {
 		t.Fatalf("gebucht: %s", got)
 	}
+
+	// Kostenlos ist nur, was ausdrücklich so eingetragen wird. Nichts mehr zu verteilen: 0,00 hieße „kostenlos“
+	for total, want := range map[string]string{"35": "schon ganz verteilt", "35,01": "reicht nicht für jedes Werkzeug"} {
+		w = save(url.Values{"cost_total": {total}})
+		wantCode(t, "Rechnung "+total, w, 422)
+		wantBody(t, "Rechnung "+total, w.Body.String(), []string{want, `data-field="cost_total"`}, nil)
+	}
+	if got := e.costsOf(e3, e.last(t4)); got != "- -" {
+		t.Fatalf("mit 0 gefüllt: %s", got)
+	}
+}
+
+// Das gezeigte Ergebnis ist weggefallen oder ein weiteres Werkzeug kommt genau beim Buchen zurück: Die Verteilung gilt nicht mehr.
+func TestToolingCostsWholeRace(t *testing.T) {
+	e := newTLEnv(t)
+	t1, t2, t3 := e.tool("Band a ", e.dA, ""), e.tool("Band b ", e.dA, ""), e.tool("Band c ", e.dA, "")
+	svc, uid := e.service("Schärferei "), e.sharpener("tlrace")
+	o := e.orderOK(uid, "versand", "q1", url.Values{"service_id": {svc}}, t1, t2, t3)
+	wantCode(t, "Rückkehr", e.result(uid, o, "q2", url.Values{"erg_" + t1: {"sharpened"}, "erg_" + t2: {"sharpened"}, "cost_" + t1: {"30"}}, t1, t2), 303)
+	e1, e2, page := e.last(t1), e.last(t2), toolingOrdersURL+"/"+o
+
+	f := e.costPage(e.get(uid, page))
+	f.Set("cost_total", "100")
+	var w *httptest.ResponseRecorder
+	last, shelf := e.last(t3), e.ownShelf()
+	e.whileHeldTx(func() { w = e.do("POST", page+"/kosten", uid, f) }, func(tx pgx.Tx) error {
+		if err := tooling.Result(e.ctx, tx, tooling.ResultInput{OrderID: o, ItemID: t3, Expect: last, Result: tooling.ResSharpened, StorageID: shelf, At: time.Now(), By: uid}); err != nil {
+			return err
+		}
+		_, err := tx.Exec(e.ctx, `SELECT 1 FROM tooling_items WHERE id = $1::uuid FOR UPDATE`, t2)
+		return err
+	})
+	wantCode(t, "Rückkehr beim Buchen", w, 409)
+	if got := e.costsOf(e1, e2); got != "30.00 -" {
+		t.Fatalf("gebucht: %s", got)
+	}
+
+	f = e.costPage(e.get(uid, page))
+	one := cloneValues(f)
+	f.Set("cost_total", "100")
+	one.Set("cost_"+e1, "31")
+	one.Set("cost_"+e2, "7")
+	if l := e.step(uid, t1, "zurueck", url.Values{"event": {e1}, "note": {"Irrtum"}}).Header().Get("Location"); strings.Contains(l, "fehler=") {
+		t.Fatal(l)
+	}
+	wantCode(t, "Ergebnis weggefallen, Gesamtbetrag", e.do("POST", page+"/kosten", uid, f), 409)
+	wantCode(t, "Ergebnis weggefallen, Einzelbetrag", e.do("POST", page+"/kosten", uid, one), 409)
+	if got := e.costsOf(e2); got != "-" {
+		t.Fatalf("gebucht: %s", got)
+	}
+}
+
+// Späte Rückkehr: Das Feld meint nur diese Rückkehr. Was am Auftrag schon steht, sagt der Hinweis – nur mit voller Sicht als Summe.
+func TestToolingReturnCostHint(t *testing.T) {
+	e := newTLEnv(t)
+	t1, t2, t3, hidden := e.tool("Band a ", e.dA, ""), e.tool("Band b ", e.dA, ""), e.tool("Band c ", e.dA, ""), e.tool("Band geheim ", e.dB, "")
+	svc, uid, boss := e.service("Schärferei "), e.sharpener("tlhint"), e.newFrameUser("tlhintboss", "tooling.view", "tooling.sharpen")
+	o := e.orderOK(uid, "versand", "k1", url.Values{"service_id": {svc}}, t1, t2, t3)
+	page := toolingOrdersURL + "/" + o
+	wantBody(t, "noch nichts", e.get(uid, page), []string{"Kosten dieser Rückkehr (€)"}, []string{"<span>Kosten gesamt (€)", "kommt dazu"})
+	wantCode(t, "zwei zurück", e.result(uid, o, "k2", url.Values{"erg_" + t1: {"sharpened"}, "erg_" + t2: {"sharpened"}, "gesamt": {"90"}}, t1, t2), 303)
+	wantBody(t, "schon 90", e.get(uid, page), []string{"Schon eingetragen: 90,00 €. Dieser Betrag kommt dazu.", "Noch ohne Ergebnis: 1."}, nil)
+
+	p := e.orderOK(boss, "versand", "k3", url.Values{"service_id": {svc}}, e.tool("Band d ", e.dA, ""), hidden)
+	wantCode(t, "geheimes zurück", e.result(boss, p, "k4", url.Values{"erg_" + hidden: {"sharpened"}, "cost_" + hidden: {"77,77"}}, hidden), 303)
+	wantBody(t, "Teilsicht", e.get(uid, toolingOrdersURL+"/"+p), []string{"Kosten dieser Rückkehr (€)", "Schon eingetragene Kosten bleiben, dieser Betrag kommt dazu."}, []string{"77,77", "Schon eingetragen:"})
 }
 
 // Gehören Werkzeuge anderer zum Auftrag, gibt es keinen Gesamtbetrag – ohne zu verraten, welche und was dort steht.

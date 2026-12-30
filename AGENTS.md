@@ -572,7 +572,8 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     „fällig“; Einsatzstellen werden stillgelegt, nicht gelöscht; Kosten zeigen nur über `toolingCostSQL`/`toolingCostIDs`; der
     Posten eines Auftrags schließt nur in `step()` des Kerns. Aufgaben löschen für Personen nur über `tasks.Service.Delete` (`DeleteGuard`).
     Kosten nach dem Ergebnis nur über `tooling.SetCosts`; der Schritt `cost` zählt nie als letzter Schritt und in keiner Summe. Terminal und PC buchen den
-    Wechsel nur über `toolingChangeBook`, das Terminal immer mit Karte und nur im eigenen Baum. Gescannte Werkzeuge erkennt nur `toolingHits`.
+    Wechsel nur über `toolingChangeBook`, das Terminal immer mit Karte und nur im eigenen Baum. Gescannte Werkzeuge erkennt nur `toolingHits`. Ein Scan löscht immer die
+    bisherige Auswahl und wählt nur bei genau einem Treffer. Kosten verteilt das PDH nie als 0,00 („kostenlos“ trägt nur die Person ein).
     Ein Scan ohne eindeutigen Treffer löscht jede unpassende Auswahl (`filter()` in `pdh-tooling.js`, Handscanner in `pdh-tooling-scan.js`). „Rechnungsbetrag
     gesamt“ ist die ganze Rechnung (vorläufige Festlegung, der Anwender kann widersprechen): verteilt wird nur der Rest, nur mit Recht an jedem Werkzeug des Auftrags und mit allen gesehenen Beträgen
     (`CostsComplete`). Beträge liest nur `toolingEuro`. Weiterleitungen tragen nie Listen von Kennungen (`toolingRowSame`).

@@ -61,7 +61,7 @@ func TestToolingCostTargets(t *testing.T) {
 
 func TestToolingEuro(t *testing.T) {
 	for v, want := range map[string]string{"16": "16", "16,5": "16.5", "1.234,56": "1234.56", "0,29": "0.29", "1,10": "1.1", "": "nil", "0": "0", "99999999,99": "9.999999999e+07",
-		"0,004": "Fehler", "12,345": "Fehler", "1e5": "Fehler", "0x10": "Fehler", "-1": "Fehler", "abc": "Fehler"} {
+		"0,004": "Fehler", "0,0000001": "Fehler", "0,000": "0", "16,500": "16.5", "16,000000001": "Fehler", "0,07": "0.07", "1,005": "Fehler", "8,": "8", ",5": "0.5", "12,345": "Fehler", "1e5": "Fehler", "0x10": "Fehler", "-1": "Fehler", "abc": "Fehler"} {
 		got := "nil"
 		if n, err := toolingEuro(v, "Kosten"); err != nil {
 			got = "Fehler"

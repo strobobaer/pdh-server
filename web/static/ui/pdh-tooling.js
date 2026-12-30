@@ -166,7 +166,7 @@
   // Jede andere Wahl, die nicht zur Eingabe passt, fällt weg – auch eine angetippte oder vorgewählte: Sonst würde nach einem
   // Scan ohne Treffer das alte Werkzeug gebucht. Liefert '' (gewählt), 'none' (kein Treffer) oder den Grund.
   var picked = null, nohit = '';
-  // strict (Scan, Eingabetaste): Auch Angetipptes fällt weg, das nur zum Teil passt.
+  // strict (Scan, Eingabetaste): Die bisherige Wahl fällt immer weg. Passen mehrere, kann das Angetippte das falsche sein.
   function filter(input, strict) {
     var q = input.value.trim().toLowerCase(), qr = q.match(/\/werkzeuge\/([0-9a-f-]{36})(?:[/?#]|$)/);
     var list = all('[data-tl-find]'), radio = function (l) { return l.querySelector('[name=rein]'); };
@@ -178,7 +178,7 @@
     list.forEach(function (l) { l.style.display = hits.indexOf(l) >= 0 ? '' : 'none'; });
     if (picked && picked.checked) picked.checked = false;
     picked = null;
-    var keep = strict || one.length ? one : hits;
+    var keep = strict ? [] : one.length ? one : hits;
     list.forEach(function (l) { if (q && keep.indexOf(l) < 0) radio(l).checked = false; });
     if (q && one.length === 1 && !radio(one[0]).disabled) {
       picked = radio(one[0]);

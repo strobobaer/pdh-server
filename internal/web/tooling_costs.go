@@ -34,6 +34,7 @@ type toolingCostForm struct {
 	Rows        []toolingCostRow
 	Open        bool // nach einem Fehler oder über den Verweis
 	Order       bool // Auftrag: je Zeile ein Werkzeug
+	Away        int  // Werkzeuge des Auftrags noch ohne Ergebnis
 	Whole       bool // Gesamtbetrag möglich: Die Person darf an jedem Werkzeug des Auftrags Kosten eintragen
 	Total, Note string
 }
@@ -81,6 +82,13 @@ func toolingCostEntries(rows []toolingCostRow, f url.Values) ([]tooling.CostEntr
 	if len([]rune(f.Get("cost_note"))) > toolingCostMaxNote {
 		return nil, inField("cost_note", errors.New("Ein Text ist zu lang."))
 	}
+	for k := range f { // gezeigtes Ergebnis inzwischen zurückgenommen: nicht still auslassen
+		ev, ok := strings.CutPrefix(k, "seen_") // steht in jeder gezeigten Zeile
+		if ok && !slices.ContainsFunc(rows, func(x toolingCostRow) bool { return x.Event == ev }) &&
+			(total != nil || strings.TrimSpace(f.Get("cost_"+ev)) != strings.TrimSpace(f.Get("alt_"+ev))) {
+			return nil, tooling.ErrStale
+		}
+	}
 	var out []tooling.CostEntry
 	var empty []int
 	var booked int64 // Cent
@@ -116,6 +124,11 @@ func toolingCostEntries(rows []toolingCostRow, f url.Values) ([]tooling.CostEntr
 			return nil, inField("cost_total", errors.New("Jedes Werkzeug hat schon einen Betrag. Bitte die Beträge einzeln ändern."))
 		case rest < 0:
 			return nil, inField("cost_total", trErrorf("Bei den Werkzeugen stehen schon %s €, das ist mehr als der Rechnungsbetrag. Bitte die Beträge einzeln prüfen.", toolingMoney(float64(booked)/100)))
+		case toolingCents(*total) == 0: // ausdrücklich kostenlos
+		case rest == 0:
+			return nil, inField("cost_total", errors.New("Die Rechnung ist schon ganz verteilt. Bitte die fehlenden Beträge einzeln eintragen (0 heißt kostenlos)."))
+		case rest < int64(len(empty)):
+			return nil, inField("cost_total", errors.New(toolingCostTooSmall))
 		}
 		for i, c := range tooling.Split(float64(rest)/100, len(empty)) {
 			out[empty[i]].Cost = &c
@@ -126,6 +139,9 @@ func toolingCostEntries(rows []toolingCostRow, f url.Values) ([]tooling.CostEntr
 	}
 	return out, nil
 }
+
+// toolingCostTooSmall: Ein Werkzeug bekäme 0,00, und das hieße „kostenlos“.
+const toolingCostTooSmall = "Der Betrag reicht nicht für jedes Werkzeug. Bitte die Beträge einzeln eintragen (0 heißt kostenlos)."
 
 func toolingCents(v float64) int64 { return int64(math.Round(v * 100)) }
 

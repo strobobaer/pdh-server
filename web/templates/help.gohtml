@@ -2431,7 +2431,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Mit dem Handy <b>Scannen</b> antippen und den QR-Code auf dem Etikett in den Rahmen halten. Die Akte öffnet sich.</li>
       <li>Ohne Etikett auf <b>Nummer eintippen</b> und die eingravierte Nummer oder die Werkzeugnummer eingeben.</li>
       <li>Im <b>Werkzeugwechsel</b> wählt der Scan das Werkzeug aus: vor der Einsatzstelle im Feld <b>Werkzeug scannen</b>, im Schritt <b>Rein</b> über der Liste. Ein Handscanner geht auch, ohne das Feld vorher anzutippen.</li>
-      <li>Passt kein Werkzeug zum Scan, steht das über der Liste. Es ist dann <b>keines</b> gewählt, auch nicht das vorher angetippte. Gewählt wird nur, was genau passt: QR-Code, Werkzeugnummer oder Gravur. Passt nur ein Teil, zeigt die Liste die ähnlichen Werkzeuge zum Antippen.</li>
+      <li>Passt kein Werkzeug zum Scan, steht das über der Liste. Es ist dann <b>keines</b> gewählt, auch nicht das vorher angetippte. Das gilt auch, wenn mehrere dieselbe Gravur haben. Gewählt wird nur, was genau passt: QR-Code, Werkzeugnummer oder Gravur. Passt nur ein Teil, zeigt die Liste die ähnlichen Werkzeuge zum Antippen.</li>
     </ol>
     Haben mehrere Werkzeuge dieselbe Gravur, zeigt das allgemeine <b>Scannen</b> alle zur Auswahl. Im Schritt <b>Rein</b> tippst du das richtige in der Liste an; vor der Wahl der Einsatzstelle brauchst du die Werkzeugnummer (WZ-…). Gibt es ein Ersatzteil mit genau dieser Nummer, öffnet sich beim allgemeinen Scannen das Ersatzteil.</div>
   <div class="hb-howto"><b><i class="ti ti-qrcode"></i> So druckst du Etiketten für Werkzeuge</b>
@@ -2475,7 +2475,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>In der Sendung druckst du mit <b>Lieferschein</b> das Begleitblatt. Darauf stehen Firma, Werkzeuge und die Bemerkung, aber keine Kosten und keine Anlagen.</li>
       <li>Kommt etwas zurück, öffnest du über <b>Rückkehr buchen</b> die Sendung und wählst je Werkzeug das Ergebnis. Was noch fehlt, bleibt offen.</li>
     </ol>
-    Kosten trägst du je Werkzeug ein oder als Gesamtbetrag; der verteilt sich gleichmäßig. Kommt die Rechnung später, siehe „Kosten nachtragen“. Ist der erwartete Tag vorbei, bekommt die Person, die verschickt hat, einmal eine Nachricht. Änderst du den Tag, gilt der neue.</div>
+    Kosten trägst du je Werkzeug ein oder im Feld <b>Kosten dieser Rückkehr</b>; der Betrag verteilt sich gleichmäßig auf die Werkzeuge, die du gerade buchst. Kommt eine Sendung in Teilen zurück, trage nur ein, was neu dazukommt: Was schon am Auftrag steht, zeigt der Hinweis unter dem Feld. Kommt die Rechnung später, siehe „Kosten nachtragen“. Ist der erwartete Tag vorbei, bekommt die Person, die verschickt hat, einmal eine Nachricht. Änderst du den Tag, gilt der neue.</div>
   <div class="hb-howto"><b><i class="ti ti-robot"></i> So entsteht der Schärfauftrag von selbst</b>
     <ol class="hb-steps">
       <li><b>Arten und Gründe</b> öffnen und die Art aufklappen.</li>
@@ -2492,10 +2492,10 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <div class="hb-howto"><b><i class="ti ti-receipt"></i> So trägst du Schärfkosten nach</b>
     <ol class="hb-steps">
       <li>Die Sendung oder den Schärfauftrag öffnen und unten <b>Kosten nachtragen</b> aufklappen. Das Widget „Schärfkosten fehlen“ führt direkt dorthin. Für ein einzelnes Werkzeug geht es auch in seiner Akte im Reiter <b>Schärfungen</b>.</li>
-      <li>Je Werkzeug den Betrag eintragen, oder den <b>Rechnungsbetrag gesamt</b>. Das ist die ganze Rechnung: Beträge, die schon dastehen, zieht das PDH ab. Der Rest verteilt sich gleichmäßig auf die Werkzeuge ohne Betrag.</li>
+      <li>Je Werkzeug den Betrag eintragen, oder den <b>Rechnungsbetrag gesamt</b>. Das ist die ganze Rechnung: Beträge, die schon dastehen, zieht das PDH ab. Der Rest verteilt sich gleichmäßig auf die Werkzeuge ohne Betrag. Ist kein Rest mehr da, trägst du die fehlenden Beträge einzeln ein. Werkzeuge ohne Ergebnis bekommen nichts ab.</li>
       <li>Bei Bedarf die Rechnungsnummer als Bemerkung dazuschreiben, dann <b>Kosten speichern</b>.</li>
     </ol>
-    Im Verlauf steht, wer den Betrag wann eingetragen hat und was vorher dort stand. Hat das Schärfen nichts gekostet, trage 0 ein; ein leeres Feld heißt unbekannt. Eintragen darf, wer die Kosten sieht. Den Rechnungsbetrag gesamt gibt es nur, wenn du bei allen Werkzeugen des Auftrags Kosten eintragen darfst. Hat inzwischen jemand anderes einen Betrag geändert, steht der neue im Feld und deine Eingabe daneben; willst du sie trotzdem, trage sie noch einmal ein.</div>
+    Im Verlauf steht, wer den Betrag wann eingetragen hat und was vorher dort stand. Hat das Schärfen nichts gekostet, trage 0 ein; ein leeres Feld heißt unbekannt. Eintragen darf, wer die Kosten sieht. Den Rechnungsbetrag gesamt gibt es nur, wenn du bei allen Werkzeugen des Auftrags Kosten eintragen darfst. Hat inzwischen jemand anderes einen Betrag geändert, steht der neue im Feld und deine Eingabe darunter; willst du sie trotzdem, trage sie noch einmal ein.</div>
   <div class="hb-howto"><b><i class="ti ti-archive"></i> So musterst du ein Werkzeug aus</b>
     <ol class="hb-steps">
       <li>Die Akte öffnen und <b>Ausmustern</b> wählen, oder beim Wechsel als Ziel <b>ausmustern</b>.</li>

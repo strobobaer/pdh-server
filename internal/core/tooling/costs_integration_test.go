@@ -88,3 +88,30 @@ func TestSetCostsUndo(t *testing.T) {
 		t.Fatalf("Kosten zum zurückgenommenen Ergebnis: %v", err)
 	}
 }
+
+// Kommt zwischen dem Lesen und dem Buchen ein weiteres Werkzeug zurück, passt die Verteilung der Rechnung nicht mehr.
+func TestCostsComplete(t *testing.T) {
+	e := newEnv(t)
+	a, b := e.item(NewItem{Status: Waiting}), e.item(NewItem{Status: Waiting})
+	o, _ := e.mustOrder(OrderInput{External: true, PartnerID: e.service(), At: ago(5)}, a, b)
+	back := func(id string) {
+		if err := e.result(ResultInput{OrderID: o, ItemID: id, Expect: e.last(id), Result: ResSharpened}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(list ...CostEntry) error {
+		return e.tx(func(tx pgx.Tx) error { return CostsComplete(context.Background(), tx, o, list) })
+	}
+	back(a)
+	list := []CostEntry{{a, e.last(a), "", ptr(10)}}
+	if err := check(list...); err != nil {
+		t.Fatalf("offenes Werkzeug stört: %v", err)
+	}
+	back(b)
+	if err := check(list...); !errors.Is(err, ErrStale) {
+		t.Fatalf("Rückkehr übersehen: %v", err)
+	}
+	if err := check(append(list, CostEntry{b, e.last(b), "", ptr(1)})...); err != nil {
+		t.Fatalf("alle verteilt: %v", err)
+	}
+}

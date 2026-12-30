@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -818,10 +817,12 @@ func toolingEuro(v, label string) (*float64, error) {
 	if strings.Trim(strings.TrimSpace(v), "0123456789.,") != "" { // „1e5“, „0x10“
 		return nil, fmt.Errorf("„%s“ ist keine gültige Zahl.", label)
 	}
-	if c := *n * 100; math.Abs(c-math.Round(c)) > 1e-4 {
+	// Stellen zählen statt rechnen: Eine Rundung ließe 0,0000001 als 0 durch
+	if i := strings.LastIndexAny(v, ",."); i >= 0 && len(strings.TrimRight(strings.TrimSpace(v[i+1:]), "0")) > 2 {
 		return nil, fmt.Errorf("„%s“: Bitte höchstens zwei Stellen nach dem Komma.", label)
 	}
-	return n, nil
+	c := float64(toolingCents(*n)) / 100
+	return &c, nil
 }
 
 func toolingCount(v, label string) (*int, error) {

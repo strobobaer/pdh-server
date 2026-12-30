@@ -92,6 +92,14 @@ for (const focus of [true, false]) {
   eq(w + 'doppelte Gravur', [p.picked(), p.step(), p.nohit()], ',2 Rein,Mehrere Werkzeuge passen. Bitte eines antippen.');
   p.tap('c'); eq(w + 'Hinweis erledigt', p.nohit(), '');
   p.scan(el(p), 'WZ-00099'); eq(w + 'wieder kein Treffer', p.nohit(), 'Kein passendes Werkzeug');
+  p = open(page());
+  p.tap('c'); p.scan(el(p), '9'); // schon angetippt und dieselbe Gravur: Gescannt sein kann auch das andere
+  eq(w + 'doppelte Gravur, eines davon gewählt', [p.picked(), p.step(), p.nohit()], ',2 Rein,Mehrere Werkzeuge passen. Bitte eines antippen.');
+  p.q('[data-tl-next]').click();
+  eq(w + 'Weiter ohne Wahl', [p.picked(), p.step(), p.msg()], ',2 Rein,Bitte ein Werkzeug wählen.');
+  p = open(page().replace('value="c"', 'value="c" checked')); // vorgewählt (rein=)
+  p.scan(el(p), '9');
+  eq(w + 'doppelte Gravur, eines vorgewählt', [p.picked(), p.step()], ',2 Rein');
   p.tap('c'); p.q('[data-tl-next]').click();
   eq(w + 'danach angetippt', [p.picked(), p.step()], 'c,3 Prüfen');
 }

@@ -29,7 +29,6 @@ type labelFitCase struct {
 	}
 }
 
-// Go und Zeichenfläche brechen gleich um: dieselben Fälle prüft pdh-designer-label.test.mjs.
 // Die Druckseiten zeigen Etikettentext in der Schrift, mit deren Breiten label_fit.go umbricht. Mit der Schrift der Oberfläche
 // liefe er über das Feld und den Etikettenrand.
 func TestLabelPagesUseFitFont(t *testing.T) {
@@ -61,6 +60,7 @@ func TestLabelPagesUseFitFont(t *testing.T) {
 	}
 }
 
+// Go und Zeichenfläche brechen gleich um: dieselben Fälle prüft pdh-designer-label.test.mjs.
 func TestLabelFitShared(t *testing.T) {
 	raw, err := os.ReadFile("testdata/label_fit.json")
 	if err != nil {

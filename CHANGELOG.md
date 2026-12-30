@@ -21,11 +21,13 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Geändert
 - Kosten von Werkzeugen nimmt das PDH nur noch auf den Cent genau an; „0,004“ zählte bisher als kostenlos.
+- Rückkehr vom Schärfen buchen: Das Feld heißt jetzt „Kosten dieser Rückkehr“. Darunter steht, was am Auftrag schon eingetragen ist, damit eine Rechnung bei Teilrückgaben nicht doppelt zählt.
 
 ### Behoben
 - Etiketten für Teile, Lagerorte, Anlagen und IT-Geräte: Beim Druck aus dem Browser lief langer Text über sein Feld und den Rand hinaus.
 - „Mehrere Werkzeuge anlegen“ zeigte bei sehr vielen Werkzeugen eine Fehlerseite, obwohl alles angelegt war. Leere Zeilen zählen jetzt nicht mehr zur Höchstzahl von 100.
-- Werkzeugwechsel am PC: Passt eine Eingabe oder ein Scan zu keinem Werkzeug, bleibt das vorher gewählte nicht mehr unbemerkt ausgewählt. Von selbst gewählt wird nur, was genau passt (Nummer, Gravur oder QR-Code).
+- „Mehrere Werkzeuge anlegen“: Ein erneut gesendetes altes Formular führt wieder zu den Etiketten seiner eigenen Reihe.
+- Werkzeugwechsel am PC: Passt eine Eingabe oder ein Scan zu keinem Werkzeug, oder zu mehreren mit derselben Gravur, bleibt das vorher gewählte nicht mehr unbemerkt ausgewählt. Von selbst gewählt wird nur, was genau passt (Nummer, Gravur oder QR-Code).
 
 ### Sicherheit
 - Der Werkzeugwechsel am Terminal gilt nur für Einsatzstellen an der Anlage des Terminals und darunter; es zählen die eigenen Rechte der Person mit der Karte.

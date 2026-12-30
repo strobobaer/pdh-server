@@ -238,7 +238,7 @@ func (h *Handler) ToolingRowWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	allowed := func() error { return h.toolingRowCheck(r, items, at, &d) }
-	err = h.toolingBook(ctx, toolingOnce("tooling-row", toolingURL+"/reihe", uid, f.Get("once")), basis, allowed, func(tx pgx.Tx) error {
+	err = h.toolingBook(ctx, toolingOnce(toolingRowOnce, toolingRowPath, uid, f.Get("once")), basis, allowed, func(tx pgx.Tx) error {
 		if err := toolingRowTwice(ctx, tx, sight, items, &d, f.Get("doppelt") == "1", lang); err != nil {
 			return err
 		}
@@ -260,7 +260,7 @@ func (h *Handler) ToolingRowWeb(w http.ResponseWriter, r *http.Request) {
 				first, made = last, id
 			}
 		}
-		return nil
+		return toolingRowRemember(ctx, tx, uid, f.Get("once"), made)
 	})
 	if err != nil && !errors.Is(err, errBookDone) {
 		fail(err)
@@ -273,8 +273,7 @@ func (h *Handler) ToolingRowWeb(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		msg = tr(lang, "Diese Reihe ist schon angelegt.")
 		// Doppelklick: Der Browser folgt dieser Antwort – auch hier Kopf und „Etiketten drucken“ zeigen
-		if err := h.db.QueryRow(ctx, `SELECT id::text FROM tooling_items WHERE created_by = $1::uuid AND name = $2 AND created_at > NOW() - INTERVAL '1 hour'
-			ORDER BY created_at DESC, id LIMIT 1`, uid, head.Name).Scan(&made); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		if made, err = h.toolingRowMade(ctx, uid, f.Get("once")); err != nil {
 			componentLog("werkzeuge").Warn().Err(err).Msg("schon angelegte reihe suchen")
 		}
 	}
@@ -283,6 +282,29 @@ func (h *Handler) ToolingRowWeb(w http.ResponseWriter, r *http.Request) {
 		keep.Set("neu", made)
 	}
 	http.Redirect(w, r, toolingURL+"/reihe?"+keep.Encode(), http.StatusSeeOther)
+}
+
+const (
+	toolingRowOnce = "tooling-row"
+	toolingRowPath = toolingURL + "/reihe"
+)
+
+// toolingRowRemember merkt sich das erste Werkzeug der Reihe bei der Einmal-Kennung des Formulars (Pfad in request_once), in derselben
+// Transaktion. Der Name genügt nicht: Zwei Reihen heißen oft gleich, und falsche Etiketten kämen auf die Werkzeuge.
+func toolingRowRemember(ctx context.Context, tx pgx.Tx, uid, once, made string) error {
+	_, err := tx.Exec(ctx, `UPDATE request_once SET path = $2 WHERE token = $1::uuid`, pageOnceToken(toolingRowOnce, uid, once), toolingRowPath+"?neu="+made)
+	return err
+}
+
+// toolingRowMade: das erste Werkzeug der Reihe, die mit dieser Einmal-Kennung angelegt wurde; "" = nicht vermerkt.
+func (h *Handler) toolingRowMade(ctx context.Context, uid, once string) (string, error) {
+	var path string
+	err := h.db.QueryRow(ctx, `SELECT path FROM request_once WHERE token = $1::uuid`, pageOnceToken(toolingRowOnce, uid, once)).Scan(&path)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	_, id, _ := strings.Cut(path, "?neu=")
+	return id, err
 }
 
 // toolingRowCheck: Rechte je Werkzeug.

@@ -772,7 +772,7 @@ func (h *Handler) toolingOrderRender(w http.ResponseWriter, r *http.Request, for
 		d.CanSeeCosts, d.CostsPartial = len(costs) > 0, len(costs) < o.Total()
 	}
 	if d.Costs = toolingCostFormFor(r, o.URL()+"/kosten", true, h.toolingOrderCostRows(r, *o)); d.Costs != nil {
-		d.Costs.Whole = h.toolingCostWhole(r, *o)
+		d.Costs.Whole, d.Costs.Away = h.toolingCostWhole(r, *o), o.Open()
 	}
 	d.CanEdit = o.External && !o.Cancelled && h.toolingOrderAll(r, *o)
 	d.CanPrint = o.External && !o.Cancelled && o.Others == 0 && o.Total() > 0 && h.formsAny(r, permFormsPrint)
@@ -834,7 +834,7 @@ func toolingResultForm(o toolingOrderRow, f url.Values) ([]tooling.ResultInput, 
 	if node != "" && !bareUUIDRe.MatchString(node) {
 		return nil, errors.New("Ungültige Auswahl.")
 	}
-	total, err := toolingEuro(f.Get("gesamt"), "Kosten gesamt")
+	total, err := toolingEuro(f.Get("gesamt"), "Kosten dieser Rückkehr")
 	if err != nil {
 		return nil, inField("gesamt", err)
 	}
@@ -878,6 +878,9 @@ func toolingResultForm(o toolingOrderRow, f url.Values) ([]tooling.ResultInput, 
 		return nil, inField(first, errors.New("Bitte für mindestens ein Werkzeug ein Ergebnis wählen."))
 	}
 	if total != nil {
+		if c := toolingCents(*total); c > 0 && c < int64(len(out)) {
+			return nil, inField("gesamt", errors.New(toolingCostTooSmall))
+		}
 		for i, c := range tooling.Split(*total, len(out)) {
 			out[i].Cost = &c
 		}
