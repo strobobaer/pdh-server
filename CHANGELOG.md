@@ -21,11 +21,16 @@ im Kapitel „Versionen & Updates“ an.
 - Terminal, Werkzeugwechsel: Ist die Laufleistung keine Zahl, sagt es schon „Weiter“ und markiert das Feld.
 - Datennetz: Gilt die Anmeldung eines Servers im Tailnet nicht mehr, steht das mit dem nächsten Schritt auf der Seite, statt alle 5 Sekunden im Server-Protokoll.
 - Zustellregeln: Hat der Drucker einen Auftrag sicher nicht angenommen (nicht erreichbar oder abgelehnt), heißt es „Nicht gedruckt“ und das PDH versucht es später noch einmal; „unklar“ steht nur noch da, wenn wirklich offen ist, ob gedruckt wurde.
+- Fertigstellen am Terminal und am Leitstand: Wer sich mit Karte oder Kennwort anmeldet, sieht im Schritt „Zeit“ die eigenen belegten Zeiten und Lücken; bei einer nur ausgewählten Person sagt ein Hinweis, dass erst beim Speichern geprüft wird.
 
 ### Behoben
 
 - Ausfallschutz: Die Spalte „Wege“ zeigt beim anderen Server nicht mehr die eigene Adresse; hat er die Verbindung aufgebaut, steht dort „eingehende Verbindung“.
 - Verbund: Nach einem Rollentausch kommt kein falscher Alarm „Daten unsicher. Neu kopieren …“ mehr, während der Spiegel noch hochfährt.
+- Ausfallschutz: Bleibt der Spiegel nach einer Wiederanbindung beim Hochfahren hängen, hilft „sudo pdh-ha rejoin“ jetzt wirklich: Der Befehl stoppt die Datenbank und kopiert sie neu vom aktiven Server.
+- Verbund: Ein Server prüft unmittelbar vor der Übernahme noch einmal, ob er übernehmen darf und seine Daten aktuell sind.
+- Terminal: Nach „PDH öffnen“ bleibt die Sitzung bestehen; bisher konnte sie gleich nach dem Laden der ersten Seite enden.
+- Server-Protokoll: Eine abgebrochene Anfrage eines Terminals steht nicht mehr als Fehler da.
 - Druckvorschau: Ein anderes Format zu wählen zählt nicht mehr als ungespeicherte Änderung der Seite.
 - Drucker anlegen: Nach „Abbrechen“ bleibt die Fehlermeldung nicht mehr in der Statusleiste stehen.
 

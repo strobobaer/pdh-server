@@ -3,8 +3,10 @@ package datanet
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"net/netip"
+	"regexp"
 	"strings"
 	"sync"
 
@@ -27,7 +29,20 @@ func (n *tsNode) userLog(f string, a ...any) {
 		n.once.Do(func() { close(n.login) })
 		return
 	}
-	log.Info().Msgf("datennetz: "+f, a...)
+	logLine("datennetz: "+f, a...)
+}
+
+// loginLink erkennt Meldungen mit einem Anmeldelink. tsnet nennt den Anmeldelink auch in seinen Meldungen zur Fehlersuche
+// („AuthURL is …“, „control says to open URL …“), bei eigenem Steuerserver mit beliebigem Aufbau.
+var loginLink = regexp.MustCompile(`(?i)(auth ?url|open url|newurl|register/|/a/)`)
+
+// logLine schreibt eine Meldung von tsnet, nur zur Fehlersuche. Zeilen, die einen Anmeldelink nennen, fallen ganz weg.
+func logLine(f string, a ...any) {
+	s := fmt.Sprintf(f, a...)
+	if strings.Contains(s, "://") && loginLink.MatchString(s) || strings.Contains(s, "Received auth URL") {
+		return
+	}
+	log.Debug().Msg(s)
 }
 
 // NewTSNode erzeugt einen Knoten auf Basis von tsnet. Die Protokollausgabe von
@@ -45,7 +60,7 @@ func NewTSNode(cfg NodeConfig) (Node, error) {
 		Dir:        cfg.Dir,
 		AuthKey:    cfg.AuthKey,
 		ControlURL: cfg.ControlURL,
-		Logf:       func(f string, a ...any) { log.Debug().Msgf("tsnet: "+f, a...) },
+		Logf:       func(f string, a ...any) { logLine("tsnet: "+f, a...) },
 		UserLogf:   n.userLog,
 	}
 	return n, nil

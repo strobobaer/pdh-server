@@ -118,8 +118,8 @@ eq(messages([true]), 'da|ok', 'Meldungen nachgeladen');
 eq(messages([false]), 'Die Meldungen fehlen hier: Sie ließen sich nicht laden.|ok', 'Meldungen fehlen');
 eq(messages([true], 'error'), 'da|error', 'Fehlermeldung bleibt stehen');
 // Bedienung in einer eigenen Tabellenzeile („Neue Messstelle“) geht samt Zeile weg, ein Knopf als Inhalt einer Zelle bleibt
-function lone(tag, colSpan, attrs) {
-  const row = new El('TR'), table = { tHead: null }, cell = new El('TD', {}, { colSpan, cellIndex: 0, textContent: ' Neue Messstelle ', parentElement: row });
+function lone(tag, colSpan, attrs, more, field) { // more/field: weiterer Text bzw. Feld in einer anderen Zelle der Zeile
+  const row = new El('TR', {}, { textContent: ' Neue Messstelle ' + (more || ''), querySelector: () => field || null }), table = { tHead: null }, cell = new El('TD', {}, { colSpan, cellIndex: 0, textContent: ' Neue Messstelle ', parentElement: row });
   cell.closest = () => table;
   const b = new El(tag, attrs, { textContent: 'Neue Messstelle', closest: () => cell });
   const main = new El('MAIN');
@@ -130,6 +130,8 @@ function lone(tag, colSpan, attrs) {
   return (row.hasAttribute('data-pp-off') ? 'weg' : 'da') + (b.hasAttribute('data-pp-text') ? ' Text' : '');
 }
 eq(lone('BUTTON', 12), 'weg', 'Zeile „Neue …“');
+eq(lone('BUTTON', 2, {}, '42,5 kWh'), 'da Text', 'Messwert in einer anderen Zelle');
+eq(lone('BUTTON', 2, {}, '', new El('INPUT')), 'da Text', 'Eingabe in einer anderen Zelle');
 eq(lone('BUTTON', 1), 'da Text', 'Knopf als Inhalt der Zelle');
 eq(lone('A', 12), 'da Text', 'Verweis über die ganze Zeile');
 eq(lone('BUTTON', 12, { 'aria-expanded': 'true' }), 'da Text', 'Überschrift einer Gruppe');
@@ -161,12 +163,16 @@ function tile(need, again) {
   const W = { location: { search: '', pathname: '/' }, addEventListener() {}, pdhT: (s) => s };
   new Function('window', 'document', 'navigator', src)(W, { readyState: 'complete', querySelector: () => null, querySelectorAll: () => [] }, { userAgent: '' });
   const boxes = [grid, dw, body, list], doc = { querySelectorAll: (s) => (s === '.dw' ? [dw] : boxes.filter((e) => e.hasAttribute('data-pp-tile'))), defaultView: { getComputedStyle: () => ({ overflowY: 'auto' }) } };
-  list.attrs.style = 'top:1px';
+  list.attrs.style = 'top:1px'; grid.attrs.style = 'gap:2px';
+  if (again) { // zwei Kacheln im selben Raster: Die zweite merkt sich nicht schon den geänderten Stand
+    grid.style.setProperty = (n, v) => { grid.attrs.style = n + ':' + v; };
+    doc.querySelectorAll = (s) => (s === '.dw' ? [dw, dw] : boxes.filter((e) => e.hasAttribute('data-pp-tile')));
+  }
   W.pdhPrint.tiles(doc);
-  if (again) { list.attrs.style = 'geöffnet'; W.pdhPrint.untile(doc); return [list.attrs.style, 'data-pp-tile' in list.attrs].join('|'); }
+  if (again) { list.attrs.style = 'geöffnet'; W.pdhPrint.untile(doc); return [grid.attrs.style, 'data-pp-tile' in grid.attrs, 'data-pp-tile' in list.attrs].join('|'); }
   return [list.style.s.overflow, body.style.s.height, dw.style.s.overflow, grid.style.s['grid-auto-rows']].join('|');
 }
 eq(tile(900), 'visible|auto|visible|minmax(88px,auto)', 'Kachel mit mehr Zeilen als Platz');
-eq(tile(900, true), 'top:1px|false', 'Kachel vor dem nächsten Messen wieder wie am Schirm');
+eq(tile(900, true), 'gap:2px|false|false', 'Kachel vor dem nächsten Messen wieder wie am Schirm');
 eq(tile(250), '|||', 'Kachel, in der alles Platz hat');
 process.exit(fails ? 1 : 0);

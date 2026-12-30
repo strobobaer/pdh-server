@@ -1948,6 +1948,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/dashboard/grafana/dashboards", h.GrafanaPickDashboards) // Auswahl für das Widget „Grafana“ (grafana_widget.go)
 	r.Get("/dashboard/grafana/panels", h.GrafanaPickPanels)
 	r.Get("/complete/{type}/{id}", h.CompletionInfoWeb)
+	r.Get("/complete/{type}/{id}/time-day", h.CompletionTimeDayWeb)
 	r.Post("/complete/{type}/{id}", h.CompletionWeb)
 	r.Post("/complete/{type}/{id}/steps/{stepID}", h.CompletionStepWeb)
 	r.Post("/complete/{type}/{id}/steps/{stepID}/photo", h.CompletionStepPhotoWeb)

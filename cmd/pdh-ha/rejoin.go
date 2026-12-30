@@ -172,7 +172,7 @@ func (d *daemon) deleteDivergedAt(node, id string) error {
 const strandedText = "Dieser Server ist nicht angebunden: Datenbank nur lesend, Partner aktiv. Wiederanbinden: sudo pdh-ha rejoin"
 
 // rewindUnsafeText: Alarm und Statuswarnung für einen Ordner aus einem abgebrochenen pg_rewind (R35).
-const rewindUnsafeText = "Datenbank nach abgebrochener Wiederanbindung gestoppt: Daten unsicher. Neu kopieren: sudo pdh-ha rejoin. Ist der Partner nicht erreichbar: aus der Sicherung wiederherstellen mit sudo bash scripts/pdh-restore.sh"
+const rewindUnsafeText = "Datenbank nach abgebrochener Wiederanbindung nicht bereit: Daten unsicher. Neu kopieren: sudo pdh-ha rejoin. Ist der Partner nicht erreichbar: aus der Sicherung wiederherstellen mit sudo bash scripts/pdh-restore.sh"
 
 // errDataUnsafe: promote und Rücknahme lehnen so einen Ordner ab, auch von Hand.
 var errDataUnsafe = errors.New("Daten nach abgebrochener Wiederanbindung unsicher – bitte aus der Sicherung wiederherstellen (sudo bash scripts/pdh-restore.sh)")
@@ -348,7 +348,7 @@ func (d *daemon) rejoinCmd(ctx context.Context) error {
 	}
 	kind, check := ha.ActRejoinStranded, strandedStateErr
 	if pa.rewindUnsafe() {
-		kind, check = ha.ActRecopyUnsafe, recopyStateErr
+		kind, check = ha.ActRecopyUnsafe, pa.recopyStateErr
 	}
 	if err := check(pa.pg.status(ctx)); err != nil {
 		return err
@@ -371,8 +371,9 @@ func (d *daemon) rejoinCmd(ctx context.Context) error {
 }
 
 // strandedGuard: unmittelbar vor der Ausführung. Bis der Arbeiter dran ist, kann der Server
-// aktiv geworden oder ein Update-Auftrag offen sein; dann läuft nichts.
-func (d *daemon) strandedGuard() error {
+// aktiv geworden oder ein Update-Auftrag offen sein; dann läuft nichts. Die Neukopie ersetzt den
+// eigenen Datenordner: Sie beginnt nur, solange der Partner als schreibender Server zu sehen ist.
+func (d *daemon) strandedGuard(kind ha.ActionKind) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	switch {
@@ -380,6 +381,8 @@ func (d *daemon) strandedGuard() error {
 		return strandedWaitError{"dieser Server ist nicht mehr passiv"}
 	case d.updateOpenLocked():
 		return strandedWaitError{"ein Update-Auftrag ist offen"}
+	case kind == ha.ActRecopyUnsafe && !ha.PartnerLeads(d.last.Partner, d.p.Term):
+		return strandedWaitError{"der Partner ist nicht mehr als aktiver Server mit Primary-Datenbank zu sehen"}
 	}
 	return nil
 }
@@ -441,8 +444,21 @@ func (a *pgActor) clearRewindMarker() {
 	a.rewindMem.Store(false)
 }
 
-// recopyStateErr: nil nur für die gestoppte Datenbank (Handbefehl mit Datei aus dem Rewind).
-func recopyStateErr(st pgStatus) error {
+// standbyHangs: Der Ordner ist schon Spiegel (standby.signal liegt), die Datenbank nimmt aber keine Abfragen an.
+// Sie hängt beim Hochfahren und wird vor der Neukopie gestoppt. Ohne standby.signal ist der Fehler nicht erklärt.
+func (a *pgActor) standbyHangs(st pgStatus) bool {
+	if st.State != "error" || !a.rewindUnsafe() {
+		return false
+	}
+	_, err := os.Stat(filepath.Join(filepath.FromSlash(a.pg.c.DataDir), "standby.signal"))
+	return err == nil
+}
+
+// recopyStateErr: nil nur für die gestoppte Datenbank und den hängenden Spiegel (Handbefehl mit Datei aus dem Rewind).
+func (a *pgActor) recopyStateErr(st pgStatus) error {
+	if a.standbyHangs(st) {
+		return nil
+	}
 	switch st.State {
 	case "stopped":
 		return nil
@@ -457,12 +473,12 @@ func recopyStateErr(st pgStatus) error {
 // recopyUnsafe (R35): Neukopie vom aktiven Partner für einen Ordner aus einem abgebrochenen
 // pg_rewind, ohne weiteren pg_rewind und ohne Sicherung (die lief vor dem pg_rewind, der Ordner
 // ist dafür nicht mehr verlässlich). Scheitert die Kopie, kommt der alte Ordner zurück, die Datei
-// bleibt und die Datenbank gestoppt. Nach der Kopie liegt standby.signal: Start ist sicher.
+// bleibt und die Datenbank gestoppt. Hängt der Spiegel beim Hochfahren, stoppt sie ihn zuerst. Nach der Kopie liegt standby.signal: Start ist sicher.
 func (a *pgActor) recopyUnsafe(ctx context.Context) error {
 	if !a.rewindUnsafe() {
 		return strandedWaitError{"die Daten gelten nicht mehr als unsicher"}
 	}
-	if err := recopyStateErr(a.pg.status(ctx)); err != nil {
+	if err := a.recopyStateErr(a.pg.status(ctx)); err != nil {
 		if errors.Is(err, errAlreadyStandby) {
 			return nil // der nächste Abgleich entfernt die Datei
 		}
@@ -474,6 +490,15 @@ func (a *pgActor) recopyUnsafe(ctx context.Context) error {
 	}
 	if err := a.stopServices(ctx); err != nil {
 		return fmt.Errorf("pdh bzw. Tunnel nicht gestoppt: %w", err)
+	}
+	if st := a.pg.status(ctx); st.State != "stopped" {
+		if !a.standbyHangs(st) {
+			return a.recopyStateErr(st) // inzwischen als Spiegel oben: nichts zu kopieren
+		}
+		err := a.pg.ctl(ctx, "stop")
+		if st = a.pg.status(ctx); st.State != "stopped" {
+			return errors.Join(errors.New("PostgreSQL ließ sich nicht stoppen – nichts überschrieben"), err)
+		}
 	}
 	if err := a.fullCopy(ctx, e); err != nil {
 		return err

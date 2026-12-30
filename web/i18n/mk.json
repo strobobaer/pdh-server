@@ -4231,6 +4231,7 @@
  "%d später": "%d подоцна",
  "Belegt: Überschneidung mit %s–%s (%s).": "Зафатено: се преклопува со %s–%s (%s).",
  "Freie Zeiten an diesem Tag: %s": "Слободно време тој ден: %s",
+ "Ob die Zeit schon belegt ist, zeigt sich hier nicht – geprüft wird beim Speichern.": "Дали времето е веќе зафатено, не може да се прикаже овде – се проверува при зачувување.",
  "Frei: Die Zeit ist noch nicht belegt.": "Слободно: ова време сè уште не е зафатено.",
  "Bitte Beginn oder Dauer ändern.": "Променете го почетокот или траењето.",
  "Zeitstrahl des Tages": "Временска линија на денот",

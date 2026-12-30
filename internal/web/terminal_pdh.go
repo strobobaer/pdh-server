@@ -170,9 +170,10 @@ func (h *Handler) pdhRestoreDeviceTo(w http.ResponseWriter, r *http.Request, tar
 }
 
 // pdhHandoffLeave: Jeder Aufruf einer /terminal-Seite mit einer PDH-Sitzung des Terminals beendet diese
-// (serverseitig) und stellt die Gerätesitzung wieder her. true: Antwort ist gegeben.
+// (serverseitig) und stellt die Gerätesitzung wieder her. true: Antwort ist gegeben. Ausgenommen ist die Abfrage, mit der die
+// Anlagenauswahl jeder PDH-Seite an einem Terminal klärt, ob dort eine Person arbeitet (TerminalSitePlanData antwortet „person“).
 func (h *Handler) pdhHandoffLeave(w http.ResponseWriter, r *http.Request) bool {
-	if p := r.URL.Path; p != "/terminal" && !strings.HasPrefix(p, "/terminal/") {
+	if p := r.URL.Path; p != "/terminal" && !strings.HasPrefix(p, "/terminal/") || p == "/terminal/lageplan/daten" {
 		return false
 	}
 	c, err := r.Cookie("pdh_token")

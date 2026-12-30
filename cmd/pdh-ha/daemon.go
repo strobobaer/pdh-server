@@ -780,7 +780,7 @@ func (d *daemon) actionWorker(ctx context.Context) {
 				var err error
 				hand := q.a.Kind == ha.ActRejoinStranded || q.a.Kind == ha.ActRecopyUnsafe
 				if hand {
-					err = d.strandedGuard()
+					err = d.strandedGuard(q.a.Kind)
 				}
 				// R49, R56: Zwischen Einreihen und Ausführung kann ein Auftrag begonnen haben. Sein
 				// eingefrorener Rückfallstand bleibt unberührt: abschotten statt anbinden, die Marke

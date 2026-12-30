@@ -16,7 +16,7 @@ import (
 
 // R35: Wortlaut für einen Datenordner, an dem ein echter pg_rewind nicht zu Ende kam.
 const (
-	unsafeText   = "Datenbank nach abgebrochener Wiederanbindung gestoppt: Daten unsicher. Neu kopieren: sudo pdh-ha rejoin. Ist der Partner nicht erreichbar: aus der Sicherung wiederherstellen mit sudo bash scripts/pdh-restore.sh"
+	unsafeText   = "Datenbank nach abgebrochener Wiederanbindung nicht bereit: Daten unsicher. Neu kopieren: sudo pdh-ha rejoin. Ist der Partner nicht erreichbar: aus der Sicherung wiederherstellen mit sudo bash scripts/pdh-restore.sh"
 	unsafePromo  = "Daten nach abgebrochener Wiederanbindung unsicher – bitte aus der Sicherung wiederherstellen (sudo bash scripts/pdh-restore.sh)"
 	realRewind   = "runuser -u postgres -- /usr/lib/postgresql/18/bin/pg_rewind --target-pgdata"
 	baseBackup   = "runuser -u postgres -- /usr/lib/postgresql/18/bin/pg_basebackup"
@@ -649,5 +649,83 @@ func TestRewindAlarmWhenStandbyHangs(t *testing.T) {
 	settle(rg.m)
 	if n := countEvent(rg.m.d, "alarm: "+unsafeText); n != 1 || !slices.Contains(rg.m.d.statusNow().Warnings, unsafeText) {
 		t.Fatalf("Alarm %d-mal: %v", n, eventTexts(rg.m.d))
+	}
+}
+
+// hangRig: Spiegel nach pg_rewind, der beim Hochfahren hängen bleibt; der Alarm steht.
+func hangRig(t *testing.T) *strandedRig {
+	t.Helper()
+	rg := newStrandedRig(t, activePrimary, true)
+	startSlow(rg)
+	settle(rg.m)
+	settle(rg.m)
+	rg.shift.Store(int64(alarmAfter + time.Second))
+	settle(rg.m)
+	settle(rg.m)
+	if rg.stage.Load() != "starting" || !rg.hasRewindFile() || !hasEvent(rg.m.d, unsafeText) {
+		t.Fatalf("Stand=%v Datei=%v %v", rg.stage.Load(), rg.hasRewindFile(), eventTexts(rg.m.d))
+	}
+	return rg
+}
+
+// Der Alarm nennt „sudo pdh-ha rejoin“: Der Befehl stoppt den hängenden Spiegel, kopiert neu und startet.
+func TestRejoinCommandRecopiesHangingStandby(t *testing.T) {
+	rg := hangRig(t)
+	rg.r.onFn("pg_ctlcluster 18 main start", "", func(fakeCall) (string, error) {
+		rg.stage.Store("standby")
+		return "", nil
+	})
+	copyStage := make(chan any, 1)
+	rg.r.onFn(baseBackup, "", func(fakeCall) (string, error) {
+		copyStage <- rg.stage.Load()
+		return "", nil
+	})
+	if code, msg := postRejoin(rg.m.d); code != http.StatusOK {
+		t.Fatalf("rejoin: %d %s", code, msg)
+	}
+	waitFor(t, 5*time.Second, "idle", rg.m.d.actionsIdle)
+	select {
+	case st := <-copyStage:
+		if st != "stopped" {
+			t.Fatalf("kopiert bei Stand %v", st)
+		}
+	default:
+		t.Fatalf("nicht neu kopiert: %v %v", rg.r.list(), eventTexts(rg.m.d))
+	}
+	settle(rg.m)
+	if rg.stage.Load() != "standby" || rg.hasRewindFile() || countCalls(rg.r, realRewind) != 1 {
+		t.Fatalf("Stand=%v Datei=%v %v", rg.stage.Load(), rg.hasRewindFile(), rg.r.list())
+	}
+}
+
+// Lässt sich der hängende Spiegel nicht stoppen, wird nichts kopiert.
+func TestRecopyHangingStandbyStopFails(t *testing.T) {
+	rg := hangRig(t)
+	rg.r.on("pg_ctlcluster 18 main stop", "", "", errors.New("Zeit überschritten"))
+	err := rg.a.Do(context.Background(), ha.Action{Kind: ha.ActRecopyUnsafe, Term: 3, Manual: true})
+	if err == nil || !strings.Contains(err.Error(), "nichts überschrieben") {
+		t.Fatalf("Ergebnis: %v", err)
+	}
+	if has(rg.r.list(), baseBackup) || !rg.hasRewindFile() {
+		t.Fatalf("angefasst: %v", rg.r.list())
+	}
+}
+
+// Fällt der Partner zwischen Befehl und Ausführung weg, bleibt der eigene Ordner unberührt.
+func TestRecopyWaitsWithoutPartner(t *testing.T) {
+	rg := hangRig(t)
+	d := rg.m.d
+	d.lock()
+	d.last.Partner.Seen = false
+	d.unlock()
+	var wait strandedWaitError
+	if err := d.strandedGuard(ha.ActRecopyUnsafe); !errors.As(err, &wait) || !strings.Contains(err.Error(), "Partner") {
+		t.Fatalf("ohne Partner: %v", err)
+	}
+	before := countCalls(rg.r, "pg_ctlcluster 18 main stop")
+	d.enqueueActions(context.Background(), []ha.Action{{Kind: ha.ActRecopyUnsafe, Term: 3, Manual: true}})
+	waitFor(t, 5*time.Second, "idle", d.actionsIdle)
+	if has(rg.r.list(), baseBackup) || countCalls(rg.r, "pg_ctlcluster 18 main stop") != before {
+		t.Fatalf("angefasst: %v", rg.r.list())
 	}
 }

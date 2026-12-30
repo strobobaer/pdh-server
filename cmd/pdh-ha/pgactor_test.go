@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -206,6 +207,67 @@ func TestPromoteRefusesStaleUnlessManual(t *testing.T) {
 	}
 	if err := a.Do(context.Background(), ha.Action{Kind: ha.ActPromote, Manual: true}); err != nil {
 		t.Fatalf("erzwungen: %v", err)
+	}
+}
+
+// Ein Spiegel, der erst hochfährt: Was sich während des Wartens ändert (Datenstand, Rolle), zählt vor dem Hochstufen.
+func TestPromoteChecksAgainAfterWaiting(t *testing.T) {
+	for _, c := range []struct {
+		name          string
+		manual        bool
+		stale, noRole bool // ab dem Ende des Wartens
+		want          string
+	}{
+		{name: "nichts geändert"},
+		{name: "Datenstand überholt", stale: true, want: "Datenstand nicht aktuell"},
+		{name: "Datenstand überholt, von Hand", stale: true, manual: true},
+		{name: "Rolle verloren", noRole: true, want: promoteRoleError{}.Error()},
+		{name: "Rolle verloren, von Hand", noRole: true, manual: true, want: promoteRoleError{}.Error()},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			asked := 0
+			r := (&fakeRunner{}).
+				onFn("runuser", "(SELECT timeline_id FROM pg_control_checkpoint())", func(fakeCall) (string, error) {
+					if asked++; asked == 1 {
+						return "", errors.New("the database system is starting up")
+					}
+					return stStandby, nil
+				}).
+				on("pg_lsclusters", "", "18 main 5432 online,recovery", nil).
+				on("runuser", "SELECT pg_promote", "t", nil).
+				on("runuser", "SELECT pg_is_in_recovery()", "f", nil)
+			a, _ := testActor(t, r)
+			if err := os.WriteFile(filepath.Join(a.pg.c.DataDir, "standby.signal"), nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			env := a.env
+			a.env = func() pgEnv { e := env(); e.DataCurrent = !c.stale || asked < 2; return e }
+			a.stillActive = func() bool { return !c.noRole || asked < 2 }
+			err := a.Do(context.Background(), ha.Action{Kind: ha.ActPromote, Term: 4, Manual: c.manual})
+			if got := fmt.Sprint(err); c.want == "" && err != nil || c.want != "" && got != c.want {
+				t.Fatalf("%v, erwartet %q", err, c.want)
+			}
+			if asked < 2 {
+				t.Fatal("nicht gewartet")
+			}
+			if has(r.list(), "psql: SELECT pg_promote") != (c.want == "") {
+				t.Fatalf("Hochstufen: %v", r.list())
+			}
+		})
+	}
+}
+
+// Eine eingefrorene Datenbank, die schon als Primary startet: Ist die Rolle dann weg, bleibt sie nur lesend.
+func TestPromoteFromStoppedRoleLost(t *testing.T) {
+	a, r := stoppedActor(t, stPrimary)
+	a.stillActive = func() bool { return !has(r.list(), "pg_ctlcluster 18 main start") }
+	err := a.Do(context.Background(), ha.Action{Kind: ha.ActPromote, Term: 4})
+	var nm interface{ noMaint() }
+	if !errors.As(err, &nm) || !strings.Contains(err.Error(), promoteRoleError{}.Error()) {
+		t.Fatal(err)
+	}
+	if !strings.Contains(confText(t, a), "default_transaction_read_only") || has(r.list(), "svc restart") || has(r.list(), "tun start") {
+		t.Fatalf("nicht abgeschottet: %v", r.list())
 	}
 }
 

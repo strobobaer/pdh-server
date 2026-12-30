@@ -4231,6 +4231,7 @@
  "%d später": "%d mai târziu",
  "Belegt: Überschneidung mit %s–%s (%s).": "Ocupat: se suprapune cu %s–%s (%s).",
  "Freie Zeiten an diesem Tag: %s": "Intervale libere în această zi: %s",
+ "Ob die Zeit schon belegt ist, zeigt sich hier nicht – geprüft wird beim Speichern.": "Aici nu se poate afișa dacă intervalul este deja ocupat – se verifică la salvare.",
  "Frei: Die Zeit ist noch nicht belegt.": "Liber: acest interval nu este încă ocupat.",
  "Bitte Beginn oder Dauer ändern.": "Schimbă începutul sau durata.",
  "Zeitstrahl des Tages": "Axa timpului a zilei",

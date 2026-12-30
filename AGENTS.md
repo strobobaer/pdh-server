@@ -682,7 +682,11 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     gilt nur eine eindeutige Ablehnung als „nichts gedruckt“ (`httpRefused`, IPP `0x04xx`), sonst „unklar“; auch die automatische Zustellung (`delivPrintError`).
     Kleine Funde aus 0.82.512 mit 0.82.516 behoben (keine Migration); offen Browserprüfung am Testverbund, Rollentausch ohne Fehlalarm. Dauerregeln: Was sich im Druckbild rollen
     lässt, verkleinert `fit`, Kacheln der Startseite öffnet `tiles` (`pdh-print.js`). Verbund: `pg_lsclusters` nennt einen Spiegel `online,recovery` (läuft); „Daten unsicher“
-    meldet `rewindAlarmLocked` erst mit frischem Datenbankstand, spätestens nach einer Minute. Der Anmeldelink von tsnet gehört in kein Protokoll.
+    meldet `rewindAlarmLocked` erst mit frischem Datenbankstand, spätestens nach einer Minute. Der Anmeldelink von tsnet gehört in kein Protokoll,
+    auch nicht mit Debug (`logLine`). `promote` prüft nach jedem Warten Rolle und Datenstand neu; `recopyUnsafe` stoppt einen hängenden Spiegel nur mit Rewind-Datei und
+    `standby.signal`, `strandedGuard` verlangt davor den führenden Partner. Eine Seite nimmt nur ihre eigene Meldung zurück (`pdhSave.withdraw`). Fremde Zeiten zeigt der
+    Assistent am Terminal nur mit Nachweis durch Karte oder Kennwort (`/complete/…/time-day`, Claim `picked`). PDH-Seiten rufen unter `/terminal/` nur `/terminal/lageplan/daten`
+    auf: Jeder andere Aufruf dort beendet die Sitzung aus „PDH öffnen“ (`pdhHandoffLeave`).
 
 32. **IP-Wechsel mit einem Skript** (Anwender 29.12.2026): `scripts/pdh-ip-wechsel.sh` mit 0.82.496 gebaut (Adresse mit Rückfallfrist,
     Firewall samt aller VLANs aus „Netzwerk“ (`net_segments`), nginx, Nextcloud; Test `TestIPWechselScript`), nur für Einzelserver; offen Probe an

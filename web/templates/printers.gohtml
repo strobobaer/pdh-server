@@ -159,9 +159,9 @@ function prReset(){
   return f;
 }
 function prClose(){
-  prReset(); document.getElementById('pr-form-card').hidden = true;
-  // die Ablehnung galt der verworfenen Eingabe
-  window.pdhStatusHold = false; setGlobalStatus('ok', 'Bereit');
+  const f = prReset(); document.getElementById('pr-form-card').hidden = true;
+  // die Ablehnung galt der verworfenen Eingabe; andere Meldungen bleiben stehen (pdh-save.js)
+  if(window.pdhSave && window.pdhSave.withdraw) window.pdhSave.withdraw(f);
 }
 function prNew(kind){
   prReset();
