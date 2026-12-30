@@ -95,10 +95,43 @@ func NodeRole(ctx context.Context, q Querier, node string) (string, error) {
 	return role, err
 }
 
+// CheckHome: Passt der Lagerort zu einem Einzelwerkzeug in diesem Zustand? Die Orte mit Aufgabe sind für Kleinteile da: „im Einsatz“ geht nie,
+// „stumpf“ und „außer Haus“ nicht für ein scharfes Werkzeug.
+func CheckHome(ctx context.Context, q Querier, node, status string) error {
+	if node == "" {
+		return nil
+	}
+	switch role, err := NodeRole(ctx, q, node); {
+	case err != nil:
+		return err
+	case role == RoleInUse:
+		return refuseAt("storage_node_id", "Dieser Lagerort ist nur für eingebaute Kleinteile. Bitte einen anderen wählen.")
+	case status == Stock && role != RoleSharp:
+		return refuseAt("storage_node_id", "Dieser Lagerort ist für stumpfe Teile oder Teile außer Haus. Bitte einen anderen wählen.")
+	}
+	return nil
+}
+
+// newHome prüft den Lagerort nach einem Schritt. Ein bisheriger bleibt, wie er ist – außer das Werkzeug kommt gerade scharf ins Lager.
+func (it *item) newHome(ctx context.Context, tx pgx.Tx, before item) error {
+	if it.Storage == before.Storage && (it.Status != Stock || before.Status == Stock) {
+		return nil
+	}
+	return CheckHome(ctx, tx, it.Storage, it.Status)
+}
+
 // partInfo: Art des Teils, unter Sperre gelesen.
 type partInfo struct {
-	number, kind, tracking string
-	sharpenable, active    bool
+	number, kind, tracking, unit string
+	sharpenable, active          bool
+}
+
+// whole: Teile, die in Stück zählen, bucht das Werkzeugarchiv nur ganz. Das Lager selbst lässt drei Nachkommastellen zu.
+func (p partInfo) whole(field string, qty float64) error {
+	if qty = roundQty(qty); Pieces(p.unit) && qty != math.Trunc(qty) {
+		return refuseAt(field, "Bitte eine ganze Zahl angeben. Dieses Teil wird in Stück geführt.")
+	}
+	return nil
 }
 
 func (p partInfo) quantity() bool { return p.tracking == TrackQuantity || p.tracking == TrackBoth }
@@ -106,8 +139,8 @@ func (p partInfo) quantity() bool { return p.tracking == TrackQuantity || p.trac
 // lockPartKind sperrt Kleinteil und Art. Überall dieselbe Reihenfolge: erst das Ersatzteil (inventory.LockStock), dann das Kleinteil.
 func lockPartKind(ctx context.Context, tx pgx.Tx, part string) (partInfo, error) {
 	var p partInfo
-	err := tx.QueryRow(ctx, `SELECT s.part_number, t.kind_id::text, k.tracking, k.sharpenable, s.active FROM tooling_parts t JOIN tooling_kinds k ON k.id = t.kind_id
-		JOIN spare_parts s ON s.id = t.part_id WHERE t.part_id = $1::uuid FOR SHARE OF t, k`, part).Scan(&p.number, &p.kind, &p.tracking, &p.sharpenable, &p.active)
+	err := tx.QueryRow(ctx, `SELECT s.part_number, t.kind_id::text, k.tracking, s.unit, k.sharpenable, s.active FROM tooling_parts t JOIN tooling_kinds k ON k.id = t.kind_id
+		JOIN spare_parts s ON s.id = t.part_id WHERE t.part_id = $1::uuid FOR SHARE OF t, k`, part).Scan(&p.number, &p.kind, &p.tracking, &p.unit, &p.sharpenable, &p.active)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return p, refuse("Dieses Teil gehört nicht zum Werkzeugarchiv. Bitte ihm unter „Kleinteile“ eine Art geben.")
 	}
@@ -360,6 +393,17 @@ func (s *partSplit) book(ctx context.Context, tx pgx.Tx, note string) error {
 			return refuse("Die Menge ist keine gültige Zahl.")
 		}
 	}
+	odd := info.whole("", s.qty) != nil // eine krumme eingebaute Menge (Altbestand) muss herauskommen: der Rest einmal, sonst nur Ganze
+	for _, x := range []struct {
+		field string
+		qty   float64
+	}{{"qty_blunt", s.toBlunt}, {"qty_back", s.toBack}, {"qty_gone", s.gone}} {
+		if err := info.whole(x.field, x.qty); err != nil && !odd {
+			return err
+		} else if err != nil {
+			odd = false
+		}
+	}
 	if roundQty(s.toBlunt+s.toBack+s.gone-s.qty) != 0 {
 		return refuseAt("qty_back", "Bitte die ganze ausgebaute Menge aufteilen.")
 	}
@@ -421,7 +465,7 @@ func sharpPart(ctx context.Context, tx pgx.Tx, part, node, kind string, qty floa
 	case !info.active:
 		return refuse("Dieses Ersatzteil ist nicht mehr aktiv.")
 	case !(roundQty(qty) > 0):
-		return refuseAt("in_qty", "Bitte angeben, wie viele Stück eingebaut werden.")
+		return refuseAt("in_qty", "Bitte angeben, wie viele eingebaut werden – eine Zahl größer als 0.")
 	}
 	if role, err := NodeRole(ctx, tx, node); err != nil {
 		return err
@@ -435,7 +479,7 @@ func sharpPart(ctx context.Context, tx pgx.Tx, part, node, kind string, qty floa
 	if roundQty(have-qty) < 0 {
 		return refuseAt("in_qty", "So viele liegen dort nicht.")
 	}
-	return nil
+	return info.whole("in_qty", qty)
 }
 
 // mountPart baut eine Menge ein: Umbuchung an den Ort „im Einsatz“ und ein Einsatz mit Menge.
@@ -552,6 +596,11 @@ func PartStep(ctx context.Context, tx pgx.Tx, in PartStepInput) ([]*inventory.St
 	}
 	if roundQty(have-in.Qty) < 0 {
 		return nil, refuseAt("qty", "So viele liegen dort nicht.")
+	}
+	if roundQty(have-in.Qty) != 0 { // alles, was dort liegt, geht immer – auch ein krummer Altbestand
+		if err := info.whole("qty", in.Qty); err != nil {
+			return nil, err
+		}
 	}
 	var moves []*inventory.StockMovement
 	if in.Action == PartRetire {
@@ -787,6 +836,8 @@ func SetPartKind(ctx context.Context, tx pgx.Tx, part, kind, by string) error {
 	switch {
 	case old == kind:
 		return nil
+	case old != "" && used && kind == "":
+		return refuse("Zu diesem Teil gibt es schon Einsätze oder Schritte. Deshalb lässt es sich nicht mehr aus dem Werkzeugarchiv nehmen.")
 	case old != "" && used:
 		return refuse("Zu diesem Teil gibt es schon Einsätze oder Schritte. Die Art lässt sich nicht mehr ändern.")
 	case kind == "":

@@ -96,7 +96,8 @@ type item struct {
 	PropNote    string     `json:"prop_note"`
 	PropBy      string     `json:"prop_by"`
 	PropAt      *time.Time `json:"prop_at"`
-	Parent      string     `json:"parent"` // Kopf, in dem der Satz steckt
+	Parent      string     `json:"parent"`      // Kopf, in dem der Satz steckt
+	KnivesOpen  bool       `json:"knives_open"` // Kopf: Messer eingesetzt, aber noch nicht als scharf gemeldet
 
 	Values []savedValue `json:"values,omitempty"` // nur beim Ausbau: die Zwischenstände davor
 	Ended  []savedValue `json:"ended,omitempty"`  // und die Laufleistung, wie sie der Ausbau hinterlassen hat
@@ -115,10 +116,10 @@ func lockItems(ctx context.Context, tx pgx.Tx, ids ...string) (map[string]*item,
 		it := &item{id: id}
 		err := tx.QueryRow(ctx, `SELECT i.kind_id::text, k.sharpenable, i.status, COALESCE(i.storage_node_id::text, ''),
 				COALESCE(i.last_infrastructure_id::text, ''), i.sharpen_count, i.sharp_since, i.last_size::float8,
-				COALESCE(i.proposed_reason_id::text, ''), i.proposed_note, COALESCE(i.proposed_by::text, ''), i.proposed_at, i.build, i.number, COALESCE(i.parent_id::text, '')
+				COALESCE(i.proposed_reason_id::text, ''), i.proposed_note, COALESCE(i.proposed_by::text, ''), i.proposed_at, i.build, i.number, COALESCE(i.parent_id::text, ''), i.knives_open
 			FROM tooling_items i JOIN tooling_kinds k ON k.id = i.kind_id WHERE i.id = $1::uuid FOR UPDATE OF i FOR SHARE OF k`, id).
 			Scan(&it.kind, &it.sharpenable, &it.Status, &it.Storage, &it.LastInfra, &it.Sharpenings, &it.SharpSince, &it.LastSize,
-				&it.PropReason, &it.PropNote, &it.PropBy, &it.PropAt, &it.build, &it.number, &it.Parent)
+				&it.PropReason, &it.PropNote, &it.PropBy, &it.PropAt, &it.build, &it.number, &it.Parent, &it.KnivesOpen)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, refuse("Dieses Werkzeug gibt es nicht mehr.")
 		}
@@ -133,9 +134,9 @@ func lockItems(ctx context.Context, tx pgx.Tx, ids ...string) (map[string]*item,
 func (it *item) save(ctx context.Context, tx pgx.Tx, by string) error {
 	_, err := tx.Exec(ctx, `UPDATE tooling_items SET status = $2, storage_node_id = NULLIF($3, '')::uuid, last_infrastructure_id = NULLIF($4, '')::uuid,
 			sharpen_count = $5, sharp_since = $6, last_size = $7, proposed_reason_id = NULLIF($8, '')::uuid, proposed_note = $9,
-			proposed_by = NULLIF($10, '')::uuid, proposed_at = $11, updated_at = NOW(), updated_by = NULLIF($12, '')::uuid, parent_id = NULLIF($13, '')::uuid
+			proposed_by = NULLIF($10, '')::uuid, proposed_at = $11, updated_at = NOW(), updated_by = NULLIF($12, '')::uuid, parent_id = NULLIF($13, '')::uuid, knives_open = $14
 		WHERE id = $1::uuid`, it.id, it.Status, it.Storage, it.LastInfra, it.Sharpenings, it.SharpSince, it.LastSize,
-		it.PropReason, it.PropNote, it.PropBy, it.PropAt, by, it.Parent)
+		it.PropReason, it.PropNote, it.PropBy, it.PropAt, by, it.Parent, it.KnivesOpen)
 	return err
 }
 
@@ -412,8 +413,8 @@ func Change(ctx context.Context, tx pgx.Tx, in ChangeInput) (ChangeResult, error
 			return res, At(StepIn, refuse(inHead))
 		}
 		content := inside[in.In]
-		if set := items[content.Set]; (set != nil && set.Status != Stock) || content.Loose.Worn {
-			return res, At(StepIn, refuse(knivesBlunt))
+		if it.KnivesOpen {
+			return res, At(StepIn, refuse(knivesOpen))
 		}
 		if err := tx.QueryRow(ctx, `INSERT INTO tooling_uses (item_id, place_id, infrastructure_id, started_at, started_by, start_note)
 			VALUES ($1::uuid, $2::uuid, $3::uuid, $4, NULLIF($5, '')::uuid, $6) RETURNING id::text`,
@@ -512,6 +513,11 @@ func unmount(ctx context.Context, tx pgx.Tx, it *item, use string, at time.Time,
 		it.Status = rest
 	default:
 		return refuse("Bitte wählen, wohin das ausgebaute Werkzeug kommt.")
+	}
+	if in.OutTo != ToRetire { // ausgemustert liegt es nirgends mehr
+		if err := it.newHome(ctx, tx, before); err != nil {
+			return err
+		}
 	}
 	if use != "" {
 		if err := endUse(ctx, tx, use, at, in.By, in.Note, in.Unplanned, reason, in.FaultID); err != nil {
@@ -638,6 +644,12 @@ func Decline(ctx context.Context, tx pgx.Tx, itemID, expect, by, note string) er
 	before := *it
 	it.Status = old.Status
 	it.clearProposal()
+	if err := CheckHome(ctx, tx, it.Storage, it.Status); err != nil { // der Lagerort kann inzwischen geändert sein
+		if !database.IsRefusal(err) {
+			return err
+		}
+		return refuse("An seinem Lagerort darf dieses Werkzeug dann nicht liegen. Bitte zuerst in den Stammdaten einen anderen Lagerort wählen.")
+	}
 	at := time.Now()
 	if at.Before(last.At) {
 		at = last.At
@@ -694,6 +706,9 @@ func Sharpened(ctx context.Context, tx pgx.Tx, in SharpenedInput) error {
 		return refuseAt("storage_node_id", "Bitte einen Lagerort wählen.")
 	}
 	it.Status, it.SharpSince = Stock, &at
+	if err := it.newHome(ctx, tx, before); err != nil {
+		return err
+	}
 	it.Sharpenings++
 	if in.Size != nil {
 		it.LastSize = in.Size
@@ -734,6 +749,9 @@ func Move(ctx context.Context, tx pgx.Tx, itemID, expect, to, storageID, note, b
 		return refuse("Dieser Schritt geht im jetzigen Zustand nicht.")
 	}
 	it.Status = to
+	if err := it.newHome(ctx, tx, before); err != nil {
+		return err
+	}
 	return it.step(ctx, tx, before, event{action: action, storage: it.Storage, at: at, by: by, note: note})
 }
 
@@ -775,6 +793,9 @@ func Undo(ctx context.Context, tx pgx.Tx, in UndoInput) ([]*inventory.StockMovem
 	}
 	if last.ID != in.EventID {
 		return nil, ErrStale
+	}
+	if last.main != "" && it.build == BuildHead {
+		return nil, refuse("Dieser Schritt gehört zum Messersatz im Kopf. Bitte ihn in der Akte des Satzes zurücknehmen.")
 	}
 	if last.main != "" {
 		return nil, refuse("Dieser Schritt gehört zu einem Kopf. Bitte ihn dort zurücknehmen.")
@@ -820,9 +841,7 @@ func Undo(ctx context.Context, tx pgx.Tx, in UndoInput) ([]*inventory.StockMovem
 	case child != "" && len(linked) == 0:
 		err = voidUse(ctx, tx, child, "Einbau zurückgenommen.")
 	case last.Action == "unmount" && it.Loose != nil:
-		if err = reopenUse(ctx, tx, it.Loose.Use, it.Loose.Values, it.Loose.Ended); err == nil {
-			_, err = tx.Exec(ctx, `UPDATE tooling_head_parts SET worn = $2 WHERE head_id = $1::uuid`, it.id, it.Loose.Worn)
-		}
+		err = reopenUse(ctx, tx, it.Loose.Use, it.Loose.Values, it.Loose.Ended)
 	}
 	return moves, err
 }
@@ -1020,6 +1039,9 @@ func Create(ctx context.Context, tx pgx.Tx, in NewItem) (string, error) {
 	}
 	if in.Status != Stock && (in.Status != Waiting || !sharpenable || in.PlaceID != "") {
 		return "", refuse("Dieser Anfangszustand passt nicht zum Werkzeug.")
+	}
+	if err := CheckHome(ctx, tx, in.StorageID, in.Status); err != nil {
+		return "", err
 	}
 	var id string
 	if err := tx.QueryRow(ctx, `INSERT INTO tooling_items (name, kind_id, build, engraved_no, manufacturer_id, model_text, supplier_id, purchased_on, price,

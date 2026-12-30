@@ -2508,14 +2508,14 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Arten und Gründe</b> öffnen. Bei der Art die <b>Führung</b> auf „Menge“ oder „beides“ stellen. Weiter unten unter <b>Lagerorte für Kleinteile</b> die drei Orte festlegen, für alle oder je Abteilung.</li>
       <li><b>Kleinteile</b> im Menü des Bereichs öffnen, <b>Kleinteil aufnehmen</b> wählen, das Ersatzteil suchen und ihm die Art geben.</li>
     </ol>
-    Kleinteile haben keine Einzelakte. Es zählt nur, wie viele wo liegen: Was nicht an einem der drei Orte liegt, gilt als scharf. Den Ort „im Einsatz“ füllt und leert nur der Werkzeugwechsel; das Lager lehnt andere Buchungen dort ab. Eine Inventur bucht, was gezählt wurde. Weicht das von der eingebauten Menge ab, steht am Kleinteil ein Hinweis: Korrigiere den Bestand im Lager auf die eingebaute Menge und trage beim Ausbau als <b>ausgemustert</b> oder <b>verbraucht</b> ein, was wirklich fehlt.</div>
+    Kleinteile haben keine Einzelakte. Es zählt nur, wie viele wo liegen: Was nicht an einem der drei Orte liegt, gilt als scharf. Für Einzelwerkzeuge stehen diese Orte nicht zur Wahl, solange sie scharf sind; „im Einsatz“ nie. Den Ort „im Einsatz“ füllt und leert nur der Werkzeugwechsel; das Lager lehnt andere Buchungen dort ab. Eine Inventur bucht, was gezählt wurde. Weicht das von der eingebauten Menge ab, steht am Kleinteil ein Hinweis: Korrigiere den Bestand im Lager auf die eingebaute Menge und trage beim Ausbau als <b>ausgemustert</b> oder <b>verbraucht</b> ein, was wirklich fehlt.</div>
   <div class="hb-howto"><b><i class="ti ti-components"></i> So wechselst und schärfst du Kleinteile</b>
     <ol class="hb-steps">
-      <li><b>Werkzeugwechsel</b> wie sonst öffnen. Bei <b>Rein</b> das Teil mit seinem Lagerort wählen und die <b>Stückzahl</b> eintragen.</li>
+      <li><b>Werkzeugwechsel</b> wie sonst öffnen. Bei <b>Rein</b> das Teil mit seinem Lagerort wählen und eintragen, <b>wie viele</b> eingebaut werden. Teile, die in Stück geführt werden, gibt es nur ganz.</li>
       <li>Beim nächsten Wechsel teilst du bei <b>Raus</b> die Menge auf: stumpf, unbenutzt zurück, ausgemustert. Die Summe muss stimmen.</li>
       <li>Stumpfe Teile verschickst du auf der Seite des Kleinteils mit <b>Versenden</b>. Kommen sie zurück, buchst du <b>Geschärft zurück</b> mit Menge, Lagerort und Kosten.</li>
     </ol>
-    Das Lager bucht jedes Mal mit; du brauchst dafür auch das Recht <b>Lager buchen</b>. Am Terminal geht das nicht. Falsch gebucht? Auf der Seite des Kleinteils im Reiter <b>Verlauf</b> auf <b>Zurücknehmen</b>. Im Lager lassen sich diese Bewegungen nicht stornieren.</div>
+    Das Lager bucht jedes Mal mit; du brauchst dafür auch das Recht <b>Lager buchen</b>. Am Terminal geht das nicht: Es nennt solche Einsatzstellen nur und verweist auf den PC. Falsch gebucht? Auf der Seite des Kleinteils im Reiter <b>Verlauf</b> auf <b>Zurücknehmen</b>. Im Lager lassen sich diese Bewegungen nicht stornieren.</div>
   <div class="hb-howto"><b><i class="ti ti-slice"></i> So richtest du Zerspanerköpfe mit Messern ein</b>
     <ol class="hb-steps">
       <li><b>Arten und Gründe</b> öffnen. Du brauchst zwei Arten: eine für die Messer und eine für die Köpfe.</li>
@@ -2529,21 +2529,28 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Die Akte des Kopfs öffnen und <b>Messer tauschen</b> wählen. Ist der Kopf leer, heißt der Knopf <b>Messer einsetzen</b>. Der Kopf darf dabei eingebaut sein oder im Lager liegen.</li>
       <li>Bei <b>Heraus</b> wählen, warum und wohin die alten Messer kommen. Ist der Kopf eingebaut, trägst du dort auch ihre Laufleistung ein.</li>
       <li>Bei <b>Hinein</b> den neuen Satz wählen, oder lose Messer mit ihrer Anzahl. Dann <b>Buchen</b>.</li>
+      <li>Der Kopf ist jetzt gesperrt. Wer schärft, prüft die Messer und meldet sie als scharf (siehe unten).</li>
     </ol>
     Der Tausch steht im Verlauf des Kopfs und im Verlauf der Messer. Der Kopf bleibt, wo er ist, und seine eigene Laufleistung läuft weiter. In einem Kopf steckt entweder ein Satz oder eine Sorte loser Messer. Lose Messer bucht das Lager mit; dafür brauchst du das Recht <b>Lager buchen</b>.</div>
+  <div class="hb-howto"><b><i class="ti ti-checks"></i> So meldest du die Messer in einem Kopf als scharf</b>
+    <ol class="hb-steps">
+      <li>Unter <b>Schärfen</b> stehen oben die Köpfe, deren Messer noch nicht als scharf gemeldet sind. Dort <b>Messer scharf melden</b> wählen. Den Knopf gibt es auch in der Akte des Kopfs.</li>
+      <li>Prüfen, ob die richtigen Messer darin stecken und scharf sind. Dann <b>Buchen</b>.</li>
+    </ol>
+    Erst danach lässt sich der Kopf wieder einbauen. Wartet der Kopf selbst auf Schärfen, muss er vorher noch zurück ins Lager. Ist er beim Messertausch eingebaut, läuft er weiter; gesperrt ist dann der nächste Einbau. Du brauchst das Recht <b>Schärfen buchen</b> am Kopf und an seinen Messern. Falsch gemeldet? In der Akte des Kopfs auf <b>Zurücknehmen</b>. „Geschärft zurück“ an einem Satz im Kopf zählt nur die Schärfung und ersetzt die Meldung nicht.</div>
   <div class="hb-howto"><b><i class="ti ti-replace"></i> So wechselst du einen Kopf samt Messern</b>
     <ol class="hb-steps">
       <li><b>Werkzeugwechsel</b> wie sonst öffnen, am PC oder am Terminal. Gewählt oder gescannt wird immer der <b>Kopf</b>; seine Messer gehen von selbst mit.</li>
-      <li>Bei <b>Raus</b> ankreuzen, ob <b>die Messer noch scharf</b> sind. Ohne Haken gelten sie als stumpf. Noch scharfe Messer zählen beim nächsten Einbau dort weiter, wo sie aufgehört haben. Gehören die Messer zu einer anderen Abteilung, gibt es den Haken nicht: Sie gelten dann als stumpf.</li>
+      <li>Bei <b>Raus</b> wählen, wohin der Kopf kommt. Die Messer bleiben darin. Nach dem nächsten Einbau zählt ihre Laufleistung dort weiter, wo sie aufgehört hat.</li>
       <li>Bei <b>Laufleistung</b> stehen zwei Angaben: eine für den Kopf und eine für die Messer. So zählt jede Stunde beim richtigen Stück.</li>
     </ol>
-    Ein Kopf mit stumpfen Messern lässt sich nicht einbauen. Tausche die Messer vorher, oder buche den Satz als <b>Geschärft zurück</b>; das geht auch, während er im Kopf steckt. Messer, die nicht geschärft werden, musst du tauschen. Einen Kopf mit Messern kannst du nicht ausmustern, versenden oder löschen: Nimm die Messer vorher heraus. Messer tauschen geht nur am PC.</div>
+    Der Ausbau sperrt nichts: Du kannst den Kopf mit denselben Messern wieder einbauen. Gesperrt ist er erst nach einem Messertausch, bis die Messer als scharf gemeldet sind. Einen Kopf mit Messern kannst du nicht ausmustern, versenden oder löschen: Nimm die Messer vorher heraus. Messer tauschen geht nur am PC.</div>
   <div class="hb-howto"><b><i class="ti ti-refresh"></i> So ersetzt du einzelne Messer eines Satzes</b>
     <ol class="hb-steps">
       <li>Die Akte des Messersatzes öffnen und <b>Messer ersetzen</b> wählen.</li>
       <li>Anzahl und Grund eintragen, zum Beispiel ein ausgebrochenes Messer. Auf Wunsch die neuen Messer gleich <b>aus dem Lager entnehmen</b>.</li>
     </ol>
-    Der Satz bleibt derselbe. Seine Laufleistung und die Zahl der Schärfungen laufen weiter.</div>
+    Der Satz bleibt derselbe. Seine Laufleistung und die Zahl der Schärfungen laufen weiter. Steckt er in einem Kopf, ist der Kopf danach gesperrt wie nach einem Messertausch: Wer schärft, meldet die Messer als scharf. Du brauchst dafür das Recht <b>Wechsel buchen</b> auch am Kopf. Falsch gebucht? Zurücknehmen geht in der Akte des Satzes; der Kopf hat dann wieder den Stand von vorher.</div>
   <div class="hb-howto"><b><i class="ti ti-bell"></i> So lässt du dich warnen, wenn zu wenig einsatzbereit ist</b>
     <ol class="hb-steps">
       <li><b>Arten und Gründe</b> öffnen und bei der Art die Warnung „zu wenig einsatzbereit“ auf <b>an</b> stellen.</li>

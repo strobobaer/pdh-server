@@ -10,6 +10,32 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.521] – 2026-12-30
+
+### Geändert
+
+- Kleinteile, die in Stück geführt werden, lassen sich beim Werkzeugwechsel, Versenden, Schärfen und Ausmustern nur noch in ganzen Zahlen buchen; ein krummer Altbestand geht weiter als Ganzes, beim Ausbau aufgeteilt in ganze Stücke und einmal den krummen Rest.
+- Neues Werkzeug: Zur Wahl stehen nur Arten, die auch als Einzelstücke geführt werden.
+- Als Lagerort eines Einzelwerkzeugs lässt sich „im Einsatz“ nicht mehr wählen, bei scharfen Werkzeugen auch nicht „stumpf“ und „außer Haus“; bisherige Lagerorte bleiben.
+- Werkzeuge: Ein Werkzeug, das scharf ins Lager kommt, kann nicht am Lagerort für stumpfe Teile bleiben; das PDH verlangt dann einen anderen. Das gilt auch, wenn du einen Vorschlag zum Ausmustern ablehnst.
+- Terminal, Werkzeugwechsel: Einsatzstellen mit Kleinteilen werden genannt, mit dem Hinweis „Bitte am PC wechseln“.
+
+### Behoben
+
+- Startseite: Listen-Kacheln verdecken keine Zeilen mehr; am Bildschirm rollt die Kachel, im Ausdruck wächst sie.
+- Arten und Gründe: Nach einer Ablehnung bleiben alle Eingaben stehen, und das beanstandete Feld ist markiert.
+- Arten und Gründe: Arten nur für Mengen heißen jetzt „nur als Menge“, und bei einem Werkzeug steht „1 Werkzeug“.
+- Werkzeugwechsel mit Kleinteilen: „Weiter“ prüft die Menge gleich, die Meldung nennt das Feld beim Namen, und die Zusammenfassung zeigt die Einheit des Teils.
+- Kleinteil: Nach einer ungültigen Mindestzahl steht deine Eingabe noch da, nicht der alte Wert.
+- Kleinteil: Lässt es sich nicht mehr aus dem Werkzeugarchiv nehmen, sagt die Meldung das auch so.
+- Kleinteil: Die Karten zum Einstellen der Warnung und der Werkzeugart fehlen jetzt im Ausdruck.
+- Kennwörter: Ist der Kennwort-Tresor nicht eingerichtet, erklärt das eine lesbare Seite statt „404 page not found“.
+- Server-Einstellungen: Die Marken „Datenbank“, „Umgebung“ und „Datei“ sind in allen Designs gut lesbar.
+
+### Sicherheit
+
+- Lose Messer im Kopf: Wie lange sie liefen, trägt nur noch ein, wer sie auch wechseln darf; Sehen allein genügt nicht.
+
 ## [0.82.520] – 2026-12-30
 
 ### Neu
@@ -19,11 +45,14 @@ im Kapitel „Versionen & Updates“ an.
 - „Messer tauschen“ am Kopf: Der Kopf darf dabei eingebaut bleiben. Alte Messer gehen ins Lager oder warten auf Schärfen, der Tausch steht im Verlauf von Kopf und Messern.
 - Messersätze haben eine eigene Akte. Mit „Messer ersetzen“ hältst du fest, wenn einzelne Messer erneuert wurden, auf Wunsch mit Entnahme aus dem Lager.
 - Beim Anlegen eines Werkzeugs wählst du die Ausführung: Werkzeug, Messersatz oder Kopf für Messer. Die Vorgabe dafür steht bei der Art.
-- Neues Widget „Köpfe und Messer“: Köpfe mit stumpfen, fälligen oder fehlenden Messern stehen oben.
+- Neues Widget „Köpfe und Messer“: Köpfe, deren Messer nicht als scharf gemeldet, fällig oder nicht vorhanden sind, stehen oben.
 
 ### Geändert
 
-- Ein Kopf mit stumpfen Messern lässt sich nicht einbauen; das PDH sagt, dass die Messer zuerst getauscht oder geschärft werden müssen.
+- Nach einem Messertausch ist der Kopf gesperrt, bis die Person, die schärft, „Messer scharf melden“ bucht; erst dann lässt er sich wieder einbauen. Ein eingebauter Kopf läuft weiter.
+- „Messer ersetzen“ an einem Satz im Kopf sperrt den Kopf ebenso, egal wie viele Messer ersetzt wurden. Zurücknehmen am Satz stellt den Stand des Kopfs davor wieder her.
+- Der Ausbau eines Kopfs sperrt nichts: Die Messer bleiben darin, und ihre Laufleistung zählt nach dem nächsten Einbau weiter.
+- Die Seite „Schärfen“ zeigt die Köpfe, deren Messer noch nicht als scharf gemeldet sind.
 
 ## [0.82.519] – 2026-12-30
 

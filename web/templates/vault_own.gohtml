@@ -2,6 +2,7 @@
 {{define "content"}}
 {{/* Kennwörter: der eigene Zugang zum Kennwort-Tresor (vault_people_web.go). */}}
 {{template "vault-css"}}
+{{if .Off}}{{template "vault-off" .}}{{else}}
 <div class="vp">
   <h1><i class="ti ti-lock-password" aria-hidden="true"></i> {{t "Kennwörter"}} <span class="badge {{.Me.StateClass}}">{{t .Me.StateLabel}}</span></h1>
   {{with .Msg}}<div data-answer="ok" class="vp-msg" role="status">{{.}}</div>{{end}}
@@ -66,4 +67,4 @@
   });
 })();
 </script>
-{{end}}
+{{end}}{{end}}

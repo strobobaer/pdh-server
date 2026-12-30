@@ -114,6 +114,7 @@ type toolingItem struct {
 	Pieces                                          *int   // Messer im Satz bzw. Plätze im Kopf
 	Parent, ParentNo                                string // Kopf, in dem der Satz steckt
 	KnifeKind                                       string // Kopf: Art seiner Messer
+	KnivesOpen                                      bool   // Kopf: Messer noch nicht als scharf gemeldet – so lässt er sich nicht einbauen
 
 	// für die Anzeige (toolingPlaces.fill)
 	StoragePath, InfraPath, LastInfraPath string
@@ -123,10 +124,10 @@ type toolingItem struct {
 func (t toolingItem) StateLabel() string { l, _, _ := t.state(); return l }
 func (t toolingItem) StateClass() string { _, c, _ := t.state(); return c }
 
-// state: wie toolingState. Ein stumpfer Satz, der nicht geschärft wird, wartet im Kopf nur auf den Tausch.
+// state: wie toolingState. Ein Satz in einem ausgebauten Kopf liegt nicht scharf im Lager: Wie weit er gelaufen ist, sagt seine Laufleistung.
 func (t toolingItem) state() (label, class, tone string) {
-	if label, class, tone = toolingState(t.Status); t.Status == tooling.Waiting && !t.Sharpenable {
-		label = "Stumpf"
+	if label, class, tone = toolingState(t.Status); t.Status == tooling.Stock && t.Parent != "" {
+		label, class = "Im Kopf", "b-gray"
 	}
 	return label, class, tone
 }
@@ -179,7 +180,7 @@ const toolingSelect = `SELECT i.id::text, i.number, i.engraved_no, i.name, i.kin
 		i.price::float8, i.purchased_on, i.sharp_since, COALESCE(r.name, ''), i.proposed_note,
 		COALESCE(TRIM(pu.first_name || ' ' || pu.last_name), ''), i.proposed_at,
 		COALESCE(u.id::text, ''), COALESCE(p.id::text, ''), COALESCE(p.name, ''), COALESCE(u.infrastructure_id::text, ''), u.started_at, i.updated_at,
-		i.every_days, COALESCE(i.every_days, k.every_days), i.pieces, COALESCE(i.parent_id::text, ''), COALESCE(k.insert_kind_id::text, '')
+		i.every_days, COALESCE(i.every_days, k.every_days), i.pieces, COALESCE(i.parent_id::text, ''), COALESCE(k.insert_kind_id::text, ''), i.knives_open
 	FROM tooling_items i
 	JOIN tooling_kinds k ON k.id = i.kind_id
 	LEFT JOIN business_partners m ON m.id = i.manufacturer_id
@@ -199,7 +200,7 @@ func scanTooling(row pgx.Row) (toolingItem, error) {
 		&t.MaxEff, &t.MinOwn, &t.MinEff, &t.LastSize,
 		&t.Price, &t.PurchasedOn, &t.SharpSince, &t.PropReason, &t.PropNote,
 		&t.PropBy, &t.PropAt,
-		&t.UseID, &t.PlaceID, &t.PlaceName, &t.InfraID, &t.Since, &t.UpdatedAt, &t.DaysOwn, &t.DaysEff, &t.Pieces, &t.Parent, &t.KnifeKind)
+		&t.UseID, &t.PlaceID, &t.PlaceName, &t.InfraID, &t.Since, &t.UpdatedAt, &t.DaysOwn, &t.DaysEff, &t.Pieces, &t.Parent, &t.KnifeKind, &t.KnivesOpen)
 	return t, err
 }
 

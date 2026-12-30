@@ -58,3 +58,11 @@
   .vp-list td[data-l]:not(:empty)::before{content:attr(data-l) ": ";color:var(--muted)}
 }
 </style>{{end}}
+
+{{/* Seite ohne eingerichteten Tresor: Punkt = VaultOwnData oder VaultPeopleData */}}
+{{define "vault-off"}}<div class="vp">
+  <h1><i class="ti ti-lock-password" aria-hidden="true"></i> {{t "Kennwörter"}}</h1>
+  <section class="card"><h2>{{t "Noch kein Kennwort-Tresor"}}</h2>
+    <p>{{t "Der Kennwort-Tresor ist auf diesem Server nicht eingerichtet oder ausgeschaltet. Diese Seite gibt es erst, wenn die Systemverwaltung ihn einrichtet."}}</p>
+    <p class="vp-act"><a class="btn" href="/"><i class="ti ti-home" aria-hidden="true"></i> {{t "Zur Startseite"}}</a></p></section>
+</div>{{end}}

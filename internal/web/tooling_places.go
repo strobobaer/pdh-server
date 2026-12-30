@@ -155,8 +155,8 @@ func (h *Handler) toolingFreePlaces(r *http.Request, places toolingPlaces) []too
 	}
 	can := h.toolingInfraCheck(r, permToolingChange)
 	var out []toolingPlaceRow
-	for _, p := range list {
-		if !p.Gone && can(p.InfraID) {
+	for _, p := range list { // für ein Einzelwerkzeug, also ohne Stellen für Mengen
+		if !p.Gone && p.Tracking != tooling.TrackQuantity && can(p.InfraID) {
 			out = append(out, p)
 		}
 	}

@@ -95,6 +95,7 @@ type toolingPartStock struct {
 
 func (s toolingPartStock) Pick() string { return toolingPartPick + s.PartID + ":" + s.Node }
 func (s toolingPartStock) Have() string { return toolingQty(s.Qty, s.Unit) }
+func (s toolingPartStock) Whole() bool  { return tooling.Pieces(s.Unit) }
 
 // toolingPartStocks: scharfe Kleinteile einer Art an Orten, an denen die Person buchen darf.
 func (h *Handler) toolingPartStocks(r *http.Request, places toolingPlaces, kind string) ([]toolingPartStock, error) {

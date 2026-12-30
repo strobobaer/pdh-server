@@ -82,6 +82,8 @@ dialog.pp-dlg:modal{display:flex;flex-direction:column;max-height:none}
   :is(td,th):is(.btn,.btn-icon){display:table-cell !important}
   [data-pp-text],:is(td,th):is(.btn,.btn-icon){padding:0;border:0;background:none;box-shadow:none;color:inherit;white-space:normal}
   .pp-filter{display:block;margin:0 0 var(--sp-3);font-size:var(--fs-sm)}
+  /* Kacheln der Startseite wachsen, statt Zeilen abzuschneiden – auch ohne Vorschau (dort macht es pdh-print.js) */
+  .dw,.dw-body{overflow:visible!important}.dw-grid{grid-auto-rows:minmax(88px,auto)!important}
   .pl-wrap{grid-template-columns:minmax(0,1fr)!important}.pl-wrap .card{overflow:visible!important}
   .pp-page{background:none}
   .pp-doc{width:auto;max-width:none;margin:0;padding:0;box-shadow:none}}

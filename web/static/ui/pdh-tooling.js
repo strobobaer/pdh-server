@@ -23,7 +23,7 @@
 
   function none(form) { // „Nichts einbauen“ sperrt die Auswahl
     var n = form.querySelector('[data-tl-none]');
-    all('[name=rein]', form).forEach(function (r) { r.disabled = !!(n && n.checked) || r.getAttribute('data-tl-blunt') !== null; });
+    all('[name=rein]', form).forEach(function (r) { r.disabled = !!(n && n.checked) || r.getAttribute('data-tl-blocked') !== null; });
   }
 
   // Vorschläge des Zählers zum gewählten Zeitpunkt. Übernommen wird nie von selbst; ein schon übernommener, jetzt
@@ -85,11 +85,12 @@
       var rows = [];
       var split = all('[data-tl-part]', form).filter(function (x) { return amount(x) > 0; }).map(function (x) { return x.value.trim() + ' ' + x.getAttribute('data-tl-part'); }).join(', ');
       if (split) rows.push([T('Raus'), join(text('warum'), text('reason_id'), split, text('retire_reason_id'))]);
-      if (form.querySelector('[name=ziel]')) rows.push([T('Raus'), join(text('warum'), text('reason_id'), text('ziel'), text('retire_reason_id'), text('messer_scharf'))]);
+      if (form.querySelector('[name=ziel]')) rows.push([T('Raus'), join(text('warum'), text('reason_id'), text('ziel'), text('retire_reason_id'))]);
       rows.push([T('Wann'), text('at')]);
       var run = all('[data-tl-unit]', form).filter(function (x) { return x.value; });
       if (run.length) rows.push([T('Laufleistung'), run.map(function (x) { return x.value + ' ' + x.getAttribute('data-tl-unit'); }).join(', ')]);
-      var inQty = form.querySelector('[name=in_qty]'), count = inQty && !inQty.closest('[data-tl-when]').hidden && inQty.value ? inQty.value.trim() + ' ' + T('Stück') : '';
+      var inQty = form.querySelector('[name=in_qty]'), part = form.querySelector('[name=rein]:checked');
+      var count = inQty && part && !inQty.closest('[data-tl-when]').hidden && inQty.value ? inQty.value.trim() + ' ' + (part.getAttribute('data-tl-of') || '') : '';
       rows.push([T('Rein'), text('nichts') || join(count, text('rein')) || '–']);
       if (text('note')) rows.push([T('Bemerkung'), text('note')]);
       rows.forEach(function (r) {
@@ -127,7 +128,17 @@
       if (step.querySelector('[data-tl-list],[data-tl-none]') && !step.querySelector('[name=rein]:checked:not(:disabled)') && !step.querySelector('[data-tl-none]:checked')) {
         return [step.querySelector('[name=rein],[data-tl-none]'), 'Bitte ein Werkzeug wählen.'];
       }
-      return need('in_qty', 'Bitte angeben, wie viele Stück eingebaut werden.');
+      return tooMany(step);
+    }
+
+    // Einbaumenge gegen den Bestand am gewählten Lagerort; dieselben Regeln prüft der Server beim Buchen
+    function tooMany(step) {
+      var el = step.querySelector('[name=in_qty]'), part = step.querySelector('[name=rein]:checked');
+      if (!el || !part || el.closest('[data-tl-when]').hidden) return null;
+      var v = el.value.trim(), n = number(v) ? Number((v.indexOf(',') < 0 ? v : v.replace(/\./g, '')).replace(',', '.')) : 0;
+      if (!(n > 0)) return [el, 'Bitte angeben, wie viele eingebaut werden – eine Zahl größer als 0.'];
+      if (n > Number(part.getAttribute('data-tl-have')) + 0.0005) return [el, 'So viele liegen dort nicht.'];
+      return part.hasAttribute('data-tl-whole') && n % 1 ? [el, 'Bitte eine ganze Zahl angeben.'] : null;
     }
 
     function show(i, focus) {
@@ -153,7 +164,7 @@
     next.addEventListener('click', function () {
       var m = missing(steps[at]);
       msg.hidden = !m;
-      all('[data-tl-unit]', steps[at]).forEach(function (x) { if (m && m[0] === x) x.setAttribute('aria-invalid', 'true'); else x.removeAttribute('aria-invalid'); });
+      all('[data-tl-unit],[name=in_qty]', steps[at]).forEach(function (x) { if (m && m[0] === x) x.setAttribute('aria-invalid', 'true'); else x.removeAttribute('aria-invalid'); });
       if (m) { msg.textContent = T(m[1]); m[0].focus(); return; }
       show(at + 1, true);
     });
@@ -218,7 +229,7 @@
     }
     switches();
     return picked ? '' : !hits.length ? 'none' : !one.length ? 'Nummer und Gravur passen nicht genau. Bitte das richtige Werkzeug antippen.'
-      : one.length === 1 && radio(one[0]).getAttribute('data-tl-blunt') !== null ? 'In diesem Kopf stecken stumpfe Messer. Bitte sie zuerst tauschen.'
+      : one.length === 1 && radio(one[0]).getAttribute('data-tl-blocked') !== null ? 'Die Messer in diesem Kopf sind noch nicht als scharf gemeldet.'
       : one.length > 1 ? 'Mehrere Werkzeuge passen. Bitte eines antippen.'
       : '„Nichts einbauen“ ist angekreuzt. Bitte den Haken entfernen und noch einmal scannen.';
   }

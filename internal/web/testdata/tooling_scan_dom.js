@@ -23,6 +23,7 @@ P.matches1 = function (sel) {
   return plain.call(this, sel.replace(/:not\(:disabled\)/g, '').replace(/\[([\w-]+)=([^"\]]+)\]/g, '[$1="$2"]')) && !(free && this.disabled);
 };
 P.dispatchEvent = function (e) { this.fire(e.type, { detail: e.detail }); };
+P.hasAttribute = function (k) { return k in this.attrs; };
 P.append = function (...n) { n.forEach(x => this.appendChild(x)); };
 global.Event = global.CustomEvent = function (type, o) { this.type = type; this.detail = o && o.detail; };
 let sent = '';
@@ -103,10 +104,10 @@ for (const focus of [true, false]) {
   p.tap('c'); p.q('[data-tl-next]').click();
   eq(w + 'danach angetippt', [p.picked(), p.step()], 'c,3 Prüfen');
 }
-let p = open(page().replace('value="d"', 'value="d" data-tl-blunt').replace('data-tl-eng="9"', 'data-tl-eng="8"'));
-eq('Kopf mit stumpfen Messern gesperrt', p.q('[value="d"]').disabled, true);
+let p = open(page().replace('value="d"', 'value="d" data-tl-blocked').replace('data-tl-eng="9"', 'data-tl-eng="8"'));
+eq('gesperrter Kopf', p.q('[value="d"]').disabled, true);
 p.scan(p.q('#tl-scan'), 'WZ-00004');
-eq('Kopf mit stumpfen Messern gescannt', [p.picked(), p.step(), p.nohit()], ',2 Rein,In diesem Kopf stecken stumpfe Messer. Bitte sie zuerst tauschen.');
+eq('gesperrter Kopf gescannt', [p.picked(), p.step(), p.nohit()], ',2 Rein,Die Messer in diesem Kopf sind noch nicht als scharf gemeldet.');
 p = open(page()); // Taste aus der Liste heraus, kein Scanner
 p.scan(p.tap('a'), '');
 eq('Eingabetaste ohne Code', [p.picked(), p.step()], 'a,3 Prüfen');
@@ -123,6 +124,18 @@ for (const [v, ok] of [['abc', 0], ['-5', 0], ['1.500', 0], ['12 h', 0], ['', 1]
   const f = p.q('[name="w_h"]');
   f.value = v; p.q('[data-tl-next]').click();
   eq('Laufleistung „' + v + '“', [p.step(), p.msg(), f.getAttribute('aria-invalid') || ''], ok ? '3 Rein,,' : '2 Laufleistung,Bitte eine Zahl eintragen, z. B. 1200 oder 0,5 – ohne Tausenderpunkt.,true');
+}
+
+// Kleinteile: „Weiter“ prüft die Menge gegen Bestand und Einheit, „Prüfen“ nennt die Einheit des Teils
+const teil = (of, whole) => page().replace('<input type="checkbox" name="nichts"', `<label data-tl-find="KT-1"><input type="radio" name="rein" value="k" data-tl-switch="rein" data-tl-value="teil" data-tl-label="KT-1" data-tl-have="50" data-tl-of="${of}"${whole ? ' data-tl-whole' : ''}></label><label data-tl-when="rein=teil"><input type="text" name="in_qty"></label><input type="checkbox" name="nichts"`);
+const ask = 'Bitte angeben, wie viele eingebaut werden – eine Zahl größer als 0.';
+for (const [v, whole, want] of [['', 1, ask], ['0', 1, ask], ['abc', 1, ask], ['-2', 1, ask], ['1.500', 1, ask], ['51', 1, 'So viele liegen dort nicht.'], ['1,5', 1, 'Bitte eine ganze Zahl angeben.'], ['50', 1, ''], ['1,5', 0, '']]) {
+  p = open(teil(whole ? 'Pck' : 'm', whole));
+  p.tap('k');
+  const f = p.q('[name="in_qty"]');
+  f.value = v; p.q('[data-tl-next]').click();
+  eq('Einbaumenge „' + v + '“', [p.step(), p.msg(), f.getAttribute('aria-invalid') || ''], want ? '2 Rein,' + want + ',true' : '3 Prüfen,,');
+  if (!want) eq('Zusammenfassung', p.q('[data-tl-summary]').textContent.includes(v + (whole ? ' Pck' : ' m')), true);
 }
 
 // „jetzt“ meint den Augenblick des Antippens, nicht das Öffnen der Seite (08:00, nach einem Fehler steht at0 noch auf 06:00)

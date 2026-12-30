@@ -26,6 +26,7 @@ type toolingChangeData struct {
 	BaseData
 	// Schritt 1
 	Places            []toolingPlaceRow
+	PCPlaces          []toolingPlaceRow // Terminal: Einsatzstellen mit Kleinteilen, die nur am PC gewechselt werden
 	Infra, InfraLabel string
 	In                string // vorgewähltes Werkzeug (rein=)
 	InItem            *toolingItem
@@ -120,6 +121,9 @@ func (h *Handler) toolingChangeLoad(r *http.Request, d *toolingChangeData, place
 	} else {
 		d.Infra = ""
 	}
+	fits := func(p toolingPlaceRow) bool {
+		return (under == nil || under[p.InfraID]) && (d.InItem == nil || (d.InItem.KindID == p.KindID && !p.Gone && p.Active))
+	}
 	can := h.toolingInfraCheck(r, permToolingChange)
 	for _, p := range list {
 		if !p.Usable() || (d.in != nil && !d.in(p.InfraID)) || !can(p.InfraID) {
@@ -129,13 +133,16 @@ func (h *Handler) toolingChangeLoad(r *http.Request, d *toolingChangeData, place
 			if p.ID == placeID {
 				placeID, d.Err = "", errToolingPartsTerminal.Error()
 			}
+			if fits(p) {
+				d.PCPlaces = append(d.PCPlaces, p)
+			}
 			continue
 		}
 		p.CanChange = true
 		if p.ID == placeID {
 			d.P = &p
 		}
-		if (under == nil || under[p.InfraID]) && (d.InItem == nil || (d.InItem.KindID == p.KindID && !p.Gone && p.Active)) {
+		if fits(p) {
 			d.Places = append(d.Places, p)
 		}
 	}
@@ -145,7 +152,7 @@ func (h *Handler) toolingChangeLoad(r *http.Request, d *toolingChangeData, place
 			d.Err = "An dieser Einsatzstelle darfst du hier nicht wechseln, oder sie gehört nicht zu diesem Terminal."
 		}
 	}
-	if d.P == nil && placeID == "" && d.Err == "" && (d.Infra != "" || d.in != nil) && len(d.Places) == 1 { // Hat die Anlage (das Terminal) nur eine, entfällt die Frage
+	if d.P == nil && placeID == "" && d.Err == "" && (d.Infra != "" || d.in != nil) && len(d.Places) == 1 && len(d.PCPlaces) == 0 { // Hat die Anlage (das Terminal) nur eine, entfällt die Frage
 		d.P = &d.Places[0]
 	}
 	if d.P == nil {
@@ -205,11 +212,13 @@ func (h *Handler) toolingChangeLoad(r *http.Request, d *toolingChangeData, place
 	}
 	d.Clock = toolingNow()
 	d.ChangeReasons, d.RetireReasons = toolingReasonOptions(h, ctx, "change"), toolingReasonOptions(h, ctx, "retire")
-	d.Storages, d.CanAddReason = places.storages, h.toolingKindEverywhere(r)
+	d.CanAddReason = h.toolingKindEverywhere(r)
 	if d.OutPart != nil { // unbenutzte Teile gehen nur an Orte für scharfe
 		if d.Storages, err = h.toolingSharpStorages(ctx, places.storages); err != nil {
 			return status, err
 		}
+	} else {
+		d.Storages = h.toolingHomeStorages(ctx, places.storages, "", "")
 	}
 	d.CanRetire = d.Out != nil && h.toolingCan(r, permToolingRetire, d.Out.ID)
 	d.Faults = h.toolingFaults(r, d.P.InfraID)
@@ -471,9 +480,9 @@ func toolingChangeInput(f url.Values, uid string) (tooling.ChangeInput, error) {
 	if get("nichts") == "1" {
 		in.In, in.InPart, in.InNode = "", "", ""
 	} else if in.InPart != "" {
-		n, err := toolingStockQty(get("in_qty"), "Stückzahl")
+		n, err := toolingStockQty(get("in_qty"), "Wie viele werden eingebaut?")
 		if err == nil && (n == nil || *n == 0) {
-			err = errors.New("Bitte angeben, wie viele Stück eingebaut werden.")
+			err = errors.New("Bitte angeben, wie viele eingebaut werden – eine Zahl größer als 0.")
 		}
 		if err != nil {
 			return in, tooling.At(tooling.StepIn, inField("in_qty", err))

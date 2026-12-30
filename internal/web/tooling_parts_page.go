@@ -379,7 +379,8 @@ func (h *Handler) toolingPartLoad(r *http.Request, d *toolingPartDetail) error {
 		if d.LastInfraID == "" && !u.Hidden && !places.gone[u.InfraID] {
 			d.LastInfraID, d.LastInfra = u.InfraID, u.Infra
 		}
-		if d.Tab == "uses" && !u.Hidden && u.ID == q.Get("einsatz") && h.toolingAtInfra(r, permToolingChange, u.InfraID) {
+		u.NoNote = u.Child && !h.toolingInsideMay(r, "", id)
+		if d.Tab == "uses" && !u.Hidden && !u.NoNote && u.ID == q.Get("einsatz") && h.toolingAtInfra(r, permToolingChange, u.InfraID) {
 			if d.NoteStamp, err = tooling.UseStamp(ctx, h.db, u.ID); err != nil {
 				return err
 			}
@@ -451,6 +452,19 @@ func (h *Handler) toolingSharpStorages(ctx context.Context, all []partnerOption)
 		}
 	}
 	return out, nil
+}
+
+// toolingHomeStorages: Lagerorte für ein Einzelwerkzeug in diesem Zustand (tooling.CheckHome); keep, der gespeicherte, bleibt in der Auswahl.
+func (h *Handler) toolingHomeStorages(ctx context.Context, all []partnerOption, status, keep string) []partnerOption {
+	roles, err := h.toolingNodeRoles(ctx)
+	if err != nil { // die Buchung prüft es noch einmal
+		componentLog("werkzeuge").Error().Err(err).Msg("aufgaben der lagerorte laden")
+		return all
+	}
+	return slices.DeleteFunc(slices.Clone(all), func(o partnerOption) bool {
+		role := roles[o.Value]
+		return o.Value != keep && (role == tooling.RoleInUse || (status == tooling.Stock && role != tooling.RoleSharp))
+	})
 }
 
 func (h *Handler) toolingNodeRoles(ctx context.Context) (map[string]string, error) {
