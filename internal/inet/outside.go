@@ -121,17 +121,17 @@ func (o *outside) refuse(ctx context.Context, host, port string) string {
 	works := make(chan bool, 1)
 	go func() { works <- o.dnsWorks(ctx) }()
 	addrs, err := o.resolve(ctx, host)
-	r := ""
+	r, d := "", 30*time.Second
 	switch {
 	case err == nil && len(addrs) > 0:
 		if slices.ContainsFunc(addrs, func(a netip.Addr) bool { return !outsideAnswer(a) }) {
 			r = refuseInside
 		}
 	case <-works:
-		r = refuseDNS
+		r, d = refuseDNS, 3*time.Second // vielleicht nur ein Aussetzer
 	}
 	if ctx.Err() == nil { // eine abgebrochene Anfrage sagt nichts
-		o.keep(host, r, 30*time.Second)
+		o.keep(host, r, d)
 	}
 	return r
 }

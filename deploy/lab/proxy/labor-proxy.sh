@@ -69,13 +69,13 @@ is "git" "$(x 'set -a; . /etc/pdh-internet/env; git ls-remote https://github.com
 is "Python" "$(x 'set -a; . /etc/pdh-internet/env; python3 -c "import requests; print(requests.get(\"https://pypi.org/simple/pip/\",timeout=20).status_code)" 2>&1 | tail -1')" 200
 is "nie ins Haus" "$(x "curl -s -m 10 -o /dev/null -w '%{http_code}' -x http://127.0.0.1:$(port) http://172.31.77.5:80/")" 403
 x 'grep -q labor-haus /etc/hosts || echo "172.31.77.5 nas.labor-haus.example" >>/etc/hosts'
-via() { x "curl -s -m 15 -o /dev/null -w '%{http_code}%{http_connect}' $2 -x http://127.0.0.1:$(port) $1"; }
+via() { x "curl -s -m 15 -o /dev/null -w '%{http_code}%{http_connect}' ${2:-} -x http://127.0.0.1:$(port) $1"; }
 for t in http://127.1/ http://0x7f.0.0.1/ http://172.31.19717/ http://nas.labor-haus.example/; do is "nicht ins Haus: $t" "$(via $t)" 403000; done
 is "auch nicht mit CONNECT" "$(via https://nas.labor-haus.example/)" 000403
 is "unnötige Methode" "$(via http://github.com/ '-X TRACE')" 405000
 x 'cp /etc/resolv.conf /tmp/; echo "nameserver 172.31.77.5" >/etc/resolv.conf; systemctl restart pdh-internet'
 is "ohne DNS fürs Internet geht es weiter" "$(web)" 200; is "aber nicht ins Haus" "$(via http://nas.labor-haus.example/)" 403000
-x 'cat /tmp/resolv.conf >/etc/resolv.conf; systemctl restart pdh-internet'
+x 'cat /tmp/resolv.conf >/etc/resolv.conf; sed /labor-haus/d /etc/hosts >/tmp/hosts; cat /tmp/hosts >/etc/hosts; systemctl restart pdh-internet'
 is "nur Port 80 und 443" "$(x "curl -s -m 10 -o /dev/null -w '%{http_connect}' -x http://127.0.0.1:$(port) https://github.com:22/")" 403
 is "lauscht nur am eigenen Rechner" "$(x "ss -Hltn 'sport = :$(port)' | awk '{print \$4}'")" "127.0.0.1:$(port)"
 is "läuft nicht als root" "$(x '[[ $(stat -c %u /proc/$(systemctl show -p MainPID --value pdh-internet)) -ge 61184 ]] && echo eigen')" eigen
@@ -117,7 +117,8 @@ x 'ip neigh replace 172.31.77.4 lladdr 02:00:00:00:00:99 dev eth0 nud permanent'
 is "auch wenn der Rechner nur schweigt" "$(probe)" '"state":"proxy_down"'
 is "Update nennt den Proxy" "$(x "curl -s -m 60 -H 'Authorization: Bearer labor-token-0123456789abcdefghijklmnop' -d '{}' http://127.0.0.1:8091/v1/update/job/start")" "Der Proxy 172.31.77.4:3128 antwortet nicht"
 x 'ip neigh del 172.31.77.4 dev eth0'
-docker start "$N-proxy-login-1" >/dev/null; sleep 3; is "ohne Zutun wieder da" "$(web)" 200
+docker start "$N-proxy-login-1" >/dev/null
+x 'for _ in $(seq 40); do (: </dev/tcp/172.31.77.4/3128) 2>/dev/null && break; sleep .5; done'; is "ohne Zutun wieder da" "$(web)" 200
 x 'systemctl kill -s KILL pdh-internet'; sleep 5; is "Vermittler startet selbst neu" "$(relay)$(web)" active200
 x 'systemctl stop pdh-internet'; is "Status meldet ihn" "$(api status)" '"relay_up":false'; x 'systemctl start pdh-internet'
 
