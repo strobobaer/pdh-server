@@ -218,7 +218,7 @@ func (a *updateAgent) drRunBase(ctx context.Context) error {
 		_ = os.RemoveAll(part)
 		return err
 	}
-	if err := os.Rename(part, filepath.Join(baseDir, name)); err != nil {
+	if err := drRename(part, filepath.Join(baseDir, name)); err != nil {
 		return err
 	}
 	a.dr.mu.Lock()

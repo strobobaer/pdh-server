@@ -24,7 +24,9 @@ const (
 	drGuardPath  = "/usr/local/lib/pdh/pdh-wal-spool.sh"
 	drHaltName   = "luecke/angehalten" // unter dem Zwischenspeicher
 	drSpoolMin   = int64(1) << 30      // darunter bringt Anhalten nichts
-	drFloor      = int64(1) << 30      // Notgrenze: immer anhalten
+	drFloor      = int64(1) << 30      // Notgrenze: anhalten, sobald sich etwas staut (drFloorSpool)
+	drFloorSpool = int64(256) << 20    // so viel gilt als Stau; weniger holt der Agent in einer Minute ab
+	drFloorHard  = int64(512) << 20    // darunter immer anhalten
 	drResumeFree = drFloor + drFloor/2 // erst ab hier wieder weiter
 	drReserveMin = int64(5) << 30
 	drReserveMax = int64(50) << 30
@@ -45,7 +47,12 @@ func drGB(n int64) string {
 
 // drGuardScript läuft als postgres: $1 = Quelldatei (%p), $2 = Name (%f).
 // Ende 0 = Postgres darf die Datei wegräumen.
-var drGuardScript = `#!/bin/sh
+var drGuardScript = drGuardHead + drGuardProtect + "ablegen\n"
+
+// drGuardPlain: dasselbe ohne Anhalten, für Agenten, die es nicht kennen (drBeforeRollback).
+var drGuardPlain = drGuardHead + "ablegen\n"
+
+var drGuardHead = `#!/bin/sh
 # PDH Ausfallschutz – vom Update-Agenten verwaltet, nicht von Hand ändern.
 # Legt WAL-Dateien in den Zwischenspeicher und hält an, bevor der Datenträger voll ist.
 set -u
@@ -72,7 +79,9 @@ ablegen() {
   rm -f "$spool/$name.part"
   return 1
 }
+`
 
+var drGuardProtect = `
 # Verlauf der Zeitlinien: winzig, für jede Wiederherstellung nötig. Erledigt erst, wenn er
 # wirklich liegt; dafür ist ein kleines Stück Platz vorgehalten.
 case "$name" in
@@ -87,14 +96,18 @@ esac
 
 set -- $(df -Pk "$spool" | awk 'NR==2 { print $2, $4 }')
 total=${1:-} frei=${2:-}
-belegt=$(du -sk "$spool" 2>/dev/null | awk '{ print $1 }')
+# nur was aufs Laufwerk wartet, also ohne Unterordner (Quarantäne)
+belegt=$(du -Sk -d 0 "$spool" 2>/dev/null | awk '{ print $1 }')
 case "$total$frei$belegt" in
   ''|*[!0-9]*) ;; # Platz nicht lesbar: wie ohne Schutz ablegen
   *)
     reserve=$((total / 10))
     [ "$reserve" -ge ` + kb(drReserveMin) + ` ] || reserve=` + kb(drReserveMin) + `
     [ "$reserve" -le ` + kb(drReserveMax) + ` ] || reserve=` + kb(drReserveMax) + `
-    if [ "$frei" -lt ` + kb(drFloor) + ` ] || { [ "$belegt" -ge ` + kb(drSpoolMin) + ` ] && [ "$frei" -lt "$reserve" ]; }; then
+    # Ohne Rückstau brächte Anhalten keinen Platz und kostete nur die Lücke
+    if [ "$frei" -lt ` + kb(drFloorHard) + ` ] ||
+       { [ "$belegt" -ge ` + kb(drFloorSpool) + ` ] && [ "$frei" -lt ` + kb(drFloor) + ` ]; } ||
+       { [ "$belegt" -ge ` + kb(drSpoolMin) + ` ] && [ "$frei" -lt "$reserve" ]; }; then
       # .backup und .partial braucht keine Wiederherstellung: weglassen, keine Lücke
       case "$name" in *.*) exit 0 ;; esac
       # erst dauerhaft vermerken, dann verwerfen; ohne Vermerk nichts verwerfen
@@ -106,7 +119,6 @@ case "$total$frei$belegt" in
     fi
     [ -f "$platz" ] || head -c 1048576 /dev/zero >"$platz" || rm -f "$platz" ;;
 esac
-ablegen
 `
 
 func kb(n int64) string { return strconv.FormatInt(n>>10, 10) }
@@ -287,16 +299,14 @@ const drRefreshEvery = time.Hour
 // drRefreshGuard (Aufrufer hält a.dr.switchMu). Nach einem Fehler im nächsten
 // Takt erneut; gemeldet wird erst der zweite – beim Start ist Postgres oft noch nicht da.
 func (a *updateAgent) drRefreshGuard(ctx context.Context, c drConfig, now time.Time) {
-	if !c.Enabled || (!a.dr.guardAt.IsZero() && now.Sub(a.dr.guardAt) < drRefreshEvery) {
+	if !c.Enabled || a.drRollingBack() || (!a.dr.guardAt.IsZero() && now.Sub(a.dr.guardAt) < drRefreshEvery) {
 		return
 	}
 	if err := a.drRunRefresh(ctx, c); err != nil {
-		if a.dr.guardFails++; a.dr.guardFails > 1 {
-			a.drFail("guard", fmt.Errorf("Schutz vor vollem Datenträger nicht eingerichtet: %w", err))
-		}
+		a.drFailTwice("guard", fmt.Errorf("Schutz vor vollem Datenträger nicht eingerichtet: %w", err))
 		return
 	}
-	a.dr.guardAt, a.dr.guardFails = now, 0
+	a.dr.guardAt = now
 	a.drOK("guard")
 }
 
@@ -323,6 +333,11 @@ type drPG struct {
 }
 
 func (p drPG) ours() bool { return p.Mode == "on" && strings.Contains(p.Command, drGuardPath) }
+
+// legacy: Einstellung einer Version vor 0.82.509. Sie archiviert, hält aber nie an.
+func (p drPG) legacy() bool {
+	return p.Mode == "on" && strings.HasPrefix(p.Command, "test ! -f "+drSpool+"/%f && cp %p ")
+}
 
 // drProbeScript: +1, weil pg_walfile_name genau auf der Grenze noch die Datei
 // davor nennt – die kann schon verworfen sein.

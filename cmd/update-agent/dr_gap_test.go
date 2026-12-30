@@ -298,9 +298,18 @@ func TestDRChainHole(t *testing.T) {
 		{seg(255), []string{seg(255), "000000010000000100000000"}, "", "000000010000000100000000"}, // Übertrag
 		{seg(1), []string{seg(1), "000000020000000000000003", seg(2) + ".partial"}, "", seg(1)},    // andere Zeitlinie, Nebendatei
 	} {
-		if m, l := drChainHole(c.start, 0, c.names); m != c.missing || l != c.last {
+		if m, l := drChainHole(c.start, "", 0, c.names); m != c.missing || l != c.last {
 			t.Errorf("%s %v: %q %q", c.start, c.names, m, l)
 		}
+	}
+	// fehlt das Ende, verrät es die zuletzt übertragene Datei
+	for shipped, want := range map[string]string{seg(2): "", seg(4): seg(3), "000000020000000000000009": "", "": "", "00000002.history": ""} {
+		if m, _ := drChainHole(seg(1), shipped, 0, []string{seg(1), seg(2)}); m != want {
+			t.Errorf("übertragen bis %q: %q", shipped, m)
+		}
+	}
+	if m, _ := drChainHole(seg(1), seg(1), 0, nil); m != seg(1) {
+		t.Errorf("leeres Archiv: %q", m)
 	}
 	if n := drWALSegName(1, 64, 64<<20); n != "000000010000000100000000" {
 		t.Errorf("64-MB-Segmente: %s", n)
@@ -313,7 +322,7 @@ func TestDRGapFilesPerServer(t *testing.T) {
 	fakeBase(t, g.target, seg(1), g.now.Add(-5*time.Hour))
 	other := filepath.Join(g.target, "luecken-anderer.json")
 	at := g.now.Add(-3 * time.Hour)
-	if err := drWriteGaps(other, []drGap{{ID: "x", Host: "anderer", Reason: "voll", HaltedAt: at, ResumedWAL: seg(2)}}); err != nil {
+	if err := drWriteGaps(other, []drGap{{ID: "x", Host: "anderer", Reason: "voll", HaltedAt: at, ResumedWAL: seg(2)}}, ""); err != nil {
 		t.Fatal(err)
 	}
 	before, _ := os.ReadFile(other)
@@ -555,6 +564,22 @@ func TestRestorePicksAroundGap(t *testing.T) {
 		if out := pick("2026-12-20 13:30:00", ""); !strings.Contains(out, "OK "+name(12)) {
 			t.Errorf("nachweislich vorhandener Stand abgelehnt: %s", out)
 		}
+	})
+	t.Run("Ende des Archivs fehlt", func(t *testing.T) {
+		setup(t, true)
+		file := func(last string) { gapFile(`{"luecken":[],"letzte_wal":"` + last + `"}`) }
+		older := "! Das Ende des Archivs fehlt: Übertragen war es bis " + seg(10) + ", vorhanden ist es nur bis " + seg(8)
+		file(seg(8))
+		check(t, "", "", "OK "+name(12))
+		file(seg(10))
+		if out := pick("", ""); !strings.Contains(out, older) || !strings.Contains(out, "älter") || !strings.Contains(out, "OK "+name(12)) {
+			t.Errorf("neuester Stand ohne Hinweis: %s", out)
+		}
+		check(t, "2026-12-20 14:30:00", "", missing)
+		check(t, "2026-12-20 13:30:00", "", "OK "+name(12))  // davor ist alles da
+		check(t, "", name(2), "! Lücke in der Aufzeichnung") // hier endet die Kette schon früher
+		file("000000020000000000000003")
+		check(t, "", "", "OK "+name(12)) // nach einem Wechsel der Zeitlinie weiter vorn
 	})
 	t.Run("Archiv ohne Zeitangabe", func(t *testing.T) {
 		setup(t, false)

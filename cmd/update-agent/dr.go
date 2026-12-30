@@ -123,10 +123,14 @@ type drState struct {
 	LastWALAt    time.Time         `json:"last_wal_at,omitzero"` // Zeit der zuletzt übertragenen Datei selbst
 	Gaps         []drGap           `json:"gaps,omitempty"`       // Lücken in der Aufzeichnung (dr_gap.go)
 	HaltID       string            `json:"halt_id,omitempty"`    // Lücke, in der dieser Server gerade nicht archiviert
-	switchMu     sync.Mutex        // Umschalten, Auffrischen und Lücken nie gleichzeitig (vor mu nehmen)
+	switchMu     sync.Mutex        // Umschalten, Auffrischen und Anhalten nie gleichzeitig (vor mu nehmen); nie während eines Zugriffs aufs Netzlaufwerk halten
 	standby      bool              // Datenbank ist laut pdh-ha Standby, archiviert also nicht
 	guardAt      time.Time         // Einstellung zuletzt geprüft (drRefreshGuard, unter switchMu)
-	guardFails   int               // Fehlversuche seitdem
+	strikes      map[string]int    // Fehlversuche je Art in Folge (drFailTwice)
+	rollingBack  time.Time         // bis dahin läuft ein Zurücksetzen auf eine ältere Version (dr_rollback.go)
+	bases        []drBaseInfo      // zuletzt gelesen, für den Status bei hängendem Laufwerk
+	basesDir     string            // Ordner dazu
+	basesRead    chan struct{}     // Lesen läuft noch
 	systemID     string            // Kennung der Datenbank (dr_owner.go), zwischengespeichert
 	systemIDAt   time.Time
 	saveMu       sync.Mutex // state.json nie gleichzeitig schreiben
@@ -223,9 +227,25 @@ func (a *updateAgent) drFail(kind string, err error) {
 	a.dr.mu.Unlock()
 }
 
+// drFailTwice meldet erst den zweiten Fehler in Folge: Beim Start oder während
+// eines Neustarts der Datenbank ist der erste normal.
+func (a *updateAgent) drFailTwice(kind string, err error) {
+	a.dr.mu.Lock()
+	if a.dr.strikes == nil {
+		a.dr.strikes = map[string]int{}
+	}
+	a.dr.strikes[kind]++
+	n := a.dr.strikes[kind]
+	a.dr.mu.Unlock()
+	if n > 1 {
+		a.drFail(kind, err)
+	}
+}
+
 func (a *updateAgent) drOK(kind string) {
 	a.dr.mu.Lock()
 	delete(a.dr.Errors, kind)
+	delete(a.dr.strikes, kind)
 	if len(a.dr.Errors) == 0 {
 		a.dr.ErrorAt = time.Time{}
 	}
@@ -273,11 +293,44 @@ func (a *updateAgent) drStatusHandler(w http.ResponseWriter, _ *http.Request) {
 		st.FreeBytes, st.ReserveBytes = free, drReserve(total)
 	}
 	if st.Config.Target != "" {
-		for _, b := range drListBases(filepath.Join(a.hp(st.Config.Target), "base")) {
+		for _, b := range a.drBasesSoon(filepath.Join(a.hp(st.Config.Target), "base")) {
 			st.Bases = append(st.Bases, drBase{Name: b.Name, Created: b.Created, Bytes: b.Bytes})
 		}
 	}
 	drJSON(w, st)
+}
+
+// drBasesWait: so lange wartet der Status auf das Netzlaufwerk.
+var drBasesWait = 3 * time.Second
+
+// drBasesSoon liest die Grundsicherungen für die Anzeige. Hängt das Laufwerk,
+// gibt es den letzten bekannten Stand – sonst käme man nicht an die Seite, auf
+// der man den Ausfallschutz ausschaltet. Es läuft nie mehr als ein Lesen.
+func (a *updateAgent) drBasesSoon(dir string) []drBaseInfo {
+	a.dr.mu.Lock()
+	done := a.dr.basesRead
+	if done == nil {
+		done = make(chan struct{})
+		a.dr.basesRead = done
+		go func() {
+			b := drListBases(dir)
+			a.dr.mu.Lock()
+			a.dr.bases, a.dr.basesDir, a.dr.basesRead = b, dir, nil
+			a.dr.mu.Unlock()
+			close(done)
+		}()
+	}
+	a.dr.mu.Unlock()
+	select {
+	case <-done:
+	case <-time.After(drBasesWait):
+	}
+	a.dr.mu.Lock()
+	defer a.dr.mu.Unlock()
+	if a.dr.basesDir != dir {
+		return nil
+	}
+	return a.dr.bases
 }
 
 func (a *updateAgent) drStatus() drStatus {
@@ -320,6 +373,10 @@ func (a *updateAgent) drConfigHandler(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	defer a.dr.switchMu.Unlock()
+	if a.drRollingBack() {
+		drRefuse(w, "Gerade wird eine ältere Version eingespielt – bitte danach erneut speichern")
+		return
+	}
 	a.dr.mu.Lock()
 	old := a.dr.Config
 	a.dr.mu.Unlock()
@@ -383,6 +440,7 @@ func (a *updateAgent) drConfigHandler(w http.ResponseWriter, r *http.Request) {
 	if c.Enabled && old.Target != "" && c.Target != old.Target {
 		a.dr.BaseNeeded, a.dr.BaseTry = true, time.Time{}
 		a.dr.LastFileSync, a.dr.FilesTry = time.Time{}, time.Time{}
+		a.dr.LastWALFile = "" // liegt am bisherigen Ort
 	}
 	a.dr.mu.Unlock()
 	if err := a.drSave(); err != nil {

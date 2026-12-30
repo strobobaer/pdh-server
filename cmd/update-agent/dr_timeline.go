@@ -120,6 +120,36 @@ func (a *updateAgent) drQuarantineSpool(tli uint32) {
 	}
 }
 
+// drPruneQuarantine löscht im Zwischenspeicher beiseitegelegte Dateien, wenn
+// seit der Aufbewahrungsfrist (mindestens 14 Tage) keine mehr dazukam.
+func (a *updateAgent) drPruneQuarantine(keepDays int, now time.Time) {
+	root, err := drOpenSpool(a.hp(drSpoolDir))
+	if err != nil {
+		return
+	}
+	defer root.Close()
+	fi, err := root.Lstat("quarantaene")
+	if err != nil || !fi.IsDir() || now.Sub(fi.ModTime()) <= time.Duration(max(keepDays, 14))*24*time.Hour {
+		return
+	}
+	d, err := root.Open("quarantaene")
+	if err != nil {
+		return
+	}
+	names, _ := d.Readdirnames(-1)
+	d.Close()
+	n := 0
+	for _, name := range names {
+		p := path.Join("quarantaene", name)
+		if fi, err := root.Lstat(p); err == nil && fi.Mode().IsRegular() && drWALName.MatchString(name) && root.Remove(p) == nil {
+			n++
+		}
+	}
+	if n > 0 {
+		log.Printf("ausfallschutz: %d alte Datei(en) einer verworfenen Zeitlinie im Zwischenspeicher gelöscht", n)
+	}
+}
+
 // drQuarantineDrive: verworfene Zeitlinien auf dem Laufwerk beiseitelegen und
 // eine neue Grundsicherung anstoßen. true = etwas verschoben.
 func (a *updateAgent) drQuarantineDrive(target string, tli uint32, now time.Time) bool {
@@ -138,6 +168,9 @@ func (a *updateAgent) drQuarantineDrive(target string, tli uint32, now time.Time
 	}
 	a.dr.mu.Lock()
 	a.dr.BaseNeeded, a.dr.BaseTry = true, time.Time{}
+	if t, ok := drWALTimeline(a.dr.LastWALFile); ok && t > tli {
+		a.dr.LastWALFile = "" // gerade beiseitegelegt
+	}
 	a.dr.mu.Unlock()
 	log.Printf("ausfallschutz: ALARM: %d Datei(en) einer verworfenen Zeitlinie (über %d, etwa nach einem Zurücksetzen im Verbund) nach %s verschoben – neue Grundsicherung folgt: %s",
 		len(moved), tli, filepath.Join(target, qdir), strings.Join(moved, ", "))

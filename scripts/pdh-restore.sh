@@ -117,13 +117,21 @@ while s in have and max(have[s]) >= tl:
     tl = tl if tl in have[s] else min(x for x in have[s] if x > tl)
     chain[s], last = tl, have[s][tl]
     s += 1
-broken = bool(later) and s <= max(later)
+hole = broken = bool(later) and s <= max(later)
 
 # Dazu die vermerkten Lücken (luecken-<Server>.json). Nicht lesbar heißt: Lücke angenommen.
 for gf in glob.glob(os.path.join(glob.escape(root), "luecken-*.json")):
     try:
         with open(gf, encoding="utf-8") as f:
-            gaps = json.load(f)["luecken"]
+            j = json.load(f)
+        gaps = j["luecken"]
+        # letzte übertragene Datei: liegt sie hinter dem Ende der Kette, fehlt das Ende des Archivs
+        lw = j.get("letzte_wal") or ""
+        if re.fullmatch(r"[0-9A-F]{24}", lw) and pos(lw)[0] >= tl and pos(lw)[1] >= s and not hole:
+            broken = True
+            if not t:
+                print("! Das Ende des Archivs fehlt: Übertragen war es bis " + lw + ", vorhanden ist es nur bis " +
+                      (last[:24] if last else "zur Grundsicherung") + ". Der wiederhergestellte Stand ist älter als der letzte gesicherte.", file=sys.stderr)
         for g in gaps:
             closed = [x for x in bases if x["name"] == g.get("closed_base")]
             after = closed and ts(b["created"]) >= ts(closed[0]["created"])
@@ -243,8 +251,10 @@ done
 (( done_ )) || fail "Wiederherstellung nicht abgeschlossen – journalctl -u postgresql@$PGVER-main prüfen."
 sed -i -E '/^# pdh-restore/d; /^restore_command = /d; /^recovery_target_(action|time) = /d' "$DATA/postgresql.auto.conf"
 runuser -u postgres -- psql -p "$PORT" -XAtqc 'SELECT pg_reload_conf()' >/dev/null
+# Zeit der letzten zurückgespielten Änderung; leer, wenn seit der Grundsicherung nichts gebucht wurde
+STAND=$(runuser -u postgres -- psql -p "$PORT" -XAtqc "SELECT to_char(pg_last_xact_replay_timestamp(), 'YYYY-MM-DD HH24:MI:SS')" 2>/dev/null || true)
 rm -rf "$WAL"
-ok "Datenbank wiederhergestellt"
+ok "Datenbank wiederhergestellt – letzte Änderung darin: ${STAND:-keine seit der Grundsicherung $NAME}"
 
 # ── 4. PDH ───────────────────────────────────────────────────────────────
 info "Richte PDH in $REPO ein …"

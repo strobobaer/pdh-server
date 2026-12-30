@@ -24,6 +24,10 @@ func guardRun(t *testing.T, spool, wal, content string, totalKB, freeKB, usedKB 
 	drWriteFile(t, filepath.Join(dir, "df"), fmt.Sprintf("#!/bin/sh\necho Filesystem 1024-blocks Used Available Capacity Mounted\necho /dev/x %d 1 %d 1%% /\n", totalKB, freeKB))
 	drWriteFile(t, filepath.Join(dir, "du"), fmt.Sprintf("#!/bin/sh\necho \"%d\tx\"\n", usedKB))
 	fakes := []string{"df", "du"}
+	if usedKB < 0 { // echtes du
+		_ = os.Remove(filepath.Join(dir, "du"))
+		fakes = fakes[:1]
+	}
 	if runtime.GOOS == "windows" { // sync kann unter Git Bash keine einzelne Datei
 		drWriteFile(t, filepath.Join(dir, "sync"), "#!/bin/sh\nexit 0\n")
 		fakes = append(fakes, "sync")
@@ -67,7 +71,10 @@ func TestDRGuardScript(t *testing.T) {
 		{"genau die Reserve", 100 * gbKB, 10 * gbKB, gbKB, false},
 		{"kleiner Datenträger: 5 GB", 20 * gbKB, 5*gbKB - 1, gbKB, true},
 		{"großer Datenträger: 50 GB", 4000 * gbKB, 50 * gbKB, 30 * gbKB, false},
-		{"Notgrenze ohne Zwischenspeicher", 100 * gbKB, gbKB - 1, 4, true},
+		{"Notgrenze mit Rückstau", 100 * gbKB, gbKB - 1, gbKB / 4, true},
+		{"unter 1 GB, aber kein Rückstau: Anhalten brächte nichts", 100 * gbKB, gbKB - 1, gbKB/4 - 1, false},
+		{"harte Grenze auch ohne Rückstau", 100 * gbKB, gbKB/2 - 1, 4, true},
+		{"nach dem Weiterlaufen: 1,5 GB frei, nichts gestaut", 100 * gbKB, gbKB * 3 / 2, 4, false},
 	}
 	for _, c := range cases {
 		spool := filepath.Join(t.TempDir(), "spool")
@@ -81,7 +88,7 @@ func TestDRGuardScript(t *testing.T) {
 			t.Errorf("%s: Datei im Zwischenspeicher: %v", c.name, err)
 		}
 		// dieselbe Rechnung wie im Agenten
-		if want := c.free < drFloor>>10 || (c.used >= drSpoolMin>>10 && c.free < drReserve(c.total<<10)>>10); want != c.halt {
+		if want := c.free < drFloorHard>>10 || (c.used >= drFloorSpool>>10 && c.free < drFloor>>10) || (c.used >= drSpoolMin>>10 && c.free < drReserve(c.total<<10)>>10); want != c.halt {
 			t.Errorf("%s: drReserve rechnet anders als das Skript", c.name)
 		}
 	}
@@ -89,12 +96,12 @@ func TestDRGuardScript(t *testing.T) {
 
 func TestDRGuardHaltKeepsRunning(t *testing.T) {
 	spool := filepath.Join(t.TempDir(), "spool")
-	low := func(wal, content string) error { return guardRun(t, spool, wal, content, 100*gbKB, gbKB/2, 0) }
+	low := func(wal, content string) error { return guardRun(t, spool, wal, content, 100*gbKB, gbKB/4, 0) }
 	if err := low(wal1, "eins"); err != nil {
 		t.Fatal(err)
 	}
 	h, ok, err := drReadHalt(spool)
-	if err != nil || !ok || h.WAL != wal1 || h.Free != 512<<20 || time.Since(h.At) > time.Minute {
+	if err != nil || !ok || h.WAL != wal1 || h.Free != 256<<20 || time.Since(h.At) > time.Minute {
 		t.Fatalf("Vermerk: %+v %v %v", h, ok, err)
 	}
 	if err := guardRun(t, spool, wal2, "zwei", 100*gbKB, 90*gbKB, 0); err != nil {
@@ -197,7 +204,7 @@ func TestDRHaltMarkerStrict(t *testing.T) {
 func TestDRGuardSideFilesNoGap(t *testing.T) {
 	for _, n := range []string{wal1 + ".00000028.backup", wal1 + ".partial"} {
 		spool := filepath.Join(t.TempDir(), "spool")
-		if err := guardRun(t, spool, n, "x", 100*gbKB, gbKB/2, 0); err != nil {
+		if err := guardRun(t, spool, n, "x", 100*gbKB, gbKB/4, 0); err != nil {
 			t.Fatalf("%s blockiert die Archivierung: %v", n, err)
 		}
 		if _, ok, _ := drReadHalt(spool); ok {
@@ -209,6 +216,44 @@ func TestDRGuardSideFilesNoGap(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(spool, n)); err != nil {
 			t.Errorf("%s bei genug Platz nicht abgelegt", n)
 		}
+	}
+}
+
+// W2: Beiseitegelegte Dateien sind kein Rückstau. Mit dem echten du.
+func TestDRGuardIgnoresQuarantine(t *testing.T) {
+	spool := filepath.Join(t.TempDir(), "spool")
+	drWriteFile(t, filepath.Join(spool, "quarantaene", wal1), strings.Repeat("x", 6<<20))
+	drWriteFile(t, filepath.Join(spool, wal1), strings.Repeat("x", 2<<20))
+	// unter der harten Grenze hält das Skript an und vermerkt, was es gezählt hat
+	if err := guardRun(t, spool, wal2, "zwei", 100*gbKB, gbKB/4, -1); err != nil {
+		t.Fatal(err)
+	}
+	h, ok, err := drReadHalt(spool)
+	if err != nil || !ok || h.Spool < 2<<20 || h.Spool > 3<<20 {
+		t.Fatalf("gezählt %d Bytes, erwartet 2 MB: %v %v", h.Spool, ok, err)
+	}
+}
+
+// Die Quarantäne verschwindet nach der Aufbewahrungsfrist, sonst nichts.
+func TestDRPruneQuarantine(t *testing.T) {
+	a, _, spool := gateAgent(t)
+	q := filepath.Join(spool, "quarantaene")
+	drWriteFile(t, filepath.Join(q, wal1), "x")
+	drWriteFile(t, filepath.Join(q, "fremd.txt"), "x")
+	drWriteFile(t, filepath.Join(spool, wal2), "x")
+	exists := func(p string) bool { _, err := os.Stat(p); return err == nil }
+	now := time.Now()
+	a.drPruneQuarantine(3, now.Add(13*24*time.Hour))
+	if !exists(filepath.Join(q, wal1)) {
+		t.Fatal("vor der Mindestfrist gelöscht")
+	}
+	a.drPruneQuarantine(20, now.Add(19*24*time.Hour))
+	if !exists(filepath.Join(q, wal1)) {
+		t.Fatal("vor der eingestellten Frist gelöscht")
+	}
+	a.drPruneQuarantine(14, now.Add(15*24*time.Hour))
+	if exists(filepath.Join(q, wal1)) || !exists(filepath.Join(q, "fremd.txt")) || !exists(filepath.Join(spool, wal2)) {
+		t.Fatal("falsche Dateien gelöscht")
 	}
 }
 

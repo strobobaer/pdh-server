@@ -265,6 +265,16 @@ func (a *updateAgent) takeUpdateRelease() func() {
 }
 
 func (a *updateAgent) runUpdateHook(args []string) {
+	if op, commit := opOfArgs(args); op == "rollback" {
+		// Am Ende dieses Laufs startet der alte Agent
+		done := a.drBeforeRollback(commit, time.Now())
+		defer func() {
+			a.mu.RLock()
+			ok := a.status.Success
+			a.mu.RUnlock()
+			done(ok)
+		}()
+	}
 	if a.updateRun != nil {
 		a.updateRun(args)
 		a.mu.Lock()

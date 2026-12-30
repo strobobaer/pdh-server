@@ -668,7 +668,9 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     des Skripts und erst, wenn die Lücke auf dem Laufwerk steht. Wer die Archivierung unterbricht, führt eine Lücke; im Zweifel gilt sie als offen.
     Geschlossen wird sie nur über WAL-Positionen (`ResumedWAL` ≤ Beginn der Grundsicherung, gleiche Zeitlinie), nie über Uhrzeiten. Jeder Server
     schreibt nur `luecken-<Server>.json`; von der neuesten Grundsicherung an muss jede WAL-Datei da sein (`drCheckChain`). Umschalten, Auffrischen und
-    Lücken nur unter `switchMu`. Im Zwischenspeicher arbeitet root nur über `drOpenSpool`. Von Hand auf eine Version vor 0.82.509 zurück: Ausfallschutz
+    Anhalten nur unter `switchMu`, **nie bei einem Zugriff aufs Netzlaufwerk** (`drTickLocal`/`drTickDrive`; sonst sperrt ein hängendes Laufwerk das
+    Ausschalten). Als Rückstau zählt nur, was direkt im Zwischenspeicher liegt. Vor `--rollback` stellt `drBeforeRollback` auf ein Skript ohne Anhalten um
+    und meldet eine offene Lücke so, dass auch der alte Agent sie zeigt (`Errors["base"]`, `base_needed`). Im Zwischenspeicher arbeitet root nur über `drOpenSpool`. Von Hand auf eine Version vor 0.82.509 zurück: Ausfallschutz
     vorher aus-, danach wieder einschalten. Vor einer Datei, die ein anderes Programm auf 0 Byte füllt, schützt das nicht.
     Offen beim Anwender: Schwellen einstellbar? Knopf „Zwischenspeicher leeren“, wenn das Laufwerk für immer weg ist? Kurz vor 0 Byte den Zwischenspeicher opfern?
 

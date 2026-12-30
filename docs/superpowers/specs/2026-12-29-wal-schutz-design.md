@@ -29,10 +29,12 @@ Agent steht oder das WAL schneller wächst als sein Minutentakt.
 | staut sich | älteste Datei über 1 h oder über 2 GB | Meldung (wie bisher, nur noch einmal) |
 | knapp | Zwischenspeicher ab 1 GB und frei unter 2 × Reserve | Meldung mit freiem Platz und Schwelle |
 | anhalten | Zwischenspeicher ab 1 GB und frei unter Reserve | Archivierung hält an |
-| anhalten (Notgrenze) | frei unter 1 GB, egal warum | Archivierung hält an |
+| anhalten (Notgrenze) | Zwischenspeicher ab 256 MB und frei unter 1 GB | Archivierung hält an |
+| anhalten (harte Grenze) | frei unter 512 MB, egal warum | Archivierung hält an |
 
 Reserve = 10 % des Datenträgers, mindestens 5 GB, höchstens 50 GB. Unter 1 GB im Zwischenspeicher brächte Anhalten
-nichts und kostete nur die Lücke.
+nichts und kostete nur die Lücke. Deshalb zählt als Rückstau nur, was direkt im Zwischenspeicher aufs Laufwerk wartet, nicht der Ordner
+`quarantaene`; dessen Dateien löscht der Agent nach der Aufbewahrungsfrist (mindestens 14 Tage).
 
 **Was „anhalten“ heißt:** Das Skript vermerkt zuerst dauerhaft (`luecke/angehalten`: erste fehlende Datei, Zeit, Grund),
 erst danach meldet es PostgreSQL „erledigt“, ohne zu kopieren. PostgreSQL räumt sein WAL dann normal auf – würde das
@@ -51,8 +53,12 @@ History-Dateien (winzig) werden auch angehalten noch abgelegt.
 4. Unabhängig davon muss von der neuesten Grundsicherung an jede WAL-Datei im Archiv liegen. Fehlt eine, ist das eine Lücke – auch nach einem
    Absturz zwischen Vermerk und Veröffentlichung oder bei verlorenem Zustand.
 
-Jeder Server schreibt nur seine eigene `luecken-<Server>.json` und liest andere mit (meist hat jeder Server ohnehin seinen eigenen Ordner). Ein
-Lesefehler ändert nichts und hält alles offen; eine beschädigte Datei wird umbenannt aufgehoben und zählt als offene Lücke.
+Eine geschlossene Lücke fällt weg, sobald keine Grundsicherung mehr vor ihrem Ende liegt – auch wenn die schließende im selben Aufräumlauf
+wegfiel. Lag die schließende auf einer verworfenen Zeitlinie, ist die Lücke wieder offen.
+
+Jeder Server schreibt nur seine eigene `luecken-<Server>.json` und liest andere mit (meist hat jeder Server ohnehin seinen eigenen Ordner). Eine
+fremde Datei, die sich einen Tag lang nicht geändert hat, übernimmt er und benennt sie um. Die eigene nennt auch die zuletzt übertragene
+WAL-Datei (`letzte_wal`): Fehlt sie im Archiv, fällt das auf der Karte und beim Wiederaufbau auf. Ein Lesefehler ändert nichts und hält alles offen; eine beschädigte Datei wird umbenannt aufgehoben und zählt als offene Lücke.
 
 **Wiederherstellen:** `pdh-restore.sh` prüft selbst die Kette der WAL-Dateien. Sicher ist nur, was das Archiv belegt: das Ende der Grundsicherung,
 der Beginn einer späteren innerhalb der Kette und die Zeit des Inhalts im gzip-Kopf (letzter Schreibzugriff in `pg_wal`, nicht die Kopierzeit).
@@ -68,7 +74,8 @@ Anhalten aus, bei Platzmangel entfallen sie.
 **Ausschalten ohne Neustart:** `archive_mode` lässt sich nur mit Neustart ändern. Deshalb bleibt es an,
 `archive_command` wird `/bin/true`, danach nur `pg_reload_conf()`. Wiedereinschalten braucht dann auch keinen Neustart.
 Ausschalten beginnt ebenfalls eine Lücke, Einschalten verlangt die Grundsicherung. Bricht das Umschalten ab, gilt „eingeschaltet“, und der
-nächste Takt gleicht die Datenbank an. Umschalten, Auffrischen und Lückenabgleich laufen nie gleichzeitig.
+nächste Takt gleicht die Datenbank an. Umschalten, Auffrischen und Anhalten laufen nie gleichzeitig. Die gemeinsame Sperre ist nie bei einem
+Zugriff aufs Netzlaufwerk gehalten: Ausschalten geht auch, wenn es hängt.
 
 **Im Verbund:** Ist im PDH ausdrücklich ausgeschaltet (Eintrag vorhanden und leer), der Agent dieses Servers aber an,
 schaltet `drWatch` ihn aus (Gegenstück zu `drHeal`).
@@ -93,8 +100,11 @@ nachgestellt; danach lief sie wieder an, Haupt- und Spiegeldatenbank hatten glei
 4. PDH: Karte, Meldungen, Ausschalten am zweiten Server, i18n, Handbuch, CHANGELOG, VERSION.
 5. Labor: PostgreSQL 18 in Docker auf kleinem ext4, voll laufen lassen, weiterlaufen, wiederherstellen.
 
-**Zurück auf eine ältere Version (von Hand):** Versionen vor 0.82.509 heben ein Anhalten nicht auf. Deshalb vorher aus- und danach wieder
-einschalten. Das automatische Zurücksetzen tauscht den Agenten erst im Abschluss und ist nicht betroffen.
+**Zurück auf eine ältere Version:** Versionen vor 0.82.509 heben ein Anhalten nicht auf. Von Hand deshalb vorher aus- und danach wieder
+einschalten. Das automatische Zurücksetzen (Einzelserver und Verbund) nimmt am Ende auch den Agenten zurück. Vorher ersetzt der neue Agent das
+Skript durch eines, das nur ablegt und nie anhält, hebt ein bestehendes Anhalten auf und hinterlässt eine offene Lücke als Fehler der
+Grundsicherung samt Auftrag für eine neue – beides versteht der alte Agent (`dr_rollback.go`). Kennt der Zielstand das Anhalten, bleibt alles.
+Der alte Stand hat dann wie früher keinen Schutz vor vollem Datenträger.
 
 ## Fragen an den Anwender
 

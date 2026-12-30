@@ -142,7 +142,24 @@ func drShipFile(root *os.Root, src, dst string) error {
 		_ = os.Remove(tmp)
 		return err
 	}
-	return os.Rename(tmp, dst)
+	return drRename(tmp, dst)
+}
+
+// drRename benennt um und schreibt auch den Ordner dauerhaft. Nicht jedes
+// Netzdateisystem kann das; dann bleibt es beim Umbenennen.
+func drRename(tmp, dst string) error {
+	if err := os.Rename(tmp, dst); err != nil {
+		return err
+	}
+	drSyncDir(filepath.Dir(dst))
+	return nil
+}
+
+func drSyncDir(dir string) {
+	if d, err := os.Open(dir); err == nil {
+		_ = d.Sync()
+		d.Close()
+	}
 }
 
 // drShipWAL verschiebt fertige WAL-Dateien gepackt nach walDir. Die Quelle wird
@@ -168,13 +185,17 @@ func drShipWAL(spool, walDir string) (shipped int, last string, err error) {
 			if same, err := drSameContent(root, e.Name(), dst); err != nil || !same {
 				return shipped, last, fmt.Errorf("WAL %s liegt schon mit anderem Inhalt auf dem Laufwerk (sichert ein zweiter Server in denselben Ordner?)", e.Name())
 			}
+			drSyncDir(walDir)
 		} else if err := drShipFile(root, e.Name(), dst); err != nil {
 			return shipped, last, fmt.Errorf("WAL %s nicht übertragen: %w", e.Name(), err)
 		}
 		if err := root.Remove(e.Name()); err != nil {
 			return shipped, last, err
 		}
-		shipped, last = shipped+1, e.Name()
+		shipped++
+		if len(e.Name()) == 24 {
+			last = e.Name() // nur ganze Segmente: daran misst sich, wie weit das Archiv reicht
+		}
 	}
 	return shipped, last, nil
 }
@@ -229,6 +250,9 @@ func (a *updateAgent) drLoop(ctx context.Context) {
 	}
 }
 
+// drTick: ein Durchlauf in zwei Teilen. Der erste arbeitet nur auf diesem Server
+// und unter switchMu. Der zweite greift aufs Netzlaufwerk zu, das minutenlang
+// hängen kann – dabei ist switchMu nie gehalten, Ausschalten geht also immer.
 func (a *updateAgent) drTick(ctx context.Context, now time.Time) {
 	// Wartungsfenster zuerst (auch ohne Sicherung): Beginn „vor dem Abgleich“
 	// hält den Dateiabgleich unten an, bis das Fenster beendet ist.
@@ -236,117 +260,131 @@ func (a *updateAgent) drTick(ctx context.Context, now time.Time) {
 	if !a.dr.switchMu.TryLock() {
 		return // Aus-/Einschalten läuft: der nächste Takt sieht den fertigen Stand
 	}
-	locked := true
-	unlock := func() {
-		if locked {
-			locked = false
-			a.dr.switchMu.Unlock()
-		}
+	t, ok := a.drTickLocal(ctx, now)
+	a.dr.switchMu.Unlock()
+	if ok {
+		a.drTickDrive(ctx, t, now)
 	}
-	defer unlock()
+}
+
+// drTickState: was der erste Teil des Takts festgestellt hat.
+type drTickState struct {
+	cfg    drConfig
+	active bool   // dieser Server sichert
+	tli    uint32 // Zeitlinie der Datenbank, 0 = unbekannt
+	newest time.Time
+	gaps   bool
+}
+
+func (a *updateAgent) drTickLocal(ctx context.Context, now time.Time) (t drTickState, ok bool) {
 	a.dr.mu.Lock()
-	cfg := a.dr.Config
+	t.cfg = a.dr.Config
 	a.dr.mu.Unlock()
-	if cfg.Target == "" {
-		return
+	if t.cfg.Target == "" {
+		return t, false
 	}
-	target := a.hp(cfg.Target)
 	// zwei Server (pdh-ha): nur der aktive Knoten sichert. Schon erzeugte
 	// WAL-Dateien im Zwischenspeicher gehören zur Geschichte der Datenbank und
 	// gehen trotzdem aufs Laufwerk (z. B. nach dem Abgeben).
-	active := a.drCheckActive(ctx)
-	tli := uint32(0)
-	if files, _ := drSpoolFiles(a.hp(drSpoolDir)); len(files) > 0 || active {
-		tli = a.drTimeline(ctx)
+	t.active = a.drCheckActive(ctx)
+	if files, _ := drSpoolFiles(a.hp(drSpoolDir)); len(files) > 0 || t.active {
+		t.tli = a.drTimeline(ctx)
 	}
-	if tli > 0 {
+	if t.tli > 0 {
 		// I1: verworfene Zeitlinie (Zurücksetzen im Verbund) nie aufs Laufwerk
-		a.drQuarantineSpool(tli)
+		a.drQuarantineSpool(t.tli)
 	}
-	a.drRefreshGuard(ctx, cfg, now)
-	a.drNoteHalt(now)
-	newest := drSpoolNewest(a.hp(drSpoolDir))
-	if !active {
-		a.dr.mu.Lock()
-		standby, gaps := a.dr.standby, len(a.dr.Gaps) > 0
-		a.dr.mu.Unlock()
-		if standby {
-			a.drRelease(false) // archiviert nicht: der Vermerk gilt nicht mehr
-		}
-		if files, _ := drSpoolFiles(a.hp(drSpoolDir)); (len(files) > 0 || gaps) && drTargetCheck(target) == nil && a.drOwnerCheck(ctx, cfg.Target) == nil {
-			walDir := filepath.Join(target, "wal")
-			_ = os.MkdirAll(walDir, 0o750)
-			if n, last, err := drShipWAL(a.hp(drSpoolDir), walDir); err == nil && n > 0 {
-				a.dr.mu.Lock()
-				a.dr.LastWALShip, a.dr.LastWALFile = now.UTC(), last
-				if newest.After(a.dr.LastWALAt) {
-					a.dr.LastWALAt = newest
-				}
-				a.dr.mu.Unlock()
-			}
-			a.drSyncGaps(ctx, target, tli, false, false, now)
-		}
+	a.drPruneQuarantine(t.cfg.KeepDays, now)
+	a.drRefreshGuard(ctx, t.cfg, now)
+	if a.drNoteHalt(now) { // sofort sichern: das Laufwerk kann gleich hängen
 		if err := a.drSave(); err != nil {
 			log.Printf("ausfallschutz: state.json: %v", err)
 		}
+	}
+	t.newest = drSpoolNewest(a.hp(drSpoolDir))
+	a.dr.mu.Lock()
+	standby := a.dr.standby
+	t.gaps = len(a.dr.Gaps) > 0
+	a.dr.mu.Unlock()
+	if !t.active && standby {
+		a.drRelease(false) // archiviert nicht: der Vermerk gilt nicht mehr
+	}
+	return t, true
+}
+
+// drSameConfig: seit Beginn des Takts nicht umgestellt.
+func (a *updateAgent) drSameConfig(c drConfig) bool {
+	a.dr.mu.Lock()
+	defer a.dr.mu.Unlock()
+	return a.dr.Config == c
+}
+
+func (a *updateAgent) drTickDrive(ctx context.Context, t drTickState, now time.Time) {
+	save := func() {
+		if err := a.drSave(); err != nil {
+			log.Printf("ausfallschutz: state.json: %v", err)
+		}
+	}
+	target := a.hp(t.cfg.Target)
+	walDir := filepath.Join(target, "wal")
+	ship := func() error {
+		_ = os.MkdirAll(walDir, 0o750)
+		n, last, err := drShipWAL(a.hp(drSpoolDir), walDir)
+		if n > 0 {
+			a.dr.mu.Lock()
+			a.dr.LastWALShip = now.UTC()
+			if last != "" {
+				a.dr.LastWALFile = last
+			}
+			if err == nil && t.newest.After(a.dr.LastWALAt) {
+				a.dr.LastWALAt = t.newest
+			}
+			a.dr.mu.Unlock()
+		}
+		return err
+	}
+	if !t.active {
+		if files, _ := drSpoolFiles(a.hp(drSpoolDir)); (len(files) > 0 || t.gaps) && drTargetCheck(target) == nil && a.drOwnerCheck(ctx, t.cfg.Target) == nil {
+			_ = ship()
+			a.drSyncGaps(ctx, target, t, false, now)
+		}
+		save()
 		return
 	}
 	check := func() error {
 		if err := drTargetCheck(target); err != nil {
 			return err
 		}
-		return a.drOwnerCheck(ctx, cfg.Target)
+		return a.drOwnerCheck(ctx, t.cfg.Target)
 	}
-	if cfg.Enabled {
-		check = func() error { return a.drPrepareTarget(ctx, cfg.Target) }
+	if t.cfg.Enabled {
+		check = func() error { return a.drPrepareTarget(ctx, t.cfg.Target) }
 	}
 	if err := check(); err != nil {
-		if cfg.Enabled {
+		if t.cfg.Enabled && a.drSameConfig(t.cfg) {
 			a.drFail("wal", err)
 			_ = a.drSave()
 		}
 		return
 	}
-	walDir := filepath.Join(target, "wal")
-	_ = os.MkdirAll(walDir, 0o750)
-	if tli > 0 && a.drPartnerPassive(ctx) {
+	if t.tli > 0 && a.drPartnerPassive(ctx) {
 		// I1: verworfene Zeitlinie auf dem Laufwerk beiseitelegen, neue Grundsicherung
-		a.drQuarantineDrive(target, tli, now)
+		a.drQuarantineDrive(target, t.tli, now)
 	}
-	// die Übertragung kann lange dauern – Umschalten muss dabei möglich bleiben
-	unlock()
-	n, last, err := drShipWAL(a.hp(drSpoolDir), walDir)
-	switch {
-	case err != nil && !errors.Is(err, os.ErrNotExist):
+	err := ship()
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		a.drFail("wal", err)
-	case n > 0:
-		a.dr.mu.Lock()
-		a.dr.LastWALShip, a.dr.LastWALFile = now.UTC(), last
-		if newest.After(a.dr.LastWALAt) {
-			a.dr.LastWALAt = newest
-		}
-		a.dr.mu.Unlock()
-		a.drOK("wal")
-	default:
+	} else {
 		a.drOK("wal")
 	}
-	if !a.dr.switchMu.TryLock() {
-		return
+	if !a.drSameConfig(t.cfg) {
+		return // währenddessen umgestellt: der nächste Takt arbeitet mit dem neuen Stand
 	}
-	locked = true
-	a.dr.mu.Lock()
-	changed := a.dr.Config != cfg
-	a.dr.mu.Unlock()
-	if changed {
-		return // während der Übertragung umgestellt: der nächste Takt arbeitet mit dem neuen Stand
+	a.drSyncGaps(ctx, target, t, err == nil, now)
+	if t.cfg.Enabled && a.drSameConfig(t.cfg) {
+		a.drStartDue(t.cfg, now)
 	}
-	a.drSyncGaps(ctx, target, tli, true, err == nil, now)
-	if cfg.Enabled {
-		a.drStartDue(cfg, now)
-	}
-	if err := a.drSave(); err != nil {
-		log.Printf("ausfallschutz: state.json: %v", err)
-	}
+	save()
 }
 
 // drStartDue startet fällige Läufe. Der Dateiabgleich wartet, solange ein

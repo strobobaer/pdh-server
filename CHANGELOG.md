@@ -22,6 +22,9 @@ im Kapitel „Versionen & Updates“ an.
 - Ausfallschutz: Eine Meldung kommt nur noch einmal je Zustand, nicht bei jeder neuen Zahl darin.
 - Wiederaufbau: `pdh-restore.sh` lehnt einen Zeitpunkt in einer Lücke ab und nennt die Sicherung für den letzten Stand davor. Reicht die Aufzeichnung nicht bis zum Zeitpunkt, bricht es gleich ab statt nach 30 Minuten.
 - Ausfallschutz: Fehlt im Archiv eine Datei, bemerkt das PDH das selbst, zeigt es als Lücke und beginnt eine neue Grundsicherung.
+- Ausfallschutz: Ausschalten geht auch, wenn das Netzlaufwerk gerade hängt.
+- Ausfallschutz: Setzt sich ein Update selbst zurück, läuft die Sicherung der Datenbank-Änderungen auch mit der älteren Version weiter; war sie unterbrochen, zeigt die Karte es.
+- Wiederaufbau: `pdh-restore.sh` nennt am Ende die Zeit der letzten Änderung in der Datenbank und warnt, wenn das Ende der Aufzeichnung fehlt.
 
 ### Behoben
 - Ausfallschutz: Nach dem Aus- und wieder Einschalten beginnt sofort eine neue Grundsicherung; bisher fehlten bis zur Nacht unbemerkt Änderungen.
