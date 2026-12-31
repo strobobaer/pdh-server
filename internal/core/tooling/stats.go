@@ -4,7 +4,9 @@ import (
 	"cmp"
 	"maps"
 	"math"
+	"math/big"
 	"slices"
+	"strconv"
 	"time"
 )
 
@@ -53,12 +55,12 @@ type StatEvent struct {
 	Swap         bool   // knives: alte Messer heraus und neue hinein
 	Infra, Place string // nur Kleinteile; bei Werkzeugen zählt der letzte Einsatz davor
 
-	Order   bool    // Ergebnis eines Schärfauftrags oder einer Sendung
-	Days    *int    // Kalendertage vom Versand bzw. Anlegen bis zum Ergebnis
-	Timed   bool    // Auf den Auftrag ist Zeit gebucht
-	Minutes int     // Anteil dieses Werkzeugs
-	Labor   float64 // Cent, nicht gerundet: Gerundet wird erst die Summe in der Anzeige
-	Unrated int     // Minuten des Auftrags ohne Stundensatz
+	Order   bool     // Ergebnis eines Schärfauftrags oder einer Sendung
+	Days    *int     // Kalendertage vom Versand bzw. Anlegen bis zum Ergebnis
+	Timed   bool     // Auf den Auftrag ist Zeit gebucht
+	Minutes int      // Anteil dieses Werkzeugs
+	Labor   *big.Rat // Euro, genau (nil = 0): Gerundet wird erst die Summe
+	Unrated int      // Minuten des Auftrags ohne Stundensatz
 }
 
 // StatsIn: Uses und Events enthalten alles zu den Werkzeugen, nicht nur den Zeitraum – Standzeit und Lebensdauer brauchen den ganzen Verlauf.
@@ -130,13 +132,13 @@ func (r StatRatio) Per() float64 {
 
 // StatCost: Schärfkosten.
 type StatCost struct {
-	External, Labor float64
-	N               int // Ergebnisse, deren Kosten vollständig bekannt sind
-	NoAmount        int // auswärts geschärft, Betrag fehlt
-	NoRate          int // im Haus geschärft, Stundensatz fehlt
-	NoTime          int // im Haus geschärft, keine Zeit gebucht: kostet laut PDH nichts
-	Hidden          int // Kosten darf die Person nicht sehen
-	Unvalued        int // nur in Amounts: im Haus geschärft mit gebuchter Zeit, die hier keinen Wert bekommt
+	External, Labor float64 // auf Cent; Labor erst nach der genauen Summe gerundet
+	N               int     // Ergebnisse, deren Kosten vollständig bekannt sind
+	NoAmount        int     // auswärts geschärft, Betrag fehlt
+	NoRate          int     // im Haus geschärft, Stundensatz fehlt
+	NoTime          int     // im Haus geschärft, keine Zeit gebucht: kostet laut PDH nichts
+	Hidden          int     // Kosten darf die Person nicht sehen
+	Unvalued        int     // nur in Amounts: im Haus geschärft mit gebuchter Zeit, die hier keinen Wert bekommt
 }
 
 // StatRow: eine Art in einer Ausführung innerhalb einer Gruppe.
@@ -192,7 +194,7 @@ func (r *StatRow) empty() bool {
 
 // Stats rechnet die Kennzahlen des Abschnitts 13.
 func Stats(in StatsIn) StatsOut {
-	s := &statsRun{StatsIn: in, rows: map[[3]string]*StatRow{}, items: map[string]StatItem{}, uses: map[string][]StatUse{}, events: map[string][]StatEvent{}}
+	s := &statsRun{StatsIn: in, rows: map[[3]string]*StatRow{}, items: map[string]StatItem{}, uses: map[string][]StatUse{}, events: map[string][]StatEvent{}, exact: map[any]*big.Rat{}}
 	for _, it := range in.Items {
 		s.items[it.ID] = it
 	}
@@ -234,6 +236,7 @@ type statsRun struct {
 	uses   map[string][]StatUse
 	events map[string][]StatEvent
 	out    StatsOut
+	exact  map[any]*big.Rat // genaue Summen zu *StatCost (Arbeitszeit) und *StatRatio (Kosten)
 }
 
 func (s *statsRun) in(t time.Time) bool { return !t.Before(s.From) && t.Before(s.To) }
@@ -416,7 +419,9 @@ func (s *statsRun) addCost(c *StatCost, it StatItem, e StatEvent) {
 	if e.Cost != nil {
 		c.External = statCents(c.External + *e.Cost)
 	}
-	c.Labor = round6(c.Labor + e.Labor/100)
+	if e.Labor != nil {
+		c.Labor, _ = strconv.ParseFloat(s.add(c, e.Labor).FloatString(2), 64)
+	}
 	switch {
 	case e.missingAmount():
 		c.NoAmount++
@@ -450,8 +455,27 @@ func (c *StatCost) addAmount(e StatEvent) {
 
 func statCents(v float64) float64 { return math.Round(v*100) / 100 }
 
-// round6 nimmt nur die Rechenreste weg.
-func round6(v float64) float64 { return math.Round(v*1e6) / 1e6 }
+// statRat: der Betrag, wie er dasteht (12.5 = 25/2), ohne die Reste der Gleitkommazahl.
+func statRat(v float64) *big.Rat {
+	r, ok := new(big.Rat).SetString(strconv.FormatFloat(v, 'f', -1, 64))
+	if !ok {
+		return new(big.Rat)
+	}
+	return r
+}
+
+// add zählt genau zur Summe von to dazu.
+func (s *statsRun) add(to any, vals ...*big.Rat) *big.Rat {
+	sum := s.exact[to]
+	if sum == nil {
+		sum = new(big.Rat)
+		s.exact[to] = sum
+	}
+	for _, v := range vals {
+		sum.Add(sum, v)
+	}
+	return sum
+}
 
 // statTotal: Laufleistung der Einsätze in einer Einheit; ok = false, sobald ein Wert fehlt oder ein Einsatz noch läuft.
 func statTotal(uses []StatUse, unit string) (sum float64, ok bool) {
@@ -555,7 +579,8 @@ func (s *statsRun) lifeRows(it StatItem) {
 		}
 		p := statEntry(r.Per, unit)
 		if ok && known && run > 0 {
-			p.Cost, p.Run, p.Tools, p.Uses = round6(p.Cost+*it.Price+cost.External+cost.Labor), round3(p.Run+run), p.Tools+1, p.Uses+len(uses)
+			p.Cost, _ = s.add(p, statRat(*it.Price), statRat(cost.External), s.add(&cost)).Float64()
+			p.Run, p.Tools, p.Uses = round3(p.Run+run), p.Tools+1, p.Uses+len(uses)
 			p.NoTime += cost.NoTime
 		} else {
 			p.Missing++

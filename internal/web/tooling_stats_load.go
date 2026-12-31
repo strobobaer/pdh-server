@@ -2,6 +2,8 @@ package web
 
 import (
 	"context"
+	"fmt"
+	"math/big"
 	"net/http"
 	"slices"
 	"strings"
@@ -236,18 +238,18 @@ func (h *Handler) toolingStatEvents(ctx context.Context, ids []string, work bool
 		if w := booked[id]; w.min.Minutes > 0 {
 			x.Timed, x.Minutes, x.Unrated = true, w.min.share(x.Item), w.unrated
 			if slices.Contains(w.min.ids, x.Item) {
-				x.Labor = w.cent / float64(len(w.min.ids))
+				x.Labor = new(big.Rat).Quo(w.euro, big.NewRat(int64(len(w.min.ids)), 1))
 			}
 		}
 	}
 	return nil
 }
 
-// toolingWork: Zeit eines Schärfauftrags im Haus und ihr Wert in Cent, ungerundet. Die Minuten verteilt toolingOrderRow.share gleich auf
+// toolingWork: Zeit eines Schärfauftrags im Haus und ihr Wert in Euro, genau. Die Minuten verteilt toolingOrderRow.share gleich auf
 // die Werkzeuge, den Wert teilt die Auswertung genau durch ihre Zahl.
 type toolingWork struct {
 	min     toolingOrderRow
-	cent    float64
+	euro    *big.Rat
 	unrated int
 }
 
@@ -275,7 +277,7 @@ func (h *Handler) toolingOrderWork(ctx context.Context, orders map[int]string) (
 		return nil, err
 	}
 	rate := func(cc string) string { return strings.ReplaceAll(budgetRateSQL(cc), "$4", "$2") }
-	rows, err = h.db.Query(ctx, `SELECT o.id::text, SUM(te.duration_min)::int, COALESCE(SUM(te.duration_min * k.rate * 100 / 60), 0)::float8, COALESCE(SUM(te.duration_min) FILTER (WHERE k.rate IS NULL), 0)::int
+	rows, err = h.db.Query(ctx, `SELECT o.id::text, SUM(te.duration_min)::int, COALESCE(SUM(te.duration_min * k.rate), 0)::text, COALESCE(SUM(te.duration_min) FILTER (WHERE k.rate IS NULL), 0)::int
 		FROM `+timeTargetJoined+` JOIN tooling_orders o ON te.ref_type::text = 'task' AND te.ref_id = o.task_id
 		LEFT JOIN LATERAL (SELECT COALESCE(`+rate("cc.id")+`, `+rate("cc.parent_id")+`) AS rate FROM cost_centers cc WHERE cc.id = `+timeCostCenterSQL+`) k ON true
 		WHERE o.id = ANY($1::uuid[]) AND `+timeTargetDoneSQL+` GROUP BY o.id`, ids, workLocation.String())
@@ -283,10 +285,14 @@ func (h *Handler) toolingOrderWork(ctx context.Context, orders map[int]string) (
 		return nil, err
 	}
 	var min, unrated int
-	var cent float64
-	_, err = pgx.ForEachRow(rows, []any{&id, &min, &cent, &unrated}, func() error {
+	var sum string // Minuten × Stundensatz; geteilt durch 60 wird erst hier, damit nichts verloren geht
+	_, err = pgx.ForEachRow(rows, []any{&id, &min, &sum, &unrated}, func() error {
+		euro, ok := new(big.Rat).SetString(sum)
+		if !ok {
+			return fmt.Errorf("Wert der Arbeitszeit %q", sum)
+		}
 		w := out[id]
-		w.min.Minutes, w.cent, w.unrated = min, cent, unrated
+		w.min.Minutes, w.euro, w.unrated = min, euro.Quo(euro, big.NewRat(60, 1)), unrated
 		out[id] = w
 		return nil
 	})

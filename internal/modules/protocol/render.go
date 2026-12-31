@@ -689,6 +689,10 @@ func (r *renderer) table(e Element) {
 		r.y += lh + 2*rowPad
 	}
 	group := "" // laufende Gruppe, nur mit RepeatGroup
+	again := 0.0 // Höhe der wiederholten Überschrift
+	if t.RepeatGroup {
+		again = r.setStyle(e.Style, true) + 2*rowPad
+	}
 	breakFor := func(h float64) {
 		if r.y+h > r.bottom && h <= r.bottom-r.top-12 {
 			r.newPage()
@@ -721,8 +725,9 @@ func (r *renderer) table(e Element) {
 			sub = r.wrap(row.Sub, e.Columns[0].W-2*pad)
 		}
 		// Zeilen, die höher als eine Seite wären, laufen in Abschnitten weiter.
+		// Eine wiederholte Überschrift steht über der Zeile und zählt mit.
 		// Der Untertext folgt auf die Zellen und wird wie sie auf Abschnitte verteilt.
-		limit := max(int((r.bottom-r.top-20)/lh), 1)
+		limit := max(int((r.bottom-r.top-20-again)/lh), 1)
 		total := n + len(sub)
 		for from := 0; from < total; from += limit {
 			part := min(total-from, limit)

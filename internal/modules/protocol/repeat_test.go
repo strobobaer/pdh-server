@@ -344,6 +344,42 @@ func TestTableRepeatsGroupOnNewPage(t *testing.T) {
 	}
 }
 
+// Die wiederholte Überschrift zählt beim Umbruch mit: Keine Zeile ragt in den Fuß, und keine verliert ihre Gruppe.
+func TestTableRepeatedGroupKeepsRowsAboveFooter(t *testing.T) {
+	for _, size := range []float64{9, 20, 30} { // eine Firmenvorlage darf größer schreiben
+		tpl := toolingTemplate()
+		for i := range tpl.Body {
+			if tpl.Body[i].Source == "figures" {
+				tpl.Body[i].Style.Size = size
+			}
+		}
+		bottom := 297 - 7 - tpl.FooterH - 2 // wie renderer.geometry
+		for n := 1; n <= 80; n++ {
+			tab := Table{RepeatGroup: true, Rows: []Row{{Group: "Gruppe A"}, {Cells: map[string]string{"label": "kurz"}}, {Cells: map[string]string{"label": strings.TrimSuffix(strings.Repeat("ZEILE\n", n), "\n")}}}}
+			list, _ := traced(t, tpl, Data{Tables: map[string]Table{"figures": tab}})
+			seen, groups := 0, map[int]bool{}
+			for _, d := range list {
+				if strings.HasPrefix(d.text, "Gruppe A") {
+					groups[d.page] = true
+				}
+				if d.text != "ZEILE" {
+					continue
+				}
+				seen++
+				if low := d.y + size*0.3528; low > bottom { // y ist die Oberkante der Textzeile
+					t.Fatalf("Größe %g, %d Zeilen: Text bis %.1f mm auf Seite %d, Platz bis %.1f mm", size, n, low, d.page, bottom)
+				}
+				if !groups[d.page] {
+					t.Fatalf("Größe %g, %d Zeilen: Seite %d ohne Gruppe", size, n, d.page)
+				}
+			}
+			if seen != n {
+				t.Fatalf("Größe %g: %d von %d Zeilen", size, seen, n)
+			}
+		}
+	}
+}
+
 // {page} in einer Karte nennt das Blatt, auf dem sie steht.
 func TestRepeatPageNumberInCard(t *testing.T) {
 	tpl := Template{Body: []Element{{Type: ElRepeat, Source: "checklist", W: 80, H: 30}, {Type: ElText, Text: "{label} auf {page}", W: 70, H: 5}}}
