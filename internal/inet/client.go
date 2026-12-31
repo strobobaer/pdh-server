@@ -145,8 +145,10 @@ func (p *identParts) readBinary(raw []byte, pass string) error {
 }
 
 var (
-	errP12Slow = textErr("Die Datei ist so verschlüsselt, dass das Öffnen zu lange dauert. Bitte beim Betreuer mit einer üblichen Rundenzahl neu anfordern (höchstens 1 Million).")
-	p12Slot    = make(chan struct{}, 1) // eine nach der anderen; auch eine, auf die niemand mehr wartet, zählt bis zu ihrem Ende
+	errP12Slow  = textErr("Die Datei ist so verschlüsselt, dass das Öffnen zu lange dauert. Bitte beim Betreuer mit einer üblichen Rundenzahl neu anfordern (höchstens 1 Million).")
+	errP12Crash = errors.New("p12: Absturz beim Lesen")
+	p12Decode   = pkcs12.DecodeChain     // Tests
+	p12Slot     = make(chan struct{}, 1) // eine nach der anderen; auch eine, auf die niemand mehr wartet, zählt bis zu ihrem Ende
 )
 
 // openP12 öffnet die Datei. Wie oft das Kennwort durchgerechnet wird, bestimmt die Datei selbst: Eine übertriebene Zahl hielte den Server fest.
@@ -170,9 +172,14 @@ func openP12(raw []byte, pass string) (key any, leaf *x509.Certificate, chain []
 	done := make(chan result, 1)
 	go func() {
 		defer func() { <-p12Slot }()
-		var r result
-		r.key, r.leaf, r.chain, r.err = pkcs12.DecodeChain(raw, pass)
-		done <- r
+		r := result{err: errP12Crash}
+		defer func() {
+			if recover() != nil { // sonst risse eine kaputte Datei das ganze PDH mit
+				r = result{err: errP12Crash}
+			}
+			done <- r
+		}()
+		r.key, r.leaf, r.chain, r.err = p12Decode(raw, pass)
 	}()
 	select {
 	case r := <-done:

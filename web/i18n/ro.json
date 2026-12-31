@@ -10931,7 +10931,7 @@
  "Das Zertifikat des Proxys gilt gerade nicht": "Certificatul proxy-ului nu este valabil în acest moment",
  "Uhrzeit und Datum des Servers prüfen. Stimmen sie, ist das Zertifikat des Proxys abgelaufen: Der Betreuer muss es erneuern.": "Verificați ora și data serverului. Dacă sunt corecte, certificatul proxy-ului a expirat: administratorul trebuie să îl reînnoiască.",
  "Die Verbindung zum Proxy läuft nicht, wie schon vor der Änderung.": "Conexiunea la proxy nu funcționează, la fel ca înainte de modificare.",
- "Diese Seite ist über http:// geöffnet: Datei, Schlüssel und Kennwort wären auf dem Weg zum Server lesbar. Öffne das PDH dafür über https://.": "Această pagină este deschisă prin http://: fișierul, cheia și parola ar putea fi citite pe drumul spre server. Deschideți PDH prin https:// pentru aceasta.",
+ "Zertifikat und Schlüssel nimmt das PDH nur über https:// an. Über http:// wären sie auf dem Weg zum Server lesbar. Öffne das PDH über seine Adresse mit https:// und wähle die Datei dort.": "PDH acceptă certificatul și cheia numai prin https://. Prin http:// ar putea fi citite pe drumul spre server. Deschideți PDH la adresa sa cu https:// și alegeți fișierul acolo.",
  "Betroffen ist nur dieser Server.": "Este afectat doar acest server.",
  "Betroffen ist nur der andere Server im Verbund.": "Este afectat doar celălalt server din cluster.",
  "Die Datei ist so verschlüsselt, dass das Öffnen zu lange dauert. Bitte beim Betreuer mit einer üblichen Rundenzahl neu anfordern (höchstens 1 Million).": "Fișierul este criptat astfel încât deschiderea durează prea mult. Solicitați administratorului unul nou cu un număr obișnuit de runde (cel mult 1 milion).",

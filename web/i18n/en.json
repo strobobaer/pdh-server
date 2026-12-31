@@ -10931,7 +10931,7 @@
  "Das Zertifikat des Proxys gilt gerade nicht": "The proxy's certificate is not valid right now",
  "Uhrzeit und Datum des Servers prüfen. Stimmen sie, ist das Zertifikat des Proxys abgelaufen: Der Betreuer muss es erneuern.": "Check the time and date of the server. If they are correct, the proxy's certificate has expired: the administrator of the firewall must renew it.",
  "Die Verbindung zum Proxy läuft nicht, wie schon vor der Änderung.": "The connection to the proxy is not running, as before the change.",
- "Diese Seite ist über http:// geöffnet: Datei, Schlüssel und Kennwort wären auf dem Weg zum Server lesbar. Öffne das PDH dafür über https://.": "This page is open via http://: the file, key and password could be read on the way to the server. Open PDH via https:// for this.",
+ "Zertifikat und Schlüssel nimmt das PDH nur über https:// an. Über http:// wären sie auf dem Weg zum Server lesbar. Öffne das PDH über seine Adresse mit https:// und wähle die Datei dort.": "PDH accepts certificate and key only via https://. Via http:// they could be read on the way to the server. Open PDH at its https:// address and select the file there.",
  "Betroffen ist nur dieser Server.": "Only this server is affected.",
  "Betroffen ist nur der andere Server im Verbund.": "Only the other server in the cluster is affected.",
  "Die Datei ist so verschlüsselt, dass das Öffnen zu lange dauert. Bitte beim Betreuer mit einer üblichen Rundenzahl neu anfordern (höchstens 1 Million).": "The file is encrypted in such a way that opening it takes too long. Please request a new one from the administrator with a usual number of rounds (at most 1 million).",

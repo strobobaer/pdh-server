@@ -23,13 +23,22 @@ type inetIdentIn struct {
 
 var errIdentSize = trErrorf("Die Datei ist zu groß für ein Zertifikat mit Schlüssel (höchstens 64 KB).")
 
+// errIdentPlain: Hochladen nur über https:// (Entscheidung des Anwenders vom 31.12.2026).
+var errIdentPlain = trErrorf("Zertifikat und Schlüssel nimmt das PDH nur über https:// an. Über http:// wären sie auf dem Weg zum Server lesbar. Öffne das PDH über seine Adresse mit https:// und wähle die Datei dort.")
+
 // inetIdentForm liest die Dateien. Der Rumpf ist kleiner als der Speicher für ParseMultipartForm: Nichts landet auf dem Datenträger.
 func inetIdentForm(w http.ResponseWriter, r *http.Request) (in inetIdentIn, err error) {
 	r.Body = http.MaxBytesReader(w, r.Body, 3*inet.MaxIdentFile)
 	if err := r.ParseMultipartForm(4 * inet.MaxIdentFile); err != nil && !errors.Is(err, http.ErrNotMultipart) {
+		if !requestIsHTTPS(r) {
+			return in, errIdentPlain
+		}
 		return in, inField("proxy_cert", errIdentSize)
 	}
 	in.off = r.FormValue("proxy_cert_off") == "1"
+	if !requestIsHTTPS(r) && (r.FormValue("proxy_cert_pass") != "" || r.MultipartForm != nil && len(r.MultipartForm.File) > 0 || r.FormValue("proxy_cert") != "" || r.FormValue("proxy_key") != "") {
+		return in, errIdentPlain // trotz fehlender Felder gesendet: nichts davon wird gelesen oder weitergegeben
+	}
 	var files [][]byte
 	for _, name := range []string{"proxy_cert", "proxy_key"} {
 		f, _, err := r.FormFile(name)

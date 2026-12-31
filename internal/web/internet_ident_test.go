@@ -46,6 +46,10 @@ func inetTestP12(t *testing.T) (p12, cert, key []byte) {
 }
 
 func (f *inetWebFix) upload(form url.Values, files map[string][]byte) *httptest.ResponseRecorder {
+	return f.uploadVia("127.0.0.1:5000", "https", form, files)
+}
+
+func (f *inetWebFix) uploadVia(from, proto string, form url.Values, files map[string][]byte) *httptest.ResponseRecorder {
 	var buf bytes.Buffer
 	mw := multipart.NewWriter(&buf)
 	for k := range form {
@@ -58,6 +62,9 @@ func (f *inetWebFix) upload(form url.Values, files map[string][]byte) *httptest.
 	mw.Close()
 	r := httptest.NewRequest(http.MethodPost, inetURL+"/proxy-check", &buf)
 	r.Header.Set("Content-Type", mw.FormDataContentType())
+	if r.RemoteAddr = from; proto != "" {
+		r.Header.Set("X-Forwarded-Proto", proto)
+	}
 	r = r.WithContext(context.WithValue(r.Context(), "user", &users.User{ID: "u", FirstName: "A", LastName: "B", Role: users.RoleAdmin}))
 	w := httptest.NewRecorder()
 	f.h.InternetProxyCheckWeb(w, r)
@@ -218,21 +225,66 @@ func TestInetUnaskedNamesServer(t *testing.T) {
 	}
 }
 
-// Über http:// ginge der Schlüssel lesbar durchs Netz: Die Seite warnt, bevor eine Datei gewählt wird.
-func TestInternetIdentWarnsOnHTTP(t *testing.T) {
-	f := inetWebEnv(t)
-	for proto, want := range map[string]bool{"": true, "http": true, "https": false} {
+// Zertifikat und Schlüssel nimmt das PDH nur über https:// an; die Kopfzeile dazu zählt nur vom Proxy auf demselben Rechner.
+func TestInternetIdentOnlyHTTPS(t *testing.T) {
+	const hint = "nimmt das PDH nur über https:// an"
+	p12, _, key := inetTestP12(t)
+	for name, c := range map[string]struct {
+		from, proto string
+		ok          bool
+	}{
+		"Proxy am Server, https":  {"127.0.0.1:5000", "https", true},
+		"Proxy am Server, http":   {"127.0.0.1:5000", "http", false},
+		"http":                    {"10.1.2.3:5000", "", false},
+		"behauptet https":         {"10.1.2.3:5000", "https", false},
+		"von außen, behauptet es": {"203.0.113.9:5000", "https", false},
+	} {
+		f := inetWebEnv(t)
 		r := httptest.NewRequest(http.MethodGet, inetURL, nil)
-		r.RemoteAddr = "127.0.0.1:5000"
-		if proto != "" {
-			r.Header.Set("X-Forwarded-Proto", proto)
+		if r.RemoteAddr = c.from; c.proto != "" {
+			r.Header.Set("X-Forwarded-Proto", c.proto)
 		}
 		r = r.WithContext(context.WithValue(r.Context(), "user", &users.User{ID: "u", FirstName: "A", LastName: "B", Role: users.RoleAdmin}))
 		w := httptest.NewRecorder()
-		p := f.h.inetPanelFor(r.Context(), r)
-		f.h.inetRender(w, p, nil)
-		if !strings.Contains(w.Body.String(), `name="proxy_cert"`) || strings.Contains(w.Body.String(), "Diese Seite ist über http:// geöffnet") != want {
-			t.Errorf("%q: Warnung erwartet: %v", proto, want)
+		f.h.inetRender(w, f.h.inetPanelFor(r.Context(), r), nil)
+		b := w.Body.String()
+		for _, field := range []string{`name="proxy_cert"`, `name="proxy_key"`, `name="proxy_cert_pass"`} {
+			if strings.Contains(b, field) != c.ok {
+				t.Errorf("%s: Feld %s", name, field)
+			}
+		}
+		if strings.Contains(b, hint) == c.ok || !strings.Contains(b, `name="proxy_url"`) {
+			t.Errorf("%s: Hinweis oder übrige Felder", name)
+		}
+		// trotzdem gesendet
+		plain := url.Values{"proxy_url": {"https://proxy.example:3129"}}
+		pasted := url.Values{"proxy_url": {"https://proxy.example:3129"}, "proxy_key": {string(key)}}
+		for what, send := range map[string]func() *httptest.ResponseRecorder{
+			"Datei": func() *httptest.ResponseRecorder {
+				return f.uploadVia(c.from, c.proto, identForm(), map[string][]byte{"proxy_cert": p12})
+			},
+			"nur Schlüssel": func() *httptest.ResponseRecorder {
+				return f.uploadVia(c.from, c.proto, plain, map[string][]byte{"proxy_key": key})
+			},
+			"nur Kennwort": func() *httptest.ResponseRecorder { return f.uploadVia(c.from, c.proto, identForm(), nil) },
+			"zu groß": func() *httptest.ResponseRecorder {
+				return f.uploadVia(c.from, c.proto, plain, map[string][]byte{"proxy_cert": make([]byte, 5*inet.MaxIdentFile)})
+			},
+			"als Text": func() *httptest.ResponseRecorder { return f.uploadVia(c.from, c.proto, pasted, nil) },
+		} {
+			if c.ok {
+				continue // TestInternetIdentCheckAndApply
+			}
+			b := send().Body.String()
+			if f.called("POST /v1/internet/proxy/check") || strings.Count(b, hint) < 2 || strings.Contains(b, "PRIVATE KEY") || strings.Contains(b, identFilePass) {
+				t.Errorf("%s, %s: nicht abgelehnt", name, what)
+			}
+		}
+		// Proxy ohne Zertifikat und das Entfernen gehen weiter über http://
+		for _, v := range []url.Values{plain, {"proxy_url": {"https://proxy.example:3129"}, "proxy_cert_off": {"1"}}} {
+			if f.uploadVia(c.from, c.proto, v, nil); !f.called("POST /v1/internet/proxy/check") {
+				t.Errorf("%s: übrige Angaben abgelehnt: %v", name, v)
+			}
 		}
 	}
 }

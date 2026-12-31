@@ -189,12 +189,16 @@ func TestInetIdentCluster(t *testing.T) {
 // Ein beschädigtes Zertifikat lässt sich ersetzen und entfernen, auch mit derselben Datei; ebenso eine andere Kette zum selben Zertifikat.
 func TestInetIdentRepair(t *testing.T) {
 	id := inetTestIdent(t, "pdh")
-	broken := map[string]string{"nur Zertifikat": id.PEM, "leer": "", "halb": id.Secret[:len(id.Secret)-50], "andere Kette": strings.Replace(id.Secret, id.PEM, id.PEM+id.PEM, 1)}
+	lost := "vor cert= abgeschnitten"
+	broken := map[string]string{lost: id.Secret, "nur Zertifikat": id.PEM, "leer": "", "halb": id.Secret[:len(id.Secret)-50], "andere Kette": strings.Replace(id.Secret, id.PEM, id.PEM+id.PEM, 1)}
 	for name, was := range broken {
 		for _, cluster := range []bool{false, true} {
 			start := func() (f *inetFixture, probed *inetProbeReq, calls *[]haCall) {
 				f, probed = proxyFixture(t)
 				f.putProxy(t, inet.ProxyRender{Proxy: inet.Proxy{URL: identProxy, Port: 3131, Cert: id.Fingerprint, ID: inetTestID}, Ident: was})
+				if name == lost {
+					f.cutConf(t)
+				}
 				if cluster {
 					calls = f.haFixture(t, inet.ClusterView{SelfID: "a", PeerID: "b"})
 				}
@@ -219,10 +223,59 @@ func TestInetIdentRepair(t *testing.T) {
 		// am anderen Server: gleiche Kennung, aber dort beschädigt – dann nicht „bleibt, wie es ist“
 		g := newInetFixture(t)
 		g.putProxy(t, inet.ProxyRender{Proxy: inet.Proxy{URL: identProxy, Port: 3131, Cert: id.Fingerprint, ID: inetTestID}, Ident: was})
+		if name == lost {
+			g.cutConf(t)
+		}
 		_, files, err := g.a.inetNodeFiles(inet.NodeApply{Bundle: inet.Bundle{Proxy: &inet.Proxy{URL: identProxy, ID: inetTestID, Cert: id.Fingerprint}, Ident: id.Secret}})
 		if err != nil || confKey(files) != id.Secret || !strings.Contains(files["conf"], "port=3131\n") {
 			t.Errorf("%s: anderer Server: %v", name, err)
 		}
+	}
+}
+
+// cutConf schneidet „conf“ vor dem Zertifikat ab.
+func (f *inetFixture) cutConf(t *testing.T) {
+	t.Helper()
+	raw, _ := os.ReadFile(filepath.Join(f.root, "etc/pdh-internet/conf"))
+	head, _, ok := strings.Cut(string(raw), "cert=")
+	if !ok {
+		t.Fatal("kein Zertifikat in conf")
+	}
+	f.put(t, "/etc/pdh-internet/conf", head)
+}
+
+// Abgeschnittene Angaben gelten nie als „ohne Zertifikat“: nicht im Vermittler, nicht auf der Seite, nicht beim Ändern anderer Angaben.
+func TestInetIdentLost(t *testing.T) {
+	id := inetTestIdent(t, "pdh")
+	f, _ := proxyFixture(t)
+	f.putProxy(t, inet.ProxyRender{Proxy: inet.Proxy{URL: identProxy, Port: 3131, Cert: id.Fingerprint, ID: inetTestID}, Ident: id.Secret})
+	f.cutConf(t)
+	if v := f.a.inetProxyStatus(context.Background()); v == nil || v.Cert == nil || !v.Cert.NotAfter.IsZero() {
+		t.Errorf("Anzeige: %+v", v)
+	}
+	b := identBody(identProxy, "", false)
+	b["direct"] = ".neu.example"
+	if code, out := f.do(t, "POST", "/v1/internet/proxy/check", b); code != 400 || !strings.Contains(fmt.Sprint(out["error"]), "noch einmal wählen") {
+		t.Errorf("nur Ausnahmen: %d %v", code, out)
+	}
+	ca := inetTestCA(t, "Firewall")
+	if code, _ := f.do(t, "POST", "/v1/internet/apply", map[string]any{"action": "add", "pem": ca.PEM, "fingerprints": []string{ca.Fingerprint}}); code != 400 {
+		t.Errorf("Stammzertifikat: %d", code)
+	}
+	dir := filepath.Join(f.root, "etc/pdh-internet")
+	if _, code := inetCommand([]string{"internet-angaben", dir}); code == 0 {
+		t.Error("Skript nähme es an")
+	}
+	// systemd gibt dem Vermittler nur conf und login
+	cred := t.TempDir()
+	raw, _ := os.ReadFile(filepath.Join(dir, "conf"))
+	_ = os.WriteFile(filepath.Join(cred, "conf"), raw, 0o600)
+	t.Setenv("CREDENTIALS_DIRECTORY", cred)
+	was := inetArg0
+	defer func() { inetArg0 = was }()
+	inetArg0 = func() string { return inet.RelayExeIdent }
+	if err := inetRelay(); err == nil || !strings.Contains(err.Error(), "eigene Zertifikat fehlt") {
+		t.Errorf("Vermittler: %v", err)
 	}
 }
 

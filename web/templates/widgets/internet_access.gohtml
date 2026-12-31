@@ -89,14 +89,14 @@
       {{with .Proxy.Now}}{{if .User}}<small class="sc-sub">{{t "Leer lassen behält das eingetragene Kennwort. Bei anderer Adresse oder anderem Benutzer neu eingeben."}}</small>{{end}}{{end}}</label>
     <details style="margin-bottom:var(--sp-3)"{{if .Proxy.CertOpen}} open{{end}}><summary style="cursor:pointer;margin-bottom:var(--sp-2)">{{t "Eigenes Zertifikat (nur wenn der Betreuer es verlangt) …"}}</summary>
       <div class="ia-box"><i class="ti ti-info-circle" aria-hidden="true"></i> {{t "Damit weist sich der Server am Proxy aus. Das geht nur, wenn die Proxy-Adresse mit https:// beginnt und der Proxy ein Zertifikat verlangt. Bisher ist es nur im Labor erprobt, nicht an deiner Firewall: Frag zuerst den Betreuer. „Prüfen“ zeigt, ob sie es annimmt."}}</div>
-      {{if .Plain}}<div class="ia-box warn"><i class="ti ti-lock-open ia-warn" aria-hidden="true"></i> {{t "Diese Seite ist über http:// geöffnet: Datei, Schlüssel und Kennwort wären auf dem Weg zum Server lesbar. Öffne das PDH dafür über https://."}}</div>{{end}}
-      {{if .Proxy.Again}}<p class="ia-warn"><i class="ti ti-file-alert" aria-hidden="true"></i> {{t "Bitte die Datei noch einmal wählen, das PDH hebt sie nicht auf."}}</p>{{end}}
+      {{if .Plain}}<div class="ia-box warn"><i class="ti ti-lock-open ia-warn" aria-hidden="true"></i> {{t "Zertifikat und Schlüssel nimmt das PDH nur über https:// an. Über http:// wären sie auf dem Weg zum Server lesbar. Öffne das PDH über seine Adresse mit https:// und wähle die Datei dort."}}</div>
+      {{else if .Proxy.Again}}<p class="ia-warn"><i class="ti ti-file-alert" aria-hidden="true"></i> {{t "Bitte die Datei noch einmal wählen, das PDH hebt sie nicht auf."}}</p>{{end}}
       {{with .Proxy.Now}}{{if .Own}}<p class="sc-sub">{{t "Ohne neue Datei bleibt das eingetragene Zertifikat. Bei anderer Adresse die Datei neu wählen."}}</p>
       <label class="ia-check"><input type="checkbox" name="proxy_cert_off" value="1"> <span>{{t "Eigenes Zertifikat entfernen"}}</span></label>{{end}}{{end}}
-      <label class="ia-field">{{t "Datei mit Zertifikat und Schlüssel (.p12, .pfx, .pem)"}}<input class="form-input" type="file" name="proxy_cert" accept=".p12,.pfx,.pem,.crt,.cer,.der"></label>
+      {{if not .Plain}}<label class="ia-field">{{t "Datei mit Zertifikat und Schlüssel (.p12, .pfx, .pem)"}}<input class="form-input" type="file" name="proxy_cert" accept=".p12,.pfx,.pem,.crt,.cer,.der"></label>
       <label class="ia-field">{{t "Kennwort der Datei (nur bei .p12 und .pfx)"}}<input class="form-input" type="password" name="proxy_cert_pass" autocomplete="new-password" maxlength="500">
         <small class="sc-sub">{{t "Das PDH öffnet damit die Datei und vergisst es sofort wieder."}}</small></label>
-      <label class="ia-field">{{t "Schlüsseldatei, falls getrennt (.key, .pem)"}}<input class="form-input" type="file" name="proxy_key" accept=".key,.pem,.der"></label>
+      <label class="ia-field">{{t "Schlüsseldatei, falls getrennt (.key, .pem)"}}<input class="form-input" type="file" name="proxy_key" accept=".key,.pem,.der"></label>{{end}}
       <p class="sc-sub">{{t "Der Schlüssel bleibt am Server und wird nie wieder angezeigt. In Sicherungen steht er nicht."}}</p></details>
     <label class="ia-field">{{t "Ausnahmen: geht direkt, nicht über den Proxy"}}<textarea class="form-input" name="proxy_direct" rows="4" spellcheck="false" autocapitalize="off">{{.Proxy.Direct}}</textarea>
       <small class="sc-sub">{{t "Je Zeile ein Name, eine Endung wie .firma.local, eine IP-Adresse oder ein Netz. Trage hier Namen aus dem Haus ein, die im DNS wie Internetnamen aussehen."}}</small></label>

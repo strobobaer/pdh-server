@@ -102,6 +102,11 @@ func readMax(d *os.Root, name string, most int64) ([]byte, error) {
 	return raw, err
 }
 
+// IdentLost: Der Dienst gehört zu einem Stand mit eigenem Zertifikat, „conf“ nennt aber keines (abgeschnitten).
+func (s ProxyStand) IdentLost() bool {
+	return s.Cert == "" && strings.Contains(s.Files["unit"], "\nExecStart="+RelayExeIdent+" ")
+}
+
 // Secrets: Sind Kennwort und eigenes Zertifikat vollständig? Dieselbe Prüfung vor Standmeldung, Versand, Anwenden und Start des Vermittlers.
 func (s ProxyStand) Secrets() error {
 	if _, ok := s.Files["conf"]; !ok {
@@ -109,6 +114,9 @@ func (s ProxyStand) Secrets() error {
 	}
 	if _, ok := s.Files["login"]; !ok && s.User != "" {
 		return errors.New("Kennwort fehlt")
+	}
+	if s.IdentLost() {
+		return errors.New("Zertifikat fehlt")
 	}
 	return s.CheckIdent(s.Ident)
 }

@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -123,6 +124,9 @@ func (a *updateAgent) inetProxyStatus(ctx context.Context) *inetProxyView {
 		return nil
 	}
 	v := inetView(s.Proxy, s.Ident)
+	if s.IdentLost() {
+		v.Cert = &inet.Cert{} // hinterlegt, nicht lesbar
+	}
 	v.RelayUp = v.Relay && a.mode == "systemd" && a.osUnitIsActive(ctx, inetRelayUnit)
 	return &v
 }
@@ -222,12 +226,12 @@ func (a *updateAgent) inetProxyInput(req inetProxyCheckReq) (p inet.Proxy, sec i
 			return p, sec, err
 		}
 		p.Cert, sec.ident = id.Fingerprint, id.Secret
-	case !req.NoIdent && have && cur.Cert != "":
+	case !req.NoIdent && have && (cur.Cert != "" || cur.IdentLost()):
 		// wie beim Kennwort: nur gegenüber dem bisherigen Proxy
 		if cur.URL != p.URL {
 			return p, sec, errors.New("Das eigene Zertifikat gilt nur für die bisherige Adresse. Bitte die Datei noch einmal wählen oder „Eigenes Zertifikat entfernen“ ankreuzen.")
 		}
-		if p.Cert, sec.ident = cur.Cert, cur.Ident; p.CheckIdent(sec.ident) != nil {
+		if p.Cert, sec.ident = cur.Cert, cur.Ident; cur.IdentLost() || p.CheckIdent(sec.ident) != nil {
 			return p, sec, errors.New(inetIdentBadMsg)
 		}
 	}
@@ -331,7 +335,7 @@ func (a *updateAgent) inetProxyFiles(req inetApplyReq, id string) (map[string]st
 	switch {
 	case errors.Is(err, os.ErrNotExist):
 		return nil, nil
-	case err == nil && cur.CheckIdent(cur.Ident) != nil:
+	case err == nil && (cur.IdentLost() || cur.CheckIdent(cur.Ident) != nil):
 		return nil, errors.New(inetIdentBadMsg)
 	case err != nil || cur.Whole() != nil:
 		return nil, errors.New("Die Angaben zum Proxy sind am Server nicht lesbar.")
@@ -369,16 +373,20 @@ func inetRelayPort(cur inet.Proxy) int {
 
 // inetRelay: der Vermittler als eigener Dienst (pdh-internet.service). Adresse und Kennwort kommen von systemd als Dateien,
 // die nur dieser Dienst lesen kann.
+var inetArg0 = func() string { return os.Args[0] } // Tests
+
 func inetRelay() error {
 	dir := os.Getenv("CREDENTIALS_DIRECTORY")
 	if dir == "" {
 		return errors.New("internet-vermittler: Die Zugangsdateien von systemd fehlen. Das ist so, wenn er nicht als Dienst pdh-internet startet oder der Server sie nicht bereitstellen kann (z. B. in einem LXC-Container).")
 	}
 	p, err := inet.ReadProxyStandDir(dir)
+	// Von systemd kommen nur „conf“ und „login“; ob ein Zertifikat dazugehört, sagt der Name des Programms
+	own := filepath.Base(inetArg0()) == path.Base(inet.RelayExeIdent)
 	switch {
 	case err != nil:
 		return errors.New("internet-vermittler: Die Zugangsdatei „conf“ ist nicht lesbar.")
-	case p.CheckIdent(p.Ident) != nil: // nie ohne weiter
+	case own && p.Cert == "" || p.CheckIdent(p.Ident) != nil: // nie ohne weiter
 		return errors.New("internet-vermittler: Das eigene Zertifikat fehlt oder ist unbrauchbar")
 	case p.Secrets() != nil:
 		return errors.New("internet-vermittler: Kennwort fehlt")

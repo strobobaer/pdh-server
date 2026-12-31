@@ -124,7 +124,7 @@ type inetPanel struct {
 
 	Proxy inetProxyCard // internet_proxy.go
 	HA    *inetHACard   // internet_cluster.go; nil = Einzelserver
-	Plain bool          // Seite über http:// offen: Hochgeladenes ist unterwegs lesbar
+	Plain bool          // Seite über http:// offen: kein Hochladen von Zertifikat und Schlüssel
 }
 
 func (h *Handler) inetMay(r *http.Request) bool {
@@ -352,7 +352,7 @@ func inetCertRows(lang string, certs []inet.Cert, now time.Time) []inetCertRow {
 
 func (h *Handler) inetPanelFor(ctx context.Context, r *http.Request) *inetPanel {
 	lang, now := h.requestLang(r), time.Now()
-	p := &inetPanel{Lang: lang, NeedPass: !h.freshLogin(r, getUser(r)), Plain: !requestHTTPS(r)}
+	p := &inetPanel{Lang: lang, NeedPass: !h.freshLogin(r, getUser(r)), Plain: !requestIsHTTPS(r)}
 	st, err := h.inetAgent(ctx)
 	if err != nil {
 		p.AgentErr = inetAgentText(lang, trErr(lang, err))

@@ -22,7 +22,7 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Sicherheit
 - Internetzugang: Der Schlüssel des eigenen Zertifikats lässt sich nur setzen und entfernen, nie anzeigen. Er steht nicht in der Datenbank, in Protokollen oder Sicherungen; das Kennwort der Datei wird gleich nach dem Öffnen verworfen.
-- Internetzugang: Ist das PDH über http:// geöffnet, warnt die Seite vor dem Hochladen eines Schlüssels.
+- Internetzugang: Zertifikat und Schlüssel lassen sich nur hochladen, wenn das PDH über https:// geöffnet ist. Über http:// fehlen die Felder, und der Server lehnt es ab.
 
 ## [0.82.530] – 2026-12-31
 

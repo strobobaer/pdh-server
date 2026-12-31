@@ -266,6 +266,18 @@ func TestP12Rounds(t *testing.T) {
 	}
 }
 
+// Stürzt die Bibliothek an einer kaputten Datei ab, heißt es „nicht lesbar“, und die nächste Datei geht wieder.
+func TestP12Crash(t *testing.T) {
+	old := p12Decode
+	defer func() { p12Decode = old }()
+	p12Decode = func([]byte, string) (any, *x509.Certificate, []*x509.Certificate, error) { panic("kaputt") }
+	for range 2 {
+		if _, err := ParseIdent([][]byte{{0x30, 3, 2, 1, 3}}, p12Pass, now); err == nil || strings.Contains(err.Error(), "Absturz") || errors.Is(err, errP12Slow) {
+			t.Errorf("%v", err)
+		}
+	}
+}
+
 // Wechselt der Stand beim Lesen, kommt alles aus dem neuen – nie ein altes Kennwort mit einer neuen Adresse.
 func TestReadProxyStandOneState(t *testing.T) {
 	root := t.TempDir()
@@ -329,14 +341,16 @@ func TestProxyIdentFiles(t *testing.T) {
 	dir := filepath.Join(root, "etc", "pdh-internet")
 	_ = os.MkdirAll(dir, 0o700)
 	put := func(n, s string) { _ = os.WriteFile(filepath.Join(dir, n), []byte(s), 0o600) }
+	put("unit", files["unit"])
 	noKey := strings.Split(files["conf"], "|-----BEGIN PRIVATE KEY")[0]
 	other := clientCert(t, "anderer", mk(t, "Andere CA", nil, nil, nil), nil, nil)
 	for name, conf := range map[string]string{
-		"ohne Zertifikat": strings.Split(files["conf"], "ident=")[0],
-		"ohne Schlüssel":  noKey + "\n",
-		"halber":          files["conf"][:len(files["conf"])-60] + "\n",
-		"fremder":         noKey + "|" + strings.ReplaceAll(string(keyPEM(t, other)), "\n", "|") + "\n",
-		"riesig":          files["conf"] + "x=" + strings.Repeat("A", maxStandFile) + "\n",
+		"ohne Zertifikat":         strings.Split(files["conf"], "ident=")[0],
+		"vor cert= abgeschnitten": strings.Split(files["conf"], "cert=")[0],
+		"ohne Schlüssel":          noKey + "\n",
+		"halber":                  files["conf"][:len(files["conf"])-60] + "\n",
+		"fremder":                 noKey + "|" + strings.ReplaceAll(string(keyPEM(t, other)), "\n", "|") + "\n",
+		"riesig":                  files["conf"] + "x=" + strings.Repeat("A", maxStandFile) + "\n",
 	} {
 		put("conf", conf)
 		if _, err := ReadBundle(root); err == nil {

@@ -56,3 +56,5 @@ Aufgeräumt wird bei Ablehnung, Abschluss, Rücknahme, durch den Wecker und beim
 - Reparieren und Entfernen gehen auch mit beschädigtem Ausweis, am Einzelserver und im Verbund; dieselbe Datei und eine andere Kette werden angenommen.
 - Lief der Vermittler schon vor einer Änderung nicht, scheitert die Rücknahme nicht daran.
 - Abgelaufenes Zertifikat des Proxys und unpassende Schlüsselart haben eigene Meldungen; „nicht gefragt“ wertet auch den anderen Server aus.
+- Hochladen von Zertifikat und Schlüssel nur über https (Entscheidung des Anwenders vom 31.12.2026); maßgeblich ist `requestIsHTTPS`.
+- Ist `conf` vor `cert=` abgeschnitten, startet der Vermittler nicht: Das Programm `ausweis` verlangt immer ein Zertifikat.

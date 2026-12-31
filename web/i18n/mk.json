@@ -10931,7 +10931,7 @@
  "Das Zertifikat des Proxys gilt gerade nicht": "Сертификатот на проксито моментално не важи",
  "Uhrzeit und Datum des Servers prüfen. Stimmen sie, ist das Zertifikat des Proxys abgelaufen: Der Betreuer muss es erneuern.": "Проверете ги времето и датумот на серверот. Ако се точни, сертификатот на проксито е истечен: одговорниот мора да го обнови.",
  "Die Verbindung zum Proxy läuft nicht, wie schon vor der Änderung.": "Врската со проксито не работи, како и пред промената.",
- "Diese Seite ist über http:// geöffnet: Datei, Schlüssel und Kennwort wären auf dem Weg zum Server lesbar. Öffne das PDH dafür über https://.": "Оваа страница е отворена преку http://: датотеката, клучот и лозинката би можеле да се прочитаат по пат до серверот. За ова отворете го PDH преку https://.",
+ "Zertifikat und Schlüssel nimmt das PDH nur über https:// an. Über http:// wären sie auf dem Weg zum Server lesbar. Öffne das PDH über seine Adresse mit https:// und wähle die Datei dort.": "PDH прифаќа сертификат и клуч само преку https://. Преку http:// би можеле да се прочитаат по пат до серверот. Отворете го PDH на неговата адреса со https:// и таму изберете ја датотеката.",
  "Betroffen ist nur dieser Server.": "Засегнат е само овој сервер.",
  "Betroffen ist nur der andere Server im Verbund.": "Засегнат е само другиот сервер во кластерот.",
  "Die Datei ist so verschlüsselt, dass das Öffnen zu lange dauert. Bitte beim Betreuer mit einer üblichen Rundenzahl neu anfordern (höchstens 1 Million).": "Датотеката е шифрирана така што отворањето трае предолго. Побарајте нова од одговорниот со вообичаен број на циклуси (најмногу 1 милион).",
