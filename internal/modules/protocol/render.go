@@ -688,7 +688,7 @@ func (r *renderer) table(e Element) {
 		r.cell(x+rowPad, r.y+rowPad, e.W-2*rowPad, lh, r.clean(text), "L")
 		r.y += lh + 2*rowPad
 	}
-	group := "" // laufende Gruppe, nur mit RepeatGroup
+	group := ""  // laufende Gruppe, nur mit RepeatGroup
 	again := 0.0 // Höhe der wiederholten Überschrift
 	if t.RepeatGroup {
 		again = r.setStyle(e.Style, true) + 2*rowPad
