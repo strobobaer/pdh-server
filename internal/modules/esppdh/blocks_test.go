@@ -118,7 +118,7 @@ func TestBlockDefs(t *testing.T) {
 			}
 		}
 	}
-	if !slices.Equal(kinds, []string{"s0", "sct013", "pzem", "counter", "ds18b20", "klima", "ma420"}) {
+	if !slices.Equal(kinds, []string{"s0", "sct013", "pzem", "counter", "ds18b20", "klima", "ma420", "abstand"}) {
 		t.Errorf("Bausteine %v", kinds)
 	}
 	field := func(kind, key string) Field {

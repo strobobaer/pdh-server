@@ -2,6 +2,7 @@ package esppdh
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"gopkg.in/yaml.v3"
@@ -134,8 +135,9 @@ func TestTopicsWithIntervalAreSentRegularly(t *testing.T) {
 					walk(e, poll)
 				}
 			case map[string]any:
-				if _, ok := x["update_interval"]; ok {
-					poll = true
+				if every, ok := x["update_interval"]; ok { // „never“ nur, wenn ein anderer Sensor ihn nach seinem Wert anstößt
+					id, _ := x["id"].(string)
+					poll = every != "never" || strings.Contains(string(cfg), "- component.update: "+id+"\n")
 				}
 				switch x["platform"] {
 				case "pulse_meter":

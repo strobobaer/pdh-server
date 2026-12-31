@@ -387,6 +387,7 @@ var esppdhNotices = map[string]string{
 	"template-again": "Dieses Gerät war schon angelegt – es ist nichts doppelt entstanden.",
 	"limits":        "Grenzen gespeichert.",
 	"checked":       "Wert als plausibel bestätigt.",
+	"calibrated":    "Kalibriert. Zur Probe eine zweite Platte mit anderer bekannter Stärke auflegen.",
 	"complete":      "Fehlende Zuordnungen und Messstellen angelegt.",
 	"complete-none": "Es war nichts zu ergänzen.",
 	"build":    "Bau eingereiht. Der Verlauf steht unten bei „Firmware“.",

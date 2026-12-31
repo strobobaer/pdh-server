@@ -76,6 +76,14 @@ func Samples() []Sample {
 	)
 	c7.Slug, c7.MQTTUser, c7.Name = "lager-klima", "esppdh-lager-klima", "Lager Klima"
 
+	// ESP32 mit zwei Abstandssensoren und einem Geber am selben Wandler, dazu ein einzelner Sensor am zweiten
+	c8 := sampleDevice("esp32dev",
+		Block{Kind: "abstand", Nr: 1, Params: i2c(map[string]string{"low": "20", "high": "50"})},
+		Block{Kind: "abstand", Nr: 2, Params: i2c(map[string]string{"sensors": "1", "low": "150", "high": "50", "address": "0x49", "shunt": "120"})},
+		Block{Kind: "ma420", Nr: 1, Params: i2c(map[string]string{"high": "10", "channel": "A2"})},
+	)
+	c8.Slug, c8.MQTTUser, c8.Name = "linie1-dicke", "esppdh-linie1-dicke", "Linie 1 Plattenstärke"
+
 	list := []Sample{
 		{"esp32dev-s0", c1},
 		{"d1-mini-counter", c2},
@@ -84,6 +92,7 @@ func Samples() []Sample {
 		{"esp32-c3-counter", c5},
 		{"esp32dev-klima-ma420-ds18b20", c6},
 		{"d1-mini-klima-ma420-ds18b20", c7},
+		{"esp32dev-abstand", c8},
 	}
 	return append(list, templateSamples()...)
 }

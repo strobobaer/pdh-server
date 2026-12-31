@@ -1,0 +1,203 @@
+# ESPPDH: vom PDH erzeugt – Änderungen gehen beim nächsten Bau verloren.
+# Kennwörter stehen nicht hier, sondern als !secret in der Geheimnis-Datei.
+
+esphome:
+  name: esppdh-linie1-dicke
+  friendly_name: !literal "Linie 1 Plattenstärke"
+
+esp32:
+  board: esp32dev
+
+logger:
+
+wifi:
+  networks:
+    - ssid: !literal "Werk-Produktion"
+      password: !secret wifi_password
+  ap:
+    ssid: esppdh-linie1-dicke
+    password: !secret ap_password
+
+captive_portal:
+
+web_server:
+  port: 80
+  version: 3
+  ota: false
+  local: true
+  auth:
+    username: pdh
+    password: !secret web_password
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+safe_mode:
+
+mqtt:
+  broker: !literal "mqtt.werk.example"
+  port: 1883
+  username: esppdh-linie1-dicke
+  password: !secret mqtt_password
+  client_id: esppdh-linie1-dicke
+  topic_prefix: esppdh/linie1-dicke
+  discovery: false
+  discover_ip: false
+  log_topic: null
+  reboot_timeout: 0s
+  birth_message:
+    topic: esppdh/linie1-dicke/status
+    payload: online
+    retain: true
+  will_message:
+    topic: esppdh/linie1-dicke/status
+    payload: offline
+    retain: true
+  shutdown_message:
+    topic: esppdh/linie1-dicke/status
+    payload: offline
+    retain: true
+
+i2c:
+  - id: i2c_gpio21_gpio22
+    sda: GPIO21
+    scl: GPIO22
+
+ads1115:
+  - id: ads1115_gpio21_gpio22_0x48
+    i2c_id: i2c_gpio21_gpio22
+    address: 0x48
+  - id: ads1115_gpio21_gpio22_0x49
+    i2c_id: i2c_gpio21_gpio22
+    address: 0x49
+
+sensor:
+  - platform: ads1115
+    id: abstand_1_oben
+    ads1115_id: ads1115_gpio21_gpio22_0x48
+    multiplexer: A0_GND
+    gain: 4.096
+    sample_rate: 8
+    name: Abstandssensor 1 Abstand oben
+    unit_of_measurement: mm
+    device_class: distance
+    accuracy_decimals: 3
+    update_interval: 10s
+    filters:
+      - multiply: 10
+      - lambda: 'return x < 3.9f || x >= 20.1f ? NAN : x;'
+      - calibrate_linear:
+          datapoints:
+            - 4 -> 20
+            - 20 -> 50
+    on_value:
+      - component.update: abstand_1_unten
+    state_topic: esppdh/linie1-dicke/abstand-1/oben
+  - platform: ads1115
+    id: abstand_1_unten
+    ads1115_id: ads1115_gpio21_gpio22_0x48
+    multiplexer: A1_GND
+    gain: 4.096
+    sample_rate: 8
+    name: Abstandssensor 1 Abstand unten
+    unit_of_measurement: mm
+    device_class: distance
+    accuracy_decimals: 3
+    update_interval: never
+    filters:
+      - multiply: 10
+      - lambda: 'return x < 3.9f || x >= 20.1f ? NAN : x;'
+      - calibrate_linear:
+          datapoints:
+            - 4 -> 20
+            - 20 -> 50
+    on_value:
+      - component.update: abstand_1_summe
+    state_topic: esppdh/linie1-dicke/abstand-1/unten
+  - platform: template
+    id: abstand_1_summe
+    name: Abstandssensor 1 Summe der Abstände
+    unit_of_measurement: mm
+    device_class: distance
+    state_class: measurement
+    accuracy_decimals: 3
+    update_interval: never
+    lambda: return id(abstand_1_oben).state + id(abstand_1_unten).state;
+    state_topic: esppdh/linie1-dicke/abstand-1/summe
+  - platform: ads1115
+    id: abstand_2_oben
+    ads1115_id: ads1115_gpio21_gpio22_0x49
+    multiplexer: A0_GND
+    gain: 4.096
+    sample_rate: 8
+    name: Abstandssensor 2 Abstand oben
+    unit_of_measurement: mm
+    device_class: distance
+    accuracy_decimals: 2
+    update_interval: 10s
+    filters:
+      - multiply: 8.333333333
+      - lambda: 'return x < 3.9f || x >= 20.1f ? NAN : x;'
+      - calibrate_linear:
+          datapoints:
+            - 4 -> 150
+            - 20 -> 50
+    on_value:
+      - component.update: abstand_2_summe
+    state_topic: esppdh/linie1-dicke/abstand-2/oben
+  - platform: template
+    id: abstand_2_summe
+    name: Abstandssensor 2 Summe der Abstände
+    unit_of_measurement: mm
+    device_class: distance
+    state_class: measurement
+    accuracy_decimals: 2
+    update_interval: never
+    lambda: return id(abstand_2_oben).state;
+    state_topic: esppdh/linie1-dicke/abstand-2/summe
+  - platform: ads1115
+    id: ma420_1_strom
+    ads1115_id: ads1115_gpio21_gpio22_0x48
+    multiplexer: A2_GND
+    gain: 4.096
+    sample_rate: 8
+    name: Analogeingang 4–20 mA 1 Strom
+    unit_of_measurement: mA
+    device_class: current
+    accuracy_decimals: 2
+    update_interval: 10s
+    filters:
+      - multiply: 10
+    state_topic: esppdh/linie1-dicke/ma420-1/strom
+  - platform: copy
+    source_id: ma420_1_strom
+    name: Analogeingang 4–20 mA 1 Messwert
+    unit_of_measurement: bar
+    device_class: ""
+    state_class: measurement
+    accuracy_decimals: 2
+    filters:
+      - lambda: 'return x < 3.6f || x >= 21.0f ? NAN : x;'
+      - calibrate_linear:
+          datapoints:
+            - 4 -> 0
+            - 20 -> 10
+    state_topic: esppdh/linie1-dicke/ma420-1/messwert
+  - platform: uptime
+    name: Laufzeit
+    update_interval: 10s
+    state_topic: esppdh/linie1-dicke/info/laufzeit
+    retain: false
+
+text_sensor:
+  - platform: wifi_info
+    ip_address:
+      name: Adresse
+      state_topic: esppdh/linie1-dicke/info/adresse
+  - platform: template
+    name: Firmware
+    lambda: return {""};
+    update_interval: 60s
+    state_topic: esppdh/linie1-dicke/info/firmware
+    retain: true

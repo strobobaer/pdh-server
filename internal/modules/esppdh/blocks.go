@@ -23,6 +23,9 @@ const (
 	KindDS18B20 = "ds18b20"
 	KindClimate = "klima"
 	KindMA420   = "ma420"
+
+	// Etappe 3: Laser-Abstandssensoren mit 4–20 mA
+	KindDistance = "abstand"
 )
 
 // Block ist ein Baustein eines Geräts; Params enthält die Felder seiner BlockDef (leer = Vorgabe).
@@ -90,6 +93,21 @@ const (
 	maMin = "3.6"
 	maMax = "21"
 )
+
+// Abstandssensoren: außerhalb dieses Stroms liegt nichts im Messbereich. Enger als NE 43, weil Laser-Sensoren ohne Messung
+// oft knapp über 20 mA ausgeben (SICK OD Mini Prime: einstellbar 20,0–22,0 oder 24,0 mA).
+const (
+	distMin = "3.9"
+	distMax = "20.1"
+)
+
+// adsAddresses und adsChannels: Adressen und Eingänge des Wandlers ADS1115.
+var (
+	adsAddresses = []string{"0x48", "0x49", "0x4A", "0x4B"}
+	adsChannels  = []string{"A0", "A1", "A2", "A3"}
+)
+
+const adsAddressHelp = "ADDR an GND: 0x48, an 3,3 V: 0x49, an SDA: 0x4A, an SCL: 0x4B."
 
 // measureUnits: Einheiten des Messwerts am Analogeingang.
 var measureUnits = []string{"bar", "mbar", "kPa", "%", "mm", "cm", "m", "l", "m³", "°C", "l/min", "m³/h"}
@@ -196,9 +214,30 @@ func BlockDefs() []BlockDef {
 				{Key: "shunt", Label: "Messwiderstand (Ω)", Type: "number", Default: "100", Required: true,
 					Help: "Üblich 100 Ω. Höchstens 150 Ω: Darüber bekäme der Wandler zu viel Spannung.", min: 50, max: 150},
 				{Key: "address", Label: "Adresse ADS1115", Type: "select", Default: "0x48", Required: true,
-					Options: []string{"0x48", "0x49", "0x4A", "0x4B"}, Help: "ADDR an GND: 0x48, an 3,3 V: 0x49, an SDA: 0x4A, an SCL: 0x4B."},
+					Options: adsAddresses, Help: adsAddressHelp},
 				{Key: "channel", Label: "Eingang des ADS1115", Type: "select", Default: "A0", Required: true,
-					Options: []string{"A0", "A1", "A2", "A3"}, Help: "Ein Wandler hat vier Eingänge – für bis zu vier Geber."},
+					Options: adsChannels, Help: "Ein Wandler hat vier Eingänge – für bis zu vier Geber."},
+			}, i2cFields()...),
+		},
+		{
+			// Zwei Sensoren in einem Baustein: Beide Abstände kommen aus derselben Messrunde, sonst stimmt ihre
+			// Summe bei bewegter Platte nicht. Messwiderstand: Ohne Messung gibt der OD Mini Prime 24 mA aus;
+			// 24 mA · 130 Ω = 3,12 V bleiben unter der Versorgung des Wandlers.
+			Kind: KindDistance, Label: "Abstandssensor",
+			Help: "Ein oder zwei Laser-Abstandssensoren mit Ausgang 4–20 mA über den Wandler ADS1115, nie direkt am Pin des ESP. Liefert die Abstände und ihre Summe (mm). Liegt nichts im Messbereich, gibt es keinen Wert.",
+			Fields: append([]Field{
+				{Key: "sensors", Label: "Anzahl der Sensoren", Type: "select", Default: "2", Required: true, Options: []string{"1", "2"},
+					Help: "2: einer oben, einer unten – die Platte darf dazwischen flattern. 1: von oben auf eine feste Auflage."},
+				{Key: "low", Label: "Abstand bei 4 mA (mm)", Type: "number", Default: "20", Required: true,
+					Help: "Wie am Sensor eingestellt, bei beiden gleich.", min: 0, max: 10000},
+				{Key: "high", Label: "Abstand bei 20 mA (mm)", Type: "number", Default: "50", Required: true,
+					Help: "Wie am Sensor eingestellt, bei beiden gleich.", min: 0, max: 10000},
+				{Key: "shunt", Label: "Messwiderstand (Ω)", Type: "number", Default: "100", Required: true,
+					Help: "Je Sensor einer, üblich 100 Ω. Höchstens 130 Ω: Ohne Platte geben manche Sensoren 24 mA aus.", min: 50, max: 130},
+				{Key: "address", Label: "Adresse ADS1115", Type: "select", Default: "0x48", Required: true, Options: adsAddresses, Help: adsAddressHelp},
+				{Key: "channel", Label: "Eingang des Sensors oben", Type: "select", Default: "A0", Required: true, Options: adsChannels},
+				{Key: "channel_2", Label: "Eingang des Sensors unten", Type: "select", Default: "A1", Options: adsChannels,
+					Help: "Am selben Wandler.", onlyIfKey: "sensors", onlyIfValue: "2"},
 			}, i2cFields()...),
 		},
 	}
@@ -288,8 +327,12 @@ func resolveBlocks(b Board, blocks []Block) ([]resolvedBlock, []string) {
 				addrs[key+"#"+p["address"]] = no
 			}
 		}
-		if def.Kind == KindMA420 && p["low"] == p["high"] {
-			msgs = append(msgs, prefix+"„Messwert bei 4 mA“ und „Messwert bei 20 mA“ müssen verschieden sein.")
+		if chans := r.channels(); len(chans) > 0 && p["low"] == p["high"] {
+			what := "Messwert"
+			if def.Kind == KindDistance {
+				what = "Abstand"
+			}
+			msgs = append(msgs, prefix+fmt.Sprintf("„%s bei 4 mA“ und „%s bei 20 mA“ müssen verschieden sein.", what, what))
 			continue
 		}
 		if key := r.i2cKey(); key != "" {
@@ -298,14 +341,21 @@ func resolveBlocks(b Board, blocks []Block) ([]resolvedBlock, []string) {
 				continue
 			}
 			owner, i2cs[key] = "i2c-"+key, true
-			addr, what := r.i2cAddress(), "Adresse "+r.i2cAddress()
-			if def.Kind == KindMA420 { // mehrere Geber an einem Wandler
-				addr, what = addr+"#"+p["channel"], "Eingang "+p["channel"]+" des ADS1115 "+addr
+			taken := map[string]string{r.i2cAddress(): "Adresse " + r.i2cAddress()}
+			uses := []string{r.i2cAddress()}
+			if chans := r.channels(); len(chans) > 0 { // mehrere Geber an einem Wandler
+				uses = nil
+				for _, c := range chans {
+					uses = append(uses, r.i2cAddress()+"#"+c)
+					taken[r.i2cAddress()+"#"+c] = "Eingang " + c + " des ADS1115 " + r.i2cAddress()
+				}
 			}
-			if first, ok := addrs[key+"#"+addr]; ok {
-				msgs = append(msgs, prefix+fmt.Sprintf("%s ist an denselben Pins schon vergeben (Baustein %d).", what, first))
-			} else {
-				addrs[key+"#"+addr] = no
+			for _, addr := range uses {
+				if first, ok := addrs[key+"#"+addr]; ok {
+					msgs = append(msgs, prefix+fmt.Sprintf("%s ist an denselben Pins schon vergeben (Baustein %d).", taken[addr], first))
+				} else {
+					addrs[key+"#"+addr] = no
+				}
 			}
 		}
 		for _, f := range def.Fields {
@@ -345,16 +395,27 @@ func resolveBlocks(b Board, blocks []Block) ([]resolvedBlock, []string) {
 
 // i2cKey: I²C-Anschluss des Bausteins („sda/scl“); "" = keiner.
 func (r resolvedBlock) i2cKey() string {
-	if r.def.Kind != KindClimate && r.def.Kind != KindMA420 {
+	if r.def.Kind != KindClimate && len(r.channels()) == 0 {
 		return ""
 	}
 	return r.p["sda_pin"] + "/" + r.p["scl_pin"]
 }
 
+// channels: Eingänge des ADS1115, die der Baustein belegt; leer = Baustein ohne Wandler.
+func (r resolvedBlock) channels() []string {
+	switch {
+	case r.def.Kind == KindMA420, r.def.Kind == KindDistance && r.p["sensors"] == "1":
+		return []string{r.p["channel"]}
+	case r.def.Kind == KindDistance:
+		return []string{r.p["channel"], r.p["channel_2"]}
+	}
+	return nil
+}
+
 // i2cAddress: Adresse des Bausteins am I²C-Anschluss.
 func (r resolvedBlock) i2cAddress() string {
 	switch {
-	case r.def.Kind == KindMA420:
+	case len(r.channels()) > 0:
 		return r.p["address"]
 	case r.p["sensor"] == climateBME280:
 		return r.p["address_bme"]

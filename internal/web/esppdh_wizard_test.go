@@ -152,7 +152,7 @@ func TestESPPDHWizardFlow(t *testing.T) {
 	}
 	w := esppdhDo(e.h.EsppdhWizardPage, "GET", esppdhWizardURL, "", u, nil)
 	one := w.Body.String()
-	if w.Code != 200 || !strings.Contains(one, "Was möchtest du messen?") || strings.Count(one, `class="espt-tile"`) != 7 {
+	if w.Code != 200 || !strings.Contains(one, "Was möchtest du messen?") || strings.Count(one, `class="espt-tile"`) != 8 {
 		t.Fatalf("Schritt 1: %d", w.Code)
 	}
 	v := hidden(one)

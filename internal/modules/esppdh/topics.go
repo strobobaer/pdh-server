@@ -57,6 +57,8 @@ var blockValues = map[string][]blockValue{
 	KindClimate: {value("temperatur", "Temperatur", "°C"), value("feuchte", "Luftfeuchte", "%"),
 		{key: "luftdruck", label: "Luftdruck", unit: "hPa", onlyKey: "sensor", onlyVal: climateBME280}},
 	KindMA420: {{key: "messwert", label: "Messwert", unitField: "unit"}, value("strom", "Strom", "mA")},
+	KindDistance: {value("oben", "Abstand oben", "mm"), {key: "unten", label: "Abstand unten", unit: "mm", onlyKey: "sensors", onlyVal: "2"},
+		value("summe", "Summe der Abstände", "mm")},
 }
 
 // valuesOf: Werte eines Bausteins mit den Feldern params (leer = Vorgabe des Felds), die Einheit eingesetzt.
@@ -88,7 +90,7 @@ func valuesOf(kind string, params map[string]string) []blockValue {
 
 var blockGroup = map[string]string{
 	KindS0: GroupEnergy, KindSCT013: GroupEnergy, KindPZEM: GroupEnergy, KindCounter: GroupAnalogDigital,
-	KindDS18B20: GroupClimate, KindClimate: GroupClimate, KindMA420: GroupAnalogDigital,
+	KindDS18B20: GroupClimate, KindClimate: GroupClimate, KindMA420: GroupAnalogDigital, KindDistance: GroupAnalogDigital,
 }
 
 // Topics: alle Zustands-Themen des Geräts in der Reihenfolge der Bausteine, danach Laufzeit

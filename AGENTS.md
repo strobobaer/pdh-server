@@ -615,9 +615,13 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 
 26. **ESPPDH-Vorlagen** (Entwurf `2026-12-28-esppdh-vorlagen-design.md`): Etappe 1 (Energie, Zähler, Stückzahl, Stundengrenzen; Migrationen
     565–567, `esppdh_template.go`, `esppdh_limits.go`) mit 0.82.491 gebaut; offen Browserprüfung, Probe an echter Platine und im echten Grafana, danach
-    Etappe 3 und 4. **Etappe 2** (DS18B20, Raumklima SHT3x/BME280, 4–20 mA; Plan mit Quellen `plans/2026-12-31-esppdh-vorlagen-2.md`, keine Migration) mit 0.82.528 gebaut, mit ESPHome
+    Etappe 4. **Etappe 2** (DS18B20, Raumklima SHT3x/BME280, 4–20 mA; Plan mit Quellen `plans/2026-12-31-esppdh-vorlagen-2.md`, keine Migration) mit 0.82.528 gebaut, mit ESPHome
     2026.10.2 geprüft; offen Browserprüfung am Testverbund und Probe mit echten Sensoren. Dauerregeln dazu: 4–20 mA nur über den ADS1115 (Messwiderstand höchstens 150 Ω, Schutz im Anschluss), nie an einen Pin des ESP;
-    Schaltungsangaben nur aus Herstellerunterlagen, Quelle in den Plan; Werte und Einheiten eines Geräts nur über `Template.For` (in `d.template()` schon enthalten) bzw. `valuesOf`. Vorhandene S0-Geräte brauchen neu gebaute Firmware, damit die Leistung auf 0 zurückgeht. Dauerregel: Stundenwerte
+    Schaltungsangaben nur aus Herstellerunterlagen, Quelle in den Plan; Werte und Einheiten eines Geräts nur über `Template.For` (in `d.template()` schon enthalten) bzw. `valuesOf`. 
+    **Etappe 3** (Laser-Abstandssensor, Plattenstärke, Kalibrieren; Plan mit Quellen `plans/2026-12-31-esppdh-vorlagen-3.md`, Migration 700, `esppdh_calibrate.go`) mit 0.82.529 gebaut; offen
+    Browserprüfung am Testverbund, Probe mit echten Sensoren und die **Messung an echten Platten** (bis dahin steht überall „Genauigkeit nicht geprüft“, nichts versprechen). Dauerregeln: Hauptgröße,
+    die das PDH rechnet, nur über `Template.Derived`; `esppdh_calibrations` nur anhängen, die Formel ändert nur `esppdhSaveFormula` (von Hand geänderte nie); ohne gültige Kalibrierung nie „in Toleranz“ und keine Meldung (`esppdhCalWhy`).
+    Vorhandene S0-Geräte brauchen neu gebaute Firmware, damit die Leistung auf 0 zurückgeht. Dauerregel: Stundenwerte
     zählen nur über die mit dem Gerät verbundene Zuordnung an seiner Anlage.
 
 27. **Browserprüfung am Testverbund mit 0.82.487** (28.12.2026, alle Seiten, zwei Prüfer): Funde mit 0.82.488 behoben. Offen:

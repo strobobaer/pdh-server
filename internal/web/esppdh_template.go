@@ -42,10 +42,11 @@ type esppdhTpl struct {
 	Min, Max                *float64 // Grenzen des Hauptwerts, nil = keine
 	Notify                  bool
 	NotifyBy, NotifyName    string
-	State                   string // '' | out | sent (Merker der Meldung)
+	State                   string     // '' | out | sent (Merker der Meldung)
 	SentAt, OutAt           *time.Time // zuletzt gemeldet; Zeit des ersten Werts außerhalb (Migration 566)
-	SafetyName, CheckedName string // wer den Hinweis bzw. den plausiblen Wert bestätigt hat
+	SafetyName, CheckedName string     // wer den Hinweis bzw. den plausiblen Wert bestätigt hat
 	SafetyAt, CheckedAt     *time.Time
+	Cal                     *esppdhCal // letzte Kalibrierung, nil = keine (esppdh_calibrate.go)
 }
 
 func esppdhNameSQL(col string) string {
@@ -56,7 +57,7 @@ func esppdhNameSQL(col string) string {
 // esppdhTplCols: Spalten zu esppdhTpl, in der Reihenfolge von esppdhScan.
 var esppdhTplCols = `d.template_key, d.template_version, d.template_params, d.limit_min, d.limit_max, d.limit_notify,
 		COALESCE(d.limit_notify_by::text, ''), ` + esppdhNameSQL("d.limit_notify_by") + `, d.limit_state, d.limit_sent_at, d.limit_out_at,
-		` + esppdhNameSQL("d.safety_by") + `, d.safety_at, ` + esppdhNameSQL("d.checked_by") + `, d.checked_at`
+		` + esppdhNameSQL("d.safety_by") + `, d.safety_at, ` + esppdhNameSQL("d.checked_by") + `, d.checked_at, ` + esppdhCalSQL
 
 // template: Vorlage des Geräts; ok falsch = ohne Vorlage angelegt oder die Vorlage gibt es nicht mehr.
 func (d esppdhDevice) template() (esppdh.Template, bool) {
@@ -165,6 +166,36 @@ func esppdhThresholdFormula(threshold float64) string {
 	return "WENN(STROM >= " + esppdh.ExactNumber(threshold) + "; 1; 0)"
 }
 
+// esppdhCalc: der berechnete Wert, den eine Vorlage über dem Hauptwert anlegt.
+type esppdhCalc struct {
+	Name, Short, Formula, Unit string
+	Decimals                   int
+	Own                        string // so sehen unveränderte Formeln der Vorlage aus (regulärer Ausdruck)
+	Changed                    string // Hinweis, wenn eine übernommene Formel angepasst wird
+}
+
+// esppdhCalcOf: berechneter Wert zu Vorlage und Angaben des Geräts (nil = keiner).
+func esppdhCalcOf(d esppdhDevice, t esppdh.Template) (*esppdhCalc, error) {
+	switch {
+	case t.Derived != nil:
+		base, ok := esppdhBase(d, t)
+		if !ok {
+			return nil, errors.New("das Grundmaß fehlt")
+		}
+		return &esppdhCalc{Name: d.Name + " – " + t.Derived.Label, Short: t.Derived.Input, Formula: t.Derived.Formula(base, d.Tpl.Cal.corr()),
+			Unit: t.Derived.Unit, Decimals: t.Derived.Decimals, Own: `^-?[0-9,]+ - ` + t.Derived.Input + `$`,
+			Changed: "Der vorhandene Wert bekommt das neue Grundmaß. Bitte neu kalibrieren."}, nil
+	case t.Threshold != "":
+		thr, err := esppdh.ParseLimit(d.Tpl.Params[t.Threshold])
+		if err != nil || thr == nil {
+			return nil, errors.New("die Schwelle fehlt")
+		}
+		return &esppdhCalc{Name: d.Name + " – " + t.StateOn, Short: "STROM", Formula: esppdhThresholdFormula(*thr),
+			Own: `^WENN\(STROM >= [0-9,]+; 1; 0\)$`, Changed: "Der vorhandene Wert bekommt die neue Schwelle."}, nil
+	}
+	return nil, nil
+}
+
 // esppdhProvision stellt fest, welche Zuordnungen und Messstellen der Vorlage es zum Gerät gibt, und
 // legt mit tx die fehlenden an, soweit das Recht reicht. Ohne tx (nil) schreibt es nichts –
 // die Übersicht im Assistenten und auf der Geräteseite. Vorhandenes wird genutzt, nie geändert.
@@ -176,7 +207,9 @@ func (h *Handler) esppdhProvision(ctx context.Context, tx pgx.Tx, d esppdhDevice
 		q = tx
 	}
 	t = t.For(d.tplParams(t))
-	missing := func(label string) string { return "Dafür fehlt das Recht „" + label + "“ an dieser Anlage. Wer es hat, kann es später ergänzen." }
+	missing := func(label string) string {
+		return "Dafür fehlt das Recht „" + label + "“ an dieser Anlage. Wer es hat, kann es später ergänzen."
+	}
 	meter := func(m energie.Meter, mapID, base string) (key string, err error) {
 		p := esppdhPart{Kind: "Messstelle", Name: m.Name}
 		id, infra, unit, active := "", "", "", true
@@ -296,20 +329,20 @@ func (h *Handler) esppdhProvision(ctx context.Context, tx pgx.Tx, d esppdhDevice
 		}
 	}
 
-	if t.Threshold != "" {
-		p := esppdhPart{Kind: "Berechneter Wert", Name: d.Name + " – " + t.StateOn}
-		thr, err := esppdh.ParseLimit(d.Tpl.Params[t.Threshold])
-		if err != nil || thr == nil {
-			return nil, made, errors.New("die Schwelle fehlt")
-		}
-		formula := esppdhThresholdFormula(*thr)
+	spec, err := esppdhCalcOf(d, t)
+	if err != nil {
+		return nil, made, err
+	}
+	if spec != nil {
+		p := esppdhPart{Kind: "Berechneter Wert", Name: spec.Name}
+		formula := spec.Formula
 		id, infra, err := esppdhStateValue(ctx, q, d.ID)
 		if err != nil {
 			return nil, made, err
 		}
 		old, orphan := formula, false
 		if id == "" && mainMap != "" { // Rest eines gelöschten Geräts mit derselben Kennung
-			if id, old, err = esppdhOrphanState(ctx, q, d.InfraID, mainMap, formula); err != nil {
+			if id, old, err = esppdhOrphanState(ctx, q, d.InfraID, mainMap, *spec); err != nil {
 				return nil, made, err
 			}
 			infra, orphan = d.InfraID, id != ""
@@ -319,10 +352,7 @@ func (h *Handler) esppdhProvision(ctx context.Context, tx pgx.Tx, d esppdhDevice
 				}
 				made.Link++
 				if old != formula {
-					was := d
-					was.Tpl.Key = t.Key
-					was.Tpl.Params = map[string]string{t.Threshold: strings.TrimSuffix(strings.TrimPrefix(old, "WENN(STROM >= "), "; 1; 0)")}
-					if err := h.esppdhSaveThreshold(ctx, tx, was, id, *thr, uid); err != nil {
+					if err := h.esppdhSaveFormula(ctx, tx, d, id, spec.Short, old, formula, uid); err != nil {
 						return nil, made, err
 					}
 					made.Calc++
@@ -334,9 +364,18 @@ func (h *Handler) esppdhProvision(ctx context.Context, tx pgx.Tx, d esppdhDevice
 		case orphan && !g.Mapping:
 			p.State, p.Why = "missing", missing(g.MappingLabel)
 		case id != "" && old != formula:
-			p.State, p.Why = "have", "Der vorhandene Wert bekommt die neue Schwelle."
+			p.State, p.Why = "have", spec.Changed
 		case id != "":
 			p.State, p.Why = "have", esppdhMovedWhy(d, infra)
+			if t.Derived != nil && !orphan {
+				var now string
+				if now, _, err = esppdhFormulaNow(ctx, q, id, spec.Short); err != nil {
+					return nil, made, err
+				}
+				if now != formula {
+					p.Sub, p.Why = now, "Die Formel wurde von Hand geändert. Die Ampel rechnet weiter mit Grundmaß und Korrektur des Geräts, kalibrieren geht so nicht."
+				}
+			}
 		case !g.Mapping:
 			p.State, p.Why = "missing", missing(g.MappingLabel)
 		case tx == nil:
@@ -345,8 +384,8 @@ func (h *Handler) esppdhProvision(ctx context.Context, tx pgx.Tx, d esppdhDevice
 			p.State, p.Why = "missing", "Es fehlt die Zuordnung, aus der gerechnet wird."
 		default:
 			age := 5
-			res, err := h.calcStore().WithTx(tx).Save(ctx, calc.SaveInput{Name: p.Name, InfraID: d.InfraID, MaxAgeMinutes: &age, Formula: formula,
-				Inputs: []calc.InputRef{{Short: "STROM", MappingID: mainMap}}}, uid)
+			res, err := h.calcStore().WithTx(tx).Save(ctx, calc.SaveInput{Name: p.Name, InfraID: d.InfraID, Unit: spec.Unit, Decimals: spec.Decimals, MaxAgeMinutes: &age, Formula: formula,
+				Inputs: []calc.InputRef{{Short: spec.Short, MappingID: mainMap}}}, uid)
 			if err != nil {
 				return nil, made, err
 			}
@@ -354,14 +393,21 @@ func (h *Handler) esppdhProvision(ctx context.Context, tx pgx.Tx, d esppdhDevice
 				return nil, made, err
 			}
 			made.Calc++
-			p.State = "new"
+			p.State, id = "new", res.ID
 		}
 		parts = append(parts, p)
+		if t.Derived != nil { // die Messstelle liest den berechneten Wert, nie den Rohwert
+			if p.State == "missing" {
+				parts = append(parts, esppdhPart{Kind: "Messstelle", Name: p.Name, State: "missing", Why: "Es fehlt der berechnete Wert, aus dem die Messstelle liest."})
+			} else if _, err := meter(energie.Meter{Name: p.Name, Kind: energie.KindInstant, Unit: spec.Unit}, id, esppdhMeterKey(d.Slug, t.Derived.Key, false)); err != nil {
+				return nil, made, err
+			}
+		}
 	}
 	return parts, made, nil
 }
 
-// esppdhStateValue: der berechnete Wert „läuft“, den die Vorlage zum Gerät angelegt hat ("" = keiner).
+// esppdhStateValue: der berechnete Wert („läuft“, „Plattenstärke“), den die Vorlage zum Gerät angelegt hat ("" = keiner).
 func esppdhStateValue(ctx context.Context, q esppdhQuerier, devID string) (id, infra string, err error) {
 	if devID == "" {
 		return "", "", nil
@@ -374,14 +420,22 @@ func esppdhStateValue(ctx context.Context, q esppdhQuerier, devID string) (id, i
 	return id, infra, err
 }
 
-// esppdhOrphanState: berechneter Wert „läuft“ über derselben Zuordnung, der zu keinem Gerät mehr gehört, samt seiner
-// geltenden Formel ("" = keiner). Nur unveränderte Formeln der Vorlage; die mit derselben Schwelle zuerst.
-func esppdhOrphanState(ctx context.Context, q esppdhQuerier, infraID, mapID, formula string) (id, old string, err error) {
+// esppdhFormulaNow: geltende Formel eines berechneten Werts und die Zuordnung hinter ihrem Eingangswert short.
+func esppdhFormulaNow(ctx context.Context, q esppdhQuerier, id, short string) (formula, src string, err error) {
+	err = q.QueryRow(ctx, `SELECT v.formula, COALESCE(i.input_mapping_id::text, '') FROM calc_versions v
+		LEFT JOIN calc_inputs i ON i.version_id = v.id AND i.short_name = $2
+		WHERE v.mapping_id = $1::uuid ORDER BY v.valid_from DESC, v.created_at DESC LIMIT 1`, id, short).Scan(&formula, &src)
+	return formula, src, err
+}
+
+// esppdhOrphanState: berechneter Wert über derselben Zuordnung, der zu keinem Gerät mehr gehört, samt seiner
+// geltenden Formel ("" = keiner). Nur unveränderte Formeln der Vorlage; die gleiche zuerst.
+func esppdhOrphanState(ctx context.Context, q esppdhQuerier, infraID, mapID string, spec esppdhCalc) (id, old string, err error) {
 	err = q.QueryRow(ctx, `SELECT m.id::text, v.formula FROM import_mappings m JOIN calc_values c ON c.mapping_id = m.id
 		CROSS JOIN LATERAL (SELECT id, formula FROM calc_versions WHERE mapping_id = m.id ORDER BY valid_from DESC, created_at DESC LIMIT 1) v
-		JOIN calc_inputs i ON i.version_id = v.id AND i.short_name = 'STROM' AND i.input_mapping_id = $2::uuid
-		WHERE m.infrastructure_id = $1::uuid AND m.esppdh_device_id IS NULL AND v.formula ~ '^WENN\(STROM >= [0-9,]+; 1; 0\)$'
-		ORDER BY v.formula = $3 DESC, m.created_at, m.id LIMIT 1`, infraID, mapID, formula).Scan(&id, &old)
+		JOIN calc_inputs i ON i.version_id = v.id AND i.short_name = $4 AND i.input_mapping_id = $2::uuid
+		WHERE m.infrastructure_id = $1::uuid AND m.esppdh_device_id IS NULL AND v.formula ~ $5
+		ORDER BY v.formula = $3 DESC, m.created_at, m.id LIMIT 1`, infraID, mapID, spec.Formula, spec.Short, spec.Own).Scan(&id, &old)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", "", nil
 	}

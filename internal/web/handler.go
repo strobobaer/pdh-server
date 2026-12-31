@@ -2293,6 +2293,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/import/esppdh/vorlage", h.EsppdhWizardPage) // „Aus Vorlage“: Assistent in fünf Schritten (esppdh_wizard.go)
 	r.Post("/import/esppdh/vorlage", h.EsppdhWizardPage)
 	r.Post("/import/esppdh/{id}/grenzen", h.EsppdhLimitsWeb)     // Ampel und Meldung (esppdh_limits.go)
+	r.Post("/import/esppdh/{id}/kalibrieren", h.EsppdhCalibrateWeb)
 	r.Post("/import/esppdh/{id}/geprueft", h.EsppdhCheckedWeb)   // Inbetriebnahme: Wert ist plausibel
 	r.Post("/import/esppdh/{id}/ergaenzen", h.EsppdhCompleteWeb) // fehlende Zuordnungen und Messstellen
 	r.Get("/import/esppdh/{id}", h.EsppdhDevicePage)

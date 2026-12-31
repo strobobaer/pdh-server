@@ -94,6 +94,7 @@
   <div class="card esp-card">
     <div class="card-title"><span><i class="ti ti-list-details" aria-hidden="true"></i> Das wird angelegt</span></div>
     <dl class="espt-dl">{{range .Summary}}<dt>{{.Key}}</dt><dd>{{.Value}}</dd>{{end}}</dl>
+    {{with .T.Derived}}<p class="esp-note"><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{.Accuracy}}</p>{{end}}
     {{range .Hints}}<p class="esp-note espt-hint"><i class="ti ti-info-circle" aria-hidden="true"></i> {{.}}</p>{{end}}
     {{template "esppdh-tpl-parts" .Parts}}
     {{if .Missing}}<p class="esp-note"><i class="ti ti-info-circle" aria-hidden="true"></i> Das Gerät wird trotzdem angelegt. Wer die fehlenden Rechte hat, ergänzt den Rest später auf der Seite des Geräts.</p>{{end}}

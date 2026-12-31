@@ -1638,6 +1638,42 @@
 </figure>
 {{end}}
 
+{{define "hb-fig-esp-abstand"}}
+<figure class="hb-fig">
+<svg viewBox="0 0 480 320" role="img" aria-label="Zwei Laser-Abstandssensoren für die Plattenstärke: einer über, einer unter der Platte. Je Sensor geht der Ausgang über eine Sicherung 50 Milliampere und einen Messwiderstand 100 Ohm an Minus. Minus liegt an GND. Die Spannung am Messwiderstand geht über 4,7 Kiloohm an den Wandler ADS1115, der obere Sensor an A0, der untere an A1, dort schützt je Eingang eine Schottky-Diode nach 3,3 Volt und eine von GND">
+  <rect class="bg" x="1" y="1" width="478" height="318" rx="8"/>
+  <rect class="bg3" x="20" y="16" width="110" height="38" rx="6"/><text x="75" y="33" class="t-c t-b">Sensor oben</text><text x="75" y="47" class="t-c t-m">4–20 mA</text>
+  <rect class="acl" x="10" y="100" width="130" height="30" rx="3"/><text x="75" y="119" class="t-c t-b">Platte</text>
+  <rect class="bg3" x="20" y="176" width="110" height="38" rx="6"/><text x="75" y="193" class="t-c t-b">Sensor unten</text><text x="75" y="207" class="t-c t-m">4–20 mA</text>
+  <path class="acs" d="M75 54V100M75 130V176" stroke-dasharray="4 3"/>
+  <text x="84" y="82" class="t-m">Abstand oben</text><text x="84" y="157" class="t-m">Abstand unten</text>
+  <path class="ln" d="M130 35H176M204 35H236M130 195H176M204 195H236"/>
+  <rect class="ln" x="176" y="28" width="28" height="14" rx="2"/><path class="ln" d="M176 35H204"/><text x="190" y="22" class="t-c t-m">50 mA</text>
+  <rect class="ln" x="176" y="188" width="28" height="14" rx="2"/><path class="ln" d="M176 195H204"/><text x="190" y="182" class="t-c t-m">50 mA</text>
+  <path class="acs" d="M236 35H292M320 35H376M236 195H292M320 195H344V65H376"/>
+  <rect class="acs" x="292" y="28" width="28" height="14" rx="2"/><text x="306" y="22" class="t-c t-m">4,7 kΩ</text>
+  <rect class="acs" x="292" y="188" width="28" height="14" rx="2"/><text x="306" y="182" class="t-c t-m">4,7 kΩ</text>
+  <path class="ln" d="M236 35V58M236 92V115M236 195V172M236 138V115M236 115H376"/>
+  <rect class="ln" x="229" y="58" width="14" height="34" rx="2"/><rect class="ln" x="229" y="138" width="14" height="34" rx="2"/>
+  <text x="250" y="79" class="t-m">100 Ω</text><text x="250" y="159" class="t-m">100 Ω</text>
+  <text x="290" y="109" class="t-c t-m">Minus 24 V</text>
+  <circle class="ac" cx="236" cy="35" r="3"/><circle class="ac" cx="236" cy="195" r="3"/><circle class="ac" cx="236" cy="115" r="3"/>
+  <rect class="bg3" x="368" y="16" width="102" height="188" rx="8"/><text x="419" y="188" class="t-c t-b">ADS1115</text>
+  <rect class="bg" x="376" y="26" width="54" height="18" rx="4"/><text x="403" y="39" class="t-c">A0</text>
+  <rect class="bg" x="376" y="56" width="54" height="18" rx="4"/><text x="403" y="69" class="t-c">A1</text>
+  <rect class="bg" x="376" y="106" width="54" height="18" rx="4"/><text x="403" y="119" class="t-c">GND</text>
+  <rect class="bg" x="376" y="136" width="54" height="18" rx="4"/><text x="403" y="149" class="t-c">3,3 V</text>
+  <path class="acs" d="M388 204V240M408 204V240M430 204V240M450 204V240"/>
+  <rect class="acl" x="368" y="240" width="102" height="64" rx="8"/><text x="419" y="266" class="t-c t-b">ESP-Platine</text><text x="419" y="284" class="t-c t-m">3,3V GND SDA SCL</text>
+  <rect class="am" x="10" y="232" width="344" height="72" rx="6"/>
+  <text x="182" y="253" class="t-c t-b">24 V nie direkt an Wandler oder ESP</text>
+  <text x="182" y="272" class="t-c t-m">An A0 und A1 je zwei Schottky-Dioden:</text>
+  <text x="182" y="289" class="t-c t-m">eine nach 3,3 V, eine von GND</text>
+</svg>
+<figcaption>Zwei Abstandssensoren: Der Ausgang jedes Sensors treibt seinen Strom durch einen eigenen Messwiderstand nach Minus. Den Wandler schützen je Eingang 4,7 kΩ und zwei Dioden (wie beim Geber 4–20 mA). Die Versorgung der Sensoren (24 V über je eine Sicherung 500 mA) ist hier nicht gezeichnet. Mit einem Sensor entfällt der untere Teil.</figcaption>
+</figure>
+{{end}}
+
 {{/* Efficio-Export: Messstellen → Datei → Ablage */}}
 {{define "hb-fig-efficio"}}
 <figure class="hb-fig">

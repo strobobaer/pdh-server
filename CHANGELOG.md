@@ -10,6 +10,13 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.529] – 2026-12-31
+
+### Neu
+- ESPPDH: Neue Vorlage „Plattenstärke“ – ein oder zwei Laser-Abstandssensoren mit 4–20 mA messen berührungslos, das PDH rechnet daraus die Stärke in mm. Wie genau das ist, wurde noch nicht an echten Platten geprüft; Vorlage und Handbuch nennen dazu die Angaben des Herstellers.
+- ESPPDH: Geräte aus dieser Vorlage lassen sich mit einer Platte bekannter Stärke kalibrieren, ohne neue Firmware. Datum, Person und Abweichung jeder Kalibrierung bleiben stehen; ohne Kalibrierung zeigt die Ampel „nicht kalibriert“ statt „in Toleranz“.
+- ESPPDH: Den Laser-Abstandssensor gibt es auch als einzelnen Baustein.
+
 ## [0.82.528] – 2026-12-31
 
 ### Neu

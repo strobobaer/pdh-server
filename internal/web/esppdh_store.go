@@ -93,7 +93,7 @@ var esppdhSelect = `SELECT d.id::text, d.slug, d.name, d.infrastructure_id::text
 		COALESCE(d.segment_id::text, ''), COALESCE(s.name, ''), COALESCE(s.subnet, ''),
 		d.use_tls, d.locked, d.built_hash, d.note, d.mqtt_password_enc, d.ap_password_enc, d.mqtt_pw_sha256, d.created_at, d.updated_at,
 		(SELECT count(*) FROM esppdh_blocks b WHERE b.device_id = d.id), d.web_enabled, d.web_password_enc, d.ota_password_enc,
-		`+esppdhTplCols+`
+		` + esppdhTplCols + `
 	FROM esppdh_devices d
 	JOIN import_export_connections c ON c.id = d.connection_id
 	LEFT JOIN net_wlans w ON w.id = d.wlan_id
@@ -109,7 +109,7 @@ func esppdhScan(row pgx.Row) (esppdhDevice, error) {
 		&d.UseTLS, &d.Locked, &d.BuiltHash, &d.Note, &d.mqttEnc, &d.apEnc, &d.mqttHash, &d.CreatedAt, &d.UpdatedAt, &d.BlockCount,
 		&d.WebEnabled, &d.webEnc, &d.otaEnc,
 		&t.Key, &t.Version, &params, &t.Min, &t.Max, &t.Notify, &t.NotifyBy, &t.NotifyName, &t.State, &t.SentAt, &t.OutAt,
-		&t.SafetyName, &t.SafetyAt, &t.CheckedName, &t.CheckedAt)
+		&t.SafetyName, &t.SafetyAt, &t.CheckedName, &t.CheckedAt, &t.Cal)
 	if json.Unmarshal(params, &t.Params) != nil || t.Params == nil {
 		t.Params = map[string]string{}
 	}

@@ -665,6 +665,57 @@ func blockSensors(slug string, r resolvedBlock, platform string, adcScale float6
 			add("filters", seq(filter("lambda", "return x < "+maMin+"f || x >= "+maMax+".0f ? NAN : x;"), calibrate)).
 			add("state_topic", topic("messwert"))
 		return []*yaml.Node{current.Node, measured.Node}
+
+	case KindDistance:
+		// Eine Kette je Messrunde: oben alle 10 s, danach sofort unten, danach die Summe. Ein eigener Takt je Sensor
+		// läge bis zu 5 s auseinander (ESPHome versetzt gleiche Takte absichtlich). Außerhalb des Messbereichs ist der
+		// Abstand NaN, damit auch die Summe – nie ein falsches Maß ohne Platte.
+		low, high := num("low"), num("high")
+		dec := plain(strconv.Itoa(min(spanDecimals(high-low)+1, 6)))
+		next := func(suffix string) *yaml.Node { return newMap().add("component.update", id(suffix)).Node }
+		var out []*yaml.Node
+		chans, keys, labels := r.channels(), []string{"oben", "unten"}, []string{"Abstand oben", "Abstand unten"}
+		sum := "return id(" + id("oben").Value + ").state;"
+		if len(chans) == 2 {
+			sum = "return id(" + id("oben").Value + ").state + id(" + id("unten").Value + ").state;"
+		}
+		for i, c := range chans {
+			every, then := "never", "summe"
+			if i == 0 {
+				every = interval
+			}
+			if i+1 < len(chans) {
+				then = keys[i+1]
+			}
+			out = append(out, newMap().
+				add("platform", plain("ads1115")).
+				add("id", id(keys[i])).
+				add("ads1115_id", plain(r.converterID())).
+				add("multiplexer", plain(c+"_GND")).
+				add("gain", plain("4.096")).
+				add("sample_rate", plain("8")).
+				add("name", name(labels[i])).
+				add("unit_of_measurement", plain("mm")).
+				add("device_class", plain("distance")).
+				add("accuracy_decimals", dec).
+				add("update_interval", plain(every)).
+				add("filters", seq(filter("multiply", fnum(1000/num("shunt"))),
+					filter("lambda", "return x < "+distMin+"f || x >= "+distMax+"f ? NAN : x;"),
+					newMap().add("calibrate_linear", newMap().add("datapoints", seq(plain("4 -> "+fnum(low)), plain("20 -> "+fnum(high)))).Node).Node)).
+				add("on_value", seq(next(then))).
+				add("state_topic", topic(keys[i])).Node)
+		}
+		return append(out, newMap().
+			add("platform", plain("template")).
+			add("id", id("summe")).
+			add("name", name("Summe der Abstände")).
+			add("unit_of_measurement", plain("mm")).
+			add("device_class", plain("distance")).
+			add("state_class", plain("measurement")).
+			add("accuracy_decimals", dec).
+			add("update_interval", plain("never")).
+			add("lambda", plain(sum)).
+			add("state_topic", topic("summe")).Node)
 	}
 	return nil
 }
@@ -686,7 +737,7 @@ func (r resolvedBlock) i2cID() string {
 
 // converterID: Kennung des ADS1115 – mehrere 4–20-mA-Eingänge teilen sich einen Wandler ("" = keiner).
 func (r resolvedBlock) converterID() string {
-	if r.def.Kind != KindMA420 {
+	if len(r.channels()) == 0 {
 		return ""
 	}
 	return "ads1115_" + strings.TrimPrefix(r.i2cID(), "i2c_") + "_" + strings.ToLower(r.p["address"])

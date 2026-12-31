@@ -53,6 +53,8 @@ type Template struct {
 	Main   string          `json:"main"`   // Hauptwert (Ampel, Widget)
 	Hourly bool            `json:"hourly"` // die Grenzen gelten der Menge je Stunde, nicht dem Wert
 
+	Derived *Derived `json:"derived"` // nil = der Hauptwert gilt, wie das Gerät ihn sendet
+
 	LimitLabel string `json:"limit_label"`
 	LimitUnit  string `json:"limit_unit"` // leer = Einheit des Hauptwerts, siehe For
 	UnitFrom   string `json:"-"`          // Angabe, die die Einheit des Hauptwerts bestimmt
@@ -92,6 +94,32 @@ func (q Question) Name() string {
 		return q.Field
 	}
 	return q.Key
+}
+
+// Derived: Größe, die das PDH aus dem Hauptwert rechnet (berechneter Wert): Angabe Base − Hauptwert + Korrektur. Die
+// Korrektur kommt aus der letzten Kalibrierung. Ampel, Grenzen und Messstelle gelten dieser Größe.
+type Derived struct {
+	Key      string `json:"key"`
+	Label    string `json:"label"`
+	Unit     string `json:"unit"`
+	Base     string `json:"base"` // eigene Angabe der Vorlage
+	Decimals int    `json:"decimals"`
+	Input    string `json:"input"`    // Kurzname des Hauptwerts in der Formel
+	Accuracy string `json:"accuracy"` // was über die Genauigkeit bekannt ist, samt Quelle
+}
+
+// round rundet auf die Stellen des berechneten Werts.
+func (d Derived) round(x float64) float64 {
+	p := math.Pow10(d.Decimals)
+	return math.Round(x*p) / p
+}
+
+// Value: Größe zum Hauptwert raw.
+func (d Derived) Value(base, corr, raw float64) float64 { return d.round(base + corr - raw) }
+
+// Formula: dieselbe Rechnung als Formel eines berechneten Werts. Die Konstante hat höchstens vier Stellen.
+func (d Derived) Formula(base, corr float64) string {
+	return ExactNumber(math.Round((base+corr)*1e4)/1e4) + " - " + d.Input
 }
 
 // TemplateValue: ein Wert des Bausteins, den die Vorlage zuordnet, und die Art der Messstelle dazu.
@@ -264,6 +292,12 @@ func parseTemplate(raw []byte) (Template, error) {
 	if t.Threshold != "" && (t.StateOn == "" || t.StateOff == "" || !slices.ContainsFunc(t.Questions, func(q Question) bool { return q.Key == t.Threshold })) {
 		return t, fmt.Errorf("Schwelle %q ohne Angabe oder Zustände", t.Threshold)
 	}
+	if d := t.Derived; d != nil {
+		own := slices.ContainsFunc(t.Questions, func(q Question) bool { return q.Key != "" && q.Key == d.Base && q.Min > 0 })
+		if d.Key == "" || d.Label == "" || d.Input == "" || d.Accuracy == "" || d.Unit != t.LimitUnit || d.Decimals < 0 || d.Decimals > 6 || !own || t.Hourly || t.Threshold != "" {
+			return t, fmt.Errorf("abgeleitete Größe unvollständig oder mit Schwelle bzw. Stundenmenge kombiniert")
+		}
+	}
 	for _, b := range boards {
 		if b.Key == BoardOther {
 			continue
@@ -346,11 +380,31 @@ func (t Template) Block(boardKey string, answers map[string]string) (Block, []st
 			msgs = append(msgs, err.Error())
 		}
 	}
+	if _, hi, ok := t.DerivedRange(answers); ok && hi <= 0 {
+		msgs = append(msgs, fmt.Sprintf("Mit diesen Angaben lässt sich keine %s messen: „%s“ muss größer sein als der kleinste Abstand aller Sensoren zusammen.", t.Derived.Label, t.question(t.Derived.Base).Label))
+	}
 	return Block{Kind: t.Kind, Nr: 1, Params: p}, msgs
+}
+
+// question: Angabe mit diesem Formularnamen.
+func (t Template) question(name string) Question {
+	for _, q := range t.Questions {
+		if q.Name() == name {
+			return q
+		}
+	}
+	return Question{}
 }
 
 // Hints: Hinweise zu Angaben, die gehen, aber selten gemeint sind. Bürde: Bemessung siehe Feld „burden“ (blocks.go).
 func (t Template) Hints(answers map[string]string) []string {
+	if t.Kind == KindDistance && t.Derived != nil {
+		lo, hi, ok := t.DerivedRange(answers)
+		if !ok {
+			return nil
+		}
+		return []string{fmt.Sprintf("Mit diesen Angaben misst die Anordnung %s von %s bis %s %s.", t.Derived.Label, GermanNumber(max(lo, 0)), GermanNumber(hi), t.Derived.Unit)}
+	}
 	if t.Kind != KindSCT013 || answers["clamp"] != clampCurrentOut {
 		return nil
 	}
@@ -363,6 +417,54 @@ func (t Template) Hints(answers map[string]string) []string {
 		return []string{fmt.Sprintf("Bürde %s Ω: Das Signal ist sehr klein, kleine Ströme misst die Zange damit ungenau. Üblich sind 10 bis 20 Ω.", ExactNumber(b))}
 	}
 	return nil
+}
+
+// DerivedRange: was die Anordnung mit den Angaben messen kann (Abstandssensoren). ok falsch: Angaben fehlen.
+func (t Template) DerivedRange(answers map[string]string) (lo, hi float64, ok bool) {
+	if t.Derived == nil || t.Kind != KindDistance {
+		return 0, 0, false
+	}
+	num := func(k string) float64 {
+		f, err := ParseLimit(answers[k])
+		if err != nil || f == nil {
+			ok = false
+			return 0
+		}
+		return *f
+	}
+	ok = true
+	base, a, b, n := num(t.Derived.Base), num("low"), num("high"), 2.0
+	if answers["sensors"] == "1" {
+		n = 1
+	}
+	return base - n*max(a, b), base - n*min(a, b), ok
+}
+
+// Settings: Einstellungen des Bausteins und das Grundmaß in einheitlicher Schreibweise – ändert sich davon etwas, gilt eine
+// Kalibrierung nicht mehr. Pins zählen nicht dazu.
+func (t Template) Settings(block, answers map[string]string) map[string]string {
+	out := map[string]string{}
+	norm := func(v string) string {
+		if f, err := ParseLimit(v); err == nil && f != nil {
+			return ExactNumber(*f)
+		}
+		return strings.TrimSpace(v)
+	}
+	def, _ := blockDef(t.Kind)
+	for _, f := range def.Fields {
+		if f.Type == "pin" || (f.onlyIfKey != "" && out[f.onlyIfKey] != f.onlyIfValue) {
+			continue
+		}
+		v := strings.TrimSpace(block[f.Key])
+		if v == "" {
+			v = f.Default
+		}
+		out[f.Key] = norm(v)
+	}
+	if t.Derived != nil {
+		out["_"+t.Derived.Base] = norm(answers[t.Derived.Base])
+	}
+	return out
 }
 
 // Number liest den Wert einer eigenen Angabe.

@@ -6928,7 +6928,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
 
 <section class="hb-ch" id="esppdh" data-title="ESPPDH – eigene Mess- und Zählgeräte" data-pages="esppdh server-config">
   <h2><i class="ti ti-cpu"></i> ESPPDH – eigene Mess- und Zählgeräte</h2>
-  <p>Mit <b>ESPPDH</b> baust du kleine Messgeräte selbst: eine ESP-Platine (ESP32 oder ESP8266), daran ein Stromzähler, eine Stromzange, ein Energiemesser, eine Lichtschranke, ein Fühler für Temperatur oder Raumklima oder ein Geber für Druck und Füllstand. Das PDH erstellt die Firmware für das Gerät; danach sendet das Gerät seine Werte an den eingebauten MQTT-Broker des PDH, die meisten alle 10 Sekunden.</p>
+  <p>Mit <b>ESPPDH</b> baust du kleine Messgeräte selbst: eine ESP-Platine (ESP32 oder ESP8266), daran ein Stromzähler, eine Stromzange, ein Energiemesser, eine Lichtschranke, ein Fühler für Temperatur oder Raumklima, ein Geber für Druck und Füllstand oder Laser-Abstandssensoren für die Stärke einer Platte. Das PDH erstellt die Firmware für das Gerät; danach sendet das Gerät seine Werte an den eingebauten MQTT-Broker des PDH, die meisten alle 10 Sekunden.</p>
   <p>ESPPDH <b>misst für die Betriebsführung, nicht für die Abrechnung</b>. Die Geräte sind nicht geeicht – für Rechnungen gilt weiter der geeichte Zähler. ESPPDH ist ein Zusatz: Ohne es läuft das PDH wie bisher. Im Docker-Betrieb gibt es ESPPDH nicht. ESPPDH baut auf <b>ESPHome</b> auf (Lizenz GPLv3 bzw. MIT).</p>
   <p>Gibst du Geräte mit ESPPDH-Firmware an Dritte weiter, gilt für die Firmware die Lizenz von ESPHome (GPLv3): die YAML-Konfiguration (ohne Kennwörter, unter <b>Aktionen</b>) und die ESPHome-Version mitgeben.</p>
   <p>Du findest es unter <b>Navigation → Daten → ESPPDH</b> oder auf der Seite <b>Import</b> über den Verweis „ESPPDH – eigene Mess- und Zählgeräte“.</p>
@@ -6993,7 +6993,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   </ul>
 
   <h3 id="hb-esp-tpl"><i class="ti ti-template"></i> Messgerät aus einer Vorlage</h3>
-  <p>Eine Vorlage nimmt dir das Auswählen der Bausteine ab. Sie legt das Gerät, die Zuordnungen und die Messstellen in einem Schritt an und zeigt, was du kaufen und wie du es anschließen musst. Es gibt sieben Vorlagen: <b>Strom und Energie eines Verbrauchers</b>, <b>Vorhandener Stromzähler</b>, <b>Maschine läuft oder steht</b>, <b>Stückzahl</b>, <b>Temperatur</b>, <b>Raumklima</b> und <b>Druck oder Füllstand</b>.</p>
+  <p>Eine Vorlage nimmt dir das Auswählen der Bausteine ab. Sie legt das Gerät, die Zuordnungen und die Messstellen in einem Schritt an und zeigt, was du kaufen und wie du es anschließen musst. Es gibt acht Vorlagen: <b>Strom und Energie eines Verbrauchers</b>, <b>Vorhandener Stromzähler</b>, <b>Maschine läuft oder steht</b>, <b>Stückzahl</b>, <b>Temperatur</b>, <b>Raumklima</b>, <b>Druck oder Füllstand</b> und <b>Plattenstärke</b>.</p>
   {{template "hb-fig-esptpl"}}
   <div class="hb-howto"><b><i class="ti ti-template"></i> So legst du ein Gerät aus einer Vorlage an</b>
     <ol class="hb-steps">
@@ -7027,19 +7027,42 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <table><thead><tr><th>Anzeige</th><th>Bedeutung</th></tr></thead><tbody>
     <tr><td>in Toleranz</td><td>Der Wert liegt innerhalb deiner Grenzen.</td></tr>
     <tr><td>außerhalb</td><td>Der Wert liegt unter „Mindestens“ oder über „Höchstens“.</td></tr>
+    <tr><td>nicht kalibriert</td><td>Nur bei der Plattenstärke: Das Gerät ist noch nicht kalibriert oder Messbereich oder Grundmaß wurden danach geändert. Der Wert ist nur ein Anhalt; Grenzen werden nicht geprüft und es gibt keine Meldung.</td></tr>
     <tr><td>läuft / steht / in Ordnung</td><td>Es kommt ein aktueller Wert, Grenzen sind nicht eingetragen.</td></tr>
     <tr><td>nicht prüfbar</td><td>Eine Grenze für die Stunde ist eingetragen, aber in der letzten Stunde fehlen Werte. Nach einer vollen Stunde prüft das PDH wieder. Oder die Messstelle fehlt oder liegt nach einem Umzug des Geräts noch an der bisherigen Anlage: Dann gibt es auch keine Meldung. Der Grund steht dabei.</td></tr>
     <tr><td>meldet sich nicht</td><td>Es kam noch kein Wert oder der letzte ist zu alt (siehe <a href="#hb-esp-silent">Wenn sich das Gerät nicht meldet</a>).</td></tr>
-    <tr><td>kein Wert</td><td>Das Gerät sendet, misst aber nichts Gültiges. Prüfe den Anschluss. Bei Druck oder Füllstand heißt das: Der Strom liegt unter 3,6 mA oder ab 21 mA, z. B. weil ein Draht unterbrochen ist.</td></tr>
+    <tr><td>kein Wert</td><td>Das Gerät sendet, misst aber nichts Gültiges. Prüfe den Anschluss. Bei Druck oder Füllstand heißt das: Der Strom liegt unter 3,6 mA oder ab 21 mA, z. B. weil ein Draht unterbrochen ist. Bei der Plattenstärke liegt keine Platte im Messbereich oder ein Sensor misst nicht.</td></tr>
     <tr><td>unbekannt</td><td>Der Broker läuft an diesem Server nicht.</td></tr>
   </tbody></table>
   <div class="hb-howto"><b><i class="ti ti-bell"></i> So lässt du dich benachrichtigen</b>
     <ol class="hb-steps">
       <li>Das Gerät öffnen, Karte <b>Ampel und Meldung</b>.</li>
-      <li><b>Mindestens</b> und/oder <b>Höchstens</b> eintragen. Bei der Stückzahl gelten sie für die Menge der letzten Stunde, bei Zähler und Energiemesser für die Leistung in W, bei der Maschine für den Strom in A, bei der Temperatur für °C, beim Raumklima für die Luftfeuchte in %, bei Druck oder Füllstand für den Messwert in der gewählten Einheit.</li>
+      <li><b>Mindestens</b> und/oder <b>Höchstens</b> eintragen. Bei der Stückzahl gelten sie für die Menge der letzten Stunde, bei Zähler und Energiemesser für die Leistung in W, bei der Maschine für den Strom in A, bei der Temperatur für °C, beim Raumklima für die Luftfeuchte in %, bei Druck oder Füllstand für den Messwert in der gewählten Einheit, bei der Plattenstärke für die Stärke in mm.</li>
       <li><b>Meldung bei Grenzwert</b> ankreuzen (ab Werk aus) und <b>Grenzen speichern</b> drücken.</li>
     </ol>
     <p>Liegen zwei Messwerte hintereinander außerhalb (geprüft wird jede Minute), bekommen die verantwortliche Person der Anlage und wer die Meldung eingeschaltet hat eine Nachricht im PDH – höchstens einmal je Stunde und nur, wenn sie die Werte an der Anlage sehen dürfen. Ein Ticket entsteht nie von selbst. Die Karte nennt unter „Bekommt gerade“ die Personen. Hat schon jemand anderes die Meldung eingeschaltet, geht sie an diese Person und nicht an dich.</p></div>
+
+  <h3 id="hb-esp-cal"><i class="ti ti-ruler-measure"></i> Plattenstärke messen und kalibrieren</h3>
+  <p><b>Wichtig: Wie genau die Vorlage misst, ist nicht an echten Platten geprüft.</b> Nimm die Anzeige als Anhalt und vergleiche sie an deiner Anlage mit einem Messmittel, bevor du dich darauf verlässt. Sie ersetzt kein überwachtes Prüfmittel und keine Sicherheitseinrichtung.</p>
+  <p>Zwei Laser-Abstandssensoren stehen sich gegenüber, die Platte liegt dazwischen. Das PDH rechnet: <b>Grundmaß minus beide Abstände</b>. Mit nur einem Sensor geht es auch, wenn die Platte fest auf einer Auflage liegt. Hebt oder biegt sie sich, misst ein Sensor falsch, zwei gleichen das aus.</p>
+  <ul>
+    <li><b>Grundmaß:</b> bei zwei Sensoren der Abstand ihrer Vorderseiten, bei einem der Abstand vom Sensor bis zur leeren Auflage. Auf 1 mm genau reicht, den Rest gleicht das Kalibrieren aus.</li>
+    <li><b>Was der Hersteller angibt:</b> für den SICK OD1-B035H15I25 (20–50 mm) eine Wiederholgenauigkeit von 0,006 mm und eine Linearität von ±0,03 mm. Das gilt für weiße Keramik, gleichbleibende Umgebung und die Mittelung 512; je °C kommen bis ±0,024 mm dazu (<a href="https://www.sick.com/media/pdf/8/48/948/dataSheet_OD1-B035H15I25_6050504_en.pdf" target="_blank" rel="noopener noreferrer">Datenblatt SICK 6050504</a>, gelesen am 31.12.2026). Wandler, Messwiderstand, Halter, Oberfläche, Staub und Schwingungen kommen dazu.</li>
+    <li><b>Günstige Laufzeit-Sensoren</b> wie der VL53L0X gibt es im PDH absichtlich nicht: Nach dem Datenblatt des Herstellers (<a href="https://www.st.com/resource/en/datasheet/vl53l0x.pdf" target="_blank" rel="noopener noreferrer">ST DS11555</a>) liegen sie um mehrere Millimeter daneben.</li>
+    <li>Das Gerät misst alle 10 Sekunden. Jede einzelne Platte einer schnellen Linie erfasst es nicht.</li>
+  </ul>
+  <div class="hb-howto"><b><i class="ti ti-ruler-measure"></i> So kalibrierst du</b>
+    <ol class="hb-steps">
+      <li>Sensoren mindestens 5 Minuten warmlaufen lassen.</li>
+      <li>Eine Platte oder ein Endmaß mit bekannter Stärke ruhig auflegen und 30 Sekunden warten.</li>
+      <li>Das Gerät öffnen, Karte <b>Kalibrieren</b>: die bekannte Stärke bei <b>Sollmaß</b> eintragen und <b>Kalibrieren</b> drücken. Neue Firmware braucht es nicht.</li>
+      <li>Eine Platte mit <b>anderer</b> bekannter Stärke auflegen. Stimmt die Anzeige nicht, sind 4 mA und 20 mA am Sensor vertauscht oder im PDH anders eingetragen.</li>
+    </ol>
+    <p>Weicht die Anzeige um mehr als 5 mm ab, fragt das PDH nach – meist ist das Sollmaß vertippt. Kalibrieren darf, wer Geräte ändern und die Werte sehen darf; dazu gehört das Recht auf Zuordnungen an der Anlage, denn die Korrektur steckt auch im berechneten Wert. Hat jemand dessen Formel von Hand geändert, überschreibt das PDH sie nicht und sagt es.</p></div>
+  <ul>
+    <li><b>Jede Kalibrierung bleibt stehen</b> mit Datum, Person, Sollmaß und Abweichung (unter „Letzte Kalibrierungen“). Es gilt die letzte. Werte davor rechnet das PDH nicht um.</li>
+    <li><b>Neu kalibrieren</b> nach jeder Änderung an Halter, Sensor, Messbereich oder Grundmaß und wenn die Probe mit einer bekannten Platte nicht mehr passt. Änderst du Messbereich oder Grundmaß im PDH, zeigt die Ampel von selbst „nicht kalibriert“.</li>
+  </ul>
 
   <h3 id="hb-esp-new"><i class="ti ti-plus"></i> Gerät anlegen</h3>
   <div class="hb-howto"><b><i class="ti ti-cpu"></i> So legst du ein Gerät an</b>
@@ -7086,6 +7109,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <tr><td><b>Temperaturfühler DS18B20</b> (<code>ds18b20</code>)</td><td>Pin</td><td><code>temperatur</code> (°C)</td></tr>
     <tr><td><b>Raumklima-Sensor</b> (<code>klima</code>) – SHT3x oder BME280</td><td>Sensortyp; Adresse; SDA-Pin; SCL-Pin</td><td><code>temperatur</code> (°C), <code>feuchte</code> (%), beim BME280 auch <code>luftdruck</code> (hPa)</td></tr>
     <tr><td><b>Analogeingang 4–20 mA</b> (<code>ma420</code>) – z. B. Druck oder Füllstand, über den Wandler ADS1115</td><td>Einheit; Messwert bei 4 mA; Messwert bei 20 mA; Messwiderstand (Ω, Vorgabe 100, höchstens 150); Adresse und Eingang des ADS1115; SDA-Pin; SCL-Pin</td><td><code>messwert</code> (gewählte Einheit), <code>strom</code> (mA)</td></tr>
+    <tr><td><b>Laser-Abstandssensor</b> (<code>abstand</code>) – einer oder zwei mit 4–20 mA, über den Wandler ADS1115</td><td>Anzahl Sensoren; Abstand bei 4 mA und bei 20 mA (mm); Messwiderstand (Ω, Vorgabe 100, höchstens 130); Adresse und Eingänge des ADS1115; SDA-Pin; SCL-Pin</td><td><code>oben</code> (mm), bei zwei Sensoren auch <code>unten</code> (mm), <code>summe</code> (mm)</td></tr>
   </tbody></table>
   <ul>
     <li>Die Stromzange braucht einen Pin, der analog messen kann; die anderen Bausteine nehmen digitale Pins. Das Feld schlägt jeweils nur passende Pins vor.</li>
@@ -7114,6 +7138,8 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <p><b>Druck oder Füllstand mit 4–20 mA:</b> Der Geber braucht ein eigenes 24-V-Netzteil. Sein Strom fließt durch einen Messwiderstand von 100 Ω; die Spannung daran (0,4 bis 2 V) misst der Wandler ADS1115. Einen Weg direkt an einen Pin des ESP gibt es im PDH absichtlich nicht. Ein Widerstand von 4,7 kΩ und zwei Schottky-Dioden vor dem Eingang schützen den Wandler, falls doch einmal 24 V anliegen, z. B. wenn sich am Messwiderstand ein Draht löst; die Sicherung (50 mA) schützt den Messwiderstand. Hängt am selben Geber schon eine Steuerung, gehört ein Trennverstärker dazwischen.</p>
   <p><b>Messbereich eintragen:</b> „Messwert bei 4 mA“ ist der Anfang, „Messwert bei 20 mA“ das Ende, z. B. 0 und 10 bei einem Geber 0–10 bar. Ein Anfang unter null geht auch (−1). Unter 3,6 mA und ab 21 mA zeigt das PDH „kein Wert“ statt einer falschen Zahl. Der Strom in mA steht am Gerät daneben und hilft bei der Fehlersuche.</p>
   {{template "hb-fig-esp-ma420"}}
+  <p><b>Laser-Abstandssensoren:</b> Sie brauchen ein eigenes 24-V-Netzteil und denselben Messwiderstand, Wandler und Schutz wie ein Geber mit 4–20 mA – je Sensor einmal. Anschließen darf nur eine Elektrofachkraft. <b>Nie in den Laserstrahl oder seinen Spiegelstrahl schauen</b>; die Laserklasse steht auf dem Sensor. Am Sensor 4 mA und 20 mA auf dieselben Abstände einstellen wie im PDH. Ohne Platte muss der Ausgang über 20 mA gehen: Ein Sensor, der den letzten Wert hält, würde sonst ein altes Maß anzeigen. Unter 3,9 mA und ab 20,1 mA zeigt das PDH „kein Wert“.</p>
+  {{template "hb-fig-esp-abstand"}}
 
   <h3 id="hb-esp-build"><i class="ti ti-hammer"></i> Firmware bauen</h3>
   <div class="hb-howto"><b><i class="ti ti-hammer"></i> So baust du die Firmware</b>
@@ -7223,7 +7249,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <ul>
     <li><b>Sperren</b> – für ein verlorenes oder ausgebautes Gerät. Der Broker trennt es sofort, und es kann sich nicht mehr anmelden. <b>Entsperren</b> lässt es wieder zu.</li>
     <li><b>Neues MQTT-Kennwort</b> – das Gerät wird sofort getrennt. Danach die Firmware neu bauen und <b>per USB</b> flashen (übers Netz geht es nicht, weil sich das Gerät ohne passendes Kennwort nicht mehr meldet). Das Kennwort für Updates übers Netz wird dabei mit erneuert, das Kennwort des Notzugangs bleibt.</li>
-    <li><b>Gerät löschen</b> – nur der Bereichsadministrator (<code>esppdh.admin</code>). Der Zugang am Broker endet sofort; Bausteine, Bauten und Firmware sind danach weg. Zuordnungen und Messstellen des Geräts bleiben mit allen Werten stehen; die Rückfrage nennt, wie viele es sind. Was du nicht mehr brauchst, löschst du dort selbst. Das lässt sich nicht rückgängig machen.</li>
+    <li><b>Gerät löschen</b> – nur der Bereichsadministrator (<code>esppdh.admin</code>). Der Zugang am Broker endet sofort; Bausteine, Bauten und Firmware sind danach weg. Auch seine Kalibrierungen verschwinden. Zuordnungen und Messstellen des Geräts bleiben mit allen Werten stehen; die Rückfrage nennt, wie viele es sind. Was du nicht mehr brauchst, löschst du dort selbst. Das lässt sich nicht rückgängig machen.</li>
   </ul>
   <p><b>Warnung „… ließen sich gerade nicht neu lesen“:</b> Die Aktion ist gespeichert, aber der Broker ist noch nicht auf dem neuen Stand. Beim Sperren, beim neuen Kennwort und beim Löschen nimmt das PDH den Zugang des Geräts vorsorglich heraus; ob das Gerät wirklich getrennt ist, steht erst nach einem gelungenen Abgleich fest. Dann die Aktion gleich noch einmal ausführen oder das Gerät einmal speichern – nach dem Löschen ein anderes Gerät derselben Verbindung. Kommt die Warnung immer wieder, steht der Grund im Server-Protokoll.</p>
   <p>Eine Verbindung, an der noch Geräte hängen, lässt sich nicht löschen.</p>

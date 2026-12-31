@@ -16,7 +16,7 @@ func TestTemplatesValid(t *testing.T) {
 	for _, x := range list {
 		keys = append(keys, x.Key)
 	}
-	if got := strings.Join(keys, " "); got != "energie zaehler maschine stueckzahl temperatur raumklima druck" {
+	if got := strings.Join(keys, " "); got != "energie zaehler maschine stueckzahl temperatur raumklima druck plattenstaerke" {
 		t.Fatalf("Vorlagen: %s", got)
 	}
 	for _, x := range list {

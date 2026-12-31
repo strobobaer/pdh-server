@@ -428,10 +428,12 @@ type esppdhTplView struct {
 	PartsErr    bool
 	CanComplete bool // mit den Rechten der Person lässt sich etwas ergänzen
 	Missing     bool
-	Newer       bool   // es gibt eine neuere Fassung der Vorlage
-	NobodyGets  bool   // Meldung an, aber niemand bekäme sie
-	Gets        string // wer die Meldung gerade bekäme
-	ByOther     string // eingeschaltet von jemand anderem (Name)
+	Newer       bool           // es gibt eine neuere Fassung der Vorlage
+	NobodyGets  bool           // Meldung an, aber niemand bekäme sie
+	Gets        string         // wer die Meldung gerade bekäme
+	ByOther     string         // eingeschaltet von jemand anderem (Name)
+	Cal         *esppdhCalView // nil = Vorlage ohne Kalibrierung
+	SeesValues  bool
 }
 
 func (h *Handler) esppdhTplCard(r *http.Request, pd *ESPPDHDevicePageData, d esppdhDevice, lf *esppdhLimitForm) *esppdhTplView {
@@ -463,6 +465,10 @@ func (h *Handler) esppdhTplCard(r *http.Request, pd *ESPPDHDevicePageData, d esp
 		{pd.Live.Key == "online", "Gerät meldet sich", pd.Live.Hint},
 		{v.Light.Fresh, "Wert kommt an", v.Light.Hint},
 		{d.Tpl.CheckedAt != nil, "Wert ist plausibel", t.Check},
+	}
+	v.SeesValues = pd.SeesValues
+	if v.Cal = h.esppdhCalCard(r, d, t, pd.SeesValues); v.Cal != nil {
+		v.Steps = slices.Insert(v.Steps, 3, esppdhStart{v.Cal.Why == "", "Kalibriert", v.Cal.Why})
 	}
 	parts, _, err := h.esppdhProvision(ctx, nil, d, t, h.esppdhGrantsFor(r, d.InfraID), "")
 	if err != nil {

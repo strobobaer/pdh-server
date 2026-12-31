@@ -42,6 +42,7 @@ type esppdhLight struct {
 	Name, Value  string // Hauptwert mit Einheit ("" = keiner)
 	Hint         string
 	Fresh        bool      // aktueller Wert liegt vor
+	Raw          float64   // Hauptwert, wie das Gerät ihn sendet (nur bei Fresh)
 	Checked, Out bool      // gegen Grenzen geprüft; außerhalb
 	At           time.Time // Zeit des geprüften Werts
 }
@@ -75,6 +76,9 @@ func esppdhLightOf(d esppdhDevice, t esppdh.Template, r esppdhReading, now time.
 			l.Name, unit = v.Label, v.Unit
 		}
 	}
+	if t.Derived != nil {
+		l.Name, unit = t.Derived.Label, t.Derived.Unit
+	}
 	switch {
 	case d.Locked:
 		l.Key, l.Label, l.Icon = "locked", "gesperrt", "ti-lock"
@@ -89,12 +93,20 @@ func esppdhLightOf(d esppdhDevice, t esppdh.Template, r esppdhReading, now time.
 		l.Key, l.Label, l.Badge, l.Icon, l.Hint = "silent", "meldet sich nicht", "b-amber", "ti-plug-x", "Letzter Wert "+terminalAge(now, r.At)+"."
 		return l
 	}
+	base, hasBase := esppdhBase(d, t)
 	val, err := strconv.ParseFloat(strings.TrimSpace(r.Text), 64)
 	if err != nil || math.IsNaN(val) || math.IsInf(val, 0) {
 		l.Hint = "Das Gerät meldet keinen gültigen Wert – Anschluss prüfen."
 		return l
 	}
-	l.Fresh = true
+	if t.Derived != nil && !hasBase {
+		l.Hint = "Am Gerät fehlt die Angabe, mit der das PDH rechnet."
+		return l
+	}
+	l.Fresh, l.Raw = true, val
+	if t.Derived != nil {
+		val = t.Derived.Value(base, d.Tpl.Cal.corr(), val)
+	}
 	l.Key, l.Label, l.Badge, l.Icon = "ok", "in Ordnung", "b-green", "ti-circle-check"
 	l.Value = strings.TrimSpace(esppdh.GermanNumber(val) + " " + unit)
 	if t.Threshold != "" {
@@ -105,6 +117,10 @@ func esppdhLightOf(d esppdhDevice, t esppdh.Template, r esppdhReading, now time.
 				l.Label, l.Badge, l.Icon = t.StateOff, "b-gray", "ti-player-stop"
 			}
 		}
+	}
+	if why := esppdhCalWhy(d, t); why != "" { // ohne gültige Kalibrierung nie „in Toleranz“ und nie eine Meldung
+		l.Key, l.Label, l.Badge, l.Icon, l.Hint = "unchecked", "nicht kalibriert", "b-amber", "ti-ruler-measure", why
+		return l
 	}
 	if d.Tpl.Min == nil && d.Tpl.Max == nil {
 		return l
@@ -353,7 +369,7 @@ func (h *Handler) EsppdhLimitsWeb(w http.ResponseWriter, r *http.Request) {
 			return
 		case errors.Is(err, errEsppdhThresholdRight):
 			msgs = append(msgs, "Die Schwelle steckt auch in einem berechneten Wert. Zum Ändern fehlt das Recht „"+g.MappingLabel+"“ an dieser Anlage.")
-		case errors.Is(err, errEsppdhThresholdHand), calc.UserError(err):
+		case errors.Is(err, errEsppdhFormulaHand), calc.UserError(err):
 			msgs = append(msgs, err.Error())
 		default:
 			componentLog("esppdh").Error().Err(err).Str("gerät", d.Slug).Msg("grenzen speichern")
@@ -390,7 +406,12 @@ func (h *Handler) esppdhSaveLimits(ctx context.Context, d esppdhDevice, lo, hi *
 			if !g.Mapping {
 				return errEsppdhThresholdRight
 			}
-			if err := h.esppdhSaveThreshold(ctx, tx, d, id, thr, uid); err != nil {
+			t, _ := d.template()
+			old, perr := esppdh.ParseLimit(d.Tpl.Params[t.Threshold])
+			if perr != nil || old == nil {
+				return errEsppdhFormulaHand
+			}
+			if err := h.esppdhSaveFormula(ctx, tx, d, id, "STROM", esppdhThresholdFormula(*old), esppdhThresholdFormula(thr), uid); err != nil {
 				return err
 			}
 		}
@@ -398,28 +419,24 @@ func (h *Handler) esppdhSaveLimits(ctx context.Context, d esppdhDevice, lo, hi *
 	return tx.Commit(ctx)
 }
 
-var errEsppdhThresholdHand = errors.New("Der berechnete Wert „läuft“ wurde von Hand geändert oder verschoben. Bitte die Schwelle dort anpassen – das PDH überschreibt ihn nicht.")
+var errEsppdhFormulaHand = errors.New("Der berechnete Wert dieses Geräts wurde von Hand geändert oder verschoben. Bitte ihn dort anpassen – das PDH überschreibt ihn nicht.")
 
-// esppdhSaveThreshold: neue Fassung des berechneten Werts mit der neuen Schwelle; Name, Einheit und Eingangswert
-// bleiben. Eine von Hand geänderte Formel überschreibt es nie.
-func (h *Handler) esppdhSaveThreshold(ctx context.Context, tx pgx.Tx, d esppdhDevice, id string, thr float64, uid string) error {
-	t, _ := d.template()
-	in := calc.SaveInput{ID: id, Formula: esppdhThresholdFormula(thr)}
-	var formula, src string
-	err := tx.QueryRow(ctx, `SELECT m.name, m.infrastructure_id::text, c.unit, c.decimals, c.max_age_minutes, v.formula, COALESCE(i.input_mapping_id::text, '')
-		FROM import_mappings m JOIN calc_values c ON c.mapping_id = m.id
-		JOIN calc_versions v ON v.mapping_id = m.id
-		LEFT JOIN calc_inputs i ON i.version_id = v.id AND i.short_name = 'STROM'
-		WHERE m.id = $1::uuid ORDER BY v.valid_from DESC, v.created_at DESC LIMIT 1`, id).
-		Scan(&in.Name, &in.InfraID, &in.Unit, &in.Decimals, &in.MaxAgeMinutes, &formula, &src)
+// esppdhSaveFormula: neue Fassung des berechneten Werts mit der Formel to; Name, Einheit und Eingangswert (short)
+// bleiben. Steht dort nicht mehr from, wurde sie von Hand geändert – dann überschreibt das PDH sie nie.
+func (h *Handler) esppdhSaveFormula(ctx context.Context, tx pgx.Tx, d esppdhDevice, id, short, from, to, uid string) error {
+	formula, src, err := esppdhFormulaNow(ctx, tx, id, short)
 	if err != nil {
 		return err
 	}
-	old, perr := esppdh.ParseLimit(d.Tpl.Params[t.Threshold])
-	if perr != nil || old == nil || formula != esppdhThresholdFormula(*old) || src == "" || in.InfraID != d.InfraID {
-		return errEsppdhThresholdHand
+	in := calc.SaveInput{ID: id, Formula: to, Inputs: []calc.InputRef{{Short: short, MappingID: src}}}
+	if err := tx.QueryRow(ctx, `SELECT m.name, m.infrastructure_id::text, c.unit, c.decimals, c.max_age_minutes
+		FROM import_mappings m JOIN calc_values c ON c.mapping_id = m.id WHERE m.id = $1::uuid`, id).
+		Scan(&in.Name, &in.InfraID, &in.Unit, &in.Decimals, &in.MaxAgeMinutes); err != nil {
+		return err
 	}
-	in.Inputs = []calc.InputRef{{Short: "STROM", MappingID: src}}
+	if formula != from || src == "" || in.InfraID != d.InfraID {
+		return errEsppdhFormulaHand
+	}
 	_, err = h.calcStore().WithTx(tx).Save(ctx, in, uid)
 	return err
 }

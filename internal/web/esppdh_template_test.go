@@ -102,6 +102,9 @@ func TestTemplateCreateAll(t *testing.T) {
 			if tpl.Threshold != "" {
 				calcs = 1
 			}
+			if tpl.Derived != nil {
+				calcs, meters = 1, meters+1
+			}
 			if n := e.tplCounts(t); n != [4]int{1, len(tpl.Values), calcs, meters} {
 				t.Fatalf("angelegt %v, erwartet %v", n, [4]int{1, len(tpl.Values), calcs, meters})
 			}
