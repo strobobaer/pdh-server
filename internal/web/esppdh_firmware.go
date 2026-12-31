@@ -42,6 +42,8 @@ var (
 // esppdhPrune hält die Läufe eines Geräts klein: in der Datenbank die letzten esppdhKeepRuns; mit files auch die
 // Firmware-Dateien – nur die der letzten gelungenen Läufe bleiben. Von älteren gelungenen Läufen fällt nur der Verlauf weg: Ihre
 // Firmware kann noch auf dem Gerät sein, auch wenn es gerade aus ist, und nur die Zeile sagt, womit sie gebaut wurde.
+// Bewusst ohne Obergrenze: Es bleiben einige hundert Byte je Lauf (Kennungen, Prüfsummen, Zeiten, Bausteine; bei 1 bis 3 Bausteinen
+// unter 1 KB), und je Gerät baut immer nur einer auf Knopfdruck. 1000 Läufe sind weniger als vier Verläufe zu 256 KiB.
 func (h *Handler) esppdhPrune(devID string, files bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()

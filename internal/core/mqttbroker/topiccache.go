@@ -61,9 +61,14 @@ func (c *topicCache) put(topic, payload string, at time.Time, session uint64) {
 	v, ok := c.items[topic]
 	if ok {
 		c.full -= len(v.Full)
+	} else if len(c.order) >= topicCacheMax { // zuerst Platz machen, dann das Budget prüfen
+		oldest := c.order[0]
+		c.order = c.order[1:]
+		c.full -= len(c.items[oldest].Full)
+		delete(c.items, oldest)
 	}
 	if len(payload) > topicPayloadMax {
-		next.Payload, next.Cut = payload[:topicPayloadMax], true
+		next.Payload, next.Cut = strings.Clone(payload[:topicPayloadMax]), true // sonst bliebe die ganze Nachricht im Speicher
 		if len(payload) <= topicFullMax && c.full+len(payload) <= topicFullRoom {
 			next.Full = payload
 			c.full += len(payload)
@@ -72,12 +77,6 @@ func (c *topicCache) put(topic, payload string, at time.Time, session uint64) {
 	if ok {
 		*v = next
 		return
-	}
-	if len(c.order) >= topicCacheMax {
-		oldest := c.order[0]
-		c.order = c.order[1:]
-		c.full -= len(c.items[oldest].Full)
-		delete(c.items, oldest)
 	}
 	c.items[topic] = &next
 	c.order = append(c.order, topic)

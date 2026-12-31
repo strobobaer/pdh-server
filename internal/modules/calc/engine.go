@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -246,6 +247,13 @@ func (e *Engine) Pass(ctx context.Context) (changed int, err error) {
 	}
 	fresh := map[string]result{}  // Ergebnisse dieses Laufs
 	keys := map[string][]string{} // berechneter Wert → Quellen des Wächters, auch über andere berechnete Werte
+	uses := func(id string, from ...string) { // jede Quelle nur einmal, sonst verdoppelt jede Verzweigung die Liste
+		for _, k := range from {
+			if !slices.Contains(keys[id], k) {
+				keys[id] = append(keys[id], k)
+			}
+		}
+	}
 	for _, id := range order {
 		v := byID[id]
 		var value, reason string
@@ -260,7 +268,7 @@ func (e *Engine) Pass(ctx context.Context) (changed int, err error) {
 			}
 		default:
 			if check := guard.Values[id]; check != nil {
-				keys[id] = append(keys[id], guard.Keys[id])
+				uses(id, guard.Keys[id])
 				if reason = check(cur.Formula); reason != "" {
 					break
 				}
@@ -278,12 +286,12 @@ func (e *Engine) Pass(ctx context.Context) (changed int, err error) {
 					st.value = &val
 				}
 				if r, ok := fresh[in.MappingID]; ok && in.Calc {
-					keys[id] = append(keys[id], keys[in.MappingID]...)
+					uses(id, keys[in.MappingID]...)
 					st.value, st.at = r.value, r.at
 					st.ageAt, st.ageSet = r.oldest, true
 				}
 				if g, ok := guard.Inputs[in.MappingID]; ok && !in.Gone {
-					keys[id] = append(keys[id], guard.Keys[in.MappingID])
+					uses(id, guard.Keys[in.MappingID])
 					at := g.At.Truncate(time.Microsecond)
 					st.value, st.at, st.why = &g.Value, &at, g.Why
 					if g.Why != "" {
