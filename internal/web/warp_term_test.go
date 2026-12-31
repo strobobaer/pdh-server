@@ -773,8 +773,8 @@ func TestWarpTermTellsBlocked(t *testing.T) {
 		}
 		switch rec.Code {
 		case 401:
-			var e struct{ Error string }
-			if json.Unmarshal(rec.Body.Bytes(), &e) != nil || e.Error == "" || !strings.HasPrefix(kind, "application/json") || rec.Header().Get("Cache-Control") != "no-store" {
+			var e struct{ Error, Code string }
+			if json.Unmarshal(rec.Body.Bytes(), &e) != nil || e.Error == "" || e.Code != "cloudflare_gesperrt" || !strings.HasPrefix(kind, "application/json") || rec.Header().Get("Cache-Control") != "no-store" {
 				t.Errorf("%s: Antwort %q %s", name, kind, body)
 			}
 		case 403:
@@ -783,13 +783,15 @@ func TestWarpTermTellsBlocked(t *testing.T) {
 			}
 		}
 	}
-	blocked := func() warpTermRow { r := termRow("1", termA); r.Blocked = time.Now(); return r }
+	blocked := func() warpTermRow { r := termRow("1", termA); r.Blocked, r.Why = time.Now(), warpTermByHand; return r }
 	other := termRow("2", termB)
 
 	ask("gültig", status(good), 204)
 	gone := blocked()
-	gone.Device, gone.Active = "", false
-	for name, row := range map[string]warpTermRow{"gesperrt": blocked(), "entkoppelt und gelöscht": gone} {
+	gone.Device, gone.Active, gone.Why = "", false, warpTermGone
+	swapped := blocked()
+	swapped.Why = warpTermSwapped // und der neue ist inzwischen auch weg
+	for name, row := range map[string]warpTermRow{"gesperrt": blocked(), "entkoppelt und gelöscht": gone, "ersetzt": swapped} {
 		l.setRows(row, other)
 		ask(name, status(good), 401)
 	}
@@ -799,8 +801,11 @@ func TestWarpTermTellsBlocked(t *testing.T) {
 		"abgelaufen":                  func(r *warpTermRow) { r.Expires = time.Now().Add(-time.Second) },
 		"bei Cloudflare abgeschaltet": func(r *warpTermRow) { r.Off = true },
 		"Konto gerade nicht aktiv":    func(r *warpTermRow) { r.Active = false },
-		"gesperrt, anderes Konto":     func(r *warpTermRow) { r.Blocked, r.Account = time.Now(), "acc9" },
-		"gesperrt, ohne Kennung":      func(r *warpTermRow) { r.Blocked, r.TokenID = time.Now(), "" },
+		"gesperrt, anderes Konto":     func(r *warpTermRow) { r.Blocked, r.Why, r.Account = time.Now(), warpTermByHand, "acc9" },
+		"gesperrt, ohne Kennung":      func(r *warpTermRow) { r.Blocked, r.Why, r.TokenID = time.Now(), warpTermByHand, "" },
+		"abgelaufen und ersetzt":      func(r *warpTermRow) { r.Blocked, r.Why = time.Now(), warpTermExpired },
+		"Anlegen abgebrochen":         func(r *warpTermRow) { r.Blocked, r.Why = time.Now(), warpTermHalf },
+		"gesperrt ohne Grund":         func(r *warpTermRow) { r.Blocked = time.Now() },
 	} {
 		row := termRow("1", termA)
 		change(&row)
@@ -813,7 +818,7 @@ func TestWarpTermTellsBlocked(t *testing.T) {
 	l.setRows(blocked(), fresh, other)
 	ask("ersetzt, neuer Zugang gilt", status(good), 403) // sonst löschte das Terminal auch den neuen, schon abgeholten
 	twin := other
-	twin.Client, twin.Blocked = "c1.access", time.Now()
+	twin.Client, twin.Blocked, twin.Why = "c1.access", time.Now(), warpTermByHand
 	l.setRows(blocked(), twin)
 	ask("doppelte Client-ID", status(good), 403)
 
@@ -876,11 +881,24 @@ func TestWarpTermTellsBlocked(t *testing.T) {
 	ask("am Ende wieder", status(good), 401)
 }
 
-// Vor dem Einschalten steht da, was ein anderer Name für die Terminals bedeutet – sobald eines ein Geheimnis für den bisherigen hat.
+// Vor dem Einschalten steht da, was ein anderer Name für die Terminals bedeutet – sobald es einen bisherigen Namen gibt und eines ein
+// Geheimnis dafür hat.
 func TestWarpTermNameHint(t *testing.T) {
 	l := newTermLab(t)
 	page := func() string { return warpSend(l.warpLab, l.h.WarpPage, warpPath, nil) }
 	const hint = `id="wp-term-name"`
+	if strings.Contains(page(), hint) {
+		t.Error("Hinweis auf einen anderen Namen, obwohl es noch nie einen gab")
+	}
+	l.tmu.Lock()
+	l.tstate.ClosedAt = time.Now() // ausgeschaltet, Name schon freigegeben: Die Terminals haben ihn noch
+	l.tmu.Unlock()
+	if !strings.Contains(page(), hint) {
+		t.Error("Hinweis fehlt nach dem Freigeben des Namens")
+	}
+	l.tmu.Lock()
+	l.tstate.Host, l.tstate.ClosedAt = "terminal.firma.de", time.Time{}
+	l.tmu.Unlock()
 	if out := page(); strings.Count(out, hint) != 1 || !strings.Contains(out, "braucht jedes Terminal ein neues Geheimnis") {
 		t.Error("Hinweis fehlt vor dem Einschalten")
 	}

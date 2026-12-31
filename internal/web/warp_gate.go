@@ -221,7 +221,7 @@ func (h *warpLane) warpServe(w http.ResponseWriter, r *http.Request, next http.H
 	}
 	if why == warpNoTerm && h.warpTermEnded(r, v, c.Service) {
 		h.warpRefuseLog(why)
-		terminalJSONErr(w, http.StatusUnauthorized, msgCFTermEnded)
+		terminalJSON(w, http.StatusUnauthorized, map[string]string{"error": msgCFTermEnded, "code": codeCFTermEnded})
 		return
 	}
 	if why != "" {

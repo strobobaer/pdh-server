@@ -694,7 +694,8 @@ func (h *Handler) warpTermRender(ctx context.Context, d *warpPageData, hostIn st
 	v.Stale = v.C.Open() && len(warpBoth(ok, v.C.Proven)) != len(ok)
 	if v.Can {
 		if !v.C.Active() {
-			v.NewName = slices.ContainsFunc(rows, func(r warpTermRow) bool {
+			// Einen bisherigen Namen gibt es, wenn er noch dasteht oder nach dem Ausschalten freigegeben wurde
+			v.NewName = (v.C.Host != "" || !v.C.ClosedAt.IsZero()) && slices.ContainsFunc(rows, func(r warpTermRow) bool {
 				return r.Blocked.IsZero() && (!r.Fetched.IsZero() || !r.Confirmed.IsZero() || r.Version > 1)
 			})
 			v.Block = l.warpBlock(ctx, ps)

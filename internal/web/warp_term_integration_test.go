@@ -331,7 +331,10 @@ func TestWarpTermDBRenew(t *testing.T) {
 	if w, _ := d.h.warpTerms.due.Load().(string); w != warpTermErrText {
 		t.Errorf("Statusleiste %q", w)
 	}
-	// Ersetzen: alter Zugang zuerst gesperrt, dann ein neuer.
+	// Ersetzen in einem Schritt: Scheitert das Anlegen, gilt der alte weiter.
+	if err := d.h.warpTerm().warpTermReplace(context.Background(), "00000000-0000-7000-8000-0000000000ff", r.ID, func() error { return nil }); err == nil || d.row(t, a).ID != r.ID {
+		t.Error("alter Zugang gesperrt, obwohl kein neuer angelegt ist")
+	}
 	if err := d.h.warpTerm().warpTermReplace(context.Background(), d.admin.ID, r.ID, func() error { return errWarpBusy }); err == nil || d.row(t, a).ID != r.ID {
 		t.Error("ohne Bestätigung ersetzt")
 	}
@@ -746,12 +749,24 @@ func TestWarpTermDBTellsBlocked(t *testing.T) {
 		}
 	}
 	want("gültig", ask(old.Client, "geheim-o"), 204)
-	d.e.exec(`UPDATE warp_terminals SET blocked_at = NOW(), secret_enc = '' WHERE device_id = '` + a + `'`)
+	// Unbekanntes Geheimnis bei gültigem Zugang: auch 401, aber ohne den Code der Sperre
+	w := httptest.NewRecorder()
+	r := httptest.NewRequest("GET", "/api/terminal/v1/device", nil)
+	r.Header.Set("Authorization", "Bearer unbekannt")
+	d.h.TerminalDeviceAPI(w, r.WithContext(context.WithValue(r.Context(), warpCtxKey{}, warpVisit{Host: "terminal.firma.de", Device: a})))
+	if w.Code != 401 || !strings.Contains(w.Body.String(), msgDeviceInvalid) || strings.Contains(w.Body.String(), "code") {
+		t.Errorf("unbekanntes Geheimnis: %d %s", w.Code, w.Body)
+	}
+	d.e.exec(`UPDATE warp_terminals SET blocked_at = NOW(), secret_enc = '', why = '` + warpTermByHand + `' WHERE device_id = '` + a + `'`)
 	d.h.warpTermForget()
 	want("Zugang gesperrt, noch gekoppelt", ask(old.Client, "geheim-o"), 401)
 	want("Geheimnis eines anderen Terminals", ask(old.Client, "geheim-p"), 403)
 	d.e.exec(`INSERT INTO warp_terminals (device_id, device_name, account, token_name, expires_at) VALUES ('` + a + `', 'neu', 'acc1', 'zz-neu', NOW() + interval '1 day')`)
 	want("neuer Zugang gilt", ask(old.Client, "geheim-o"), 403)
+	d.e.exec(`UPDATE warp_terminals SET why = $1 WHERE client_id = $2`, warpTermExpired, old.Client)
+	d.e.exec(`UPDATE warp_terminals SET blocked_at = NOW() WHERE token_name = 'zz-neu'`)
+	want("abgelaufen und ersetzt, der neue ist auch weg", ask(old.Client, "geheim-o"), 403)
+	d.e.exec(`UPDATE warp_terminals SET why = $1 WHERE client_id = $2`, warpTermGone, old.Client)
 	d.e.exec(`DELETE FROM warp_terminals WHERE token_name = 'zz-neu'`)
 	tx, err := d.e.pool.Begin(d.e.ctx)
 	d.e.must(err)
