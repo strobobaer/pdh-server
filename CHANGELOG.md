@@ -10,6 +10,15 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.536] – 2026-12-31
+
+### Geändert
+- Terminals: Verbindet sich ein Terminal über Cloudflare, steht in den Gerätelisten „Weg Cloudflare“ statt des alten Weges.
+- Cloudflare-Geräte: Vor dem Einschalten steht jetzt da, dass bei einem anderen Namen jedes Terminal ein neues Geheimnis braucht und wie es dazu kommt.
+
+### Sicherheit
+- Terminals über Cloudflare: Meldet sich ein gesperrtes oder entkoppeltes Terminal noch über Cloudflare, sagt ihm das PDH das eindeutig, und die Terminal-Software löscht ihr Geheimnis sofort. Herein kommt es weiterhin nicht.
+
 ## [0.82.535] – 2026-12-31
 
 ### Geändert

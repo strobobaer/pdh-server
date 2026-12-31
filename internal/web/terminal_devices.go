@@ -325,7 +325,7 @@ type terminalDeviceRow struct {
 	ID, Name, AdminURL         string
 	Created, LastSeen, Revoked string
 	LocalPort                  int    // lokaler Port der Startseite, nur gesetzt wenn er von 8080 abweicht
-	Route                      string // Verbindungsweg: „LAN“ oder „Tailnet“
+	Route                      string // Verbindungsweg: „LAN“, „Tailnet“ oder „Cloudflare“
 }
 
 // loadTerminalDevices listet die Geräte eines Benutzers: aktive zuerst, dann

@@ -434,11 +434,12 @@ func terminalLocalPortUpdate(r *http.Request) (port any, set bool) {
 	}
 }
 
-// terminalRoute: Verbindungsweg aus X-Terminal-Route. Gültig sind nur genau „lan“ und „tailnet“
+// terminalRoute: Verbindungsweg aus X-Terminal-Route. Gültig sind nur genau „lan“, „tailnet“ und „cloudflare“
 // (Kleinschreibung, ohne Leerzeichen); alles andere, auch eine fehlende Kopfzeile, liefert "".
+// Das Terminal nennt den Weg selbst: Er ist nur Anzeige, Rechte und Herkunft kommen aus der geprüften Anfrage (requestOrigin).
 func terminalRoute(r *http.Request) string {
 	switch v := r.Header.Get("X-Terminal-Route"); v {
-	case "lan", "tailnet":
+	case "lan", "tailnet", "cloudflare":
 		return v
 	}
 	return ""
@@ -458,8 +459,13 @@ func terminalRouteUpdate(r *http.Request) (route any, set bool) {
 
 // terminalRouteLabel: Anzeige in den Listen; leer (alte Terminals) heißt „LAN“.
 func terminalRouteLabel(route *string) string {
-	if route != nil && *route == "tailnet" {
-		return "Tailnet"
+	if route != nil {
+		switch *route {
+		case "tailnet":
+			return "Tailnet"
+		case "cloudflare":
+			return "Cloudflare"
+		}
 	}
 	return "LAN"
 }

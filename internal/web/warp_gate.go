@@ -219,6 +219,11 @@ func (h *warpLane) warpServe(w http.ResponseWriter, r *http.Request, next http.H
 			why = warpNoTerm
 		}
 	}
+	if why == warpNoTerm && h.warpTermEnded(r, v, c.Service) {
+		h.warpRefuseLog(why)
+		terminalJSONErr(w, http.StatusUnauthorized, msgCFTermEnded)
+		return
+	}
 	if why != "" {
 		h.warpRefuse(w, r, why)
 		return
@@ -340,8 +345,8 @@ func (h *warpLane) warpAdmit(r *http.Request, v warpGateView) (c cfaccess.Claims
 	return c, ""
 }
 
-// warpRefuse: eine kleine Seite ohne Anmeldung. Protokolliert wird je Grund höchstens einmal in der Minute.
-func (h *warpLane) warpRefuse(w http.ResponseWriter, r *http.Request, why string) {
+// warpRefuseLog protokolliert eine Ablehnung, je Grund höchstens einmal in der Minute.
+func (h *warpLane) warpRefuseLog(why string) {
 	g := h.warpGate
 	g.mu.Lock()
 	if g.loud == nil {
@@ -356,6 +361,11 @@ func (h *warpLane) warpRefuse(w http.ResponseWriter, r *http.Request, why string
 	if tell {
 		componentLog("warp").Warn().Str("grund", why).Int("anzahl", n).Msg("zugriff über cloudflare abgewiesen")
 	}
+}
+
+// warpRefuse: eine kleine Seite ohne Anmeldung. Die Terminal-Software erkennt sie an ihrem Anfang (Titel und Überschrift).
+func (h *warpLane) warpRefuse(w http.ResponseWriter, r *http.Request, why string) {
+	h.warpRefuseLog(why)
 	lang := gateLang(r)
 	hd := w.Header()
 	hd.Set("Content-Type", "text/html; charset=utf-8")

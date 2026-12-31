@@ -11119,5 +11119,6 @@
  "Karten an Terminals über Cloudflare: Der Schalter dafür erscheint hier, sobald sich ein gekoppeltes Terminal mit eigenem Zugang in den letzten 10 Minuten über Cloudflare gemeldet hat. Den Zugang gibst du ihm auf der Seite": "Картички на терминали преку Cloudflare: Прекинувачот за тоа се појавува тука штом спарен терминал со сопствен пристап се јавил преку Cloudflare во последните 10 минути. Пристапот му го даваш на страницата",
  "Ungültige Angabe in der Adresse: %s. Dafür gilt die Vorgabe.": "Неважечка вредност во адресата: %s. Наместо тоа важи стандардната.",
  "„Von“ lag nach „Bis“. Die beiden Tage sind getauscht.": "„Од“ беше по „До“. Двата дена се заменети.",
- "Der Zeitraum umfasst höchstens fünf Jahre und beginnt deshalb am %s.": "Периодот опфаќа најмногу пет години и затоа почнува на %s."
+ "Der Zeitraum umfasst höchstens fünf Jahre und beginnt deshalb am %s.": "Периодот опфаќа најмногу пет години и затоа почнува на %s.",
+ "Nimmst du einen anderen Namen als bisher, braucht jedes Terminal ein neues Geheimnis. Drücke dann nach dem Einschalten bei jedem Terminal „Erneuern“. Es holt das neue Geheimnis im Haus über https oder über das Tailnet ab; bis dahin kommt es über Cloudflare nicht herein.": "Ако употребиш друго име од досега, на секој терминал му треба нова тајна. По вклучувањето притисни „Обнови“ кај секој терминал. Тој ја презема новата тајна во куќата преку https или преку Tailnet; дотогаш не може да влезе преку Cloudflare."
 }
