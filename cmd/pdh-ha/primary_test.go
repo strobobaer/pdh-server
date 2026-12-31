@@ -192,6 +192,34 @@ func TestConfigArchiveRoundTrip(t *testing.T) {
 	}
 }
 
+// Der Internetzugang gehört jedem Server selbst: Als bloße Dateien täuschte er einen eingetragenen Stand vor.
+func TestConfigArchiveSkipsInternet(t *testing.T) {
+	repo, etc := t.TempDir(), t.TempDir()
+	for _, p := range []string{"internet/certs/pdh-internet-aa.crt", "internet-nextcloud/nc-proxy"} {
+		f := filepath.Join(etc, filepath.FromSlash(p))
+		_ = os.MkdirAll(filepath.Dir(f), 0o700)
+		if err := os.WriteFile(f, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	arch, err := configArchive(repo, etc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, a := range map[string][]byte{"neu": arch, "von einem älteren Server": tarGz(t, "etc/internet/certs/pdh-internet-aa.crt", "etc/internet-nextcloud/nc-proxy")} {
+		dst := t.TempDir()
+		if err := extractConfig(a, t.TempDir(), dst); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if _, err := os.Stat(filepath.Join(dst, "internet")); err == nil {
+			t.Errorf("%s: internet/ übertragen", name)
+		}
+		if _, err := os.Stat(filepath.Join(dst, "internet-nextcloud", "nc-proxy")); err != nil {
+			t.Errorf("%s: Merker zu Nextcloud fehlt", name)
+		}
+	}
+}
+
 func tarGz(t *testing.T, names ...string) []byte {
 	t.Helper()
 	var buf bytes.Buffer

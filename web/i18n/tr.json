@@ -10831,5 +10831,10 @@
  "Ein PDH-Update läuft – bitte danach erneut versuchen": "Bir PDH güncellemesi sürüyor – lütfen sonra tekrar dene",
  "Die Angaben zum Internetzugang sind am Server nicht lesbar.": "İnternet erişimi bilgileri sunucuda okunamıyor.",
  "Der Auftrag ließ sich nicht speichern.": "İş kaydedilemedi.",
+ "Der aktive Server ist während der Änderung ausgefallen. Sie gilt jetzt an keinem der beiden Server, bitte neu eintragen.": "Etkin sunucu değişiklik sırasında devre dışı kaldı. Değişiklik şu anda iki sunucuda da geçerli değil, lütfen yeniden girin.",
+ "An diesem Server ist nicht alles eingetragen, was hinterlegt ist. Bitte zuerst die Rollen tauschen und dann angleichen.": "Bu sunucuda kayıtlı olanların tümü sisteme girilmemiş. Lütfen önce rolleri değiştirin, sonra eşitleyin.",
+ "Die Einrichtung des Verbunds ist an diesem Server nicht lesbar.": "Küme yapılandırması bu sunucuda okunamıyor.",
+ "Die Rollen im Verbund haben gewechselt.": "Kümedeki roller değişti.",
+ "im System nicht vollständig eingetragen": "sisteme tam olarak girilmemiş",
  "Beide Server haben schon denselben Stand.": "Her iki sunucu da zaten aynı durumda."
 }

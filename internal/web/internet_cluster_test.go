@@ -49,6 +49,8 @@ func TestInternetClusterCard(t *testing.T) {
 	}{
 		"gleich":     {inetHAView("a", "a"), []string{"Beide Server haben denselben Stand", "server-zwei (passiv)", form, "PDH_HA_AUTOUPDATE=0"}, []string{sync, "every 3s"}},
 		"abweichend": {inetHAView("a", inet.KeyEmpty), []string{"Partner abweichend", form, sync, "1 Stammzertifikat, kein Proxy", "Proxy: http://proxy.example:3128"}, []string{"every 3s"}},
+		"nur hinterlegt": {func() *inet.ClusterView { v := inetHAView("a", "a"); v.Peer.Loose = true; return v }(), []string{"im System nicht vollständig eingetragen", "Partner abweichend", sync}, nil},
+		"nach Ausfall": {job(inet.JobDone, msg("Der aktive Server ist während der Änderung ausgefallen."), func(j *inet.Job) { j.Sync, j.Lost = true, true }), []string{"während der Änderung ausgefallen", form}, nil},
 		"weg": {func() *inet.ClusterView { v := inetHAView("a", "b"); v.PeerSeen = false; return v }(),
 			[]string{"ist nicht erreichbar. Eintragen geht erst"}, []string{form, sync, "Partner abweichend"}},
 		"alte Version": {func() *inet.ClusterView { v := inetHAView("a", "b"); v.Peer = nil; return v }(), []string{"ältere Version", "nicht bekannt"}, []string{form, sync}},

@@ -24,6 +24,8 @@ import (
 
 const (
 	inetHAGoneMsg = "Der Ausfallschutz antwortet nicht. Bitte zuerst am Server nachsehen: systemctl status pdh-ha"
+	inetHABadMsg  = "Die Einrichtung des Verbunds ist an diesem Server nicht lesbar."
+	inetRoleMsg   = "Die Rollen im Verbund haben gewechselt. Es wurde nichts geändert."
 	inetNextUnit  = "pdh-internet-nextcloud"
 )
 
@@ -47,10 +49,33 @@ func (a *updateAgent) inetHA(ctx context.Context) (*inet.ClusterView, error) {
 	if code, err := a.inetHADo(ctx, http.MethodGet, "/v1/internet", nil, &v); err != nil || code != http.StatusOK {
 		return nil, errors.New(inetHAGoneMsg)
 	}
+	if v.Err != "" || v.SelfID == "" { // nicht lesbar ist nicht dasselbe wie „kein Verbund“
+		return nil, errors.New(inetHABadMsg)
+	}
 	if v.PeerID == "" {
 		return nil, nil
 	}
 	return &v, nil
+}
+
+// inetMay fragt pdh-ha unmittelbar vor dem Start, ob ein Auftrag des Verbunds noch gilt: gleiche Amtszeit, gleiche Rollen.
+func (a *updateAgent) inetMay(ctx context.Context, from string, term uint64) error {
+	if from == "" { // von der Seite dieses Servers
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	var res struct {
+		Error string `json:"error"`
+	}
+	code, err := a.inetHADo(ctx, http.MethodPost, "/v1/internet/may", map[string]any{"from": from, "term": term}, &res)
+	switch {
+	case err != nil:
+		return errors.New(inetHAGoneMsg)
+	case code != http.StatusOK:
+		return errors.New(inetRoleMsg)
+	}
+	return nil
 }
 
 // inetHADo: Aufruf von pdh-ha am eigenen Socket. Wie haDo, aber die Frist kommt vom Aufrufer (eine Prüfung dauert).
@@ -181,8 +206,11 @@ func (a *updateAgent) inetNodeApplyHandler(w http.ResponseWriter, r *http.Reques
 	case req.Nextcloud != "" && !inetNCPathOK(req.Nextcloud):
 		inetFail(w, http.StatusBadRequest, "ungültiges Nextcloud-Verzeichnis")
 		return
+	case req.From == "" || req.Role != inet.RoleActive && req.Role != inet.RolePassive:
+		inetFail(w, http.StatusBadRequest, "ungültige Anfrage")
+		return
 	}
-	a.inetRun(w, r, inetTask{id: req.ID, action: req.Action, by: req.By, docker: req.Docker, nextcloud: req.Nextcloud, frist: req.Frist, cluster: true,
+	a.inetRun(w, r, inetTask{role: req.Role, may: func(ctx context.Context) error { return a.inetMay(ctx, req.From, req.Term) }, id: req.ID, action: req.Action, by: req.By, docker: req.Docker, nextcloud: req.Nextcloud, frist: req.Frist, cluster: true,
 		build: func() ([]inet.Cert, map[string]string, error) { return a.inetNodeFiles(req) }})
 }
 

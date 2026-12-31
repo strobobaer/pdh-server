@@ -76,7 +76,7 @@ R=$(api "$A" probe '{"keys":["github","go-proxy"]}')
 is "Prüfen nennt beide Server" "$R" '"peer":{"id"'; is "Ziel wird aufgebrochen" "$R" '"state":"broken"'
 is "am passiven abgelehnt" "$(api "$B" apply "{\"action\":\"add\",\"pem\":$(j <<<"$CA"),\"fingerprints\":[\"$(fp <<<"$CA")\"],\"by\":\"Labor\"}")" '"error"'
 is "angenommen" "$(add "$CA")" '"ok":true'
-SEEN=; for i in $(seq 240); do a=$(st "$A" phase); b=$(st "$B" phase); [[ $a == applying && $b == wait ]] && SEEN=ja; [[ $(v "$A" job.phase) == wait ]] && break; sleep .5; done
+SEEN=; MW=nie; for i in $(seq 240); do [[ $(role "$A") == *wartung* ]] && MW=an; a=$(st "$A" phase); b=$(st "$B" phase); [[ $a == applying && $b == wait ]] && SEEN=ja; [[ $(v "$A" job.phase) == wait ]] && break; sleep .5; done
 is "erst der passive, dann der aktive" "$SEEN" ja
 is "beide warten" "$(st "$A" phase) $(st "$B" phase)" "wait wait"
 is "keine Übernahme" "$(role "$A")" "aktiv primary"
@@ -84,7 +84,7 @@ is "Update gesperrt" "$(x "$A" "pdh-ha update start $(printf 'a%.0s' $(seq 40)) 
 ready; is "bestätigt" "$(confirm)" '"ok":true'; is "zieht nach" "$(until_v "$A" job.phase done)" "done"
 is "beide bestätigt" "$(st "$A" phase) $(st "$B" phase)" "confirmed confirmed"; is "gleich" "$(same)" gleich
 for s in eins zwei; do is "$s traut der Firewall" "$(x "$s" 'curl -sS -m 20 -o /dev/null -w "%{http_code}" https://github.com/ 2>&1')" 200; done
-is "Wartung endet von selbst" "$(mirror)" bereit
+is "Wartung war nie an" "$MW" nie; is "bereit" "$(mirror)" bereit
 CERT_A=$(etc "$A"); CERT_B=$(etc "$B")
 
 echo "2. Zurücknehmen von Hand und Frist"
@@ -95,6 +95,15 @@ ready; is "$A wie vorher" "$(etc "$A")" "$CERT_A"; is "$B wie vorher" "$(etc "$B
 add "$Z" >/dev/null; until_v "$A" job.phase wait >/dev/null; x "$A" "sed -i \"s/^deadline=.*/deadline=\$((\$(date +%s)+25))/\" /var/lib/pdh-internet/state"
 is "Frist abgelaufen" "$(until_v "$A" job.phase failed)" failed; is "beide zurück" "$(st "$A" phase) $(st "$B" phase)" "restored restored"
 ready; is "gleich" "$(same)" gleich; is "keine Übernahme" "$(role "$A")" "aktiv primary"; is "bereit" "$(mirror)" bereit
+
+for s in eins zwei; do x "$s" 'systemctl start docker'; done
+DA=$(x "$A" 'systemctl show -p InvocationID --value docker'); DB=$(x "$B" 'systemctl show -p InvocationID --value docker'); TERM_A=$(x "$A" 'pdh-ha status --json' | grep -o '"term": *[0-9]*' | head -1)
+add "$Z" true >/dev/null; MW=nie; for i in $(seq 240); do [[ $(role "$A") == *wartung* ]] && MW=an; [[ $(v "$A" job.phase) == wait ]] && break; sleep .5; done
+is "Docker an beiden neu gestartet" "$([[ $DA != "$(x "$A" 'systemctl show -p InvocationID --value docker')" && $DB != "$(x "$B" 'systemctl show -p InvocationID --value docker')" ]] && echo ja)" ja
+is "Docker läuft" "$(x "$A" 'systemctl is-active docker') $(x "$B" 'systemctl is-active docker')" "active active"; ready
+api "$A" revert "{\"id\":\"$(st "$A" id)\",\"by\":\"Labor\"}" >/dev/null; is "Auftrag endet" "$(until_v "$A" job.phase failed)" failed; ready
+is "Neustart von Docker: keine Übernahme, nie Wartung" "$MW $(role "$A") $(x "$A" 'pdh-ha status --json' | grep -o '"term": *[0-9]*' | head -1)" "nie aktiv primary frei sync $TERM_A"
+for s in eins zwei; do x "$s" 'systemctl stop docker.socket docker containerd 2>/dev/null; true'; done; is "gleich" "$(same)" gleich; is "bereit" "$(mirror)" bereit
 
 echo "3. Der andere Server kann nicht"
 x "$B" 'mv /usr/sbin/update-ca-certificates /usr/sbin/uca'; add "$Z" >/dev/null
@@ -162,7 +171,29 @@ x "$A" 'pdh-ha maintenance on >/dev/null; systemctl stop pdh-ha'; is "kein Eintr
 is "Seite lädt" "$(api "$A" status)" '"ha_err"'; is "Prüfen geht" "$(api "$A" probe '{"keys":["github"]}')" '"state"'
 x "$A" 'systemctl start pdh-ha; sleep 5; pdh-ha maintenance off >/dev/null'; is "bereit" "$(mirror)" bereit
 
-echo "11. Alles entfernen"
+echo "11. Der aktive Server fällt mitten im Auftrag aus, Automatik echt"
+x "$A" "pdh-ha settings '{\"settings\":{\"tick_s\":1,\"fence_s\":5,\"takeover_trio_s\":15,\"takeover_duo_s\":20,\"cooldown_min\":0,\"max_per_day\":20,\"async_after_s\":3,\"lag_limit_mb\":16,\"slot_keep_gb\":20,\"auto_mode\":\"real\"},\"gateway_targets\":[\"172.31.77.1\"]}'"
+sleep 5; is "Automatik echt" "$(x "$B" 'pdh-ha status --json')" '"auto_mode":"real"'; is "bereit" "$(mirror)" bereit
+crash() { docker kill -s KILL "$N-$A-1" >/dev/null; local t=$A; A=$B; B=$t; is "der andere übernimmt" "$(until_role "$A" "aktiv primary" 120)" "aktiv primary"; }
+back() { docker start "$N-$B-1" >/dev/null; is "$B wieder da" "$(mirror)" bereit; ready; }
+expire() { x "$1" "[[ \$(sed -n 's/^phase=//p' /var/lib/pdh-internet/state) != wait ]] || sed -i \"s/^deadline=.*/deadline=\$((\$(date +%s)+${2:-3}))/\" /var/lib/pdh-internet/state"; }
+phases() { local i; for i in $(seq 120); do [[ "$(st "$A" phase) $(st "$B" phase)" == "$1" ]] && break; sleep 1; done; echo "$(st "$A" phase) $(st "$B" phase)"; }
+KEEP=$(v "$A" self.key)
+echo " a) in Schritt 2, während der aktive anwendet"
+is "angenommen" "$(add "$Y")" '"ok":true'; for i in $(seq 400); do [[ $(st "$A" phase) == applying ]] && break; sleep .2; done; is "läuft hier" "$(st "$A" phase)" applying
+crash; expire "$A"; back; is "beide nehmen zurück" "$(phases "restored restored")" "restored restored"; is "gleich, wie vorher" "$(same 120)$(v "$A" self.key)" "gleich$KEEP"; is "bereit" "$(mirror)" bereit
+echo " b) kurz vor dem Ende der Frist"
+add "$Y" >/dev/null; until_v "$A" job.phase wait >/dev/null; expire "$A" 15; sleep 3
+crash; expire "$A"; back; is "beide nehmen zurück" "$(phases "restored restored")" "restored restored"; is "gleich, wie vorher" "$(same 120)$(v "$A" self.key)" "gleich$KEEP"; is "bereit" "$(mirror)" bereit
+echo " c) nach der Bestätigung hier, der andere weiß nichts davon und wartet noch"
+add "$Y" >/dev/null; until_v "$A" job.phase wait >/dev/null; ready; link I; is "hier bestätigt" "$(confirm)$(st "$A" phase)" confirmed; is "dort offen" "$(st "$B" phase)" wait
+crash; back; is "wird dort bestätigt" "$(phases "confirmed confirmed")" "confirmed confirmed"; is "gleich" "$(same 120)" gleich; is "die Änderung gilt" "$([[ $(v "$A" self.key) != "$KEEP" ]] && echo ja)" ja; is "bereit" "$(mirror)" bereit
+echo " d) ebenso, aber der andere hat schon zurückgenommen"
+KEEP=$(v "$A" self.key); add "$Z" >/dev/null; until_v "$A" job.phase wait >/dev/null; ready; link I; confirm >/dev/null; is "hier bestätigt" "$(st "$A" phase)" confirmed
+crash; expire "$A"; for i in $(seq 90); do [[ $(st "$A" phase) == restored ]] && break; sleep 1; done; is "dort zurückgenommen" "$(st "$A" phase)" restored; back
+is "von selbst angeglichen" "$(same 180)$(v "$A" self.key)" "gleich$KEEP"; is "Seite sagt es" "$(until_v "$A" job.phase "done" 60)$(v "$A" job.msg)" "Der aktive Server ist während der Änderung ausgefallen"; is "bereit" "$(mirror)" bereit
+
+echo "12. Alles entfernen"
 is "Notausgang an beiden" "$(x "$A" 'pdh-internet aus')$(x "$B" 'pdh-internet aus')$(st "$A" phase)$(st "$B" phase)" offoff; ready
 is "$A wie am Anfang" "$(etc "$A")" "$START_A"; is "$B wie am Anfang" "$(etc "$B")" "$START_B"
 for s in eins zwei; do is "$s: Kennwort weg" "[$(leaks $s)]" "[]"; x "$s" 'systemctl start lab-route'; done

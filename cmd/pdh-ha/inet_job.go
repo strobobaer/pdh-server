@@ -8,6 +8,8 @@ package main
 //
 // Der gewünschte Stand samt Kennwort liegt nur im Speicher. internet.json nennt Auftrag und Schritt, nie Angaben.
 // Nichts davon hält eine Übernahme oder einen Rollentausch auf: Verliert dieser Server die Rolle, endet der Auftrag.
+// Auch die Wartung des Ausfallschutzes schaltet der Auftrag nie ein: Der andere Server übernimmt nur, wenn dieser weg ist,
+// nicht, wenn PDH oder Docker neu starten. Mit Wartung bliebe er stehen, fiele dieser Server mitten im Auftrag aus.
 
 import (
 	"context"
@@ -19,6 +21,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -39,9 +42,7 @@ const (
 	inetSoftMax   = 3 * time.Minute  // so lange wird ein belegter Agent noch einmal gefragt
 	inetGoneMax   = 3 * time.Minute  // anderer Server während des Anwendens nicht gesehen
 	inetLateMax   = 40 * time.Minute // Bestätigen und Zurücknehmen nachholen; danach hat der Wecker drüben entschieden
-	inetMaintMax  = 20 * time.Minute
-	inetMaintRest = 30 * time.Second
-	inetInfoMax   = 2 * time.Minute // älter = unbekannt
+	inetInfoMax   = 2 * time.Minute  // älter = unbekannt
 	inetCallLimit = 60 * time.Second
 )
 
@@ -59,6 +60,8 @@ const (
 	inetMsgRole        = "Die Rollen im Verbund haben gewechselt. Jeder Server nimmt eine unbestätigte Änderung von selbst zurück."
 	inetMsgLater       = "An diesem Server gilt die Änderung. Am anderen Server fehlt sie noch und wird nachgeholt."
 	inetMsgPeerBack    = "An diesem Server gilt die Änderung. Der andere Server hat sie zurückgenommen:"
+	inetMsgLost        = "Der aktive Server ist während der Änderung ausgefallen. Sie gilt jetzt an keinem der beiden Server, bitte neu eintragen."
+	inetMsgLoose       = "An diesem Server ist nicht alles eingetragen, was hinterlegt ist. Bitte zuerst die Rollen tauschen und dann angleichen."
 	inetMsgSynced      = "Der andere Server hat jetzt denselben Stand."
 	inetMsgNoCluster   = "Der Verbund ist gerade nicht bereit:"
 	inetMsgBusy        = "Eine Änderung am Internetzugang läuft gerade – bitte kurz warten"
@@ -75,14 +78,13 @@ type inetJob struct {
 	Term      uint64    `json:"term"`
 	Docker    bool      `json:"docker"`
 	Nextcloud string    `json:"nextcloud,omitempty"`
-	StepAt    time.Time `json:"step_at"`              // Beginn des Schritts
-	Sent      bool      `json:"sent,omitempty"`       // Auftrag des Schritts ist angenommen
-	Cancel    bool      `json:"cancel,omitempty"`     // von Hand abgebrochen
-	PeerNote  time.Time `json:"peer_note,omitzero"`   // letzte Ablehnung vor dem Auftrag, je Server nach dessen Uhr
-	SelfNote  time.Time `json:"self_note,omitzero"`   //
-	PeerGone  time.Time `json:"peer_gone,omitzero"`   // seit wann nicht gesehen
-	RetryAt   time.Time `json:"retry_at,omitzero"`    // nächster Aufruf
-	PeerKnown bool      `json:"peer_known,omitempty"` // der andere Server hat den Auftrag gemeldet
+	StepAt    time.Time `json:"step_at"`            // Beginn des Schritts
+	Sent      bool      `json:"sent,omitempty"`     // Auftrag des Schritts ist angenommen
+	Cancel    bool      `json:"cancel,omitempty"`   // von Hand abgebrochen
+	PeerNote  time.Time `json:"peer_note,omitzero"` // letzte Ablehnung vor dem Auftrag, je Server nach dessen Uhr
+	SelfNote  time.Time `json:"self_note,omitzero"` //
+	PeerGone  time.Time `json:"peer_gone,omitzero"` // seit wann nicht gesehen
+	RetryAt   time.Time `json:"retry_at,omitzero"`  // nächster Aufruf
 }
 
 // inetWatch: eine hier offene Änderung. Wird sie bestätigt und fehlt sie drüben, wird sie einmal nachgeholt.
@@ -97,21 +99,24 @@ type inetWatch struct {
 type inetBook struct {
 	Job    *inetJob   `json:"job,omitempty"`
 	Watch  *inetWatch `json:"watch,omitempty"`
-	Maint  uint64     `json:"maint,omitempty"`   // Stand der Wartung, die der Auftrag eingeschaltet hat
+	Healed string     `json:"healed,omitempty"`  // Änderung, die von selbst schon einmal angeglichen wurde (inetHeal)
 	NCTerm uint64     `json:"nc_term,omitempty"` // Amtszeit, in der Nextcloud hier abgeglichen wurde
+
+	bundle *inet.Bundle // zum offenen Auftrag, nie gespeichert; immer zusammen mit ihm gesetzt
 }
 
 type inetRun struct {
-	mu     sync.Mutex // schützt book und bundle, nie während eines Aufrufs gehalten
+	mu     sync.Mutex // schützt book, nie während eines Aufrufs gehalten; Reihenfolge: erst mu, dann daemon.mu
 	book   *inetBook
-	bundle *inet.Bundle // zum offenen Auftrag
 	kick   chan struct{}
 	own    atomic.Pointer[inet.NodeInfo]
-	busy   atomic.Bool // Auftrag oder Änderung hier offen (für das Update, ohne mu)
+	busy   atomic.Bool  // Auftrag oder Änderung hier offen (für das Update, ohne mu)
+	claims atomic.Int32 // gerade für den anderen Server beim Agenten beauftragt (inetTake)
 
 	// nur in der Schleife
-	restAt  time.Time
 	ncAt    time.Time
+	undoAt  time.Time
+	healAt  time.Time
 	crashAt time.Time
 }
 
@@ -161,16 +166,16 @@ func (d *daemon) inetEdit(fn func(*inetBook) error) error {
 	if err != nil {
 		return errors.New(inetMsgNotSaved)
 	}
-	d.inet.book = &cp
 	if !cp.Job.open() {
-		d.inet.bundle = nil // samt Kennwort
+		cp.bundle = nil // samt Kennwort
 	}
+	d.inet.book = &cp
 	return nil
 }
 
 func (j *inetJob) open() bool { return j != nil && j.Job.Open() }
 
-func (d *daemon) inetSnapshot() (inetBook, *inet.Bundle) {
+func (d *daemon) inetSnapshot() inetBook {
 	d.inet.mu.Lock()
 	defer d.inet.mu.Unlock()
 	b, _ := d.inetBookLocked()
@@ -179,7 +184,7 @@ func (d *daemon) inetSnapshot() (inetBook, *inet.Bundle) {
 		j := *b.Job
 		cp.Job = &j
 	}
-	return cp, d.inet.bundle
+	return cp
 }
 
 // inetStepTo: Schritt wechseln, nur wenn der Auftrag noch derselbe ist.
@@ -204,6 +209,7 @@ func (d *daemon) inetStepTo(id, phase, msg string, more ...func(*inetBook)) {
 	})
 	if err != nil {
 		log.Printf("internetzugang: Auftrag %s: %v", id, err)
+		return // der nächste Takt versucht es wieder; sofort noch einmal hieße ohne Pause
 	}
 	if ended {
 		kind := "info"
@@ -256,13 +262,13 @@ func (d *daemon) inetPeer(id string) *inet.NodeInfo {
 }
 
 // inetOpenLocked: Eine Änderung am Internetzugang ist offen, hier oder am anderen Server. Solange startet kein Update:
-// Beide starten dieselben Dienste neu.
+// Beide starten dieselben Dienste neu. Eine Rücknahme, die nicht gelingt, sperrt nur so lange wie beim Agenten (inet.Holds).
 func (d *daemon) inetOpenLocked(partner string) bool {
-	if d.inet.busy.Load() {
+	if d.inet.busy.Load() || d.inet.claims.Load() > 0 {
 		return true
 	}
 	v := d.views[partner]
-	return v.seen() && v.Last.Inet != nil && v.Last.Inet.Now.Open()
+	return v.seen() && v.Last.Inet.Blocks()
 }
 
 // ── Aufträge annehmen ───────────────────────────────────────
@@ -304,14 +310,14 @@ func (d *daemon) inetRead() *inet.NodeInfo {
 	return n
 }
 
-func (d *daemon) inetStart(req inetJobReq, sync, auto bool) error {
+func (d *daemon) inetStart(req inetJobReq, sync, auto, lost bool) error {
 	term, _, info, err := d.inetReady()
 	if err != nil {
 		return err
 	}
 	now := d.wall()
 	j := &inetJob{Term: term, Docker: req.Docker, Nextcloud: req.Nextcloud, StepAt: now}
-	j.Job = inet.Job{ID: req.ID, By: cutRunes(oneLine(req.By), 80), Action: req.Action, Sync: sync, Auto: auto, Phase: inet.JobPeer, Started: now, Changed: now}
+	j.Job = inet.Job{ID: req.ID, By: cutRunes(oneLine(req.By), 80), Action: req.Action, Sync: sync, Auto: auto, Lost: lost, Phase: inet.JobPeer, Started: now, Changed: now}
 	if info.Now != nil {
 		j.PeerNote = info.Now.NoteAt
 	}
@@ -323,18 +329,19 @@ func (d *daemon) inetStart(req inetJobReq, sync, auto bool) error {
 		if b.Job.open() {
 			return errors.New(inetMsgBusy)
 		}
-		b.Job, b.Watch = j, nil
+		b.Job, b.Watch, b.bundle = j, nil, &bundle
+		// Ein Update startet unter demselben Schloss: Einer von beiden sieht den anderen
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		if d.updateOpenLocked() {
+			return errors.New(inetMsgUpdate)
+		}
+		d.inet.busy.Store(true)
 		return nil
 	})
 	if err != nil {
-		return err
+		return err // busy stellt der nächste Takt richtig
 	}
-	d.inet.mu.Lock()
-	if d.inet.book.Job.ID == j.ID {
-		d.inet.bundle = &bundle
-	}
-	d.inet.mu.Unlock()
-	d.inet.busy.Store(true)
 	text := "Internetzugang: Änderung im Verbund begonnen, zuerst am anderen Server"
 	if sync {
 		text = "Internetzugang: Der andere Server wird angeglichen"
@@ -351,7 +358,7 @@ func inetNewID() string {
 }
 
 // inetSync: „Angleichen“ – der andere Server bekommt den Stand von diesem.
-func (d *daemon) inetSync(by string, docker bool, nextcloud string, auto bool) error {
+func (d *daemon) inetSync(by string, docker bool, nextcloud string, auto, lost bool) error {
 	b, err := inet.ReadBundle(d.inetRoot)
 	if err != nil {
 		return errors.New(inetMsgUnreadable)
@@ -360,10 +367,13 @@ func (d *daemon) inetSync(by string, docker bool, nextcloud string, auto bool) e
 	if err != nil {
 		return err
 	}
-	if info.Key == b.Key() {
+	if own := d.inet.own.Load(); own != nil && own.Loose {
+		return errors.New(inetMsgLoose)
+	}
+	if info.Key == b.Key() && !info.Loose {
 		return errors.New(inetMsgSame)
 	}
-	return d.inetStart(inetJobReq{ID: inetNewID(), Action: "sync", By: by, Docker: docker, Nextcloud: nextcloud, Bundle: b}, true, auto)
+	return d.inetStart(inetJobReq{ID: inetNewID(), Action: "sync", By: by, Docker: docker, Nextcloud: nextcloud, Bundle: b}, true, auto, lost)
 }
 
 // inetCancel: vor dem Anwenden an diesem Server abbrechen. Danach nimmt der Agent zurück, und der Auftrag folgt ihm.
@@ -420,10 +430,8 @@ func (d *daemon) inetTick(ctx context.Context) {
 		return
 	}
 	own := d.inetRead()
-	b, bundle := d.inetSnapshot()
-	d.inet.busy.Store(b.Job.open() || own.Now.Open())
+	b := d.inetBusy(own)
 	term, peer, seen, err := d.sshActive()
-	d.inetMaint(own, b, err == nil)
 	if err != nil || b.Job.open() && b.Job.Term != term {
 		if b.Job.open() {
 			d.mu.Lock()
@@ -440,11 +448,22 @@ func (d *daemon) inetTick(ctx context.Context) {
 		pi = d.inetPeer(peer.ID)
 	}
 	if b.Job.open() {
-		d.inetStep(ctx, *b.Job, bundle, peer, own, pi)
+		d.inetStep(ctx, *b.Job, b.bundle, peer, own, pi)
 		return
 	}
 	d.inetNextcloud(ctx, own, b, term)
+	d.inetLeftover(ctx, own, pi, b, peer, term)
 	d.inetCatchUp(own, pi, b, term)
+	d.inetHeal(ctx, own, pi, peer, term)
+}
+
+// inetBusy stellt busy zusammen mit der gelesenen Ablage: Ein gleichzeitig angenommener Auftrag geht nicht unter.
+func (d *daemon) inetBusy(own *inet.NodeInfo) inetBook {
+	d.inet.mu.Lock()
+	b, _ := d.inetBookLocked()
+	d.inet.busy.Store(b.Job.open() || own.Blocks())
+	d.inet.mu.Unlock()
+	return d.inetSnapshot()
 }
 
 // inetStep: ein Schritt des Auftrags. own und pi sind die gemeldeten Stände; pi = nil: der andere Server ist nicht zu sehen.
@@ -461,9 +480,6 @@ func (d *daemon) inetStep(ctx context.Context, j inetJob, bundle *inet.Bundle, p
 		gone = now.Sub(j.PeerGone)
 	}
 	theirs := pi != nil && pi.Now.Is(j.ID)
-	if theirs && !j.PeerKnown {
-		d.inetJobEdit(j.ID, func(j *inetJob) { j.PeerKnown = true })
-	}
 	back := func(msg string) { d.inetStepTo(j.ID, inet.JobBack, msg) }
 	switch j.Phase {
 	case inet.JobPeer:
@@ -516,7 +532,7 @@ func (d *daemon) inetStep(ctx context.Context, j inetJob, bundle *inet.Bundle, p
 		case mine && own.Now.Phase == "confirmed":
 			d.inetStepTo(j.ID, inet.JobConfirm, "")
 		case mine && (own.Now.Phase == "restored" || own.Now.Phase == "restore_failed"):
-			back(inetMsgSelfNo + " " + own.Now.Msg)
+			back(inetMsgSelfNo + " " + inetReason(own.Now.Msg))
 		case mine: // applying
 			if took > inetStepMax {
 				back(inetMsgSelfLate)
@@ -550,10 +566,15 @@ func (d *daemon) inetStep(ctx context.Context, j inetJob, bundle *inet.Bundle, p
 	case inet.JobWait:
 		switch {
 		case own.Now.Is(j.ID) && own.Now.Phase == "wait":
+			if j.Cancel { // kam beim Übergang in diesen Schritt an
+				back(inetMsgCancel)
+			} else if took > inetLateMax { // der Wecker hier arbeitet nicht
+				back(inetMsgSelfLate)
+			}
 		case own.Now.Is(j.ID) && own.Now.Phase == "confirmed":
 			d.inetStepTo(j.ID, inet.JobConfirm, "")
 		case own.Now.Is(j.ID) && own.Now.Msg != "":
-			back(own.Now.Msg)
+			back(inetReason(own.Now.Msg))
 		default:
 			back(inetMsgCancel)
 		}
@@ -573,8 +594,11 @@ func (d *daemon) inetStep(ctx context.Context, j inetJob, bundle *inet.Bundle, p
 			if j.Sync {
 				msg = inetMsgSynced
 			}
+			if j.Lost {
+				msg = inetMsgLost
+			}
 			d.inetStepTo(j.ID, inet.JobDone, msg)
-		case theirs && pi.Now.Phase == "restored" && strings.HasPrefix(pi.Now.Msg, inet.MsgTimeout):
+		case theirs && inetTimedOut(pi.Now):
 			later()
 		case theirs && pi.Now.Phase == "restored":
 			d.inetStepTo(j.ID, inet.JobFailed, firstText(map[bool]string{true: inetMsgPeerNo}[j.Sync], inetMsgPeerBack)+" "+pi.Now.Msg)
@@ -591,19 +615,17 @@ func (d *daemon) inetStep(ctx context.Context, j inetJob, bundle *inet.Bundle, p
 	case inet.JobBack:
 		switch {
 		case own.Now.Is(j.ID) && own.Now.Open(): // das Skript hier ist noch dabei
-			if j.Cancel && own.Now.Phase == "wait" && !now.Before(j.RetryAt) {
+			if own.Now.Phase == "wait" && !now.Before(j.RetryAt) {
 				d.inetJobEdit(j.ID, func(j *inetJob) { j.RetryAt = now.Add(20 * time.Second) })
-				_, _ = d.inetAgent(ctx, "/v1/internet/node/revert", map[string]string{"id": j.ID, "by": j.By}, nil)
+				d.inetUndoSelf(ctx, j)
 			}
 		case theirs && (pi.Now.Phase == "wait" || pi.Now.Phase == "restore_failed"):
 			if !now.Before(j.RetryAt) {
 				d.inetJobEdit(j.ID, func(j *inetJob) { j.RetryAt = now.Add(20 * time.Second) })
-				if _, err := d.inetPeerCall(ctx, peer, inetPeerReq{Term: j.Term, Op: "revert", ID: j.ID, By: j.By}); err != nil {
-					log.Printf("internetzugang: Zurücknehmen am anderen Server: %v", err)
-				}
+				d.inetUndoPeer(ctx, j, peer)
 			}
 		case theirs && pi.Now.Open(): // applying
-		case pi != nil && (theirs || took > 30*time.Second && !j.PeerKnown || took > 2*time.Minute):
+		case pi != nil && (theirs || took > 30*time.Second): // meldet er sich später doch damit, räumt inetLeftover auf
 			d.inetStepTo(j.ID, inet.JobFailed, "")
 		}
 		if took > inetLateMax {
@@ -612,8 +634,37 @@ func (d *daemon) inetStep(ctx context.Context, j inetJob, bundle *inet.Bundle, p
 	}
 }
 
+func (d *daemon) inetUndoSelf(ctx context.Context, j inetJob) {
+	if _, err := d.inetAgent(ctx, "/v1/internet/node/revert", map[string]string{"id": j.ID, "by": j.By}, nil); err != nil {
+		log.Printf("internetzugang: Zurücknehmen an diesem Server: %v", err)
+	}
+}
+
+func (d *daemon) inetUndoPeer(ctx context.Context, j inetJob, peer clusterNode) {
+	res, err := d.inetPeerCall(ctx, peer, inetPeerReq{Term: j.Term, Op: "revert", ID: j.ID, By: j.By})
+	if err == nil && res.Err != "" {
+		err = errors.New(res.Err)
+	}
+	if err != nil {
+		log.Printf("internetzugang: Zurücknehmen am anderen Server: %v", err)
+	}
+}
+
+// inetReason: der Grund aus einer Meldung des Skripts, ohne den Satz zum Zwischenstand einer laufenden Rücknahme.
+func inetReason(msg string) string {
+	for _, s := range []string{" Die Rücknahme läuft.", " Der Server wartet mit dem Neustart", " Der vorige Stand ließ sich noch nicht", " Der Neustart steht noch aus", " Der Zustand ließ sich nicht speichern"} {
+		msg, _, _ = strings.Cut(msg, s)
+	}
+	return msg
+}
+
+// inetTimedOut: zurückgenommen, weil niemand bestätigt hat (nicht von Hand und nicht wegen eines Fehlers).
+func inetTimedOut(c *inet.Change) bool {
+	return c != nil && c.Phase == "restored" && strings.HasPrefix(c.Msg, inet.MsgTimeout)
+}
+
 func inetPeerFail(j inetJob, msg string) string {
-	s := inetMsgPeerNo + " " + msg
+	s := inetMsgPeerNo + " " + inetReason(msg)
 	if !j.Sync {
 		s += " " + inetMsgBoth
 	}
@@ -621,7 +672,7 @@ func inetPeerFail(j inetJob, msg string) string {
 }
 
 func (d *daemon) inetApplyReq(j inetJob, b inet.Bundle, frist int) *inet.NodeApply {
-	return &inet.NodeApply{ID: j.ID, Action: j.Action, By: j.By, Docker: j.Docker, Nextcloud: j.Nextcloud, Frist: frist, Bundle: b}
+	return &inet.NodeApply{From: d.nodeID(), Term: j.Term, Role: inet.RoleActive, ID: j.ID, Action: j.Action, By: j.By, Docker: j.Docker, Nextcloud: j.Nextcloud, Frist: frist, Bundle: b}
 }
 
 // inetCatchUp: Eine hier offene Änderung merken; ist sie bestätigt und fehlt sie drüben, genau einmal nachholen. Alles andere
@@ -640,15 +691,71 @@ func (d *daemon) inetCatchUp(own, pi *inet.NodeInfo, b inetBook, term uint64) {
 	case w.Term != term || !own.Now.Is(w.ID) || own.Now.Phase != "confirmed" || own.Key == "":
 		_ = d.inetEdit(func(b *inetBook) error { b.Watch = nil; return nil })
 	case pi == nil || pi.Now.Open() || pi.Key == "": // warten, bis der andere Server wieder da und fertig ist
-	case pi.Key == own.Key:
+	case pi.Key == own.Key && !pi.Loose:
 		_ = d.inetEdit(func(b *inetBook) error { b.Watch = nil; return nil })
 	case d.updateOpen():
 	default:
-		err := d.inetSync(w.By, w.Docker, w.Nextcloud, true)
-		_ = d.inetEdit(func(b *inetBook) error { b.Watch = nil; return nil })
+		err := d.inetSync(w.By, w.Docker, w.Nextcloud, true, false)
+		_ = d.inetEdit(func(b *inetBook) error { b.Watch, b.Healed = nil, w.ID; return nil })
 		if err != nil {
 			d.event("warn", "Internetzugang: Am anderen Server nicht nachgeholt: "+err.Error())
 		}
+	}
+}
+
+// inetLeftover: Der letzte Auftrag ist gescheitert, aber ein Server hat ihn danach doch noch angewendet (die Annahme kam spät an).
+// Er nimmt ihn gleich zurück, statt bis zum Ende seiner Frist zu warten.
+func (d *daemon) inetLeftover(ctx context.Context, own, pi *inet.NodeInfo, b inetBook, peer clusterNode, term uint64) {
+	j, now := b.Job, d.wall()
+	if j == nil || j.Phase != inet.JobFailed || j.Term != term || now.Before(d.inet.undoAt) || own.Now.Is(j.ID) && own.Now.Phase == "confirmed" {
+		return
+	}
+	d.inet.undoAt = now.Add(20 * time.Second)
+	if own.Now.Is(j.ID) && own.Now.Phase == "wait" {
+		d.inetUndoSelf(ctx, *j)
+	}
+	if pi != nil && pi.Now.Is(j.ID) && pi.Now.Phase == "wait" {
+		d.inetUndoPeer(ctx, *j, peer)
+	}
+}
+
+// inetHeal: Der aktive Server fiel aus, nachdem die Änderung bei ihm bestätigt war, aber bevor der andere davon wusste. Beide
+// nennen dann dieselbe Kennung mit verschiedenem Ausgang. Wartet einer noch, wird er bestätigt: Die Entscheidung der Person
+// steht fest. Hat er schon wegen Zeitablauf zurückgenommen, gilt der Stand dieses Servers, denn mit ihm arbeitet der Verbund;
+// der andere bekommt ihn, einmal je Änderung. Von Hand Zurückgenommenes bleibt, wie es ist.
+func (d *daemon) inetHeal(ctx context.Context, own, pi *inet.NodeInfo, peer clusterNode, term uint64) {
+	now := d.wall()
+	if pi == nil || own.Now == nil || !pi.Now.Is(own.Now.ID) || now.Before(d.inet.healAt) || d.updateOpen() {
+		return
+	}
+	b := d.inetSnapshot() // inetCatchUp kann gerade begonnen haben
+	if b.Job.open() {
+		return
+	}
+	id := own.Now.ID
+	mine, theirs := own.Now.Phase == "confirmed", pi.Now.Phase == "confirmed"
+	var err error
+	switch {
+	case theirs && own.Now.Phase == "wait":
+		_, err = d.inetAgent(ctx, "/v1/internet/node/confirm", map[string]string{"id": id, "by": pi.Now.ConfirmedBy}, nil)
+	case mine && pi.Now.Phase == "wait":
+		var res inetPeerResp
+		if res, err = d.inetPeerCall(ctx, peer, inetPeerReq{Term: term, Op: "confirm", ID: id, By: own.Now.ConfirmedBy}); err == nil && res.Err != "" {
+			err = errors.New(res.Err)
+		}
+	case b.Healed != id && b.Watch == nil && (theirs && inetTimedOut(own.Now) || mine && inetTimedOut(pi.Now)):
+		if pi.Key != own.Key || pi.Loose {
+			if err = d.inetSync(own.Now.By, own.Now.Docker, "", true, theirs); err != nil {
+				break
+			}
+		}
+		_ = d.inetEdit(func(b *inetBook) error { b.Healed = id; return nil })
+	default:
+		return
+	}
+	d.inet.healAt = now.Add(20 * time.Second)
+	if err != nil {
+		log.Printf("internetzugang: Abgleich nach einem Ausfall: %v", err)
 	}
 }
 
@@ -656,73 +763,19 @@ func (d *daemon) inetCatchUp(own, pi *inet.NodeInfo, b inetBook, term uint64) {
 // einmal je Amtszeit ab.
 func (d *daemon) inetNextcloud(ctx context.Context, own *inet.NodeInfo, b inetBook, term uint64) {
 	now := d.wall()
-	if b.NCTerm == term || own.Now == nil || own.Now.Phase == "" || own.Now.Open() || now.Before(d.inet.ncAt) {
+	if b.NCTerm == term || own.Now.Open() || now.Before(d.inet.ncAt) {
 		return
+	}
+	if own.Now == nil || own.Now.Phase == "" { // hier nie etwas eingetragen: nur, wenn der andere Server seinen Proxy hinterlassen hat
+		if _, err := os.Stat(filepath.Join(d.inetRoot, "/etc/pdh/internet-nextcloud/nc-proxy")); err != nil {
+			return
+		}
 	}
 	d.inet.ncAt = now.Add(time.Minute)
 	if _, err := d.inetAgent(ctx, "/v1/internet/node/nextcloud", struct{}{}, nil); err != nil {
 		return
 	}
 	_ = d.inetEdit(func(b *inetBook) error { b.NCTerm = term; return nil })
-}
-
-// inetMaint: Wartung, solange das PDH am aktiven Server deswegen neu startet; sonst löste der Neustart eine Übernahme aus.
-// Ausgeschaltet wird nur die eigene, auch nach einem Rollentausch. Eine schon eingeschaltete bleibt, wie sie ist.
-func (d *daemon) inetMaint(own *inet.NodeInfo, b inetBook, active bool) {
-	now, need := d.wall(), false
-	if active {
-		since := time.Time{}
-		if c := own.Now; c != nil {
-			since = c.Started
-			if !c.UndoAt.IsZero() {
-				since = c.UndoAt
-			}
-			need = c.Phase == "applying" || c.Phase == "restore_failed"
-			if c.Phase == "wait" {
-				need, since = !c.Deadline.IsZero() && c.Deadline.Sub(now) < 20*time.Second, now
-			}
-		}
-		if b.Job.open() && b.Job.Phase == inet.JobSelf {
-			need, since = true, b.Job.StepAt
-		}
-		need = need && now.Sub(since) < inetMaintMax
-	}
-	if need {
-		d.inet.restAt = time.Time{}
-		if b.Maint != 0 {
-			return
-		}
-		d.mu.Lock()
-		on := d.p.Maint
-		d.mu.Unlock()
-		if on || d.setMaintenance(true) != nil {
-			return
-		}
-		d.mu.Lock()
-		seq := d.p.MaintSeq
-		d.mu.Unlock()
-		d.event("info", "Wartung nur für die Änderung am Internetzugang, sie endet von selbst")
-		_ = d.inetEdit(func(b *inetBook) error { b.Maint = seq; return nil })
-		return
-	}
-	if b.Maint == 0 {
-		return
-	}
-	if d.inet.restAt.IsZero() { // das PDH braucht nach dem Neustart noch etwas
-		d.inet.restAt = now
-	}
-	if now.Sub(d.inet.restAt) < inetMaintRest {
-		return
-	}
-	d.mu.Lock()
-	mine := d.p.Maint && d.p.MaintSeq == b.Maint
-	d.mu.Unlock()
-	if mine {
-		if err := d.setMaintenance(false); err != nil {
-			return
-		}
-	}
-	_ = d.inetEdit(func(b *inetBook) error { b.Maint = 0; return nil })
 }
 
 // ── Aufrufe ─────────────────────────────────────────────────
@@ -778,8 +831,11 @@ var errInetOld = errors.New(inetMsgPeerOld)
 func (d *daemon) inetPeerCall(ctx context.Context, peer clusterNode, req inetPeerReq) (res inetPeerResp, err error) {
 	ctx, cancel := context.WithTimeout(ctx, inetCallLimit)
 	defer cancel()
-	if err = d.inetPeerFn(ctx, peer, inetPeerPath, req, &res); err != nil && strings.Contains(err.Error(), "404") {
-		err = errInetOld
+	if err = d.inetPeerFn(ctx, peer, inetPeerPath, req, &res); err != nil {
+		var he *peerHTTPError
+		if errors.As(err, &he) && he.code == http.StatusNotFound {
+			err = errInetOld
+		}
 	}
 	return res, err
 }
@@ -813,15 +869,27 @@ func (d *daemon) inetTake(ctx context.Context, from string, req inetPeerReq) (re
 	defer d.inet.poke()
 	switch {
 	case req.Op == "apply" && req.Apply != nil:
-		if d.updateOpen() {
+		d.mu.Lock()
+		update := d.updateOpenLocked()
+		if !update {
+			d.inet.claims.Add(1) // wie in inetStart: Annahme und Update schließen sich aus
+		}
+		d.mu.Unlock()
+		if update {
 			return inetPeerResp{Err: inetMsgUpdate, Soft: true}
 		}
+		defer func() {
+			d.inetBusy(d.inetRead())
+			d.inet.claims.Add(-1)
+		}()
 		if own := d.inetRead(); own.Now.Is(req.Apply.ID) {
 			return inetPeerResp{} // schon angenommen, die Antwort ging verloren
 		}
-		return fail(d.inetAgent(ctx, "/v1/internet/node/apply", req.Apply, nil))
+		ap := *req.Apply
+		ap.From, ap.Term, ap.Role = from, req.Term, inet.RolePassive // der Agent fragt unmittelbar vor dem Start noch einmal nach (inetMay)
+		return fail(d.inetAgent(ctx, "/v1/internet/node/apply", &ap, nil))
 	case req.Op == "confirm" || req.Op == "revert":
-		return fail(d.inetAgent(ctx, "/v1/internet/node/"+req.Op, map[string]string{"id": req.ID, "by": req.By}, nil))
+		return fail(d.inetAgent(ctx, "/v1/internet/node/"+req.Op, map[string]any{"id": req.ID, "by": req.By, "from": from, "term": req.Term}, nil))
 	case req.Op == "probe" && req.Ask != nil:
 		var out struct {
 			Results []inet.Result `json:"results"`
@@ -833,17 +901,41 @@ func (d *daemon) inetTake(ctx context.Context, from string, req inetPeerReq) (re
 	return inetPeerResp{Err: "Ungültige Anfrage"}
 }
 
+// inetMay: Gilt ein Auftrag von from mit dieser Amtszeit noch? Der Agent fragt das unmittelbar vor dem Start: Zwischen Annahme
+// und Ausführung kann die Rolle gewechselt haben.
+func (d *daemon) inetMay(from string, term uint64) error {
+	if from != d.nodeID() {
+		return d.sshMayTake(from, term)
+	}
+	t, _, _, err := d.sshActive()
+	if err == nil && t != term {
+		err = errors.New("Die Amtszeit stimmt nicht")
+	}
+	return err
+}
+
+func (d *daemon) nodeID() string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.node.ID
+}
+
 // ── Socket ──────────────────────────────────────────────────
 
 func (d *daemon) inetView() inet.ClusterView {
-	b, _ := d.inetSnapshot()
+	b := d.inetSnapshot()
 	v := inet.ClusterView{Self: d.freshInet()}
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if !d.configured || d.modeLocked() == ha.Single {
+	if !d.configured || d.loadErr != "" { // kein Einzelserver: Der Agent ändert dann nichts
+		v.Err = "Die Einrichtung des Verbunds ist an diesem Server nicht lesbar."
 		return v
 	}
-	v.SelfID, v.PeerID, v.Active = d.node.ID, d.partnerLocked(), d.p.Role == ha.Active && !d.booting && !d.unsaved
+	v.SelfID = d.node.ID
+	if d.modeLocked() == ha.Single {
+		return v
+	}
+	v.PeerID, v.Active = d.partnerLocked(), d.p.Role == ha.Active && !d.booting && !d.unsaved
 	_, v.Witness = d.peerIDsLocked()
 	if pv := d.views[v.PeerID]; pv.seen() && pv.Last.T == "hb" {
 		v.PeerSeen, v.Peer = true, pv.Last.Inet
@@ -880,12 +972,21 @@ func registerInetRoutes(mux *http.ServeMux, d *daemon) {
 			apiFail(w, errors.New("Anfrage ist unlesbar"))
 			return
 		}
-		done(w, d.inetStart(req, false, false))
+		done(w, d.inetStart(req, false, false, false))
 	})
 	mux.HandleFunc("POST /v1/internet/sync", func(w http.ResponseWriter, r *http.Request) {
 		var req inetJobReq
 		if big(w, r, &req) {
-			done(w, d.inetSync(req.By, req.Docker, req.Nextcloud, false))
+			done(w, d.inetSync(req.By, req.Docker, req.Nextcloud, false, false))
+		}
+	})
+	mux.HandleFunc("POST /v1/internet/may", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			From string `json:"from"`
+			Term uint64 `json:"term"`
+		}
+		if big(w, r, &req) {
+			done(w, d.inetMay(req.From, req.Term))
 		}
 	})
 	mux.HandleFunc("POST /v1/internet/cancel", func(w http.ResponseWriter, r *http.Request) {

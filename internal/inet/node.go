@@ -38,6 +38,9 @@ type Bundle struct {
 
 // NodeApply: Auftrag an den Agenten eines Servers.
 type NodeApply struct {
+	From      string `json:"from"` // Server, der den Auftrag führt, und seine Amtszeit
+	Term      uint64 `json:"term"`
+	Role      string `json:"role"` // Rolle des Servers, der ihn ausführt: RoleActive oder RolePassive
 	ID        string `json:"id"`
 	Action    string `json:"action"`
 	By        string `json:"by"`
@@ -46,6 +49,12 @@ type NodeApply struct {
 	Frist     int    `json:"frist"` // Sekunden bis zur Rücknahme ohne Bestätigung
 	Bundle    Bundle `json:"bundle"`
 }
+
+// Rollen, wie sie auch das Skript nennt.
+const (
+	RoleActive  = "aktiv"
+	RolePassive = "passiv"
+)
 
 func rooted(root, p string) string { return filepath.Join(root, filepath.FromSlash(p)) }
 
@@ -116,13 +125,37 @@ type NodeInfo struct {
 	Certs int       `json:"certs"`           // Zahl der Stammzertifikate
 	Proxy string    `json:"proxy,omitempty"` // Adresse, ohne Benutzer
 	Now   *Change   `json:"now,omitempty"`   // letzte Änderung
+	Loose bool      `json:"loose,omitempty"` // hinterlegt, aber im System nicht (ganz) eingetragen
+	Held  bool      `json:"held,omitempty"`  // Now sperrt andere Aufträge (Change.Holds)
+}
+
+// Blocks: Hier ist eine Änderung offen, die ein Update sperrt.
+func (n *NodeInfo) Blocks() bool { return n != nil && n.Held }
+
+// entered: Steht der hinterlegte Stand auch im System? Dateien allein (z. B. aus einer fremden Kopie von /etc/pdh) bewirken nichts.
+func entered(root string, b Bundle) bool {
+	for _, c := range b.Certs {
+		i, err := Installed([]byte(c))
+		if err != nil {
+			return false
+		}
+		raw, err := os.ReadFile(rooted(root, "/usr/local/share/ca-certificates/pdh-internet-"+i.Fingerprint+".crt"))
+		if got, e := Installed(raw); err != nil || e != nil || got.Fingerprint != i.Fingerprint {
+			return false
+		}
+	}
+	if b.Proxy == nil {
+		return true
+	}
+	_, err := os.Stat(rooted(root, "/etc/apt/apt.conf.d/96pdh-internet"))
+	return err == nil
 }
 
 // ReadNode liest den Stand dieses Servers.
 func ReadNode(root string, now time.Time) *NodeInfo {
 	n := &NodeInfo{At: now}
 	if b, err := ReadBundle(root); err == nil {
-		n.Key, n.Certs = b.Key(), len(b.Certs)
+		n.Key, n.Certs, n.Loose = b.Key(), len(b.Certs), !entered(root, b)
 		if b.Proxy != nil {
 			n.Proxy = clip(b.Proxy.URL, 300)
 		}
@@ -134,7 +167,7 @@ func ReadNode(root string, now time.Time) *NodeInfo {
 			*s = clip(*s, noteMax)
 		}
 		c.By, c.ConfirmedBy, c.ID, c.Phase = clip(c.By, 80), clip(c.ConfirmedBy, 80), clip(c.ID, 64), clip(c.Phase, 20)
-		n.Now = c
+		n.Now, n.Held = c, c.Holds(root, now)
 	}
 	return n
 }
@@ -164,6 +197,7 @@ type Job struct {
 	Action  string    `json:"action"`
 	Sync    bool      `json:"sync,omitempty"` // „Angleichen“: nur der andere Server
 	Auto    bool      `json:"auto,omitempty"` // von selbst nachgeholt
+	Lost    bool      `json:"lost,omitempty"` // gleicht nach einem Ausfall auf den vorigen Stand an
 	Phase   string    `json:"phase"`
 	Msg     string    `json:"msg,omitempty"`
 	Started time.Time `json:"started"`
@@ -199,7 +233,7 @@ func (v *ClusterView) Compare() string {
 	switch {
 	case v == nil || !v.PeerSeen || v.Self == nil || v.Peer == nil || v.Self.Key == "" || v.Peer.Key == "":
 		return Unknown
-	case v.Self.Key == v.Peer.Key:
+	case v.Self.Key == v.Peer.Key && !v.Self.Loose && !v.Peer.Loose:
 		return Same
 	}
 	return Differs

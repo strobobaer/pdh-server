@@ -1,6 +1,7 @@
 package inet
 
 import (
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -96,6 +97,23 @@ func ParseChange(b, note []byte) *Change {
 // Open: angewendet, aber noch nicht abgeschlossen.
 func (s *Change) Open() bool {
 	return s != nil && (s.Phase == "applying" || s.Phase == "wait" || s.Phase == "restore_failed")
+}
+
+// Holds: Solange startet an diesem Server kein anderer Auftrag (Update, Sicherung …): Die Rücknahme startet Dienste neu. Holt der
+// Wecker sie nach, gilt das höchstens 24 Stunden (dann sagt es auch die Meldung des Skripts), ohne Wecker eine halbe Stunde.
+func (s *Change) Holds(root string, now time.Time) bool {
+	if !s.Open() {
+		return false
+	}
+	since := s.Started
+	if !s.UndoAt.IsZero() {
+		since = s.UndoAt
+	}
+	limit := 30 * time.Minute
+	if _, err := os.Stat(rooted(root, "/etc/systemd/system/pdh-internet-wecker.timer")); err == nil {
+		limit = 24 * time.Hour
+	}
+	return now.Sub(since) < limit
 }
 
 // Is: Der Zustand gehört zu diesem Auftrag.

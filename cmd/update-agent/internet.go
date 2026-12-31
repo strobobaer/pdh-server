@@ -119,22 +119,9 @@ func (a *updateAgent) inetReadState() *inetState {
 func parseInetState(b, note []byte) *inetState { return inet.ParseChange(b, note) }
 
 // inetPending: Eine Änderung wird angewendet, wartet auf Bestätigung oder wird zurückgenommen. Solange startet kein anderer
-// Auftrag (lockTake): Die Rücknahme startet Dienste neu und darf keinem Update dazwischenkommen. Solange der Wecker sie
-// nachholt, gilt das höchstens 24 Stunden (dann sagt es auch die Meldung des Skripts), ohne Wecker eine halbe Stunde.
+// Auftrag (lockTake): Die Rücknahme startet Dienste neu und darf keinem Update dazwischenkommen. Wie lange, sagt inet.Holds.
 func (a *updateAgent) inetPending() bool {
-	s := a.inetReadState()
-	if !s.Open() {
-		return false
-	}
-	since := s.Started
-	if !s.UndoAt.IsZero() {
-		since = s.UndoAt
-	}
-	limit := 30 * time.Minute
-	if _, err := os.Stat(a.inetPath("/etc/systemd/system/pdh-internet-wecker.timer")); err == nil {
-		limit = 24 * time.Hour
-	}
-	return a.now().Sub(since) < limit
+	return a.inetReadState().Holds(a.inetRoot, a.now())
 }
 
 // inetBlocks: Meldung, solange eine Änderung am Internetzugang offen ist. Für Aufträge, die als Kind des Agenten laufen und
@@ -372,6 +359,8 @@ type inetTask struct {
 	docker, cluster           bool
 	frist                     int
 	fps                       []string // nur fürs Protokoll
+	role                      string   // im Verbund „aktiv“ oder „passiv“: Hat die Rolle inzwischen gewechselt, ändert das Skript nichts
+	may                       func(context.Context) error
 	build                     func() ([]inet.Cert, map[string]string, error)
 }
 
@@ -413,9 +402,16 @@ func (a *updateAgent) inetRun(w http.ResponseWriter, r *http.Request, t inetTask
 	}
 	flag := map[bool]string{true: "1", false: "0"}
 	job := map[string]string{"id": t.id, "action": t.action, "by": inetBy(t.by), "frist": strconv.Itoa(t.frist),
-		"docker": flag[t.docker], "verbund": flag[t.cluster], "nextcloud": t.nextcloud, "agent": inetExecutable(),
+		"docker": flag[t.docker], "verbund": flag[t.cluster], "rolle": t.role, "nextcloud": t.nextcloud, "agent": inetExecutable(),
 		"health_pdh": a.inetPDHHealth(ctx), "health_agent": inetAgentHealth()}
 	script, err := a.inetStage(set, proxy, job)
+	if err == nil && t.may != nil {
+		if err := t.may(ctx); err != nil {
+			_ = os.RemoveAll(a.inetPath("/run/pdh-internet/neu"))
+			inetFail(w, http.StatusConflict, err.Error())
+			return false
+		}
+	}
 	if err == nil {
 		err = a.inetStart(inetApplyUnit, script, "anwenden")
 	}
@@ -592,8 +588,10 @@ func (a *updateAgent) inetStart(unit string, argv ...string) error {
 
 func (a *updateAgent) inetConfirmHandler(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		ID string `json:"id"`
-		By string `json:"by"`
+		ID   string `json:"id"`
+		By   string `json:"by"`
+		From string `json:"from"` // nur von pdh-ha für den anderen Server
+		Term uint64 `json:"term"`
 	}
 	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&req) != nil || !netIDRe.MatchString(req.ID) {
 		inetFail(w, http.StatusBadRequest, "ungültige Anfrage")
@@ -601,6 +599,10 @@ func (a *updateAgent) inetConfirmHandler(w http.ResponseWriter, r *http.Request)
 	}
 	if a.mode != "systemd" {
 		inetFail(w, http.StatusConflict, inetDockerMsg)
+		return
+	}
+	if err := a.inetMay(r.Context(), req.From, req.Term); err != nil {
+		inetFail(w, http.StatusConflict, err.Error())
 		return
 	}
 	unit := fmt.Sprintf("pdh-internet-ok-%d-%d", a.now().Unix(), a.os.unitSeq.Add(1))
@@ -616,8 +618,10 @@ func (a *updateAgent) inetConfirmHandler(w http.ResponseWriter, r *http.Request)
 
 func (a *updateAgent) inetRevertHandler(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		ID string `json:"id"`
-		By string `json:"by"`
+		ID   string `json:"id"`
+		By   string `json:"by"`
+		From string `json:"from"` // nur von pdh-ha für den anderen Server
+		Term uint64 `json:"term"`
 	}
 	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&req) != nil || !netIDRe.MatchString(req.ID) {
 		inetFail(w, http.StatusBadRequest, "ungültige Anfrage")
@@ -645,6 +649,10 @@ func (a *updateAgent) inetRevertHandler(w http.ResponseWriter, r *http.Request) 
 	}
 	if a.inetRunning(r.Context()) {
 		inetFail(w, http.StatusConflict, inetRunningMsg)
+		return
+	}
+	if err := a.inetMay(r.Context(), req.From, req.Term); err != nil {
+		inetFail(w, http.StatusConflict, err.Error())
 		return
 	}
 	if err := a.inetStart(inetUndoUnit, inetSelf, "zurueck", "--id", req.ID); err != nil {

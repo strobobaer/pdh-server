@@ -130,7 +130,63 @@ stat() { echo root; }`
 		{"Merker umziehen", `echo eins >$VAR/nc-proxy; echo zwei >$VAR/nc-proxyexclude; nc_place; ls $VAR; ls $ncv; rm $NODE; nc_place; ls $VAR; ls $R/etc/pdh/internet-nextcloud`,
 			"nextcloud\nnc-proxy\nnc-proxyexclude\nnc-proxy\nnc-proxyexclude\nnextcloud"},
 		{"Merker des anderen Servers gehen vor", `echo alt >$VAR/nc-proxy; mkdir -p $R/etc/pdh/internet-nextcloud; echo neu >$R/etc/pdh/internet-nextcloud/nc-proxy; nc_place; cat $ncv/nc-proxy; ls $VAR`, "neu\nnextcloud"},
+		{"nach der Übernahme, hier nie etwas eingetragen", `ROLLE=f; load() { :; }; sync() { :; }; sync_nextcloud() { echo abgleichen; }; watch_on() { :; }; watch_off() { :; }
+(cmd_nextcloud); echo; mkdir -p $R/etc/pdh/internet-nextcloud; echo x >$R/etc/pdh/internet-nextcloud/nc-proxy; (cmd_nextcloud); grep phase $VAR/state`, "abgleichen\nNextcloud abgeglichen."},
 		{"nach der Übernahme, noch passiv", `ROLLE=t; S[phase]=confirmed; load() { :; }; (cmd_nextcloud) 2>&1`, "Dieser Server ist nicht der aktive."},
+	} {
+		if got := inetShell(t, prep, c.run); got != c.want {
+			t.Errorf("%s:\n%s\nerwartet:\n%s", c.name, got, c.want)
+		}
+	}
+}
+
+// Eine wiederholte Rücknahme startet nichts ein zweites Mal neu.
+func TestInetScriptRepeatedUndo(t *testing.T) {
+	prep := `set_state() { :; }
+sync_system() { ((OK)); }
+retries() { :; }
+wait_agent() { :; }
+restart_services() { echo Dienste; }
+restart_docker() { echo Docker; }
+docker_later() { :; }
+docker_run() { :; }
+watch_on() { :; }
+watch_done() { :; }
+forget_login() { :; }
+speichern=1
+save() { while (($# > 1)); do S[$1]=$2; shift 2; done; ((speichern)) || [[ ${S[phase]} != restored && ${S[phase]} != off ]]; }
+load() { :; }
+S[id]=ab S[phase]=wait
+c=zurueck OK=1`
+	for _, c := range []struct{ name, run, want string }{
+		{"einmal", `cmd_zurueck --id ab | grep -c Dienste`, "1"},
+		{"Zustand nicht gespeichert, dann noch einmal", `speichern=0; cmd_zurueck --id ab 2>/dev/null; S[phase]=restore_failed; cmd_zurueck --id ab 2>/dev/null; speichern=1; cmd_zurueck --id ab >/dev/null; echo "${S[phase]}"`, "Dienste\nrestored"},
+		{"Docker kommt dazu", `speichern=0; cmd_zurueck 2>/dev/null; S[phase]=restore_failed; cmd_zurueck --docker 2>/dev/null; cmd_zurueck --docker 2>/dev/null; echo Ende`, "Dienste\nDienste\nDocker\nEnde"},
+		{"alles entfernen, zweimal", `speichern=0; SELF=$R/x; cmd_aus 2>/dev/null; S[phase]=restore_failed; cmd_aus 2>/dev/null; echo Ende`, "Dienste\nEnde"},
+		{"neue Rücknahme", `echo "fertig ab" >$JOB/zurueck-fertig; S[phase]=confirmed; mkdir -p $VAR/alt; cmd_zurueck | grep -c Dienste`, "1"},
+	} {
+		if got := inetShell(t, prep, c.run); got != c.want {
+			t.Errorf("%s:\n%s\nerwartet:\n%s", c.name, got, c.want)
+		}
+	}
+}
+
+// Hat der Server seit dem Auftrag die Rolle gewechselt, ändert das Skript nichts.
+func TestInetScriptRoleGuard(t *testing.T) {
+	prep := `mkdir -p ${NODE%/*} $JOB/neu/proxy; echo {} >$NODE; printf '#!/bin/sh\nexit 0\n' >$R/agent; chmod 755 $R/agent
+command() { :; }
+check_new() { :; }
+db_role() { echo "$ROLLE"; }
+watch_on() { echo Wecker; return 1; }
+watch_done() { :; }
+auftrag() { printf 'id=0123456789abcdef\nfrist=300\nverbund=1\nagent=%s\nrolle=%s\n' $R/agent "$1" >$JOB/auftrag; }`
+	const no, on = "Die Rollen im Verbund haben gewechselt. Es wurde nichts geändert.", "Wecker\nDer Wecker für den Rückweg ließ sich nicht stellen. Es wurde nichts geändert."
+	for _, c := range []struct{ name, run, want string }{
+		{"inzwischen aktiv", `ROLLE=aktiv; auftrag passiv; (cmd_anwenden) 2>&1`, no},
+		{"inzwischen passiv", `ROLLE=passiv; auftrag aktiv; (cmd_anwenden) 2>&1`, no},
+		{"passend", `ROLLE=passiv; auftrag passiv; (cmd_anwenden) 2>&1`, on},
+		{"unklar", `ROLLE=unklar; auftrag passiv; (cmd_anwenden) 2>&1`, on},
+		{"Einzelserver", `ROLLE=aktiv; auftrag ""; (cmd_anwenden) 2>&1`, on},
 	} {
 		if got := inetShell(t, prep, c.run); got != c.want {
 			t.Errorf("%s:\n%s\nerwartet:\n%s", c.name, got, c.want)

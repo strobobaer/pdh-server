@@ -55,6 +55,7 @@ func (s *inetServer) set(p *inet.Proxy) string {
 	old, _ := os.ReadFile(filepath.Join(s.root, "etc/pdh-internet/conf"))
 	s.put("etc/pdh-internet/conf", conf)
 	s.put("etc/pdh-internet/login", "Streng-Geheim-1")
+	s.put("etc/apt/apt.conf.d/96pdh-internet", conf) // verteilt
 	return string(old)
 }
 
@@ -74,7 +75,7 @@ func (s *inetServer) call(_ context.Context, path string, in, out any) (bool, er
 		case s.stay != "":
 			s.state(a.ID, s.stay, "")
 		case s.fail != "":
-			s.put("etc/pdh-internet/conf", s.old)
+			s.restore()
 			s.state(a.ID, "restored", s.fail)
 		default:
 			s.state(a.ID, "wait", "")
@@ -89,8 +90,13 @@ func (s *inetServer) call(_ context.Context, path string, in, out any) (bool, er
 	return false, nil
 }
 
-func (s *inetServer) back(msg string) {
+func (s *inetServer) restore() {
 	s.put("etc/pdh-internet/conf", s.old)
+	s.put("etc/apt/apt.conf.d/96pdh-internet", s.old)
+}
+
+func (s *inetServer) back(msg string) {
+	s.restore()
 	s.state(s.applied.ID, "restored", msg)
 }
 
@@ -119,7 +125,7 @@ func newInetPair(t *testing.T) *inetPair {
 				return errors.New(peer.ID + " nicht erreichbar: aus")
 			}
 			if p.old {
-				return errors.New(peer.ID + ": 404 page not found")
+				return &peerHTTPError{id: peer.ID, code: 404, text: "404 page not found"}
 			}
 			var req inetPeerReq
 			b, _ := json.Marshal(in)
@@ -171,6 +177,9 @@ func (p *inetPair) run(n int, step time.Duration) {
 		p.beat()
 		for _, d := range p.d {
 			d.inetTick(context.Background())
+			if d.p.Maint { // sonst übernähme der andere Server bei einem Ausfall nicht
+				p.t.Fatal("Auftrag hat die Wartung eingeschaltet")
+			}
 		}
 		p.now = p.now.Add(step)
 	}
@@ -179,7 +188,7 @@ func (p *inetPair) run(n int, step time.Duration) {
 
 func (p *inetPair) job(id string) inet.Job {
 	p.t.Helper()
-	b, _ := p.d[id].inetSnapshot()
+	b := p.d[id].inetSnapshot()
 	if b.Job == nil {
 		p.t.Fatal("kein Auftrag")
 	}
@@ -195,7 +204,7 @@ func inetTestReq() inetJobReq {
 
 func (p *inetPair) start() {
 	p.t.Helper()
-	if err := p.d["a"].inetStart(inetTestReq(), false, false); err != nil {
+	if err := p.d["a"].inetStart(inetTestReq(), false, false, false); err != nil {
 		p.t.Fatal(err)
 	}
 }
@@ -204,37 +213,28 @@ func (p *inetPair) keys() [2]string {
 	return [2]string{p.d["a"].inetRead().Key, p.d["b"].inetRead().Key}
 }
 
-func (p *inetPair) maint() bool {
-	p.d["a"].mu.Lock()
-	defer p.d["a"].mu.Unlock()
-	return p.d["a"].p.Maint
-}
-
 func TestInetJobBothServers(t *testing.T) {
 	p := newInetPair(t)
 	p.s["b"].stay = "applying"
 	p.start()
 	p.run(3, 2*time.Second)
-	if len(p.s["a"].calls) > 0 || p.s["b"].applied == nil || p.maint() {
-		t.Fatalf("a: %v b: %+v Wartung %v", p.s["a"].calls, p.s["b"].applied, p.maint())
+	if len(p.s["a"].calls) > 0 || p.s["b"].applied == nil {
+		t.Fatalf("a: %v b: %+v", p.s["a"].calls, p.s["b"].applied)
 	}
 	if a := p.s["b"].applied; a.Frist != inetPeerFrist || a.Bundle.Pass != "Streng-Geheim-1" {
 		t.Fatalf("%+v", a)
 	}
-	// erst wenn der andere Server bestanden hat, ist dieser dran – mit Wartung
+	// erst wenn der andere Server bestanden hat, ist dieser dran
 	p.s["b"].state(inetTestID, "wait", "")
 	p.run(3, 2*time.Second)
-	if p.s["a"].applied == nil || p.s["a"].applied.Frist != inetSelfFrist || !p.maint() {
-		t.Fatalf("a: %v Wartung %v", p.s["a"].calls, p.maint())
+	if p.s["a"].applied == nil || p.s["a"].applied.Frist != inetSelfFrist {
+		t.Fatalf("a: %v", p.s["a"].calls)
 	}
 	p.run(1, 2*time.Second)
 	if j := p.job("a"); j.Phase != inet.JobWait {
 		t.Fatalf("%+v", j)
 	}
 	p.run(20, 2*time.Second)
-	if p.maint() {
-		t.Fatal("eigene Wartung bleibt an")
-	}
 	if n := strings.Count(strings.Join(p.s["b"].calls, " "), "confirm"); n != 0 {
 		t.Fatal("anderer Server vor der Person bestätigt")
 	}
@@ -259,7 +259,7 @@ func TestInetJobBothServers(t *testing.T) {
 		if strings.Contains(string(v)+string(n), "Geheim") || len(n) > 4<<10 {
 			t.Errorf("%s: %s", id, v)
 		}
-		if _, bundle := d.inetSnapshot(); bundle != nil {
+		if d.inetSnapshot().bundle != nil {
 			t.Error("Angaben nach dem Ende noch im Speicher")
 		}
 	}
@@ -311,9 +311,6 @@ func TestInetJobFailures(t *testing.T) {
 			if (p.s["a"].applied != nil) != c.self {
 				t.Errorf("hier angewendet: %v", p.s["a"].applied)
 			}
-			if p.maint() {
-				t.Error("Wartung bleibt an")
-			}
 		})
 	}
 }
@@ -356,14 +353,14 @@ func TestInetCatchUpAfterMissedConfirm(t *testing.T) {
 		t.Fatal("Handänderung rückgängig gemacht")
 	}
 	// „Angleichen“ holt sie auf Knopfdruck
-	if err := p.d["a"].inetSync("Ada", true, "", false); err != nil {
+	if err := p.d["a"].inetSync("Ada", true, "", false, false); err != nil {
 		t.Fatal(err)
 	}
 	p.run(8, 5*time.Second)
 	if k := p.keys(); k[0] != k[1] || len(k[0]) != 16 || !p.s["b"].applied.Docker || p.job("a").Msg != inetMsgSynced {
 		t.Fatalf("%v %+v", k, p.job("a"))
 	}
-	if err := p.d["a"].inetSync("Ada", false, "", false); err == nil || err.Error() != inetMsgSame {
+	if err := p.d["a"].inetSync("Ada", false, "", false, false); err == nil || err.Error() != inetMsgSame {
 		t.Fatal(err)
 	}
 }
@@ -412,7 +409,7 @@ func TestInetStartRefused(t *testing.T) {
 		p := newInetPair(t)
 		c.prep(p)
 		p.beat()
-		if err := p.d["a"].inetStart(inetTestReq(), false, false); err == nil || !strings.Contains(err.Error(), c.want) {
+		if err := p.d["a"].inetStart(inetTestReq(), false, false, false); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -466,21 +463,6 @@ func TestInetProbePeer(t *testing.T) {
 	}
 }
 
-// Eine fremde Wartung schaltet der Auftrag nie aus.
-func TestInetForeignMaintenanceStays(t *testing.T) {
-	p := newInetPair(t)
-	if err := p.d["a"].setMaintenance(true); err != nil {
-		t.Fatal(err)
-	}
-	p.start()
-	p.run(6, 2*time.Second)
-	p.s["a"].state(inetTestID, "confirmed", "")
-	p.run(40, 5*time.Second)
-	if !p.maint() {
-		t.Fatal("fremde Wartung ausgeschaltet")
-	}
-}
-
 // Verbundverkehr geht nie über einen Proxy, auch wenn einer in der Umgebung steht.
 func TestPeerTrafficNeverViaProxy(t *testing.T) {
 	src, err := os.ReadFile("vip_check.go")
@@ -506,5 +488,314 @@ func TestPeerTrafficNeverViaProxy(t *testing.T) {
 	}
 	if s := string(unit); strings.Contains(s, "proxy.env") || strings.Contains(s, "pdh-internet/env") {
 		t.Error("Einheit pdh-ha liest eine Proxy-Umgebung")
+	}
+}
+
+// Fällt der aktive Server nach der Bestätigung aus, kennen beide dieselbe Änderung mit verschiedenem Ausgang.
+func TestInetHealAfterCrash(t *testing.T) {
+	setup := func(t *testing.T) *inetPair {
+		p := newInetPair(t)
+		p.start()
+		p.run(6, 2*time.Second)
+		p.s["a"].state(inetTestID, "confirmed", "") // hier bestätigt, drüben kommt nichts mehr an
+		p.roles("b", 2)
+		return p
+	}
+	t.Run("noch in der Frist", func(t *testing.T) {
+		p := setup(t)
+		p.run(8, 5*time.Second)
+		if k := p.keys(); k[0] != k[1] || len(k[0]) != 16 || p.d["b"].inetRead().Now.Phase != "confirmed" {
+			t.Fatalf("%v %+v", k, p.d["b"].inetRead().Now)
+		}
+	})
+	t.Run("schon zurückgenommen", func(t *testing.T) {
+		p := setup(t)
+		p.s["b"].back(inet.MsgTimeout)
+		p.run(12, 5*time.Second)
+		if k := p.keys(); k[0] != inet.KeyEmpty || k[1] != inet.KeyEmpty {
+			t.Fatalf("%v", k)
+		}
+		if j := p.job("b"); !j.Lost || !j.Auto || j.Phase != inet.JobDone || j.Msg != inetMsgLost {
+			t.Fatalf("%+v", j)
+		}
+		n := len(p.s["a"].calls)
+		if p.run(20, time.Minute); len(p.s["a"].calls) != n {
+			t.Fatal("mehr als einmal angeglichen")
+		}
+	})
+	t.Run("alter aktiver Server wieder aktiv", func(t *testing.T) {
+		p := setup(t)
+		p.s["b"].back(inet.MsgTimeout)
+		p.roles("a", 3)
+		p.run(12, 5*time.Second)
+		if k := p.keys(); k[0] != k[1] || len(k[0]) != 16 {
+			t.Fatalf("bestätigte Änderung nicht nachgeholt: %v", k)
+		}
+	})
+	t.Run("von Hand zurückgenommen bleibt", func(t *testing.T) {
+		p := setup(t)
+		p.s["b"].back("Die Änderung wurde von Hand zurückgenommen.")
+		n := len(p.s["a"].calls)
+		p.run(12, 5*time.Second)
+		if len(p.s["a"].calls) != n {
+			t.Fatal(p.s["a"].calls)
+		}
+	})
+}
+
+// Ein Abbruch, der beim Übergang zum Warten ankommt, gilt.
+func TestInetCancelWhileWaiting(t *testing.T) {
+	p := newInetPair(t)
+	p.start()
+	p.run(6, 2*time.Second)
+	if j := p.job("a"); j.Phase != inet.JobWait {
+		t.Fatalf("%+v", j)
+	}
+	if err := p.d["a"].inetCancel(inetTestID); err != nil {
+		t.Fatal(err)
+	}
+	p.run(12, 5*time.Second)
+	if k := p.keys(); k[0] != inet.KeyEmpty || k[1] != inet.KeyEmpty || p.job("a").Msg != inetMsgCancel {
+		t.Fatalf("%v %+v", k, p.job("a"))
+	}
+}
+
+// Die Angaben werden zusammen mit dem Auftrag sichtbar, und ein zugleich laufender Takt verliert die Sperre nicht.
+func TestInetStartPublishesTogether(t *testing.T) {
+	p := newInetPair(t)
+	d := p.d["a"]
+	stop, done := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			if b := d.inetSnapshot(); b.Job.open() && b.bundle == nil {
+				t.Error("Auftrag ohne Angaben sichtbar")
+				return
+			}
+			d.inetBusy(&inet.NodeInfo{})
+			select {
+			case <-stop:
+				return
+			default:
+			}
+		}
+	}()
+	p.start()
+	time.Sleep(20 * time.Millisecond)
+	close(stop)
+	<-done
+	if !d.inet.busy.Load() {
+		t.Error("Sperre gegen Updates verloren")
+	}
+}
+
+// Auftrag und Update schließen sich auch dann aus, wenn das Update nach der ersten Prüfung beginnt.
+func TestInetStartLosesToUpdate(t *testing.T) {
+	p := newInetPair(t)
+	d := p.d["a"]
+	d.inet.mu.Lock() // hält inetStart zwischen Prüfung und Annahme an
+	res := make(chan error, 1)
+	go func() { res <- d.inetStart(inetTestReq(), false, false, false) }()
+	time.Sleep(50 * time.Millisecond)
+	d.mu.Lock()
+	d.up.job = ha.UpdateJob{ID: "u1", Phase: ha.UpAsk}
+	d.mu.Unlock()
+	d.inet.mu.Unlock()
+	if err := <-res; err == nil || err.Error() != inetMsgUpdate || d.inetSnapshot().Job != nil {
+		t.Fatalf("%v %+v", err, d.inetSnapshot().Job)
+	}
+}
+
+// Solange der Agent am anderen Server beauftragt wird, beginnt dort kein Update.
+func TestInetTakeClaims(t *testing.T) {
+	p := newInetPair(t)
+	b := p.d["b"]
+	call, held := b.inetAgent, false
+	b.inetAgent = func(ctx context.Context, path string, in, out any) (bool, error) {
+		b.mu.Lock()
+		held = held || b.inetOpenLocked("a")
+		b.mu.Unlock()
+		return call(ctx, path, in, out)
+	}
+	p.start()
+	p.run(2, 2*time.Second)
+	if a := p.s["b"].applied; !held || a == nil || a.From != "a" || a.Term != 1 || a.Role != inet.RolePassive {
+		t.Fatalf("%v %+v", held, a)
+	}
+	p.run(3, 2*time.Second)
+	if a := p.s["a"].applied; a == nil || a.From != "a" || a.Role != inet.RoleActive || b.inet.claims.Load() != 0 {
+		t.Fatalf("%+v", a)
+	}
+}
+
+// Der Agent fragt unmittelbar vor dem Start, ob der Auftrag noch gilt.
+func TestInetMay(t *testing.T) {
+	p := newInetPair(t)
+	may := func(at, from string, term uint64) int {
+		w := httptest.NewRecorder()
+		apiHandler(p.d[at]).ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/v1/internet/may", strings.NewReader(fmt.Sprintf(`{"from":%q,"term":%d}`, from, term))))
+		return w.Code
+	}
+	if may("a", "a", 1) != 200 || may("b", "a", 1) != 200 || may("a", "a", 2) == 200 || may("b", "a", 2) == 200 || may("a", "b", 1) == 200 {
+		t.Error("Amtszeit oder Rolle falsch beurteilt")
+	}
+	p.roles("b", 2)
+	if may("a", "a", 1) == 200 || may("b", "a", 1) == 200 || may("b", "b", 2) != 200 {
+		t.Error("nach dem Rollentausch falsch beurteilt")
+	}
+}
+
+// Eine Rücknahme, die nicht gelingt, sperrt Updates nur so lange wie beim Agenten.
+func TestInetStuckUndoReleasesUpdate(t *testing.T) {
+	p := newInetPair(t)
+	open := func() bool {
+		p.run(1, time.Second)
+		d := p.d["a"]
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		return d.inetOpenLocked("b")
+	}
+	stuck := func(id string, ago time.Duration) {
+		p.s[id].put("var/lib/pdh-internet/state", fmt.Sprintf("id=ff\nphase=restore_failed\nstarted=1\nundo_at=%d\nchanged=1\n", time.Now().Add(-ago).Unix()))
+	}
+	for _, id := range []string{"a", "b"} {
+		if stuck(id, 10*time.Minute); !open() {
+			t.Errorf("%s: frische Rücknahme sperrt nicht", id)
+		}
+		if stuck(id, 40*time.Minute); open() {
+			t.Errorf("%s: sperrt ohne Wecker länger als eine halbe Stunde", id)
+		}
+		p.s[id].put("etc/systemd/system/pdh-internet-wecker.timer", "x")
+		if !open() {
+			t.Errorf("%s: mit Wecker zu früh frei", id)
+		}
+		if stuck(id, 25*time.Hour); open() {
+			t.Errorf("%s: sperrt länger als 24 Stunden", id)
+		}
+		p.s[id].put("var/lib/pdh-internet/state", "")
+	}
+}
+
+// Nimmt der andere Server einen gescheiterten Auftrag erst spät an, wird er gleich zurückgenommen.
+func TestInetLateApplyIsUndone(t *testing.T) {
+	p := newInetPair(t)
+	p.s["b"].stay = "applying"
+	p.start()
+	p.run(2, 2*time.Second)
+	ap := *p.s["b"].applied
+	p.s["b"].back("weg")
+	p.s["b"].put("var/lib/pdh-internet/state", "") // hat noch nichts begonnen
+	_ = p.d["a"].inetCancel(inetTestID)
+	p.run(10, 10*time.Second)
+	if j := p.job("a"); j.Phase != inet.JobFailed {
+		t.Fatalf("%+v", j)
+	}
+	p.s["b"].stay = ""
+	_, _ = p.s["b"].call(context.Background(), "/v1/internet/node/apply", &ap, nil)
+	p.run(4, 10*time.Second)
+	if n := p.d["b"].inetRead(); n.Now.Phase != "restored" || n.Key != inet.KeyEmpty {
+		t.Fatalf("%+v", n.Now)
+	}
+}
+
+// Lässt sich der Auftrag nicht speichern, dreht die Schleife nicht durch.
+func TestInetSaveErrorNoBusyLoop(t *testing.T) {
+	p := newInetPair(t)
+	p.start()
+	d := p.d["a"]
+	for len(d.inet.kick) > 0 {
+		<-d.inet.kick
+	}
+	f := d.st.statePath(inetJobFile)
+	_ = os.Remove(f)
+	if err := os.MkdirAll(filepath.Join(f, "x"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	d.inetStepTo(inetTestID, inet.JobBack, "x")
+	if len(d.inet.kick) != 0 || p.job("a").Phase != inet.JobPeer {
+		t.Fatalf("%d %+v", len(d.inet.kick), p.job("a"))
+	}
+}
+
+// „Ältere Version“ sagt nur der HTTP-Status, nicht eine Zahl im Text.
+func TestInetPeerOldByStatus(t *testing.T) {
+	d := newInetPair(t).d["a"]
+	for _, c := range []struct {
+		err error
+		old bool
+	}{{errors.New("b nicht erreichbar: dial tcp 203.0.113.4:40404: refused"), false}, {&peerHTTPError{"b", 500, "404"}, false}, {fmt.Errorf("x: %w", &peerHTTPError{"b", 404, "nicht da"}), true}} {
+		d.inetPeerFn = func(context.Context, clusterNode, string, any, any) error { return c.err }
+		if _, err := d.inetPeerCall(context.Background(), clusterNode{ID: "b"}, inetPeerReq{}); errors.Is(err, errInetOld) != c.old {
+			t.Errorf("%v: %v", c.err, err)
+		}
+	}
+}
+
+// Ein nicht lesbarer Verbund ist kein Einzelserver.
+func TestInetViewUnreadable(t *testing.T) {
+	d := newInetPair(t).d["a"]
+	if v := d.inetView(); v.Err != "" || v.SelfID != "a" || v.PeerID != "b" {
+		t.Fatalf("%+v", v)
+	}
+	d.loadErr = "kaputt"
+	if v := d.inetView(); v.Err == "" {
+		t.Error("Ladefehler nicht gemeldet")
+	}
+	d.loadErr, d.configured = "", false
+	if v := d.inetView(); v.Err == "" {
+		t.Error("nicht geladen, aber als Einzelserver gemeldet")
+	}
+}
+
+// Hat nur der andere Server etwas eingetragen, bleibt nach der Übernahme sein Proxy in Nextcloud: auch dann abgleichen.
+func TestInetNextcloudWithoutOwnChange(t *testing.T) {
+	p := newInetPair(t)
+	p.run(3, 2*time.Minute)
+	if len(p.s["a"].calls) != 0 {
+		t.Fatal(p.s["a"].calls)
+	}
+	p.s["a"].put("etc/pdh/internet-nextcloud/nc-proxy", "http://127.0.0.1:3129\n")
+	p.run(3, 2*time.Minute)
+	if c := p.s["a"].calls; len(c) != 1 || c[0] != "nextcloud" {
+		t.Fatal(c)
+	}
+}
+
+// Der Zwischenstand einer Rücknahme steht nicht in der Schlussmeldung.
+func TestInetFinalMessage(t *testing.T) {
+	p := newInetPair(t)
+	p.start()
+	p.run(6, 2*time.Second)
+	p.s["a"].state(inetTestID, "restore_failed", inet.MsgTimeout+" Die Rücknahme läuft.")
+	p.run(2, 2*time.Second)
+	p.s["a"].back(inet.MsgTimeout)
+	p.run(12, 5*time.Second)
+	if j := p.job("a"); j.Phase != inet.JobFailed || j.Msg != inet.MsgTimeout {
+		t.Fatalf("%+v", j)
+	}
+}
+
+// Dateien allein sind kein Stand: Ein Server, bei dem nichts eingetragen ist, wird angeglichen, auch wenn die Kennung stimmt.
+func TestInetSyncRepairsLooseNode(t *testing.T) {
+	p := newInetPair(t)
+	q := inetTestReq().Bundle.Proxy
+	p.s["a"].set(q)
+	p.s["b"].set(q)
+	p.s["b"].put("etc/apt/apt.conf.d/96pdh-internet", "")
+	p.beat()
+	if v := p.d["a"].inetView(); v.Compare() != inet.Differs {
+		t.Fatal(v.Compare())
+	}
+	if err := p.d["a"].inetSync("Ada", false, "", false, false); err != nil {
+		t.Fatal(err)
+	}
+	p.run(8, 5*time.Second)
+	if v := p.d["a"].inetView(); v.Compare() != inet.Same {
+		t.Fatalf("%+v", p.job("a"))
+	}
+	p.s["a"].put("etc/apt/apt.conf.d/96pdh-internet", "")
+	p.beat()
+	if err := p.d["a"].inetSync("Ada", false, "", false, false); err == nil || err.Error() != inetMsgLoose {
+		t.Fatal(err)
 	}
 }

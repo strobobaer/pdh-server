@@ -76,10 +76,14 @@ func inetNodeText(lang string, n *inet.NodeInfo) string {
 	} else if n.Certs == 1 {
 		certs = tr(lang, "1 Stammzertifikat")
 	}
-	if n.Proxy == "" {
-		return certs + ", " + tr(lang, "kein Proxy")
+	proxy := tr(lang, "kein Proxy")
+	if n.Proxy != "" {
+		proxy = tr(lang, "Proxy: %s", n.Proxy)
 	}
-	return certs + ", " + tr(lang, "Proxy: %s", n.Proxy)
+	if n.Loose {
+		proxy += " – " + tr(lang, "im System nicht vollständig eingetragen")
+	}
+	return certs + ", " + proxy
 }
 
 // inetCompare: Vergleich in Worten, für Seite und Widget.
@@ -114,7 +118,7 @@ func (p *inetPanel) cluster() {
 	}
 	c.Kind, c.Icon, c.Text = inetCompare(lang, v)
 	busy := v.Busy()
-	c.CanSync = p.WhyNot == "" && !busy && !p.Polling && v.Self != nil && v.Self.Key != "" && v.Peer != nil && v.Self.Key != v.Peer.Key
+	c.CanSync = p.WhyNot == "" && !busy && !p.Polling && v.Compare() == inet.Differs && !v.Self.Loose
 	if n := v.Peer; v.PeerSeen && n != nil && n.Now != nil && !busy {
 		switch s := n.Now; {
 		case s.Phase == "restored":
@@ -128,7 +132,7 @@ func (p *inetPanel) cluster() {
 		own := p.St.State
 		if own == nil || !own.Changed.After(j.Changed) { // die neuere Meldung zählt
 			p.LastKind, p.LastMsg = "warn", j.Changed.Local().Format("02.01.2006 15:04")+": "+inetAgentText(lang, j.Msg)
-			if j.Phase == inet.JobDone && j.Sync {
+			if j.Phase == inet.JobDone && j.Sync && !j.Lost {
 				p.LastKind = "ok"
 			}
 			if own == nil || !own.NoteAt.After(j.Changed) {

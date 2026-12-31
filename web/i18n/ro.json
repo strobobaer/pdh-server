@@ -10831,5 +10831,10 @@
  "Ein PDH-Update läuft – bitte danach erneut versuchen": "O actualizare PDH este în curs – încearcă din nou după aceea",
  "Die Angaben zum Internetzugang sind am Server nicht lesbar.": "Datele privind accesul la internet nu pot fi citite pe server.",
  "Der Auftrag ließ sich nicht speichern.": "Comanda nu a putut fi salvată.",
+ "Der aktive Server ist während der Änderung ausgefallen. Sie gilt jetzt an keinem der beiden Server, bitte neu eintragen.": "Serverul activ a căzut în timpul modificării. Acum nu este valabilă pe niciunul dintre servere, introduceți-o din nou.",
+ "An diesem Server ist nicht alles eingetragen, was hinterlegt ist. Bitte zuerst die Rollen tauschen und dann angleichen.": "Pe acest server nu este înregistrat tot ce este salvat. Schimbați mai întâi rolurile, apoi aliniați.",
+ "Die Einrichtung des Verbunds ist an diesem Server nicht lesbar.": "Configurația clusterului nu poate fi citită pe acest server.",
+ "Die Rollen im Verbund haben gewechselt.": "Rolurile din cluster s-au schimbat.",
+ "im System nicht vollständig eingetragen": "neînregistrat complet în sistem",
  "Beide Server haben schon denselben Stand.": "Ambele servere au deja aceeași stare."
 }

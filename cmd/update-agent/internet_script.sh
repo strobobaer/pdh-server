@@ -585,6 +585,10 @@ cmd_anwenden() {
   if [[ $(readlink -f "$0") != "$SELF" ]]; then
     install -m 755 "$0" "$SELF.neu" && mv -f "$SELF.neu" "$SELF" || reject "$SELF ist nicht beschreibbar. Es wurde nichts geändert."
   fi
+  # Zwischen Auftrag und hier vergeht bis zu einer Minute: Hat dieser Server inzwischen die Rolle gewechselt, gilt der Auftrag nicht mehr
+  case "${J[rolle]:-}:$(db_role)" in
+    passiv:aktiv | aktiv:passiv) reject "Die Rollen im Verbund haben gewechselt. Es wurde nichts geändert." ;;
+  esac
   # Wecker vor dem Zustand: Solange dieser Lauf die Sperre hält, tut er nichts; bricht er hier ab, schaltet sich der Wecker selbst aus.
   if ! watch_on; then
     watch_done
@@ -654,7 +658,7 @@ cmd_wecker() {
 }
 
 cmd_zurueck() { # zurueck [--docker] [--id <Kennung>]; mit Kennung (von der Seite) nur genau diese Änderung
-  local docker=0 id=""
+  local docker=0 id="" again=0
   while (($#)); do
     case $1 in
       --docker) docker=1 ;;
@@ -670,6 +674,8 @@ cmd_zurueck() { # zurueck [--docker] [--id <Kennung>]; mit Kennung (von der Seit
     pending || { echo "Schon zurückgenommen oder bestätigt."; exit 0; }
   fi
   if pending; then
+    # Dieselbe Rücknahme noch einmal: Was schon neu gestartet ist, startet nicht wieder
+    [[ ${S[phase]} == restore_failed && ($docker == 0 || ${S[docker_done]:-0} == 1) ]] && again=1
     [[ $docker == 1 ]] && S[docker_done]=1
   else
     [[ ${S[phase]:-} != confirmed || -d $VAR/alt ]] ||
@@ -685,14 +691,14 @@ cmd_zurueck() { # zurueck [--docker] [--id <Kennung>]; mit Kennung (von der Seit
       die "Der Zustand ließ sich nicht speichern (Datenträger voll?). Es wurde nichts geändert. Bitte Platz schaffen und noch einmal aufrufen."
     fi
   fi
-  rm -f /run/pdh-internet/zurueck-fertig
+  ((again)) || rm -f /run/pdh-internet/zurueck-fertig
   restore "Die Änderung wurde von Hand zurückgenommen."
 }
 
 cmd_aus() {
   lock 180 || die "Es läuft noch eine Änderung. Bitte gleich noch einmal."
   load
-  rm -f /run/pdh-internet/zurueck-fertig
+  [[ ${S[phase]:-} == restore_failed && ${S[end]:-} == off && (${1:-} != --docker || ${S[docker_done]:-0} == 1) ]] || rm -f /run/pdh-internet/zurueck-fertig
   [[ $(readlink -f "$0") != "$LIB/pdh-internet" ]] || install -m 755 "$0" "$SELF" # der Wecker ruft $SELF
   S[docker_done]=0 S[docker_hint]=1 S[end]=off S[id]=${S[id]:-$(openssl rand -hex 16)}
   [[ ${1:-} == --docker ]] && S[docker_done]=1
@@ -720,12 +726,13 @@ cmd_nextcloud() { # nach einer Übernahme: Nextcloud hat noch die Einstellungen 
   lock 0 || die "Es läuft schon eine Änderung am Internetzugang."
   load
   pending && die "Eine Änderung wartet noch auf Bestätigung."
-  [[ -n ${S[phase]:-} ]] || return 0
+  # Auch ohne eigene Änderung an diesem Server: Der andere hat vielleicht seinen Proxy hinterlassen
+  [[ -n ${S[phase]:-} || -f /etc/pdh/internet-nextcloud/nc-proxy ]] || return 0
   [[ $(db_role) == aktiv ]] || die "Dieser Server ist nicht der aktive."
   if ! cmp -s "$0" "$SELF"; then
     install -m 755 "$0" "$SELF.neu" && mv -f "$SELF.neu" "$SELF" || die "$SELF ist nicht beschreibbar."
   fi
-  [[ ${S[phase]} == restored || ${S[phase]} == off ]] && UNDO=1
+  [[ ${S[phase]:-} == restored || ${S[phase]:-} == off ]] && UNDO=1
   sync_nextcloud
   save nc_open "$NC_OPEN" nc_warn "$NC_WARN" nc_tries 0 nc_next 0 || die "Der Zustand ließ sich nicht speichern."
   if ((NC_OPEN)); then watch_on; else watch_off; fi # der Wecker holt es nach

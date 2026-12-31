@@ -10831,5 +10831,10 @@
  "Ein PDH-Update läuft – bitte danach erneut versuchen": "Во тек е ажурирање на PDH – обиди се повторно потоа",
  "Die Angaben zum Internetzugang sind am Server nicht lesbar.": "Податоците за пристап до интернет не се читливи на серверот.",
  "Der Auftrag ließ sich nicht speichern.": "Налогот не можеше да се зачува.",
+ "Der aktive Server ist während der Änderung ausgefallen. Sie gilt jetzt an keinem der beiden Server, bitte neu eintragen.": "Активниот сервер откажа за време на промената. Таа сега не важи на ниту еден од двата сервера, внесете ја повторно.",
+ "An diesem Server ist nicht alles eingetragen, was hinterlegt ist. Bitte zuerst die Rollen tauschen und dann angleichen.": "На овој сервер не е внесено сè што е зачувано. Прво заменете ги улогите, а потоа усогласете.",
+ "Die Einrichtung des Verbunds ist an diesem Server nicht lesbar.": "Поставките на кластерот не можат да се прочитаат на овој сервер.",
+ "Die Rollen im Verbund haben gewechselt.": "Улогите во кластерот се сменија.",
+ "im System nicht vollständig eingetragen": "не е целосно внесено во системот",
  "Beide Server haben schon denselben Stand.": "Двата сервера веќе имаат иста состојба."
 }

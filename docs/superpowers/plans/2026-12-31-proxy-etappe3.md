@@ -22,6 +22,10 @@ unbestätigte Änderung selbst zurück. Nichts davon hält eine Übernahme auf.
 **bestätigte** Änderung drüben allein wegen einer Unterbrechung fehlt, in derselben Amtszeit und einmal. Jede andere Abweichung zeigt die Seite
 und wartet auf den Knopf: Wer am Server `pdh-internet aus` ruft, dem macht das PDH das nicht rückgängig.
 
+**Ausfall des aktiven Servers nach der Bestätigung:** Der andere übernimmt und weiß nichts davon. Beide nennen danach dieselbe Kennung mit
+verschiedenem Ausgang. Wartet einer noch, bestätigt `pdh-ha` ihn. Hat er schon wegen Zeitablauf zurückgenommen, bekommt der zurückgekehrte Server
+einmal den Stand des aktiven, auch über die Amtszeit hinaus, und die Seite bittet, die Änderung neu einzutragen.
+
 ## Bausteine
 
 | Teil | Inhalt |
@@ -29,7 +33,7 @@ und wartet auf den Knopf: Wer am Server `pdh-internet aus` ruft, dem macht das P
 | `internal/inet/node.go` | `Bundle`, `ReadBundle`, Vergleichskennung (nie aus dem Kennwort), `NodeInfo` fürs Lebenszeichen, `ClusterView` |
 | `cmd/update-agent/internet_node.go` | `/v1/internet/node/{apply,confirm,revert,probe,nextcloud}` für `pdh-ha`; Weiterleitung der Wege der Seite; `/v1/internet/sync` |
 | `internet_script.sh` | Verbund nur mit `verbund=1`; PDH nur neu starten, wenn es läuft; Nextcloud nur am aktiven Server, Merker unter `/etc/pdh/internet-nextcloud` (wird mit Nextcloud gespiegelt); Befehl `nextcloud` nach einer Übernahme |
-| `cmd/pdh-ha/inet_*.go` | Auftrag, Schleife, Socket, gesicherter Weg, Wartung um den Neustart des PDH, Sperre gegen Updates |
+| `cmd/pdh-ha/inet_*.go` | Auftrag, Schleife, Socket, gesicherter Weg, Sperre gegen Updates (keine Wartung: Der andere Server übernimmt nur, wenn dieser weg ist) |
 | `internal/ha/mirror.go` | `/etc/pdh/internet/` wird nicht gespiegelt (jeder Server hat seinen Stand) |
 | Web | Karte „Server im Verbund“, Schritte, „Angleichen“, Prüfergebnis beider Server, Anleitung Zeuge, Widget „Partner abweichend“ |
 

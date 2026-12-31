@@ -10831,5 +10831,10 @@
  "Ein PDH-Update läuft – bitte danach erneut versuchen": "A PDH update is in progress – please try again afterwards",
  "Die Angaben zum Internetzugang sind am Server nicht lesbar.": "The internet access settings cannot be read on the server.",
  "Der Auftrag ließ sich nicht speichern.": "The job could not be saved.",
+ "Der aktive Server ist während der Änderung ausgefallen. Sie gilt jetzt an keinem der beiden Server, bitte neu eintragen.": "The active server failed during the change. It now applies on neither server, please enter it again.",
+ "An diesem Server ist nicht alles eingetragen, was hinterlegt ist. Bitte zuerst die Rollen tauschen und dann angleichen.": "Not everything stored on this server is actually entered in the system. Please swap the roles first and then align.",
+ "Die Einrichtung des Verbunds ist an diesem Server nicht lesbar.": "The cluster configuration cannot be read on this server.",
+ "Die Rollen im Verbund haben gewechselt.": "The roles in the cluster have changed.",
+ "im System nicht vollständig eingetragen": "not completely entered in the system",
  "Beide Server haben schon denselben Stand.": "Both servers already have the same state."
 }

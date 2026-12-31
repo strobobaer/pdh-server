@@ -29,6 +29,9 @@ type haCall struct{ path, body string }
 func (f *inetFixture) haFixture(t *testing.T, view inet.ClusterView) *[]haCall {
 	t.Helper()
 	f.put(t, "etc/pdh/ha/node.json", "{}")
+	if view.SelfID == "" && view.Err == "" {
+		view.SelfID = "a"
+	}
 	calls := &[]haCall{}
 	f.a.inetHAFn = func(_ context.Context, method, path string, body, out any) (int, error) {
 		if method == http.MethodGet {
@@ -130,6 +133,56 @@ func TestInetClusterSingleMode(t *testing.T) {
 	}
 }
 
+// Ein nicht lesbarer Verbund ist kein Einzelserver: Es wird nichts geändert.
+func TestInetClusterUnreadable(t *testing.T) {
+	ca := inetTestCA(t, "Firewall")
+	for name, view := range map[string]string{"Fehler": `{"self_id":"a","err":"x"}`, "nicht eingerichtet": `{}`} {
+		f := newInetFixture(t)
+		f.put(t, "etc/pdh/ha/node.json", "{}")
+		f.a.inetHAFn = func(_ context.Context, _, _ string, _, out any) (int, error) { return 200, json.Unmarshal([]byte(view), out) }
+		code, out := f.do(t, "POST", "/v1/internet/apply", map[string]any{"action": "add", "pem": ca.PEM, "fingerprints": []string{ca.Fingerprint}})
+		if code != 409 || out["error"] != inetHABadMsg || len(f.calls) > 0 {
+			t.Errorf("%s: %d %v %v", name, code, out, f.calls)
+		}
+		if _, out = f.do(t, "GET", "/v1/internet/status", nil); out["ha_err"] != inetHABadMsg {
+			t.Errorf("%s: %v", name, out)
+		}
+	}
+}
+
+// Unmittelbar vor dem Start zählt noch einmal, ob Absender und Amtszeit gelten: Zwischen Annahme und Ausführung kann die
+// Rolle gewechselt haben.
+func TestInetNodeAsksBeforeStart(t *testing.T) {
+	ca := inetTestCA(t, "Firewall")
+	f := newInetFixture(t)
+	f.haFixture(t, inet.ClusterView{PeerID: "b"})
+	asked, ok := "", false
+	f.a.inetHAFn = func(_ context.Context, _, path string, in, _ any) (int, error) {
+		asked = path + marshal(in)
+		return map[bool]int{true: 200, false: 409}[ok], nil
+	}
+	apply := inet.NodeApply{From: "b", Term: 3, Role: inet.RolePassive, ID: inetTestID, Action: "add", Frist: 1800, Bundle: inet.Bundle{Certs: []string{ca.PEM}}}
+	peer := map[string]any{"id": inetTestID, "from": "b", "term": 3}
+	f.put(t, "var/lib/pdh-internet/state", "id="+inetTestID+"\nphase=wait\n")
+	for path, body := range map[string]any{"confirm": peer, "revert": peer} {
+		if code, out := f.do(t, "POST", "/v1/internet/node/"+path, body); code != 409 || out["error"] != inetRoleMsg || asked != `/v1/internet/may{"from":"b","term":3}` {
+			t.Errorf("%s: %d %v %s", path, code, out, asked)
+		}
+	}
+	f.put(t, "var/lib/pdh-internet/state", "")
+	if code, out := f.do(t, "POST", "/v1/internet/node/apply", apply); code != 409 || out["error"] != inetRoleMsg || len(f.calls) > 0 {
+		t.Errorf("%d %v %v", code, out, f.calls)
+	}
+	if _, err := os.Stat(filepath.Join(f.root, "run/pdh-internet/neu")); err == nil {
+		t.Error("Angaben bleiben liegen")
+	}
+	if ok = true; true {
+		if code, out := f.do(t, "POST", "/v1/internet/node/apply", apply); code != 202 || len(f.calls) != 1 {
+			t.Errorf("%d %v %v", code, out, f.calls)
+		}
+	}
+}
+
 // Zurücknehmen: Wartet die Änderung hier, macht es dieser Server; vorher bricht pdh-ha den Auftrag ab.
 func TestInetClusterRevert(t *testing.T) {
 	f := newInetFixture(t)
@@ -151,7 +204,7 @@ func TestInetClusterRevert(t *testing.T) {
 func TestInetNodeApply(t *testing.T) {
 	ca, ca2 := inetTestCA(t, "Firewall"), inetTestCA(t, "Neu")
 	req := func(b inet.Bundle) inet.NodeApply {
-		return inet.NodeApply{ID: inetTestID, Action: "proxy_set", By: "Ada", Frist: 1800, Bundle: b}
+		return inet.NodeApply{From: "b", Term: 3, Role: inet.RolePassive, ID: inetTestID, Action: "proxy_set", By: "Ada", Frist: 1800, Bundle: b}
 	}
 	p := &inet.Proxy{URL: "http://proxy.example:3128", User: "ada", Direct: []string{".haus.example"}, ID: inetTestID, Port: 9}
 	full := inet.Bundle{Certs: []string{ca.PEM, ca2.PEM}, Proxy: p, Pass: proxySecret}
@@ -165,7 +218,7 @@ func TestInetNodeApply(t *testing.T) {
 	code, out := f.do(t, "POST", "/v1/internet/node/apply", req(full))
 	files := f.proxyFiles(t)
 	job, _ := os.ReadFile(filepath.Join(f.root, "run/pdh-internet/auftrag"))
-	if code != 202 || files["conf"] == "" || files["login"] != proxySecret || !strings.Contains(string(job), "id="+inetTestID+"\n") || !strings.Contains(string(job), "frist=1800\n") || !strings.Contains(string(job), "verbund=1\n") {
+	if code != 202 || files["conf"] == "" || files["login"] != proxySecret || !strings.Contains(string(job), "id="+inetTestID+"\n") || !strings.Contains(string(job), "frist=1800\n") || !strings.Contains(string(job), "verbund=1\n") || !strings.Contains(string(job), "rolle=passiv\n") {
 		t.Fatalf("%d %v\n%s\n%v", code, out, job, files)
 	}
 	if strings.Contains(files["conf"], "port=9") {
@@ -187,6 +240,8 @@ func TestInetNodeApply(t *testing.T) {
 		code int
 	}{
 		"Kennung":       {func(r *inet.NodeApply) { r.ID = "a\nb" }, 400},
+		"Absender":      {func(r *inet.NodeApply) { r.From = "" }, 400},
+		"Rolle":         {func(r *inet.NodeApply) { r.Role = "chef" }, 400},
 		"Frist":         {func(r *inet.NodeApply) { r.Frist = 5 }, 400},
 		"Aktion":        {func(r *inet.NodeApply) { r.Action = "rm" }, 400},
 		"Zertifikat":    {func(r *inet.NodeApply) { r.Bundle.Certs = []string{"x"} }, 400},

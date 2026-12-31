@@ -79,6 +79,9 @@ func TestClusterCompare(t *testing.T) {
 			}
 		}
 	}
+	if v := (&ClusterView{PeerSeen: true, Self: node("a"), Peer: &NodeInfo{Key: "a", Loose: true}}); v.Compare() != Differs {
+		t.Error("nur hinterlegt, aber als gleich gemeldet")
+	}
 	wait := &NodeInfo{Key: "b", Now: &Change{ID: "x", Phase: "wait"}}
 	if v := (&ClusterView{PeerSeen: true, Self: node("a"), Peer: wait}); !v.Busy() {
 		t.Error("offene Änderung am anderen Server übersehen")
