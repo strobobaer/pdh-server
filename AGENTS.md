@@ -796,10 +796,10 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     (10 s); ein Tunnel ohne Daten endet nach 10 Minuten. Nextcloud ändert das Skript nur, wenn es den jetzigen Stand lesen kann (`nc_get`).
     `ALL_PROXY` wird nie gesetzt, `pdh-ha` bekommt keinen Proxy.
     Dauerregeln zum eigenen Zertifikat: Es geht nur mit einem `https://`-Proxy und nur über den Vermittler; gezeigt wird es nur dem Proxy, nie einem Ziel dahinter
-    (`identPair`, `proxyConn`). Zertifikat und Schlüssel stehen nur in `/etc/pdh-internet/ident`, in `conf` nur der Fingerabdruck (`cert=`); das Kennwort einer .p12-Datei
+    (`identPair`, `proxyConn`). Zertifikat und Schlüssel stehen nur in `/etc/pdh-internet/conf` (Zeile `ident=`), nie in einer eigenen Datei: Ältere Fassungen kopieren nur die ihnen bekannten Dateien. Mit Zertifikat steht dort `port=0` und der Port in `vermittler=`, damit ein älterer Vermittler nicht ohne Ausweis startet. Angaben zum Proxy liest nur `inet.ReadProxyStand` (ein Stand auf einmal, begrenzt), beurteilt nur über `Secrets()`/`Whole()`; das Skript fragt dafür den Agenten (`internet-angaben`). Ändern und Entfernen müssen auch mit beschädigtem Zertifikat gehen. Das Kennwort einer .p12-Datei
     verwirft die Seite gleich nach dem Öffnen, zum Agenten geht nur der entschlüsselte Inhalt. Ein gespeichertes Zertifikat gilt nur für dieselbe Adresse. Fehlt die Datei
     oder passt sie nicht, startet der Vermittler nicht (nie ohne Ausweis weiter). Neue Proxy-Dateien in `inet.ProxyFiles` und `PROXYFILES`. Kennt der andere Server das Zertifikat
-    noch nicht (`NodeInfo.Ident`), lehnt der Verbund ab. Von Hand auf eine Fassung vor 0.82.532 zurück: Der Vermittler weist sich dann nicht mehr aus.
+    noch nicht (`NodeInfo.Ident`), lehnt der Verbund ab. Von Hand auf eine Fassung vor 0.82.532 zurück: Der Ausweis bleibt, solange dort niemand den Proxy ändert.
     Dauerregeln zum Verbund: Aufträge führt nur `pdh-ha` am aktiven Server (erst drüben, dann hier; der Stand samt Kennwort nur im Speicher, in `internet.json`
     nie Angaben); angewendet wird an jedem Server nur vom eigenen Agenten und Skript, mit eigenem Wecker. Den Fortschritt sagen die Zustandsdateien
     (`inet.ReadNode`), nie die Antwort eines Aufrufs. Bestätigt und zurückgenommen wird zuerst hier, dann zieht `pdh-ha` drüben nach. Von selbst nachgeholt wird nur

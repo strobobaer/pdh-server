@@ -60,50 +60,44 @@ const (
 
 func rooted(root, p string) string { return filepath.Join(root, filepath.FromSlash(p)) }
 
-// ReadBundle liest den Stand dieses Servers; root = "" am Server. Unlesbares ist ein Fehler: Ein halber Stand geht nie weiter.
-func ReadBundle(root string) (b Bundle, err error) {
-	b.Certs = []string{}
+// ReadCerts liest die Stammzertifikate dieses Servers (PEM); root = "" am Server.
+func ReadCerts(root string) ([]string, error) {
+	out := []string{}
 	files, _ := filepath.Glob(rooted(root, CertDir+"/pdh-internet-*.crt"))
 	slices.Sort(files)
 	for _, f := range files {
 		raw, err := os.ReadFile(f)
 		if err != nil {
-			return b, err
+			return nil, err
 		}
 		c, err := Installed(raw)
 		if err != nil {
-			return b, err
+			return nil, err
 		}
-		b.Certs = append(b.Certs, c.PEM)
+		out = append(out, c.PEM)
 	}
-	raw, err := os.ReadFile(rooted(root, ProxyDir+"/conf"))
+	return out, nil
+}
+
+// ReadBundle liest den Stand dieses Servers. Unlesbares, auch ein unbrauchbares eigenes Zertifikat, ist ein Fehler: Ein halber Stand
+// geht nie weiter.
+func ReadBundle(root string) (b Bundle, err error) {
+	if b.Certs, err = ReadCerts(root); err != nil {
+		return b, err
+	}
+	s, err := ReadProxyStand(root)
 	if errors.Is(err, os.ErrNotExist) {
+		if _, e := os.Lstat(rooted(root, ProxyDir+"/conf")); e == nil {
+			return b, errors.New("conf unvollständig")
+		}
 		return b, nil
 	} else if err != nil {
 		return b, err
 	}
-	p, ok := ReadProxyConf(raw)
-	if !ok {
-		return b, errors.New("conf unvollständig")
+	if err := s.Secrets(); err != nil {
+		return b, err
 	}
-	if p.User != "" {
-		pass, err := os.ReadFile(rooted(root, ProxyDir+"/login"))
-		if err != nil {
-			return b, err
-		}
-		b.Pass = string(pass)
-	}
-	if p.Cert != "" {
-		ident, err := os.ReadFile(rooted(root, ProxyDir+"/ident"))
-		if err != nil {
-			return b, err
-		}
-		if c, err := IdentInfo(ident); err != nil || c.Fingerprint != p.Cert {
-			return b, errors.New("ident passt nicht zu conf")
-		}
-		b.Ident = string(ident)
-	}
-	b.Proxy = &p
+	b.Proxy, b.Pass, b.Ident = &s.Proxy, s.Pass, s.Ident
 	return b, nil
 }
 
@@ -250,10 +244,11 @@ const (
 	Unknown = "unknown"
 )
 
-// Compare: gleich, abweichend oder unbekannt. Solange eine Änderung läuft, ist nichts abweichend.
+// Compare: gleich, abweichend oder unbekannt. Solange eine Änderung läuft, ist nichts abweichend. Kann der andere Server seinen
+// eigenen Stand nicht lesen, ist er abweichend: „Angleichen“ stellt ihn wieder her.
 func (v *ClusterView) Compare() string {
 	switch {
-	case v == nil || !v.PeerSeen || v.Self == nil || v.Peer == nil || v.Self.Key == "" || v.Peer.Key == "":
+	case v == nil || !v.PeerSeen || v.Self == nil || v.Peer == nil || v.Self.Key == "":
 		return Unknown
 	case v.Self.Key == v.Peer.Key && !v.Self.Loose && !v.Peer.Loose:
 		return Same
@@ -294,8 +289,11 @@ func (p Proxy) CheckIdent(ident string) error {
 	if !strings.HasPrefix(p.URL, "https://") {
 		return errIdentHTTP
 	}
+	if len(ident) > maxIdent {
+		return errors.New("Zertifikat zu groß")
+	}
 	c, err := IdentInfo([]byte(ident))
-	if err != nil || len(ident) > maxIdent || c.Fingerprint != p.Cert {
+	if err != nil || c.Fingerprint != p.Cert {
 		return errors.New("Zertifikat passt nicht zum Fingerabdruck")
 	}
 	_, err = identPair(ident)

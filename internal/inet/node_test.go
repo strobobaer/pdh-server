@@ -109,8 +109,8 @@ func TestClusterCompare(t *testing.T) {
 	node := func(k string) *NodeInfo { return &NodeInfo{Key: k} }
 	for want, l := range map[string][]*ClusterView{
 		Same:    {{PeerSeen: true, Self: node("a"), Peer: node("a")}},
-		Differs: {{PeerSeen: true, Self: node("a"), Peer: node(KeyEmpty)}},
-		Unknown: {nil, {Self: node("a"), Peer: node("b")}, {PeerSeen: true, Self: node("a")}, {PeerSeen: true, Self: node("a"), Peer: node("")}},
+		Differs: {{PeerSeen: true, Self: node("a"), Peer: node(KeyEmpty)}, {PeerSeen: true, Self: node("a"), Peer: node("")}},
+		Unknown: {nil, {Self: node("a"), Peer: node("b")}, {PeerSeen: true, Self: node("a")}, {PeerSeen: true, Self: node(""), Peer: node("a")}},
 	} {
 		for i, v := range l {
 			if got := v.Compare(); got != want {

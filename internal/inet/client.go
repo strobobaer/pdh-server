@@ -1,7 +1,7 @@
 package inet
 
 // Eigenes Zertifikat des PDH mit Schlüssel: Damit weist sich der Vermittler am Proxy aus. „Ausweis“ (ident) ist ein Text aus
-// Zertifikat, Zwischenzertifikaten und Schlüssel (PEM); er ist geheim und steht nur im Speicher und in ProxyDir/ident.
+// Zertifikat, Zwischenzertifikaten und Schlüssel (PEM); er ist geheim und steht nur im Speicher und in ProxyDir/conf (stand.go).
 
 import (
 	"bytes"
@@ -12,9 +12,12 @@ import (
 	"crypto/rsa"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/asn1"
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"math"
+	"math/big"
 	"strings"
 	"time"
 
@@ -24,6 +27,9 @@ import (
 const (
 	MaxIdentFile = 64 << 10 // größte angenommene Datei
 	maxIdent     = 64 << 10 // größter Ausweis
+
+	maxP12Rounds = 5_000_000        // Runden aller Teile einer .p12 zusammen; üblich sind 2000 bis 1 Million
+	maxP12Time   = 20 * time.Second // für verschachtelte Teile, deren Rundenzahl vorher niemand sieht
 )
 
 // Ident: ein geprüfter Ausweis. Cert enthält nur Öffentliches; Secret nie anzeigen, protokollieren oder ablegen.
@@ -121,8 +127,10 @@ func (p *identParts) readBinary(raw []byte, pass string) error {
 		p.keys = append(p.keys, k)
 		return nil
 	}
-	key, leaf, chain, err := pkcs12.DecodeChain(raw, pass)
+	key, leaf, chain, err := openP12(raw, pass)
 	switch {
+	case errors.Is(err, errP12Slow):
+		return errP12Slow
 	case errors.Is(err, pkcs12.ErrIncorrectPassword) || errors.Is(err, pkcs12.ErrDecryption):
 		if pass == "" {
 			return textErr("Die Datei ist mit einem Kennwort geschützt. Bitte das Kennwort der Datei eintragen.")
@@ -134,6 +142,77 @@ func (p *identParts) readBinary(raw []byte, pass string) error {
 	p.keys = append(p.keys, key)
 	p.certs = append(append(p.certs, leaf), chain...)
 	return nil
+}
+
+var (
+	errP12Slow = textErr("Die Datei ist so verschlüsselt, dass das Öffnen zu lange dauert. Bitte beim Betreuer mit einer üblichen Rundenzahl neu anfordern (höchstens 1 Million).")
+	p12Slot    = make(chan struct{}, 1) // eine nach der anderen; auch eine, auf die niemand mehr wartet, zählt bis zu ihrem Ende
+)
+
+// openP12 öffnet die Datei. Wie oft das Kennwort durchgerechnet wird, bestimmt die Datei selbst: Eine übertriebene Zahl hielte den Server fest.
+func openP12(raw []byte, pass string) (key any, leaf *x509.Certificate, chain []*x509.Certificate, err error) {
+	if n, _ := p12Rounds(raw, 0); n > maxP12Rounds {
+		return nil, nil, nil, errP12Slow
+	}
+	late := time.NewTimer(maxP12Time)
+	defer late.Stop()
+	select {
+	case p12Slot <- struct{}{}:
+	case <-late.C:
+		return nil, nil, nil, errP12Slow
+	}
+	type result struct {
+		key   any
+		leaf  *x509.Certificate
+		chain []*x509.Certificate
+		err   error
+	}
+	done := make(chan result, 1)
+	go func() {
+		defer func() { <-p12Slot }()
+		var r result
+		r.key, r.leaf, r.chain, r.err = pkcs12.DecodeChain(raw, pass)
+		done <- r
+	}()
+	select {
+	case r := <-done:
+		return r.key, r.leaf, r.chain, r.err
+	case <-late.C:
+		return nil, nil, nil, errP12Slow
+	}
+}
+
+// p12Rounds zählt die Runden, die schon vor dem Öffnen zu sehen sind: In jedem Verfahren (PBKDF2, PKCS#12, MAC) steht die Zahl
+// direkt hinter dem Salz. whole = der Inhalt ist vollständig als DER lesbar.
+func p12Rounds(der []byte, depth int) (sum int64, whole bool) {
+	add := func(n int64) { sum = min(sum+n, math.MaxInt32) }
+	salt := false
+	for len(der) > 0 {
+		var v asn1.RawValue
+		rest, err := asn1.Unmarshal(der, &v)
+		if err != nil {
+			return sum, false
+		}
+		der = rest
+		own := v.Class == asn1.ClassUniversal
+		switch {
+		case own && v.Tag == asn1.TagInteger && salt:
+			n := new(big.Int).SetBytes(v.Bytes)
+			if !n.IsInt64() || n.Int64() > math.MaxInt32 {
+				n.SetInt64(math.MaxInt32)
+			}
+			add(n.Int64())
+		case v.IsCompound && depth < 40:
+			n, _ := p12Rounds(v.Bytes, depth+1)
+			add(n)
+		case own && v.Tag == asn1.TagOctetString && depth < 40:
+			if n, ok := p12Rounds(v.Bytes, depth+1); ok {
+				add(n)
+			}
+		}
+		salt = own && v.Tag == asn1.TagOctetString
+	}
+	return sum, true
 }
 
 func parseKey(der []byte) crypto.PrivateKey {
@@ -262,6 +341,9 @@ func identCert(x *x509.Certificate) Cert {
 
 // IdentInfo: öffentliche Angaben eines hinterlegten Ausweises, auch eines abgelaufenen.
 func IdentInfo(secret []byte) (Cert, error) {
+	if len(secret) > maxIdent {
+		return Cert{}, textErr("nicht lesbar")
+	}
 	b, _ := pem.Decode(secret)
 	if b == nil || b.Type != "CERTIFICATE" {
 		return Cert{}, textErr("nicht lesbar")
@@ -277,6 +359,9 @@ func IdentInfo(secret []byte) (Cert, error) {
 func identPair(secret string) (*tls.Certificate, error) {
 	if secret == "" {
 		return nil, nil
+	}
+	if len(secret) > maxIdent {
+		return nil, errors.New("eigenes Zertifikat zu groß")
 	}
 	c, err := tls.X509KeyPair([]byte(secret), []byte(secret))
 	if err != nil {

@@ -31,6 +31,7 @@ const (
 	StateProxyTrust State = "proxy_trust" // https-Proxy mit unbekanntem Aussteller
 	StateProxyNeed  State = "proxy_need"  // der Proxy verlangt ein eigenes Zertifikat
 	StateProxyCert  State = "proxy_cert"  // der Proxy nimmt das eigene Zertifikat nicht an
+	StateProxyDate  State = "proxy_date"  // das Zertifikat des https-Proxys gilt gerade nicht
 	StateInside     State = "inside"      // Ziel im Haus: geht nicht über den Proxy, gehört in die Ausnahmen
 	StateDown       State = "down"        // Ziel nicht erreichbar (Zeit, abgewiesen)
 	StateCertDate   State = "cert_date"   // Zertifikat gilt (noch) nicht
@@ -129,6 +130,8 @@ func refusal(why string, other error) error {
 		return errNeed
 	case refuseCert:
 		return errCert
+	case refuseDated:
+		return errDated
 	}
 	return other
 }
@@ -250,6 +253,8 @@ func classify(err error, via *url.URL) State {
 		return StateProxyKind
 	case errors.Is(err, errTrust):
 		return StateProxyTrust
+	case errors.Is(err, errDated):
+		return StateProxyDate
 	case errors.Is(err, errNeed):
 		return StateProxyNeed
 	case errors.Is(err, errCert):

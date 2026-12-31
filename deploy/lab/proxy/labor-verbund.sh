@@ -164,7 +164,7 @@ kleaks() { printf '%s\n' "$2" | sed -n '/BEGIN PRIVATE KEY/,/END PRIVATE KEY/p' 
     journalctl --no-pager -o export | f Journal; exec 2>/dev/null # Prozesse enden zwischendurch
     for p in /proc/[0-9]*; do n=$(cat $p/comm 2>/dev/null); tr "\0" "\n" <$p/cmdline 2>/dev/null | f "Aufruf $n"; tr "\0" "\n" <$p/environ 2>/dev/null | f "Umgebung $n"; done
     grep -rlaF -f /tmp/muster /etc /run /var/lib /var/log /opt/pdh 2>/dev/null; true' |
-    grep -vE "^(${3:-/etc/pdh-internet/ident|/var/lib/pdh-internet/alt(\.[a-z]+)?/proxy/ident|/run/credentials/pdh-internet.service/ident})\$" | sort -u | tr '\n' ' '; } # kleaks <server> <pem> [erlaubt]
+    grep -vE "^(${3:-/etc/pdh-internet/conf|/var/lib/pdh-internet/alt(\.[a-z]+)?/proxy/conf|/run/credentials/pdh-internet.service/conf})\$" | sort -u | tr '\n' ' '; } # kleaks <server> <pem> [erlaubt]
 sees() { x "$1" 'set -a; . /etc/pdh-internet/env; set +a; curl -sS -m 25 -o /dev/null -w "%{http_code} " https://github.com/ 2>&1'; docker exec "$CZ" tail -n 1 /tmp/access.log; }
 E1=$(neu pdh-eins); E2=$(neu pdh-zwei)
 is "Stammzertifikat des Proxys" "$(add "$(docker exec "$CZ" cat /pki/proxy-ca.pem | tr -d '\r')")" '"ok":true'; is "fertig" "$(done_ok)" "done"; ready; mirror >/dev/null
@@ -174,8 +174,8 @@ is "Prüfen lässt am anderen Server nichts liegen" "[$(kleaks "$B" "$E1" nichts
 is "angenommen" "$(iset "$E1")" '"ok":true'; is "beide warten" "$(until_v "$A" job.phase wait) $(st "$A" phase) $(st "$B" phase)" "wait wait wait"; ready
 is "bestätigt" "$(done_ok)" "done"; is "gleich" "$(same)" gleich
 for s in eins zwei; do
-  is "$s: geht hinaus und weist sich aus" "$(sees "$s")" "CN=pdh-eins"; is "$s: Schlüssel nur in ident" "[$(kleaks $s "$E1")]" "[]"
-  is "$s: ident nur für root" "$(x "$s" 'stat -c "%a %U" /etc/pdh-internet/ident')" "600 root"
+  is "$s: geht hinaus und weist sich aus" "$(sees "$s")" "CN=pdh-eins"; is "$s: Schlüssel nur in conf" "[$(kleaks $s "$E1")]" "[]"
+  is "$s: conf nur für root" "$(x "$s" 'stat -c "%a %U" /etc/pdh-internet/conf')" "600 root"
 done
 is "bereit" "$(mirror)" bereit; ICERT=$(v "$A" self.key)
 iset "$E2" >/dev/null; until_v "$A" job.phase wait >/dev/null; ready; is "anderes Zertifikat gilt als anderer Stand" "$([[ $(v "$A" self.key) != "$ICERT" ]] && echo ja)" ja
@@ -183,6 +183,9 @@ api "$A" revert "{\"id\":\"$(st "$A" id)\",\"by\":\"Labor\"}" >/dev/null; is "Zu
 is "gleich, wie vorher" "$(same)$(v "$A" self.key)" "gleich$ICERT"; for s in eins zwei; do is "$s: neuer Schlüssel weg" "[$(kleaks $s "$E2" nichts)]" "[]"; done; mirror >/dev/null
 x "$B" 'pdh-internet aus >/dev/null 2>&1'; for i in $(seq 30); do [[ $(v "$A" peer.key) == leer ]] && break; sleep 1; done; is "dort entfernt" "[$(kleaks "$B" "$E1" nichts)]" "[]"
 is "Angleichen bringt das Zertifikat mit" "$(api "$A" sync '{"by":"Labor","docker":false}')" '"ok":true'; is "fertig" "$(until_v "$A" job.phase "done")" "done"; ready; is "gleich" "$(same)" gleich; is "$B weist sich aus" "$(sees "$B")" "CN=pdh-eins"
+x "$B" 'head -c 900 /etc/pdh-internet/conf >/root/i; cat /root/i >/etc/pdh-internet/conf; rm /root/i'; is "dort beschädigt: nicht lesbar" "[$(until_v "$A" peer.key "" 30)]" "[]"
+is "Angleichen repariert" "$(api "$A" sync '{"by":"Labor","docker":false}')" '"ok":true'; is "fertig" "$(until_v "$A" job.phase "done")" "done"; ready; is "gleich" "$(same)" gleich; is "$B weist sich aus" "$(sees "$B")" "CN=pdh-eins"
+x "$A" 'head -c 900 /etc/pdh-internet/conf >/root/i; cat /root/i >/etc/pdh-internet/conf; rm /root/i'; is "hier beschädigt: dieselbe Datei noch einmal" "$(iset "$E1")" '"ok":true'; is "fertig" "$(done_ok)" "done"; ready; is "gleich" "$(same)" gleich; is "$A weist sich aus" "$(sees "$A")" "CN=pdh-eins"; mirror >/dev/null
 is "nicht in der Datenbank" "$(x "$A" 'cd /; runuser -u postgres -- pg_dump pdh' | grep -cF "$(sed -n '/BEGIN PRIVATE/,$p' <<<"$E1" | sed -n 8p)")=" "0="
 is "bereit" "$(mirror)" bereit
 B1=$(json url "$Q" user labor password "$PW" direct ""); B1=$(api "$A" proxy/check "${B1%\}*}, \"no_ident\": true, \"keys\": [\"github\",\"go-proxy\"]}" | draft)

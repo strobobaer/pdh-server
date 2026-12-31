@@ -124,6 +124,7 @@ type inetPanel struct {
 
 	Proxy inetProxyCard // internet_proxy.go
 	HA    *inetHACard   // internet_cluster.go; nil = Einzelserver
+	Plain bool          // Seite über http:// offen: Hochgeladenes ist unterwegs lesbar
 }
 
 func (h *Handler) inetMay(r *http.Request) bool {
@@ -240,7 +241,9 @@ func inetExplain(lang string, r inet.Result) (kind, icon, text, next string) {
 	case inet.StateProxyNeed:
 		return l("err", "ti-id-badge-2", tr(lang, "Der Proxy verlangt ein eigenes Zertifikat"), tr(lang, "Beim Proxy unter „Eigenes Zertifikat“ die Datei des Betreuers wählen."))
 	case inet.StateProxyCert:
-		return l("err", "ti-id-badge-2", tr(lang, "Der Proxy nimmt das eigene Zertifikat nicht an"), tr(lang, "Den Betreuer fragen: Ist es für diesen Server ausgestellt, noch gültig und am Proxy zugelassen?"))
+		return l("err", "ti-id-badge-2", tr(lang, "Der Proxy nimmt das eigene Zertifikat offenbar nicht an"), tr(lang, "Den Betreuer fragen: Ist es für diesen Server ausgestellt, noch gültig und am Proxy zugelassen? Passt die Art des Schlüssels?"))
+	case inet.StateProxyDate:
+		return l("err", "ti-calendar-x", tr(lang, "Das Zertifikat des Proxys gilt gerade nicht"), tr(lang, "Uhrzeit und Datum des Servers prüfen. Stimmen sie, ist das Zertifikat des Proxys abgelaufen: Der Betreuer muss es erneuern."))
 	case inet.StateCertDate:
 		return l("err", "ti-calendar-x", tr(lang, "Das Zertifikat des Ziels gilt gerade nicht"), tr(lang, "Uhrzeit und Datum des Servers prüfen."))
 	case inet.StateCertOther:
@@ -349,7 +352,7 @@ func inetCertRows(lang string, certs []inet.Cert, now time.Time) []inetCertRow {
 
 func (h *Handler) inetPanelFor(ctx context.Context, r *http.Request) *inetPanel {
 	lang, now := h.requestLang(r), time.Now()
-	p := &inetPanel{Lang: lang, NeedPass: !h.freshLogin(r, getUser(r))}
+	p := &inetPanel{Lang: lang, NeedPass: !h.freshLogin(r, getUser(r)), Plain: !requestHTTPS(r)}
 	st, err := h.inetAgent(ctx)
 	if err != nil {
 		p.AgentErr = inetAgentText(lang, trErr(lang, err))

@@ -180,9 +180,59 @@ func TestInternetIdentCardWidgetExpiry(t *testing.T) {
 			t.Errorf("%s: %s", stage, s)
 		}
 	}
-	for _, s := range []inet.State{inet.StateProxyTrust, inet.StateProxyNeed, inet.StateProxyCert} {
+	for _, s := range []inet.State{inet.StateProxyTrust, inet.StateProxyNeed, inet.StateProxyCert, inet.StateProxyDate} {
 		if kind, _, text, next := inetExplain("de", inet.Result{State: s}); kind != "err" || text == "Nicht erreichbar" || next == "" {
 			t.Errorf("%s ohne eigenen Satz", s)
+		}
+	}
+}
+
+// Fragt der Proxy nur einen der beiden Server nicht nach dem Zertifikat, sagt die Seite, welchen.
+func TestInetUnaskedNamesServer(t *testing.T) {
+	free, asks := []inet.Result{{Key: "github", State: inet.StateOK, Unasked: true}}, []inet.Result{{Key: "github", State: inet.StateOK}}
+	const only, other = "Betroffen ist nur dieser Server", "Betroffen ist nur der andere Server"
+	for name, c := range map[string]struct {
+		self       []inet.Result
+		peer       *inet.PeerProbe
+		want, text string
+	}{
+		"Einzelserver":   {free, nil, "all", ""},
+		"gefragt":        {asks, nil, "", ""},
+		"beide nicht":    {free, &inet.PeerProbe{Results: free}, "all", ""},
+		"nur dieser":     {free, &inet.PeerProbe{Results: asks}, "self", only},
+		"nur der andere": {asks, &inet.PeerProbe{Results: free}, "peer", other},
+		"beide gefragt":  {asks, &inet.PeerProbe{Results: asks}, "", ""},
+		"nicht geprüft":  {asks, &inet.PeerProbe{Err: "weg"}, "", ""},
+	} {
+		if got := inetUnasked(c.self, c.peer); got != c.want {
+			t.Errorf("%s: %q", name, got)
+		}
+		f := inetWebEnv(t)
+		w := httptest.NewRecorder()
+		p := &inetPanel{Lang: "de", Proxy: inetProxyCard{Draft: &inetProxyDraft{ID: "x"}, Unasked: c.want}}
+		f.h.inetRender(w, p, nil)
+		b := w.Body.String()
+		if strings.Contains(b, "nicht nach dem eigenen Zertifikat gefragt") != (c.want != "") || strings.Contains(b, only) != (c.text == only) || strings.Contains(b, other) != (c.text == other) {
+			t.Errorf("%s: Hinweis passt nicht", name)
+		}
+	}
+}
+
+// Über http:// ginge der Schlüssel lesbar durchs Netz: Die Seite warnt, bevor eine Datei gewählt wird.
+func TestInternetIdentWarnsOnHTTP(t *testing.T) {
+	f := inetWebEnv(t)
+	for proto, want := range map[string]bool{"": true, "http": true, "https": false} {
+		r := httptest.NewRequest(http.MethodGet, inetURL, nil)
+		r.RemoteAddr = "127.0.0.1:5000"
+		if proto != "" {
+			r.Header.Set("X-Forwarded-Proto", proto)
+		}
+		r = r.WithContext(context.WithValue(r.Context(), "user", &users.User{ID: "u", FirstName: "A", LastName: "B", Role: users.RoleAdmin}))
+		w := httptest.NewRecorder()
+		p := f.h.inetPanelFor(r.Context(), r)
+		f.h.inetRender(w, p, nil)
+		if !strings.Contains(w.Body.String(), `name="proxy_cert"`) || strings.Contains(w.Body.String(), "Diese Seite ist über http:// geöffnet") != want {
+			t.Errorf("%q: Warnung erwartet: %v", proto, want)
 		}
 	}
 }

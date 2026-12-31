@@ -55,9 +55,9 @@ type inetProxyCard struct {
 	Missing            []string
 	Draft              *inetProxyDraft
 	Trial              []inetRow
-	NoneOK, PlainLogin bool // kein Ziel erreichbar; Anmeldung ginge unverschlüsselt zum Proxy
-	CertOpen, Again    bool // Abschnitt „Eigenes Zertifikat“ aufgeklappt; die Datei ist noch einmal zu wählen
-	Unasked            bool // der Proxy hat nicht nach dem Zertifikat gefragt
+	NoneOK, PlainLogin bool   // kein Ziel erreichbar; Anmeldung ginge unverschlüsselt zum Proxy
+	CertOpen, Again    bool   // Abschnitt „Eigenes Zertifikat“ aufgeklappt; die Datei ist noch einmal zu wählen
+	Unasked            string // der Proxy hat nicht nach dem Zertifikat gefragt: all | self | peer
 }
 
 func inetProxyKey(st inetAgentStatus) string {
@@ -88,7 +88,7 @@ func inetProxyCardFor(lang string, st inetAgentStatus) (c inetProxyCard) {
 
 func (p *inetPanel) proxyDraft(d *inetProxyDraft, targets []inet.Target) {
 	d.Proxy.Own = d.Proxy.own(p.Lang, time.Now())
-	p.Proxy.Draft, p.Proxy.Unasked = d, inetUnasked(d.Results)
+	p.Proxy.Draft, p.Proxy.Unasked = d, inetUnasked(d.Results, d.Peer)
 	p.Proxy.Trial = inetRows(p.Lang, targets, d.Results)
 	p.Proxy.NoneOK = len(p.Proxy.Trial) > 0 && !slices.ContainsFunc(p.Proxy.Trial, func(r inetRow) bool { return r.Kind != "err" })
 	p.HA.trial(p.Lang, targets, d.Peer)

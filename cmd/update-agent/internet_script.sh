@@ -13,8 +13,8 @@
 # trotzdem „applying“, wurde der Lauf abgebrochen – der Wecker nimmt ihn dann sofort zurück.
 # Angefasst wird nur Eigenes: Dateien mit der Zeile $MARK. Fremde Dateien bleiben immer liegen.
 # Zertifikate und Proxy sind ein gemeinsamer Stand: $ETC/certs und $PROXY. Die Dateien in $PROXY erzeugt der Agent
-# (internal/inet/proxy.go), hier werden sie nur verteilt. „login“ enthält das Kennwort, „ident“ das eigene Zertifikat
-# mit Schlüssel: nie ausgeben, nie als Argument.
+# (internal/inet/proxy.go), hier werden sie nur verteilt. „login“ enthält das Kennwort, „conf“ mit
+# der Zeile „ident=“ das eigene Zertifikat samt Schlüssel: nie ausgeben, nie als Argument.
 # $PROXY liegt neben /etc/pdh, denn das wird gesichert und gespiegelt; außerdem kennen ältere Fassungen dieses Skripts den Proxy
 # nicht und räumen $ETC ganz ab. In Sicherung und Auftrag heißt der Ordner „proxy“: leer = kein Proxy, fehlt er, stammt der
 # Stand von einer solchen Fassung, und der Proxy bleibt, wie er ist.
@@ -103,10 +103,10 @@ watch_off() {
   rm -f /etc/systemd/system/pdh-internet-wecker.service /etc/systemd/system/pdh-internet-wecker.timer
   systemctl daemon-reload
 }
-secret_in() { [[ -f $1/login || -f $1/ident ]]; }
+secret_in() { [[ -f $1/login ]] || grep -qs '^ident=' "$1/conf"; }
 same_proxy() { # Angaben, Kennwort und eigenes Zertifikat unverändert?
   local f
-  for f in conf login ident; do
+  for f in conf login; do
     [[ -f $VAR/alt/proxy/$f || -f $PROXY/$f ]] || continue
     cmp -s "$VAR/alt/proxy/$f" "$PROXY/$f" || return 1
   done
@@ -401,6 +401,8 @@ sync_proxy() { # verteilen, was in $PROXY steht. Der Vermittler endet erst nach 
   systemctl daemon-reload || return 1
   [[ -f $PROXY/unit ]] || return 0
   systemctl enable --quiet "$RELAY.service" && relay_start "${J[agent]:-}" || {
+    # Lief sie schon vor der Änderung nicht, ist der vorige Stand damit wiederhergestellt; systemd versucht es weiter
+    if ((UNDO)) && [[ ${S[relay_down]:-0} == 1 ]]; then WARN+=" Die Verbindung zum Proxy läuft nicht, wie schon vor der Änderung."; return 0; fi
     WHY="Die Verbindung zum Proxy startet auf diesem Server nicht (z. B. in einem LXC-Container)."
     return 1
   }
@@ -457,7 +459,7 @@ docker_later() {
   [[ ${S[action]:-} != proxy_* ]] || WARN+=" Bis dahin lädt es womöglich keine neuen Abbilder."
 }
 
-PROXYFILES="conf env apt nc login ident unit" # wie inet.ProxyFiles
+PROXYFILES="conf env apt nc login unit" # wie inet.ProxyFiles
 copy_certs() { local f; for f in "$1"/*.crt; do [[ -f $f ]] && { cp "$f" "$2/" || return 1; }; done; return 0; }
 copy_proxy() { # copy_proxy <von> <nach>: Den Zielordner gibt es danach immer
   local f
@@ -504,6 +506,7 @@ restore() { # restore <Grund>
   local from=$VAR/alt k
   [[ ${S[end]:-} != off ]] || from=$VAR/leer # gibt es nicht: nichts bleibt eingetragen
   UNDO=1
+  job_gone
   # Noch nicht bestätigt: Docker hat die Änderung nur übernommen, wenn es seither neu gestartet ist
   if [[ ${S[phase]:-} == applying || ${S[phase]:-} == wait ]] && [[ ${S[end]:-} != off ]]; then
     k=$(docker_run)
@@ -543,18 +546,13 @@ restore() { # restore <Grund>
 # ── Befehle ───────────────────────────────────────────────────────────────
 pending() { [[ ${S[phase]:-} == applying || ${S[phase]:-} == wait || ${S[phase]:-} == restore_failed ]]; }
 
-check_new() { # Dateien im Auftrag noch einmal mit openssl prüfen
+check_new() { # Dateien im Auftrag noch einmal prüfen: Zertifikate mit openssl, den Proxy samt eigenem Zertifikat wie der Vermittler beim Start
   local f n fp
   [[ -d $JOB/neu/proxy ]] || return 1
   if [[ -n $(ls -A "$JOB/neu/proxy") ]]; then
     for f in "$JOB"/neu/proxy/*; do [[ -f $f && ! -L $f && " $PROXYFILES " == *" $(basename "$f") "* ]] || return 1; done
     for n in conf env apt nc; do [[ -s $JOB/neu/proxy/$n ]] || return 1; done
-    n=$(sed -n 's/^cert=//p' "$JOB/neu/proxy/conf")
-    if [[ -n $n || -e $JOB/neu/proxy/ident ]]; then # eigenes Zertifikat: vollständig und das genannte
-      grep -q -- '-----BEGIN PRIVATE KEY-----' "$JOB/neu/proxy/ident" 2>/dev/null || return 1
-      fp=$(openssl x509 -in "$JOB/neu/proxy/ident" -noout -fingerprint -sha256 2>/dev/null | sed 's/.*=//; s/://g' | tr 'A-F' 'a-f')
-      [[ $n == "$fp" ]] || return 1
-    fi
+    "${J[agent]}" internet-angaben "$JOB/neu/proxy" >/dev/null 2>&1 || return 1
   fi
   for f in "$JOB"/neu/*; do
     [[ -e $f && $f != "$JOB/neu/proxy" ]] || continue
@@ -576,7 +574,7 @@ job_gone() {
 cmd_anwenden() {
   local k v agent bad
   trap job_gone EXIT # auch nach einer Ablehnung bleiben Kennwort und Schlüssel nicht liegen
-  while IFS='=' read -r k v; do [[ $k =~ ^[a-z_]+$ ]] && J[$k]=$v; done <"$JOB/auftrag" || die "Kein Auftrag"
+  while IFS='=' read -r k v; do [[ $k =~ ^[a-z_]+$ ]] && J[$k]=$v; done <"$JOB/auftrag" || reject "Der Auftrag ist unvollständig. Es wurde nichts geändert."
   lock 60 || reject "Es läuft schon eine Änderung am Internetzugang. Es wurde nichts geändert."
   load
   pending && reject "Eine Änderung wartet noch auf Bestätigung. Es wurde nichts geändert."
@@ -611,10 +609,12 @@ cmd_anwenden() {
   fi
   rm -rf /var/lib/pdh-internet/alt.vor /run/pdh-internet/zurueck-fertig
   [[ ! -d $VAR/alt ]] || mv "$VAR/alt" "$VAR/alt.vor" || reject "Die Sicherung ist gescheitert. Es wurde nichts geändert."
+  local down=0
+  [[ ! -f $PROXY/unit ]] || systemctl is-active --quiet "$RELAY.service" || down=1
   k=0 # Hinweis zu Docker nicht beim Eintragen eines Zertifikats: Dort steht er schon am Häkchen
   [[ ${J[action]:-} != add && ${J[docker]:-0} != 1 ]] && k=1
   if ! mv "$VAR/alt.neu" "$VAR/alt" || ! sync || ! save id "${J[id]}" phase applying by "${J[by]:-}" action "${J[action]:-}" docker "${J[docker]:-0}" \
-    docker_done 0 docker_hint "$k" docker_run "$(docker_run)" end "" undo_at "" started "$(date +%s)" deadline "" msg "" warn "" nc_open 0 nc_warn "" confirmed_by "" changed "$(date +%s)"; then
+    docker_done 0 docker_hint "$k" docker_run "$(docker_run)" relay_down "$down" end "" undo_at "" started "$(date +%s)" deadline "" msg "" warn "" nc_open 0 nc_warn "" confirmed_by "" changed "$(date +%s)"; then
     load # der alte Zustand gilt weiter, samt seiner Sicherung
     if [[ -d $VAR/alt.vor ]]; then
       rm -rf /var/lib/pdh-internet/alt
@@ -652,6 +652,7 @@ cmd_bestaetigen() { # bestaetigen <id> <wer>
   (($(date +%s) < ${S[deadline]:-0})) || die "Die Frist ist abgelaufen, die Änderung wird zurückgenommen."
   save phase confirmed confirmed_by "${2:-}" deadline "" changed "$(date +%s)" || die "Der Zustand ließ sich nicht speichern."
   forget_login
+  job_gone
   watch_done
   echo "Bestätigt."
 }
@@ -770,9 +771,9 @@ cmd_status() {
   if [[ -f $PROXY/conf ]]; then
     f="ohne Anmeldung"
     [[ -f $PROXY/login ]] && f="mit Anmeldung"
-    [[ -f $PROXY/ident ]] && f+=", mit eigenem Zertifikat"
+    grep -q '^ident=' "$PROXY/conf" && f+=", mit eigenem Zertifikat"
     echo "Proxy vom PDH: $(sed -n 's/^url=//p' "$PROXY/conf") ($f)"
-    [[ ! -f $PROXY/ident ]] || openssl x509 -in "$PROXY/ident" -noout -subject -enddate -fingerprint -sha256
+    [[ $f != *Zertifikat* ]] || sed -n 's/^ident=//p' "$PROXY/conf" | tr '|' '\n' | openssl x509 -noout -subject -enddate -fingerprint -sha256
     [[ ! -f $PROXY/unit ]] || echo "Verbindung zum Proxy ($RELAY.service): $(systemctl is-active "$RELAY.service")"
   else echo "Proxy vom PDH: keiner"; fi
 }

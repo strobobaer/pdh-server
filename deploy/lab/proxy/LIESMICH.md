@@ -47,7 +47,8 @@ und Anmeldung, 3130 fragt nach keinem. Alle Zertifikate und Schlüssel erzeugt `
     bash deploy/lab/proxy/labor-ausweis.sh debian
 
 Geprüft werden: Proxy unbekannt, Zertifikat fehlt, fremd, nicht gefragt, unbrauchbar, Anwenden, Wechseln, alle Rückwege samt Stromausfall, ein Proxy, der
-das Zertifikat nicht mehr annimmt, eine beschädigte Datei – und dass der Schlüssel nirgends auftaucht. Ein neues Zertifikat zum Probieren im Browser
+das Zertifikat nicht mehr annimmt, ein beschädigtes Zertifikat (ersetzen, entfernen), der Rückgang auf eine Fassung davor (beide Programme nach
+`$LABOR_BIN/alt`, siehe oben) – und dass der Schlüssel nirgends auftaucht. Ein neues Zertifikat zum Probieren im Browser
 gibt `docker exec pdh-lab-proxy-proxy-cert-1 bash /ausweis.sh neu name` aus (PEM mit Schlüssel).
 
 Beide Server im Verbund (Etappe 3): zwei eigene Behälter `eins` und `zwei` (Debian 13) mit PostgreSQL und `pdh-ha`. Dafür zusätzlich `pdh-ha`

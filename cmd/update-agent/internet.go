@@ -700,6 +700,19 @@ func inetCommand(args []string) (handled bool, code int) {
 		}
 		secs, _ := strconv.Atoi(args[2])
 		return true, inetHealth(args[1], time.Duration(secs)*time.Second)
+	case "internet-angaben": // vom Skript vor dem Anwenden: dieselbe Prüfung wie beim Start des Vermittlers
+		if len(args) != 2 {
+			return true, 2
+		}
+		s, err := inet.ReadProxyStandDir(args[1])
+		if err == nil {
+			err = s.Whole()
+		}
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "internet-angaben: unbrauchbar")
+			return true, 1
+		}
+		return true, 0
 	case "internet-vermittler":
 		if err := inetRelay(); err != nil {
 			fmt.Fprintln(os.Stderr, err)

@@ -69,7 +69,7 @@
     <input type="hidden" name="draft" value="{{.Proxy.Draft.ID}}">
     {{if .Proxy.NoneOK}}<div class="ia-box err" role="alert"><i class="ti ti-alert-circle ia-err" aria-hidden="true"></i> {{t "Mit diesen Angaben ist kein Ziel erreichbar. Bitte Adresse und Anmeldung prüfen, bevor du sie anwendest."}}</div>{{end}}
     {{if .Proxy.PlainLogin}}<div class="ia-box warn"><i class="ti ti-eye ia-warn" aria-hidden="true"></i> {{t "Benutzer und Kennwort sind auf dem Weg zur Firewall lesbar, das ist bei http:// immer so. Nimm https://, wenn der Proxy es anbietet. Sonst bitte ein eigenes Konto nur für diesen Server verwenden."}}</div>{{end}}
-    {{if .Proxy.Unasked}}<div class="ia-box warn"><i class="ti ti-id-badge-off ia-warn" aria-hidden="true"></i> {{t "Der Proxy hat nicht nach dem eigenen Zertifikat gefragt. Er lässt den Server auch ohne durch oder erkennt ihn an etwas anderem. Bitte mit dem Betreuer klären, ob das Zertifikat gebraucht wird."}}</div>{{end}}
+    {{if .Proxy.Unasked}}<div class="ia-box warn"><i class="ti ti-id-badge-off ia-warn" aria-hidden="true"></i> {{t "Der Proxy hat nicht nach dem eigenen Zertifikat gefragt. Er lässt den Server auch ohne durch oder erkennt ihn an etwas anderem. Bitte mit dem Betreuer klären, ob das Zertifikat gebraucht wird."}}{{if eq .Proxy.Unasked "self"}} {{t "Betroffen ist nur dieser Server."}}{{else if eq .Proxy.Unasked "peer"}} {{t "Betroffen ist nur der andere Server im Verbund."}}{{end}}</div>{{end}}
     {{template "internet-proxy-missing" .}}
     {{if .Proxy.Trial}}<details style="margin-bottom:var(--sp-3)" open><summary style="cursor:pointer">{{t "So kämen die Ziele über diesen Proxy an"}}</summary>{{template "internet-rows" .Proxy.Trial}}</details>{{end}}
     {{template "internet-peer-trial" .}}
@@ -89,6 +89,7 @@
       {{with .Proxy.Now}}{{if .User}}<small class="sc-sub">{{t "Leer lassen behält das eingetragene Kennwort. Bei anderer Adresse oder anderem Benutzer neu eingeben."}}</small>{{end}}{{end}}</label>
     <details style="margin-bottom:var(--sp-3)"{{if .Proxy.CertOpen}} open{{end}}><summary style="cursor:pointer;margin-bottom:var(--sp-2)">{{t "Eigenes Zertifikat (nur wenn der Betreuer es verlangt) …"}}</summary>
       <div class="ia-box"><i class="ti ti-info-circle" aria-hidden="true"></i> {{t "Damit weist sich der Server am Proxy aus. Das geht nur, wenn die Proxy-Adresse mit https:// beginnt und der Proxy ein Zertifikat verlangt. Bisher ist es nur im Labor erprobt, nicht an deiner Firewall: Frag zuerst den Betreuer. „Prüfen“ zeigt, ob sie es annimmt."}}</div>
+      {{if .Plain}}<div class="ia-box warn"><i class="ti ti-lock-open ia-warn" aria-hidden="true"></i> {{t "Diese Seite ist über http:// geöffnet: Datei, Schlüssel und Kennwort wären auf dem Weg zum Server lesbar. Öffne das PDH dafür über https://."}}</div>{{end}}
       {{if .Proxy.Again}}<p class="ia-warn"><i class="ti ti-file-alert" aria-hidden="true"></i> {{t "Bitte die Datei noch einmal wählen, das PDH hebt sie nicht auf."}}</p>{{end}}
       {{with .Proxy.Now}}{{if .Own}}<p class="sc-sub">{{t "Ohne neue Datei bleibt das eingetragene Zertifikat. Bei anderer Adresse die Datei neu wählen."}}</p>
       <label class="ia-check"><input type="checkbox" name="proxy_cert_off" value="1"> <span>{{t "Eigenes Zertifikat entfernen"}}</span></label>{{end}}{{end}}

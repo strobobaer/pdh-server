@@ -21,15 +21,17 @@ an seiner Firewall ungeprüft ist.
 | Browser → PDH | Dateien und P12-Kennwort, einmal beim „Prüfen“ |
 | PDH (Speicher) | öffnet die Datei, verwirft das Kennwort, gibt Zertifikat und Schlüssel sofort weiter |
 | Update-Agent (Speicher) | Entwurf, höchstens 10 Minuten |
-| `/etc/pdh-internet/ident` (root, 0600) | Zertifikatskette und Schlüssel; an den Vermittler nur über `LoadCredential` |
+| `/etc/pdh-internet/conf` (root, 0600), letzte Zeile `ident=` | Zertifikatskette und Schlüssel; an den Vermittler nur über `LoadCredential` |
+| `/run/credentials/pdh-internet.service/conf` | Kopie von systemd im Arbeitsspeicher, nur solange der Vermittler läuft, lesbar nur für root und den Dienst |
+| `/run/pdh-internet/neu`, `/var/lib/pdh-internet/alt*` (root) | nur während einer Änderung bzw. bis zum Bestätigen, für die Rücknahme |
 | Verbund | über den vorhandenen gesicherten Weg Agent → `pdh-ha` → Agent, dort nur im Speicher |
 
-In `conf` steht nur der Fingerabdruck (`cert=`). Nicht in Datenbank, Umgebung, Protokoll, Auftrag oder Aufrufparametern.
+Aufgeräumt wird bei Ablehnung, Abschluss, Rücknahme, durch den Wecker und beim Start des Agenten (`inetTidy`). Nicht in Datenbank, Umgebung, Protokoll, Auftrag oder Aufrufparametern.
 
 ## Schritte
 
 1. `internal/inet`: `client.go` (lesen, prüfen), Vermittler mit Ausweis, Gründe und Einstufungen, `ProbeVia`, `Bundle`/`NodeInfo`/`ProbeAsk`.
-2. Update-Agent: Annahme, Entwurf, Dateien, Dienst des Vermittlers, Skript (`ident` in `PROXYFILES`, kein alter Schlüssel nach dem Bestätigen).
+2. Update-Agent: Annahme, Entwurf, Dateien, Dienst des Vermittlers, Skript (kein alter Schlüssel nach dem Bestätigen).
 3. `pdh-ha`: Ein Partner, der das Zertifikat noch nicht kennt, bekommt keinen Auftrag damit.
 4. Seite, Widget, Ablaufwarnung, Texte in vier Sprachen, Handbuch, Änderungsprotokoll.
 5. Wächtertest: Schlüssel und P12-Kennwort in keiner Antwort, keinem Protokoll und keiner anderen Datei.
@@ -37,6 +39,20 @@ In `conf` steht nur der Fingerabdruck (`cert=`). Nicht in Datenbank, Umgebung, P
 
 ## Grenzen
 
-- Eine Version vor 0.82.532 kennt das Zertifikat nicht: Nach einem Rückweg dorthin weist sich der Server nicht mehr aus.
+- Rückgang auf eine Version vor 0.82.532: Der Ausweis bleibt, denn ihr Skript kopiert `conf` bei jeder Änderung an Stammzertifikaten mit, und
+  `port=0` lässt ihr Vermittler-Programm nicht starten; ihr Skript lässt dann das bisherige laufen. Ändert dort jemand den Proxy, fällt das
+  Zertifikat weg, und in `/var/lib/pdh-internet/alt` kann bis zur nächsten Änderung mit einer neuen Fassung eine Kopie des Schlüssels liegen (nur root). Soll er vorher vom Server: Zertifikat oder Proxy
+  vor dem Rückgang entfernen.
+- Eine `.p12` mit zusammen mehr als 5 Millionen Runden wird abgelehnt, das Öffnen endet spätestens nach 20 Sekunden.
 - Durchgereicht (Firewall ohne eingetragenen Proxy) gibt es keinen Ausweis: Der gilt nur gegenüber einem Proxy mit Adresse.
 - In Sicherungen steht der Schlüssel nicht; nach einer Neuinstallation ist er neu einzutragen.
+
+## Nachbesserung nach zwei Prüfungen (31.12.2026)
+
+- Ein Stand auf einmal: Adresse, Kennwort und Ausweis kommen aus `inet.ReadProxyStand` (ein geöffneter Ordner, danach geprüft, ob er noch derselbe
+  ist). So geht nie ein neues Kennwort an eine alte Adresse. Alle Dateien werden nur begrenzt gelesen.
+- Eine Prüfung für alle: `ProxyStand.Secrets()` (Anzeige, Lebenszeichen, Versand) und `Whole()` (Anwenden, Vermittler; das Skript fragt sie über
+  `internet-angaben` ab). Ein beschädigter Ausweis gilt nie als lesbarer Stand.
+- Reparieren und Entfernen gehen auch mit beschädigtem Ausweis, am Einzelserver und im Verbund; dieselbe Datei und eine andere Kette werden angenommen.
+- Lief der Vermittler schon vor einer Änderung nicht, scheitert die Rücknahme nicht daran.
+- Abgelaufenes Zertifikat des Proxys und unpassende Schlüsselart haben eigene Meldungen; „nicht gefragt“ wertet auch den anderen Server aus.

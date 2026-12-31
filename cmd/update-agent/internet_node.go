@@ -133,19 +133,21 @@ func (a *updateAgent) inetClusterApply(w http.ResponseWriter, r *http.Request, r
 		inetFail(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	b, err := inet.ReadBundle(a.inetRoot)
-	if err != nil {
-		inetFail(w, http.StatusBadRequest, "Die Angaben zum Proxy sind am Server nicht lesbar.")
-		return
+	// Wird der Proxy ersetzt oder entfernt, zählt der bisherige nicht mehr: Auch ein beschädigter lässt sich so ablösen
+	var b inet.Bundle
+	if req.Action != "proxy_off" && req.Action != "proxy_set" {
+		if b, err = inet.ReadBundle(a.inetRoot); err != nil {
+			inetFail(w, http.StatusBadRequest, "Die Angaben zum Proxy sind am Server nicht lesbar.")
+			return
+		}
 	}
 	id := inetNewID()
 	switch req.Action {
 	case "proxy_off":
-		if b.Proxy == nil {
+		if _, ok := a.inetProxyConf(); !ok {
 			inetFail(w, http.StatusBadRequest, "Es ist kein Proxy eingetragen")
 			return
 		}
-		b.Proxy, b.Pass, b.Ident = nil, "", ""
 	case "proxy_set":
 		if inetFoundBlocks(a.inetFound()) {
 			inetFail(w, http.StatusBadRequest, inetFoundMsg)
@@ -241,10 +243,9 @@ func (a *updateAgent) inetNodeFiles(req inet.NodeApply) (set []inet.Cert, files 
 	if p == nil {
 		return set, nil, nil
 	}
-	have, ok := a.inetProxyConf()
-	if ok && have.ID != "" && have.ID == p.ID { // derselbe Proxy: Dateien bleiben, wie sie sind
-		files, err = a.inetProxyFiles(inetApplyReq{Action: "sync"}, "")
-		return set, files, err
+	have, _ := inet.ReadProxyStand(a.inetRoot)
+	if have.ID != "" && have.ID == p.ID && have.Whole() == nil && have.Pass == req.Bundle.Pass && have.Ident == req.Bundle.Ident { // derselbe Proxy: Dateien bleiben, wie sie sind
+		return set, have.Files, nil
 	}
 	if inetFoundBlocks(a.inetFound()) {
 		return nil, nil, errors.New(inetFoundMsg)
@@ -252,7 +253,7 @@ func (a *updateAgent) inetNodeFiles(req inet.NodeApply) (set []inet.Cert, files 
 	if err := p.Check(req.Bundle.Pass, req.Bundle.Ident); err != nil || !netIDRe.MatchString(p.ID) {
 		return nil, nil, errors.New("Ein Zertifikat oder eine Angabe zum Proxy ist unbrauchbar.")
 	}
-	files, err = a.inetRender(inet.Proxy{URL: p.URL, User: p.User, Direct: p.Direct, ID: p.ID, Cert: p.Cert}, inetSecret{req.Bundle.Pass, req.Bundle.Ident}, have)
+	files, err = a.inetRender(inet.Proxy{URL: p.URL, User: p.User, Direct: p.Direct, ID: p.ID, Cert: p.Cert}, inetSecret{req.Bundle.Pass, req.Bundle.Ident}, have.Proxy)
 	return set, files, err
 }
 

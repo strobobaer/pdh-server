@@ -77,9 +77,21 @@ func (s *inetProxyState) own(lang string, now time.Time) *inetCertRow {
 	return &inetCertRows(lang, []inet.Cert{c}, now)[0]
 }
 
-// inetUnasked: Der Proxy lässt den Server durch, ohne nach dem Zertifikat zu fragen.
-func inetUnasked(res []inet.Result) bool {
-	return slices.ContainsFunc(res, func(r inet.Result) bool { return r.Unasked })
+// inetUnasked: Der Proxy lässt einen Server durch, ohne nach dem Zertifikat zu fragen. all = jeden geprüften, self | peer = nur diesen.
+func inetUnasked(res []inet.Result, peer *inet.PeerProbe) string {
+	free := func(l []inet.Result) bool {
+		return slices.ContainsFunc(l, func(r inet.Result) bool { return r.Unasked })
+	}
+	self, other := free(res), peer != nil && free(peer.Results)
+	switch {
+	case self && (other || peer == nil):
+		return "all"
+	case self:
+		return "self"
+	case other:
+		return "peer"
+	}
+	return ""
 }
 
 // inetIdentExpiry: Meldung vor dem Ablauf des eigenen Zertifikats.

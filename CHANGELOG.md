@@ -18,10 +18,11 @@ im Kapitel „Versionen & Updates“ an.
 - Internetzugang: Die Freigabeliste fragt den Betreuer auch nach dem eigenen Zertifikat.
 
 ### Geändert
-- Internetzugang: „Prüfen“ sagt bei einem Proxy mit https:// genauer, woran es liegt: Der Server vertraut dem Proxy nicht, der Proxy verlangt ein Zertifikat, oder er nimmt das eingetragene nicht an.
+- Internetzugang: „Prüfen“ sagt bei einem Proxy mit https:// genauer, woran es liegt: Der Server vertraut dem Proxy nicht, der Proxy verlangt ein Zertifikat, oder er nimmt das eingetragene nicht an. Ein abgelaufenes Zertifikat des Proxys oder eine falsche Uhr am Server nennt es eigens.
 
 ### Sicherheit
 - Internetzugang: Der Schlüssel des eigenen Zertifikats lässt sich nur setzen und entfernen, nie anzeigen. Er steht nicht in der Datenbank, in Protokollen oder Sicherungen; das Kennwort der Datei wird gleich nach dem Öffnen verworfen.
+- Internetzugang: Ist das PDH über http:// geöffnet, warnt die Seite vor dem Hochladen eines Schlüssels.
 
 ## [0.82.530] – 2026-12-31
 

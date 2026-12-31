@@ -8,6 +8,7 @@ import (
 	"bufio"
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -173,9 +174,9 @@ func (r *Relay) dial(ctx context.Context) (net.Conn, error) {
 	}
 	p := &proxyConn{own: own != nil}
 	// Nur hier, gegenüber dem Proxy: Die Verbindung zum Ziel bauen die Programme selbst auf und sehen das Zertifikat nie
-	cfg.GetClientCertificate = func(*tls.CertificateRequestInfo) (*tls.Certificate, error) {
-		p.asked = true
+	cfg.GetClientCertificate = func(want *tls.CertificateRequestInfo) (*tls.Certificate, error) {
 		r.asked.Store(true)
+		p.offer(want, own)
 		if own == nil {
 			return &tls.Certificate{}, nil
 		}
@@ -193,13 +194,25 @@ var (
 	errTrust = errors.New("proxy: Aussteller unbekannt")
 	errNeed  = errors.New("proxy: verlangt ein Zertifikat")
 	errCert  = errors.New("proxy: nimmt das Zertifikat nicht an")
+	errDated = errors.New("proxy: sein Zertifikat gilt gerade nicht")
 )
 
 // proxyConn: verschlüsselte Verbindung zum Proxy. Ob er das Zertifikat annimmt, zeigt sich bei TLS 1.3 erst beim ersten Lesen.
 type proxyConn struct {
 	*tls.Conn
 	asked, own bool
+	misfit     bool        // Schlüsselart oder Signaturverfahren passen nicht zu dem, was der Proxy verlangt
 	got        atomic.Bool // der Proxy hat geantwortet
+}
+
+// offer merkt sich, dass der Proxy gefragt hat und ob Schlüsselart und Signaturverfahren passen.
+func (p *proxyConn) offer(want *tls.CertificateRequestInfo, own *tls.Certificate) {
+	p.asked = true
+	if own != nil {
+		ask := *want
+		ask.AcceptableCAs = nil // die Aussteller beurteilt der Proxy
+		p.misfit = ask.SupportsCertificate(own) != nil
+	}
 }
 
 func (p *proxyConn) Read(b []byte) (int, error) {
@@ -225,9 +238,15 @@ func (p *proxyConn) why(err error) error {
 	var bad *tls.CertificateVerificationError
 	var op *net.OpError
 	var ne net.Error
+	var invalid x509.CertificateInvalidError
 	switch {
 	case errors.As(err, &bad):
+		if errors.As(err, &invalid) && invalid.Reason == x509.Expired { // auch „noch nicht gültig“
+			return fmt.Errorf("%w: %w", errDated, err)
+		}
 		return fmt.Errorf("%w: %w", errTrust, err)
+	case p.asked && p.misfit:
+		return fmt.Errorf("%w: %w", errCert, err)
 	case !p.asked || errors.Is(err, net.ErrClosed) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || errors.As(err, &ne) && ne.Timeout(),
 		errors.As(err, &op) && op.Op == "local error": // hier entdeckt, nicht vom Proxy gemeldet
 		return err
@@ -246,10 +265,12 @@ func (r *Relay) down(w http.ResponseWriter, err error, other string) {
 	switch {
 	case errors.Is(err, errTrust):
 		why, other = refuseTrust, "Dem Zertifikat des Proxys vertraut der Server nicht"
+	case errors.Is(err, errDated):
+		why, other = refuseDated, "Das Zertifikat des Proxys gilt gerade nicht (abgelaufen, oder die Uhr des Servers geht falsch)"
 	case errors.Is(err, errNeed):
 		why, other = refuseNeed, "Der Proxy verlangt ein eigenes Zertifikat"
 	case errors.Is(err, errCert):
-		why, other = refuseCert, "Der Proxy nimmt das eigene Zertifikat nicht an"
+		why, other = refuseCert, "Der Proxy nimmt das eigene Zertifikat offenbar nicht an"
 	}
 	r.say(other)
 	r.fail(w, http.StatusBadGateway, why)

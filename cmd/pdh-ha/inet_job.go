@@ -333,6 +333,9 @@ func (d *daemon) inetStart(req inetJobReq, sync, auto, lost bool) error {
 	if req.Bundle.Ident != "" && !info.Ident { // er ließe das Zertifikat still weg
 		return errors.New(inetMsgPeerOld)
 	}
+	if p := req.Bundle.Proxy; p != nil && p.CheckIdent(req.Bundle.Ident) != nil {
+		return errors.New(inetMsgUnreadable)
+	}
 	j := &inetJob{Term: term, Docker: req.Docker, Nextcloud: req.Nextcloud, StepAt: now}
 	j.Job = inet.Job{ID: req.ID, By: cutRunes(oneLine(req.By), 80), Action: req.Action, Sync: sync, Auto: auto, Lost: lost, Phase: inet.JobPeer, Started: now, Changed: now}
 	if info.Now != nil {

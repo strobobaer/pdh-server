@@ -175,24 +175,21 @@ func (r ProxyRender) direct() []string {
 	return out
 }
 
-// ProxyFiles: alle Dateien, die es dort geben kann. „login“ (nur das Kennwort) gibt es nur mit Anmeldung, „ident“ nur mit eigenem
-// Zertifikat, „unit“ nur mit Vermittler.
-var ProxyFiles = []string{"conf", "env", "apt", "nc", "login", "ident", "unit"}
+// ProxyFiles: alle Dateien, die es dort geben kann. „login“ (nur das Kennwort) gibt es nur mit Anmeldung, „unit“ nur mit Vermittler.
+// Ältere Fassungen kopieren nur diese: Etwas Neues, das nicht verloren gehen darf, gehört in „conf“ (stand.go).
+var ProxyFiles = []string{"conf", "env", "apt", "nc", "login", "unit"}
 
 // ProxyFileOptional: Fehlt diese Datei, ist der Stand trotzdem vollständig.
-func ProxyFileOptional(name string) bool { return name == "login" || name == "ident" || name == "unit" }
+func ProxyFileOptional(name string) bool { return name == "login" || name == "unit" }
 
 // Files: Name → Inhalt.
 func (r ProxyRender) Files() map[string]string {
 	client, list := r.ClientURL(), r.direct()
 	no := strings.Join(list, ",")
 	out := map[string]string{
-		"conf": fmt.Sprintf("url=%s\nuser=%s\ndirect=%s\nport=%d\nid=%s\n", r.URL, r.User, strings.Join(r.Direct, " "), r.Port, r.ID),
+		"conf": confProxy(r.Proxy, r.Ident),
 		"env": fmt.Sprintf("%s\nHTTP_PROXY=%[2]s\nHTTPS_PROXY=%[2]s\nNO_PROXY=%[3]s\nhttp_proxy=%[2]s\nhttps_proxy=%[2]s\nno_proxy=%[3]s\n",
 			r.Mark, client, no),
-	}
-	if r.Cert != "" {
-		out["conf"] += "cert=" + r.Cert + "\n"
 	}
 	var apt strings.Builder
 	fmt.Fprintf(&apt, "%s\nAcquire::http::Proxy \"%[2]s\";\nAcquire::https::Proxy \"%[2]s\";\n", r.Mark, client)
@@ -215,10 +212,6 @@ func (r ProxyRender) Files() map[string]string {
 	if r.User != "" {
 		out["login"] = r.Pass
 		login = "LoadCredential=login:" + ProxyDir + "/login\n"
-	}
-	if r.Cert != "" {
-		out["ident"] = r.Ident
-		login += "LoadCredential=ident:" + ProxyDir + "/ident\n"
 	}
 	out["unit"] = r.Mark + `
 [Unit]
@@ -280,7 +273,7 @@ func (r ProxyRender) aptDirect(client, no string, list []string) []string {
 	return out
 }
 
-// ReadProxyConf liest „conf“; ok = es steht eine Adresse darin.
+// ReadProxyConf liest „conf“ ohne die Geheimnisse; ok = es steht eine Adresse darin.
 func ReadProxyConf(raw []byte) (p Proxy, ok bool) {
 	for _, line := range strings.Split(string(raw), "\n") {
 		k, v, _ := strings.Cut(line, "=")
@@ -292,6 +285,8 @@ func ReadProxyConf(raw []byte) (p Proxy, ok bool) {
 		case "direct":
 			p.Direct = strings.Fields(v)
 		case "port":
+			p.Port, _ = strconv.Atoi(v)
+		case "vermittler":
 			p.Port, _ = strconv.Atoi(v)
 		case "id":
 			p.ID = v

@@ -52,6 +52,12 @@ func identBody(url string, id string, none bool) map[string]any {
 	return b
 }
 
+// confKey: der Ausweis, wie er in „conf“ steht.
+func confKey(files map[string]string) string {
+	_, s, _ := strings.Cut(files["conf"], "\nident=")
+	return strings.ReplaceAll(strings.TrimSuffix(s, "\n"), "|", "\n")
+}
+
 func (f *inetFixture) putProxy(t *testing.T, r inet.ProxyRender) {
 	r.Mark = inetMark
 	for n, s := range r.Files() {
@@ -59,7 +65,7 @@ func (f *inetFixture) putProxy(t *testing.T, r inet.ProxyRender) {
 	}
 }
 
-// Wächter: Der Schlüssel steht nur in „ident“ – nicht in Antwort, Status, Protokoll, Auftrag, Aufruf, Umgebung oder anderen Dateien.
+// Wächter: Der Schlüssel steht nur in „conf“ – nicht in Antwort, Status, Protokoll, Auftrag, Aufruf, Umgebung oder anderen Dateien.
 func TestInetIdentStaysSecret(t *testing.T) {
 	var logs bytes.Buffer
 	log.SetOutput(&logs)
@@ -76,7 +82,7 @@ func TestInetIdentStaysSecret(t *testing.T) {
 		t.Fatalf("%d %v", code, applied)
 	}
 	files := f.proxyFiles(t)
-	if files["ident"] != id.Secret || !strings.Contains(files["conf"], "cert="+id.Fingerprint+"\n") {
+	if confKey(files) != id.Secret || files["ident"] != "" || !strings.Contains(files["conf"], "cert="+id.Fingerprint+"\n") {
 		t.Errorf("%v", files)
 	}
 	for n, s := range files {
@@ -90,7 +96,7 @@ func TestInetIdentStaysSecret(t *testing.T) {
 	job, _ := os.ReadFile(filepath.Join(f.root, "run/pdh-internet/auftrag"))
 	where := map[string]string{"Protokoll": logs.String(), "Auftrag": string(job), "Aufruf": fmt.Sprint(f.calls), "Antwort": fmt.Sprint(out, before, applied, st), "Umgebung": strings.Join(os.Environ(), "\n")}
 	for n, s := range files {
-		if n != "ident" {
+		if n != "conf" {
 			where[n] = s
 		}
 	}
@@ -135,13 +141,18 @@ func TestInetIdentInput(t *testing.T) {
 	}
 }
 
-// Zertifikate der Firewall ändern lässt das eigene Zertifikat unberührt; ein fehlendes „ident“ geht nicht still verloren.
+// Zertifikate der Firewall ändern lässt das eigene Zertifikat unberührt; ein beschädigtes geht nicht still weiter.
 func TestInetIdentKept(t *testing.T) {
 	ca, id := inetTestCA(t, "Firewall"), inetTestIdent(t, "pdh")
 	f, _ := proxyFixture(t)
 	f.putProxy(t, inet.ProxyRender{Proxy: inet.Proxy{URL: identProxy, Port: 3131, Cert: id.Fingerprint}, Ident: id.Secret})
-	if code, out := f.do(t, "POST", "/v1/internet/apply", map[string]any{"action": "add", "pem": ca.PEM, "fingerprints": []string{ca.Fingerprint}}); code != 202 || f.proxyFiles(t)["ident"] != id.Secret {
+	if code, out := f.do(t, "POST", "/v1/internet/apply", map[string]any{"action": "add", "pem": ca.PEM, "fingerprints": []string{ca.Fingerprint}}); code != 202 || confKey(f.proxyFiles(t)) != id.Secret {
 		t.Errorf("%d %v", code, out)
+	}
+	f, _ = proxyFixture(t)
+	f.putProxy(t, inet.ProxyRender{Proxy: inet.Proxy{URL: identProxy, Port: 3131, Cert: id.Fingerprint}, Ident: id.PEM})
+	if code, out := f.do(t, "POST", "/v1/internet/apply", map[string]any{"action": "add", "pem": ca.PEM, "fingerprints": []string{ca.Fingerprint}}); code != 400 || !strings.Contains(fmt.Sprint(out["error"]), "Datei noch einmal wählen") {
+		t.Errorf("beschädigt: %d %v", code, out)
 	}
 }
 
@@ -155,7 +166,7 @@ func TestInetIdentCluster(t *testing.T) {
 		return f, code, out
 	}
 	f, code, out := apply(inet.Bundle{Proxy: p, Ident: id.Secret})
-	if files := f.proxyFiles(t); code != 202 || files["ident"] != id.Secret || !strings.Contains(files["conf"], "cert="+id.Fingerprint) {
+	if files := f.proxyFiles(t); code != 202 || confKey(files) != id.Secret || !strings.Contains(files["conf"], "cert="+id.Fingerprint) {
 		t.Errorf("%d %v %v", code, out, files)
 	}
 	if _, code, out := apply(inet.Bundle{Proxy: p}); code != 400 {
@@ -175,18 +186,113 @@ func TestInetIdentCluster(t *testing.T) {
 	}
 }
 
+// Ein beschädigtes Zertifikat lässt sich ersetzen und entfernen, auch mit derselben Datei; ebenso eine andere Kette zum selben Zertifikat.
+func TestInetIdentRepair(t *testing.T) {
+	id := inetTestIdent(t, "pdh")
+	broken := map[string]string{"nur Zertifikat": id.PEM, "leer": "", "halb": id.Secret[:len(id.Secret)-50], "andere Kette": strings.Replace(id.Secret, id.PEM, id.PEM+id.PEM, 1)}
+	for name, was := range broken {
+		for _, cluster := range []bool{false, true} {
+			start := func() (f *inetFixture, probed *inetProbeReq, calls *[]haCall) {
+				f, probed = proxyFixture(t)
+				f.putProxy(t, inet.ProxyRender{Proxy: inet.Proxy{URL: identProxy, Port: 3131, Cert: id.Fingerprint, ID: inetTestID}, Ident: was})
+				if cluster {
+					calls = f.haFixture(t, inet.ClusterView{SelfID: "a", PeerID: "b"})
+				}
+				return f, probed, calls
+			}
+			f, probed, calls := start()
+			code, out := f.do(t, "POST", "/v1/internet/proxy/check", identBody(identProxy, id.Secret, false))
+			if code != 200 || probed.Proxy.Ident != id.Secret {
+				t.Fatalf("%s: dieselbe Datei: %d %v", name, code, out)
+			}
+			if code, out = f.do(t, "POST", "/v1/internet/apply", map[string]any{"action": "proxy_set", "draft": draftID(out)}); code != 202 {
+				t.Errorf("%s (Verbund %v): ersetzen: %d %v", name, cluster, code, out)
+			}
+			if cluster && !strings.Contains((*calls)[len(*calls)-1].body, keyPart(id)) {
+				t.Errorf("%s: der neue Schlüssel geht nicht an pdh-ha", name)
+			}
+			f, _, _ = start()
+			if code, out = f.do(t, "POST", "/v1/internet/apply", map[string]any{"action": "proxy_off"}); code != 202 {
+				t.Errorf("%s (Verbund %v): entfernen: %d %v", name, cluster, code, out)
+			}
+		}
+		// am anderen Server: gleiche Kennung, aber dort beschädigt – dann nicht „bleibt, wie es ist“
+		g := newInetFixture(t)
+		g.putProxy(t, inet.ProxyRender{Proxy: inet.Proxy{URL: identProxy, Port: 3131, Cert: id.Fingerprint, ID: inetTestID}, Ident: was})
+		_, files, err := g.a.inetNodeFiles(inet.NodeApply{Bundle: inet.Bundle{Proxy: &inet.Proxy{URL: identProxy, ID: inetTestID, Cert: id.Fingerprint}, Ident: id.Secret}})
+		if err != nil || confKey(files) != id.Secret || !strings.Contains(files["conf"], "vermittler=3131\n") {
+			t.Errorf("%s: anderer Server: %v", name, err)
+		}
+	}
+}
+
+// Dieselbe Prüfung im Skript und beim Start des Vermittlers.
+func TestInetIdentSameCheck(t *testing.T) {
+	id, other := inetTestIdent(t, "pdh"), inetTestIdent(t, "anderer")
+	_, key, _ := strings.Cut(other.Secret, "-----END CERTIFICATE-----\n")
+	for name, c := range map[string]struct {
+		p     inet.Proxy
+		ident string
+		ok    bool
+	}{
+		"vollständig":       {inet.Proxy{URL: identProxy, Port: 3131, Cert: id.Fingerprint}, id.Secret, true},
+		"ohne Zertifikat":   {inet.Proxy{URL: identProxy, Port: 3131}, "", true},
+		"fehlt":             {inet.Proxy{URL: identProxy, Port: 3131, Cert: id.Fingerprint}, "", false},
+		"anderes":           {inet.Proxy{URL: identProxy, Port: 3131, Cert: id.Fingerprint}, other.Secret, false},
+		"ohne Schlüssel":    {inet.Proxy{URL: identProxy, Port: 3131, Cert: id.Fingerprint}, id.PEM, false},
+		"fremder Schlüssel": {inet.Proxy{URL: identProxy, Port: 3131, Cert: id.Fingerprint}, id.PEM + key, false},
+		"ohne Port":         {inet.Proxy{URL: identProxy, Cert: id.Fingerprint}, id.Secret, false},
+	} {
+		dir := t.TempDir()
+		for n, s := range (inet.ProxyRender{Proxy: c.p, Ident: c.ident, Mark: "#"}).Files() {
+			_ = os.WriteFile(filepath.Join(dir, n), []byte(s), 0o600)
+		}
+		if _, code := inetCommand([]string{"internet-angaben", dir}); (code == 0) != c.ok {
+			t.Errorf("%s: %d", name, code)
+		}
+		if !c.ok {
+			t.Setenv("CREDENTIALS_DIRECTORY", dir)
+			if err := inetRelay(); err == nil || strings.Contains(err.Error(), "PRIVATE") {
+				t.Errorf("%s: Vermittler: %v", name, err)
+			}
+		}
+	}
+}
+
+// Was ein abgebrochener Auftrag liegen ließ, räumt der nächste Start weg – nie während einer Änderung.
+func TestInetTidy(t *testing.T) {
+	for name, c := range map[string]struct {
+		state string
+		runs  bool
+		left  bool
+	}{"abgebrochen": {"", false, false}, "bestätigt": {"id=a\nphase=confirmed\n", false, false}, "offen": {"id=a\nphase=wait\n", false, true}, "läuft": {"", true, true}} {
+		f := newInetFixture(t)
+		f.active[inetApplyUnit] = c.runs
+		f.put(t, "/var/lib/pdh-internet/state", c.state)
+		for _, p := range []string{"/run/pdh-internet/neu/proxy/conf", "/run/pdh-internet/auftrag", "/var/lib/pdh-internet/alt.neu/proxy/conf"} {
+			f.put(t, p, "K")
+		}
+		done := f.a.inetTidy(context.Background())
+		l, _ := filepath.Glob(filepath.Join(f.root, "run/pdh-internet/*"))
+		_, err := os.Stat(filepath.Join(f.root, "var/lib/pdh-internet/alt.neu"))
+		if left := len(l) > 0 || err == nil; left != c.left || done == c.left {
+			t.Errorf("%s: %v %v", name, l, done)
+		}
+	}
+}
+
 // Nach dem Bestätigen liegt kein alter Schlüssel mehr da.
 func TestInetScriptForgetsKey(t *testing.T) {
 	prep := `mkdir -p $VAR/alt/proxy $VAR/alt.neu/proxy
-echo a >$PROXY/conf; echo K1 >$PROXY/ident; echo a >$VAR/alt/proxy/conf
+echo ident=K1 >$PROXY/conf; echo a >$VAR/alt/proxy/conf
 zeig() { [[ -d $VAR/alt ]] && echo alt; [[ -d $VAR/alt/proxy ]] && echo proxy; [[ -d $VAR/alt.neu ]] && echo neu; echo .; }`
 	for _, c := range []struct{ name, run, want string }{
-		{"Schlüssel gewechselt", `echo K0 >$VAR/alt/proxy/ident; cp $VAR/alt/proxy/ident $VAR/alt.neu/proxy; forget_login; zeig`, "."},
+		{"Schlüssel gewechselt", `echo ident=K0 >$VAR/alt/proxy/conf; cp $VAR/alt/proxy/conf $VAR/alt.neu/proxy; forget_login; zeig`, "."},
 		{"erst jetzt ein Schlüssel", `forget_login; zeig`, "alt\nproxy\nneu\n."},
-		{"entfernt", `cp $PROXY/ident $VAR/alt/proxy; rm $PROXY/ident; forget_login; zeig`, "neu\n."},
-		{"unverändert", `cp $PROXY/ident $VAR/alt/proxy; forget_login; zeig`, "alt\nneu\n."},
-		{"nur Kennwort gewechselt", `cp $PROXY/ident $VAR/alt/proxy; echo P1 >$PROXY/login; echo P0 >$VAR/alt/proxy/login; forget_login; zeig`, "neu\n."},
-		{"wird mitkopiert", `copy_proxy $PROXY $R/ziel; cat $R/ziel/ident`, "K1"},
+		{"entfernt", `cp $PROXY/conf $VAR/alt/proxy; echo a >$PROXY/conf; forget_login; zeig`, "neu\n."},
+		{"unverändert", `cp $PROXY/conf $VAR/alt/proxy; forget_login; zeig`, "alt\nneu\n."},
+		{"nur Kennwort gewechselt", `cp $PROXY/conf $VAR/alt/proxy; echo P1 >$PROXY/login; echo P0 >$VAR/alt/proxy/login; forget_login; zeig`, "neu\n."},
+		{"wird mitkopiert", `copy_proxy $PROXY $R/ziel; cat $R/ziel/conf`, "ident=K1"},
 	} {
 		if got := inetShell(t, prep, c.run); got != c.want {
 			t.Errorf("%s:\n%s\nerwartet:\n%s", c.name, got, c.want)
@@ -197,26 +303,47 @@ zeig() { [[ -d $VAR/alt ]] && echo alt; [[ -d $VAR/alt/proxy ]] && echo proxy; [
 	}
 }
 
-// Das Skript nimmt ein eigenes Zertifikat nur vollständig an.
-func TestInetScriptChecksIdent(t *testing.T) {
-	id, other := inetTestIdent(t, "pdh"), inetTestIdent(t, "anderer")
-	files := func(cert, ident string) string {
-		s := "mkdir -p $JOB/neu/proxy; cd $JOB/neu/proxy; for n in env apt nc; do echo x >$n; done\nprintf 'url=" + identProxy + "\\n" + cert + "' >conf\n"
-		if ident != "" {
-			s += "cat >ident <<'ENDE'\n" + ident + "ENDE\n"
+// Das Skript lässt den Proxy vom Programm prüfen; ohne dessen Ja ändert es nichts.
+func TestInetScriptChecksProxy(t *testing.T) {
+	prep := `mkdir -p $JOB/neu/proxy; for n in conf env apt nc; do echo x >$JOB/neu/proxy/$n; done
+printf '#!/bin/sh\n[ "$1" = internet-angaben ] && [ -f "$2/conf" ] && exit $RC\nexit 9\n' >$R/agent; chmod 755 $R/agent; J[agent]=$R/agent`
+	for rc, want := range map[string]string{"0": "ok", "1": "nein"} {
+		if got := inetShell(t, prep, "export RC="+rc+"; check_new && echo ok || echo nein"); got != want {
+			t.Errorf("%s: %s", rc, got)
 		}
-		return s
 	}
-	for name, c := range map[string]struct{ prep, want string }{
-		"vollständig":    {files("cert="+id.Fingerprint+"\\n", id.Secret), "ok"},
-		"ohne":           {files("", ""), "ok"},
-		"fehlt":          {files("cert="+id.Fingerprint+"\\n", ""), "nein"},
-		"anderes":        {files("cert="+id.Fingerprint+"\\n", other.Secret), "nein"},
-		"ohne Schlüssel": {files("cert="+id.Fingerprint+"\\n", id.PEM), "nein"},
-		"nicht genannt":  {files("", id.Secret), "nein"},
+	if got := inetShell(t, prep, "J[agent]=$R/fehlt; check_new && echo ok || echo nein"); got != "nein" {
+		t.Errorf("ohne Programm: %s", got)
+	}
+}
+
+// Rücknahme, Bestätigen und Wecker lassen keinen Auftrag mit Schlüssel liegen.
+func TestInetScriptDropsJob(t *testing.T) {
+	prep := `mkdir -p $JOB/neu/proxy $VAR/alt.neu/proxy $VAR/alt; echo ident=K >$JOB/neu/proxy/conf; cp $JOB/neu/proxy/conf $VAR/alt.neu/proxy; echo id=ab >$JOB/auftrag
+set_state() { :; }; sync_system() { :; }; wait_agent() { :; }; restart_services() { :; }; docker_run() { :; }; docker_later() { :; }; watch_on() { :; }; watch_off() { :; }; sync() { :; }
+rest() { grep -rl K $JOB $VAR 2>/dev/null | wc -l; ls $JOB; }; c=wecker
+printf 'id=ab\nphase=%s\nstarted=%s\ndeadline=%s\n' "$PH" "$(date +%s)" "$(($(date +%s) + 100))" >$VAR/state`
+	for _, c := range []struct{ name, phase, run string }{
+		{"Bestätigen", "wait", "(cmd_bestaetigen ab Ada) >/dev/null; rest"},
+		{"von Hand zurück", "wait", "(cmd_zurueck) >/dev/null; rest"},
+		{"Wecker nach einem Abbruch", "applying", "(cmd_wecker) >/dev/null; rest"},
 	} {
-		if got := inetShell(t, c.prep, "check_new && echo ok || echo nein"); got != c.want {
-			t.Errorf("%s: %s", name, got)
+		if got := inetShell(t, "PH="+c.phase+"\n"+prep, c.run); got != "0" {
+			t.Errorf("%s: %s", c.name, got)
+		}
+	}
+}
+
+// Lief der Vermittler schon vorher nicht (beschädigtes Zertifikat), gelingt die Rücknahme trotzdem.
+func TestInetScriptUndoBrokenRelay(t *testing.T) {
+	prep := `put() { :; }; systemctl() { :; }; relay_start() { return 1; }; touch $PROXY/conf $PROXY/unit`
+	for _, c := range []struct{ name, run, want string }{
+		{"schon vorher", `UNDO=1 S[relay_down]=1; sync_proxy && echo "ok$WARN"`, "ok Die Verbindung zum Proxy läuft nicht, wie schon vor der Änderung."},
+		{"vorher lief er", `UNDO=1 S[relay_down]=0; sync_proxy || echo nein`, "nein"},
+		{"beim Anwenden", `UNDO=0 S[relay_down]=1; sync_proxy || echo nein`, "nein"},
+	} {
+		if got := inetShell(t, prep, c.run); got != c.want {
+			t.Errorf("%s: %s", c.name, got)
 		}
 	}
 }

@@ -9,7 +9,9 @@ import (
 	"crypto/rsa"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/asn1"
 	"encoding/pem"
+	"errors"
 	"io"
 	"log"
 	"net"
@@ -180,6 +182,7 @@ func TestProxyClientCert(t *testing.T) {
 		must := tlsProxy(t, own, tls.RequireAndVerifyClientCert, clients, ver, dest.Listener.Addr().String())
 		free := tlsProxy(t, own, tls.NoClientCert, nil, ver, dest.Listener.Addr().String())
 		alien := tlsProxy(t, leaf(t, stranger, loop), tls.RequireAndVerifyClientCert, clients, ver, dest.Listener.Addr().String())
+		dated := tlsProxy(t, leaf(t, server, func(c *x509.Certificate) { loop(c); c.NotAfter = time.Now().Add(-time.Hour) }), tls.RequireAndVerifyClientCert, clients, ver, dest.Listener.Addr().String())
 		for _, c := range []struct {
 			name, url, ident string
 			want             State
@@ -190,6 +193,7 @@ func TestProxyClientCert(t *testing.T) {
 			{"fremd", must, bad, StateProxyCert, true},
 			{"nicht gefragt", free, good, StateOK, false},
 			{"Proxy unbekannt", alien, good, StateProxyTrust, false},
+			{"Proxy abgelaufen", dated, good, StateProxyDate, false},
 		} {
 			for _, probe := range []string{"https://ziel.example/", "http://ziel.example/"} {
 				ctx, cancel := context.WithCancel(context.Background())
@@ -198,7 +202,7 @@ func TestProxyClientCert(t *testing.T) {
 					t.Fatal(err)
 				}
 				r := Probe(context.Background(), Options{Proxy: via, Roots: pool, Timeout: 5 * time.Second}, Target{Key: "x", Probe: probe})
-				if r.State != c.want || c.want != StateProxyTrust && asked() != c.asked {
+				if r.State != c.want || c.want != StateProxyTrust && c.want != StateProxyDate && asked() != c.asked {
 					t.Errorf("TLS %x, %s, %s: %s (gefragt %v), erwartet %s", ver, c.name, probe, r.State, asked(), c.want)
 				}
 				cancel()
@@ -210,6 +214,87 @@ func TestProxyClientCert(t *testing.T) {
 	}
 }
 
+// Passt die Schlüsselart nicht zu dem, was der Proxy verlangt, bricht schon dieser Server ab: Es liegt am Zertifikat, nicht am Netz.
+func TestProxyClientCertMisfit(t *testing.T) {
+	c := clientCert(t, "pdh", mk(t, "Firewall CA", nil, nil, nil), nil, nil)
+	id, err := ParseIdent([][]byte{c.pem, keyPEM(t, c)}, "", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	own, _ := identPair(id.Secret)
+	for _, algs := range [][]tls.SignatureScheme{{tls.PSSWithSHA256}, {tls.ECDSAWithP256AndSHA256}} {
+		ask := &tls.CertificateRequestInfo{Version: tls.VersionTLS13, SignatureSchemes: algs, AcceptableCAs: [][]byte{[]byte("fremd")}}
+		p := &proxyConn{}
+		p.offer(ask, own)
+		err := p.why(errors.New("tls: peer doesn't support any of the certificate's signature algorithms"))
+		if fits := algs[0] == tls.ECDSAWithP256AndSHA256; !p.asked || errors.Is(err, errCert) == fits {
+			t.Errorf("%v: %v", algs, err)
+		}
+	}
+}
+
+func TestP12Rounds(t *testing.T) {
+	me := clientCert(t, "pdh", mk(t, "Firewall CA", nil, nil, nil), nil, nil)
+	for name, c := range map[string]struct {
+		enc  *pkcs12.Encoder
+		n    int
+		most bool
+	}{
+		"üblich": {pkcs12.Modern, 2048, false}, "alt": {pkcs12.LegacyDES, 2048, false}, "stark": {pkcs12.Modern, 100_000, false},
+	} {
+		raw, err := c.enc.WithIterations(c.n).Encode(me.key, me.x, nil, p12Pass)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Schlüssel, Zertifikat und Prüfsumme
+		if got, whole := p12Rounds(raw, 0); !whole || got < int64(2*c.n) || got > int64(3*c.n) {
+			t.Errorf("%s: %d Runden gezählt", name, got)
+		}
+		if _, err := ParseIdent([][]byte{raw}, p12Pass, now); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+		// dieselbe Datei mit übertriebener Zahl: gleich abgelehnt, ohne zu rechnen
+		num := func(n int) []byte { b, _ := asn1.Marshal(n); return b }
+		if c.n == 2048 {
+			raw, _ = c.enc.WithIterations(70_000).Encode(me.key, me.x, nil, p12Pass) // drei Byte wie die Ersatzzahl
+			raw = bytes.ReplaceAll(raw, num(70_000), num(7_000_000))
+			start := time.Now()
+			if _, err := ParseIdent([][]byte{raw}, p12Pass, now); err == nil || !strings.Contains(err.Error(), "Rundenzahl") || time.Since(start) > 2*time.Second {
+				t.Errorf("%s: %v nach %v", name, err, time.Since(start))
+			}
+		}
+	}
+}
+
+// Wechselt der Stand beim Lesen, kommt alles aus dem neuen – nie ein altes Kennwort mit einer neuen Adresse.
+func TestReadProxyStandOneState(t *testing.T) {
+	root := t.TempDir()
+	write := func(dir, url, pass string) {
+		files := ProxyRender{Proxy: Proxy{URL: url, User: "ada", ID: pass, Port: 3129}, Pass: pass, Mark: "#"}.Files()
+		for n, s := range files {
+			putFile(t, root, dir+"/"+n, s)
+		}
+	}
+	write(ProxyDir, "http://alt.example:1", "alt")
+	write(ProxyDir+".neu", "http://neu.example:1", "neu")
+	swapped := false
+	standRead = func() {
+		if !swapped {
+			swapped = true
+			// wie das Skript; unter Windows lässt sich ein geöffneter Ordner nur umbenennen, wenn er freigegeben ist
+			if err := os.Rename(rooted(root, ProxyDir), rooted(root, ProxyDir+".weg")); err != nil {
+				t.Skip(err)
+			}
+			_ = os.Rename(rooted(root, ProxyDir+".neu"), rooted(root, ProxyDir))
+		}
+	}
+	defer func() { standRead = nil }()
+	s, err := ReadProxyStand(root)
+	if err != nil || s.URL != "http://neu.example:1" || s.Pass != "neu" || s.Whole() != nil {
+		t.Errorf("%v %s %s", err, s.URL, s.Pass)
+	}
+}
+
 func TestProxyIdentFiles(t *testing.T) {
 	c := clientCert(t, "pdh", mk(t, "Firewall CA", nil, nil, nil), nil, nil)
 	id, err := ParseIdent([][]byte{c.pem, keyPEM(t, c)}, "", now)
@@ -218,21 +303,25 @@ func TestProxyIdentFiles(t *testing.T) {
 	}
 	p := Proxy{URL: "https://proxy.example:3129", Port: 3129, ID: "a1", Cert: id.Fingerprint}
 	files := ProxyRender{Proxy: p, Ident: id.Secret, Mark: "#"}.Files()
-	if files["ident"] != id.Secret || !strings.Contains(files["unit"], "LoadCredential=ident:"+ProxyDir+"/ident\n") {
-		t.Error("Der Vermittler bekommt das Zertifikat nicht")
+	if confIdent(files["conf"]) != id.Secret || files["ident"] != "" || strings.Contains(files["unit"], "ident") {
+		t.Error("Das Zertifikat gehört in „conf“")
+	}
+	// Rückgang auf eine Fassung davor: Ihr Vermittler liest nur „port=“ und startet mit 0 nicht, das Skript lässt den bisherigen laufen
+	if !strings.Contains(files["conf"], "\nport=0\n") || !strings.Contains(files["conf"], "\nvermittler=3129\n") {
+		t.Error("Ein älterer Vermittler liefe ohne Ausweis")
 	}
 	for n, text := range files {
-		if n != "ident" && strings.Contains(text, "PRIVATE KEY") {
+		if n != "conf" && strings.Contains(text, "PRIVATE KEY") {
 			t.Errorf("Schlüssel in „%s“", n)
 		}
 		if !strings.Contains(" "+strings.Join(ProxyFiles, " ")+" ", " "+n+" ") {
 			t.Errorf("„%s“ fehlt in ProxyFiles", n)
 		}
 	}
-	if back, ok := ReadProxyConf([]byte(files["conf"])); !ok || back.Cert != id.Fingerprint {
+	if back, ok := ReadProxyConf([]byte(files["conf"])); !ok || back.Cert != id.Fingerprint || back.Port != 3129 {
 		t.Errorf("conf: %+v", back)
 	}
-	if plain := (ProxyRender{Proxy: Proxy{URL: "https://p:1"}}).Files(); strings.Contains(plain["conf"], "cert=") || plain["ident"] != "" {
+	if plain := (ProxyRender{Proxy: Proxy{URL: "https://p:1"}}).Files(); strings.Contains(plain["conf"], "cert=") || strings.Contains(plain["conf"], "ident=") {
 		t.Error("ohne Zertifikat ändert sich die Fassung")
 	}
 
@@ -240,11 +329,27 @@ func TestProxyIdentFiles(t *testing.T) {
 	dir := filepath.Join(root, "etc", "pdh-internet")
 	_ = os.MkdirAll(dir, 0o700)
 	put := func(n, s string) { _ = os.WriteFile(filepath.Join(dir, n), []byte(s), 0o600) }
-	put("conf", files["conf"])
-	if _, err := ReadBundle(root); err == nil {
-		t.Error("Ein Stand ohne das Zertifikat gilt als vollständig")
+	noKey := strings.Split(files["conf"], "|-----BEGIN PRIVATE KEY")[0]
+	other := clientCert(t, "anderer", mk(t, "Andere CA", nil, nil, nil), nil, nil)
+	for name, conf := range map[string]string{
+		"ohne Zertifikat": strings.Split(files["conf"], "ident=")[0],
+		"ohne Schlüssel":  noKey + "\n",
+		"halber":          files["conf"][:len(files["conf"])-60] + "\n",
+		"fremder":         noKey + "|" + strings.ReplaceAll(string(keyPEM(t, other)), "\n", "|") + "\n",
+		"riesig":          files["conf"] + "x=" + strings.Repeat("A", maxStandFile) + "\n",
+	} {
+		put("conf", conf)
+		if _, err := ReadBundle(root); err == nil {
+			t.Errorf("%s: gilt als vollständig", name)
+		}
+		if n := ReadNode(root, now); n.Key != "" {
+			t.Errorf("%s: Lebenszeichen meldet einen lesbaren Stand", name)
+		}
+		if s, _ := ReadProxyStand(root); s.URL != p.URL { // sonst ließe er sich nicht entfernen
+			t.Errorf("%s: Proxy nicht mehr erkannt", name)
+		}
 	}
-	put("ident", files["ident"])
+	put("conf", files["conf"])
 	b, err := ReadBundle(root)
 	if err != nil || b.Ident != id.Secret {
 		t.Fatalf("Stand nicht gelesen: %v", err)
@@ -267,6 +372,7 @@ func TestProxyIdentFiles(t *testing.T) {
 		"ohne Abdruck": {Proxy{URL: p.URL}, id.Secret},
 		"anderer":      {Proxy{URL: p.URL, Cert: strings.Repeat("0", 64)}, id.Secret},
 		"nur Zert":     {p, id.PEM},
+		"zu groß":      {p, id.Secret + strings.Repeat("\n", maxIdent)},
 	} {
 		if q.p.Check("", q.ident) == nil {
 			t.Errorf("%s: angenommen", name)

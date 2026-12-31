@@ -14,6 +14,7 @@ var inetAgentTexts = []string{
 	"Der Neustart steht noch aus, ein Auftrag läuft.",
 	"Der Zustand ließ sich nicht speichern (Datenträger voll?).",
 	"Der Server versucht es weiter.",
+	"Die Verbindung zum Proxy läuft nicht, wie schon vor der Änderung.",
 	"Bitte am Server noch einmal aufrufen:",
 	"Seit über 24 Stunden gelingt das nicht. Updates und Sicherungen starten wieder; bitte am Server nachsehen.",
 	"Ein Dienst ist nicht neu gestartet.",

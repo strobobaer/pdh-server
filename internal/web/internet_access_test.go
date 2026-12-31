@@ -419,7 +419,7 @@ func TestInetAgentTextsKnown(t *testing.T) {
 		} else if !slices.Contains([]string{"ungültige Anfrage", "ungültiges Nextcloud-Verzeichnis", "unbekannte Aktion", "unbekannter Aufruf", "unbekanntes Ziel", "zu viele Ziele",
 			"Datei fehlt", "weniger erreichbar als vorher", "Angaben zum Proxy unbrauchbar", "internet-vermittler: Die Zugangsdatei „conf“ ist nicht lesbar.",
 			// Meldungen des Updates (updateTarget), die dort alle nur deutsch sind; „Der Proxy“ ist ihr Anfang
-			"Update-Zweig nicht erreichbar.", "Der Proxy",
+			"Update-Zweig nicht erreichbar.", "Der Proxy", "Das Zertifikat des Proxys",
 			// nur im Dienstprotokoll
 			"internet-vermittler: Die Zugangsdateien von systemd fehlen. Das ist so, wenn er nicht als Dienst pdh-internet startet oder der Server sie nicht bereitstellen kann (z. B. in einem LXC-Container).",
 			"internet-vermittler: Angaben unvollständig", "internet-vermittler: Das eigene Zertifikat fehlt oder ist unbrauchbar", "internet-vermittler: Kennwort fehlt", "internet-vermittler: Adresse unbrauchbar"}, rest) {
