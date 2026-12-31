@@ -64,6 +64,7 @@ const (
 	sshDNSComment  = "PDH: SSH"
 	sshAppPrefix   = "PDH: SSH "
 	sshLogMax      = 20
+	sshOwnTarget   = "ssh://127.0.0.1:" // so schreibt das PDH sein Ziel in den Tunnel; nur daran gilt eines als eigen
 	sshWatchFirst  = 30 * time.Second
 	sshWatchEvery  = 5 * time.Minute
 	sshStepTimeout = 90 * time.Second

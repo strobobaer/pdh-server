@@ -617,7 +617,7 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     kommen in `sshClusterBlock`/`sshClusterBad` (Ausfallschutz, gespeicherter Token) oder `sshConnectors`/`sshOriginCheckBad` (Cloudflare), im Zweifel zu.
     Wer am Tunnel hängt, sagt nur der Vergleich der Kennungen (`client_id` bei Cloudflare gegen `connectorId` des eigenen cloudflared, Agent `GET /v1/ssh/connector`), nie die Zahl;
     fremd oder mehrere = sofort zu, unklar (auch ein Eintrag ohne `client_id`) = höchstens `sshUnreadMax` Läufe im Minutentakt. Im Verbund keine selbst angelegte Access-Anwendung (`sshOwnAppBad`). Ein gescheitertes
-    Schließen oder Lesen setzt immer `sshSoon`; ohne lesbaren Stand löscht nur `sshCloseBlind` (Frist um, Eigentum bei Cloudflare belegt); der Grund des Schließens steht in `closing_why`/`closed_why` (`sshWhyText`), nie fest „Rollentausch“.
+    Schließen oder Lesen setzt immer `sshSoon`; ohne lesbaren Stand löscht nur `sshCloseBlind` (Frist um oder seit dem Start `sshUnreadMax` Läufe nie lesbar, Eigentum bei Cloudflare belegt); als eigen gilt nur `sshOwnTarget`, andere Schreibweisen (`sshLocalTarget`) sperren nur; der Grund des Schließens steht in `closing_why`/`closed_why` (`sshWhyText`), nie fest „Rollentausch“.
     Der Hinweis „nicht erprobt“ in Karte und Handbuch fällt erst nach bestandener Probe. Hintergrundläufe schließen nur, sie öffnen nie;
     Schlüsselaufträge an den anderen Server nur über `POST /v1/ssh/keys` von pdh-ha (nie über die Datenbank); ein Rollentausch
     wartet auf Cloudflare höchstens die feste Frist (`sshCloseHook`, läuft neben dem Kontext der Aktion). Bei Cloudflare löscht das

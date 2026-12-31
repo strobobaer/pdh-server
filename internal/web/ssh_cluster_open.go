@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net"
 	"slices"
 	"strings"
 	"time"
@@ -219,12 +220,34 @@ func (h *Handler) sshScanFailed(err error) bool {
 	return true
 }
 
-// sshHereRules: Namen mit einem Ziel im Tunnel, das zum SSH-Dienst dieses Rechners führt ("*" = Auffangregel).
+// sshLocalTarget: Führt das Ziel über eine lokale Adresse zum SSH-Dienst dieses Rechners, egal wie geschrieben
+// (127.0.0.1, localhost, [::1], mit oder ohne Port)? Nur zum Sperren und Melden: Was das PDH selbst angelegt hat und
+// löschen darf, erkennt sshScan allein an der eigenen Schreibweise.
+func sshLocalTarget(service string) bool {
+	rest, ok := strings.CutPrefix(strings.ToLower(strings.TrimSpace(service)), "ssh://")
+	if !ok {
+		return false
+	}
+	if i := strings.IndexAny(rest, "/?#"); i >= 0 {
+		rest = rest[:i]
+	}
+	host := rest[strings.LastIndex(rest, "@")+1:]
+	if net.ParseIP(host) == nil { // „::1“ ohne Klammern hat keinen Port
+		if i := strings.LastIndex(host, ":"); i > strings.LastIndex(host, "]") {
+			host = host[:i]
+		}
+	}
+	host = strings.TrimSuffix(strings.Trim(host, "[]"), ".")
+	ip := net.ParseIP(host)
+	return host == "" || host == "localhost" || strings.HasSuffix(host, ".localhost") || ip != nil && (ip.IsLoopback() || ip.IsUnspecified())
+}
+
+// sshHereRules: Namen mit einem Ziel im Tunnel, das zum SSH-Dienst dieses Rechners führt ("*" = Auffangregel), samt Ziel.
 func sshHereRules(list []cloudflare.Ingress) []string {
 	var out []string
 	for _, x := range list {
-		if strings.HasPrefix(x.Service, "ssh://127.0.0.1:") {
-			out = append(out, firstNonEmpty(strings.ToLower(x.Hostname), "*"))
+		if sshLocalTarget(x.Service) {
+			out = append(out, firstNonEmpty(strings.ToLower(x.Hostname), "*")+" ("+strings.TrimSpace(x.Service)+")")
 		}
 	}
 	return out
@@ -237,16 +260,20 @@ func sshTargetBad(lang string, list []cloudflare.Ingress) string {
 	if len(names) == 0 {
 		return ""
 	}
-	return tr(lang, "Im Tunnel steht für %s schon ein SSH-Ziel zu diesem Server, deshalb wird nichts freigeschaltet. Stammt es sicher vom PDH, entfernt das PDH es beim nächsten Lauf. Sonst bitte von Hand löschen: im Cloudflare-Konto unter Zero Trust › Networks › Tunnels beim Tunnel das Ziel mit ssh://127.0.0.1 für diesen Namen. Danach neu freischalten.", strings.Join(names, ", "))
+	return tr(lang, "Im Tunnel steht für %s schon ein SSH-Ziel zu diesem Server, deshalb wird nichts freigeschaltet. Stammt es sicher vom PDH, entfernt das PDH es beim nächsten Lauf. Sonst bitte von Hand löschen: im Cloudflare-Konto unter Zero Trust › Networks › Tunnels beim Tunnel das genannte Ziel. Danach neu freischalten.", strings.Join(names, ", "))
 }
 
 // sshCloseBlind (unter sshMu): Die im Speicher bekannte Frist ist um, aber der gespeicherte Stand ist nicht lesbar. Der
 // Speicher allein belegt kein Eigentum. Gelöscht wird nur, was sshScan bei Cloudflare als Zugang des PDH belegt und was
 // zugleich dieselbe Access-Anwendung trägt wie die bekannte Freischaltung. Gespeicherte Merker, die sich nicht leeren
 // lassen, bleiben stehen (und mit ihnen die Access-Anwendung als Schutz); der nächste Lauf mit lesbarem Stand schließt ab.
+// Seit dem Start noch nie lesbar: Eine Frist ist nicht bekannt. Nach sshUnreadMax Läufen geht dann jeder Zugang zu, den
+// sshScan samt Ziel und Access-Anwendung als eigen belegt. Das greift nur, solange die Zugangsdaten zu Cloudflare noch
+// lesbar sind (vom Server vorgegeben oder nur einzelne Abfragen scheitern).
 func (h *Handler) sshCloseBlind(ctx context.Context) {
 	sv, _ := h.sshWarn.Load().(sshSaved)
-	if !sv.Expired(h.sshNow()) || !sv.AppMade || sv.AppID == "" {
+	never := h.sshWarn.Load() == nil
+	if never && h.sshLoadUnread < sshUnreadMax || !never && (!sv.Expired(h.sshNow()) || !sv.AppMade || sv.AppID == "") {
 		return
 	}
 	own, _, err := h.sshScan(ctx)
@@ -254,9 +281,11 @@ func (h *Handler) sshCloseBlind(ctx context.Context) {
 		return
 	}
 	for _, x := range own {
-		if x.IngressAdded && x.AppID == sv.AppID && cfSameHost(x.MadeHost, sv.MadeHost) && x.MadeAccount == sv.MadeAccount && x.MadeTunnel == sv.MadeTunnel {
+		known := x.AppID == sv.AppID && cfSameHost(x.MadeHost, sv.MadeHost) && x.MadeAccount == sv.MadeAccount && x.MadeTunnel == sv.MadeTunnel
+		if x.IngressAdded && (never || known) {
 			errs := h.sshTeardown(ctx, &x)
-			componentLog("ssh").Warn().Str("name", x.MadeHost).Errs("offen", errs).Msg("frist um, gespeicherter stand nicht lesbar: ssh-zugang bei cloudflare entfernt")
+			h.sshBlindShut = true
+			componentLog("ssh").Warn().Str("name", x.MadeHost).Errs("offen", errs).Bool("frist_bekannt", !never).Msg("gespeicherter stand nicht lesbar: ssh-zugang bei cloudflare entfernt")
 		}
 	}
 }

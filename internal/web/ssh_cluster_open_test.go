@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -458,6 +459,74 @@ func TestSSHClusterUnclearTargetBlocks(t *testing.T) {
 	f.mu.Unlock()
 	if _, err := h.sshEnable(ctx, "a1", "x", sshClusterIn()); err != nil {
 		t.Fatalf("Reste ohne Ziel sperren: %v", err)
+	}
+}
+
+// Jede Schreibweise eines lokalen SSH-Ziels sperrt und steht in der Meldung; gelöscht wird sie nie, auch nicht mit AUD.
+func TestSSHLocalTargetSpellings(t *testing.T) {
+	ctx := context.Background()
+	for _, s := range []string{"ssh://127.0.0.1:22", "ssh://127.0.0.1", "ssh://localhost", "ssh://localhost:2222", "SSH://LocalHost.:22/", "ssh://[::1]", "ssh://[::1]:22", "ssh://::1", "ssh://127.0.1.1:22", "ssh://x@localhost:22", "ssh://0.0.0.0:22", "ssh://:22"} {
+		if !sshLocalTarget(s) {
+			t.Errorf("%s nicht erkannt", s)
+		}
+	}
+	for _, s := range []string{"ssh://10.0.0.5:22", "ssh://nas:22", "ssh://localhost.firma.de", "ssh://[fd00::1]:22", "http://localhost:8090", "http_status:404", ""} {
+		if sshLocalTarget(s) {
+			t.Errorf("%s fälschlich erkannt", s)
+		}
+	}
+	for _, s := range []string{"ssh://localhost", "ssh://[::1]:22"} {
+		h, f, _, _, _ := sshDuo(t)
+		sshPlant(f, "hand.firma.de")
+		f.mu.Lock()
+		f.ingress[0].Service = s
+		f.mu.Unlock()
+		h.sshWatchOnce(ctx)
+		if _, err := h.sshEnable(ctx, "a1", "x", sshClusterIn()); err == nil || !strings.Contains(err.Error(), "hand.firma.de ("+s+")") || f.count("P") != 0 {
+			t.Fatal(s, err)
+		}
+		wantIn(t, sshCard(h), `data-ssh-state="gesperrt"`, s)
+		h.sshWatchOnce(ctx)
+		if f.count("DELETE") != 0 || f.count("P") != 0 {
+			t.Fatalf("%s: bei Cloudflare geändert", s)
+		}
+	}
+}
+
+// Neustart, der gespeicherte Stand war noch nie lesbar: Beim dritten Lauf geht zu, was sicher vom PDH stammt – sonst nichts.
+func TestSSHNeverReadableSinceStart(t *testing.T) {
+	ctx := context.Background()
+	for name, own := range map[string]bool{"belegt": true, "Ziel von Hand": false} {
+		h, f, _, _ := sshTestHandler(t)
+		sshOn(t, h, url.Values{"duration": {"8h"}})
+		if !own {
+			f.ingress[0].OriginRequest = nil
+		}
+		h.sshWarn = atomic.Value{} // frisch gestartet
+		down := func(string) error { return errors.New("Datenbank weg") }
+		h.sshGetHook, h.sshSetHook = down, down
+		h.sshWatchOnce(ctx)
+		h.sshWatchOnce(ctx)
+		if f.count("DELETE") != 0 {
+			t.Fatalf("%s: zu früh gelöscht", name)
+		}
+		h.sshWatchOnce(ctx)
+		a, r, i := f.state()
+		if !own {
+			if a == 0 || r == 0 || i == 0 || f.count("DELETE") != 0 {
+				t.Fatalf("%s: gelöscht (%d %d %d)", name, a, r, i)
+			}
+			continue
+		}
+		if a != 1 || r+i != 0 || h.sshWatchWait() != time.Minute {
+			t.Fatalf("Access %d, DNS %d, Tunnel %d", a, r, i)
+		}
+		h.sshGetHook, h.sshSetHook = nil, nil
+		h.sshWatchOnce(ctx)
+		if h.sshLoad(ctx).Open() || h.sshLoadUnread != 0 {
+			t.Fatal("Stand meldet weiter offen")
+		}
+		sshWantGone(t, f, "wieder lesbar")
 	}
 }
 

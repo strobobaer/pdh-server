@@ -352,7 +352,7 @@ func (h *Handler) sshScan(ctx context.Context) (own []sshSaved, rest []string, e
 		if x.Hostname == "" {
 			continue
 		}
-		if strings.HasPrefix(x.Service, "ssh://127.0.0.1:") {
+		if strings.HasPrefix(x.Service, sshOwnTarget) {
 			at(x.Hostname).rules = append(at(x.Hostname).rules, x)
 		} else {
 			at(x.Hostname).far = true

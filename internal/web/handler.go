@@ -597,6 +597,8 @@ type Handler struct {
 	sshKickOnce   sync.Once                                                                     // legt sshKickCh an
 	sshKickCh     chan struct{}                                                                 // Anstoß für den Lauf (GET ändert selbst nichts)
 	sshUnread     int                                                                           // Läufe in Folge ohne sicheren Befund bei Cloudflare (nur unter sshMu)
+	sshLoadUnread int                                                                           // Läufe in Folge ohne lesbaren gespeicherten Stand (nur unter sshMu)
+	sshBlindShut  bool                                                                          // ohne lesbaren Stand geschlossen, der Vermerk fehlt noch (nur unter sshMu)
 	sshHAUnread   int                                                                           // Läufe in Folge ohne lesbaren pdh-ha-Stand (nur unter sshMu)
 	sshOrderHook   func(ctx context.Context, req sshOrderReq) (sshnode.OrderView, error) // nur Tests: Auftrag an pdh-ha (ssh_nodes.go)
 	sshOrdersHook  func(ctx context.Context) []sshnode.OrderView                         // nur Tests: Aufträge von pdh-ha

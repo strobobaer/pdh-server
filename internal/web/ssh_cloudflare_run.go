@@ -296,7 +296,7 @@ func (h *Handler) sshEnable(ctx context.Context, byID, byName string, in sshEnab
 		return undo(swap, giving)
 	}
 	// Schritt 2: Ziel im Tunnel.
-	rule := cloudflare.Ingress{Hostname: host, Service: "ssh://127.0.0.1:" + strconv.Itoa(st.Port()), OriginRequest: cloudflare.AccessOrigin(team, aud)}
+	rule := cloudflare.Ingress{Hostname: host, Service: sshOwnTarget + strconv.Itoa(st.Port()), OriginRequest: cloudflare.AccessOrigin(team, aud)}
 	if err := h.sshAddIngress(ctx, a, rule); err != nil {
 		return undo(tr(lang, "Ziel im Tunnel"), err)
 	}
@@ -848,6 +848,7 @@ func (h *Handler) sshWatchOnce(ctx context.Context) {
 	sv, lerr := h.sshLoadE(ctx)
 	if lerr == nil {
 		h.sshWarn.Store(sv)
+		h.sshLoadUnread = 0
 	}
 	if h.Mirror().On {
 		h.sshSoon.Store(true) // nach einer Übernahme nicht erst nach fünf Minuten nachsehen
@@ -857,6 +858,7 @@ func (h *Handler) sshWatchOnce(ctx context.Context) {
 	defer cancel()
 	if lerr != nil { // nicht lesbar heißt nicht „nichts offen“: letzten Stand behalten, bald wieder
 		h.sshSoon.Store(true)
+		h.sshLoadUnread++
 		if h.sshReportDue("stand", lerr.Error()) {
 			componentLog("ssh").Warn().Err(lerr).Msg("gespeicherter stand des ssh-zugangs nicht lesbar")
 		}
@@ -893,6 +895,8 @@ func (h *Handler) sshWatchOnce(ctx context.Context) {
 	case !sv.Active():
 	case sv.Leftover():
 		why = "abgebrochenes Freischalten"
+	case h.sshBlindShut: // sshCloseBlind hat Ziel und Name schon entfernt: Rest und Vermerk nachziehen
+		why = "gespeicherter Stand war nicht lesbar"
 	case cluster && unread == "" && !st.Sure():
 		why = "dieser Server ist nicht mehr sicher der aktive im Verbund"
 	case cluster && unread == "" && sshRival(st.St):
@@ -909,7 +913,11 @@ func (h *Handler) sshWatchOnce(ctx context.Context) {
 	if why != "" {
 		if _, err := h.sshDisableLocked(ctx, "automatisch", why); err != nil {
 			componentLog("ssh").Warn().Err(err).Msg("ssh-zugang nicht beendet")
+		} else {
+			h.sshBlindShut = false
 		}
+	} else {
+		h.sshBlindShut = false
 	}
 	h.sshScanBad.Store("")
 	h.sshRestRecheck(ctx, st)
@@ -984,7 +992,7 @@ func (h *Handler) sshForeignRules(ctx context.Context, a *cfAccess, list []cloud
 }
 
 // sshScanForeign (unter sshMu) merkt fremde, ungeschützte SSH-Ziele für die Statusleiste und meldet Änderungen.
-// here: Im Tunnel steht ein Ziel zum SSH-Dienst dieses Rechners. Mit err ist das offen.
+// here: Im Tunnel steht ein Ziel zum SSH-Dienst dieses Rechners, wie das PDH es schreibt. Mit err ist das offen.
 func (h *Handler) sshScanForeign(ctx context.Context) (here bool, err error) {
 	a, err := h.sshAccess(ctx)
 	var missing cfNotSetUp
@@ -1006,5 +1014,5 @@ func (h *Handler) sshScanForeign(ctx context.Context) (here bool, err error) {
 		componentLog("ssh").Warn().Msg(msg)
 		h.sshSend(ctx, "**Achtung:** "+msg+". Bitte in den Server-Einstellungen › Cloudflare-Tunnel entfernen.")
 	}
-	return len(sshHereRules(cfg.Ingress)) > 0, nil
+	return slices.ContainsFunc(cfg.Ingress, func(x cloudflare.Ingress) bool { return strings.HasPrefix(x.Service, sshOwnTarget) }), nil
 }

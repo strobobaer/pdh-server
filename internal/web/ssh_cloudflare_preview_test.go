@@ -65,7 +65,7 @@ func TestSSHCardPreview(t *testing.T) {
 			f.policies = map[string][]cloudflare.AccessPolicy{"o": {{Name: "alle", Decision: "allow", Include: []cloudflare.AccessRule{{"everyone": json.RawMessage(`{}`)}}}}}
 			return sshPost(h, h.SSHCheckWeb, "/admin/server-config/ssh/check", url.Values{"host": {"ssh.firma.de"}, "emails": {"a@firma.de"}, "own_app": {"Mein SSH"}})
 		}(),
-		"verbund": card(func(h *Handler, _ *sshFakeCF) { sshHAMode(h, "duo", nil) }),
+		"verbund":        card(func(h *Handler, _ *sshFakeCF) { sshHAMode(h, "duo", nil) }),
 		"verbund-bereit": func() string { h, _, _, _, _ := sshDuo(t); return sshCard(h) }(),
 		"verbund-gesperrt": func() string {
 			h, _, _, _, _ := sshDuo(t)
