@@ -387,6 +387,9 @@ func loadServerAccessWidget(h *Handler, ctx context.Context, uid string, _ Widge
 	}
 	admin := h.sshMayAct(r)
 	st := h.sshHAState(ctx)
+	if s := h.sshClosedText(ctx, lang, h.sshLoad(ctx)); s != "" && st.Cluster {
+		add("info", "ti-lock", s)
+	}
 	if st.Cluster && st.Unread == "" {
 		rec := h.sshGet(ctx, sshKPFP)
 		for _, row := range h.sshServerRows(ctx, lang, st.St, rec, "", admin) {

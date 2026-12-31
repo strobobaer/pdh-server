@@ -10,6 +10,26 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.533] – 2026-12-31
+
+### Neu
+- SSH im Verbund: Der befristete SSH-Zugang über Cloudflare lässt sich jetzt auch mit zwei Servern freischalten – nur am aktiven Server und höchstens 24 Stunden. Mit einem echten Cloudflare-Konto ist das noch nicht erprobt; Karte und Handbuch sagen, was du selbst prüfen sollst.
+- Widget „Server-Zugänge“: Es zeigt, wann der SSH-Zugang wegen eines Rollentauschs geschlossen wurde.
+
+### Geändert
+- SSH über Cloudflare: Der Zugang endet genau mit seiner Frist, nicht erst bis zu fünf Minuten später.
+- SSH über Cloudflare: Karte und Handbuch sagen, dass eine laufende SSH-Sitzung nach dem Ausschalten weiterlaufen kann und wie du sie beendest.
+
+### Sicherheit
+- SSH im Verbund: Jedes Freischalten braucht dein Kennwort und eine eigene Bestätigung. Der Zugang endet bei jedem Rollentausch und ist danach neu freizuschalten.
+- SSH im Verbund: Der Zugang bleibt zu, solange nicht feststeht, dass auch der andere Server ihn schließen könnte: erreichbar, passiv, gleiche Version, gleicher Datenschlüssel, gleicher Tunnel-Token, kein laufendes Update.
+- SSH im Verbund: Der Zugang geht nur auf und bleibt nur offen, wenn am Tunnel nachweislich dieser Server hängt. Hängt ein anderer oder ein weiterer Rechner daran, schließt das PDH sofort.
+- SSH im Verbund: Die Access-Anwendung legt immer das PDH an; selbst angelegte gehen nur am Einzelserver.
+- SSH über Cloudflare: Gelingt das Schließen nicht, versucht es das PDH jede Minute wieder, auch wenn die Datenbank kurz nicht lesbar ist.
+- SSH im Verbund: Findet das PDH bei Cloudflare einen eigenen SSH-Zugang, den es nicht als offen kennt, entfernt es ihn und meldet das. Bleibt etwas stehen, das nicht sicher vom PDH stammt, warnt es, dass der Zugang darüber noch offen sein kann.
+- SSH im Verbund: Führt im Tunnel schon ein anderes SSH-Ziel zu diesem Server, lässt sich der Zugang nicht freischalten. Die Meldung nennt Name und Ziel und was du bei Cloudflare entfernen musst.
+- SSH über Cloudflare: Ein Name, der zu den Cloudflare-Geräten oder zum Kennwort-Tresor gehört, lässt sich nicht für den SSH-Zugang verwenden.
+
 ## [0.82.532] – 2026-12-31
 
 ### Neu

@@ -610,8 +610,15 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     Vorschrift → Pflicht (`lockLegalDuty`) → Anlage/Prüfpflicht, verknüpfen an der Anlage nur über `dutyLink`; das Kataster ändert nie eine Prüfpflicht außer der Verknüpfung `legal_duty_id`.
 
 25. **SSH im Verbund** (Entwurf `2026-12-28-ssh-verbund-design.md`): Etappen 1 bis 3 mit 0.82.492 gebaut, keine Migration
-    (`core/sshnode`, `cmd/pdh-ha/ssh_*.go`, `web/ssh_nodes.go`, `ssh_verbund.go`). Offen: Probe am Testverbund samt Cloudflare; erst
-    danach Etappe 4 (Freigabe im Verbund, Schalter `sshClusterOpen`). Dauerregeln: Hintergrundläufe schließen nur, sie öffnen nie;
+    (`core/sshnode`, `cmd/pdh-ha/ssh_*.go`, `web/ssh_nodes.go`, `ssh_verbund.go`). **Etappe 4 (Freigabe im Verbund,
+    höchstens 24 Stunden)** mit 0.82.533 gebaut (keine Migration, `ssh_cluster_open.go`), nur gegen nachgestelltes Cloudflare und Verbund
+    geprüft. Offen: Probe aller Etappen am Testverbund mit echtem Cloudflare; laufende SSH-Sitzungen überleben Frist und Ausschalten
+    (nur der Rollentausch beendet sie). Dauerregeln: Geöffnet wird im Verbund nur von Hand mit Kennwort und Haken; neue Voraussetzungen
+    kommen in `sshClusterBlock`/`sshClusterBad` (Ausfallschutz, gespeicherter Token) oder `sshConnectors`/`sshOriginCheckBad` (Cloudflare), im Zweifel zu.
+    Wer am Tunnel hängt, sagt nur der Vergleich der Kennungen (`client_id` bei Cloudflare gegen `connectorId` des eigenen cloudflared, Agent `GET /v1/ssh/connector`), nie die Zahl;
+    fremd oder mehrere = sofort zu, unklar (auch ein Eintrag ohne `client_id`) = höchstens `sshUnreadMax` Läufe im Minutentakt. Im Verbund keine selbst angelegte Access-Anwendung (`sshOwnAppBad`). Ein gescheitertes
+    Schließen oder Lesen setzt immer `sshSoon`; ohne lesbaren Stand löscht nur `sshCloseBlind` (Frist um oder seit dem Start `sshUnreadMax` Läufe nie lesbar, Eigentum bei Cloudflare belegt); als eigen gilt nur `sshOwnTarget`, andere Schreibweisen (`sshLocalTarget`) sperren nur; der Grund des Schließens steht in `closing_why`/`closed_why` (`sshWhyText`), nie fest „Rollentausch“.
+    Der Hinweis „nicht erprobt“ in Karte und Handbuch fällt erst nach bestandener Probe. Hintergrundläufe schließen nur, sie öffnen nie;
     Schlüsselaufträge an den anderen Server nur über `POST /v1/ssh/keys` von pdh-ha (nie über die Datenbank); ein Rollentausch
     wartet auf Cloudflare höchstens die feste Frist (`sshCloseHook`, läuft neben dem Kontext der Aktion). Bei Cloudflare löscht das
     Nachsehen nur, was `sshScan` je Ressource als belegt eigen liefert (Ziel und Anwendung nur zusammen über die AUD), Unklares wird nur gemeldet; offene Aufträge fallen nie aus der Liste.

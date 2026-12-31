@@ -37,7 +37,7 @@ func sshDBDuo(t *testing.T) (*Handler, *sshFakeCF, *sshNote, *haAt) {
 
 func sshDBEnable(t *testing.T, h *Handler) {
 	t.Helper()
-	if _, err := h.sshEnable(context.Background(), "", "Prüfung", sshEnableIn{Host: "ssh.firma.de", Emails: "admin@firma.de", Duration: "1h", Verify: func() error { return nil }}); err != nil {
+	if _, err := h.sshEnable(context.Background(), "", "Prüfung", sshEnableIn{Host: "ssh.firma.de", Emails: "admin@firma.de", Duration: "1h", ConfirmCluster: true, Verify: func() error { return nil }}); err != nil {
 		t.Fatal(err)
 	}
 }
