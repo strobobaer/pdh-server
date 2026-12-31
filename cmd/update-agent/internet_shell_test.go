@@ -24,7 +24,7 @@ func inetShell(t *testing.T, prep, run string) string {
 	if len(root) > 1 && root[1] == ':' { // Git Bash
 		root = "/" + strings.ToLower(root[:1]) + root[2:]
 	}
-	for _, d := range []string{"/usr/local/lib/pdh-internet", "/etc/pdh-internet", "/var/lib/pdh-internet", "/usr/local/sbin/pdh-internet", "/run/pdh-internet"} {
+	for _, d := range []string{"/usr/local/lib/pdh-internet", "/etc/pdh-internet", "/var/lib/pdh-internet", "/usr/local/sbin/pdh-internet", "/run/pdh-internet", "/etc/pdh/ha", "/etc/pdh/internet"} {
 		s = strings.ReplaceAll(s, d, root+d)
 	}
 	f := filepath.Join(t.TempDir(), "probe.sh")
@@ -96,6 +96,44 @@ KAPUTT=proxyexclude; nc_proxy; zeig; cat $R/proxy $VAR/nc-proxyexclude`, "offen=
 	} {
 		if got := inetShell(t, prep, c.run); got != c.want {
 			t.Errorf("%s:\n%q\nerwartet:\n%q", c.name, got, c.want)
+		}
+	}
+}
+
+// Im Verbund startet das Skript das PDH nur neu, wenn es läuft: Am passiven Server käme sonst ein zweites PDH hoch.
+func TestInetScriptClusterRestart(t *testing.T) {
+	prep := `systemctl() { [[ $1 == show ]] && { [[ $4 == pdh.service || $5 == pdh.service ]] && echo "$PDH" || echo active; return; }; echo "$*"; }
+relay_off() { :; }`
+	const agent = "reset-failed pdh-update-agent.service\nrestart pdh-update-agent.service"
+	for _, c := range []struct{ name, run, want string }{
+		{"passiv", `mkdir -p ${NODE%/*}; echo {} >$NODE; PDH=inactive; restart_services`, agent},
+		{"passiv, abgestürzt", `mkdir -p ${NODE%/*}; echo {} >$NODE; PDH=failed; restart_services`, agent},
+		{"aktiv", `mkdir -p ${NODE%/*}; echo {} >$NODE; PDH=active; restart_services`, agent + "\ntry-restart pdh.service"},
+		{"Einzelserver, abgestürzt", `PDH=failed; restart_services`, agent + "\nreset-failed pdh.service\nrestart pdh.service"},
+	} {
+		if got := inetShell(t, prep, c.run); got != c.want {
+			t.Errorf("%s:\n%s\nerwartet:\n%s", c.name, got, c.want)
+		}
+	}
+}
+
+// Nextcloud ändert nur der aktive Server; die Merker gehen mit dessen Dateien zum anderen.
+func TestInetScriptClusterNextcloud(t *testing.T) {
+	prep := `mkdir -p ${NODE%/*} $R/nc; echo {} >$NODE; touch $R/nc/occ; echo $R/nc >$VAR/nextcloud; S[action]=proxy_set
+runuser() { echo "$ROLLE"; }
+timeout() { shift; "$@"; }
+stat() { echo root; }`
+	for _, c := range []struct{ name, run, want string }{
+		{"passiv", `ROLLE=t; NC_OPEN=1; sync_nextcloud; echo "$NC_OPEN$NC_WARN"`, "0"},
+		{"unklar", `ROLLE=; sync_nextcloud; echo "$NC_OPEN$NC_WARN"`, "1 Nextcloud antwortet nicht: Dort ist die Änderung nicht eingetragen."},
+		{"aktiv", `ROLLE=f; sync_nextcloud; echo "$NC_OPEN$NC_WARN"`, "0 Nextcloud: Das Verzeichnis gehört root oder ist eine Verknüpfung, dort ändert das PDH nichts."},
+		{"Merker umziehen", `echo eins >$VAR/nc-proxy; echo zwei >$VAR/nc-proxyexclude; nc_place; ls $VAR; ls $ncv; rm $NODE; nc_place; ls $VAR; ls $R/etc/pdh/internet-nextcloud`,
+			"nextcloud\nnc-proxy\nnc-proxyexclude\nnc-proxy\nnc-proxyexclude\nnextcloud"},
+		{"Merker des anderen Servers gehen vor", `echo alt >$VAR/nc-proxy; mkdir -p $R/etc/pdh/internet-nextcloud; echo neu >$R/etc/pdh/internet-nextcloud/nc-proxy; nc_place; cat $ncv/nc-proxy; ls $VAR`, "neu\nnextcloud"},
+		{"nach der Übernahme, noch passiv", `ROLLE=t; S[phase]=confirmed; load() { :; }; (cmd_nextcloud) 2>&1`, "Dieser Server ist nicht der aktive."},
+	} {
+		if got := inetShell(t, prep, c.run); got != c.want {
+			t.Errorf("%s:\n%s\nerwartet:\n%s", c.name, got, c.want)
 		}
 	}
 }

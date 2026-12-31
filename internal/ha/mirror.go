@@ -123,12 +123,12 @@ func (s Settings) validateMirror() error {
 // MirrorSources liefert die zu spiegelnden Quellen. repo ist der Ordner der
 // PDH-Installation. /etc/pdh/ha/ (Schlüssel und Zustand des Ausfallschutzes)
 // und /etc/pdh/update-agent.env (Umgebung des Update-Agenten mit dem Token je
-// Server) werden nie gespiegelt.
+// Server) werden nie gespiegelt, auch /etc/pdh/internet/ nicht: Jeder Server hat seinen eigenen Stand (Internetzugang).
 func MirrorSources(repo string, s Settings) []MirrorSource {
 	src := []MirrorSource{
 		{Label: "uploads", Path: path.Join(repo, "uploads"), Instant: true},
 		{Label: "chat_files", Path: path.Join(repo, "chat_files"), Instant: true},
-		{Label: "etc-pdh", Path: "/etc/pdh", Exclude: []string{"--exclude=/ha/", "--exclude=/update-agent.env", "--exclude=/.update-agent.env.*"}},
+		{Label: "etc-pdh", Path: "/etc/pdh", Exclude: []string{"--exclude=/ha/", "--exclude=/update-agent.env", "--exclude=/.update-agent.env.*", "--exclude=/internet/"}},
 	}
 	// Zertifikate des PDH (Let's Encrypt): unabhängig von „Nextcloud mitnehmen“, zuletzt
 	certs := MirrorSource{Label: MirrorCertLabel, Path: "/etc/ssl/pdh", Optional: true}

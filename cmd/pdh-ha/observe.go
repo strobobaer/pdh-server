@@ -210,6 +210,7 @@ func (d *daemon) statusLocked() apiStatus {
 		st.Self.Net = d.ownNet.Load()
 		st.Self.Load = d.freshLoad()
 		st.Self.SSH = d.freshSSH()
+		st.Self.Inet = d.freshInet()
 		if d.mir != nil {
 			st.Self.Vault = d.mir.vault.fresh(d.wall())
 		}
@@ -271,6 +272,7 @@ func (d *daemon) statusLocked() apiStatus {
 			an.Net = m.Net
 			an.Load = m.Load
 			an.SSH = m.SSH
+			an.Inet = m.Inet
 			an.Vault = m.Vault
 			an.KeyFP = m.KeyFP
 			hosts[n.ID] = m.HostID
@@ -392,6 +394,7 @@ func (d *daemon) heartbeatLocked(gw bool, views map[string]peerView, wall time.T
 		m.Net = d.ownNet.Load() // Zwischenspeicher, kein Befehl unter der Sperre
 		m.Load = d.freshLoad()
 		m.SSH = d.freshSSH()
+		m.Inet = d.freshInet()
 		m.PDH = d.pdhHBLocked() // Update im Verbund: „pdh auf B antwortet“
 		m.UpJob = !upEnded(d.up.job)
 		m.UpLead = "-"

@@ -151,7 +151,6 @@ func TestInetProxyRefused(t *testing.T) {
 		prep func(*inetFixture)
 		want string
 	}{
-		"Verbund":     {func(f *inetFixture) { f.put(t, "etc/pdh/ha/node.json", "{}") }, "Verbund"},
 		"Docker":      {func(f *inetFixture) { f.a.mode = "docker" }, "Docker"},
 		"Einrichtung": {func(f *inetFixture) { f.put(t, "etc/pdh/proxy.env", "HTTPS_PROXY=\"http://u:p@alt.example:3128\"\n") }, "von Hand"},
 		"apt": {func(f *inetFixture) {

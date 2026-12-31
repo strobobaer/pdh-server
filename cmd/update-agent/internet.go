@@ -44,7 +44,6 @@ const (
 	inetFrist     = 300 // Sekunden bis zur Rücknahme ohne Bestätigung
 
 	inetDockerMsg  = "Im Docker-Testsystem lassen sich weder Zertifikate noch ein Proxy eintragen"
-	inetClusterMsg = "Dieser Server gehört zu einem Verbund. Stammzertifikate und Proxy lassen sich dort noch nicht eintragen – „Verbindung prüfen“ und die Freigabeliste gehen."
 	inetPendingMsg = "Eine Änderung am Internetzugang wartet noch auf Bestätigung"
 	inetUndoneMsg  = "Eine Rücknahme am Internetzugang ist noch nicht fertig"
 	inetRunningMsg = "Eine Änderung am Internetzugang läuft gerade – bitte kurz warten"
@@ -55,23 +54,8 @@ func (a *updateAgent) inetPath(p string) string {
 	return filepath.Join(a.inetRoot, filepath.FromSlash(p))
 }
 
-// inetState: Zustandsdatei des Skripts. Phase: applying, wait, confirmed, restored, restore_failed, off oder leer. Note ist
-// ein abgelehnter Auftrag nach der letzten Änderung (eigene Datei: Eine Ablehnung ändert den Zustand nicht).
-type inetState struct {
-	ID          string    `json:"id"`
-	Phase       string    `json:"phase"`
-	By          string    `json:"by"`
-	Msg         string    `json:"msg,omitempty"`
-	Warn        string    `json:"warn,omitempty"`
-	Note        string    `json:"note,omitempty"`
-	NoteAt      time.Time `json:"note_at,omitzero"`
-	Docker      bool      `json:"docker"`
-	ConfirmedBy string    `json:"confirmed_by,omitempty"`
-	Started     time.Time `json:"started,omitzero"`
-	Deadline    time.Time `json:"deadline,omitzero"`
-	Changed     time.Time `json:"changed,omitzero"`
-	undoAt      time.Time // Beginn der Rücknahme
-}
+// inetState: Zustandsdatei des Skripts (inet.Change).
+type inetState = inet.Change
 
 type inetTarget struct {
 	Key  string `json:"key"`
@@ -94,6 +78,9 @@ type inetStatusResp struct {
 	Found []inetFoundProxy `json:"found"` // Proxy-Angaben von Hand
 	Fixed []string         `json:"fixed"` // geht nie über den Proxy
 	Draft *inetDraftView   `json:"draft,omitempty"`
+
+	HA    *inet.ClusterView `json:"ha,omitempty"`     // beide Server im Verbund
+	HAErr string            `json:"ha_err,omitempty"` // der Ausfallschutz antwortet nicht
 }
 
 type inetApplyReq struct {
@@ -120,6 +107,7 @@ func (a *updateAgent) inetRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /v1/internet/apply", a.authorized(http.HandlerFunc(a.inetApplyHandler)))
 	mux.Handle("POST /v1/internet/confirm", a.authorized(http.HandlerFunc(a.inetConfirmHandler)))
 	mux.Handle("POST /v1/internet/revert", a.authorized(http.HandlerFunc(a.inetRevertHandler)))
+	a.inetNodeRoutes(mux)
 }
 
 func (a *updateAgent) inetReadState() *inetState {
@@ -128,86 +116,19 @@ func (a *updateAgent) inetReadState() *inetState {
 	return parseInetState(b, note)
 }
 
-func parseInetState(b, note []byte) *inetState {
-	var s inetState
-	var ncWarn string
-	ncOpen := false
-	unix := func(v string) time.Time {
-		if n, err := strconv.ParseInt(v, 10, 64); err == nil && n > 0 {
-			return time.Unix(n, 0).UTC()
-		}
-		return time.Time{}
-	}
-	for _, line := range strings.Split(string(b), "\n") {
-		k, v, _ := strings.Cut(strings.TrimRight(line, "\r"), "=")
-		switch k {
-		case "id":
-			s.ID = v
-		case "phase":
-			s.Phase = v
-		case "by":
-			s.By = v
-		case "msg":
-			s.Msg = v
-		case "warn":
-			s.Warn = strings.TrimSpace(v)
-		case "nc_warn":
-			ncWarn = strings.TrimSpace(v)
-		case "nc_open":
-			ncOpen = v == "1"
-		case "docker":
-			s.Docker = v == "1"
-		case "confirmed_by":
-			s.ConfirmedBy = v
-		case "started":
-			s.Started = unix(v)
-		case "deadline":
-			s.Deadline = unix(v)
-		case "changed":
-			s.Changed = unix(v)
-		case "undo_at":
-			s.undoAt = unix(v)
-		}
-	}
-	if ncWarn != "" {
-		if ncOpen {
-			ncWarn += " Der Server versucht es noch etwa einen Tag lang weiter."
-		}
-		s.Warn = strings.TrimSpace(s.Warn + " " + ncWarn)
-	}
-	for _, line := range strings.Split(string(note), "\n") {
-		switch k, v, _ := strings.Cut(strings.TrimRight(line, "\r"), "="); k {
-		case "at":
-			s.NoteAt = unix(v)
-		case "msg":
-			s.Note = v
-		}
-	}
-	if s.NoteAt.Before(s.Changed) { // seither hat sich etwas getan
-		s.Note, s.NoteAt = "", time.Time{}
-	}
-	if s.Phase == "" && s.Note == "" {
-		return nil
-	}
-	return &s
-}
-
-// open: angewendet, aber noch nicht abgeschlossen.
-func (s *inetState) open() bool {
-	return s != nil && (s.Phase == "applying" || s.Phase == "wait" || s.Phase == "restore_failed")
-}
+func parseInetState(b, note []byte) *inetState { return inet.ParseChange(b, note) }
 
 // inetPending: Eine Änderung wird angewendet, wartet auf Bestätigung oder wird zurückgenommen. Solange startet kein anderer
 // Auftrag (lockTake): Die Rücknahme startet Dienste neu und darf keinem Update dazwischenkommen. Solange der Wecker sie
 // nachholt, gilt das höchstens 24 Stunden (dann sagt es auch die Meldung des Skripts), ohne Wecker eine halbe Stunde.
 func (a *updateAgent) inetPending() bool {
 	s := a.inetReadState()
-	if !s.open() {
+	if !s.Open() {
 		return false
 	}
 	since := s.Started
-	if !s.undoAt.IsZero() {
-		since = s.undoAt
+	if !s.UndoAt.IsZero() {
+		since = s.UndoAt
 	}
 	limit := 30 * time.Minute
 	if _, err := os.Stat(a.inetPath("/etc/systemd/system/pdh-internet-wecker.timer")); err == nil {
@@ -304,7 +225,13 @@ func (a *updateAgent) inetStatusHandler(w http.ResponseWriter, r *http.Request) 
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
 	res := inetStatusResp{OK: true, Docker: a.mode != "systemd", Cluster: a.inetCluster(), Running: a.inetRunning(ctx),
-		State: a.inetReadState(), Certs: a.inetCerts(), Apt: []inetTarget{}, Proxy: a.inetProxyStatus(ctx), Found: a.inetFound(), Fixed: inetFixedDirect(), Draft: a.inetDraft.view(a.now())}
+		State: a.inetReadState(), Certs: a.inetCerts(), Apt: []inetTarget{}, Proxy: a.inetProxyStatus(ctx), Found: a.inetFound(), Fixed: a.inetFixedDirect(), Draft: a.inetDraft.view(a.now())}
+	if res.Cluster {
+		v, err := a.inetHA(ctx)
+		if res.HA, res.Cluster = v, v != nil || err != nil; err != nil {
+			res.HAErr = err.Error()
+		}
+	}
 	if !res.Docker {
 		res.HasDock = a.osUnitIsActive(ctx, "docker")
 	}
@@ -331,19 +258,40 @@ func (a *updateAgent) inetProbeHandler(w http.ResponseWriter, r *http.Request) {
 		inetFail(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
-	defer cancel()
-	run := a.inetProbe
-	if run == nil {
-		run = inetProbeProcess
-	}
-	res, err := run(ctx, req)
+	a.inetProbeAnswer(w, r, req, &inet.ProbeAsk{Keys: req.Keys, PEM: req.PEM})
+}
+
+// inetProbeAnswer prüft hier und, mit ask, gleichzeitig am anderen Server des Verbunds.
+func (a *updateAgent) inetProbeAnswer(w http.ResponseWriter, r *http.Request, req inetProbeReq, ask *inet.ProbeAsk) {
+	res, peer, err := a.inetProbeBoth(r.Context(), req, ask)
 	if err != nil {
 		log.Printf("internetzugang: Prüfung gescheitert: %v", err)
 		inetFail(w, http.StatusOK, "Die Prüfung ist am Server gescheitert – bitte noch einmal versuchen")
 		return
 	}
-	writeMountJSON(w, http.StatusOK, map[string]any{"ok": true, "results": res})
+	writeMountJSON(w, http.StatusOK, map[string]any{"ok": true, "results": res, "peer": peer})
+}
+
+func (a *updateAgent) inetProbeBoth(ctx context.Context, req inetProbeReq, ask *inet.ProbeAsk) ([]inet.Result, *inet.PeerProbe, error) {
+	ctx, cancel := context.WithTimeout(ctx, 48*time.Second)
+	defer cancel()
+	peer := make(chan *inet.PeerProbe, 1)
+	if ask == nil {
+		peer <- nil
+	} else {
+		go func() { peer <- a.inetPeerProbe(ctx, *ask) }()
+	}
+	run := a.inetProbe
+	if run == nil {
+		run = inetProbeProcess
+	}
+	pctx, stop := context.WithTimeout(ctx, 45*time.Second)
+	defer stop()
+	res, err := run(pctx, req)
+	if err != nil {
+		return nil, nil, err
+	}
+	return res, <-peer, nil
 }
 
 // inetSelect: nur feste Kennungen, nie ein Rechnername aus der Anfrage (sonst ließe sich damit das Netz abtasten).
@@ -380,22 +328,59 @@ func (a *updateAgent) inetApplyHandler(w http.ResponseWriter, r *http.Request) {
 		inetFail(w, http.StatusBadRequest, "ungültige Anfrage")
 		return
 	}
-	switch {
-	case a.mode != "systemd":
+	if a.mode != "systemd" {
 		inetFail(w, http.StatusConflict, inetDockerMsg)
 		return
-	case a.inetCluster():
-		inetFail(w, http.StatusConflict, inetClusterMsg)
-		return
 	}
-	if req.Nextcloud != "" && (!ncDirRe.MatchString(req.Nextcloud) || strings.Contains(req.Nextcloud, "..")) {
+	if req.Nextcloud != "" && !inetNCPathOK(req.Nextcloud) {
 		inetFail(w, http.StatusBadRequest, "ungültiges Nextcloud-Verzeichnis")
 		return
 	}
+	v, err := a.inetHA(r.Context())
+	if err != nil {
+		inetFail(w, http.StatusConflict, err.Error())
+		return
+	}
+	if v != nil {
+		a.inetClusterApply(w, r, req)
+		return
+	}
+	id := inetNewID()
+	ok := a.inetRun(w, r, inetTask{id: id, action: req.Action, by: req.By, docker: req.Docker, nextcloud: req.Nextcloud, frist: inetFrist, cluster: a.inetCluster(), fps: req.Fingerprints,
+		build: func() ([]inet.Cert, map[string]string, error) {
+			set, err := inetNewSet(a.inetCerts(), req, a.now()) // erst unter der Sperre: Der Bestand darf sich nicht mehr ändern
+			if err != nil {
+				return nil, nil, err
+			}
+			proxy, err := a.inetProxyFiles(req, id)
+			return set, proxy, err
+		}})
+	if ok && strings.HasPrefix(req.Action, "proxy_") {
+		a.inetDraft.drop(req.Draft)
+	}
+}
+
+func inetNewID() string {
+	id := make([]byte, 16)
+	_, _ = rand.Read(id)
+	return hex.EncodeToString(id)
+}
+
+// inetTask: ein Auftrag an das Skript dieses Servers.
+type inetTask struct {
+	id, action, by, nextcloud string
+	docker, cluster           bool
+	frist                     int
+	fps                       []string // nur fürs Protokoll
+	build                     func() ([]inet.Cert, map[string]string, error)
+}
+
+// inetRun startet das Skript und beantwortet die Anfrage; true = angenommen.
+func (a *updateAgent) inetRun(w http.ResponseWriter, r *http.Request, t inetTask) bool {
 	release, busy := a.lockTryExclusive(lockInternet)
 	if busy != "" {
 		inetFail(w, http.StatusLocked, lockBusyMsg(busy))
-		return
+		return false
 	}
 	keep := false
 	defer func() {
@@ -407,34 +392,28 @@ func (a *updateAgent) inetApplyHandler(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	if a.inetRunning(ctx) {
 		inetFail(w, http.StatusConflict, inetRunningMsg)
-		return
+		return false
 	}
-	if s := a.inetReadState(); s.open() {
+	if s := a.inetReadState(); s.Open() {
 		msg := inetPendingMsg
 		if s.Phase == "restore_failed" {
 			msg = inetUndoneMsg
 		}
 		inetFail(w, http.StatusConflict, msg)
-		return
+		return false
 	}
 	if msg := a.inetOther(); msg != "" {
 		inetFail(w, http.StatusLocked, msg)
-		return
+		return false
 	}
-	set, err := inetNewSet(a.inetCerts(), req, a.now()) // erst unter der Sperre: Der Bestand darf sich nicht mehr ändern
+	set, proxy, err := t.build()
 	if err != nil {
 		inetFail(w, http.StatusBadRequest, err.Error())
-		return
+		return false
 	}
-	id := make([]byte, 16)
-	_, _ = rand.Read(id)
-	proxy, err := a.inetProxyFiles(req, hex.EncodeToString(id))
-	if err != nil {
-		inetFail(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	job := map[string]string{"id": hex.EncodeToString(id), "action": req.Action, "by": inetBy(req.By), "frist": strconv.Itoa(inetFrist),
-		"docker": map[bool]string{true: "1", false: "0"}[req.Docker], "nextcloud": req.Nextcloud, "agent": inetExecutable(),
+	flag := map[bool]string{true: "1", false: "0"}
+	job := map[string]string{"id": t.id, "action": t.action, "by": inetBy(t.by), "frist": strconv.Itoa(t.frist),
+		"docker": flag[t.docker], "verbund": flag[t.cluster], "nextcloud": t.nextcloud, "agent": inetExecutable(),
 		"health_pdh": a.inetPDHHealth(ctx), "health_agent": inetAgentHealth()}
 	script, err := a.inetStage(set, proxy, job)
 	if err == nil {
@@ -444,20 +423,20 @@ func (a *updateAgent) inetApplyHandler(w http.ResponseWriter, r *http.Request) {
 		_ = os.RemoveAll(a.inetPath("/run/pdh-internet/neu")) // enthält womöglich ein Kennwort
 		log.Printf("internetzugang: Start gescheitert: %v", err)
 		inetFail(w, http.StatusInternalServerError, "Das Anwenden ließ sich nicht starten. Es wurde nichts geändert.")
-		return
+		return false
 	}
 	keep = true
 	a.waitUnit(inetApplyUnit, a.osOutFile(inetApplyUnit), release)
-	if strings.HasPrefix(req.Action, "proxy_") {
-		a.inetDraft.drop(req.Draft)
-		p, _ := inet.ReadProxyConf([]byte(proxy["conf"]))
-		log.Printf("internetzugang: %s, Proxy %s, mit Anmeldung %v, Docker-Neustart %v, durch %s, Kennung %s", req.Action, firstOf(p.URL, "keiner"), p.User != "", req.Docker, job["by"], job["id"])
-		writeMountJSON(w, http.StatusAccepted, map[string]any{"ok": true, "id": job["id"]})
-		return
+	if t.fps == nil {
+		for _, c := range set {
+			t.fps = append(t.fps, c.Fingerprint)
+		}
 	}
-	log.Printf("internetzugang: %s, SHA-256 %s, %d Stammzertifikate danach, Docker-Neustart %v, durch %s, Kennung %s",
-		req.Action, strings.Join(req.Fingerprints, " "), len(set), req.Docker, job["by"], job["id"])
-	writeMountJSON(w, http.StatusAccepted, map[string]any{"ok": true, "id": job["id"]})
+	p, _ := inet.ReadProxyConf([]byte(proxy["conf"]))
+	log.Printf("internetzugang: %s, SHA-256 %s, %d Stammzertifikate danach, Proxy %s, mit Anmeldung %v, Docker-Neustart %v, durch %s, Kennung %s",
+		t.action, firstOf(strings.Join(t.fps, " "), "-"), len(set), firstOf(p.URL, "keiner"), p.User != "", t.docker, job["by"], t.id)
+	writeMountJSON(w, http.StatusAccepted, map[string]any{"ok": true, "id": t.id})
+	return true
 }
 
 // inetNewSet: der gewünschte Stand aus dem jetzigen und der Anfrage. Beim Hinzufügen müssen die Fingerabdrücke genau die
@@ -649,7 +628,14 @@ func (a *updateAgent) inetRevertHandler(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	s := a.inetReadState()
-	if s == nil || s.Phase != "wait" && s.Phase != "restore_failed" {
+	if waits := s != nil && (s.Phase == "wait" || s.Phase == "restore_failed"); r.URL.Path == "/v1/internet/revert" && (!waits || s.ID != req.ID) && a.inetCluster() {
+		// Hier wartet noch nichts: Der Auftrag ist am anderen Server oder wird gerade angewendet
+		if a.inetForward(w, r, "/v1/internet/cancel", map[string]string{"id": req.ID}) {
+			log.Printf("internetzugang: Auftrag im Verbund abgebrochen, Kennung %s, durch %s", req.ID, inetBy(req.By))
+			writeMountJSON(w, http.StatusAccepted, map[string]any{"ok": true})
+		}
+		return
+	} else if !waits {
 		inetFail(w, http.StatusConflict, "Es wartet keine Änderung auf Bestätigung")
 		return
 	}

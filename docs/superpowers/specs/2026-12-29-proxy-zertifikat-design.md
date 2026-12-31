@@ -1,6 +1,6 @@
 # Proxy und Zertifikate für den Internetzugang (Kurzentwurf, 29.12.2026)
 
-**Status: vom Anwender bestätigt am 29.12.2026; Etappe 1 (0.82.507) und 2 (0.82.518, samt Anmeldung über den Vermittler) gebaut, es folgen eigenes Zertifikat und Verbund.** Stand `main` 0.82.498, am Code gelesen; an keiner
+**Status: vom Anwender bestätigt am 29.12.2026; Etappe 1 (0.82.507), 2 (0.82.518, samt Anmeldung über den Vermittler) und 3 (Verbund, 0.82.526) gebaut; es folgt Etappe 4 (nur noch das eigene Zertifikat).** Stand `main` 0.82.498, am Code gelesen; an keiner
 Firewall ausprobiert. Was über fremde Programme nicht belegt ist, steht als „offen“ da.
 
 **Antworten des Anwenders (29.12.2026):**

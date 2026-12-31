@@ -12,6 +12,7 @@ package web
 //	POST /admin/server-config/internet/probe     Verbindung prüfen
 //	GET  /admin/server-config/internet/freigabe  Freigabeliste zum Drucken
 //	POST /admin/server-config/internet/proxy-…   Proxy prüfen, eintragen, entfernen (internet_proxy.go)
+//	POST /admin/server-config/internet/sync      anderen Server im Verbund angleichen (internet_cluster.go)
 //
 // Maßgeblich ist der Server (/etc/pdh/internet), nicht die Datenbank: Wer nur die Datenbank ändern kann, darf ihm kein
 // Stammzertifikat unterschieben. Geschrieben wird allein vom Update-Agenten, der alles noch einmal selbst prüft
@@ -77,6 +78,9 @@ type inetAgentStatus struct {
 	Found []inetFoundProxy `json:"found"` // von Hand eingetragen
 	Fixed []string         `json:"fixed"` // geht nie über den Proxy
 	Draft *inetProxyDraft  `json:"draft"`
+
+	HA    *inet.ClusterView `json:"ha"` // beide Server im Verbund
+	HAErr string            `json:"ha_err"`
 }
 
 // inetRow: eine Zeile von „Verbindung prüfen“.
@@ -119,6 +123,7 @@ type inetPanel struct {
 	BrokenIssuer string // Firewall bricht auf, ihr Aussteller ist unbekannt
 
 	Proxy inetProxyCard // internet_proxy.go
+	HA    *inetHACard   // internet_cluster.go; nil = Einzelserver
 }
 
 func (h *Handler) inetMay(r *http.Request) bool {
@@ -263,8 +268,8 @@ func inetRows(lang string, targets []inet.Target, res []inet.Result) []inetRow {
 	return out
 }
 
-// inetProbeRun fragt den Agenten; pem = probeweise zusätzlich vertrauen.
-func (h *Handler) inetProbeRun(ctx context.Context, st inetAgentStatus, pem string) ([]inet.Result, error) {
+// inetProbeRun fragt den Agenten; pem = probeweise zusätzlich vertrauen. Im Verbund prüft gleichzeitig der andere Server.
+func (h *Handler) inetProbeRun(ctx context.Context, st inetAgentStatus, pem string) ([]inet.Result, *inet.PeerProbe, error) {
 	keys := []string{}
 	for _, t := range h.inetTargets(ctx, st, false) {
 		if t.Probe != "" {
@@ -272,10 +277,11 @@ func (h *Handler) inetProbeRun(ctx context.Context, st inetAgentStatus, pem stri
 		}
 	}
 	var res struct {
-		Results []inet.Result `json:"results"`
+		Results []inet.Result   `json:"results"`
+		Peer    *inet.PeerProbe `json:"peer"`
 	}
 	err := h.netAgentCall(ctx, 55*time.Second, http.MethodPost, "/v1/internet/probe", map[string]any{"keys": keys, "pem": pem}, &res)
-	return res.Results, err
+	return res.Results, res.Peer, err
 }
 
 type inetLastProbe struct {
@@ -283,6 +289,10 @@ type inetLastProbe struct {
 	Certs string        `json:"certs,omitempty"` // eingetragene Zertifikate bei der Prüfung
 	Proxy string        `json:"proxy,omitempty"` // Kennung der Proxy-Angaben bei der Prüfung
 	Rows  []inet.Result `json:"rows"`
+
+	Server string          `json:"server,omitempty"`  // im Verbund: von welchem Server aus geprüft
+	Peer   *inet.PeerProbe `json:"peer,omitempty"`    // was der andere Server erreicht
+	PeerAt string          `json:"peer_at,omitempty"` // Kennung seines Stands bei der Prüfung
 }
 
 func inetCertKey(st inetAgentStatus) string {
@@ -296,7 +306,7 @@ func inetCertKey(st inetAgentStatus) string {
 
 // stale: Nach der Prüfung wurden Zertifikate oder Proxy geändert – das alte Ergebnis sagt nichts mehr.
 func (p inetLastProbe) stale(st inetAgentStatus) bool {
-	return !p.At.IsZero() && (p.Certs != inetCertKey(st) || p.Proxy != inetProxyKey(st))
+	return !p.At.IsZero() && (p.Certs != inetCertKey(st) || p.Proxy != inetProxyKey(st) || st.HA != nil && p.Server != st.HA.SelfID)
 }
 
 func (h *Handler) inetLast(ctx context.Context) (p inetLastProbe) {
@@ -346,7 +356,7 @@ func (h *Handler) inetPanelFor(ctx context.Context, r *http.Request) *inetPanel 
 	case st.Docker:
 		p.WhyNot = tr(lang, "Im Docker-Testsystem lassen sich weder Zertifikate noch ein Proxy eintragen. „Verbindung prüfen“ und die Freigabeliste gehen.")
 	case st.Cluster:
-		p.WhyNot = tr(lang, "Dieser Server gehört zu einem Verbund. Stammzertifikate und Proxy lassen sich dort noch nicht eintragen, das kommt mit einer späteren Version. „Verbindung prüfen“ und die Freigabeliste gehen.")
+		p.WhyNot = inetClusterWhyNot(lang, st)
 	}
 	if s := st.State; s != nil {
 		p.Failed = s.Phase == "restore_failed"
@@ -372,12 +382,17 @@ func (h *Handler) inetPanelFor(ctx context.Context, r *http.Request) *inetPanel 
 		p.Applying = st.Running
 	}
 	p.Polling = p.Applying || p.Wait || p.Failed
+	p.cluster()
 	p.Proxy = inetProxyCardFor(st)
 	last := h.inetLast(ctx)
 	if p.Stale = err == nil && last.stale(st); p.Stale {
 		last = inetLastProbe{}
 	}
-	p.Rows = inetRows(lang, h.inetTargets(ctx, st, true), last.Rows)
+	targets := h.inetTargets(ctx, st, true)
+	p.Rows = inetRows(lang, targets, last.Rows)
+	if p.HA != nil && last.PeerAt == inetPeerKey(st) {
+		p.HA.probe(lang, targets, last.Peer)
+	}
 	if !last.At.IsZero() {
 		p.RowsAt = last.At.Local().Format("02.01.2006 15:04")
 	}
@@ -479,12 +494,14 @@ func (h *Handler) InternetCheckWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p.preview(certs)
-	res, err := h.inetProbeRun(r.Context(), p.St, p.PreviewPEM)
+	res, peer, err := h.inetProbeRun(r.Context(), p.St, p.PreviewPEM)
 	if err != nil {
 		h.inetRender(w, p, err)
 		return
 	}
-	p.Trial = inetRows(p.Lang, h.inetTargets(r.Context(), p.St, true), res)
+	targets := h.inetTargets(r.Context(), p.St, true)
+	p.Trial = inetRows(p.Lang, targets, res)
+	p.HA.trial(p.Lang, targets, peer)
 	h.inetRender(w, p, nil)
 }
 
@@ -494,6 +511,9 @@ func (h *Handler) inetChange(w http.ResponseWriter, r *http.Request, p *inetPane
 	body["by"] = ssoActorName(u)
 	body["nextcloud"] = h.ncDir(r.Context())
 	// Die Nachricht geht vor dem Auftrag hinaus: Er startet das PDH neu. Auch wenn die Seite inzwischen zu ist, läuft er zu Ende.
+	if p.HA != nil {
+		tell += " Das gilt für beide Server im Verbund."
+	}
 	h.inetTell(r.Context(), tell+inetTellEnd)
 	if err := h.netAgentCall(context.WithoutCancel(r.Context()), 40*time.Second, http.MethodPost, "/v1/internet/apply", body, nil); err != nil {
 		if netAgentOutcomeUnknown(err) || errors.Is(err, context.DeadlineExceeded) {
@@ -507,7 +527,7 @@ func (h *Handler) inetChange(w http.ResponseWriter, r *http.Request, p *inetPane
 	}
 	componentLog("internetzugang").Info().Str("von", u.ID).Str("aktion", body["action"].(string)).Any("fingerabdruck", body["fingerprints"]).Bool("docker", body["docker"].(bool)).Msg("änderung gestartet")
 	q := h.inetPanelFor(r.Context(), r)
-	q.Applying, q.Polling, q.Wait, q.Failed, q.LastMsg, q.Note = true, true, false, false, "", ""
+	q.started()
 	h.inetRender(w, q, nil)
 }
 
@@ -610,7 +630,7 @@ func (h *Handler) InternetRevertWeb(w http.ResponseWriter, r *http.Request) {
 	p := h.inetPanelFor(r.Context(), r)
 	if err == nil {
 		componentLog("internetzugang").Info().Str("von", u.ID).Msg("änderung zurückgenommen")
-		p.Applying, p.Polling, p.Wait, p.Failed, p.LastMsg = true, true, false, false, ""
+		p.started()
 	}
 	h.inetRender(w, p, err)
 }
@@ -622,16 +642,22 @@ func (h *Handler) InternetProbeWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	p := h.inetPanelFor(ctx, r)
-	res, err := h.inetProbeRun(ctx, p.St, "")
+	res, peer, err := h.inetProbeRun(ctx, p.St, "")
 	if err != nil {
 		h.inetRender(w, p, err)
 		return
 	}
 	now := time.Now()
-	p.Rows, p.RowsAt = inetRows(p.Lang, h.inetTargets(ctx, p.St, true), res), now.Format("02.01.2006 15:04")
+	targets := h.inetTargets(ctx, p.St, true)
+	p.Rows, p.RowsAt = inetRows(p.Lang, targets, res), now.Format("02.01.2006 15:04")
+	p.HA.probe(p.Lang, targets, peer)
 	p.Stale = false
 	p.sum()
-	if raw, err := json.Marshal(inetLastProbe{At: now.UTC(), Certs: inetCertKey(p.St), Proxy: inetProxyKey(p.St), Rows: res}); err == nil && h.db != nil {
+	done := inetLastProbe{At: now.UTC(), Certs: inetCertKey(p.St), Proxy: inetProxyKey(p.St), Rows: res, Peer: peer, PeerAt: inetPeerKey(p.St)}
+	if p.St.HA != nil {
+		done.Server = p.St.HA.SelfID
+	}
+	if raw, err := json.Marshal(done); err == nil && h.db != nil {
 		if err := h.certPutSetting(ctx, keyInetProbe, string(raw)); err != nil {
 			componentLog("internetzugang").Warn().Err(err).Msg("prüfergebnis merken")
 		}
@@ -857,6 +883,7 @@ func loadInternetWidget(h *Handler, ctx context.Context, uid string, _ WidgetIns
 		add("info", "ti-certificate-off", tr(lang, "Kein Stammzertifikat eingetragen"))
 	}
 	d.Lines = append(d.Lines, inetProxyLines(lang, st)...)
+	d.Lines = append(d.Lines, inetClusterLines(lang, st)...)
 	last := h.inetLast(ctx)
 	switch rows := inetRows(lang, h.inetTargets(ctx, st, true), last.Rows); {
 	case last.At.IsZero(), len(rows) == 0, err == nil && last.stale(st):
@@ -891,6 +918,7 @@ func loadInternetWidget(h *Handler, ctx context.Context, uid string, _ WidgetIns
 		if open > 0 {
 			add("warn", "ti-clock-x", tr(lang, "%d Ziele nicht geprüft (Prüfung vom %s)", open, day))
 		}
+		d.Lines = append(d.Lines, inetPeerProbeLine(lang, st, h.inetTargets(ctx, st, true), last)...)
 	}
 	return d, nil
 }

@@ -211,6 +211,9 @@ func (d *daemon) startUpdateReqLocked(req updateStartReq, after *[]plan) ([]stri
 	if cur := d.up.job; cur.ID != "" && !upEnded(cur) {
 		return nil, false, errors.New("Ein Update-Auftrag läuft bereits")
 	}
+	if d.inetOpenLocked(partner) { // auch mit force: beide starten dieselben Dienste neu
+		return nil, false, notReadyError{reason: "Eine Änderung am Internetzugang ist noch nicht abgeschlossen"}
+	}
 	// Nachziehen: Commit des aktiven Servers, der passive ist zurück.
 	if pc := d.views[partner].Last.Commit; kind != ha.UpdateSwap && src == srcKnopf &&
 		req.Commit == d.commit && pc != "" && pc != d.commit {
@@ -414,6 +417,7 @@ func (d *daemon) updateWindow(w ha.Window) error {
 func registerUpdateRoutes(mux *http.ServeMux, d *daemon) {
 	registerGuardRoute(mux, d)
 	registerSSHRoutes(mux, d)
+	registerInetRoutes(mux, d)
 	mux.HandleFunc("GET /v1/update", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, d.updateView())
 	})

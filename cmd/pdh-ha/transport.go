@@ -31,6 +31,7 @@ import (
 	"pdh/internal/core/sysload"
 	"pdh/internal/ha"
 	"pdh/internal/hostnet"
+	"pdh/internal/inet"
 )
 
 // Transport: je Gegenstelle und Weg eine dauerhafte mTLS-Verbindung (TLS 1.3)
@@ -100,6 +101,8 @@ type message struct {
 	Load *sysload.Sample `json:"load,omitempty"`
 	// SSH: Dienst, Schlüssel und Host-Schlüssel dieses Servers (ssh_node.go); ältere Server senden nichts
 	SSH *sshnode.Info `json:"ssh,omitempty"`
+	// Inet: Stammzertifikate und Proxy dieses Servers (inet_job.go); ältere Server senden nichts
+	Inet *inet.NodeInfo `json:"inet,omitempty"`
 	// Vault: Kennwort-Tresor auf diesem Server (vault.go); fehlt bei älteren Servern und ohne Tresor
 	Vault *vaultnode.NodeInfo `json:"vault,omitempty"`
 	// cluster: dieser Knoten darf PostgreSQL für neue Adressen neu starten (addrs set --neustart)

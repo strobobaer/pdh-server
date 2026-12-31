@@ -68,8 +68,10 @@
     {{if .Proxy.PlainLogin}}<div class="ia-box warn"><i class="ti ti-eye ia-warn" aria-hidden="true"></i> {{t "Benutzer und Kennwort sind auf dem Weg zur Firewall lesbar, das ist bei http:// immer so. Nimm https://, wenn der Proxy es anbietet. Sonst bitte ein eigenes Konto nur für diesen Server verwenden."}}</div>{{end}}
     {{template "internet-proxy-missing" .}}
     {{if .Proxy.Trial}}<details style="margin-bottom:var(--sp-3)" open><summary style="cursor:pointer">{{t "So kämen die Ziele über diesen Proxy an"}}</summary>{{template "internet-rows" .Proxy.Trial}}</details>{{end}}
+    {{template "internet-peer-trial" .}}
     {{if .St.HasDocker}}{{template "internet-docker-proxy"}}{{end}}{{template "internet-pass" .NeedPass}}
     <p class="sc-sub">{{t "Beim Anwenden startet das PDH neu (etwa eine halbe Minute). Danach hast du 5 Minuten zum Bestätigen, sonst gilt der alte Stand."}}</p>
+    {{if .HA}}<p class="sc-sub">{{t "Im Verbund kommt zuerst der andere Server dran, das dauert einige Minuten länger. Danach fragt dieser Server nach der Bestätigung."}}</p>{{end}}
     <div class="ia-row"><button class="btn btn-primary" type="submit"><i class="ti ti-player-play" aria-hidden="true"></i> {{t "Anwenden"}}</button>
       <a class="btn" href="/admin/server-config?tab=internet">{{t "Abbrechen"}}</a></div>
   </form>
@@ -92,6 +94,34 @@
 
 {{define "internet-proxy-missing"}}{{if .Proxy.Missing}}<div class="ia-box warn"><i class="ti ti-home-question ia-warn" aria-hidden="true"></i> {{t "Diese Namen aus den Einstellungen zeigen ins eigene Netz und fehlen in den Ausnahmen:"}} <b class="ia-host">{{range $i, $e := .Proxy.Missing}}{{if $i}}, {{end}}{{$e}}{{end}}</b></div>{{end}}{{end}}
 
+{{/* Karte „Server im Verbund“ (internet_cluster.go) */}}
+{{define "internet-ha"}}{{with .HA}}
+<div class="card" id="internet-ha">
+  <div class="card-title"><span><i class="ti ti-server-2" aria-hidden="true"></i> {{t "Server im Verbund"}}</span><span class="sc-sub">{{t "gilt für beide Server"}}</span></div>
+  <p class="sc-sub" style="margin:0 0 var(--sp-3)">{{t "Was du hier einträgst, übernimmt zuerst der andere Server, danach dieser. Jeder prüft selbst. Klappt es an einem nicht, behalten beide den alten Stand."}}</p>
+  <dl class="ia-cert">{{range .Nodes}}<dt>{{.Name}} ({{.Role}})</dt><dd>{{if .Kind}}<span class="ia-{{.Kind}}">{{.Text}}</span>{{else}}{{.Text}}{{end}}</dd>{{end}}</dl>
+  <p style="margin:0 0 var(--sp-3);font-size:var(--fs-sm)"><span class="ia-{{.Kind}}"><i class="ti {{.Icon}}" aria-hidden="true"></i> {{.Text}}</span></p>
+  {{with .PeerNote}}<div class="ia-box warn"><i class="ti ti-info-circle ia-warn" aria-hidden="true"></i> {{t "Meldung des anderen Servers"}}: {{.}}</div>{{end}}
+  {{if .CanSync}}<details><summary style="cursor:pointer;margin-bottom:var(--sp-2)">{{t "Angleichen …"}}</summary>
+    <form hx-post="/admin/server-config/internet/sync" hx-sync="#internet-panel:replace" hx-target="#internet-panel" hx-swap="outerHTML" hx-disabled-elt="#internet-panel button" data-band-action>
+      <p class="sc-sub">{{t "„%s“ bekommt die Stammzertifikate und den Proxy dieses Servers. Was dort sonst vom PDH eingetragen ist, wird entfernt. Dieser Server ändert sich nicht. Soll der Stand des anderen Servers gelten, bitte zuerst die Rollen tauschen und dann angleichen." .Peer}}</p>
+      {{if $.St.HasDocker}}{{template "internet-docker-proxy"}}{{end}}{{template "internet-pass" $.NeedPass}}
+      <button class="btn btn-primary" type="submit"><i class="ti ti-equal" aria-hidden="true"></i> {{t "Anderen Server angleichen"}}</button>
+    </form></details>{{end}}
+  {{if .Witness}}<details><summary style="cursor:pointer">{{t "Zeuge: Was dort von Hand zu tun ist"}}</summary>
+    <div class="ia-box" style="margin-top:var(--sp-2)">
+      <p style="margin:0 0 var(--sp-2)">{{t "Der Zeuge „%s“ läuft ohne Internet weiter. Nur sein Helfer lädt neue Versionen aus dem Internet. Der Zeuge steht auf einem anderen Rechner, dort stellt das PDH nichts um." .Witness}}</p>
+      <ol style="margin:0;padding-left:var(--sp-4);display:grid;gap:var(--sp-2)">
+        <li>{{t "Am besten gibt der Betreuer der Firewall für diesen Rechner die folgenden Ziele frei, ohne Proxy und ohne die Verbindung aufzubrechen. Dann ist sonst nichts zu tun:"}} <span class="ia-host">github.com, registry-1.docker.io, auth.docker.io, production.cloudflare.docker.com, proxy.golang.org, sum.golang.org, deb.debian.org</span></li>
+        <li>{{t "Geht das nicht, das Nachziehen abschalten. Im Ordner deploy/ha-witness am Rechner des Zeugen:"}} <code>PDH_HA_AUTOUPDATE=0 docker compose up -d updater</code></li>
+        <li>{{t "Nach jedem Update des Verbunds den Zeugen dann von Hand erneuern, an einem Anschluss mit freiem Internet. Zuerst den neuen Quelltext holen, danach:"}} <code>PDH_HA_COMMIT=$(git rev-parse HEAD) docker compose up -d --build witness</code></li>
+      </ol></div></details>{{end}}
+</div>{{end}}{{end}}
+
+{{define "internet-peer-trial"}}{{with .HA}}{{if .TrialErr}}<div class="ia-box warn"><i class="ti ti-plug-off ia-warn" aria-hidden="true"></i> {{t "Am anderen Server nicht geprüft:"}} {{.TrialErr}}</div>{{end}}
+{{if .TrialNoneOK}}<div class="ia-box err" role="alert"><i class="ti ti-alert-circle ia-err" aria-hidden="true"></i> {{t "Der andere Server erreicht so kein Ziel. Bitte das zuerst klären: Womöglich steht er hinter einer anderen Firewall."}}</div>{{end}}
+{{if .Trial}}<details style="margin-bottom:var(--sp-3)"><summary style="cursor:pointer">{{t "So kämen die Ziele am anderen Server „%s“ an" .Peer}}</summary>{{template "internet-rows" .Trial}}</details>{{end}}{{end}}{{end}}
+
 {{define "internet-panel"}}
 <div id="internet-panel"{{if .Polling}} hx-get="/admin/server-config/internet" hx-trigger="every 3s" hx-swap="outerHTML" hx-sync="this:drop"{{end}}>
 <style>
@@ -100,7 +130,7 @@
 .ia-cert code{display:inline-block;max-width:48.5ch} /* zwei Zeilen zu je 16 Paaren, leichter zu vergleichen */
 .ia-box{border:1px solid var(--border);border-radius:var(--r-m);padding:var(--sp-3);margin:0 0 var(--sp-3);background:var(--bg2);color:var(--text);font-size:var(--fs-sm)}
 .ia-box.warn{border-color:var(--warn)} .ia-box.err{border-color:var(--err)}
-.ia-ok{color:var(--ok)} .ia-warn{color:var(--warn)} .ia-err{color:var(--err)}
+.ia-info{color:var(--muted)} .ia-ok{color:var(--ok)} .ia-warn{color:var(--warn)} .ia-err{color:var(--err)}
 .ia-field{display:grid;gap:var(--sp-1);margin:0 0 var(--sp-3);max-width:32rem;font-size:var(--fs-sm)}
 .ia-check{display:flex;gap:var(--sp-2);align-items:flex-start;margin:0 0 var(--sp-3);font-size:var(--fs-sm)} .ia-check small{display:block}
 .ia-row{display:flex;gap:var(--sp-2);flex-wrap:wrap;align-items:center} .ia-row form{margin:0}
@@ -113,7 +143,8 @@
 {{if .Msg}}<div class="ia-box ia-ok" role="status" data-answer="ok"><i class="ti ti-check" aria-hidden="true"></i> {{.Msg}}</div>{{end}}
 {{if .Err}}<div class="ia-box err ia-err" role="alert" data-answer="err"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{.Err}}</div>{{end}}
 
-{{if .Applying}}<div class="ia-box" role="status"><i class="ti ti-loader-2" aria-hidden="true"></i> <b>{{t "Die Änderung läuft."}}</b> {{t "Das PDH startet dabei neu und ist kurz nicht erreichbar. Diese Karte aktualisiert sich selbst."}}</div>
+{{if .Applying}}<div class="ia-box" role="status"><i class="ti ti-loader-2" aria-hidden="true"></i> <b>{{t "Die Änderung läuft."}}</b> {{with .HA}}{{with .Step}}{{.}} {{end}}{{end}}{{if and .HA .HA.NoRestart}}{{t "Diese Karte aktualisiert sich selbst."}}{{else}}{{t "Das PDH startet dabei neu und ist kurz nicht erreichbar. Diese Karte aktualisiert sich selbst."}}{{end}}
+  {{with .HA}}{{if .JobID}}<form style="margin-top:var(--sp-2)" hx-post="/admin/server-config/internet/revert" hx-sync="#internet-panel:replace" hx-target="#internet-panel" hx-swap="outerHTML" hx-disabled-elt="#internet-panel button" data-band-action><input type="hidden" name="id" value="{{.JobID}}"><button class="btn" type="submit"><i class="ti ti-arrow-back-up" aria-hidden="true"></i> {{t "Abbrechen"}}</button></form>{{end}}{{end}}</div>
 {{else if .Wait}}<div class="ia-box warn" role="status">
   <p style="margin:0 0 var(--sp-2)"><i class="ti ti-clock-pause ia-warn" aria-hidden="true"></i> <b>{{t "Angewendet. Bitte bestätigen."}}</b> {{t "Ohne Bestätigung stellt der Server in etwa %d Min. den vorigen Stand wieder her." .Minutes}}</p>
   <div class="ia-row">
@@ -126,6 +157,7 @@
 {{else if .LastMsg}}<div class="ia-box {{.LastKind}}"><i class="ti ti-info-circle ia-{{.LastKind}}" aria-hidden="true"></i> {{.LastMsg}}</div>{{end}}
 {{if .Note}}<div class="ia-box warn" role="status"><i class="ti ti-info-circle ia-warn" aria-hidden="true"></i> {{.Note}}</div>{{end}}
 {{if .Warn}}<div class="ia-box warn"><i class="ti ti-alert-circle ia-warn" aria-hidden="true"></i> {{.Warn}}</div>{{end}}
+{{template "internet-ha" .}}
 
 <div class="card">
   <div class="card-title"><span><i class="ti ti-world-check" aria-hidden="true"></i> {{t "Verbindung prüfen"}}</span><span class="sc-sub">{{t "ändert nichts am Server"}}</span></div>
@@ -136,7 +168,9 @@
     {{with .RowsAt}}<span class="sc-sub">{{t "Letzte Prüfung"}}: {{.}}</span>{{end}}
   </div>
   {{if .BrokenIssuer}}<div class="ia-box warn"><i class="ti ti-shield-x ia-warn" aria-hidden="true"></i> {{t "Eine Firewall mit dem Aussteller „%s“ bricht Verbindungen auf. Am besten nimmt der Betreuer die Ziele der Freigabeliste davon aus. Geht das nicht, das Stammzertifikat unten eintragen." .BrokenIssuer}}</div>{{end}}
-  {{if .Rows}}{{template "internet-rows" .Rows}}{{else if .Stale}}<p class="sc-sub">{{t "Seit der letzten Änderung noch nicht geprüft."}}</p>{{else}}<p class="sc-sub">{{t "Noch nicht geprüft."}}</p>{{end}}
+  {{if .Rows}}{{with .HA}}<h3 style="font-size:var(--fs-md);margin:0 0 var(--sp-2)">{{t "Dieser Server"}}</h3>{{end}}{{template "internet-rows" .Rows}}{{else if .Stale}}<p class="sc-sub">{{t "Seit der letzten Änderung noch nicht geprüft."}}</p>{{else}}<p class="sc-sub">{{t "Noch nicht geprüft."}}</p>{{end}}
+  {{with .HA}}{{if .RowsErr}}<div class="ia-box warn" style="margin-top:var(--sp-3)"><i class="ti ti-plug-off ia-warn" aria-hidden="true"></i> {{t "Am anderen Server nicht geprüft:"}} {{.RowsErr}}</div>{{end}}
+  {{if .Rows}}<h3 style="font-size:var(--fs-md);margin:var(--sp-3) 0 var(--sp-2)">{{t "Anderer Server „%s“" .Peer}}</h3>{{template "internet-rows" .Rows}}{{end}}{{end}}
   <p class="sc-sub" style="margin:var(--sp-2) 0 0">{{t "Nicht geprüft werden Dienste, die nie über einen Proxy gehen: Cloudflare-Tunnel, Tailscale, E-Mail-Versand (SMTP), MQTT und Uhrzeit. Ihre Freigaben stehen auf der Liste."}}</p>
 </div>
 
@@ -161,10 +195,12 @@
     {{range .Preview}}<div class="ia-box">{{template "internet-cert" .}}<input type="hidden" name="fp" value="{{.Fingerprint}}"></div>{{end}}
     <textarea name="pem" hidden readonly>{{.PreviewPEM}}</textarea>
     {{if .Trial}}<details style="margin-bottom:var(--sp-3)" open><summary style="cursor:pointer">{{t "So kämen die Ziele mit diesem Zertifikat an"}}</summary>{{template "internet-rows" .Trial}}</details>{{end}}
+    {{template "internet-peer-trial" .}}
     <div class="ia-box warn"><i class="ti ti-eye ia-warn" aria-hidden="true"></i> {{t "Mit diesem Zertifikat kann die Firewall alles mitlesen und ändern, was der Server mit dem Internet austauscht: auch Kennwörter, Zugangsschlüssel und heruntergeladene Updates. Ein falsches Zertifikat öffnet diese Tür für Fremde."}}</div>
     <label class="ia-check"><input type="checkbox" name="ok" value="1" required> <span>{{t "Ich habe den Fingerabdruck mit der Angabe des Betreuers verglichen, auf einem anderen Weg als die Datei (z. B. am Telefon). Er stimmt überein."}}</span></label>
     {{if .St.HasDocker}}{{template "internet-docker"}}{{end}}{{template "internet-pass" .NeedPass}}
     <p class="sc-sub">{{t "Beim Anwenden startet das PDH neu (etwa eine halbe Minute). Danach hast du 5 Minuten zum Bestätigen, sonst gilt der alte Stand."}}</p>
+    {{if .HA}}<p class="sc-sub">{{t "Im Verbund kommt zuerst der andere Server dran, das dauert einige Minuten länger. Danach fragt dieser Server nach der Bestätigung."}}</p>{{end}}
     <div class="ia-row"><button class="btn btn-primary" type="submit"><i class="ti ti-player-play" aria-hidden="true"></i> {{t "Anwenden"}}</button>
       <a class="btn" href="/admin/server-config?tab=internet">{{t "Abbrechen"}}</a></div>
   </form>

@@ -124,6 +124,12 @@ type daemon struct {
 	// SSH-Stand und Schlüsselaufträge (ssh_node.go, ssh_orders.go)
 	ownSSH   atomic.Pointer[sshnode.Info]
 	sshAgent func(ctx context.Context, method, path string, in, out any) error
+
+	// Internetzugang im Verbund (inet_job.go); inetRoot nur in Tests
+	inet       *inetRun
+	inetRoot   string
+	inetAgent  func(ctx context.Context, path string, in, out any) (soft bool, err error)
+	inetPeerFn func(ctx context.Context, peer clusterNode, path string, in, out any) error
 	sshDir   string // Ordner der öffentlichen Host-Schlüssel
 	sshWait  time.Duration
 	ssh      *sshOrders
@@ -254,6 +260,8 @@ func newDaemon(st store, ev *eventLog) *daemon {
 		sshDir:    "/etc/ssh",
 		sshWait:   12 * time.Second,
 		ssh:       newSSHOrders(),
+		inet:      newInetRun(),
+		inetAgent: inetAgentCall,
 
 		sshCloseFn: sshClosePost,
 	}
@@ -261,6 +269,9 @@ func newDaemon(st store, ev *eventLog) *daemon {
 	d.hooks = newHookRunner(ev)
 	d.tunnel, d.tunCtl = newTunnelSetup(d.sys), newTunnelCtl(d.sys)
 	d.saveFn = st.saveState
+	d.inetPeerFn = func(ctx context.Context, peer clusterNode, path string, in, out any) error {
+		return d.peerPostIn(ctx, inetCallLimit, peer, path, in, out)
+	}
 	d.tlsFn, d.peerPostFn, d.probeAddrFn, d.holdAfter = d.clusterTLS, d.peerPost, d.probeAddrLocal, time.After
 	return d
 }
@@ -437,6 +448,7 @@ func (d *daemon) startLocked() {
 	if d.node.Kind == "node" {
 		mux.HandleFunc("POST /v1/config/pull", d.configPullHTTP)
 		mux.HandleFunc("POST "+sshSyncPath, d.sshSyncHTTP)
+		mux.HandleFunc("POST "+inetPeerPath, d.inetPeerHTTP)
 	}
 	// Adresstest: prüfen auf allen Mitgliedern, Prüfadresse halten nur Server
 	mux.HandleFunc("POST /v1/probe-addr", d.probeAddrHTTP)
@@ -666,6 +678,7 @@ func (d *daemon) run(ctx context.Context) error {
 	go d.netLoop(ctx)    // eigener Netzwerkzustand für Lebenszeichen und Status
 	go d.loadLoop(ctx)   // eigene Auslastung für das Lebenszeichen
 	go d.sshLoop(ctx)    // SSH-Stand und Schlüsselaufträge
+	go d.inetLoop(ctx)   // Internetzugang: Stand und Aufträge
 	d.startLocked()
 	d.unlock()
 	go d.applyFirewall()
