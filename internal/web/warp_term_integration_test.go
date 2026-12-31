@@ -596,7 +596,7 @@ func TestWarpTermDBWarnAndLost(t *testing.T) {
 	d := newTermDB(t)
 	a := d.device("ztw", "geheim-w")
 	d.e.must(d.give(t, a))
-	d.e.exec(`UPDATE warp_terminals SET expires_at = NOW() + interval '20 days'`)
+	d.e.exec(`UPDATE warp_terminals SET expires_at = NOW() + interval '19 days 12 hours'`)
 	d.keep(time.Now())
 	d.keep(time.Now())
 	if n := strings.Count(d.say(), "läuft in 19 Tagen ab"); n != 1 {
