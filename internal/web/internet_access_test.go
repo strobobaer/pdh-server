@@ -108,7 +108,7 @@ func TestInternetOnlyServerAdmins(t *testing.T) {
 func TestInternetProbeAndSheet(t *testing.T) {
 	f := inetWebEnv(t)
 	f.st = inetAgentStatus{HasDocker: true, Apt: []inetAptHost{{"apt:http:de.archive.ubuntu.com:80", "de.archive.ubuntu.com", "80 TCP"}}}
-	b := f.post(f.h.InternetProbeWeb, nil).Body.String()
+	b := strings.ReplaceAll(f.post(f.h.InternetProbeWeb, nil).Body.String(), "<wbr>", "")
 	for _, want := range []string{"github.com", "In Ordnung", "Firma Firewall CA", "Aussteller unbekannt", "bricht die Verbindung auf", "Letzte Prüfung"} {
 		if !strings.Contains(b, want) {
 			t.Errorf("Prüfung ohne %q", want)

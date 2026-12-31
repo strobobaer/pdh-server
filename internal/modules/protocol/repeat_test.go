@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -308,6 +309,39 @@ func TestRepeatGroupStaysWithFirstCard(t *testing.T) {
 		}
 	}
 	t.Fatal("Karte fehlt")
+}
+
+// Werkzeugauswertung: Beginnt mitten in einer Gruppe eine neue Seite, nennt sie die Gruppe noch einmal – sonst weiß niemand, wozu
+// die Zahlen gehören. Ohne RepeatGroup bleibt die Tabelle, wie sie ist.
+func TestTableRepeatsGroupOnNewPage(t *testing.T) {
+	tpl := toolingTemplate()
+	for _, repeat := range []bool{true, false} {
+		tab := Table{RepeatGroup: repeat}
+		for _, g := range []string{"Gruppe A", "Gruppe B"} {
+			tab.Rows = append(tab.Rows, Row{Group: g})
+			for i := range 60 {
+				tab.Rows = append(tab.Rows, Row{Cells: map[string]string{"label": g + " " + strconv.Itoa(i)}})
+			}
+		}
+		list, pages := traced(t, tpl, Data{Tables: map[string]Table{"figures": tab}})
+		if pages < 3 {
+			t.Fatalf("%d Seiten", pages)
+		}
+		for p := 2; p <= pages; p++ {
+			first := ""
+			for _, d := range list {
+				if d.page == p && strings.HasPrefix(d.text, "Gruppe") && first == "" {
+					first = d.text
+				}
+			}
+			if head := strings.HasSuffix(first, "(Fortsetzung)"); head != repeat && first != "Gruppe B" {
+				t.Errorf("Seite %d (Wiederholen %v) beginnt mit %q", p, repeat, first)
+			}
+		}
+		if has(list, "Gruppe A (Fortsetzung)") != repeat || has(list, "Gruppe B (Fortsetzung)") != repeat {
+			t.Errorf("Wiederholen %v: Überschrift falsch", repeat)
+		}
+	}
 }
 
 // {page} in einer Karte nennt das Blatt, auf dem sie steht.

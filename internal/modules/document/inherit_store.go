@@ -904,13 +904,11 @@ func (s Store) usable(ctx context.Context, q Q, kind Kind, co *Document, id stri
 
 // Choices: die freigegebenen Dokumente der Art, die diese Person hier verwenden darf (Auswahl „Vorlage“ der
 // Druckvorschau): Firmendokumente, die ihrer Abteilungen und die eigenen – nie an einer verbindlichen
-// Firmenvorlage vorbei. Ohne Firmenvorlage leer.
+// Firmenvorlage vorbei. Ohne Firmenvorlage gilt die des Programms; zur Wahl stehen dann nur die freigegebenen Firmendokumente
+// (ab Werk Hoch- und Querformat).
 func (s Store) Choices(ctx context.Context, q Q, kind Kind, sc Scope) ([]*Document, error) {
 	co, _, err := s.Effective(ctx, q, kind)
-	if errors.Is(err, ErrNoRelease) {
-		return nil, nil
-	}
-	if err != nil {
+	if err != nil && !errors.Is(err, ErrNoRelease) {
 		return nil, err
 	}
 	chain, err := deptChain(ctx, q, sc.DeptIDs)
@@ -923,6 +921,12 @@ func (s Store) Choices(ctx context.Context, q Q, kind Kind, sc Scope) ([]*Docume
 	}
 	var out []*Document
 	for _, d := range list {
+		if co == nil {
+			if d.Scope == ScopeCompany && !d.BaseReview {
+				out = append(out, d)
+			}
+			continue
+		}
 		switch d.Scope {
 		case ScopePersonal:
 			if sc.UserID == "" || d.OwnerID != sc.UserID {
@@ -955,7 +959,9 @@ func (s Store) Chosen(ctx context.Context, q Q, kind Kind, sc Scope, id string) 
 		return nil, nil, ErrNotFound
 	}
 	co, corev, err := s.Effective(ctx, q, kind)
-	if err != nil {
+	if errors.Is(err, ErrNoRelease) {
+		co = &Document{} // keine Firmenvorlage: nichts ist verbindlich
+	} else if err != nil {
 		return nil, nil, err
 	}
 	if co.ID == id {

@@ -1948,3 +1948,14 @@ window.pdhLoadSortable = function (url, cb) {
   });
   document.addEventListener('htmx:afterSettle', mark);
 })();
+
+// Nachgeladene Kacheln der Startseite: was nach dem Laden einzurichten ist, steht als data-dw-run an der Kachel.
+// Ein Skript in der nachgeladenen Teilseite trägt eine fremde Nonce und stünde als „gesperrt“ im Sicherheitsbericht.
+document.addEventListener('htmx:afterSettle', function (e) {
+  var b = e.target;
+  if (!b || !b.classList || !b.classList.contains('dw-body')) return;
+  b.querySelectorAll('[data-dw-run]').forEach(function (el) {
+    var name = el.dataset.dwRun;
+    if (/^(pdhDashMount|pdhShiftGridBoot|pdhSitePlanWidget)$/.test(name) && typeof window[name] === 'function') window[name]();
+  });
+});

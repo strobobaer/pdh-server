@@ -117,7 +117,8 @@ func (h *Handler) formScope(r *http.Request, refType, refID string) document.Sco
 const formChoiceParam = "vorlage"
 
 // formChoose bietet der Druckvorschau die Vorlagen an, die diese Person hier verwenden darf.
-func (h *Handler) formChoose(r *http.Request, k document.Kind, sc document.Scope, docID string) {
+// builtin: Ohne Wahl gilt die Vorlage des Programms („Standard“).
+func (h *Handler) formChoose(r *http.Request, k document.Kind, sc document.Scope, docID string, builtin bool) {
 	if !printPreviewing(r) {
 		return
 	}
@@ -127,6 +128,9 @@ func (h *Handler) formChoose(r *http.Request, k document.Kind, sc document.Scope
 		return
 	}
 	c := printChoice{Param: formChoiceParam, Label: "Vorlage", Value: docID}
+	if builtin {
+		c.Options = append(c.Options, KindOption{"", "Standard"})
+	}
 	for _, d := range list {
 		c.Options = append(c.Options, KindOption{d.ID, d.Name})
 	}
@@ -144,7 +148,8 @@ func (h *Handler) formServe(w http.ResponseWriter, r *http.Request, k document.K
 	}
 	sc := h.formScope(r, scT, scID)
 	tpl, docID, revNum := h.formTemplate(ctx, k, sc)
-	if docID != "" { // im Rückfall gilt die mitgelieferte Vorlage, dann gibt es nichts zu wählen
+	builtin := docID == ""
+	if !builtin || h.appSetting(ctx, formSetting(k), "0") != "1" { // im Rückfall gilt die mitgelieferte Vorlage, dann gibt es nichts zu wählen
 		if want := r.URL.Query().Get(formChoiceParam); want != "" && want != docID {
 			info, _ := document.Info(k)
 			d, rev, err := h.docStoreFor(ctx).Chosen(ctx, h.db, k, sc, want)
@@ -154,7 +159,7 @@ func (h *Handler) formServe(w http.ResponseWriter, r *http.Request, k document.K
 			}
 			tpl, docID, revNum = h.formTemplateOf(k, info.Builtin(), d, rev, err)
 		}
-		h.formChoose(r, k, sc, docID)
+		h.formChoose(r, k, sc, docID, builtin)
 	}
 	st := protocol.Stamp{ReleasedAt: time.Now()} // mitgelieferte Programmvorlage: niemand hat sie freigegeben, die Zeile entfällt
 	if docID != "" {

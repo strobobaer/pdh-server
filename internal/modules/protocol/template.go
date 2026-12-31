@@ -321,6 +321,8 @@ type Answer struct {
 type Table struct {
 	Rows  []Row  `json:"rows,omitempty"`
 	Empty string `json:"empty,omitempty"`
+	// RepeatGroup: Beginnt mitten in einer Gruppe eine neue Seite, steht deren Zwischenüberschrift dort noch einmal
+	RepeatGroup bool `json:"repeat_group,omitempty"`
 }
 
 // Row einer Tabelle.

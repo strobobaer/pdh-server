@@ -234,19 +234,25 @@ func (h *Handler) toolingStatEvents(ctx context.Context, ids []string, work bool
 	for i, id := range orders {
 		x := &in.Events[i]
 		if w := booked[id]; w.min.Minutes > 0 {
-			x.Timed, x.Minutes, x.Labor, x.Unrated = true, w.min.share(x.Item), int64(w.cent.share(x.Item)), w.unrated
+			x.Timed, x.Minutes, x.Unrated = true, w.min.share(x.Item), w.unrated
+			if slices.Contains(w.min.ids, x.Item) {
+				x.Labor = w.cent / float64(len(w.min.ids))
+			}
 		}
 	}
 	return nil
 }
 
-// toolingWork: Zeit eines Schärfauftrags im Haus und ihr Wert in Cent. Beides verteilt toolingOrderRow.share gleich auf die Werkzeuge.
+// toolingWork: Zeit eines Schärfauftrags im Haus und ihr Wert in Cent, ungerundet. Die Minuten verteilt toolingOrderRow.share gleich auf
+// die Werkzeuge, den Wert teilt die Auswertung genau durch ihre Zahl.
 type toolingWork struct {
-	min, cent toolingOrderRow
-	unrated   int
+	min     toolingOrderRow
+	cent    float64
+	unrated int
 }
 
-// toolingOrderWork: gebuchte Zeit der Aufträge, bewertet wie im Projektbudget (Stundensatz der Kostenstelle am Tag der Buchung).
+// toolingOrderWork: gebuchte Zeit der Aufträge, bewertet wie im Projektbudget (Stundensatz der Kostenstelle am Tag der Buchung), aber
+// nicht je Buchung auf Cent gerundet: Sonst weicht die Summe vieler kurzer Buchungen vom Nachrechnen ab.
 func (h *Handler) toolingOrderWork(ctx context.Context, orders map[int]string) (map[string]toolingWork, error) {
 	var ids []string
 	for _, id := range orders {
@@ -263,23 +269,24 @@ func (h *Handler) toolingOrderWork(ctx context.Context, orders map[int]string) (
 	var items []string
 	if _, err := pgx.ForEachRow(rows, []any{&id, &items}, func() error {
 		own := slices.Clone(items)
-		out[id] = toolingWork{min: toolingOrderRow{ids: own}, cent: toolingOrderRow{ids: own}}
+		out[id] = toolingWork{min: toolingOrderRow{ids: own}}
 		return nil
 	}); err != nil {
 		return nil, err
 	}
 	rate := func(cc string) string { return strings.ReplaceAll(budgetRateSQL(cc), "$4", "$2") }
-	rows, err = h.db.Query(ctx, `SELECT o.id::text, SUM(te.duration_min)::int, COALESCE(SUM(`+budgetTimeCents+`), 0)::int, COALESCE(SUM(te.duration_min) FILTER (WHERE k.rate IS NULL), 0)::int
+	rows, err = h.db.Query(ctx, `SELECT o.id::text, SUM(te.duration_min)::int, COALESCE(SUM(te.duration_min * k.rate * 100 / 60), 0)::float8, COALESCE(SUM(te.duration_min) FILTER (WHERE k.rate IS NULL), 0)::int
 		FROM `+timeTargetJoined+` JOIN tooling_orders o ON te.ref_type::text = 'task' AND te.ref_id = o.task_id
 		LEFT JOIN LATERAL (SELECT COALESCE(`+rate("cc.id")+`, `+rate("cc.parent_id")+`) AS rate FROM cost_centers cc WHERE cc.id = `+timeCostCenterSQL+`) k ON true
 		WHERE o.id = ANY($1::uuid[]) AND `+timeTargetDoneSQL+` GROUP BY o.id`, ids, workLocation.String())
 	if err != nil {
 		return nil, err
 	}
-	var min, cent, unrated int
+	var min, unrated int
+	var cent float64
 	_, err = pgx.ForEachRow(rows, []any{&id, &min, &cent, &unrated}, func() error {
 		w := out[id]
-		w.min.Minutes, w.cent.Minutes, w.unrated = min, cent, unrated
+		w.min.Minutes, w.cent, w.unrated = min, cent, unrated
 		out[id] = w
 		return nil
 	})

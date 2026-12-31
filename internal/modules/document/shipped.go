@@ -135,6 +135,10 @@ func (x Shipped) settingKey() string {
 	return key
 }
 
+// shippedOld: Prüfsummen früherer Auslieferungen, hoch und quer. Werkzeugauswertung 0.82.530: „Platz“ stand vor „Grund“, in
+// Excel wurde die Spalte „Wert“ dadurch viel zu breit.
+var shippedOld = map[Kind][]string{KindFormTooling: {"004475c9febbea28920292c3018640333f5eee214bfa6c5e4b35fb6230b08f03", "5963005ed710da39b85a5adb25643cc59383e008007f95a3e304a06620d5705b"}}
+
 // ShippedTemplates: die mitgelieferten Vorlagen der Protokolle, Scheine, Ausfüllformulare und des Schichtplans. Mails haben kein
 // Format, Folien gibt es nur quer; Etiketten kommen aus dem Etiketten-Designer (internal/web/label_shipped.go).
 func ShippedTemplates() []Shipped {
@@ -153,7 +157,11 @@ func ShippedTemplates() []Shipped {
 			if f.Orientation == "L" {
 				name = info.Label + " – Querformat"
 			}
-			out = append(out, Shipped{Kind: k, Landscape: f.Orientation == "L", Name: name, Def: Reformat(def, f)})
+			x := Shipped{Kind: k, Landscape: f.Orientation == "L", Name: name, Def: Reformat(def, f)}
+			if old := shippedOld[k]; len(old) > 0 {
+				x.Rev, x.Old = 2, old
+			}
+			out = append(out, x)
 		}
 	}
 	return out

@@ -32,6 +32,7 @@
 .espt-dl{display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr);gap:var(--sp-1) var(--sp-4);font-size:var(--fs-sm);margin:0 0 var(--sp-3)}
 .espt-dl dt{color:var(--muted)}
 .espt-dl dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.espt-bullets li{overflow-wrap:anywhere}
 .espt-list,.espt-parts,.espt-start{list-style:none;margin:0;padding:0;font-size:var(--fs-sm)}
 .espt-list li,.espt-parts li,.espt-start li{display:flex;gap:var(--sp-2);align-items:flex-start;padding:var(--sp-2) 0;border-top:1px solid var(--stroke)}
 .espt-list li:first-child,.espt-start li:first-child{border-top:0}
@@ -41,7 +42,7 @@
 .espt-start .ti{font-size:var(--fs-xl);color:var(--muted)}
 .espt-start .is-done .ti{color:var(--ok)}
 .espt-inner,.espt .card.espt-danger.espt-danger{border:1px solid var(--warn);background:var(--warn-soft)}
-.espt-danger ul{margin:0 0 var(--sp-2) var(--sp-4);padding:0;font-size:var(--fs-md);line-height:1.5}
+.espt-danger ul,.espt-bullets{margin:0 0 var(--sp-2) var(--sp-4);padding:0;font-size:var(--fs-md);line-height:1.5}
 .espt-inner{border-radius:var(--r-m);padding:var(--sp-3);margin:var(--sp-2) 0}
 .espt-inner ul{margin-bottom:0}
 .espt-okline{margin:0;font-weight:600}
@@ -65,3 +66,4 @@
 .espo-acts{flex-direction:row;justify-content:flex-start}
 .espo .espt-okline{font-size:var(--fs-md)}
 .espo .espt-danger details{margin-top:var(--sp-2)}
+#espo-dirty{font-size:var(--fs-sm)}

@@ -233,6 +233,21 @@ func TestToolingStatsNumbersAndSight(t *testing.T) {
 		}
 	}
 
+	// Zwei kurze Buchungen: gerechnet wird genau (50 min × 58 €/h = 48,33 €), nicht je Buchung gerundet (2 × 24,17 € = 48,34 €)
+	cc58 := e.id(`INSERT INTO cost_centers (number, name, created_by) VALUES ('T8' || $1::text, 'TS 58', $2::uuid) RETURNING id::text`, e.sfx, boss)
+	e.exec(`INSERT INTO cost_center_rates (cost_center_id, valid_from, rate) VALUES ($1::uuid, '2020-01-01', 58)`, cc58)
+	t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM cost_centers WHERE id = $1::uuid`, cc58) })
+	e.exec(`DELETE FROM time_entries WHERE ref_id = $1::uuid`, task)
+	for _, d := range []int{50, 51} {
+		e.exec(`INSERT INTO time_entries (user_id, ref_type, ref_id, started_at, ended_at, duration_min, cost_center_id) VALUES ($1::uuid, 'task', $2::uuid, now() - make_interval(days => $4), now() - make_interval(days => $4) + interval '25 minutes', 25, $3::uuid)`, boss, task, cc58, d)
+	}
+	wantStats(t, "ungerundet", e.statCSV(full, q), map[string]string{m + "davon Arbeitszeit im Haus": "48,33 € (0/0)", m + "Schärfkosten": "63,83 € (2/0)"})
+	// Der Titel der Druckvorschau ist der Dateiname: Datum deutsch
+	pw := e.do("GET", toolingStatsPrintURL+"?"+q+"&von="+day(35)+"&bis="+day(22), full, nil)
+	if name := pw.Header().Get("Content-Disposition"); !strings.Contains(name, time.Now().AddDate(0, 0, -35).Format("02.01.2006")) || strings.Contains(name, day(35)) {
+		t.Errorf("Dateiname: %s", name)
+	}
+
 	data, err := loadStatToolingStats(e.h, e.req("GET", "/", full, nil).Context(), full, WidgetInstance{}, nil)
 	e.must(err)
 	ctx, cancel := context.WithCancel(e.req("GET", "/", full, nil).Context())

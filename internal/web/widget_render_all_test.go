@@ -26,6 +26,10 @@ func TestEveryWidgetHasBody(t *testing.T) {
 		var buf bytes.Buffer
 		err = c.ExecuteTemplate(&buf, "dw-body", widgetBody{Def: d, Inst: WidgetInstance{ID: "x", Type: d.Type}, Data: data})
 		out := buf.String()
+		// Nachgeladene Skripte tragen eine fremde Nonce (Sicherheitsbericht): data-dw-run statt <script>, siehe pdh-app.js
+		if strings.Contains(out, "<script") {
+			t.Errorf("Widget %s bringt ein eigenes Skript mit", d.Type)
+		}
 		if strings.Contains(out, "data-dw-ohne-darstellung") {
 			t.Errorf("Widget %s hat keine Darstellung in dw-body", d.Type)
 		}

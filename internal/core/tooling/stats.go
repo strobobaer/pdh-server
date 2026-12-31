@@ -53,12 +53,12 @@ type StatEvent struct {
 	Swap         bool   // knives: alte Messer heraus und neue hinein
 	Infra, Place string // nur Kleinteile; bei Werkzeugen zählt der letzte Einsatz davor
 
-	Order   bool  // Ergebnis eines Schärfauftrags oder einer Sendung
-	Days    *int  // Kalendertage vom Versand bzw. Anlegen bis zum Ergebnis
-	Timed   bool  // Auf den Auftrag ist Zeit gebucht
-	Minutes int   // Anteil dieses Werkzeugs
-	Labor   int64 // Cent
-	Unrated int   // Minuten des Auftrags ohne Stundensatz
+	Order   bool    // Ergebnis eines Schärfauftrags oder einer Sendung
+	Days    *int    // Kalendertage vom Versand bzw. Anlegen bis zum Ergebnis
+	Timed   bool    // Auf den Auftrag ist Zeit gebucht
+	Minutes int     // Anteil dieses Werkzeugs
+	Labor   float64 // Cent, nicht gerundet: Gerundet wird erst die Summe in der Anzeige
+	Unrated int     // Minuten des Auftrags ohne Stundensatz
 }
 
 // StatsIn: Uses und Events enthalten alles zu den Werkzeugen, nicht nur den Zeitraum – Standzeit und Lebensdauer brauchen den ganzen Verlauf.
@@ -416,7 +416,7 @@ func (s *statsRun) addCost(c *StatCost, it StatItem, e StatEvent) {
 	if e.Cost != nil {
 		c.External = statCents(c.External + *e.Cost)
 	}
-	c.Labor = statCents(c.Labor + float64(e.Labor)/100)
+	c.Labor = round6(c.Labor + e.Labor/100)
 	switch {
 	case e.missingAmount():
 		c.NoAmount++
@@ -449,6 +449,9 @@ func (c *StatCost) addAmount(e StatEvent) {
 }
 
 func statCents(v float64) float64 { return math.Round(v*100) / 100 }
+
+// round6 nimmt nur die Rechenreste weg.
+func round6(v float64) float64 { return math.Round(v*1e6) / 1e6 }
 
 // statTotal: Laufleistung der Einsätze in einer Einheit; ok = false, sobald ein Wert fehlt oder ein Einsatz noch läuft.
 func statTotal(uses []StatUse, unit string) (sum float64, ok bool) {
@@ -552,7 +555,7 @@ func (s *statsRun) lifeRows(it StatItem) {
 		}
 		p := statEntry(r.Per, unit)
 		if ok && known && run > 0 {
-			p.Cost, p.Run, p.Tools, p.Uses = statCents(p.Cost+*it.Price+cost.External+cost.Labor), round3(p.Run+run), p.Tools+1, p.Uses+len(uses)
+			p.Cost, p.Run, p.Tools, p.Uses = round6(p.Cost+*it.Price+cost.External+cost.Labor), round3(p.Run+run), p.Tools+1, p.Uses+len(uses)
 			p.NoTime += cost.NoTime
 		} else {
 			p.Missing++

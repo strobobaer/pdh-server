@@ -80,6 +80,7 @@ type ESPPDHWizardData struct {
 	DangerMark string
 	Parts      []esppdhPart
 	Buy        []esppdh.Part
+	Example    string // Rechenbeispiel einer eigenen Vorlage
 	Pins       []esppdhKV
 	Summary    []esppdhKV
 	Missing    bool
@@ -291,6 +292,7 @@ func (h *Handler) EsppdhWizardPage(w http.ResponseWriter, r *http.Request) {
 	d.Parts = parts
 	d.Missing = slices.ContainsFunc(parts, func(p esppdhPart) bool { return p.State == "missing" })
 	d.Buy, d.Pins, d.Hints = esppdhBuyList(dev, t, params), esppdhPinList(dev, t), t.Hints(params)
+	d.Example = t.Example(params)
 	d.Summary = h.esppdhWizardSummary(ctx, dev, t, d)
 	h.esppdhWizardRender(w, r, &d, token)
 }

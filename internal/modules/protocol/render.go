@@ -680,22 +680,33 @@ func (r *renderer) table(e Element) {
 		r.newPage()
 	}
 	head()
+	groupRow := func(text string) {
+		lh := r.setStyle(e.Style, true)
+		r.pdf.SetFillColor(250, 246, 232)
+		r.pdf.SetDrawColor(150, 150, 150)
+		r.pdf.Rect(x, r.y, e.W, lh+2*rowPad, "FD")
+		r.cell(x+rowPad, r.y+rowPad, e.W-2*rowPad, lh, r.clean(text), "L")
+		r.y += lh + 2*rowPad
+	}
+	group := "" // laufende Gruppe, nur mit RepeatGroup
 	breakFor := func(h float64) {
 		if r.y+h > r.bottom && h <= r.bottom-r.top-12 {
 			r.newPage()
 			head()
+			if group != "" {
+				groupRow(group + " (Fortsetzung)")
+			}
 		}
 	}
 	for _, row := range t.Rows {
 		if row.Group != "" {
 			lh := r.setStyle(e.Style, true)
+			group = ""
 			breakFor(2*lh + 8)
-			lh = r.setStyle(e.Style, true)
-			r.pdf.SetFillColor(250, 246, 232)
-			r.pdf.SetDrawColor(150, 150, 150)
-			r.pdf.Rect(x, r.y, e.W, lh+2*rowPad, "FD")
-			r.cell(x+rowPad, r.y+rowPad, e.W-2*rowPad, lh, r.clean(row.Group), "L")
-			r.y += lh + 2*rowPad
+			groupRow(row.Group)
+			if t.RepeatGroup {
+				group = row.Group
+			}
 			continue
 		}
 		lh := r.setStyle(e.Style, row.Sum)

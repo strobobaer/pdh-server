@@ -101,6 +101,12 @@ func TestESPPDHOwnTemplates(t *testing.T) {
 	if b := page(); !strings.Contains(b, "WERT = 10 ergibt 100 l") || !strings.Contains(b, "Als Fassung 1 freigeben") {
 		t.Error("Beispiel oder Freigabe fehlt")
 	}
+	// ungespeicherte Eingaben sperren „Freigeben“ (pdh-esp-vorlage.js); was gesperrt wird, hängt an diesen Kennungen
+	for _, want := range []string{"data-espo-draft>", "data-espo-release>", `id="espo-dirty"`, "pdh-esp-vorlage.js"} {
+		if !strings.Contains(page(), want) {
+			t.Errorf("Freigabe: %q fehlt", want)
+		}
+	}
 	for _, v := range []url.Values{{"rev": {"3"}}, {"rev": {"2"}, "checked": {"on"}}, {"checked": {"on"}}} { // ohne Haken, alter Stand, ohne Stand
 		if w := e.ownPost(t, e.h.EsppdhOwnReleaseWeb, id, "/freigeben", u, v); w.Code == http.StatusSeeOther {
 			t.Errorf("freigegeben mit %v", v)

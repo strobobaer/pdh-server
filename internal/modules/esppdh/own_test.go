@@ -48,8 +48,14 @@ func TestOwnCompose(t *testing.T) {
 	if d.LimitUnit != "l" || d.LimitLabel != "Inhalt" || d.Values[0].Unit != "m" || d.UnitFrom != "" || d.Calibrates() {
 		t.Errorf("Einheiten: %q %q %+v", d.LimitUnit, d.LimitLabel, d.Values)
 	}
-	if v := x.Derived.Value(0, 0, 1.5); v != 1178 || x.Derived.Formula(5, 5) != "WERT * 785,4" || !strings.Contains(x.Derived.Example(), "7854 l") {
-		t.Errorf("Rechnung: %v %s", v, x.Derived.Example())
+	if v := x.Derived.Value(0, 0, 1.5); v != 1178 || x.Derived.Formula(5, 5) != "WERT * 785,4" || x.Example(nil) != "WERT = 1,25 ergibt 982 l" {
+		t.Errorf("Rechnung: %v %s", v, x.Example(nil))
+	}
+	// Beispielwert aus dem Bereich, auch dem eingegebenen; 10, wenn es ihn gibt
+	for _, c := range []struct{ low, high, want string }{{"0", "2", "WERT = 1 "}, {"2", "0", "WERT = 1 "}, {"0", "10", "WERT = 10 "}, {"20", "50", "WERT = 35 "}, {"-1", "x", "WERT = 10 "}} {
+		if got := x.Example(map[string]string{"low": c.low, "high": c.high}); !strings.HasPrefix(got, c.want) {
+			t.Errorf("Beispiel %s bis %s: %s", c.low, c.high, got)
+		}
 	}
 	blk, msgs := x.Block("esp32dev", x.Defaults())
 	if len(msgs) > 0 || blk.Params["unit"] != "m" || blk.Params["shunt"] != base.Fixed["shunt"] {

@@ -4,7 +4,7 @@
      Was etwas ändert, sperrt bis zur Antwort alle Knöpfe der Karte: Ein zweiter Klick bräche den Auftrag sonst ab. */}}
 {{define "internet-rows"}}
 <div class="ia-table"><table class="table"><thead><tr><th>{{t "Ziel"}}</th><th>{{t "Wofür"}}</th><th>{{t "Ergebnis"}}</th></tr></thead><tbody>
-{{range .}}<tr><td class="ia-host">{{.Host}}</td><td>{{.Purpose}}</td>
+{{range .}}<tr><td class="ia-host">{{range $i, $p := .HostParts}}{{if $i}}<wbr>{{end}}{{$p}}{{end}}</td><td>{{.Purpose}}</td>
 <td><span class="ia-{{.Kind}}"><i class="ti {{.Icon}}" aria-hidden="true"></i> {{.Text}}</span>{{with .Issuer}}<div class="sc-sub">{{t "Aussteller laut Verbindung"}}: {{.}}</div>{{end}}{{with .Next}}<div class="sc-sub">{{.}}</div>{{end}}</td></tr>{{end}}
 </tbody></table></div>
 {{end}}
@@ -135,7 +135,7 @@
 .ia-check{display:flex;gap:var(--sp-2);align-items:flex-start;margin:0 0 var(--sp-3);font-size:var(--fs-sm)} .ia-check small{display:block}
 .ia-row{display:flex;gap:var(--sp-2);flex-wrap:wrap;align-items:center} .ia-row form{margin:0}
 #internet-panel summary{font-size:var(--fs-sm)}
-.ia-table{overflow-x:auto} .ia-host{overflow-wrap:anywhere}
+.ia-table{overflow-x:auto} .ia-host{overflow-wrap:anywhere} .ia-table .ia-host{overflow-wrap:break-word}
 @media (max-width:640px){.ia-table thead{display:none} .ia-table table,.ia-table tbody,.ia-table tr,.ia-table td{display:block;width:auto}
 .ia-table tr{border-bottom:1px solid var(--border);padding:var(--sp-2) 0} .ia-table td{border:0;padding:0} .ia-host{font-weight:600}}
 @media (max-width:520px){.ia-cert{grid-template-columns:1fr} .ia-cert dd{margin-bottom:var(--sp-2)}}
