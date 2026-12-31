@@ -622,6 +622,7 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     Schlüsselaufträge an den anderen Server nur über `POST /v1/ssh/keys` von pdh-ha (nie über die Datenbank); ein Rollentausch
     wartet auf Cloudflare höchstens die feste Frist (`sshCloseHook`, läuft neben dem Kontext der Aktion). Bei Cloudflare löscht das
     Nachsehen nur, was `sshScan` je Ressource als belegt eigen liefert (Ziel und Anwendung nur zusammen über die AUD), Unklares wird nur gemeldet; offene Aufträge fallen nie aus der Liste.
+    Etappe 4 mit 0.82.533 gebaut. Laufende SSH-Sitzungen enden nicht mit Fristende oder Ausschalten – **so lassen** (Anwender 31.12.2026); Hinweis und Befehle stehen in Karte und Handbuch.
 
 26. **ESPPDH-Vorlagen** (Entwurf `2026-12-28-esppdh-vorlagen-design.md`): Etappe 1 (Energie, Zähler, Stückzahl, Stundengrenzen; Migrationen
     565–567, `esppdh_template.go`, `esppdh_limits.go`) mit 0.82.491 gebaut; offen Browserprüfung, Probe an echter Platine und im echten Grafana.
@@ -819,6 +820,7 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     Verbund ist nie ein Einzelserver (`ClusterView.Err`). `/etc/pdh/internet/` wird nicht gespiegelt und kommt nicht ins Beitrittsarchiv; hinterlegt, aber nicht (oder nicht so) eingetragen = `NodeInfo.Loose`, verglichen wird der Inhalt der verteilten Dateien; Merker zu Nextcloud liegen im Verbund unter
     `/etc/pdh/internet-nextcloud` (gespiegelt), dort ändert nur der aktive Server. Neue Meldungen von `pdh-ha` heißen `inetMsg…` und stehen in `inetAgentTexts`. Neue
     eigene Pakete von `pdh-ha` ins `Dockerfile` des Zeugen.
+    Etappe 4 (eigenes Zertifikat, Hochladen nur über https) mit 0.82.532 gebaut. Die Firewall des Anwenders verlangt kein Zertifikat (31.12.2026) – dort nichts weiter prüfen.
 
 36. **Cloudflare WARP** (Entwurf `2026-12-30-cloudflare-warp-design.md`, sechs Etappen, neben Tailscale nutzbar): **Etappe 1** (Handys und PCs über den
     vorhandenen Tunnel, Seite „Cloudflare-Geräte“) mit 0.82.519 gebaut (Migrationen 650/651, `warp*.go`, `core/cfaccess`,
