@@ -134,14 +134,27 @@ func TestStatsCost(t *testing.T) {
 	if r := statOne(t, statIn([]StatItem{saw}, uses, events...)); r.Cost != (StatCost{External: 12.5, Labor: 30, N: 3, NoAmount: 1, NoRate: 1, NoTime: 1}) {
 		t.Errorf("Kosten %+v", r.Cost)
 	}
-	// Beträge anderer Schritte sind keine Schärfkosten: neue Messer, Ausmustern im Haus. Ein auswärts ausgemustertes zählt mit seinem Betrag.
+	// Beträge anderer Schritte sind keine Schärfkosten: neue Messer, Ausmustern im Haus oder auswärts ohne Schärfauftrag (Entsorgung).
 	other := []StatEvent{{Item: "w1", Action: "knives", At: statDay(6, 7), Cost: statPtr(70.0)}, {Item: "w1", Action: "retire", At: statDay(6, 8), Cost: statPtr(5.0)}}
 	if r := statOne(t, statIn([]StatItem{saw}, uses, other...)); r.Cost != (StatCost{}) {
 		t.Errorf("andere Beträge %+v", r.Cost)
 	}
 	other[1].External = true
+	noLabor := saw
+	noLabor.LaborSeen = false
+	for _, it := range []StatItem{saw, noLabor} {
+		if r := statOne(t, statIn([]StatItem{it}, uses, other...)); r.Cost != (StatCost{}) || r.Amounts != (StatCost{}) || r.RetireExt != 1 {
+			t.Errorf("auswärts entsorgt %+v, %+v", r.Cost, r.Amounts)
+		}
+	}
+	// Ergebnis eines Schärfauftrags: Der Betrag zählt, ein fehlender wird genannt
+	other[1].Order = true
 	if r := statOne(t, statIn([]StatItem{saw}, uses, other...)); r.Cost != (StatCost{External: 5, N: 1}) {
-		t.Errorf("auswärts ausgemustert %+v", r.Cost)
+		t.Errorf("beim Schärfen ausgemustert %+v", r.Cost)
+	}
+	other[1].Cost = nil
+	if r := statOne(t, statIn([]StatItem{saw}, uses, other...)); r.Cost != (StatCost{NoAmount: 1}) {
+		t.Errorf("beim Schärfen ausgemustert, Betrag fehlt %+v", r.Cost)
 	}
 	// Ohne das Recht für die Arbeitszeit: nur Beträge, kein Lohn, kein Hinweis auf den Satz; die Minuten bleiben
 	amounts := saw
@@ -194,6 +207,12 @@ func TestStatsLife(t *testing.T) {
 	home := statIn([]StatItem{it}, uses, append([]StatEvent{{Item: "w1", Action: "sharpened", At: statDay(2, 9)}}, events...)...)
 	if p := statOne(t, home).Per["h"]; p.Tools != 1 || p.Missing != 0 || p.Per() != 0.2 || p.NoTime != 1 {
 		t.Errorf("ohne gebuchte Zeit: %+v", *p)
+	}
+	// Entsorgung außer Haus ohne Schärfauftrag: 80 € gehören nicht zu den Kosten je Einheit
+	scrap := statIn([]StatItem{it}, uses, append([]StatEvent(nil), events...)...)
+	scrap.Events[1].External, scrap.Events[1].Cost = true, statPtr(80.0)
+	if p := statOne(t, scrap).Per["h"]; p.Tools != 1 || p.Per() != 0.2 {
+		t.Errorf("mit Entsorgung: %+v", *p)
 	}
 	// Ohne Kostenrecht sieht es mit und ohne Kaufpreis gleich aus
 	for _, price := range []*float64{it.Price, nil} {

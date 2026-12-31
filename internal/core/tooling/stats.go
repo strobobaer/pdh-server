@@ -332,12 +332,13 @@ func (s *statsRun) eventRow(it StatItem, e StatEvent) *StatRow {
 	return s.row(it, infra, place)
 }
 
-// missingAmount: auswärts geschärft (oder dort ausgemustert), aber kein Betrag.
+// missingAmount: auswärts geschärft (oder als Ergebnis eines Schärfauftrags ausgemustert), aber kein Betrag.
 func (e StatEvent) missingAmount() bool { return e.External && e.Cost == nil && e.result() }
 
-// result: Ergebnis beim Schärfen. Nur dessen Beträge sind Schärfkosten, der Preis neuer Messer oder einer Entsorgung nicht.
+// result: Ergebnis beim Schärfen. Nur dessen Beträge sind Schärfkosten, der Preis neuer Messer oder einer Entsorgung nicht. Ein Ausmustern
+// zählt deshalb nur als Ergebnis eines Schärfauftrags; „auswärts“ allein sagt nicht, wofür der Betrag war.
 func (e StatEvent) result() bool {
-	return CostAction(e.Action, e.Order || (e.External && e.Cost != nil))
+	return CostAction(e.Action, e.Order)
 }
 
 func (s *statsRun) eventRows(it StatItem) {

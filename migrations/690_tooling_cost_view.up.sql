@@ -1,8 +1,8 @@
 -- Werkzeugauswertung (0.82.527): eigenes Recht für die Arbeitszeit in Euro. Aus Euro und Minuten ließe sich der Stundensatz
 -- ausrechnen; Geld für Arbeitszeit sieht sonst nur, wer das Projektbudget sieht. Das Recht bekommt deshalb, wer
 -- projects.budget_view heute wirksam hat: ausdrücklich oder als Bereichsadministrator der Projekte (projects.admin schließt es
--- ein, scope.go). Rollen und Einzelrechte, in derselben Abteilung; ein Einzelverbot bleibt ein Verbot. Je Rolle und je Person gibt
--- es nur eine Zeile: „überall“ geht vor, sonst gilt die Abteilung von projects.budget_view.
+-- ein, scope.go). Rollen und Einzelrechte, in derselben Abteilung; ein Einzelverbot bleibt ein Verbot, eine Einschränkung
+-- bleibt eine. Je Rolle und je Person gibt es nur eine Zeile: „überall“ geht vor, sonst gilt die Abteilung von projects.budget_view.
 -- Vergeben wird nur beim ersten Anlegen: Ein erneuter Lauf gibt Entzogenes nicht zurück.
 
 DO $$
@@ -32,36 +32,33 @@ BEGIN
       FROM tooling_690_role t JOIN permissions n ON n.key = 'tooling.cost_view'
     ON CONFLICT (role_id, permission_id) DO NOTHING;
 
-    -- Person mit eigenem Eintrag zu projects.budget_view (gilt vor der Rolle). Eine Erlaubnis wird mit projects.admin – dem
-    -- eigenen Eintrag, sonst dem der Rolle – zu „überall“.
-    INSERT INTO user_permissions (user_id, permission_id, granted, department_id)
-    SELECT v.user_id, n.id, v.granted,
-           CASE WHEN NOT v.granted THEN v.department_id
-                WHEN a.user_id IS NOT NULL AND a.granted AND a.department_id IS NULL THEN NULL
-                WHEN a.user_id IS NULL AND t.has_admin AND t.admin_dept IS NULL THEN NULL
-                ELSE v.department_id END
-      FROM user_permissions v
-      JOIN permissions pv ON pv.id = v.permission_id AND pv.key = 'projects.budget_view'
-      JOIN permissions pa ON pa.key = 'projects.admin'
-      JOIN permissions n ON n.key = 'tooling.cost_view'
-      JOIN users u ON u.id = v.user_id
-      LEFT JOIN user_permissions a ON a.user_id = v.user_id AND a.permission_id = pa.id
+    -- Personen mit eigenem Eintrag zu projects.budget_view oder projects.admin. Ein eigener Eintrag gilt vor dem der Rolle, je Recht
+    -- für sich; ein Verbot von projects.budget_view geht allem vor (scope.go). Daraus ergibt sich, wo die Person das Budget heute
+    -- sieht. Weicht das von dem ab, was sie mit tooling.cost_view über ihre Rolle bekäme, erhält sie eine eigene Zeile – auch ein
+    -- Verbot oder eine engere Abteilung. Niemand sieht so mehr als vorher.
+    CREATE TEMP TABLE tooling_690_user ON COMMIT DROP AS
+    SELECT u.id AS user_id, v.user_id IS NOT NULL AS own_view,
+           COALESCE(v.granted, t.has_view, false) AS has_view,
+           CASE WHEN v.user_id IS NOT NULL THEN v.department_id ELSE t.view_dept END AS view_dept,
+           COALESCE(a.granted, t.has_admin, false) AND COALESCE(v.granted, true) AS has_admin,
+           CASE WHEN a.user_id IS NOT NULL THEN a.department_id ELSE t.admin_dept END AS admin_dept,
+           rp.role_id IS NOT NULL AS role_has, rp.department_id AS role_dept
+      FROM users u
+      LEFT JOIN user_permissions v ON v.user_id = u.id AND v.permission_id = (SELECT id FROM permissions WHERE key = 'projects.budget_view')
+      LEFT JOIN user_permissions a ON a.user_id = u.id AND a.permission_id = (SELECT id FROM permissions WHERE key = 'projects.admin')
       LEFT JOIN roles r ON r.key = u.role::text
       LEFT JOIN tooling_690_role t ON t.role_id = r.id
-    ON CONFLICT (user_id, permission_id) DO NOTHING;
+      LEFT JOIN role_permissions rp ON rp.role_id = r.id AND rp.permission_id = (SELECT id FROM permissions WHERE key = 'tooling.cost_view')
+     WHERE v.user_id IS NOT NULL OR a.user_id IS NOT NULL;
 
-    -- Person nur mit eigenem Eintrag zu projects.admin: Hat die Rolle projects.budget_view selbst, genügt die Rolle, außer die
-    -- Person hat es überall. Sonst zählt der eigene Eintrag, auch als Verbot.
     INSERT INTO user_permissions (user_id, permission_id, granted, department_id)
-    SELECT a.user_id, n.id, a.granted, a.department_id
-      FROM user_permissions a
-      JOIN permissions pa ON pa.id = a.permission_id AND pa.key = 'projects.admin'
+    SELECT x.user_id, n.id, x.granted, x.dept
+      FROM (SELECT user_id, own_view, role_has, role_dept, has_view OR has_admin AS granted,
+                   CASE WHEN NOT has_view THEN CASE WHEN has_admin THEN admin_dept END
+                        WHEN has_admin AND admin_dept IS NULL THEN NULL
+                        ELSE view_dept END AS dept
+              FROM tooling_690_user) x
       JOIN permissions n ON n.key = 'tooling.cost_view'
-      JOIN users u ON u.id = a.user_id
-      LEFT JOIN roles r ON r.key = u.role::text
-      LEFT JOIN tooling_690_role t ON t.role_id = r.id
-     WHERE NOT EXISTS (SELECT 1 FROM user_permissions v JOIN permissions pv ON pv.id = v.permission_id AND pv.key = 'projects.budget_view'
-                        WHERE v.user_id = a.user_id)
-       AND (NOT COALESCE(t.has_view, false) OR (a.granted AND a.department_id IS NULL))
+     WHERE x.own_view OR x.granted <> x.role_has OR (x.granted AND x.dept IS DISTINCT FROM x.role_dept)
     ON CONFLICT (user_id, permission_id) DO NOTHING;
 END $$;
