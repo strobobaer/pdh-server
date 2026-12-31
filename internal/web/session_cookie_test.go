@@ -17,7 +17,7 @@ import (
 )
 
 // sessionCookieWriters: die einzigen Deklarationen, in denen der Name des Sitzungs-Cookies (das Literal "pdh_token"
-// oder sessionCookieName) anders als zum Lesen (….Cookie(name)) vorkommt – Datei:Deklaration wie jwtCheckCalls.
+// oder sessionCookieName) anders als zum Lesen (….Cookie(name), ….CookiesNamed(name)) vorkommt – Datei:Deklaration wie jwtCheckCalls.
 var sessionCookieWriters = map[string]string{
 	"internal/web/session_cookie.go:var sessionCookieName":     "die Konstante selbst",
 	"internal/web/session_cookie.go:setSessionCookieKeepSaver": "setzt das Cookie (alle anderen Wege über setSessionCookie)",
@@ -40,7 +40,7 @@ var sessionCookieKeepSaver = map[string]string{
 }
 
 // sessionCookieSites zählt in einer Datei je Deklaration (Schlüssel wie jwtCheckCalls): writes = Vorkommen des
-// Cookie-Namens außerhalb von ….Cookie(name), keep = Aufrufe von setSessionCookieKeepSaver und clearSessionCookies.
+// Cookie-Namens außerhalb von ….Cookie(name) und ….CookiesNamed(name), keep = Aufrufe von setSessionCookieKeepSaver und clearSessionCookies.
 func sessionCookieSites(f *ast.File) (writes, keep map[string]int) {
 	writes, keep = map[string]int{}, map[string]int{}
 	count := func(key string, root ast.Node) {
@@ -48,7 +48,7 @@ func sessionCookieSites(f *ast.File) (writes, keep map[string]int) {
 		ast.Inspect(root, func(n ast.Node) bool {
 			switch x := n.(type) {
 			case *ast.CallExpr:
-				if sel, ok := x.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "Cookie" && len(x.Args) == 1 {
+				if sel, ok := x.Fun.(*ast.SelectorExpr); ok && (sel.Sel.Name == "Cookie" || sel.Sel.Name == "CookiesNamed") && len(x.Args) == 1 {
 					reads[x.Args[0]] = true
 				}
 				if id, ok := x.Fun.(*ast.Ident); ok && (id.Name == "setSessionCookieKeepSaver" || id.Name == "clearSessionCookies") {
@@ -111,7 +111,7 @@ func schleife(w http.ResponseWriter) {
 	}
 }
 
-func lesen(r *http.Request) { _, _ = r.Cookie("pdh_token"); _, _ = r.Cookie(sessionCookieName) }
+func lesen(r *http.Request) { _, _ = r.Cookie("pdh_token"); _, _ = r.Cookie(sessionCookieName); _ = r.CookiesNamed(sessionCookieName) }
 
 func ueberName(w http.ResponseWriter) { http.SetCookie(w, &http.Cookie{Name: sessionCookieName}) }
 

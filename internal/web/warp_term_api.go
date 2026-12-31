@@ -44,8 +44,8 @@ func (h *warpLane) warpTermSession(r *http.Request, device string) string {
 		return ""
 	}
 	found := false
-	for _, ck := range r.Cookies() {
-		if ck.Name != sessionCookieName && ck.Name != "pdh_return_token" || ck.Value == "" {
+	for _, ck := range append(r.CookiesNamed(sessionCookieName), r.CookiesNamed("pdh_return_token")...) {
+		if ck.Value == "" {
 			continue
 		}
 		s := h.parseSessionToken(ck.Value)
