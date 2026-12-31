@@ -7,6 +7,7 @@ package calc
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -310,6 +311,29 @@ func TestPassGuardStill(t *testing.T) {
 	changed = ""
 	e.pass(t, eng)
 	e.wantValue(t, next, "13.00")
+}
+
+// Verzweigen sich Werte und laufen wieder zusammen, steht jede Quelle trotzdem nur einmal in der Liste.
+func TestPassGuardKeysOnce(t *testing.T) {
+	e := calcEnv(t)
+	eng := NewEngine(e.s, nil)
+	a := e.src(t, e.assetA, "A", "1", e.now)
+	last := e.one(t, "Stufe 0", "A", nil, InputRef{Short: "A", MappingID: a})
+	for i := 1; i <= 5; i++ {
+		l := e.one(t, fmt.Sprintf("Links %d", i), "A", nil, InputRef{Short: "A", MappingID: last})
+		r := e.one(t, fmt.Sprintf("Rechts %d", i), "A", nil, InputRef{Short: "A", MappingID: last})
+		last = e.one(t, fmt.Sprintf("Stufe %d", i), "A + B", nil, InputRef{Short: "A", MappingID: l}, InputRef{Short: "B", MappingID: r})
+	}
+	most := 0
+	eng.Guard = func(context.Context) (Guard, error) {
+		return Guard{Inputs: map[string]GuardInput{a: {Value: "1", At: e.now}}, Keys: map[string]string{a: "eins"},
+			Still: func(_ context.Context, _ pgx.Tx, keys []string) (bool, error) { most = max(most, len(keys)); return true, nil }}, nil
+	}
+	e.pass(t, eng)
+	e.wantValue(t, last, "32.00")
+	if most != 1 {
+		t.Errorf("Quelle %d-mal in der Liste", most)
+	}
 }
 
 func TestPassSkip(t *testing.T) {

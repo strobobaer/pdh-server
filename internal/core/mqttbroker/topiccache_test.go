@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unsafe"
 )
 
 // waitValue wartet bis zu 3 s, bis TopicValues für topic den Wert want liefert.
@@ -140,6 +141,33 @@ func TestTopicCacheBounded(t *testing.T) {
 	}
 	if s, ok := c.values("esppdh/y/0")[0].Content(); !ok || s != "1" || c.full != 0 {
 		t.Errorf("kurzer Inhalt: %q, %v, belegt %d", s, ok, c.full)
+	}
+}
+
+// Die gekürzte Vorschau hält die lange Nachricht nicht im Speicher fest.
+func TestTopicCachePreviewCopied(t *testing.T) {
+	c := newTopicCache()
+	long := strings.Repeat("a", topicFullMax+1)
+	c.put("esppdh/x/lang", long, time.Now(), 1)
+	if v := c.values("")[0]; v.Payload != long[:topicPayloadMax] || unsafe.StringData(v.Payload) == unsafe.StringData(long) {
+		t.Error("Vorschau zeigt in die ganze Nachricht")
+	}
+}
+
+// Voller Speicher: Der Platz des verdrängten ältesten Eintrags zählt schon für die neue Nachricht.
+func TestTopicCacheEvictsBeforeBudget(t *testing.T) {
+	c := newTopicCache()
+	long := strings.Repeat("a", topicFullMax)
+	for i := 0; i < topicCacheMax; i++ {
+		s := "1"
+		if i < topicFullRoom/topicFullMax {
+			s = long
+		}
+		c.put(fmt.Sprintf("esppdh/x/%d", i), s, time.Now(), 1)
+	}
+	c.put("esppdh/neu", long, time.Now(), 1)
+	if s, ok := c.values("esppdh/neu")[0].Content(); !ok || s != long || c.full != topicFullRoom {
+		t.Errorf("neue Nachricht: %d Byte, %v, belegt %d", len(s), ok, c.full)
 	}
 }
 
