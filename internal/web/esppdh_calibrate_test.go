@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -598,6 +599,168 @@ func TestESPPDHFirmwareGate(t *testing.T) {
 		t.Fatal(err)
 	}
 	want("Vorlage ungültig", "", "", esppdhBrokenText)
+
+	// ein anderes Thema desselben Geräts gehört nicht zur Vorlage: Damit wird weiter gerechnet
+	other := e.calcOn(t, u.ID, id, "esppdh/"+slug+"/status-9/wert", "7")
+	want("Vorlage ungültig", "", "", esppdhBrokenText)
+	if v, why := e.calcState(t, other); v != "14.0" || why != "" {
+		t.Errorf("fremdes Thema bei ungültiger Vorlage: %q %q", v, why)
+	}
+}
+
+// calcOn: berechneter Wert „A * 2“ auf einer eigenen Zuordnung für das Thema ref am Broker des Geräts.
+func (e *esppdhEnvT) calcOn(t *testing.T, uid, id, ref, val string) string {
+	t.Helper()
+	ctx := context.Background()
+	var m string
+	if err := e.pool.QueryRow(ctx, `INSERT INTO import_mappings (connection_id, source_ref, name, infrastructure_id, last_value, last_received_at)
+		SELECT connection_id, $2, $2, infrastructure_id, $3, now() FROM esppdh_devices WHERE id = $1::uuid RETURNING id::text`, id, ref, val).Scan(&m); err != nil {
+		t.Fatal(err)
+	}
+	res, err := e.h.calcStore().Save(ctx, calc.SaveInput{Name: "Eigene " + ref, InfraID: e.infra, Decimals: 1, Formula: "A * 2",
+		Inputs: []calc.InputRef{{Short: "A", MappingID: m}}}, uid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM import_mappings WHERE id = $1::uuid`, res.ID)
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM import_mappings WHERE id = $1::uuid`, m)
+	})
+	return res.ID
+}
+
+func (e *esppdhEnvT) calcState(t *testing.T, id string) (v, why string) {
+	t.Helper()
+	if err := e.pool.QueryRow(context.Background(), `SELECT COALESCE(m.last_value, ''), c.reason FROM import_mappings m JOIN calc_values c ON c.mapping_id = m.id WHERE m.id = $1::uuid`, id).Scan(&v, &why); err != nil {
+		t.Fatal(err)
+	}
+	return v, why
+}
+
+// Ändert jemand die Einstellungen, während gerechnet wird, schreibt der Lauf keinen Wert mit den alten.
+func TestESPPDHCalcRace(t *testing.T) {
+	e := tplEnv(t)
+	ctx := context.Background()
+	u := e.wizUser(t)
+	slug := "wettlauf-" + e.sfx
+	id := e.tplCreate(t, "maschine", slug, espTplAll)
+	e.sends(slug, e.fw(t, id), "sct013-1/strom", "6")
+	own := e.calcOn(t, u.ID, id, "esppdh/"+slug+"/sct013-1/strom", "6")
+	eng := calc.NewEngine(e.h.calcStore(), nil)
+	pass := func(during string) (string, string) {
+		t.Helper()
+		eng.Guard = func(ctx context.Context) (calc.Guard, error) {
+			g, err := e.h.esppdhCalcGuard(ctx)
+			if err == nil && during != "" {
+				_, err = e.pool.Exec(ctx, during, id)
+			}
+			return g, err
+		}
+		if _, err := eng.Pass(ctx); err != nil {
+			t.Fatal(err)
+		}
+		return e.calcState(t, own)
+	}
+	if v, why := pass(`UPDATE esppdh_devices SET limit_state = '', updated_at = now() WHERE id = $1::uuid`); v != "12.0" || why != "" {
+		t.Errorf("Änderung ohne Einfluss: %q %q", v, why)
+	}
+	if v, why := pass(`UPDATE esppdh_blocks SET params = params || '{"clamp":"50A/1V"}' WHERE device_id = $1::uuid`); v != "" || why == "" {
+		t.Errorf("Einstellung während der Rechnung geändert: %q %q", v, why)
+	}
+}
+
+// Ein langer JSON-Inhalt steht in der Anzeige gekürzt; gerechnet wird mit dem ganzen.
+func TestESPPDHCalcLongJSON(t *testing.T) {
+	e := tplEnv(t)
+	u := e.wizUser(t)
+	slug := "lang-" + e.sfx
+	id := e.tplCreate(t, "maschine", slug, espTplAll)
+	topic := "esppdh/" + slug + "/sct013-1/strom"
+	own := e.calcOn(t, u.ID, id, topic+"#wert", "6")
+	js := `{"text":"` + strings.Repeat("a", 400) + `","wert":7}`
+	eng := calc.NewEngine(e.h.calcStore(), nil)
+	eng.Guard = e.h.esppdhCalcGuard
+	for _, c := range []struct{ full, want string }{{js, "14.0"}, {"", ""}} {
+		e.sends(slug, e.fw(t, id))
+		src := e.h.topicSrc.(fakeTopics)
+		src.vals = append(src.vals, mqttbroker.TopicValue{Topic: topic, Payload: js[:256], Cut: true, Full: c.full, At: time.Now(), Session: 1})
+		e.h.topicSrc = src
+		if _, err := eng.Pass(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		if v, why := e.calcState(t, own); v != c.want || (why == "") != (c.want != "") {
+			t.Errorf("%q: %q %q", c.want, v, why)
+		}
+	}
+}
+
+// Ohne eine Formel mit Gerätewerten wird kein Gerät geprüft und kein Speicher gelesen.
+func TestESPPDHCalcGuardIdle(t *testing.T) {
+	e := tplEnv(t)
+	u := e.wizUser(t)
+	slug, quiet := "aktiv-"+e.sfx, "still-"+e.sfx
+	id := e.tplCreate(t, "maschine", slug, esppdhGrants{}) // ohne Zuordnungen und berechnete Werte
+	e.tplCreate(t, "maschine", quiet, esppdhGrants{})
+	src := &countTopics{fakeTopics: fakeTopics{running: true}}
+	e.h.topicSrc = src
+	asked := func() bool {
+		t.Helper()
+		src.asked = nil
+		if _, err := e.h.esppdhCalcGuard(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		return slices.Contains(src.asked, "esppdh/"+slug+"/")
+	}
+	if asked() {
+		t.Error("ohne Formel geprüft")
+	}
+	e.calcOn(t, u.ID, id, "esppdh/"+slug+"/sct013-1/strom", "6")
+	if !asked() || slices.Contains(src.asked, "esppdh/"+quiet+"/") || slices.Contains(src.asked, mqttbroker.CachePrefix) {
+		t.Errorf("gelesen: %v", src.asked)
+	}
+}
+
+type countTopics struct {
+	fakeTopics
+	asked []string
+}
+
+func (c *countTopics) TopicValues(id, prefix string) ([]mqttbroker.TopicValue, bool) {
+	c.asked = append(c.asked, prefix)
+	return c.fakeTopics.TopicValues(id, prefix)
+}
+
+// Auch nach vielen weiteren Läufen bleibt bekannt, mit welchen Angaben die eingesetzte Firmware gebaut wurde.
+func TestESPPDHPruneKeepsProof(t *testing.T) {
+	e := tplEnv(t)
+	ctx := context.Background()
+	slug := "alt-" + e.sfx
+	id := e.tplCreate(t, "maschine", slug, espTplAll)
+	build := e.fw(t, id)
+	if _, err := e.pool.Exec(ctx, `UPDATE esppdh_builds SET log = 'langer Verlauf', created_at = now() - interval '1 year', finished_at = now() - interval '1 year' WHERE id = $1::uuid`, build); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(ctx, `INSERT INTO esppdh_builds (device_id, status, config_hash, finished_at, created_at)
+		SELECT $1::uuid, CASE WHEN n % 2 = 0 THEN 'ok' ELSE 'failed' END, 'x', now(), now() - n * interval '1 minute' FROM generate_series(1, 40) n`, id); err != nil {
+		t.Fatal(err)
+	}
+	e.h.esppdhPrune(id, false)
+	e.sends(slug, build, "sct013-1/strom", "6")
+	d, err := e.h.esppdhLoad(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l := e.h.esppdhLights(ctx, []esppdhDevice{d}, time.Now())[id]; l.Key != "ok" {
+		t.Errorf("Ampel nach dem Aufräumen: %+v", l)
+	}
+	var log string
+	var failed int
+	if err := e.pool.QueryRow(ctx, `SELECT log, (SELECT count(*) FROM esppdh_builds WHERE device_id = $2::uuid AND status = 'failed') FROM esppdh_builds WHERE id = $1::uuid`, build, id).Scan(&log, &failed); err != nil {
+		t.Fatal(err)
+	}
+	if log != "" || failed != 10 {
+		t.Errorf("Verlauf %q, gescheiterte Läufe %d", log, failed)
+	}
 }
 
 // Bauten von früher haben ihre Bausteine nicht gemerkt: Ergibt das Gerät von heute dieselbe Prüfsumme, passt die Firmware.

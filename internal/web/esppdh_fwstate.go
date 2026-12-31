@@ -6,9 +6,12 @@ import (
 	"fmt"
 	"maps"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"pdh/internal/core/mqttbroker"
 	"pdh/internal/modules/calc"
@@ -42,34 +45,25 @@ func (m esppdhMeasured) of(v mqttbroker.TopicValue) esppdhFW {
 	return m.state
 }
 
-// esppdhMeasuredOf liest je Broker einmal die letzten Werte und dazu die gemeldeten Bauten (gleiche Reihenfolge wie devs). Die
+// esppdhMeasuredOf liest je Gerät die letzten Werte und dazu die gemeldeten Bauten (gleiche Reihenfolge wie devs). Die
 // Geräte brauchen ihre Bausteine.
 func (h *Handler) esppdhMeasuredOf(ctx context.Context, devs []esppdhDevice) []esppdhMeasured {
-	type broker struct {
-		ok   bool
-		vals map[string]mqttbroker.TopicValue
-	}
-	src, cache := h.topics(), map[string]broker{}
+	src := h.topics()
 	out := make([]esppdhMeasured, len(devs))
 	for i, d := range devs {
 		m := &out[i]
 		if m.Tpl, m.OK = d.template(); !m.OK {
 			continue
 		}
-		b, seen := cache[d.ConnID]
-		if !seen {
-			if src != nil {
-				var list []mqttbroker.TopicValue
-				list, b.ok = src.TopicValues(d.ConnID, mqttbroker.CachePrefix)
-				b.vals = make(map[string]mqttbroker.TopicValue, len(list))
-				for _, v := range list {
-					b.vals[v.Topic] = v
-				}
+		m.vals = map[string]mqttbroker.TopicValue{}
+		if src != nil {
+			var list []mqttbroker.TopicValue
+			list, m.Broker = src.TopicValues(d.ConnID, esppdhTopicPrefix(d.Slug))
+			for _, v := range list {
+				m.vals[v.Topic] = v
 			}
-			cache[d.ConnID] = b
 		}
-		m.Broker, m.vals = b.ok, b.vals
-		m.fw = b.vals[esppdhTopicPrefix(d.Slug)+"info/firmware"]
+		m.fw = m.vals[esppdhTopicPrefix(d.Slug)+"info/firmware"]
 		m.Build = strings.TrimSpace(m.fw.Payload)
 		m.free = true
 		for k := range m.Tpl.Settings(d.tplParams(m.Tpl), nil) {
@@ -209,74 +203,136 @@ func (h *Handler) esppdhLights(ctx context.Context, devs []esppdhDevice, now tim
 
 const esppdhFormulaWhy = "Grundmaß oder Korrektur in der Formel passen nicht zum Gerät. Bitte die Formel zurückstellen und neu kalibrieren."
 
+// esppdhCalcMapping: berechneter Wert einer Vorlage oder Zuordnung eines Gerätethemas, mit der gerechnet wird.
+type esppdhCalcMapping struct {
+	id, conn, ref, dev string
+	calc, block        bool
+}
+
+// place: Verbindung und Kennung des Geräts aus dem Thema.
+func (m esppdhCalcMapping) place() string {
+	slug, _, _ := strings.Cut(strings.TrimPrefix(m.ref, mqttbroker.CachePrefix), "/")
+	return m.conn + "/" + slug
+}
+
 // esppdhCalcGuard ist der Wächter des Rechenwerks (calc.Engine.Guard). In der Messstelle entstünden sonst Werte, denen später
 // niemand ansieht, dass sie nicht stimmen. Er merkt sich nichts, sondern sieht bei jedem Lauf nach:
 //   - Messwerte eines Geräts aus einer Vorlage gelten nur mit passender Firmware, in jedem berechneten Wert. Gerechnet wird mit
 //     dem Wert, der dabei geprüft wurde.
 //   - Der berechnete Wert der Vorlage ruht ohne gültige Vorlage, mit falscher Einheit, ohne gültige Kalibrierung und wenn seine
 //     Formel andere Zahlen enthält als das Gerät. Eine ganz eigene Formel bleibt davon unberührt.
+//   - Geschrieben wird nur, wenn die Einstellungen dann noch dieselben sind (Still).
+//
+// Alles andere am Gerät geht ihn nichts an: Andere Themen rechnen weiter, auch mit ungültiger Vorlage.
 func (h *Handler) esppdhCalcGuard(ctx context.Context) (g calc.Guard, err error) {
-	devs, err := h.esppdhDevices(ctx, ` WHERE COALESCE(d.template_key, '') <> ''`)
-	if err != nil || len(devs) == 0 {
+	var list []esppdhCalcMapping
+	var owners, places []string
+	// block: das Thema gehört zu einem Baustein, für den die Vorlage Zuordnungen angelegt hat
+	rows, err := h.db.Query(ctx, `SELECT m.id::text, COALESCE(m.connection_id::text, ''), m.source_ref, COALESCE(m.esppdh_device_id::text, ''), c.mapping_id IS NOT NULL,
+			EXISTS (SELECT 1 FROM import_mappings o WHERE o.esppdh_device_id IS NOT NULL AND o.connection_id = m.connection_id AND starts_with(o.source_ref, $1)
+				AND split_part(o.source_ref, '/', 2) = split_part(m.source_ref, '/', 2) AND split_part(o.source_ref, '/', 3) = split_part(m.source_ref, '/', 3))
+		FROM import_mappings m LEFT JOIN calc_values c ON c.mapping_id = m.id
+		WHERE (c.mapping_id IS NOT NULL AND m.esppdh_device_id IS NOT NULL)
+			OR (c.mapping_id IS NULL AND starts_with(m.source_ref, $1) AND EXISTS (SELECT 1 FROM calc_inputs i WHERE i.input_mapping_id = m.id))`, mqttbroker.CachePrefix)
+	if err != nil {
 		return g, err
 	}
-	g.Inputs, g.Values = map[string]calc.GuardInput{}, map[string]func(string) string{}
+	defer rows.Close()
+	for rows.Next() {
+		var m esppdhCalcMapping
+		if err := rows.Scan(&m.id, &m.conn, &m.ref, &m.dev, &m.calc, &m.block); err != nil {
+			return g, err
+		}
+		if m.calc {
+			owners = append(owners, m.dev)
+		} else {
+			places = append(places, m.place())
+		}
+		list = append(list, m)
+	}
+	if err := rows.Err(); err != nil || len(list) == 0 {
+		return g, err
+	}
+
+	// erst der Stand, dann die Geräte: Eine Änderung dazwischen fällt beim Schreiben auf
+	stand, err := esppdhCalcStand(ctx, h.db, `COALESCE(d.template_key, '') <> '' AND (d.id::text = ANY($1::text[]) OR d.connection_id::text || '/' || d.slug = ANY($2::text[]))`, owners, places)
+	if err != nil || len(stand) == 0 {
+		return g, err
+	}
+	devs, err := h.esppdhDevices(ctx, ` WHERE d.id::text = ANY($1::text[])`, slices.Collect(maps.Keys(stand)))
+	if err != nil {
+		return g, err
+	}
 	seen := h.esppdhMeasuredOf(ctx, devs)
-	byID, byTopic := map[string]int{}, map[string]int{}
+	byID, byPlace := map[string]int{}, map[string]int{}
 	for i, d := range devs {
-		byID[d.ID], byTopic[d.ConnID+"/"+esppdhTopicPrefix(d.Slug)] = i, i
+		byID[d.ID], byPlace[d.ConnID+"/"+d.Slug] = i, i
 	}
-
-	rows, err := h.db.Query(ctx, `SELECT m.id::text, m.esppdh_device_id::text FROM import_mappings m JOIN calc_values c ON c.mapping_id = m.id
-		WHERE m.esppdh_device_id IS NOT NULL`)
-	if err != nil {
-		return g, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var id, dev string
-		if err := rows.Scan(&id, &dev); err != nil {
-			return g, err
+	g.Inputs, g.Values, g.Keys = map[string]calc.GuardInput{}, map[string]func(string) string{}, map[string]string{}
+	for _, m := range list {
+		if m.calc {
+			if i, ok := byID[m.dev]; ok {
+				g.Values[m.id], g.Keys[m.id] = esppdhFormulaGuard(devs[i], seen[i]), devs[i].ID
+			}
+			continue
 		}
-		if i, ok := byID[dev]; ok {
-			g.Values[id] = esppdhFormulaGuard(devs[i], seen[i])
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return g, err
-	}
-
-	rows, err = h.db.Query(ctx, `SELECT m.id::text, m.connection_id::text, m.source_ref FROM import_mappings m
-		WHERE starts_with(m.source_ref, $1) AND EXISTS (SELECT 1 FROM calc_inputs i WHERE i.input_mapping_id = m.id)`, mqttbroker.CachePrefix)
-	if err != nil {
-		return g, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var id, conn, ref string
-		if err := rows.Scan(&id, &conn, &ref); err != nil {
-			return g, err
-		}
-		topic, _ := parseMqttSourceRef(ref)
-		slug, _, _ := strings.Cut(strings.TrimPrefix(topic, mqttbroker.CachePrefix), "/")
-		if i, ok := byTopic[conn+"/"+esppdhTopicPrefix(slug)]; ok {
-			if in, ok := seen[i].input(devs[i], ref, topic); ok {
-				g.Inputs[id] = in
+		if i, ok := byPlace[m.place()]; ok {
+			topic, _ := parseMqttSourceRef(m.ref)
+			if in, ok := seen[i].input(devs[i], m.ref, topic, m.block); ok {
+				g.Inputs[m.id], g.Keys[m.id] = in, devs[i].ID
 			}
 		}
 	}
-	return g, rows.Err()
+	g.Still = func(ctx context.Context, tx pgx.Tx, ids []string) (bool, error) {
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM esppdh_devices WHERE id::text = ANY($1::text[]) ORDER BY id FOR SHARE`, ids); err != nil {
+			return false, err
+		}
+		now, err := esppdhCalcStand(ctx, tx, `d.id::text = ANY($1::text[])`, ids)
+		for _, id := range ids {
+			if now[id] == "" || now[id] != stand[id] {
+				return false, err
+			}
+		}
+		return err == nil, err
+	}
+	return g, nil
+}
+
+// esppdhCalcStand: Prüfsumme der Angaben je Gerät, von denen seine berechneten Werte abhängen.
+func esppdhCalcStand(ctx context.Context, q interface {
+	Query(context.Context, string, ...any) (pgx.Rows, error)
+}, where string, args ...any) (map[string]string, error) {
+	rows, err := q.Query(ctx, `SELECT d.id::text, md5(concat_ws('|', d.connection_id, d.slug, d.template_key, d.template_version, d.template_params,
+			(SELECT k.id FROM esppdh_calibrations k WHERE k.device_id = d.id ORDER BY k.created_at DESC, k.id DESC LIMIT 1),
+			(SELECT string_agg(concat_ws(' ', b.kind, b.nr, b.params), '|' ORDER BY b.kind, b.nr) FROM esppdh_blocks b WHERE b.device_id = d.id)))
+		FROM esppdh_devices d WHERE `+where, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var id, sum string
+		if err := rows.Scan(&id, &sum); err != nil {
+			return nil, err
+		}
+		out[id] = sum
+	}
+	return out, rows.Err()
 }
 
 // input prüft einen Messwert des Geräts; ok falsch, wenn er nicht vom Baustein der Vorlage kommt oder keine Firmware braucht.
-func (m esppdhMeasured) input(d esppdhDevice, ref, topic string) (in calc.GuardInput, ok bool) {
+// block: die Vorlage hat für diesen Baustein Zuordnungen angelegt – das zählt, wenn sie selbst ihn nicht mehr nennt.
+func (m esppdhMeasured) input(d esppdhDevice, ref, topic string, block bool) (in calc.GuardInput, ok bool) {
+	own := m.Tpl.Kind != "" && strings.HasPrefix(topic, m.Tpl.ValueTopic(d.Slug, ""))
 	if !m.OK {
-		return calc.GuardInput{Why: esppdhBrokenText}, true
+		return calc.GuardInput{Why: esppdhBrokenText}, own || m.Tpl.Kind == "" && block
 	}
-	if m.free || !strings.HasPrefix(topic, m.Tpl.ValueTopic(d.Slug, "")) {
+	if m.free || !own {
 		return in, false
 	}
 	v, has := m.vals[topic]
+	text, whole := v.Content()
 	switch why := m.of(v).Why(); {
 	case !m.Broker:
 		in.Why = "Der Broker läuft an diesem Server nicht."
@@ -284,8 +340,10 @@ func (m esppdhMeasured) input(d esppdhDevice, ref, topic string) (in calc.GuardI
 		in.Why = "Seit dem Start des Brokers ist noch kein Wert angekommen."
 	case why != "":
 		in.Why = why
+	case !whole:
+		in.Why = "Die Nachricht des Geräts ist zu lang."
 	default:
-		if in.Value, ok = mqttMappingValue(ref, topic, []byte(v.Payload)); !ok {
+		if in.Value, ok = mqttMappingValue(ref, topic, []byte(text)); !ok {
 			in.Why = "Die Nachricht des Geräts enthält den Wert nicht."
 		}
 		in.At = v.At
