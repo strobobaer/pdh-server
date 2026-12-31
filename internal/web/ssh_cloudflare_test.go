@@ -39,6 +39,8 @@ type sshFakeCF struct {
 	afterPut func()                          // nach dem Speichern der Tunnel-Ziele
 	authRule bool                            // dem Token fehlt das Recht dafür
 	tunnels  map[string][]cloudflare.Ingress // weitere Tunnel; alle anderen gibt es nicht (404)
+	twins    int                             // weitere Rechner am Tunnel neben dem einen
+	noConn   bool                            // kein Rechner am Tunnel
 	extra    func(w http.ResponseWriter, r *http.Request, body []byte, ok func(any), deny func(int, string)) bool // eigene Wege anderer Tests, unter mu
 }
 
@@ -165,6 +167,16 @@ func (f *sshFakeCF) handler(t *testing.T) http.Handler {
 				}
 			}
 			ok(w, map[string]any{"config": map[string]any{"ingress": f.ingress}})
+		case p == "/accounts/acc1/cfd_tunnel/tun1/connections":
+			if f.fail["GET conns"] {
+				deny(w, 500, "verbindungen kaputt")
+				return
+			}
+			list := []map[string]any{{"id": "alt", "conns": []any{map[string]any{"is_pending_reconnect": true}}}}
+			for i := 0; !f.noConn && i <= f.twins; i++ {
+				list = append(list, map[string]any{"id": "c" + strconv.Itoa(i), "conns": []any{map[string]any{"is_pending_reconnect": false}}})
+			}
+			ok(w, list)
 		case strings.HasPrefix(p, "/accounts/acc1/cfd_tunnel/"):
 			id := strings.TrimSuffix(strings.TrimPrefix(p, "/accounts/acc1/cfd_tunnel/"), "/configurations")
 			list, known := f.tunnels[id]
@@ -317,7 +329,7 @@ func sshTestHandler(t *testing.T, deny ...string) (*Handler, *sshFakeCF, *sshNot
 }
 
 func sshEnableForm(extra url.Values) url.Values {
-	v := url.Values{"host": {"ssh.firma.de"}, "emails": {"admin@firma.de, Zweite@firma.de"}, "duration": {"1h"}, "enable": {"on"}, "password": {"richtig"}}
+	v := url.Values{"host": {"ssh.firma.de"}, "emails": {"admin@firma.de, Zweite@firma.de"}, "duration": {"1h"}, "enable": {"on"}, "password": {"richtig"}, "confirm_cluster": {"on"}}
 	for k, x := range extra {
 		v[k] = x
 	}
@@ -600,7 +612,7 @@ func TestSSHRefusedAtMirrorClusterAndMaintenance(t *testing.T) {
 	h.SetMirror(MirrorInfo{})
 	sshHAMode(h, "duo", nil)
 	out = sshPost(h, h.SSHCardWeb, "/admin/server-config/ssh/card", url.Values{})
-	if !strings.Contains(out, "data-ssh-state=\"verbund\"") || !strings.Contains(out, "späteren Version") || strings.Contains(out, "data-ssh-form") {
+	if !strings.Contains(out, "data-ssh-state=\"verbund\"") || !strings.Contains(out, "nicht sicher der aktive") || strings.Contains(out, "data-ssh-form") {
 		t.Errorf("Karte im Verbund:\n%s", out)
 	}
 	if _, err := h.sshEnable(context.Background(), "a1", "x", sshEnableIn{Host: "ssh.firma.de", Emails: "a@firma.de"}); err == nil {

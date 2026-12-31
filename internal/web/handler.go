@@ -602,7 +602,7 @@ type Handler struct {
 	sshOrdersHook  func(ctx context.Context) []sshnode.OrderView                         // nur Tests: Aufträge von pdh-ha
 	sshSoon        atomic.Bool                                                           // Verbund: der nächste Lauf kommt nach einer Minute (ssh_verbund.go)
 	sshGiveUntil   atomic.Int64 // bis dahin (Unix-Nanosekunden) nicht freischalten: pdh-ha gibt gerade ab (ohne sshMu gesetzt)
-	sshClusterOpen bool        // nur Tests: Freischalten im Verbund erlaubt (Etappe 4, sonst gesperrt)
+	sshTwin        int          // Läufe in Folge mit mehreren Rechnern am Tunnel (nur unter sshMu, ssh_cluster_open.go)
 	sshRep        map[string]sshReport                                                          // zuletzt gemeldete Fehler (nur unter sshMu)
 	sshGetHook    func(key string) error                                                        // nur Tests: Lesen scheitern lassen
 	sshSetHook    func(key string) error                                                        // nur Tests: Speichern scheitern lassen

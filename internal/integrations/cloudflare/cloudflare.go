@@ -380,3 +380,28 @@ func TunnelIDs(token string) (account, tunnel string, err error) {
 	}
 	return t.A, t.T, nil
 }
+
+// TunnelConnectors zählt die Rechner (cloudflared), die gerade mit diesem Tunnel verbunden sind. Cloudflare verteilt
+// Anfragen auf alle: Nur bei genau einem führt ein Name sicher zu diesem.
+func (c *Client) TunnelConnectors(ctx context.Context, account, tunnel string) (int, error) {
+	var list []struct {
+		ID    string `json:"id"`
+		Conns []struct {
+			Pending bool `json:"is_pending_reconnect"`
+		} `json:"conns"`
+	}
+	if _, err := c.do(ctx, http.MethodGet, "/accounts/"+url.PathEscape(account)+"/cfd_tunnel/"+url.PathEscape(tunnel)+"/connections", nil, &list); err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, x := range list {
+		live := len(x.Conns) == 0 // ohne Einzelheiten zählt der Rechner mit
+		for _, k := range x.Conns {
+			live = live || !k.Pending
+		}
+		if live {
+			n++
+		}
+	}
+	return n, nil
+}

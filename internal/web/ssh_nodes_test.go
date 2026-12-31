@@ -83,9 +83,10 @@ func wantIn(t *testing.T, out string, want ...string) {
 
 func TestSSHNodesCard(t *testing.T) {
 	h, _, _, _ := sshPair(t, peerB(t))
+	h.sshWatchOnce(context.Background())
 	out := card(h)
 	wantIn(t, out, `data-ssh-server="a"`, `data-ssh-server="b"`, "SSH-Dienst läuft (Port 22)", "Host-Schlüssel ssh-ed25519: SHA256:",
-		"192.0.2.1 "+testHostA, "192.0.2.2 "+testHostB, "späteren Version")
+		"192.0.2.1 "+testHostA, "192.0.2.2 "+testHostB, "nicht mit derselben Version")
 	if strings.Contains(out, `data-ssh-server="z"`) {
 		t.Error("Zeuge in der Liste")
 	}

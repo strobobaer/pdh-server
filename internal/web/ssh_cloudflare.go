@@ -468,7 +468,7 @@ func (h *Handler) sshCluster(ctx context.Context) (cluster bool, unread string) 
 }
 
 func sshClusterUnreadText(lang, why string) string {
-	return tr(lang, "Der Stand des Ausfallschutzes (pdh-ha) ist nicht lesbar (%s); deshalb gilt dieser Server vorsorglich als Verbund, und dort kommt der SSH-Zugang erst mit einer späteren Version.", why)
+	return tr(lang, "Der Stand des Ausfallschutzes (pdh-ha) ist nicht lesbar (%s); deshalb gilt dieser Server vorsorglich als Verbund, und der SSH-Zugang bleibt zu.", why)
 }
 
 // ── Tunnel-Ziele ────────────────────────────────────────────────────────────

@@ -66,6 +66,17 @@ func TestSSHCardPreview(t *testing.T) {
 			return sshPost(h, h.SSHCheckWeb, "/admin/server-config/ssh/check", url.Values{"host": {"ssh.firma.de"}, "emails": {"a@firma.de"}, "own_app": {"Mein SSH"}})
 		}(),
 		"verbund": card(func(h *Handler, _ *sshFakeCF) { sshHAMode(h, "duo", nil) }),
+		"verbund-bereit": func() string { h, _, _, _, _ := sshDuo(t); return sshCard(h) }(),
+		"verbund-gesperrt": func() string {
+			h, _, _, _, _ := sshDuo(t)
+			sshPeerMod(h, func(_ *haStatus, p *haNode) { p.Version, p.KeyFP = "0.9.0", "k2" })
+			return sshCard(h)
+		}(),
+		"verbund-offen": func() string {
+			h, _, _, _, _ := sshDuo(t)
+			sshOn(t, h, nil)
+			return sshCard(h)
+		}(),
 		"verbund-server": func() string {
 			h, _, _, o := sshPair(t, peerB(t, sshnode.Key{FP: testFP, Type: "ssh-ed25519", Managed: true}))
 			_ = h.sshSetAll(context.Background(), sshKPFP, testFP, sshKPPub, testPub, sshKeyClosedAt, "2026-12-16T09:00:00Z", sshKeyHost, "ssh.firma.de")

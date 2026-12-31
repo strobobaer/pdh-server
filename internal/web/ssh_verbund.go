@@ -90,8 +90,7 @@ func (h *Handler) sshHAState(ctx context.Context) sshHA {
 	return out
 }
 
-// sshEnableCluster: Regeln fürs Freischalten im Verbund; "" = erlaubt. Der Verbund bleibt gesperrt, bis das Schließen bei
-// einem Rollentausch am echten System geprüft ist (Etappe 4) – nur Tests schalten sshClusterOpen um.
+// sshEnableCluster: Regeln fürs Freischalten im Verbund; "" = erlaubt (weitere stehen in ssh_cluster_open.go).
 func (h *Handler) sshEnableCluster(ctx context.Context, st sshHA, sv sshSaved, dur string) string {
 	lang := ctxLang(ctx)
 	switch {
@@ -101,8 +100,6 @@ func (h *Handler) sshEnableCluster(ctx context.Context, st sshHA, sv sshSaved, d
 		return ""
 	case !st.Cluster:
 		return tr(lang, "Der frühere SSH-Zugang wird nach dem Rollentausch noch geschlossen. Freischalten geht erst danach wieder.")
-	case !h.sshClusterOpen:
-		return tr(lang, "Der befristete SSH-Zugang von außen über Cloudflare kommt im Verbund erst mit einer späteren Version. SSH im eigenen Netz und die Schlüssel für beide Server (unten) gehen schon jetzt.")
 	case !st.Sure():
 		return tr(lang, "Dieser Server ist nicht sicher der aktive im Verbund, deshalb wird nichts freigeschaltet.")
 	case sv.Closing != "" || h.sshGet(ctx, sshKeySwept) != st.Key():
@@ -112,7 +109,7 @@ func (h *Handler) sshEnableCluster(ctx context.Context, st sshHA, sv sshSaved, d
 	case dur == sshUnlimited:
 		return tr(lang, "Im Verbund bleibt der Zugang höchstens 24 Stunden offen.")
 	}
-	return ""
+	return sshClusterBlock(lang, st.St)
 }
 
 // sshGiving: pdh-ha gibt gerade ab. Ohne sshMu, damit auch eine laufende Freischaltung es sieht.
@@ -149,7 +146,7 @@ func (h *Handler) sshCloseForSwap(ctx context.Context, key string) error {
 	open, by := sv.Active(), sv.By
 	why := sshSwapWhy
 	if open && sv.Open() && sv.Binding() == "" {
-		why = "im Verbund noch nicht vorgesehen"
+		why = "vor dem Einrichten des Verbunds geöffnet"
 	}
 	now := h.sshNow().UTC().Format(time.RFC3339)
 	if open && sv.Closing == "" { // zuerst merken: ab jetzt heißt es „wird noch geschlossen“
@@ -175,7 +172,7 @@ func (h *Handler) sshCloseForSwap(ctx context.Context, key string) error {
 		if err == nil {
 			err = h.sshSetAll(sctx, sshKeyClosing, "", sshKeySwept, firstNonEmpty(key, h.sshGet(sctx, sshKeySwept)))
 		}
-		if err == nil && (open || found) {
+		if err == nil && (open || found && key != "") { // ohne Rollentausch gefunden: kein „geschlossen wegen Rollentausch“
 			err = h.sshSet(sctx, sshKeyClosedAt, now)
 		}
 		if err != nil {
@@ -202,13 +199,12 @@ func (h *Handler) sshCloseForSwap(ctx context.Context, key string) error {
 		what := "SSH-Zugang über Cloudflare automatisch beendet (" + why + ")"
 		if !open {
 			what = "SSH-Zugang über Cloudflare nach dem Rollentausch bei Cloudflare gefunden und entfernt"
+			if key == "" {
+				what = "SSH-Zugang über Cloudflare bei Cloudflare gefunden und entfernt (im PDH war er nicht als offen vermerkt)"
+			}
 		}
 		h.sshLog(sctx, "automatisch", what)
-		msg := "**" + what + "**."
-		if h.sshClusterOpen { // sonst ist das Freischalten im Verbund noch gesperrt
-			msg += " Wer ihn weiter braucht, schaltet ihn neu frei (Server-Einstellungen › Cloudflare-Tunnel)."
-		}
-		h.sshSendTo(sctx, by, msg)
+		h.sshSendTo(sctx, by, "**"+what+"**. Wer ihn weiter braucht, schaltet ihn neu frei (Server-Einstellungen › Cloudflare-Tunnel).")
 	}
 	return nil
 }
@@ -426,10 +422,17 @@ func (h *Handler) sshRestRecheck(ctx context.Context, st sshHA) {
 
 // sshWatchWait: bis zum nächsten Lauf (unter keiner Sperre).
 func (h *Handler) sshWatchWait() time.Duration {
+	wait := sshWatchEvery
 	if h.sshSoon.Load() {
-		return sshWatchClosing
+		wait = sshWatchClosing
 	}
-	return sshWatchEvery
+	// Endet die Frist vorher, dann genau dort: „höchstens 24 Stunden“ heißt nicht „bis zum nächsten Lauf“.
+	if sv, ok := h.sshWarn.Load().(sshSaved); ok && sv.Open() && !sv.Unlimited() {
+		if d := sv.UntilTime().Sub(h.sshNow()) + time.Second; d > 0 && d < wait {
+			wait = d
+		}
+	}
+	return wait
 }
 
 // ── Aufruf von pdh-ha ───────────────────────────────────────────────────────

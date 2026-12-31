@@ -1,6 +1,6 @@
 # SSH im Verbund (Kurzentwurf, 28.12.2026)
 
-**Status: bestätigt 28.12.2026**, Etappen 1 bis 3 mit 0.82.492 gebaut (Plan `plans/2026-12-28-ssh-verbund.md`), Etappe 4 gesperrt. Stand: `main` 0.82.482, am Code gelesen, nicht an
+**Status: bestätigt 28.12.2026**, Etappen 1 bis 3 mit 0.82.492 gebaut (Plan `plans/2026-12-28-ssh-verbund.md`), Etappe 4 mit 0.82.533 (Plan `plans/2026-12-31-ssh-verbund-etappe4.md`; Probe mit echtem Cloudflare steht aus). Stand: `main` 0.82.482, am Code gelesen, nicht an
 einem Verbund ausprobiert. Führt „Paket 2 Verbund“ aus `2026-12-16-ssh-cloudflare-design.md` aus und
 **berichtigt dessen Abschnitt 5** (siehe unten).
 

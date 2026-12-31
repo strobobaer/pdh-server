@@ -15,7 +15,6 @@ import (
 )
 
 // SSH im Verbund, Etappe 3: je Zeile der Tabelle in Abschnitt 4 des Entwurfs ein Test, Cloudflare ist eine Attrappe.
-// Das Freischalten im Verbund ist im Programm gesperrt; h.sshClusterOpen hebt die Sperre nur hier auf.
 
 type haAt struct {
 	node string
@@ -35,12 +34,17 @@ func sshDuo(t *testing.T) (*Handler, *sshFakeCF, *sshNote, *time.Time, *haAt) {
 }
 
 func sshDuoOn(h *Handler, at *haAt) {
-	h.sshClusterOpen = true
 	h.updateAgentToken = "agent-geheimnis"
 	h.mlock.cluster = func() bool { return true }
 	h.netHAHook = func(context.Context) (haStatus, error) {
 		st := haStatus{Configured: true, Mode: "duo"}
-		st.Self.ID, st.Self.Term, st.Self.Role = at.node, at.term, at.role
+		st.Self = haNode{ID: at.node, Kind: "node", Term: at.term, Role: at.role, Version: "1.0.0", Commit: "c1", KeyFP: "k1"}
+		other := "b"
+		if at.node == "b" {
+			other = "a"
+		}
+		st.Peers = []haNode{{ID: "z", Kind: "witness", Seen: true}, {ID: other, Kind: "node", Seen: true, Term: at.term, Role: "passiv", Version: "1.0.0", Commit: "c1", KeyFP: "k1", TunnelSum: "t1"}}
+		st.Access.Tunnel.Sum, st.Access.Tunnel.Installed, st.Access.Tunnel.Running = "t1", true, true
 		return st, at.err
 	}
 }
@@ -287,17 +291,12 @@ func TestSSHRestartKeepsOpen(t *testing.T) {
 }
 
 func TestSSHClusterEnableRules(t *testing.T) {
-	in := sshEnableIn{Host: "ssh.firma.de", Emails: "admin@firma.de", Duration: "1h", Verify: func() error { return nil }}
+	in := sshEnableIn{Host: "ssh.firma.de", Emails: "admin@firma.de", Duration: "1h", ConfirmCluster: true, Verify: func() error { return nil }}
 	try := func(h *Handler, in sshEnableIn) error {
 		_, err := h.sshEnable(context.Background(), "a1", "x", in)
 		return err
 	}
 	h, f, _, _, at := sshDuo(t)
-	h.sshClusterOpen = false // so ist es im Programm
-	if err := try(h, in); err == nil || !strings.Contains(err.Error(), "späteren Version") {
-		t.Fatalf("Sperre im Verbund: %v", err)
-	}
-	h.sshClusterOpen = true
 	inf := in
 	inf.Duration, inf.ConfirmUnlimited = sshUnlimited, true
 	if try(h, inf) == nil {
@@ -587,7 +586,7 @@ func TestSSHGiveDuringEnable(t *testing.T) {
 			defer cancel()
 			code = sshHook(h, sshnode.CloseGive, func(r *http.Request) { *r = *r.WithContext(ctx) }).Code
 		}
-		_, err := h.sshEnable(context.Background(), "a1", "x", sshEnableIn{Host: "ssh.firma.de", Emails: "admin@firma.de", Duration: "1h", Verify: func() error { return nil }})
+		_, err := h.sshEnable(context.Background(), "a1", "x", sshEnableIn{Host: "ssh.firma.de", Emails: "admin@firma.de", Duration: "1h", ConfirmCluster: true, Verify: func() error { return nil }})
 		f.mu.Lock()
 		f.hook = nil
 		f.mu.Unlock()
