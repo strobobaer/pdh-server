@@ -79,6 +79,7 @@ esppdh_store.go	kein Vorgang	Speicherschicht: jeder Leseweg filtert selbst (scop
 esppdh_template.go	kein Vorgang	Kennung des Geräts zur eigenen Absende-Kennung (nur für die Person, die es angelegt hat) und „Ergänzen“ nach Kennung hinter esppdhRecordAction (hasPermRec → recordPermFor)
 esppdh_calibrate.go	kein Vorgang	Kalibrieren und Grundmaß sperren und ändern genau ein Gerät nach Kennung, hinter esppdhTplAction → esppdhRecordAction (hasPermRec → recordPermFor)
 esppdh_wizard.go	kein Vorgang	nur Ja/Nein, ob eine Gerätekennung schon vergeben ist; die Anlage prüft esppdhCanInfra (hasPermRec)
+esppdh_fwstate.go	kein Vorgang	Hintergrundlauf der berechneten Werte: Prüfsumme und Sperre der Geräte, mit deren Werten gerechnet wird; zeigt niemandem etwas an
 infra_esppdh.go	kein Vorgang	Geräte nur für die übergebenen Anlagen; Web-Reiter hinter den Pfad-Sperren, Schnellübersicht und Terminal filtern vorher
 construction_wege.go	kein Vorgang	Sperre selbst: faults nur als Bedingung mit den gesperrten Anlagen (analysisHidden, formInstLockCond)
 view_scope.go	kein Vorgang	Teil der zentralen Sichtregel: baut die Ansichtsrecht-Bedingung für sightCond

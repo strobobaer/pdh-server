@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/rs/zerolog/log"
 
 	"pdh/internal/core/formula"
@@ -33,6 +34,10 @@ type Guard struct {
 	Inputs map[string]GuardInput
 	// Values bekommt die geltende Formel und nennt den Grund, warum der Wert nichts liefern darf ("" = darf).
 	Values map[string]func(formula string) string
+	// Keys nennt zu jedem Eintrag oben die Quelle (Gerät). Still prüft unmittelbar vor dem Schreiben, in dessen Transaktion, ob die
+	// Quellen eines Werts noch so sind wie bei der Prüfung, und sperrt sie bis dahin gegen Änderungen (nil = ohne).
+	Keys  map[string]string
+	Still func(ctx context.Context, tx pgx.Tx, keys []string) (bool, error)
 }
 
 // GuardInput ersetzt den Wert der Zuordnung durch den geprüften; Why: warum es keinen gibt.
@@ -239,7 +244,8 @@ func (e *Engine) Pass(ctx context.Context) (changed int, err error) {
 		at     *time.Time
 		oldest *time.Time // ältester benutzter Eingangswert (Höchstalter der Folgewerte)
 	}
-	fresh := map[string]result{} // Ergebnisse dieses Laufs
+	fresh := map[string]result{}  // Ergebnisse dieses Laufs
+	keys := map[string][]string{} // berechneter Wert → Quellen des Wächters, auch über andere berechnete Werte
 	for _, id := range order {
 		v := byID[id]
 		var value, reason string
@@ -254,6 +260,7 @@ func (e *Engine) Pass(ctx context.Context) (changed int, err error) {
 			}
 		default:
 			if check := guard.Values[id]; check != nil {
+				keys[id] = append(keys[id], guard.Keys[id])
 				if reason = check(cur.Formula); reason != "" {
 					break
 				}
@@ -271,10 +278,12 @@ func (e *Engine) Pass(ctx context.Context) (changed int, err error) {
 					st.value = &val
 				}
 				if r, ok := fresh[in.MappingID]; ok && in.Calc {
+					keys[id] = append(keys[id], keys[in.MappingID]...)
 					st.value, st.at = r.value, r.at
 					st.ageAt, st.ageSet = r.oldest, true
 				}
 				if g, ok := guard.Inputs[in.MappingID]; ok && !in.Gone {
+					keys[id] = append(keys[id], guard.Keys[in.MappingID])
 					at := g.At.Truncate(time.Microsecond)
 					st.value, st.at, st.why = &g.Value, &at, g.Why
 					if g.Why != "" {
@@ -287,6 +296,25 @@ func (e *Engine) Pass(ctx context.Context) (changed int, err error) {
 				inputs[strings.ToLower(in.Short)] = st
 			}
 			value, reason, oldest = evaluate(f, inputs, v.Decimals, v.MaxAgeMinutes, now)
+		}
+
+		// Ein Wert mit geprüften Quellen wird nur geschrieben, wenn sie noch so sind; bis dahin bleiben sie gesperrt.
+		var tx pgx.Tx
+		if reason == "" && guard.Still != nil && len(keys[id]) > 0 {
+			if tx, err = s.DB.Begin(ctx); err != nil {
+				return changed, err
+			}
+			ok, err := guard.Still(ctx, tx, keys[id])
+			if err != nil || !ok {
+				_ = tx.Rollback(ctx)
+				tx = nil
+			}
+			if err != nil {
+				return changed, err
+			}
+			if !ok {
+				reason = "Die Einstellungen wurden gerade geändert – der Wert wird neu berechnet."
+			}
 		}
 
 		res := result{}
@@ -311,10 +339,21 @@ func (e *Engine) Pass(ctx context.Context) (changed int, err error) {
 		res.oldest = oldest
 		fresh[id] = res
 
-		tag, err := s.DB.Exec(ctx, `
+		exec := s.DB.Exec
+		if tx != nil {
+			exec = tx.Exec
+		}
+		tag, err := exec(ctx, `
 			UPDATE import_mappings SET last_value = $2, last_received_at = $3
 			WHERE id = $1::uuid AND (last_value IS DISTINCT FROM $2 OR last_received_at IS DISTINCT FROM $3::timestamptz)`,
 			id, res.value, res.at)
+		if tx != nil {
+			if err == nil {
+				err = tx.Commit(ctx)
+			} else {
+				_ = tx.Rollback(ctx)
+			}
+		}
 		if err != nil {
 			return changed, err
 		}

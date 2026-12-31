@@ -120,6 +120,26 @@ func TestTopicCacheBounded(t *testing.T) {
 		if len(v.Payload) != topicPayloadMax {
 			t.Errorf("Inhalt %d Byte, erwartet gekürzt auf %d", len(v.Payload), topicPayloadMax)
 		}
+		if s, ok := v.Content(); !ok || len(s) != 1000 {
+			t.Errorf("ganzer Inhalt %d Byte, %v", len(s), ok)
+		}
+	}
+	// ein zu langer Inhalt gilt als fehlend, ein kurzer danach wieder; der Platz wird frei
+	c.put("esppdh/x/lang", strings.Repeat("a", topicFullMax+1), now, 1)
+	if s, ok := c.values("esppdh/x/lang")[0].Content(); ok || s != "" || c.full != 0 {
+		t.Errorf("zu langer Inhalt: %d Byte, %v, belegt %d", len(s), ok, c.full)
+	}
+	for i := 0; i <= topicFullRoom/topicFullMax; i++ {
+		c.put(fmt.Sprintf("esppdh/y/%d", i), strings.Repeat("a", topicFullMax), now, 1)
+	}
+	if c.full != topicFullRoom {
+		t.Errorf("belegt %d statt höchstens %d", c.full, topicFullRoom)
+	}
+	for i := 0; i <= topicFullRoom/topicFullMax; i++ {
+		c.put(fmt.Sprintf("esppdh/y/%d", i), "1", now, 1)
+	}
+	if s, ok := c.values("esppdh/y/0")[0].Content(); !ok || s != "1" || c.full != 0 {
+		t.Errorf("kurzer Inhalt: %q, %v, belegt %d", s, ok, c.full)
 	}
 }
 

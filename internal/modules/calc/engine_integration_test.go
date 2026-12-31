@@ -7,9 +7,12 @@ package calc
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 func str(s string) *string { return &s }
@@ -278,6 +281,35 @@ func TestPassGuard(t *testing.T) {
 		t.Error("Fehler des Wächters übergangen")
 	}
 	e.wantValue(t, id, "15.00")
+}
+
+// Eine Quelle ändert sich während der Rechnung: Ihre Werte bleiben leer, auch die daraus berechneten; andere rechnen weiter.
+func TestPassGuardStill(t *testing.T) {
+	e := calcEnv(t)
+	eng := NewEngine(e.s, nil)
+	a, b := e.src(t, e.assetA, "A", "4", e.now), e.src(t, e.assetA, "B", "5", e.now)
+	id := e.one(t, "Geprüft", "A * 3", nil, InputRef{Short: "A", MappingID: a})
+	next := e.one(t, "Folge", "B + 1", nil, InputRef{Short: "B", MappingID: id})
+	other := e.one(t, "Andere Quelle", "B * 2", nil, InputRef{Short: "B", MappingID: b})
+	changed := ""
+	eng.Guard = func(context.Context) (Guard, error) {
+		return Guard{Inputs: map[string]GuardInput{a: {Value: "4", At: e.now}, b: {Value: "5", At: e.now}}, Keys: map[string]string{a: "eins", b: "zwei"},
+			Still: func(_ context.Context, tx pgx.Tx, keys []string) (bool, error) { return tx != nil && !slices.Contains(keys, changed), nil }}, nil
+	}
+	e.pass(t, eng)
+	e.wantValue(t, id, "12.00")
+	e.wantValue(t, next, "13.00")
+	changed = "eins"
+	e.pass(t, eng)
+	for _, m := range []string{id, next} {
+		if v, _, why := e.state(t, m); v != nil || why == "" {
+			t.Errorf("Wert %v (%s) trotz geänderter Quelle", v, why)
+		}
+	}
+	e.wantValue(t, other, "10.00")
+	changed = ""
+	e.pass(t, eng)
+	e.wantValue(t, next, "13.00")
 }
 
 func TestPassSkip(t *testing.T) {
