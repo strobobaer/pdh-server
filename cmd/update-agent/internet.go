@@ -416,7 +416,7 @@ func (a *updateAgent) inetRun(w http.ResponseWriter, r *http.Request, t inetTask
 		err = a.inetStart(inetApplyUnit, script, "anwenden")
 	}
 	if err != nil {
-		_ = os.RemoveAll(a.inetPath("/run/pdh-internet/neu")) // enthält womöglich ein Kennwort
+		_ = os.RemoveAll(a.inetPath("/run/pdh-internet/neu")) // enthält womöglich Kennwort und Schlüssel
 		log.Printf("internetzugang: Start gescheitert: %v", err)
 		inetFail(w, http.StatusInternalServerError, "Das Anwenden ließ sich nicht starten. Es wurde nichts geändert.")
 		return false
@@ -429,8 +429,8 @@ func (a *updateAgent) inetRun(w http.ResponseWriter, r *http.Request, t inetTask
 		}
 	}
 	p, _ := inet.ReadProxyConf([]byte(proxy["conf"]))
-	log.Printf("internetzugang: %s, SHA-256 %s, %d Stammzertifikate danach, Proxy %s, mit Anmeldung %v, Docker-Neustart %v, durch %s, Kennung %s",
-		t.action, firstOf(strings.Join(t.fps, " "), "-"), len(set), firstOf(p.URL, "keiner"), p.User != "", t.docker, job["by"], t.id)
+	log.Printf("internetzugang: %s, SHA-256 %s, %d Stammzertifikate danach, Proxy %s, mit Anmeldung %v, eigenes Zertifikat %s, Docker-Neustart %v, durch %s, Kennung %s",
+		t.action, firstOf(strings.Join(t.fps, " "), "-"), len(set), firstOf(p.URL, "keiner"), p.User != "", firstOf(p.Cert, "keines"), t.docker, job["by"], t.id)
 	writeMountJSON(w, http.StatusAccepted, map[string]any{"ok": true, "id": t.id})
 	return true
 }
@@ -700,6 +700,19 @@ func inetCommand(args []string) (handled bool, code int) {
 		}
 		secs, _ := strconv.Atoi(args[2])
 		return true, inetHealth(args[1], time.Duration(secs)*time.Second)
+	case "internet-angaben": // vom Skript vor dem Anwenden: dieselbe Prüfung wie beim Start des Vermittlers
+		if len(args) != 2 {
+			return true, 2
+		}
+		s, err := inet.ReadProxyStandDir(args[1])
+		if err == nil {
+			err = s.Whole()
+		}
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "internet-angaben: unbrauchbar")
+			return true, 1
+		}
+		return true, 0
 	case "internet-vermittler":
 		if err := inetRelay(); err != nil {
 			fmt.Fprintln(os.Stderr, err)
@@ -786,9 +799,10 @@ func inetProbeCommand(ctx context.Context, args []string, in io.Reader, out io.W
 		return err
 	}
 	o := inet.Options{Roots: roots, Local: local, Proxy: http.ProxyFromEnvironment}
+	asked := func() bool { return true }
 	if p := req.Proxy; p != nil {
-		if o.Proxy, err = (inet.Proxy{URL: p.URL, User: p.User, Direct: p.Direct}).ProbeFunc(p.Pass, p.Fixed); err != nil {
-			return errors.New("Proxy-Adresse unbrauchbar")
+		if o.Proxy, asked, err = (inet.Proxy{URL: p.URL, User: p.User, Direct: p.Direct}).ProbeVia(ctx, p.Pass, p.Ident, p.Fixed, roots); err != nil {
+			return errors.New("Angaben zum Proxy unbrauchbar")
 		}
 	}
 	switch mode {
@@ -799,7 +813,13 @@ func inetProbeCommand(ctx context.Context, args []string, in io.Reader, out io.W
 		}
 		ctx, cancel := context.WithTimeout(ctx, 40*time.Second)
 		defer cancel()
-		return json.NewEncoder(out).Encode(inet.ProbeAll(ctx, o, list))
+		res := inet.ProbeAll(ctx, o, list)
+		if req.Proxy != nil && req.Proxy.Ident != "" && !asked() {
+			for i := range res {
+				res[i].Unasked = res[i].Proxy && res[i].State.Good()
+			}
+		}
+		return json.NewEncoder(out).Encode(res)
 	case "vorher":
 		return json.NewEncoder(out).Encode(inet.ProbeAll(ctx, o, must))
 	case "vergleich":

@@ -1,8 +1,8 @@
 package main
 
 // Internetzugang, Proxy-Adresse und Anmeldung. Angewendet wird wie bei den Stammzertifikaten nur im Skript pdh-internet; hier
-// entstehen die Dateien dafür (inet.ProxyRender). Das Kennwort kommt einmal mit „Prüfen“ an, bleibt bis zum Anwenden im
-// Speicher und geht nie zurück: Status, Protokoll, Auftrag und Umgebung kennen es nicht.
+// entstehen die Dateien dafür (inet.ProxyRender). Kennwort und eigenes Zertifikat samt Schlüssel kommen einmal mit „Prüfen“ an,
+// bleiben bis zum Anwenden im Speicher und gehen nie zurück: Status, Protokoll, Auftrag und Umgebung kennen sie nicht.
 
 import (
 	"context"
@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -30,8 +31,9 @@ const (
 	inetRelayUnit = "pdh-internet"
 	inetDraftKeep = 10 * time.Minute
 
-	inetFoundMsg = "Am Server ist schon ein Proxy von Hand eingetragen. Das PDH ändert daran nichts. Bitte die genannten Stellen am Server bereinigen, dann lässt er sich hier eintragen."
-	inetDraftMsg = "Die geprüften Angaben gelten nicht mehr. Bitte noch einmal prüfen."
+	inetFoundMsg    = "Am Server ist schon ein Proxy von Hand eingetragen. Das PDH ändert daran nichts. Bitte die genannten Stellen am Server bereinigen, dann lässt er sich hier eintragen."
+	inetIdentBadMsg = "Das gespeicherte Zertifikat ist nicht lesbar. Bitte die Datei noch einmal wählen."
+	inetDraftMsg    = "Die geprüften Angaben gelten nicht mehr. Bitte noch einmal prüfen."
 )
 
 // inetMark: Kennzeichen eigener Dateien; es steht nur im Skript.
@@ -50,7 +52,12 @@ type inetProxyView struct {
 	Relay   bool     `json:"relay"`
 	RelayUp bool     `json:"relay_up"`
 	ID      string   `json:"id"`
+
+	Cert *inet.Cert `json:"cert,omitempty"` // eigenes Zertifikat, nur öffentliche Angaben
 }
+
+// inetSecret: was nur im Speicher und in den Dateien „login“ und „conf“ steht.
+type inetSecret struct{ pass, ident string }
 
 type inetFoundProxy struct {
 	inet.FoundProxy
@@ -60,6 +67,7 @@ type inetFoundProxy struct {
 // inetProbeProxy: Angaben für die Probe ohne Änderung; nur über die Standardeingabe an den eigenen Prozess.
 type inetProbeProxy struct {
 	URL, User, Pass string
+	Ident           string
 	Direct, Fixed   []string
 }
 
@@ -69,13 +77,15 @@ type inetProxyCheckReq struct {
 	Password string   `json:"password"` // leer = das eingetragene behalten, nur bei gleicher Adresse und gleichem Benutzer
 	Direct   string   `json:"direct"`
 	Keys     []string `json:"keys"`
+	Ident    string   `json:"ident"`    // eigenes Zertifikat samt Schlüssel (PEM); leer = das eingetragene behalten, nur bei gleicher Adresse
+	NoIdent  bool     `json:"no_ident"` // ohne eigenes Zertifikat
 }
 
 type inetDraft struct {
 	mu   sync.Mutex
 	id   string
 	conf inet.Proxy
-	pass string
+	sec  inetSecret
 	res  []inet.Result
 	peer *inet.PeerProbe
 	at   time.Time
@@ -90,21 +100,33 @@ type inetDraftView struct {
 	Peer *inet.PeerProbe `json:"peer,omitempty"` // anderer Server im Verbund
 }
 
-func inetView(p inet.Proxy) inetProxyView {
-	return inetProxyView{URL: p.URL, User: p.User, Direct: append([]string{}, p.Direct...), Relay: p.NeedsRelay(), ID: p.ID}
+func inetView(p inet.Proxy, ident string) inetProxyView {
+	v := inetProxyView{URL: p.URL, User: p.User, Direct: append([]string{}, p.Direct...), Relay: p.NeedsRelay(), ID: p.ID}
+	if p.Cert != "" {
+		c := inet.Cert{Fingerprint: p.Cert} // allein: nicht lesbar
+		if p.CheckIdent(ident) == nil {
+			c, _ = inet.IdentInfo([]byte(ident))
+		}
+		c.PEM = ""
+		v.Cert = &c
+	}
+	return v
 }
 
 func (a *updateAgent) inetProxyConf() (inet.Proxy, bool) {
-	raw, _ := os.ReadFile(a.inetPath(inetProxyDir + "/conf"))
-	return inet.ReadProxyConf(raw)
+	s, _ := inet.ReadProxyStand(a.inetRoot)
+	return s.Proxy, s.URL != ""
 }
 
 func (a *updateAgent) inetProxyStatus(ctx context.Context) *inetProxyView {
-	p, ok := a.inetProxyConf()
-	if !ok {
+	s, _ := inet.ReadProxyStand(a.inetRoot)
+	if s.URL == "" {
 		return nil
 	}
-	v := inetView(p)
+	v := inetView(s.Proxy, s.Ident)
+	if s.IdentLost() {
+		v.Cert = &inet.Cert{} // hinterlegt, nicht lesbar
+	}
 	v.RelayUp = v.Relay && a.mode == "systemd" && a.osUnitIsActive(ctx, inetRelayUnit)
 	return &v
 }
@@ -165,8 +187,8 @@ func (a *updateAgent) inetFixedDirect() []string {
 	return inet.FixedDirect(host, append(own, a.inetClusterAddrs()...))
 }
 
-// inetProxyInput prüft die Angaben und ergänzt ein nicht neu eingegebenes Kennwort.
-func (a *updateAgent) inetProxyInput(req inetProxyCheckReq) (p inet.Proxy, pass string, err error) {
+// inetProxyInput prüft die Angaben und ergänzt, was nicht neu eingegeben ist: Kennwort und eigenes Zertifikat.
+func (a *updateAgent) inetProxyInput(req inetProxyCheckReq) (p inet.Proxy, sec inetSecret, err error) {
 	if p.URL, err = inet.ParseProxyURL(req.URL); err != nil {
 		return
 	}
@@ -177,34 +199,57 @@ func (a *updateAgent) inetProxyInput(req inetProxyCheckReq) (p inet.Proxy, pass 
 	if p.Direct, err = inet.ParseExceptions(req.Direct); err != nil {
 		return
 	}
-	pass = req.Password
-	cur, have := a.inetProxyConf()
+	sec.pass = req.Password
+	// Adresse, Kennwort und Zertifikat aus einem Stand: Wechselt er gerade, geht nie ein Kennwort an die Adresse eines anderen
+	cur, _ := inet.ReadProxyStand(a.inetRoot)
+	have := cur.URL != ""
 	if have {
 		h, port, _ := net.SplitHostPort(p.Host())
 		if ip := net.ParseIP(h); port == strconv.Itoa(cur.Port) && (h == "localhost" || ip != nil && ip.IsLoopback()) {
-			return p, "", errors.New("Diese Adresse gehört dem PDH selbst. Bitte die Adresse des Proxys eintragen.")
+			return p, sec, errors.New("Diese Adresse gehört dem PDH selbst. Bitte die Adresse des Proxys eintragen.")
 		}
 	}
-	if p.User != "" && pass == "" {
+	if p.User != "" && sec.pass == "" {
 		// Nie an eine andere Adresse: Sonst ließe sich das gespeicherte Kennwort an einen fremden Rechner schicken.
 		if !have || cur.URL != p.URL || cur.User != p.User {
-			return p, "", errors.New("Bitte das Kennwort eintragen. Das gespeicherte gilt nur für die bisherige Adresse und den bisherigen Benutzer.")
+			return p, sec, errors.New("Bitte das Kennwort eintragen. Das gespeicherte gilt nur für die bisherige Adresse und den bisherigen Benutzer.")
 		}
-		raw, err := os.ReadFile(a.inetPath(inetProxyDir + "/login"))
+		if cur.Pass == "" {
+			return p, sec, errors.New("Das gespeicherte Kennwort ist nicht lesbar. Bitte neu eintragen.")
+		}
+		sec.pass = cur.Pass
+	}
+	switch {
+	case req.Ident != "":
+		id, err := inet.ParseIdent([][]byte{[]byte(req.Ident)}, "", a.now())
 		if err != nil {
-			return p, "", errors.New("Das gespeicherte Kennwort ist nicht lesbar. Bitte neu eintragen.")
+			return p, sec, err
 		}
-		pass = string(raw)
+		p.Cert, sec.ident = id.Fingerprint, id.Secret
+	case !req.NoIdent && have && (cur.Cert != "" || cur.IdentLost()):
+		// wie beim Kennwort: nur gegenüber dem bisherigen Proxy
+		if cur.URL != p.URL {
+			return p, sec, errors.New("Das eigene Zertifikat gilt nur für die bisherige Adresse. Bitte die Datei noch einmal wählen oder „Eigenes Zertifikat entfernen“ ankreuzen.")
+		}
+		if p.Cert, sec.ident = cur.Cert, cur.Ident; cur.IdentLost() || p.CheckIdent(sec.ident) != nil {
+			return p, sec, errors.New(inetIdentBadMsg)
+		}
 	}
-	if have && req.Password == "" && cur.URL == p.URL && cur.User == p.User && slices.Equal(cur.Direct, p.Direct) {
-		return p, "", errors.New("Diese Angaben sind schon eingetragen.")
+	if p.Cert != "" {
+		if err := p.IdentFits(); err != nil {
+			return p, sec, err
+		}
 	}
-	return p, pass, nil
+	// verglichen wird der ganze Ausweis: Dieselbe Datei ersetzt einen beschädigten, und die Zwischenzertifikate können andere sein
+	if have && req.Password == "" && cur.URL == p.URL && cur.User == p.User && slices.Equal(cur.Direct, p.Direct) && cur.Secrets() == nil && cur.Ident == sec.ident {
+		return p, sec, errors.New("Diese Angaben sind schon eingetragen.")
+	}
+	return p, sec, nil
 }
 
 func (a *updateAgent) inetProxyCheckHandler(w http.ResponseWriter, r *http.Request) {
 	var req inetProxyCheckReq
-	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&req) != nil {
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4*inet.MaxIdentFile)).Decode(&req) != nil {
 		inetFail(w, http.StatusBadRequest, "ungültige Anfrage")
 		return
 	}
@@ -216,7 +261,7 @@ func (a *updateAgent) inetProxyCheckHandler(w http.ResponseWriter, r *http.Reque
 		inetFail(w, http.StatusConflict, inetFoundMsg)
 		return
 	}
-	p, pass, err := a.inetProxyInput(req)
+	p, sec, err := a.inetProxyInput(req)
 	if err == nil {
 		_, err = inetSelect(inetAllTargets(a.inetFsRoot()), req.Keys)
 	}
@@ -224,8 +269,8 @@ func (a *updateAgent) inetProxyCheckHandler(w http.ResponseWriter, r *http.Reque
 		inetFail(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	res, peer, err := a.inetProbeBoth(r.Context(), inetProbeReq{Keys: req.Keys, Proxy: &inetProbeProxy{URL: p.URL, User: p.User, Pass: pass, Direct: p.Direct, Fixed: a.inetFixedDirect()}},
-		&inet.ProbeAsk{Keys: req.Keys, Proxy: &p, Pass: pass})
+	res, peer, err := a.inetProbeBoth(r.Context(), inetProbeReq{Keys: req.Keys, Proxy: &inetProbeProxy{URL: p.URL, User: p.User, Pass: sec.pass, Ident: sec.ident, Direct: p.Direct, Fixed: a.inetFixedDirect()}},
+		&inet.ProbeAsk{Keys: req.Keys, Proxy: &p, Pass: sec.pass, Ident: sec.ident})
 	if err != nil {
 		log.Printf("internetzugang: Prüfung gescheitert: %v", err)
 		inetFail(w, http.StatusOK, "Die Prüfung ist am Server gescheitert – bitte noch einmal versuchen")
@@ -233,11 +278,11 @@ func (a *updateAgent) inetProxyCheckHandler(w http.ResponseWriter, r *http.Reque
 	}
 	d := &a.inetDraft
 	d.mu.Lock()
-	d.id, d.conf, d.pass, d.res, d.peer, d.at = inetNewID(), p, pass, res, peer, a.now()
+	d.id, d.conf, d.sec, d.res, d.peer, d.at = inetNewID(), p, sec, res, peer, a.now()
 	draft := d.id
 	d.mu.Unlock()
 	time.AfterFunc(inetDraftKeep, func() { d.drop(draft) })
-	writeMountJSON(w, http.StatusOK, map[string]any{"ok": true, "draft": inetDraftView{draft, inetView(p), res, peer}})
+	writeMountJSON(w, http.StatusOK, map[string]any{"ok": true, "draft": inetDraftView{draft, inetView(p, sec.ident), res, peer}})
 }
 
 func (d *inetDraft) view(now time.Time) *inetDraftView {
@@ -246,29 +291,30 @@ func (d *inetDraft) view(now time.Time) *inetDraftView {
 	if d.id == "" || now.Sub(d.at) > inetDraftKeep {
 		return nil
 	}
-	return &inetDraftView{d.id, inetView(d.conf), d.res, d.peer}
+	return &inetDraftView{d.id, inetView(d.conf, d.sec.ident), d.res, d.peer}
 }
 
 func (d *inetDraft) drop(id string) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.id == id {
-		d.id, d.pass, d.conf, d.res, d.peer = "", "", inet.Proxy{}, nil, nil
+		d.id, d.sec, d.conf, d.res, d.peer = "", inetSecret{}, inet.Proxy{}, nil, nil
 	}
 }
 
-func (d *inetDraft) take(id string, now time.Time) (inet.Proxy, string, bool) {
+func (d *inetDraft) take(id string, now time.Time) (inet.Proxy, inetSecret, bool) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if id == "" || d.id != id || now.Sub(d.at) > inetDraftKeep {
-		return inet.Proxy{}, "", false
+		return inet.Proxy{}, inetSecret{}, false
 	}
-	return d.conf, d.pass, true
+	return d.conf, d.sec, true
 }
 
 // inetProxyFiles: der gewünschte Stand des Ordners „proxy“. Bei einer Änderung der Zertifikate bleibt er, wie er ist.
 func (a *updateAgent) inetProxyFiles(req inetApplyReq, id string) (map[string]string, error) {
-	cur, have := a.inetProxyConf()
+	cur, err := inet.ReadProxyStand(a.inetRoot)
+	have := cur.URL != ""
 	switch req.Action {
 	case "proxy_off":
 		if !have {
@@ -279,32 +325,26 @@ func (a *updateAgent) inetProxyFiles(req inetApplyReq, id string) (map[string]st
 		if inetFoundBlocks(a.inetFound()) {
 			return nil, errors.New(inetFoundMsg)
 		}
-		p, pass, ok := a.inetDraft.take(req.Draft, a.now())
+		p, sec, ok := a.inetDraft.take(req.Draft, a.now())
 		if !ok {
 			return nil, errors.New(inetDraftMsg)
 		}
 		p.ID = id
-		return a.inetRender(p, pass, cur)
+		return a.inetRender(p, sec, cur.Proxy)
 	}
-	if !have {
+	switch {
+	case errors.Is(err, os.ErrNotExist):
 		return nil, nil
+	case err == nil && (cur.IdentLost() || cur.CheckIdent(cur.Ident) != nil):
+		return nil, errors.New(inetIdentBadMsg)
+	case err != nil || cur.Whole() != nil:
+		return nil, errors.New("Die Angaben zum Proxy sind am Server nicht lesbar.")
 	}
-	out := map[string]string{}
-	for _, n := range []string{"conf", "env", "apt", "nc", "login", "unit"} {
-		raw, err := os.ReadFile(a.inetPath(inetProxyDir + "/" + n))
-		if errors.Is(err, os.ErrNotExist) && (n == "login" || n == "unit") {
-			continue
-		}
-		if err != nil {
-			return nil, errors.New("Die Angaben zum Proxy sind am Server nicht lesbar.")
-		}
-		out[n] = string(raw)
-	}
-	return out, nil
+	return cur.Files, nil
 }
 
 // inetRender: die Dateien dieses Servers zu geprüften Angaben.
-func (a *updateAgent) inetRender(p inet.Proxy, pass string, cur inet.Proxy) (map[string]string, error) {
+func (a *updateAgent) inetRender(p inet.Proxy, sec inetSecret, cur inet.Proxy) (map[string]string, error) {
 	if p.NeedsRelay() {
 		if p.Port = inetRelayPort(cur); p.Port == 0 {
 			return nil, errors.New("Für die Verbindung zum Proxy ist kein Port frei (3129 bis 3148).")
@@ -314,7 +354,7 @@ func (a *updateAgent) inetRender(p inet.Proxy, pass string, cur inet.Proxy) (map
 	for _, t := range inetAptTargets(a.inetFsRoot()) {
 		apt = append(apt, t.Host)
 	}
-	return inet.ProxyRender{Proxy: p, Pass: pass, Fixed: a.inetFixedDirect(), Apt: apt, Mark: inetMark}.Files(), nil
+	return inet.ProxyRender{Proxy: p, Pass: sec.pass, Ident: sec.ident, Fixed: a.inetFixedDirect(), Apt: apt, Mark: inetMark}.Files(), nil
 }
 
 // inetRelayPort: Der Vermittler behält seinen Port – Docker und offene Programme kennen ihn noch.
@@ -333,26 +373,27 @@ func inetRelayPort(cur inet.Proxy) int {
 
 // inetRelay: der Vermittler als eigener Dienst (pdh-internet.service). Adresse und Kennwort kommen von systemd als Dateien,
 // die nur dieser Dienst lesen kann.
+var inetArg0 = func() string { return os.Args[0] } // Tests
+
 func inetRelay() error {
 	dir := os.Getenv("CREDENTIALS_DIRECTORY")
-	raw, err := os.ReadFile(filepath.Join(dir, "conf"))
 	if dir == "" {
 		return errors.New("internet-vermittler: Die Zugangsdateien von systemd fehlen. Das ist so, wenn er nicht als Dienst pdh-internet startet oder der Server sie nicht bereitstellen kann (z. B. in einem LXC-Container).")
 	}
-	if err != nil {
+	p, err := inet.ReadProxyStandDir(dir)
+	// Von systemd kommen nur „conf“ und „login“; ob ein Zertifikat dazugehört, sagt der Name des Programms
+	own := filepath.Base(inetArg0()) == path.Base(inet.RelayExeIdent)
+	switch {
+	case err != nil:
 		return errors.New("internet-vermittler: Die Zugangsdatei „conf“ ist nicht lesbar.")
-	}
-	p, ok := inet.ReadProxyConf(raw)
-	if !ok || p.Port == 0 {
+	case own && p.Cert == "" || p.CheckIdent(p.Ident) != nil: // nie ohne weiter
+		return errors.New("internet-vermittler: Das eigene Zertifikat fehlt oder ist unbrauchbar")
+	case p.Secrets() != nil:
+		return errors.New("internet-vermittler: Kennwort fehlt")
+	case p.Port == 0:
 		return errors.New("internet-vermittler: Angaben unvollständig")
 	}
-	var pass []byte
-	if p.User != "" {
-		if pass, err = os.ReadFile(filepath.Join(dir, "login")); err != nil {
-			return errors.New("internet-vermittler: Kennwort fehlt")
-		}
-	}
-	up, err := p.Upstream(string(pass))
+	up, err := p.Upstream(p.Pass)
 	if err != nil {
 		return errors.New("internet-vermittler: Adresse unbrauchbar")
 	}
@@ -369,7 +410,7 @@ func inetRelay() error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
 	log.SetFlags(0)
-	return (&inet.Relay{Upstream: up, Log: func(s string) { log.Print(s) }}).Serve(ctx, l)
+	return (&inet.Relay{Upstream: up, Ident: p.Ident, Log: func(s string) { log.Print(s) }}).Serve(ctx, l)
 }
 
 // inetProxyTrouble: Liegt es am Proxy, dass GitHub nicht antwortet? "" = kein Proxy oder er ist nicht schuld.
@@ -395,6 +436,14 @@ func (a *updateAgent) inetProxyTrouble(ctx context.Context) string {
 		return "Der Proxy " + addr + " antwortet nicht."
 	case inet.StateProxyAuth, inet.StateProxyKind:
 		return "Der Proxy " + addr + " nimmt die Anmeldung nicht an."
+	case inet.StateProxyNeed:
+		return "Der Proxy " + addr + " verlangt ein eigenes Zertifikat."
+	case inet.StateProxyCert:
+		return "Der Proxy " + addr + " nimmt das eigene Zertifikat offenbar nicht an."
+	case inet.StateProxyDate:
+		return "Das Zertifikat des Proxys " + addr + " gilt gerade nicht. Stimmt die Uhr des Servers?"
+	case inet.StateProxyTrust:
+		return "Der Proxy " + addr + " hat ein Zertifikat, dem dieser Server nicht vertraut."
 	case inet.StateProxyDeny:
 		return "Der Proxy " + addr + " lehnt github.com ab."
 	case inet.StateDown:
@@ -444,8 +493,38 @@ func (a *updateAgent) inetSync(ctx context.Context) (done bool) {
 	return true
 }
 
+// inetTidy räumt beim Start des Agenten weg, was ein abgebrochener Auftrag liegen ließ: Darin können Kennwort und Schlüssel stehen.
+// done = nichts mehr zu tun; solange eine Änderung läuft oder offen ist, räumt das Skript selbst auf.
+func (a *updateAgent) inetTidy(ctx context.Context) (done bool) {
+	left := slices.DeleteFunc([]string{"/run/pdh-internet/neu", "/run/pdh-internet/auftrag", "/var/lib/pdh-internet/alt.neu"}, func(p string) bool {
+		_, err := os.Lstat(a.inetPath(p))
+		return errors.Is(err, os.ErrNotExist)
+	})
+	if a.mode != "systemd" || len(left) == 0 {
+		return true
+	}
+	release, busy := a.lockTryExclusive(lockInternet)
+	if busy != "" {
+		return false
+	}
+	defer release()
+	if a.inetReadState().Open() || a.inetRunning(ctx) {
+		return false
+	}
+	for _, p := range left {
+		if err := os.RemoveAll(a.inetPath(p)); err != nil {
+			log.Printf("internetzugang: Reste eines Auftrags: %v", err)
+		}
+	}
+	return true
+}
+
 func (a *updateAgent) inetSyncLoop(ctx context.Context) {
-	for !a.inetSync(ctx) {
+	for tidy := false; ; {
+		tidy = tidy || a.inetTidy(ctx)
+		if a.inetSync(ctx) && tidy {
+			return
+		}
 		select {
 		case <-ctx.Done():
 			return

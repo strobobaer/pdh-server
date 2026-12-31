@@ -88,7 +88,7 @@ x 'chmod 750 /usr/local/bin; systemctl restart pdh-internet'; is "startet auch a
 confirm; LOGIN=$(etc)
 is "kein altes Kennwort aufgehoben" "$(printf %s "$PW" | leaks | grep -v credentials)" /etc/pdh-internet/login; set_proxy $Q labor '' .vier.example >/dev/null; until_phase wait >/dev/null; confirm; ready
 is "auch nach einer weiteren Änderung" "[$(x 'ls -d /var/lib/pdh-internet/alt* 2>/dev/null')]" "[]"
-is "zurueck sagt, warum nicht" "$(x 'pdh-internet zurueck 2>&1')" "Ein altes Kennwort hebt der Server nach dem Bestätigen nicht auf"
+is "zurueck sagt, warum nicht" "$(x 'pdh-internet zurueck 2>&1')" "Ein altes Kennwort oder Zertifikat hebt der Server nach dem Bestätigen nicht auf"
 set_proxy $Q labor '' .labor.example >/dev/null; until_phase wait >/dev/null; confirm; ready; LOGIN=$(etc)
 
 echo "5. Ändern ohne neues Kennwort, Frist, Zurücknehmen"
@@ -215,7 +215,7 @@ if x 'test -x /labor/alt/pdh-update-agent'; then
   change "{\"action\":\"remove\",\"fingerprints\":[\"$(fp <<<"$Z")\"],\"by\":\"Labor\"}" >/dev/null; is "und wieder weg" "$(until_phase wait)" wait; confirm; ready
   is "Proxy bleibt" "$(relay)$(web)" active200
   x 'systemctl restart pdh-internet'; is "auch nach einem Neustart" "$(relay)$(web)" active200
-  is "altes Skript liegt da" "[$(same /usr/local/sbin/pdh-internet $V/pdh-internet)]" "[]"
+  x 'grep -q keep_script /usr/local/sbin/pdh-internet' || is "altes Skript liegt da" "[$(same /usr/local/sbin/pdh-internet $V/pdh-internet)]" "[]"
   x "cp $V/vermittler /tmp/v && printf x >>/tmp/v && install -m 755 /tmp/v $V/vermittler"; prog /labor
   for _ in $(seq 60); do [[ $(same /usr/local/bin/pdh-update-agent $V/vermittler) == gleich ]] && break; sleep 1; done
   is "neues Programm für den Vermittler" "$(same /usr/local/bin/pdh-update-agent $V/vermittler)$(relay)$(web)" gleichactive200

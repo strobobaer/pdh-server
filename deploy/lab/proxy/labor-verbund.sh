@@ -154,6 +154,44 @@ x "$B" "sed -i s/127.0.0.1/192.0.2.9/ /etc/apt/apt.conf.d/96pdh-internet"; is "a
 is "Angleichen" "$(api "$A" sync '{"by":"Labor","docker":false}')" '"ok":true'; is "fertig" "$(until_v "$A" job.phase "done")" "done"; ready
 is "apt wieder richtig" "$(x "$B" 'cmp /etc/pdh-internet/apt /etc/apt/apt.conf.d/96pdh-internet && echo ja')$(until_v "$A" peer.loose "" 60)" ja; mirror >/dev/null
 
+echo "6b. Eigenes Zertifikat: Der Proxy verlangt TLS und einen Ausweis"
+CZ=$N-proxy-cert-1; R=https://172.31.77.6:3128
+neu() { docker exec "$CZ" bash /ausweis.sh neu "$@" | tr -d '\r'; }
+icheck() { api "$A" proxy/check "$(ID=$2 python -c 'import json,os,sys; i=os.environ["ID"]; d=dict(url=sys.argv[1],user="",password="",direct="",keys=["github","go-proxy"]); d.update({"ident":i} if i else {}); print(json.dumps(d))' "$1" "$2")"; } # Schlüssel nur über stdin an den Server
+iset() { change "{\"action\":\"proxy_set\",\"draft\":\"$(icheck "$R" "$1" | draft)\",\"docker\":false,\"nextcloud\":\"\",\"by\":\"Labor\"}"; }
+kleaks() { printf '%s\n' "$2" | sed -n '/BEGIN PRIVATE KEY/,/END PRIVATE KEY/p' | sed -n '6,20p' | x "$1" 'cat >/tmp/muster
+    f() { grep -qaF -f /tmp/muster && echo "$1"; }
+    journalctl --no-pager -o export | f Journal; exec 2>/dev/null # Prozesse enden zwischendurch
+    for p in /proc/[0-9]*; do n=$(cat $p/comm 2>/dev/null); tr "\0" "\n" <$p/cmdline 2>/dev/null | f "Aufruf $n"; tr "\0" "\n" <$p/environ 2>/dev/null | f "Umgebung $n"; done
+    grep -rlaF -f /tmp/muster /etc /run /var/lib /var/log /opt/pdh 2>/dev/null; true' |
+    grep -vE "^(${3:-/etc/pdh-internet/conf|/var/lib/pdh-internet/alt(\.[a-z]+)?/proxy/conf|/run/credentials/pdh-internet.service/conf})\$" | sort -u | tr '\n' ' '; } # kleaks <server> <pem> [erlaubt]
+sees() { x "$1" 'set -a; . /etc/pdh-internet/env; set +a; curl -sS -m 25 -o /dev/null -w "%{http_code} " https://github.com/ 2>&1'; docker exec "$CZ" tail -n 1 /tmp/access.log; }
+E1=$(neu pdh-eins); E2=$(neu pdh-zwei)
+is "Stammzertifikat des Proxys" "$(add "$(docker exec "$CZ" cat /pki/proxy-ca.pem | tr -d '\r')")" '"ok":true'; is "fertig" "$(done_ok)" "done"; ready; mirror >/dev/null
+is "ohne Ausweis" "$(icheck $R '')" '"state":"proxy_need"'
+IR=$(icheck $R "$E1"); is "beide Server prüfen" "$IR" '"peer":{"id"'; is "Prüfung" "$([[ $IR == *'"state": "proxy_'* || $IR == *'"state":"proxy_'* ]] || echo gut)" gut
+is "Prüfen lässt am anderen Server nichts liegen" "[$(kleaks "$B" "$E1" nichts)]" "[]"
+is "angenommen" "$(iset "$E1")" '"ok":true'; is "beide warten" "$(until_v "$A" job.phase wait) $(st "$A" phase) $(st "$B" phase)" "wait wait wait"; ready
+is "bestätigt" "$(done_ok)" "done"; is "gleich" "$(same)" gleich
+for s in eins zwei; do
+  is "$s: geht hinaus und weist sich aus" "$(sees "$s")" "CN=pdh-eins"; is "$s: Schlüssel nur in conf" "[$(kleaks $s "$E1")]" "[]"
+  is "$s: conf nur für root" "$(x "$s" 'stat -c "%a %U" /etc/pdh-internet/conf')" "600 root"
+done
+is "bereit" "$(mirror)" bereit; ICERT=$(v "$A" self.key)
+iset "$E2" >/dev/null; until_v "$A" job.phase wait >/dev/null; ready; is "anderes Zertifikat gilt als anderer Stand" "$([[ $(v "$A" self.key) != "$ICERT" ]] && echo ja)" ja
+api "$A" revert "{\"id\":\"$(st "$A" id)\",\"by\":\"Labor\"}" >/dev/null; is "Zurücknehmen" "$(until_v "$A" job.phase failed)" failed; ready
+is "gleich, wie vorher" "$(same)$(v "$A" self.key)" "gleich$ICERT"; for s in eins zwei; do is "$s: neuer Schlüssel weg" "[$(kleaks $s "$E2" nichts)]" "[]"; done; mirror >/dev/null
+x "$B" 'pdh-internet aus >/dev/null 2>&1'; for i in $(seq 30); do [[ $(v "$A" peer.key) == leer ]] && break; sleep 1; done; is "dort entfernt" "[$(kleaks "$B" "$E1" nichts)]" "[]"
+is "Angleichen bringt das Zertifikat mit" "$(api "$A" sync '{"by":"Labor","docker":false}')" '"ok":true'; is "fertig" "$(until_v "$A" job.phase "done")" "done"; ready; is "gleich" "$(same)" gleich; is "$B weist sich aus" "$(sees "$B")" "CN=pdh-eins"
+x "$B" 'head -c 900 /etc/pdh-internet/conf >/root/i; cat /root/i >/etc/pdh-internet/conf; rm /root/i'; is "dort beschädigt: nicht lesbar" "[$(until_v "$A" peer.key "" 30)]" "[]"
+is "Angleichen repariert" "$(api "$A" sync '{"by":"Labor","docker":false}')" '"ok":true'; is "fertig" "$(until_v "$A" job.phase "done")" "done"; ready; is "gleich" "$(same)" gleich; is "$B weist sich aus" "$(sees "$B")" "CN=pdh-eins"
+x "$A" 'head -c 900 /etc/pdh-internet/conf >/root/i; cat /root/i >/etc/pdh-internet/conf; rm /root/i'; is "hier beschädigt: dieselbe Datei noch einmal" "$(iset "$E1")" '"ok":true'; is "fertig" "$(done_ok)" "done"; ready; is "gleich" "$(same)" gleich; is "$A weist sich aus" "$(sees "$A")" "CN=pdh-eins"; mirror >/dev/null
+is "nicht in der Datenbank" "$(x "$A" 'cd /; runuser -u postgres -- pg_dump pdh' | grep -cF "$(sed -n '/BEGIN PRIVATE/,$p' <<<"$E1" | sed -n 8p)")=" "0="
+is "bereit" "$(mirror)" bereit
+B1=$(json url "$Q" user labor password "$PW" direct ""); B1=$(api "$A" proxy/check "${B1%\}*}, \"no_ident\": true, \"keys\": [\"github\",\"go-proxy\"]}" | draft)
+is "zurück zum Proxy mit Anmeldung" "$(change "{\"action\":\"proxy_set\",\"draft\":\"$B1\",\"docker\":false,\"nextcloud\":\"\",\"by\":\"Labor\"}")" '"ok":true'; is "fertig" "$(done_ok)" "done"; ready; is "gleich" "$(same)" gleich
+for s in eins zwei; do is "$s: Schlüssel weg" "[$(kleaks $s "$E1" nichts)]" "[]"; done; is "bereit" "$(mirror)" bereit
+
 echo "7. Rollentausch"
 swap; is "getauscht" "$(role "$A")" "aktiv primary"; is "bereit" "$(mirror)" bereit; ready
 is "gleich geblieben" "$(same)" gleich; is "keine Änderung von selbst" "$(st "$A" phase) $(st "$B" phase)" "confirmed confirmed"
@@ -174,7 +212,7 @@ for i in $(seq 90); do [[ $(st "$A" phase) == restored ]] && break; sleep 1; don
 is "gleich, wie vorher" "$(same 90)$(v "$A" self.key)" "gleich$KEEP"; is "bereit" "$(mirror)" bereit
 
 echo "9. Kein Verbundverkehr über den Proxy"
-for q in proxy proxy-login; do is "$q" "[$(docker exec "$N-$q-1" grep -cE '172\.31\.77\.2[12]:|//172\.31\.77\.2[12]|:7480|:5432' /tmp/access.log)]" "[0]"; done
+for q in proxy proxy-login proxy-cert; do is "$q" "[$(docker exec "$N-$q-1" grep -cE '172\.31\.77\.2[12]:|//172\.31\.77\.2[12]|:7480|:5432' /tmp/access.log)]" "[0]"; done
 is "Proxy wurde benutzt" "$(docker exec "$N-proxy-login-1" grep -c github /tmp/access.log | sed 's/^[1-9].*/ja/')" ja
 
 echo "10. Ausfallschutz antwortet nicht"
@@ -207,5 +245,5 @@ is "von selbst angeglichen" "$(same 180)$(v "$A" self.key)" "gleich$KEEP"; is "S
 echo "12. Alles entfernen"
 is "Notausgang an beiden" "$(x "$A" 'pdh-internet aus')$(x "$B" 'pdh-internet aus')$(st "$A" phase)$(st "$B" phase)" offoff; ready
 is "$A wie am Anfang" "$(etc "$A")" "$START_A"; is "$B wie am Anfang" "$(etc "$B")" "$START_B"
-for s in eins zwei; do is "$s: Kennwort weg" "[$(leaks $s)]" "[]"; x "$s" 'systemctl start lab-route'; done
+for s in eins zwei; do is "$s: Kennwort weg" "[$(leaks $s)]" "[]"; is "$s: Schlüssel weg" "[$(kleaks $s "$E1" nichts)]" "[]"; x "$s" 'systemctl start lab-route'; done
 echo "Verbund: $ok ok, $bad Fehler"; [[ $bad == 0 ]]

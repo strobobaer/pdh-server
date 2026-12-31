@@ -143,9 +143,13 @@ func i18nKeys(t *testing.T) map[string][]string {
 	}
 	add("Betriebssystem-Updates", "inet.AptTargets")
 	inetErrRe := regexp.MustCompile(`\b(?:textErr|fail)\("((?:[^"\\]|\\.)*)"`)
-	if b, err := os.ReadFile(filepath.Join("..", "inet", "certs.go")); err == nil {
+	for _, f := range []string{"certs.go", "client.go", "proxy.go"} {
+		b, err := os.ReadFile(filepath.Join("..", "inet", f))
+		if err != nil {
+			t.Fatal(err)
+		}
 		for _, m := range inetErrRe.FindAllStringSubmatch(string(b), -1) {
-			add(m[1], "inet/certs.go")
+			add(strings.ReplaceAll(m[1], `\"`, `"`), "inet/"+f)
 		}
 	}
 	for _, m := range vaultNoteText { // Kennwort-Tresor (vault_people_web.go): Hinweise, Schritte, Stände, Handlungen und Meldungen, mit t im Template

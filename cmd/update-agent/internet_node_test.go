@@ -262,7 +262,7 @@ func TestInetNodeApply(t *testing.T) {
 	// derselbe Proxy: Dateien bleiben; „von Hand“ sperrt nur einen neuen
 	f = newInetFixture(t)
 	f.haFixture(t, inet.ClusterView{PeerID: "b"})
-	files2, err := f.a.inetRender(*p, proxySecret, inet.Proxy{})
+	files2, err := f.a.inetRender(*p, inetSecret{pass: proxySecret}, inet.Proxy{})
 	if err != nil {
 		t.Fatal(err)
 	}

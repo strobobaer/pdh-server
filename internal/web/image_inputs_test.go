@@ -41,7 +41,7 @@ var (
 		"server_config.gohtml":           1, // YAML
 		"app_devices.gohtml":             1, // PDH-App für Android (APK), kein Bild
 		"tia_block.gohtml":               1, // SCL/DB-Quelle
-		"widgets/internet_access.gohtml": 1, // Stammzertifikat (.crt/.cer/.pem), kein Bild
+		"widgets/internet_access.gohtml": 3, // Stammzertifikat, eigenes Zertifikat und Schlüssel, kein Bild
 		"widgets/vpn.gohtml":             1, // Konfigurationsdatei
 		"widgets/sounds_card.gohtml":     1, // Klangdatei (MP3/OGG/WAV), kein Bild
 	}

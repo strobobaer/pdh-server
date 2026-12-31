@@ -781,7 +781,9 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     `update-agent/internet_proxy.go`, `web/internet_proxy.go`, `labor-proxy.sh`); offen Browserprüfung und Probe an einem echten Proxy. **Etappe 3**
     (Verbund; Plan `2026-12-31-proxy-etappe3.md`) mit 0.82.526 gebaut, keine Migration (`inet/node.go`, `pdh-ha/inet_job.go`,
     `update-agent/internet_node.go`, `web/internet_cluster.go`, `labor-verbund.sh`), im Labor mit zwei Servern geprüft; offen Probe am Testverbund samt Zeuge und Nextcloud (beide Server
-    zuerst auf 0.82.526). Es fehlt Etappe 4 (eigenes Zertifikat des PDH). PDH-Ziele soll die Firewall nicht aufbrechen.
+    zuerst auf 0.82.526). **Etappe 4** (eigenes Zertifikat des PDH mit Schlüssel, PEM und .p12/.pfx, auch im Verbund; Plan `2026-12-31-proxy-etappe4.md`) mit
+    0.82.532 gebaut, keine Migration (`inet/client.go`, `web/internet_ident.go`, `labor-ausweis.sh`), im Labor geprüft; offen Browserprüfung am Testverbund und
+    Probe an der echten Firewall (ob sie so arbeitet, ist unbekannt; Betreuer fragen). PDH-Ziele soll die Firewall nicht aufbrechen.
     Dauerregeln: Geändert wird nur im Skript `pdh-internet` (Wecker steht, bevor geschrieben wird; angefasst wird nur Eigenes); maßgeblich ist der
     Server, nie die Datenbank; geprüft wird immer in einem frischen Prozess und nur gegen feste Kennungen aus `inet.Targets`/`AptTargets`; neue
     Dienste mit Ziel im Internet dort eintragen; neue Sätze von Agent und Skript in `inetAgentTexts`.
@@ -796,6 +798,11 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     sie ab. Ziele des Vermittlers entscheidet nur `inet/outside.go`; mit Auflösung und Verbindungsaufbau bleibt er unter der Zeit der Probe
     (10 s); ein Tunnel ohne Daten endet nach 10 Minuten. Nextcloud ändert das Skript nur, wenn es den jetzigen Stand lesen kann (`nc_get`).
     `ALL_PROXY` wird nie gesetzt, `pdh-ha` bekommt keinen Proxy.
+    Dauerregeln zum eigenen Zertifikat: Es geht nur mit einem `https://`-Proxy und nur über den Vermittler; gezeigt wird es nur dem Proxy, nie einem Ziel dahinter
+    (`identPair`, `proxyConn`). Zertifikat und Schlüssel stehen nur in `/etc/pdh-internet/conf` (Zeile `ident=`), nie in einer eigenen Datei: Ältere Fassungen kopieren nur die ihnen bekannten Dateien. Mit Zertifikat startet der Vermittler aus `inet.RelayExeIdent` (`ausweis`), denn ältere Fassungen ersetzen `vermittler` durch ihr Programm, das sich nicht ausweist. Angaben zum Proxy liest nur `inet.ReadProxyStand` (ein Stand auf einmal, begrenzt), beurteilt nur über `Secrets()`/`Whole()`; das Skript fragt dafür den Agenten (`internet-angaben`). Ändern und Entfernen müssen auch mit beschädigtem Zertifikat gehen. Nennt der Dienst `ausweis`, ohne dass `cert=` da ist (`IdentLost`), gilt der Stand als beschädigt, nie als „ohne Zertifikat“. Hochladen nur über https (Anwender 31.12.2026): `requestIsHTTPS`, nie `requestHTTPS`; auch `http://localhost` zählt nicht. Das Kennwort einer .p12-Datei
+    verwirft die Seite gleich nach dem Öffnen, zum Agenten geht nur der entschlüsselte Inhalt. Ein gespeichertes Zertifikat gilt nur für dieselbe Adresse. Fehlt die Datei
+    oder passt sie nicht, startet der Vermittler nicht (nie ohne Ausweis weiter). Neue Proxy-Dateien in `inet.ProxyFiles` und `PROXYFILES`. Kennt der andere Server das Zertifikat
+    noch nicht (`NodeInfo.Ident`), lehnt der Verbund ab. Von Hand auf eine Fassung vor 0.82.532 zurück: Der Ausweis bleibt, solange dort niemand den Proxy ändert.
     Dauerregeln zum Verbund: Aufträge führt nur `pdh-ha` am aktiven Server (erst drüben, dann hier; der Stand samt Kennwort nur im Speicher, in `internet.json`
     nie Angaben); angewendet wird an jedem Server nur vom eigenen Agenten und Skript, mit eigenem Wecker. Den Fortschritt sagen die Zustandsdateien
     (`inet.ReadNode`), nie die Antwort eines Aufrufs. Bestätigt und zurückgenommen wird zuerst hier, dann zieht `pdh-ha` drüben nach. Von selbst nachgeholt wird nur

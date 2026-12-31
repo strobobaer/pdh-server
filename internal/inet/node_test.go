@@ -109,8 +109,8 @@ func TestClusterCompare(t *testing.T) {
 	node := func(k string) *NodeInfo { return &NodeInfo{Key: k} }
 	for want, l := range map[string][]*ClusterView{
 		Same:    {{PeerSeen: true, Self: node("a"), Peer: node("a")}},
-		Differs: {{PeerSeen: true, Self: node("a"), Peer: node(KeyEmpty)}},
-		Unknown: {nil, {Self: node("a"), Peer: node("b")}, {PeerSeen: true, Self: node("a")}, {PeerSeen: true, Self: node("a"), Peer: node("")}},
+		Differs: {{PeerSeen: true, Self: node("a"), Peer: node(KeyEmpty)}, {PeerSeen: true, Self: node("a"), Peer: node("")}},
+		Unknown: {nil, {Self: node("a"), Peer: node("b")}, {PeerSeen: true, Self: node("a")}, {PeerSeen: true, Self: node(""), Peer: node("a")}},
 	} {
 		for i, v := range l {
 			if got := v.Compare(); got != want {
@@ -132,11 +132,11 @@ func TestClusterCompare(t *testing.T) {
 
 func TestProxyCheck(t *testing.T) {
 	ok := Proxy{URL: "http://proxy.example:3128", User: "ada", Direct: []string{".haus.example", "203.0.113.0/24"}}
-	if err := ok.Check("x"); err != nil {
+	if err := ok.Check("x", ""); err != nil {
 		t.Error(err)
 	}
 	for _, p := range []Proxy{{URL: "proxy.example:3128"}, {URL: "http://x:1\nA=1"}, {URL: ok.URL, User: "a\nb"}, {URL: ok.URL, Direct: []string{"a b"}}} {
-		if p.Check("x") == nil {
+		if p.Check("x", "") == nil {
 			t.Errorf("angenommen: %+v", p)
 		}
 	}

@@ -13,7 +13,8 @@
 # trotzdem „applying“, wurde der Lauf abgebrochen – der Wecker nimmt ihn dann sofort zurück.
 # Angefasst wird nur Eigenes: Dateien mit der Zeile $MARK. Fremde Dateien bleiben immer liegen.
 # Zertifikate und Proxy sind ein gemeinsamer Stand: $ETC/certs und $PROXY. Die Dateien in $PROXY erzeugt der Agent
-# (internal/inet/proxy.go), hier werden sie nur verteilt. „login“ enthält das Kennwort: nie ausgeben, nie als Argument.
+# (internal/inet/proxy.go), hier werden sie nur verteilt. „login“ enthält das Kennwort, „conf“ mit
+# der Zeile „ident=“ das eigene Zertifikat samt Schlüssel: nie ausgeben, nie als Argument.
 # $PROXY liegt neben /etc/pdh, denn das wird gesichert und gespiegelt; außerdem kennen ältere Fassungen dieses Skripts den Proxy
 # nicht und räumen $ETC ganz ab. In Sicherung und Auftrag heißt der Ordner „proxy“: leer = kein Proxy, fehlt er, stammt der
 # Stand von einer solchen Fassung, und der Proxy bleibt, wie er ist.
@@ -102,19 +103,29 @@ watch_off() {
   rm -f /etc/systemd/system/pdh-internet-wecker.service /etc/systemd/system/pdh-internet-wecker.timer
   systemctl daemon-reload
 }
-forget_login() { # nach dem Abschluss: kein altes Kennwort aufheben. Ein geänderter Proxy lässt sich dann nicht mehr zurücknehmen.
-  if [[ -f $VAR/alt/proxy/login ]]; then
-    if cmp -s "$VAR/alt/proxy/conf" "$PROXY/conf" && cmp -s "$VAR/alt/proxy/login" "$PROXY/login"; then
+secret_in() { [[ -f $1/login ]] || grep -qs '^ident=' "$1/conf"; }
+same_proxy() { # Angaben, Kennwort und eigenes Zertifikat unverändert?
+  local f
+  for f in conf login; do
+    [[ -f $VAR/alt/proxy/$f || -f $PROXY/$f ]] || continue
+    cmp -s "$VAR/alt/proxy/$f" "$PROXY/$f" || return 1
+  done
+}
+forget_login() { # nach dem Abschluss: kein altes Kennwort und keinen alten Schlüssel aufheben. Ein geänderter Proxy lässt sich dann nicht mehr zurücknehmen.
+  if secret_in "$VAR/alt/proxy"; then
+    if same_proxy; then
       rm -rf /var/lib/pdh-internet/alt/proxy # nur Zertifikate geändert: Beim Zurücknehmen bleibt der Proxy, wie er ist
     else
       rm -rf /var/lib/pdh-internet/alt
     fi
   fi
-  if [[ -f $VAR/alt.vor/proxy/login || -f $VAR/alt.neu/proxy/login ]]; then
+  if secret_in "$VAR/alt.vor/proxy" || secret_in "$VAR/alt.neu/proxy"; then
     rm -rf /var/lib/pdh-internet/alt.vor /var/lib/pdh-internet/alt.neu
   fi
   if [[ ! -f $PROXY/conf && ! -f $VAR/alt/proxy/conf ]]; then
     rm -rf /usr/local/lib/pdh-internet
+  elif ! grep -qs "^ExecStart=$LIB/ausweis " "$PROXY/unit" "$VAR/alt/proxy/unit"; then
+    rm -f /usr/local/lib/pdh-internet/ausweis*
   fi
 }
 watch_done() { [[ ${S[nc_open]:-0} == 1 ]] || watch_off; } # für Nextcloud läuft er weiter (nc_later)
@@ -346,25 +357,31 @@ put() { # put <Quelle> <Ziel>: eigene Datei anlegen oder ersetzen; ohne Quelle e
 }
 
 # Der Vermittler läuft aus einer eigenen Kopie des Programms, also auch, wenn das PDH auf eine ältere Fassung zurückgeht.
-# „vermittler.alt“ ist die zuletzt gestartete Fassung und liegt nur da, solange ein Wechsel nicht abgeschlossen ist.
-program_back() { [[ ! -f $LIB/vermittler.alt ]] || mv -f "$LIB/vermittler.alt" "$LIB/vermittler"; }
+# Welche Kopie, sagt der Dienst: mit eigenem Zertifikat „ausweis“, sonst „vermittler“. Fassungen vor 0.82.532 kennen und ersetzen nur
+# „vermittler“; ihr Programm wiese sich nicht aus.
+# „….alt“ ist die zuletzt gestartete Fassung und liegt nur da, solange ein Wechsel nicht abgeschlossen ist.
+EXE=$LIB/vermittler
+which_program() { EXE=$LIB/vermittler; ! grep -qs "^ExecStart=$LIB/ausweis " "$PROXY/unit" || EXE=$LIB/ausweis; }
+program_back() { [[ ! -f $EXE.alt ]] || mv -f "$EXE.alt" "$EXE"; }
 program() { # program <Quelle>: bereitlegen; ein unterbrochener Wechsel wird vorher zurückgenommen
   program_back || return 1
-  if [[ ! -x $1 ]]; then [[ -x $LIB/vermittler ]]; return; fi
-  cmp -s "$1" "$LIB/vermittler" && return 0
-  (umask 022; mkdir -p "$LIB") && install -m 755 "$1" "$LIB/vermittler.neu" || return 1
-  if [[ -x $LIB/vermittler ]]; then
-    install -m 755 "$LIB/vermittler" "$LIB/vermittler.alt.neu" && sync && mv -f "$LIB/vermittler.alt.neu" "$LIB/vermittler.alt" || return 1
+  if [[ ! -x $1 ]]; then [[ -x $EXE ]]; return; fi
+  cmp -s "$1" "$EXE" && return 0
+  (umask 022; mkdir -p "$LIB") && install -m 755 "$1" "$EXE.neu" || return 1
+  if [[ -x $EXE ]]; then
+    install -m 755 "$EXE" "$EXE.alt.neu" && sync && mv -f "$EXE.alt.neu" "$EXE.alt" || return 1
   fi
-  sync && mv -f "$LIB/vermittler.neu" "$LIB/vermittler"
+  sync && mv -f "$EXE.neu" "$EXE"
 }
 relay_start() { # relay_start <Programm>: mit dem neuen Programm starten; geht das nicht, mit dem bisherigen. 0 = einer läuft
+  which_program
   program "$1" || return 1
   if relay_up; then
-    rm -f /usr/local/lib/pdh-internet/vermittler.alt
+    rm -f /usr/local/lib/pdh-internet/vermittler.alt /usr/local/lib/pdh-internet/ausweis.alt
+    [[ -x $LIB/vermittler ]] || install -m 755 "$EXE" "$LIB/vermittler" # ältere Fassungen starten beim Zurücknehmen nur, wenn es das gibt
     return 0
   fi
-  [[ -f $LIB/vermittler.alt ]] || return 1
+  [[ -f $EXE.alt ]] || return 1
   program_back && relay_up
 }
 keep_script() { # Notausgang auch dann, wenn eine ältere Fassung des PDH $SELF ersetzt: Sie kennt den Proxy nicht und ließe ihn stehen
@@ -392,6 +409,8 @@ sync_proxy() { # verteilen, was in $PROXY steht. Der Vermittler endet erst nach 
   systemctl daemon-reload || return 1
   [[ -f $PROXY/unit ]] || return 0
   systemctl enable --quiet "$RELAY.service" && relay_start "${J[agent]:-}" || {
+    # Lief sie schon vor der Änderung nicht, ist der vorige Stand damit wiederhergestellt; systemd versucht es weiter
+    if ((UNDO)) && [[ ${S[relay_down]:-0} == 1 ]]; then WARN+=" Die Verbindung zum Proxy läuft nicht, wie schon vor der Änderung."; return 0; fi
     WHY="Die Verbindung zum Proxy startet auf diesem Server nicht (z. B. in einem LXC-Container)."
     return 1
   }
@@ -448,7 +467,7 @@ docker_later() {
   [[ ${S[action]:-} != proxy_* ]] || WARN+=" Bis dahin lädt es womöglich keine neuen Abbilder."
 }
 
-PROXYFILES="conf env apt nc login unit"
+PROXYFILES="conf env apt nc login unit" # wie inet.ProxyFiles
 copy_certs() { local f; for f in "$1"/*.crt; do [[ -f $f ]] && { cp "$f" "$2/" || return 1; }; done; return 0; }
 copy_proxy() { # copy_proxy <von> <nach>: Den Zielordner gibt es danach immer
   local f
@@ -495,6 +514,7 @@ restore() { # restore <Grund>
   local from=$VAR/alt k
   [[ ${S[end]:-} != off ]] || from=$VAR/leer # gibt es nicht: nichts bleibt eingetragen
   UNDO=1
+  job_gone
   # Noch nicht bestätigt: Docker hat die Änderung nur übernommen, wenn es seither neu gestartet ist
   if [[ ${S[phase]:-} == applying || ${S[phase]:-} == wait ]] && [[ ${S[end]:-} != off ]]; then
     k=$(docker_run)
@@ -534,12 +554,13 @@ restore() { # restore <Grund>
 # ── Befehle ───────────────────────────────────────────────────────────────
 pending() { [[ ${S[phase]:-} == applying || ${S[phase]:-} == wait || ${S[phase]:-} == restore_failed ]]; }
 
-check_new() { # Dateien im Auftrag noch einmal mit openssl prüfen
+check_new() { # Dateien im Auftrag noch einmal prüfen: Zertifikate mit openssl, den Proxy samt eigenem Zertifikat wie der Vermittler beim Start
   local f n fp
   [[ -d $JOB/neu/proxy ]] || return 1
   if [[ -n $(ls -A "$JOB/neu/proxy") ]]; then
     for f in "$JOB"/neu/proxy/*; do [[ -f $f && ! -L $f && " $PROXYFILES " == *" $(basename "$f") "* ]] || return 1; done
     for n in conf env apt nc; do [[ -s $JOB/neu/proxy/$n ]] || return 1; done
+    "${J[agent]}" internet-angaben "$JOB/neu/proxy" >/dev/null 2>&1 || return 1
   fi
   for f in "$JOB"/neu/*; do
     [[ -e $f && $f != "$JOB/neu/proxy" ]] || continue
@@ -560,8 +581,8 @@ job_gone() {
 
 cmd_anwenden() {
   local k v agent bad
-  trap job_gone EXIT # auch nach einer Ablehnung bleibt kein Kennwort liegen
-  while IFS='=' read -r k v; do [[ $k =~ ^[a-z_]+$ ]] && J[$k]=$v; done <"$JOB/auftrag" || die "Kein Auftrag"
+  trap job_gone EXIT # auch nach einer Ablehnung bleiben Kennwort und Schlüssel nicht liegen
+  while IFS='=' read -r k v; do [[ $k =~ ^[a-z_]+$ ]] && J[$k]=$v; done <"$JOB/auftrag" || reject "Der Auftrag ist unvollständig. Es wurde nichts geändert."
   lock 60 || reject "Es läuft schon eine Änderung am Internetzugang. Es wurde nichts geändert."
   load
   pending && reject "Eine Änderung wartet noch auf Bestätigung. Es wurde nichts geändert."
@@ -596,10 +617,12 @@ cmd_anwenden() {
   fi
   rm -rf /var/lib/pdh-internet/alt.vor /run/pdh-internet/zurueck-fertig
   [[ ! -d $VAR/alt ]] || mv "$VAR/alt" "$VAR/alt.vor" || reject "Die Sicherung ist gescheitert. Es wurde nichts geändert."
+  local down=0
+  [[ ! -f $PROXY/unit ]] || systemctl is-active --quiet "$RELAY.service" || down=1
   k=0 # Hinweis zu Docker nicht beim Eintragen eines Zertifikats: Dort steht er schon am Häkchen
   [[ ${J[action]:-} != add && ${J[docker]:-0} != 1 ]] && k=1
   if ! mv "$VAR/alt.neu" "$VAR/alt" || ! sync || ! save id "${J[id]}" phase applying by "${J[by]:-}" action "${J[action]:-}" docker "${J[docker]:-0}" \
-    docker_done 0 docker_hint "$k" docker_run "$(docker_run)" end "" undo_at "" started "$(date +%s)" deadline "" msg "" warn "" nc_open 0 nc_warn "" confirmed_by "" changed "$(date +%s)"; then
+    docker_done 0 docker_hint "$k" docker_run "$(docker_run)" relay_down "$down" end "" undo_at "" started "$(date +%s)" deadline "" msg "" warn "" nc_open 0 nc_warn "" confirmed_by "" changed "$(date +%s)"; then
     load # der alte Zustand gilt weiter, samt seiner Sicherung
     if [[ -d $VAR/alt.vor ]]; then
       rm -rf /var/lib/pdh-internet/alt
@@ -637,6 +660,7 @@ cmd_bestaetigen() { # bestaetigen <id> <wer>
   (($(date +%s) < ${S[deadline]:-0})) || die "Die Frist ist abgelaufen, die Änderung wird zurückgenommen."
   save phase confirmed confirmed_by "${2:-}" deadline "" changed "$(date +%s)" || die "Der Zustand ließ sich nicht speichern."
   forget_login
+  job_gone
   watch_done
   echo "Bestätigt."
 }
@@ -679,7 +703,7 @@ cmd_zurueck() { # zurueck [--docker] [--id <Kennung>]; mit Kennung (von der Seit
     [[ $docker == 1 ]] && S[docker_done]=1
   else
     [[ ${S[phase]:-} != confirmed || -d $VAR/alt ]] ||
-      die "Die letzte Änderung lässt sich nicht mehr zurücknehmen: Ein altes Kennwort hebt der Server nach dem Bestätigen nicht auf. Alles entfernen: sudo pdh-internet aus"
+      die "Die letzte Änderung lässt sich nicht mehr zurücknehmen: Ein altes Kennwort oder Zertifikat hebt der Server nach dem Bestätigen nicht auf. Alles entfernen: sudo pdh-internet aus"
     [[ ${S[phase]:-} == confirmed ]] || die "Es gibt keine Änderung zum Zurücknehmen. Alles entfernen: sudo pdh-internet aus"
     # Das Häkchen von damals gilt nicht mehr: Docker startet nur mit --docker neu
     S[docker_done]=$docker S[docker_hint]=1 S[end]=""
@@ -716,9 +740,10 @@ cmd_abgleich() { # abgleich <Programm>: nach einem Update den Vermittler auf das
   fi
   keep_script || die "$LIB ist nicht beschreibbar."
   [[ -f $PROXY/unit && -x ${1:-} ]] || return 0
-  if [[ ! -f $LIB/vermittler.alt ]] && cmp -s "$1" "$LIB/vermittler" && systemctl is-active --quiet "$RELAY.service"; then return 0; fi
+  which_program
+  if [[ ! -f $EXE.alt ]] && cmp -s "$1" "$EXE" && systemctl is-active --quiet "$RELAY.service"; then return 0; fi
   relay_start "$1" || die "Der Vermittler startet weder mit dem neuen noch mit dem bisherigen Programm. Der Server versucht es weiter." # Restart=always
-  cmp -s "$1" "$LIB/vermittler" || die "Der Vermittler startet mit dem neuen Programm nicht, der bisherige läuft weiter."
+  cmp -s "$1" "$EXE" || die "Der Vermittler startet mit dem neuen Programm nicht, der bisherige läuft weiter."
   echo "Vermittler abgeglichen."
 }
 
@@ -755,7 +780,9 @@ cmd_status() {
   if [[ -f $PROXY/conf ]]; then
     f="ohne Anmeldung"
     [[ -f $PROXY/login ]] && f="mit Anmeldung"
+    grep -q '^ident=' "$PROXY/conf" && f+=", mit eigenem Zertifikat"
     echo "Proxy vom PDH: $(sed -n 's/^url=//p' "$PROXY/conf") ($f)"
+    [[ $f != *Zertifikat* ]] || sed -n 's/^ident=//p' "$PROXY/conf" | tr '|' '\n' | openssl x509 -noout -subject -enddate -fingerprint -sha256
     [[ ! -f $PROXY/unit ]] || echo "Verbindung zum Proxy ($RELAY.service): $(systemctl is-active "$RELAY.service")"
   else echo "Proxy vom PDH: keiner"; fi
 }
