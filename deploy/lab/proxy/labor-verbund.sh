@@ -161,7 +161,7 @@ icheck() { api "$A" proxy/check "$(ID=$2 python -c 'import json,os,sys; i=os.env
 iset() { change "{\"action\":\"proxy_set\",\"draft\":\"$(icheck "$R" "$1" | draft)\",\"docker\":false,\"nextcloud\":\"\",\"by\":\"Labor\"}"; }
 kleaks() { printf '%s\n' "$2" | sed -n '/BEGIN PRIVATE KEY/,/END PRIVATE KEY/p' | sed -n '6,20p' | x "$1" 'cat >/tmp/muster
     f() { grep -qaF -f /tmp/muster && echo "$1"; }
-    journalctl --no-pager -o export | f Journal
+    journalctl --no-pager -o export | f Journal; exec 2>/dev/null # Prozesse enden zwischendurch
     for p in /proc/[0-9]*; do n=$(cat $p/comm 2>/dev/null); tr "\0" "\n" <$p/cmdline 2>/dev/null | f "Aufruf $n"; tr "\0" "\n" <$p/environ 2>/dev/null | f "Umgebung $n"; done
     grep -rlaF -f /tmp/muster /etc /run /var/lib /var/log /opt/pdh 2>/dev/null; true' |
     grep -vE "^(${3:-/etc/pdh-internet/ident|/var/lib/pdh-internet/alt(\.[a-z]+)?/proxy/ident|/run/credentials/pdh-internet.service/ident})\$" | sort -u | tr '\n' ' '; } # kleaks <server> <pem> [erlaubt]
@@ -185,6 +185,9 @@ x "$B" 'pdh-internet aus >/dev/null 2>&1'; for i in $(seq 30); do [[ $(v "$A" pe
 is "Angleichen bringt das Zertifikat mit" "$(api "$A" sync '{"by":"Labor","docker":false}')" '"ok":true'; is "fertig" "$(until_v "$A" job.phase "done")" "done"; ready; is "gleich" "$(same)" gleich; is "$B weist sich aus" "$(sees "$B")" "CN=pdh-eins"
 is "nicht in der Datenbank" "$(x "$A" 'cd /; runuser -u postgres -- pg_dump pdh' | grep -cF "$(sed -n '/BEGIN PRIVATE/,$p' <<<"$E1" | sed -n 8p)")=" "0="
 is "bereit" "$(mirror)" bereit
+B1=$(json url "$Q" user labor password "$PW" direct ""); B1=$(api "$A" proxy/check "${B1%\}*}, \"no_ident\": true, \"keys\": [\"github\",\"go-proxy\"]}" | draft)
+is "zurück zum Proxy mit Anmeldung" "$(change "{\"action\":\"proxy_set\",\"draft\":\"$B1\",\"docker\":false,\"nextcloud\":\"\",\"by\":\"Labor\"}")" '"ok":true'; is "fertig" "$(done_ok)" "done"; ready; is "gleich" "$(same)" gleich
+for s in eins zwei; do is "$s: Schlüssel weg" "[$(kleaks $s "$E1" nichts)]" "[]"; done; is "bereit" "$(mirror)" bereit
 
 echo "7. Rollentausch"
 swap; is "getauscht" "$(role "$A")" "aktiv primary"; is "bereit" "$(mirror)" bereit; ready

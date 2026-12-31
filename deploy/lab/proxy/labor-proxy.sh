@@ -88,7 +88,7 @@ x 'chmod 750 /usr/local/bin; systemctl restart pdh-internet'; is "startet auch a
 confirm; LOGIN=$(etc)
 is "kein altes Kennwort aufgehoben" "$(printf %s "$PW" | leaks | grep -v credentials)" /etc/pdh-internet/login; set_proxy $Q labor '' .vier.example >/dev/null; until_phase wait >/dev/null; confirm; ready
 is "auch nach einer weiteren Änderung" "[$(x 'ls -d /var/lib/pdh-internet/alt* 2>/dev/null')]" "[]"
-is "zurueck sagt, warum nicht" "$(x 'pdh-internet zurueck 2>&1')" "Ein altes Kennwort hebt der Server nach dem Bestätigen nicht auf"
+is "zurueck sagt, warum nicht" "$(x 'pdh-internet zurueck 2>&1')" "Ein altes Kennwort oder Zertifikat hebt der Server nach dem Bestätigen nicht auf"
 set_proxy $Q labor '' .labor.example >/dev/null; until_phase wait >/dev/null; confirm; ready; LOGIN=$(etc)
 
 echo "5. Ändern ohne neues Kennwort, Frist, Zurücknehmen"

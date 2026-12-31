@@ -218,6 +218,7 @@ ti-eye-check
 ti-eye-exclamation
 ti-eye-off
 ti-file
+ti-file-alert
 ti-file-analytics
 ti-file-certificate
 ti-file-check
@@ -290,6 +291,7 @@ ti-icons
 ti-id
 ti-id-badge
 ti-id-badge-2
+ti-id-badge-off
 ti-inbox
 ti-info-circle
 ti-italic
