@@ -132,11 +132,11 @@ func TestClusterCompare(t *testing.T) {
 
 func TestProxyCheck(t *testing.T) {
 	ok := Proxy{URL: "http://proxy.example:3128", User: "ada", Direct: []string{".haus.example", "203.0.113.0/24"}}
-	if err := ok.Check("x"); err != nil {
+	if err := ok.Check("x", ""); err != nil {
 		t.Error(err)
 	}
 	for _, p := range []Proxy{{URL: "proxy.example:3128"}, {URL: "http://x:1\nA=1"}, {URL: ok.URL, User: "a\nb"}, {URL: ok.URL, Direct: []string{"a b"}}} {
-		if p.Check("x") == nil {
+		if p.Check("x", "") == nil {
 			t.Errorf("angenommen: %+v", p)
 		}
 	}

@@ -235,6 +235,12 @@ func inetExplain(lang string, r inet.Result) (kind, icon, text, next string) {
 		return l("err", "ti-lock", tr(lang, "Der Proxy verlangt eine Anmeldeart, die das PDH nicht kann"), tr(lang, "Den Betreuer um die Anmeldeart „Basic“ bitten oder darum, den Server an seiner Adresse zu erkennen."))
 	case inet.StateProxyDeny:
 		return l("err", "ti-ban", tr(lang, "Der Proxy lehnt das Ziel ab"), tr(lang, "Freigabe beim Betreuer anfordern (Freigabeliste)."))
+	case inet.StateProxyTrust:
+		return l("err", "ti-shield-x", tr(lang, "Der Server vertraut dem Zertifikat des Proxys nicht"), tr(lang, "Das Stammzertifikat dazu zuerst oben unter „Stammzertifikate der Firewall“ eintragen. Es kommt vom Betreuer. Stimmt der Name in der Proxy-Adresse?"))
+	case inet.StateProxyNeed:
+		return l("err", "ti-id-badge-2", tr(lang, "Der Proxy verlangt ein eigenes Zertifikat"), tr(lang, "Beim Proxy unter „Eigenes Zertifikat“ die Datei des Betreuers wählen."))
+	case inet.StateProxyCert:
+		return l("err", "ti-id-badge-2", tr(lang, "Der Proxy nimmt das eigene Zertifikat nicht an"), tr(lang, "Den Betreuer fragen: Ist es für diesen Server ausgestellt, noch gültig und am Proxy zugelassen?"))
 	case inet.StateCertDate:
 		return l("err", "ti-calendar-x", tr(lang, "Das Zertifikat des Ziels gilt gerade nicht"), tr(lang, "Uhrzeit und Datum des Servers prüfen."))
 	case inet.StateCertOther:
@@ -383,7 +389,7 @@ func (h *Handler) inetPanelFor(ctx context.Context, r *http.Request) *inetPanel 
 	}
 	p.Polling = p.Applying || p.Wait || p.Failed
 	p.cluster()
-	p.Proxy = inetProxyCardFor(st)
+	p.Proxy = inetProxyCardFor(lang, st)
 	last := h.inetLast(ctx)
 	if p.Stale = err == nil && last.stale(st); p.Stale {
 		last = inetLastProbe{}
@@ -829,7 +835,16 @@ func (h *Handler) inetExpiryDaily(ctx context.Context, now time.Time) {
 	raw := h.certSetting(ctx, keyInetExpiry)
 	told := map[string]string{}
 	_ = json.Unmarshal([]byte(raw), &told)
-	next := inetExpiryRun(st.Certs, told, now, func(c inet.Cert, stage string) {
+	all, own := st.Certs, ""
+	if p := st.Proxy; p != nil && p.Cert != nil && !p.Cert.NotAfter.IsZero() {
+		all, own = append(slices.Clone(all), *p.Cert), p.Cert.Fingerprint
+	}
+	next := inetExpiryRun(all, told, now, func(c inet.Cert, stage string) {
+		if c.Fingerprint == own {
+			h.notifyAdmins(ctx, inetIdentExpiry(c, stage))
+			componentLog("internetzugang").Warn().Str("fingerabdruck", c.Fingerprint).Str("stufe", stage).Time("gueltig_bis", c.NotAfter).Msg("eigenes zertifikat läuft ab")
+			return
+		}
 		day := c.NotAfter.Local().Format("02.01.2006")
 		text := "Internetzugang: Das Stammzertifikat „" + c.Name + "“ läuft am " + day + " ab. Bitte beim Betreuer der Firewall das neue anfordern und unter Server-Einstellungen › Internetzugang eintragen. Beide gelten nebeneinander."
 		if stage == "ab" {

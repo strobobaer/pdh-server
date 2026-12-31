@@ -13,7 +13,8 @@
 # trotzdem „applying“, wurde der Lauf abgebrochen – der Wecker nimmt ihn dann sofort zurück.
 # Angefasst wird nur Eigenes: Dateien mit der Zeile $MARK. Fremde Dateien bleiben immer liegen.
 # Zertifikate und Proxy sind ein gemeinsamer Stand: $ETC/certs und $PROXY. Die Dateien in $PROXY erzeugt der Agent
-# (internal/inet/proxy.go), hier werden sie nur verteilt. „login“ enthält das Kennwort: nie ausgeben, nie als Argument.
+# (internal/inet/proxy.go), hier werden sie nur verteilt. „login“ enthält das Kennwort, „ident“ das eigene Zertifikat
+# mit Schlüssel: nie ausgeben, nie als Argument.
 # $PROXY liegt neben /etc/pdh, denn das wird gesichert und gespiegelt; außerdem kennen ältere Fassungen dieses Skripts den Proxy
 # nicht und räumen $ETC ganz ab. In Sicherung und Auftrag heißt der Ordner „proxy“: leer = kein Proxy, fehlt er, stammt der
 # Stand von einer solchen Fassung, und der Proxy bleibt, wie er ist.
@@ -102,15 +103,23 @@ watch_off() {
   rm -f /etc/systemd/system/pdh-internet-wecker.service /etc/systemd/system/pdh-internet-wecker.timer
   systemctl daemon-reload
 }
-forget_login() { # nach dem Abschluss: kein altes Kennwort aufheben. Ein geänderter Proxy lässt sich dann nicht mehr zurücknehmen.
-  if [[ -f $VAR/alt/proxy/login ]]; then
-    if cmp -s "$VAR/alt/proxy/conf" "$PROXY/conf" && cmp -s "$VAR/alt/proxy/login" "$PROXY/login"; then
+secret_in() { [[ -f $1/login || -f $1/ident ]]; }
+same_proxy() { # Angaben, Kennwort und eigenes Zertifikat unverändert?
+  local f
+  for f in conf login ident; do
+    [[ -f $VAR/alt/proxy/$f || -f $PROXY/$f ]] || continue
+    cmp -s "$VAR/alt/proxy/$f" "$PROXY/$f" || return 1
+  done
+}
+forget_login() { # nach dem Abschluss: kein altes Kennwort und keinen alten Schlüssel aufheben. Ein geänderter Proxy lässt sich dann nicht mehr zurücknehmen.
+  if secret_in "$VAR/alt/proxy"; then
+    if same_proxy; then
       rm -rf /var/lib/pdh-internet/alt/proxy # nur Zertifikate geändert: Beim Zurücknehmen bleibt der Proxy, wie er ist
     else
       rm -rf /var/lib/pdh-internet/alt
     fi
   fi
-  if [[ -f $VAR/alt.vor/proxy/login || -f $VAR/alt.neu/proxy/login ]]; then
+  if secret_in "$VAR/alt.vor/proxy" || secret_in "$VAR/alt.neu/proxy"; then
     rm -rf /var/lib/pdh-internet/alt.vor /var/lib/pdh-internet/alt.neu
   fi
   if [[ ! -f $PROXY/conf && ! -f $VAR/alt/proxy/conf ]]; then
@@ -448,7 +457,7 @@ docker_later() {
   [[ ${S[action]:-} != proxy_* ]] || WARN+=" Bis dahin lädt es womöglich keine neuen Abbilder."
 }
 
-PROXYFILES="conf env apt nc login unit"
+PROXYFILES="conf env apt nc login ident unit" # wie inet.ProxyFiles
 copy_certs() { local f; for f in "$1"/*.crt; do [[ -f $f ]] && { cp "$f" "$2/" || return 1; }; done; return 0; }
 copy_proxy() { # copy_proxy <von> <nach>: Den Zielordner gibt es danach immer
   local f
@@ -540,6 +549,12 @@ check_new() { # Dateien im Auftrag noch einmal mit openssl prüfen
   if [[ -n $(ls -A "$JOB/neu/proxy") ]]; then
     for f in "$JOB"/neu/proxy/*; do [[ -f $f && ! -L $f && " $PROXYFILES " == *" $(basename "$f") "* ]] || return 1; done
     for n in conf env apt nc; do [[ -s $JOB/neu/proxy/$n ]] || return 1; done
+    n=$(sed -n 's/^cert=//p' "$JOB/neu/proxy/conf")
+    if [[ -n $n || -e $JOB/neu/proxy/ident ]]; then # eigenes Zertifikat: vollständig und das genannte
+      grep -q -- '-----BEGIN PRIVATE KEY-----' "$JOB/neu/proxy/ident" 2>/dev/null || return 1
+      fp=$(openssl x509 -in "$JOB/neu/proxy/ident" -noout -fingerprint -sha256 2>/dev/null | sed 's/.*=//; s/://g' | tr 'A-F' 'a-f')
+      [[ $n == "$fp" ]] || return 1
+    fi
   fi
   for f in "$JOB"/neu/*; do
     [[ -e $f && $f != "$JOB/neu/proxy" ]] || continue
@@ -560,7 +575,7 @@ job_gone() {
 
 cmd_anwenden() {
   local k v agent bad
-  trap job_gone EXIT # auch nach einer Ablehnung bleibt kein Kennwort liegen
+  trap job_gone EXIT # auch nach einer Ablehnung bleiben Kennwort und Schlüssel nicht liegen
   while IFS='=' read -r k v; do [[ $k =~ ^[a-z_]+$ ]] && J[$k]=$v; done <"$JOB/auftrag" || die "Kein Auftrag"
   lock 60 || reject "Es läuft schon eine Änderung am Internetzugang. Es wurde nichts geändert."
   load
@@ -679,7 +694,7 @@ cmd_zurueck() { # zurueck [--docker] [--id <Kennung>]; mit Kennung (von der Seit
     [[ $docker == 1 ]] && S[docker_done]=1
   else
     [[ ${S[phase]:-} != confirmed || -d $VAR/alt ]] ||
-      die "Die letzte Änderung lässt sich nicht mehr zurücknehmen: Ein altes Kennwort hebt der Server nach dem Bestätigen nicht auf. Alles entfernen: sudo pdh-internet aus"
+      die "Die letzte Änderung lässt sich nicht mehr zurücknehmen: Ein altes Kennwort oder Zertifikat hebt der Server nach dem Bestätigen nicht auf. Alles entfernen: sudo pdh-internet aus"
     [[ ${S[phase]:-} == confirmed ]] || die "Es gibt keine Änderung zum Zurücknehmen. Alles entfernen: sudo pdh-internet aus"
     # Das Häkchen von damals gilt nicht mehr: Docker startet nur mit --docker neu
     S[docker_done]=$docker S[docker_hint]=1 S[end]=""
@@ -755,7 +770,9 @@ cmd_status() {
   if [[ -f $PROXY/conf ]]; then
     f="ohne Anmeldung"
     [[ -f $PROXY/login ]] && f="mit Anmeldung"
+    [[ -f $PROXY/ident ]] && f+=", mit eigenem Zertifikat"
     echo "Proxy vom PDH: $(sed -n 's/^url=//p' "$PROXY/conf") ($f)"
+    [[ ! -f $PROXY/ident ]] || openssl x509 -in "$PROXY/ident" -noout -subject -enddate -fingerprint -sha256
     [[ ! -f $PROXY/unit ]] || echo "Verbindung zum Proxy ($RELAY.service): $(systemctl is-active "$RELAY.service")"
   else echo "Proxy vom PDH: keiner"; fi
 }

@@ -10,6 +10,7 @@ import (
 	"crypto/tls"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"net"
@@ -39,8 +40,10 @@ var relayMethods = []string{http.MethodGet, http.MethodHead, http.MethodPost} //
 type Relay struct {
 	Upstream *url.URL    // samt Anmeldung
 	TLS      *tls.Config // nur für https-Proxys; nil = Bestand des Systems
+	Ident    string      // eigenes Zertifikat samt Schlüssel (client.go), "" = keines
 	Log      func(string)
 
+	asked   atomic.Bool   // der Proxy hat nach einem Zertifikat gefragt
 	idle    time.Duration // 0 = relayIdle
 	targets outside
 	tunnels atomic.Int32
@@ -106,9 +109,8 @@ func (r *Relay) init() {
 			plainError(resp)
 			return nil
 		},
-		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, _ error) {
-			r.say("Der Proxy ist nicht erreichbar")
-			r.fail(w, http.StatusBadGateway, refuseDown)
+		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, err error) {
+			r.down(w, err, "Der Proxy ist nicht erreichbar")
 		}}
 }
 
@@ -164,12 +166,93 @@ func (r *Relay) dial(ctx context.Context) (net.Conn, error) {
 		cfg = r.TLS.Clone()
 	}
 	cfg.ServerName = r.Upstream.Hostname()
-	t := tls.Client(c, cfg)
-	if err := t.HandshakeContext(ctx); err != nil {
+	own, err := identPair(r.Ident)
+	if err != nil {
 		c.Close()
 		return nil, err
 	}
-	return t, nil
+	p := &proxyConn{own: own != nil}
+	// Nur hier, gegenüber dem Proxy: Die Verbindung zum Ziel bauen die Programme selbst auf und sehen das Zertifikat nie
+	cfg.GetClientCertificate = func(*tls.CertificateRequestInfo) (*tls.Certificate, error) {
+		p.asked = true
+		r.asked.Store(true)
+		if own == nil {
+			return &tls.Certificate{}, nil
+		}
+		return own, nil // auch, wenn der Proxy andere Aussteller nennt: Dann sagt er selbst, dass es nicht passt
+	}
+	p.Conn = tls.Client(c, cfg)
+	if err := p.HandshakeContext(ctx); err != nil {
+		c.Close()
+		return nil, p.why(err)
+	}
+	return p, nil
+}
+
+var (
+	errTrust = errors.New("proxy: Aussteller unbekannt")
+	errNeed  = errors.New("proxy: verlangt ein Zertifikat")
+	errCert  = errors.New("proxy: nimmt das Zertifikat nicht an")
+)
+
+// proxyConn: verschlüsselte Verbindung zum Proxy. Ob er das Zertifikat annimmt, zeigt sich bei TLS 1.3 erst beim ersten Lesen.
+type proxyConn struct {
+	*tls.Conn
+	asked, own bool
+	got        atomic.Bool // der Proxy hat geantwortet
+}
+
+func (p *proxyConn) Read(b []byte) (int, error) {
+	n, err := p.Conn.Read(b)
+	if n > 0 {
+		p.got.Store(true)
+	} else if err != nil && !p.got.Load() {
+		err = p.why(err)
+	}
+	return n, err
+}
+
+func (p *proxyConn) Write(b []byte) (int, error) {
+	n, err := p.Conn.Write(b)
+	if err != nil && !p.got.Load() {
+		err = p.why(err)
+	}
+	return n, err
+}
+
+// why: Liegt es am Vertrauen oder am Zertifikat? Ein Proxy, der danach gefragt hat und dann ohne Antwort auflegt, lehnt es ab.
+func (p *proxyConn) why(err error) error {
+	var bad *tls.CertificateVerificationError
+	var op *net.OpError
+	var ne net.Error
+	switch {
+	case errors.As(err, &bad):
+		return fmt.Errorf("%w: %w", errTrust, err)
+	case !p.asked || errors.Is(err, net.ErrClosed) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || errors.As(err, &ne) && ne.Timeout(),
+		errors.As(err, &op) && op.Op == "local error": // hier entdeckt, nicht vom Proxy gemeldet
+		return err
+	case errors.As(err, &op) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF):
+		if p.own {
+			return fmt.Errorf("%w: %w", errCert, err)
+		}
+		return fmt.Errorf("%w: %w", errNeed, err)
+	}
+	return err
+}
+
+// down: Der Proxy ist nicht nutzbar; Grund für Protokoll und Probe.
+func (r *Relay) down(w http.ResponseWriter, err error, other string) {
+	why := refuseDown
+	switch {
+	case errors.Is(err, errTrust):
+		why, other = refuseTrust, "Dem Zertifikat des Proxys vertraut der Server nicht"
+	case errors.Is(err, errNeed):
+		why, other = refuseNeed, "Der Proxy verlangt ein eigenes Zertifikat"
+	case errors.Is(err, errCert):
+		why, other = refuseCert, "Der Proxy nimmt das eigene Zertifikat nicht an"
+	}
+	r.say(other)
+	r.fail(w, http.StatusBadGateway, why)
 }
 
 func (r *Relay) tunnel(w http.ResponseWriter, req *http.Request) {
@@ -189,8 +272,7 @@ func (r *Relay) tunnel(w http.ResponseWriter, req *http.Request) {
 	}
 	up, err := r.dial(req.Context())
 	if err != nil {
-		r.say("Der Proxy ist nicht erreichbar")
-		r.fail(w, http.StatusBadGateway, refuseDown)
+		r.down(w, err, "Der Proxy ist nicht erreichbar")
 		return
 	}
 	defer up.Close()
@@ -207,8 +289,7 @@ func (r *Relay) tunnel(w http.ResponseWriter, req *http.Request) {
 		resp, err = http.ReadResponse(br, &http.Request{Method: http.MethodConnect})
 	}
 	if err != nil {
-		r.say("Der Proxy antwortet nicht verständlich")
-		r.fail(w, http.StatusBadGateway, refuseDown)
+		r.down(w, err, "Der Proxy antwortet nicht verständlich")
 		return
 	}
 	if resp.StatusCode != http.StatusOK {

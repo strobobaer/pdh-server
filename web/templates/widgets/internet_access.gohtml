@@ -37,6 +37,9 @@
   <dt>{{t "Adresse"}}</dt><dd><b>{{.URL}}</b></dd>
   <dt>{{t "Anmeldung"}}</dt><dd>{{if .User}}{{t "mit Kennwort als „%s“" .User}}{{else}}{{t "ohne Anmeldung"}}{{end}}</dd>
   <dt>{{t "Ausnahmen"}}</dt><dd>{{range $i, $e := .Direct}}{{if $i}}, {{end}}{{$e}}{{else}}{{t "keine eigenen"}}{{end}}</dd>
+  {{with .Own}}<dt>{{t "Eigenes Zertifikat"}}</dt><dd><b>{{.Name}}</b>{{with .Issuer}} · {{t "Aussteller"}}: {{.}}{{end}}</dd>
+  <dt>{{t "Gültig bis"}}</dt><dd><span class="ia-{{.Kind}}">{{.Until}}{{if and .Until .Note}} · {{end}}{{.Note}}</span></dd>
+  <dt>{{t "Fingerabdruck (SHA-256)"}}</dt><dd><code>{{.Pretty}}</code></dd>{{end}}
 </dl>{{end}}
 
 {{define "internet-proxy"}}
@@ -66,6 +69,7 @@
     <input type="hidden" name="draft" value="{{.Proxy.Draft.ID}}">
     {{if .Proxy.NoneOK}}<div class="ia-box err" role="alert"><i class="ti ti-alert-circle ia-err" aria-hidden="true"></i> {{t "Mit diesen Angaben ist kein Ziel erreichbar. Bitte Adresse und Anmeldung prüfen, bevor du sie anwendest."}}</div>{{end}}
     {{if .Proxy.PlainLogin}}<div class="ia-box warn"><i class="ti ti-eye ia-warn" aria-hidden="true"></i> {{t "Benutzer und Kennwort sind auf dem Weg zur Firewall lesbar, das ist bei http:// immer so. Nimm https://, wenn der Proxy es anbietet. Sonst bitte ein eigenes Konto nur für diesen Server verwenden."}}</div>{{end}}
+    {{if .Proxy.Unasked}}<div class="ia-box warn"><i class="ti ti-id-badge-off ia-warn" aria-hidden="true"></i> {{t "Der Proxy hat nicht nach dem eigenen Zertifikat gefragt. Er lässt den Server auch ohne durch oder erkennt ihn an etwas anderem. Bitte mit dem Betreuer klären, ob das Zertifikat gebraucht wird."}}</div>{{end}}
     {{template "internet-proxy-missing" .}}
     {{if .Proxy.Trial}}<details style="margin-bottom:var(--sp-3)" open><summary style="cursor:pointer">{{t "So kämen die Ziele über diesen Proxy an"}}</summary>{{template "internet-rows" .Proxy.Trial}}</details>{{end}}
     {{template "internet-peer-trial" .}}
@@ -77,12 +81,22 @@
   </form>
   {{else}}
   <details{{if .Proxy.Open}} open{{end}}><summary style="cursor:pointer;margin-bottom:var(--sp-2)">{{if .Proxy.Now}}{{t "Proxy ändern …"}}{{else}}{{t "Proxy eintragen …"}}{{end}}</summary>
-  <form hx-post="/admin/server-config/internet/proxy-check" hx-sync="#internet-panel:replace" hx-target="#internet-panel" hx-swap="outerHTML" hx-disabled-elt="find button" data-band-action autocomplete="off">
+  <form hx-post="/admin/server-config/internet/proxy-check" hx-encoding="multipart/form-data" hx-sync="#internet-panel:replace" hx-target="#internet-panel" hx-swap="outerHTML" hx-disabled-elt="find button" data-band-action autocomplete="off">
     <label class="ia-field">{{t "Proxy-Adresse"}}<input class="form-input" name="proxy_url" value="{{.Proxy.URL}}" placeholder="http://proxy.firma.local:3128" inputmode="url" autocapitalize="off" spellcheck="false" maxlength="300" required></label>
     <label class="ia-field">{{t "Benutzer (leer = ohne Anmeldung)"}}<input class="form-input" name="proxy_user" value="{{.Proxy.User}}" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="200"></label>
     <label class="ia-field">{{t "Kennwort für den Proxy"}}<input class="form-input" type="password" name="proxy_pass" autocomplete="new-password" maxlength="500">
       <small><i class="ti ti-eye ia-warn" aria-hidden="true"></i> {{t "Bei http:// sind Benutzer und Kennwort auf dem Weg zur Firewall lesbar, auch schon beim Prüfen. Nimm https://, wenn der Proxy es anbietet. Sonst bitte ein eigenes Konto nur für diesen Server verwenden."}}</small>
       {{with .Proxy.Now}}{{if .User}}<small class="sc-sub">{{t "Leer lassen behält das eingetragene Kennwort. Bei anderer Adresse oder anderem Benutzer neu eingeben."}}</small>{{end}}{{end}}</label>
+    <details style="margin-bottom:var(--sp-3)"{{if .Proxy.CertOpen}} open{{end}}><summary style="cursor:pointer;margin-bottom:var(--sp-2)">{{t "Eigenes Zertifikat (nur wenn der Betreuer es verlangt) …"}}</summary>
+      <div class="ia-box"><i class="ti ti-info-circle" aria-hidden="true"></i> {{t "Damit weist sich der Server am Proxy aus. Das geht nur, wenn die Proxy-Adresse mit https:// beginnt und der Proxy ein Zertifikat verlangt. Bisher ist es nur im Labor erprobt, nicht an deiner Firewall: Frag zuerst den Betreuer. „Prüfen“ zeigt, ob sie es annimmt."}}</div>
+      {{if .Proxy.Again}}<p class="ia-warn"><i class="ti ti-file-alert" aria-hidden="true"></i> {{t "Bitte die Datei noch einmal wählen, das PDH hebt sie nicht auf."}}</p>{{end}}
+      {{with .Proxy.Now}}{{if .Own}}<p class="sc-sub">{{t "Ohne neue Datei bleibt das eingetragene Zertifikat. Bei anderer Adresse die Datei neu wählen."}}</p>
+      <label class="ia-check"><input type="checkbox" name="proxy_cert_off" value="1"> <span>{{t "Eigenes Zertifikat entfernen"}}</span></label>{{end}}{{end}}
+      <label class="ia-field">{{t "Datei mit Zertifikat und Schlüssel (.p12, .pfx, .pem)"}}<input class="form-input" type="file" name="proxy_cert" accept=".p12,.pfx,.pem,.crt,.cer,.der"></label>
+      <label class="ia-field">{{t "Kennwort der Datei (nur bei .p12 und .pfx)"}}<input class="form-input" type="password" name="proxy_cert_pass" autocomplete="new-password" maxlength="500">
+        <small class="sc-sub">{{t "Das PDH öffnet damit die Datei und vergisst es sofort wieder."}}</small></label>
+      <label class="ia-field">{{t "Schlüsseldatei, falls getrennt (.key, .pem)"}}<input class="form-input" type="file" name="proxy_key" accept=".key,.pem,.der"></label>
+      <p class="sc-sub">{{t "Der Schlüssel bleibt am Server und wird nie wieder angezeigt. In Sicherungen steht er nicht."}}</p></details>
     <label class="ia-field">{{t "Ausnahmen: geht direkt, nicht über den Proxy"}}<textarea class="form-input" name="proxy_direct" rows="4" spellcheck="false" autocapitalize="off">{{.Proxy.Direct}}</textarea>
       <small class="sc-sub">{{t "Je Zeile ein Name, eine Endung wie .firma.local, eine IP-Adresse oder ein Netz. Trage hier Namen aus dem Haus ein, die im DNS wie Internetnamen aussehen."}}</small></label>
     {{template "internet-proxy-missing" .}}

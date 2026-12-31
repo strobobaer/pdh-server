@@ -862,3 +862,56 @@ func TestInetSyncRepairsLooseNode(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// Eine ältere Fassung am anderen Server ließe das eigene Zertifikat still weg: Sie bekommt weder Auftrag noch Prüfung damit.
+func TestInetIdentNeedsNewPeer(t *testing.T) {
+	const key = "-----BEGIN PRIVATE KEY-----"
+	p := newInetPair(t)
+	req := inetTestReq()
+	req.Bundle.Proxy.URL, req.Bundle.Proxy.Cert, req.Bundle.Ident = "https://proxy.example:3129", strings.Repeat("a", 64), key
+	know := func(v bool) {
+		p.beat()
+		d := p.d["a"]
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		view := d.views["b"]
+		n := *view.Last.Inet
+		n.Ident = v
+		view.Last.Inet = &n
+		d.views["b"] = view
+	}
+	probe := func() string {
+		w := httptest.NewRecorder()
+		apiHandler(p.d["a"]).ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/v1/internet/probe", strings.NewReader(`{"keys":["github"],"ident":"x"}`)))
+		var r inet.PeerProbe
+		_ = json.Unmarshal(w.Body.Bytes(), &r)
+		return r.Err
+	}
+	know(false)
+	if err := p.d["a"].inetStart(req, false, false, false); err == nil || err.Error() != inetMsgPeerOld {
+		t.Errorf("%v", err)
+	}
+	if e := probe(); e != inetMsgPeerOld {
+		t.Errorf("Prüfung: %q", e)
+	}
+	know(true)
+	if e := probe(); e != "" {
+		t.Errorf("Prüfung: %q", e)
+	}
+	if err := p.d["a"].inetStart(req, false, false, false); err != nil {
+		t.Fatal(err)
+	}
+	p.run(3, 2*time.Second)
+	if a := p.s["b"].applied; a == nil || a.Bundle.Ident != key {
+		t.Fatalf("%+v", a)
+	}
+	// nichts davon in Ablage und Ereignissen
+	_ = filepath.WalkDir(filepath.Dir(p.d["a"].st.statePath(inetJobFile)), func(f string, e os.DirEntry, err error) error {
+		if err == nil && !e.IsDir() {
+			if raw, _ := os.ReadFile(f); strings.Contains(string(raw), "PRIVATE KEY") {
+				t.Errorf("Schlüssel in %s", f)
+			}
+		}
+		return nil
+	})
+}

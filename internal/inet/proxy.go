@@ -4,6 +4,9 @@ package inet
 // Das Skript pdh-internet kopiert sie nur, damit Rücknahme und Notausgang ohne PDH und Agent gehen.
 
 import (
+	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"fmt"
 	"net"
 	"net/http"
@@ -31,6 +34,7 @@ type Proxy struct {
 	Direct []string // eigene Ausnahmen
 	Port   int      // Port des Vermittlers, 0 = keiner
 	ID     string   // Kennung der Änderung
+	Cert   string   `json:",omitempty"` // SHA-256 des eigenen Zertifikats (client.go), nur mit https://
 }
 
 // NeedsRelay: Mit Anmeldung bekommt kein Programm die echte Adresse, sonst stünde das Kennwort in Umgebung und
@@ -148,6 +152,7 @@ func FixedDirect(hostname string, own []string) []string {
 type ProxyRender struct {
 	Proxy
 	Pass  string
+	Ident string   // eigenes Zertifikat samt Schlüssel
 	Fixed []string // FixedDirect
 	Apt   []string // Paketserver (Rechnernamen) des Betriebssystems
 	Mark  string   // Kennzeichen des Skripts
@@ -170,7 +175,14 @@ func (r ProxyRender) direct() []string {
 	return out
 }
 
-// Files: Name → Inhalt. „login“ (nur das Kennwort) gibt es nur mit Anmeldung, „unit“ nur mit Vermittler.
+// ProxyFiles: alle Dateien, die es dort geben kann. „login“ (nur das Kennwort) gibt es nur mit Anmeldung, „ident“ nur mit eigenem
+// Zertifikat, „unit“ nur mit Vermittler.
+var ProxyFiles = []string{"conf", "env", "apt", "nc", "login", "ident", "unit"}
+
+// ProxyFileOptional: Fehlt diese Datei, ist der Stand trotzdem vollständig.
+func ProxyFileOptional(name string) bool { return name == "login" || name == "ident" || name == "unit" }
+
+// Files: Name → Inhalt.
 func (r ProxyRender) Files() map[string]string {
 	client, list := r.ClientURL(), r.direct()
 	no := strings.Join(list, ",")
@@ -178,6 +190,9 @@ func (r ProxyRender) Files() map[string]string {
 		"conf": fmt.Sprintf("url=%s\nuser=%s\ndirect=%s\nport=%d\nid=%s\n", r.URL, r.User, strings.Join(r.Direct, " "), r.Port, r.ID),
 		"env": fmt.Sprintf("%s\nHTTP_PROXY=%[2]s\nHTTPS_PROXY=%[2]s\nNO_PROXY=%[3]s\nhttp_proxy=%[2]s\nhttps_proxy=%[2]s\nno_proxy=%[3]s\n",
 			r.Mark, client, no),
+	}
+	if r.Cert != "" {
+		out["conf"] += "cert=" + r.Cert + "\n"
 	}
 	var apt strings.Builder
 	fmt.Fprintf(&apt, "%s\nAcquire::http::Proxy \"%[2]s\";\nAcquire::https::Proxy \"%[2]s\";\n", r.Mark, client)
@@ -200,6 +215,10 @@ func (r ProxyRender) Files() map[string]string {
 	if r.User != "" {
 		out["login"] = r.Pass
 		login = "LoadCredential=login:" + ProxyDir + "/login\n"
+	}
+	if r.Cert != "" {
+		out["ident"] = r.Ident
+		login += "LoadCredential=ident:" + ProxyDir + "/ident\n"
 	}
 	out["unit"] = r.Mark + `
 [Unit]
@@ -276,6 +295,8 @@ func ReadProxyConf(raw []byte) (p Proxy, ok bool) {
 			p.Port, _ = strconv.Atoi(v)
 		case "id":
 			p.ID = v
+		case "cert":
+			p.Cert = v
 		}
 	}
 	return p, p.URL != ""
@@ -296,9 +317,35 @@ func (p Proxy) ProbeFunc(pass string, fixed []string) (func(*http.Request) (*url
 	if err != nil {
 		return nil, err
 	}
+	return p.probeFunc(up, fixed), nil
+}
+
+// ProbeVia: wie ProbeFunc. Bei einem https-Proxy geht die Probe durch einen eigenen Vermittler in diesem Prozess: Nur er trennt
+// das Zertifikat für den Proxy von der Verbindung zum Ziel und erkennt, woran es liegt. asked = der Proxy hat danach gefragt.
+func (p Proxy) ProbeVia(ctx context.Context, pass, ident string, fixed []string, roots *x509.CertPool) (via func(*http.Request) (*url.URL, error), asked func() bool, err error) {
+	up, err := p.Upstream(pass)
+	if err != nil || up.Scheme != "https" {
+		via, err = p.ProbeFunc(pass, fixed)
+		return via, func() bool { return false }, err
+	}
+	if _, err := identPair(ident); err != nil {
+		return nil, nil, err
+	}
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return nil, nil, err
+	}
+	r := &Relay{Upstream: up, Ident: ident, TLS: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}, targets: outside{lookup: probeLookup}}
+	go func() { _ = r.Serve(ctx, l) }()
+	return p.probeFunc(&url.URL{Scheme: "http", Host: l.Addr().String()}, fixed), r.asked.Load, nil
+}
+
+var probeLookup func(context.Context, string) ([]netip.Addr, error) // nil = DNS des Servers; Tests
+
+func (p Proxy) probeFunc(up *url.URL, fixed []string) func(*http.Request) (*url.URL, error) {
 	no := strings.Join(ProxyRender{Proxy: p, Fixed: fixed}.direct(), ",")
 	via := (&httpproxy.Config{HTTPProxy: "http://proxy", HTTPSProxy: "http://proxy", NoProxy: no}).ProxyFunc()
-	var targets outside
+	targets := outside{lookup: probeLookup}
 	return func(r *http.Request) (*url.URL, error) {
 		if u, err := via(r.URL); err != nil || u == nil {
 			return nil, err
@@ -313,7 +360,7 @@ func (p Proxy) ProbeFunc(pass string, fixed []string) (func(*http.Request) (*url
 			}
 		}
 		return up, nil
-	}, nil
+	}
 }
 
 // ── Vorhandene Angaben von Hand ───────────────────────────────

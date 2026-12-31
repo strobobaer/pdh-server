@@ -20,20 +20,23 @@ import (
 type State string
 
 const (
-	StateOK        State = "ok"         // erreichbar, öffentlicher Aussteller
-	StateBrokenOK  State = "broken_ok"  // aufgebrochen, der Server vertraut dem Aussteller
-	StateBroken    State = "broken"     // Aussteller unbekannt: aufgebrochen, Zertifikat fehlt
-	StateDNS       State = "dns"        // Name nicht aufgelöst
-	StateProxyDown State = "proxy_down" // Proxy nicht erreichbar
-	StateProxyAuth State = "proxy_auth" // 407
-	StateProxyKind State = "proxy_kind" // 407, aber „Basic“ ist nicht dabei (NTLM, Kerberos …)
-	StateProxyDeny State = "proxy_deny" // 403 oder andere Ablehnung des Proxys
-	StateInside    State = "inside"     // Ziel im Haus: geht nicht über den Proxy, gehört in die Ausnahmen
-	StateDown      State = "down"       // Ziel nicht erreichbar (Zeit, abgewiesen)
-	StateCertDate  State = "cert_date"  // Zertifikat gilt (noch) nicht
-	StateCertOther State = "cert_other" // Zertifikat unbrauchbar oder für einen anderen Namen
-	StateNotTested State = "not_tested" // die Zeit reichte nicht
-	StateDenied    State = "denied"     // http-Paketquelle antwortet mit einer Ablehnung, z. B. einer Sperrseite
+	StateOK         State = "ok"          // erreichbar, öffentlicher Aussteller
+	StateBrokenOK   State = "broken_ok"   // aufgebrochen, der Server vertraut dem Aussteller
+	StateBroken     State = "broken"      // Aussteller unbekannt: aufgebrochen, Zertifikat fehlt
+	StateDNS        State = "dns"         // Name nicht aufgelöst
+	StateProxyDown  State = "proxy_down"  // Proxy nicht erreichbar
+	StateProxyAuth  State = "proxy_auth"  // 407
+	StateProxyKind  State = "proxy_kind"  // 407, aber „Basic“ ist nicht dabei (NTLM, Kerberos …)
+	StateProxyDeny  State = "proxy_deny"  // 403 oder andere Ablehnung des Proxys
+	StateProxyTrust State = "proxy_trust" // https-Proxy mit unbekanntem Aussteller
+	StateProxyNeed  State = "proxy_need"  // der Proxy verlangt ein eigenes Zertifikat
+	StateProxyCert  State = "proxy_cert"  // der Proxy nimmt das eigene Zertifikat nicht an
+	StateInside     State = "inside"      // Ziel im Haus: geht nicht über den Proxy, gehört in die Ausnahmen
+	StateDown       State = "down"        // Ziel nicht erreichbar (Zeit, abgewiesen)
+	StateCertDate   State = "cert_date"   // Zertifikat gilt (noch) nicht
+	StateCertOther  State = "cert_other"  // Zertifikat unbrauchbar oder für einen anderen Namen
+	StateNotTested  State = "not_tested"  // die Zeit reichte nicht
+	StateDenied     State = "denied"      // http-Paketquelle antwortet mit einer Ablehnung, z. B. einer Sperrseite
 )
 
 // Good: Das Ziel ist nutzbar.
@@ -45,6 +48,8 @@ type Result struct {
 	Issuer string `json:"issuer,omitempty"` // Aussteller laut Verbindung (nur Anzeige)
 	Proxy  bool   `json:"proxy,omitempty"`
 	Millis int64  `json:"ms"`
+
+	Unasked bool `json:"unasked,omitempty"` // der Proxy hat nicht nach dem eigenen Zertifikat gefragt
 }
 
 type Options struct {
@@ -118,6 +123,12 @@ func refusal(why string, other error) error {
 		return errNoName
 	case refuseInside:
 		return errInside
+	case refuseTrust:
+		return errTrust
+	case refuseNeed:
+		return errNeed
+	case refuseCert:
+		return errCert
 	}
 	return other
 }
@@ -237,6 +248,12 @@ func classify(err error, via *url.URL) State {
 	switch {
 	case errors.Is(err, errProxyKind):
 		return StateProxyKind
+	case errors.Is(err, errTrust):
+		return StateProxyTrust
+	case errors.Is(err, errNeed):
+		return StateProxyNeed
+	case errors.Is(err, errCert):
+		return StateProxyCert
 	case errors.Is(err, errProxyDown):
 		return StateProxyDown
 	case errors.Is(err, errProxyAuth):

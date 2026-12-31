@@ -145,19 +145,19 @@ func (a *updateAgent) inetClusterApply(w http.ResponseWriter, r *http.Request, r
 			inetFail(w, http.StatusBadRequest, "Es ist kein Proxy eingetragen")
 			return
 		}
-		b.Proxy, b.Pass = nil, ""
+		b.Proxy, b.Pass, b.Ident = nil, "", ""
 	case "proxy_set":
 		if inetFoundBlocks(a.inetFound()) {
 			inetFail(w, http.StatusBadRequest, inetFoundMsg)
 			return
 		}
-		p, pass, ok := a.inetDraft.take(req.Draft, a.now())
+		p, sec, ok := a.inetDraft.take(req.Draft, a.now())
 		if !ok {
 			inetFail(w, http.StatusBadRequest, inetDraftMsg)
 			return
 		}
 		p.ID = id
-		b.Proxy, b.Pass = &p, pass
+		b.Proxy, b.Pass, b.Ident = &p, sec.pass, sec.ident
 	}
 	b.Certs = []string{}
 	for _, c := range set {
@@ -249,10 +249,10 @@ func (a *updateAgent) inetNodeFiles(req inet.NodeApply) (set []inet.Cert, files 
 	if inetFoundBlocks(a.inetFound()) {
 		return nil, nil, errors.New(inetFoundMsg)
 	}
-	if err := p.Check(req.Bundle.Pass); err != nil || !netIDRe.MatchString(p.ID) {
+	if err := p.Check(req.Bundle.Pass, req.Bundle.Ident); err != nil || !netIDRe.MatchString(p.ID) {
 		return nil, nil, errors.New("Ein Zertifikat oder eine Angabe zum Proxy ist unbrauchbar.")
 	}
-	files, err = a.inetRender(inet.Proxy{URL: p.URL, User: p.User, Direct: p.Direct, ID: p.ID}, req.Bundle.Pass, have)
+	files, err = a.inetRender(inet.Proxy{URL: p.URL, User: p.User, Direct: p.Direct, ID: p.ID, Cert: p.Cert}, inetSecret{req.Bundle.Pass, req.Bundle.Ident}, have)
 	return set, files, err
 }
 
@@ -289,11 +289,11 @@ func (a *updateAgent) inetNodeProbeHandler(w http.ResponseWriter, r *http.Reques
 			inetFail(w, http.StatusConflict, inetFoundMsg)
 			return
 		}
-		if p.Check(ask.Pass) != nil {
+		if p.Check(ask.Pass, ask.Ident) != nil {
 			inetFail(w, http.StatusBadRequest, "Ein Zertifikat oder eine Angabe zum Proxy ist unbrauchbar.")
 			return
 		}
-		req.Proxy = &inetProbeProxy{URL: p.URL, User: p.User, Pass: ask.Pass, Direct: p.Direct, Fixed: a.inetFixedDirect()}
+		req.Proxy = &inetProbeProxy{URL: p.URL, User: p.User, Pass: ask.Pass, Ident: ask.Ident, Direct: p.Direct, Fixed: a.inetFixedDirect()}
 	}
 	a.inetProbeAnswer(w, r, req, nil)
 }

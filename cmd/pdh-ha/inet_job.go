@@ -269,6 +269,12 @@ func (d *daemon) inetPeer(id string) *inet.NodeInfo {
 	return v.Last.Inet
 }
 
+// inetKnowsIdent: Der andere Server kann ein eigenes Zertifikat. Eine ältere Fassung ließe es still weg.
+func (d *daemon) inetKnowsIdent(id string) bool {
+	n := d.inetPeer(id)
+	return n != nil && n.Ident
+}
+
 // inetOpenLocked: Eine Änderung am Internetzugang ist offen, hier oder am anderen Server. Solange startet kein Update:
 // Beide starten dieselben Dienste neu. Eine Rücknahme, die nicht gelingt, sperrt nur so lange wie beim Agenten (inet.Holds).
 func (d *daemon) inetOpenLocked(partner string) bool {
@@ -324,6 +330,9 @@ func (d *daemon) inetStart(req inetJobReq, sync, auto, lost bool) error {
 		return err
 	}
 	now := d.wall()
+	if req.Bundle.Ident != "" && !info.Ident { // er ließe das Zertifikat still weg
+		return errors.New(inetMsgPeerOld)
+	}
 	j := &inetJob{Term: term, Docker: req.Docker, Nextcloud: req.Nextcloud, StepAt: now}
 	j.Job = inet.Job{ID: req.ID, By: cutRunes(oneLine(req.By), 80), Action: req.Action, Sync: sync, Auto: auto, Lost: lost, Phase: inet.JobPeer, Started: now, Changed: now}
 	if info.Now != nil {
@@ -1031,6 +1040,8 @@ func registerInetRoutes(mux *http.ServeMux, d *daemon) {
 			p.Err = inetMsgNoCluster + " " + err.Error()
 		case !seen:
 			p.Err = inetMsgPeerGone
+		case ask.Ident != "" && !d.inetKnowsIdent(peer.ID):
+			p.Err = inetMsgPeerOld
 		default:
 			res, err := d.inetPeerCall(r.Context(), peer, inetPeerReq{Term: term, Op: "probe", Ask: &ask})
 			p.Results, p.Err = res.Results, res.Err

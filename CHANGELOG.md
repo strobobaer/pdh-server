@@ -10,6 +10,19 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.532] – 2026-12-31
+
+### Neu
+- Internetzugang: Der Server kann sich an einem Proxy mit https:// mit einem eigenen Zertifikat ausweisen. Du wählst die Datei des Betreuers (.p12, .pfx oder .pem), „Prüfen“ zeigt Inhaber, Ablauf und ob der Proxy sie annimmt. Im Verbund bekommen es beide Server. Erprobt ist es bisher nur im Labor; frag vorher den Betreuer deiner Firewall.
+- Internetzugang: 60, 30 und 7 Tage vor dem Ablauf des eigenen Zertifikats bekommen die Administratoren eine Nachricht, auch das Widget zeigt den Ablauf.
+- Internetzugang: Die Freigabeliste fragt den Betreuer auch nach dem eigenen Zertifikat.
+
+### Geändert
+- Internetzugang: „Prüfen“ sagt bei einem Proxy mit https:// genauer, woran es liegt: Der Server vertraut dem Proxy nicht, der Proxy verlangt ein Zertifikat, oder er nimmt das eingetragene nicht an.
+
+### Sicherheit
+- Internetzugang: Der Schlüssel des eigenen Zertifikats lässt sich nur setzen und entfernen, nie anzeigen. Er steht nicht in der Datenbank, in Protokollen oder Sicherungen; das Kennwort der Datei wird gleich nach dem Öffnen verworfen.
+
 ## [0.82.530] – 2026-12-31
 
 ### Neu

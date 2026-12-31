@@ -28,6 +28,10 @@ services:
     <<: *proxy
     environment: {LAB_LOGIN: "1"}
     networks: {labor: {ipv4_address: 172.31.77.4}}
+  proxy-cert: # mit https:// und Zertifikatspflicht, siehe Dockerfile.proxy
+    <<: *proxy
+    environment: {LAB_CERT: "1"}
+    networks: {labor: {ipv4_address: 172.31.77.6}}
   db:
     image: postgres:17
     cpus: 0.3

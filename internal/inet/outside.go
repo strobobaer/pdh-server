@@ -59,6 +59,9 @@ const (
 	refuseDNS    = "dns"
 	refuseFull   = "voll"
 	refuseDown   = "down"
+	refuseTrust  = "proxy-aussteller"     // https-Proxy: Der Server vertraut dessen Zertifikat nicht
+	refuseNeed   = "zertifikat-fehlt"     // der Proxy verlangt ein eigenes Zertifikat
+	refuseCert   = "zertifikat-abgelehnt" // der Proxy nimmt das eigene Zertifikat nicht an
 )
 
 const lookupWait = 3 * time.Second
