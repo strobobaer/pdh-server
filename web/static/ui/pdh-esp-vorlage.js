@@ -22,6 +22,8 @@
   };
   for (const ev of ['input', 'change']) draft.addEventListener(ev, sync);
   draft.addEventListener('reset', () => setTimeout(sync));
+  // Bildschirmschoner: bei ungespeicherten Eingaben sperren statt abmelden.
+  (window.pdhDirtyChecks = window.pdhDirtyChecks || []).push(() => [...draft.elements].some(changed));
   release.addEventListener('submit', (e) => {
     if (!sync()) return;
     e.preventDefault();
