@@ -115,7 +115,7 @@
   {{else if .CardMode.TailnetOnly}}
   {{if .CardMode.CF}}<form method="POST" action="/admin/network/card-mode" style="margin-bottom:var(--sp-2)"><input type="hidden" name="back" value="tailnet"><input type="hidden" name="on" value="1"><button class="btn btn-small" type="submit"><i class="ti ti-shield-lock" aria-hidden="true"></i> {{t "Karten wieder nur über das Tailnet"}}</button></form>
   {{else if .CardMode.CanCF}}<form method="POST" action="/admin/network/card-mode" style="margin-bottom:var(--sp-2)" data-pdh-confirm="{{t "Karten zusätzlich an gekoppelten Terminals mit eigenem Zugang über Cloudflare zulassen? Handys, PCs und andere Terminals bleiben ausgeschlossen."}}"><input type="hidden" name="back" value="tailnet"><input type="hidden" name="on" value="2"><button class="btn btn-small" type="submit"><i class="ti ti-cloud-lock" aria-hidden="true"></i> {{t "Auch an Terminals über Cloudflare"}}</button></form>
-  {{else}}<div class="rec-sub" style="margin-bottom:var(--sp-2)">{{t "Karten an Terminals über Cloudflare lassen sich freigeben, sobald ein Terminal mit eigenem Zugang von dort kommt (Netzwerk › Cloudflare-Geräte)."}}</div>{{end}}
+  {{else}}{{template "tn-card-cf"}}{{end}}
   <form method="POST" action="/admin/network/card-mode"><input type="hidden" name="back" value="tailnet"><input type="hidden" name="on" value="0"><button class="btn btn-small" type="submit"><i class="ti ti-power" aria-hidden="true"></i> {{t "Karten wieder wie in den Netzen eingestellt zulassen"}}</button></form>
   {{else if or .CardMode.CanOn .CardMode.CanCF}}
   {{if .CardMode.CanCF}}<form method="POST" action="/admin/network/card-mode" style="margin-bottom:var(--sp-2)" data-pdh-confirm="{{t "Karten nur noch über das Tailnet und an gekoppelten Terminals mit eigenem Zugang über Cloudflare zulassen? Alle anderen Stellen können sich dann nicht mehr mit Karte anmelden."}}"><input type="hidden" name="back" value="tailnet"><input type="hidden" name="on" value="2"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-cloud-lock" aria-hidden="true"></i> {{t "Karten nur über Tailnet und Terminals über Cloudflare"}}</button></form>{{end}}
@@ -124,6 +124,7 @@
   {{else}}
   <div class="rec-sub">{{.CardMode.Reason}}</div>
   {{end}}
+  {{if not (or .Mirror .CardMode.TailnetOnly .CardMode.CanCF)}}{{template "tn-card-cf"}}{{end}}
   {{else}}
   <p class="tn-note" style="margin:0">{{t "Den Schalter bedient, wer die Server-Einstellungen bearbeiten darf. Die Netze mit dem Haken „Karten erlaubt“ stehen auf der Seite"}} <a href="/admin/network">{{t "Netzwerk"}}</a>.</p>
   {{end}}
@@ -150,3 +151,6 @@
 {{end}}
 {{end}}
 {{define "tn_funnel"}}{{if .Funnel}}<p class="tn-note tn-err" role="alert" style="margin:var(--sp-3) 0 0"><i class="ti ti-alert-octagon" aria-hidden="true"></i> {{t "Funnel ist eingeschaltet: Der Server ist öffentlich im Internet erreichbar. Betroffene Ports:"}} {{range $i, $p := .FunnelPorts}}{{if $i}}, {{end}}{{$p}}{{end}}.{{if .FunnelCmdPorts}} {{t "Bitte je Port abschalten:"}} {{range $i, $p := .FunnelCmdPorts}}{{if $i}}; {{end}}<code>tailscale funnel --https={{$p}} off</code>{{end}}.{{range .FunnelPDHPorts}} {{t "Zeigt die Freigabe auf das PDH, entfernt „off“ auch den privaten Zugang der Terminals über diesen Port. Wiederherstellen mit:"}} <code>tailscale serve --bg --https={{.}} http://127.0.0.1:{{$.PDHPort}}</code>.{{end}}{{end}}{{if .FunnelOther}} {{t "Freigaben ansehen mit „tailscale funnel status“ und dort mit denselben Angaben abschalten (Vordergrund-Sitzung: Prozess beenden)."}}{{end}}</p>{{end}}{{end}}
+
+{{/* Wann es den Schalter für Karten an Terminals über Cloudflare gibt */}}
+{{define "tn-card-cf"}}<div class="rec-sub" style="margin:var(--sp-2) 0">{{t "Karten an Terminals über Cloudflare: Der Schalter dafür erscheint hier, sobald sich ein gekoppeltes Terminal mit eigenem Zugang in den letzten 10 Minuten über Cloudflare gemeldet hat. Den Zugang gibst du ihm auf der Seite"}} <a href="/admin/network/cloudflare-geraete">{{t "Cloudflare-Geräte"}}</a>.</div>{{end}}

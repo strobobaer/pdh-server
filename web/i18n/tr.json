@@ -11043,7 +11043,6 @@
  "Gekoppeltes Terminal": "Eşleştirilmiş terminal",
  "In der Zugriffsregel bei Cloudflare fehlt noch ein Terminal, das hier freigegeben ist.": "Burada izin verilen bir terminal Cloudflare'deki erişim kuralında henüz eksik.",
  "In der Zugriffsregel steht kein Terminal mehr, das zugelassen ist": "Erişim kuralında izin verilen terminal kalmadı",
- "Karten an Terminals über Cloudflare lassen sich freigeben, sobald ein Terminal mit eigenem Zugang von dort kommt (Netzwerk › Cloudflare-Geräte).": "Cloudflare üzerinden gelen terminallerde kartlara, kendi erişimi olan bir terminal oradan geldiğinde izin verilebilir (Ağ › Cloudflare cihazları).",
  "Karten gehen jetzt über das Tailnet und an gekoppelten Terminals über Cloudflare.": "Kartlar artık Tailnet üzerinden ve Cloudflare üzerinden gelen eşleştirilmiş terminallerde çalışır.",
  "Karten gehen nur über das Tailnet und an gekoppelten Terminals mit eigenem Zugang über Cloudflare.": "Kartlar yalnızca Tailnet üzerinden ve Cloudflare üzerinden kendi erişimi olan eşleştirilmiş terminallerde çalışır.",
  "Karten nur noch über das Tailnet und an gekoppelten Terminals mit eigenem Zugang über Cloudflare zulassen? Alle anderen Stellen können sich dann nicht mehr mit Karte anmelden.": "Kartlara yalnızca Tailnet üzerinden ve Cloudflare üzerinden kendi erişimi olan eşleştirilmiş terminallerde izin verilsin mi? Diğer tüm yerlerde artık kartla oturum açılamaz.",
@@ -11111,5 +11110,14 @@
  "Wieder freigeben": "Yeniden onayla",
  "Ersetzen": "Değiştir",
  "Name bei Cloudflare:": "Cloudflare'deki ad:",
- "Der Zugang gilt erst wieder, wenn du ihn wieder freigibst oder ersetzt.": "Erişim ancak yeniden onaylarsanız veya değiştirirseniz yeniden geçerli olur."
+ "Der Zugang gilt erst wieder, wenn du ihn wieder freigibst oder ersetzt.": "Erişim ancak yeniden onaylarsanız veya değiştirirseniz yeniden geçerli olur.",
+ "Der Port in der Proxy-Adresse ist ungültig. Erlaubt sind 1 bis 65535, zum Beispiel :3128.": "Proxy adresindeki port geçersiz. 1 ile 65535 arası geçerlidir, örneğin :3128.",
+ "Jedes gekoppelte Terminal hat schon einen eigenen Zugang.": "Eşleştirilmiş her terminalin zaten kendi erişimi var.",
+ "Noch kein Terminal gekoppelt. Kopple es zuerst im Haus oder über das Tailnet, dann gibst du ihm hier den Zugang.": "Henüz eşleştirilmiş terminal yok. Önce şirket içinde veya Tailnet üzerinden eşleştir, sonra ona burada erişim ver.",
+ "So koppelst du ein Terminal": "Terminal nasıl eşleştirilir",
+ "Den Schalter gibt es dort erst, wenn sich ein Terminal mit eigenem Zugang in den letzten 10 Minuten über Cloudflare gemeldet hat. Bis dahin steht dort nur ein Hinweis.": "Anahtar orada ancak kendi erişimi olan bir terminal son 10 dakika içinde Cloudflare üzerinden bildirimde bulunduğunda görünür. O zamana kadar orada yalnızca bir not bulunur.",
+ "Karten an Terminals über Cloudflare: Der Schalter dafür erscheint hier, sobald sich ein gekoppeltes Terminal mit eigenem Zugang in den letzten 10 Minuten über Cloudflare gemeldet hat. Den Zugang gibst du ihm auf der Seite": "Cloudflare üzerinden terminallerde kartlar: Bunun anahtarı, kendi erişimi olan eşleştirilmiş bir terminal son 10 dakika içinde Cloudflare üzerinden bildirimde bulunur bulunmaz burada görünür. Erişimi şu sayfada verirsin:",
+ "Ungültige Angabe in der Adresse: %s. Dafür gilt die Vorgabe.": "Adreste geçersiz değer: %s. Bunun yerine varsayılan geçerlidir.",
+ "„Von“ lag nach „Bis“. Die beiden Tage sind getauscht.": "“Başlangıç”, “Bitiş”ten sonraydı. İki gün yer değiştirdi.",
+ "Der Zeitraum umfasst höchstens fünf Jahre und beginnt deshalb am %s.": "Dönem en fazla beş yılı kapsar ve bu nedenle %s tarihinde başlar."
 }

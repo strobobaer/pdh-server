@@ -68,6 +68,8 @@
   {{else}}<li><span>{{t "Noch kein Terminal hat einen eigenen Zugang."}}</span></li>{{end}}</ul>
   {{if .Term.Can}}
   {{if .Term.C.Busy}}<p class="wp-note">{{t "Während des Ein- und Ausschaltens lässt sich kein Terminal freigeben."}}</p>
+  {{else if and (not .TermPick) .TermsErr}}{{/* oben steht: nicht lesbar */}}
+  {{else if not .TermPick}}<p class="wp-note" id="wp-term-none"><i class="ti ti-info-circle" aria-hidden="true"></i> {{if .TermPaired}}{{t "Jedes gekoppelte Terminal hat schon einen eigenen Zugang."}}{{else}}{{t "Noch kein Terminal gekoppelt. Kopple es zuerst im Haus oder über das Tailnet, dann gibst du ihm hier den Zugang."}} <a href="/help#terminal">{{t "So koppelst du ein Terminal"}}</a>{{end}}</p>
   {{else if .LoginHint}}<p class="wp-note wp-warn">{{t .LoginHint}}</p>
   {{else}}
   <form method="POST" action="{{.Path}}/terminalgeben" class="wp-form" data-band-action>
@@ -77,7 +79,7 @@
   </form>
   {{end}}{{end}}
   <p class="wp-note" style="margin:var(--sp-3) 0 0">{{t "Das Terminal holt seinen Zugang selbst ab: im Haus über https oder über das Tailnet, nie über eine unverschlüsselte Adresse. Dafür braucht es eine Terminal-Software, die das kann. Das PDH erneuert den Zugang rechtzeitig und warnt vor dem Ablauf."}}</p>
-  <p class="wp-note" style="margin:var(--sp-2) 0 0">{{t "Ob sich Personen dort auch mit Karte anmelden dürfen, stellst du auf der Seite"}} <a href="/admin/network/tailnet#tn-cards">{{t "Tailnet"}}</a> {{t "unter „Anmeldung mit Karte“ ein."}}</p>
+  <p class="wp-note" style="margin:var(--sp-2) 0 0">{{t "Ob sich Personen dort auch mit Karte anmelden dürfen, stellst du auf der Seite"}} <a href="/admin/network/tailnet#tn-cards">{{t "Tailnet"}}</a> {{t "unter „Anmeldung mit Karte“ ein."}} {{t "Den Schalter gibt es dort erst, wenn sich ein Terminal mit eigenem Zugang in den letzten 10 Minuten über Cloudflare gemeldet hat. Bis dahin steht dort nur ein Hinweis."}}</p>
 </div>
 {{end}}
 

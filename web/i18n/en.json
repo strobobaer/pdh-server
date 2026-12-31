@@ -11043,7 +11043,6 @@
  "Gekoppeltes Terminal": "Paired terminal",
  "In der Zugriffsregel bei Cloudflare fehlt noch ein Terminal, das hier freigegeben ist.": "A terminal that is admitted here is still missing from the access rule at Cloudflare.",
  "In der Zugriffsregel steht kein Terminal mehr, das zugelassen ist": "The access rule no longer contains any admitted terminal",
- "Karten an Terminals über Cloudflare lassen sich freigeben, sobald ein Terminal mit eigenem Zugang von dort kommt (Netzwerk › Cloudflare-Geräte).": "Cards at terminals via Cloudflare can be allowed as soon as a terminal with its own access comes in from there (Network › Cloudflare devices).",
  "Karten gehen jetzt über das Tailnet und an gekoppelten Terminals über Cloudflare.": "Cards now work via the tailnet and at paired terminals via Cloudflare.",
  "Karten gehen nur über das Tailnet und an gekoppelten Terminals mit eigenem Zugang über Cloudflare.": "Cards only work via the tailnet and at paired terminals with their own access via Cloudflare.",
  "Karten nur noch über das Tailnet und an gekoppelten Terminals mit eigenem Zugang über Cloudflare zulassen? Alle anderen Stellen können sich dann nicht mehr mit Karte anmelden.": "Allow cards only via the tailnet and at paired terminals with their own access via Cloudflare? All other places can then no longer sign in with a card.",
@@ -11111,5 +11110,14 @@
  "Wieder freigeben": "Approve again",
  "Ersetzen": "Replace",
  "Name bei Cloudflare:": "Name at Cloudflare:",
- "Der Zugang gilt erst wieder, wenn du ihn wieder freigibst oder ersetzt.": "The access is only valid again once you approve it again or replace it."
+ "Der Zugang gilt erst wieder, wenn du ihn wieder freigibst oder ersetzt.": "The access is only valid again once you approve it again or replace it.",
+ "Der Port in der Proxy-Adresse ist ungültig. Erlaubt sind 1 bis 65535, zum Beispiel :3128.": "The port in the proxy address is invalid. Allowed are 1 to 65535, for example :3128.",
+ "Jedes gekoppelte Terminal hat schon einen eigenen Zugang.": "Every paired terminal already has its own access.",
+ "Noch kein Terminal gekoppelt. Kopple es zuerst im Haus oder über das Tailnet, dann gibst du ihm hier den Zugang.": "No terminal paired yet. Pair it first in-house or via the Tailnet, then give it access here.",
+ "So koppelst du ein Terminal": "How to pair a terminal",
+ "Den Schalter gibt es dort erst, wenn sich ein Terminal mit eigenem Zugang in den letzten 10 Minuten über Cloudflare gemeldet hat. Bis dahin steht dort nur ein Hinweis.": "The switch only appears there once a terminal with its own access has reported via Cloudflare within the last 10 minutes. Until then there is only a note.",
+ "Karten an Terminals über Cloudflare: Der Schalter dafür erscheint hier, sobald sich ein gekoppeltes Terminal mit eigenem Zugang in den letzten 10 Minuten über Cloudflare gemeldet hat. Den Zugang gibst du ihm auf der Seite": "Cards at terminals via Cloudflare: The switch for this appears here as soon as a paired terminal with its own access has reported via Cloudflare within the last 10 minutes. You give it access on the page",
+ "Ungültige Angabe in der Adresse: %s. Dafür gilt die Vorgabe.": "Invalid value in the address: %s. The default applies instead.",
+ "„Von“ lag nach „Bis“. Die beiden Tage sind getauscht.": "“From” was after “To”. The two days have been swapped.",
+ "Der Zeitraum umfasst höchstens fünf Jahre und beginnt deshalb am %s.": "The period covers five years at most and therefore starts on %s."
 }

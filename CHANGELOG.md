@@ -10,6 +10,18 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.535] – 2026-12-31
+
+### Geändert
+- Cloudflare-Geräte: Ist noch kein Terminal gekoppelt, steht das jetzt da, mit einem Link zur Anleitung, statt einer leeren Auswahl.
+- Anmeldung mit Karte: Die Seiten „Tailnet“ und „Cloudflare-Geräte“ sagen, wann der Schalter für Terminals über Cloudflare erscheint.
+- Hilfe in den Server-Einstellungen: Der Hilfe-Reiter zeigt zuerst die Anleitung zum geöffneten Reiter, zum Beispiel zu Cloudflare und SSH.
+
+### Behoben
+- Internetzugang: Ein ungültiger Port in der Proxy-Adresse wird als ungültig gemeldet, nicht mehr als fehlend.
+- Werkzeugauswertung: Ein falsches Datum, eine unbekannte Gruppierung, vertauschte Tage oder ein zu langer Zeitraum in der Adresse werden genannt statt still ersetzt. Eine Datei gibt es aus so einem Link nicht.
+- Handbuch: Farbige Wörter und Abzeichen sind im hellen Design gut lesbar.
+
 ## [0.82.534] – 2026-12-31
 
 ### Neu

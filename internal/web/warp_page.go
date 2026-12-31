@@ -64,6 +64,7 @@ type warpPageData struct {
 	Terms        []warpTermView
 	TermsErr     bool
 	TermPick     []warpPick // gekoppelte Terminals ohne eigenen Zugang
+	TermPaired   bool       // es gibt gekoppelte Terminals
 }
 
 // warpLaneView: die Karte „Zugang“ eines der beiden Zugänge. On … Free sind die Aktionen seiner Knöpfe.
@@ -696,6 +697,11 @@ func (h *Handler) warpTermRender(ctx context.Context, d *warpPageData, hostIn st
 		}
 		if d.TermPick, err = h.warpTermPick(ctx); err != nil {
 			d.TermsErr = true
+		}
+		if d.TermPaired = len(d.TermPick) > 0; !d.TermPaired && err == nil && h.db != nil { // alle versorgt oder keines da?
+			if err = h.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM terminal_devices d JOIN users u ON u.id = d.user_id WHERE `+deviceActiveSQL+`)`).Scan(&d.TermPaired); err != nil {
+				d.TermsErr = true
+			}
 		}
 	}
 	if d.CanOff { // sperren darf auch, wer nur ausschalten darf

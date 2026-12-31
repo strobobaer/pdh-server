@@ -98,6 +98,7 @@ type toolingStatReport struct {
 	NoLabor   bool     // zu mindestens einem Ergebnis fehlt das Recht für die Arbeitszeit in Euro
 	NoPlant   int      // Ergebnisse ohne Anlage, die beim Filter nach Anlage fehlen
 	Dropped   []string // Filter aus der Adresse, die es für die Person nicht gibt
+	Invalid   []string // unbrauchbare Angaben in der Adresse und was stattdessen gilt, fertige Sätze
 	NoCosts   bool     // zu mindestens einem Ergebnis sind die Kosten nicht sichtbar
 	Changes   int
 	Unplanned int
@@ -390,7 +391,8 @@ type toolingStatsData struct {
 	Main, Sharpen, End    []toolingStatView // Zeilen je Tabelle, nur solche mit Inhalt
 	Filter                []string          // Filter in Worten (Druckblatt)
 	Err                   string
-	dropped               []string // Namen dieser Filter in der Adresse
+	dropped               []string // Namen dieser Filter und unbrauchbaren Angaben in der Adresse
+	moved                 bool     // Zeitraum getauscht oder gekürzt
 }
 
 func (d toolingStatsData) ByKind() bool { return d.F.By == "art" }
@@ -408,14 +410,40 @@ func (d toolingStatsData) GroupLabel() string {
 // toolingStatsLoad: Filter lesen und auswerten – für Seite, CSV und Druckblatt. costs = false: ohne Kosten und Schärfzeit (Widget).
 func (h *Handler) toolingStatsLoad(r *http.Request, lang string, costs bool) (d toolingStatsData, err error) {
 	ctx, q := r.Context(), r.URL.Query()
-	f := toolingStatFilter{Period: chamberPeriodOf(q, time.Now()), By: q.Get("gruppe"), noCosts: !costs,
+	period, swapped, cut := chamberPeriodCheck(q, time.Now())
+	f := toolingStatFilter{Period: period, By: q.Get("gruppe"), noCosts: !costs,
 		Model: strings.TrimSpace(strings.ReplaceAll(strings.ToValidUTF8(q.Get("typ"), ""), "\x00", ""))} // beides nimmt PostgreSQL nicht an
 	if !slices.ContainsFunc(toolingStatGroups, func(o partnerOption) bool { return o.Value == f.By }) {
 		f.By = toolingStatGroups[0].Value
 	}
-	if m := []rune(f.Model); len(m) > toolingModelLimit {
-		f.Model = string(m[:toolingModelLimit])
+	// Ein unbrauchbarer Wert wird genannt, nie still ersetzt: Sonst hielte man die Zahlen für die gewünschten.
+	var bad []string
+	check := func(key, label string, ok bool) {
+		if q.Get(key) != "" && !ok {
+			d.dropped, bad = append(d.dropped, key), append(bad, tr(lang, label))
+		}
 	}
+	_, okFrom := chamberDayOf(q.Get("von"))
+	_, okTo := chamberDayOf(q.Get("bis"))
+	_, okMonths := chamberMonths(q.Get("monate"))
+	check("von", "Von", okFrom)
+	check("bis", "Bis", okTo)
+	check("monate", "Monate", okMonths)
+	check("gruppe", "Gruppieren nach", f.By == q.Get("gruppe"))
+	if len([]rune(f.Model)) > toolingModelLimit {
+		f.Model = ""
+		check("typ", "Typ", false)
+	}
+	if len(bad) > 0 {
+		d.Report.Invalid = append(d.Report.Invalid, fmt.Sprintf(tr(lang, "Ungültige Angabe in der Adresse: %s. Dafür gilt die Vorgabe."), strings.Join(bad, ", ")))
+	}
+	if swapped {
+		d.Report.Invalid = append(d.Report.Invalid, tr(lang, "„Von“ lag nach „Bis“. Die beiden Tage sind getauscht."))
+	}
+	if cut {
+		d.Report.Invalid = append(d.Report.Invalid, fmt.Sprintf(tr(lang, "Der Zeitraum umfasst höchstens fünf Jahre und beginnt deshalb am %s."), f.Period.From.Format("02.01.2006")))
+	}
+	d.moved = swapped || cut
 	d.F, d.From, d.To = f, f.Period.From.Format(chamberDay), f.Period.To.Format(chamberDay)
 	sight, err := h.toolingSight(r)
 	if err != nil {
@@ -487,9 +515,9 @@ func (h *Handler) toolingStatsLoad(r *http.Request, lang string, costs bool) (d 
 	if err != nil {
 		return d, err
 	}
-	dropped := d.Report.Dropped
+	dropped, invalid := d.Report.Dropped, d.Report.Invalid
 	d.Report = toolingStatBuild(out, names, d.F.By, places, lang)
-	d.Report.Dropped = dropped
+	d.Report.Dropped, d.Report.Invalid = dropped, invalid
 	return d, nil
 }
 
@@ -525,6 +553,10 @@ func (h *Handler) ToolingStatsPage(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, key := range d.dropped { // die Verweise der Seite (CSV, Druckblatt) meinen dieselben Zahlen
 		q.Del(key)
+	}
+	if d.moved {
+		q.Set("von", d.From)
+		q.Set("bis", d.To)
 	}
 	status := http.StatusOK
 	if err != nil {
@@ -566,11 +598,21 @@ func (h *Handler) ToolingStatsPage(w http.ResponseWriter, r *http.Request) {
 
 // toolingStatsRefuse: Eine Datei mit einem Filter, der nicht gilt, gibt es nicht – ihr sieht man das später nicht an.
 func toolingStatsRefuse(w http.ResponseWriter, d toolingStatsData, lang string) bool {
-	if len(d.Report.Dropped) == 0 {
+	why := toolingStatWrong(d.Report, lang)
+	if len(why) == 0 {
 		return false
 	}
-	http.Error(w, toolingStatDropped(d.Report.Dropped, lang)+" "+tr(lang, "Bitte die Werkzeugauswertung öffnen und neu wählen."), http.StatusBadRequest)
+	http.Error(w, strings.Join(why, " ")+" "+tr(lang, "Bitte die Werkzeugauswertung öffnen und neu wählen."), http.StatusBadRequest)
 	return true
+}
+
+// toolingStatWrong: was an den Angaben in der Adresse nicht gilt.
+func toolingStatWrong(p toolingStatReport, lang string) []string {
+	out := slices.Clone(p.Invalid)
+	if len(p.Dropped) > 0 {
+		out = append(out, toolingStatDropped(p.Dropped, lang))
+	}
+	return out
 }
 
 func toolingStatDropped(labels []string, lang string) string {

@@ -11043,7 +11043,6 @@
  "Gekoppeltes Terminal": "Terminal asociat",
  "In der Zugriffsregel bei Cloudflare fehlt noch ein Terminal, das hier freigegeben ist.": "Din regula de acces de la Cloudflare lipsește încă un terminal admis aici.",
  "In der Zugriffsregel steht kein Terminal mehr, das zugelassen ist": "În regula de acces nu mai este niciun terminal admis",
- "Karten an Terminals über Cloudflare lassen sich freigeben, sobald ein Terminal mit eigenem Zugang von dort kommt (Netzwerk › Cloudflare-Geräte).": "Cardurile la terminale prin Cloudflare pot fi permise imediat ce un terminal cu acces propriu vine de acolo (Rețea › Dispozitive Cloudflare).",
  "Karten gehen jetzt über das Tailnet und an gekoppelten Terminals über Cloudflare.": "Cardurile funcționează acum prin Tailnet și la terminale asociate prin Cloudflare.",
  "Karten gehen nur über das Tailnet und an gekoppelten Terminals mit eigenem Zugang über Cloudflare.": "Cardurile funcționează doar prin Tailnet și la terminale asociate cu acces propriu prin Cloudflare.",
  "Karten nur noch über das Tailnet und an gekoppelten Terminals mit eigenem Zugang über Cloudflare zulassen? Alle anderen Stellen können sich dann nicht mehr mit Karte anmelden.": "Permiți cardurile doar prin Tailnet și la terminale asociate cu acces propriu prin Cloudflare? În toate celelalte locuri nu se mai poate face autentificarea cu cardul.",
@@ -11111,5 +11110,14 @@
  "Wieder freigeben": "Aprobă din nou",
  "Ersetzen": "Înlocuiește",
  "Name bei Cloudflare:": "Nume la Cloudflare:",
- "Der Zugang gilt erst wieder, wenn du ihn wieder freigibst oder ersetzt.": "Accesul este valabil din nou doar după ce îl aprobați iar sau îl înlocuiți."
+ "Der Zugang gilt erst wieder, wenn du ihn wieder freigibst oder ersetzt.": "Accesul este valabil din nou doar după ce îl aprobați iar sau îl înlocuiți.",
+ "Der Port in der Proxy-Adresse ist ungültig. Erlaubt sind 1 bis 65535, zum Beispiel :3128.": "Portul din adresa proxy-ului nu este valid. Sunt permise valorile de la 1 la 65535, de exemplu :3128.",
+ "Jedes gekoppelte Terminal hat schon einen eigenen Zugang.": "Fiecare terminal asociat are deja propriul acces.",
+ "Noch kein Terminal gekoppelt. Kopple es zuerst im Haus oder über das Tailnet, dann gibst du ihm hier den Zugang.": "Încă nu este asociat niciun terminal. Asociază-l mai întâi în rețeaua internă sau prin Tailnet, apoi îi dai accesul aici.",
+ "So koppelst du ein Terminal": "Cum asociezi un terminal",
+ "Den Schalter gibt es dort erst, wenn sich ein Terminal mit eigenem Zugang in den letzten 10 Minuten über Cloudflare gemeldet hat. Bis dahin steht dort nur ein Hinweis.": "Comutatorul apare acolo abia după ce un terminal cu acces propriu s-a anunțat prin Cloudflare în ultimele 10 minute. Până atunci există acolo doar o notă.",
+ "Karten an Terminals über Cloudflare: Der Schalter dafür erscheint hier, sobald sich ein gekoppeltes Terminal mit eigenem Zugang in den letzten 10 Minuten über Cloudflare gemeldet hat. Den Zugang gibst du ihm auf der Seite": "Carduri la terminale prin Cloudflare: Comutatorul apare aici imediat ce un terminal asociat cu acces propriu s-a anunțat prin Cloudflare în ultimele 10 minute. Accesul i-l dai pe pagina",
+ "Ungültige Angabe in der Adresse: %s. Dafür gilt die Vorgabe.": "Valoare nevalidă în adresă: %s. Se aplică în schimb valoarea implicită.",
+ "„Von“ lag nach „Bis“. Die beiden Tage sind getauscht.": "„De la” era după „Până la”. Cele două zile au fost inversate.",
+ "Der Zeitraum umfasst höchstens fünf Jahre und beginnt deshalb am %s.": "Perioada cuprinde cel mult cinci ani și începe de aceea la %s."
 }

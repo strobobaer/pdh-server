@@ -91,26 +91,43 @@ type chamberChange struct {
 type chamberPeriod struct{ From, To time.Time } // To: letzter Tag (einschließlich)
 
 func chamberPeriodOf(q url.Values, now time.Time) chamberPeriod {
+	p, _, _ := chamberPeriodCheck(q, now)
+	return p
+}
+
+// chamberMonths, chamberDayOf: brauchbare Angaben für „monate“ und einen Tag.
+func chamberMonths(s string) (int, bool) {
+	n, err := strconv.Atoi(s)
+	return n, err == nil && n >= 1 && n <= 60
+}
+
+func chamberDayOf(s string) (time.Time, bool) {
+	t, err := time.ParseInLocation(chamberDay, s, timecheck.Location)
+	return t, err == nil && t.Year() >= 2000
+}
+
+// chamberPeriodCheck: dazu, ob Von und Bis getauscht wurden und ob der Zeitraum gekürzt ist.
+func chamberPeriodCheck(q url.Values, now time.Time) (p chamberPeriod, swapped, cut bool) {
 	now = now.In(timecheck.Location)
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, timecheck.Location)
 	months := 12
-	if n, err := strconv.Atoi(q.Get("monate")); err == nil && n >= 1 && n <= 60 {
+	if n, ok := chamberMonths(q.Get("monate")); ok {
 		months = n
 	}
-	p := chamberPeriod{From: time.Date(today.Year(), today.Month(), 1, 0, 0, 0, 0, timecheck.Location).AddDate(0, 1-months, 0), To: today}
-	if t, err := time.ParseInLocation(chamberDay, q.Get("von"), timecheck.Location); err == nil && t.Year() >= 2000 {
+	p = chamberPeriod{From: time.Date(today.Year(), today.Month(), 1, 0, 0, 0, 0, timecheck.Location).AddDate(0, 1-months, 0), To: today}
+	if t, ok := chamberDayOf(q.Get("von")); ok {
 		p.From = t
 	}
-	if t, err := time.ParseInLocation(chamberDay, q.Get("bis"), timecheck.Location); err == nil && t.Year() >= 2000 {
+	if t, ok := chamberDayOf(q.Get("bis")); ok {
 		p.To = t
 	}
 	if p.To.Before(p.From) {
-		p.From, p.To = p.To, p.From
+		p.From, p.To, swapped = p.To, p.From, true
 	}
 	if first := p.To.AddDate(-5, 0, 0); p.From.Before(first) { // höchstens fünf Jahre
-		p.From = first
+		p.From, cut = first, true
 	}
-	return p
+	return p, swapped, cut
 }
 
 func (p chamberPeriod) end() time.Time { return p.To.AddDate(0, 0, 1) }

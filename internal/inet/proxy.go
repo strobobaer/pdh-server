@@ -88,8 +88,11 @@ func ParseProxyURL(raw string) (string, error) {
 	if !hostOK(host) {
 		return "", bad
 	}
-	if n, err := strconv.Atoi(u.Port()); err != nil || n < 1 || n > 65535 {
+	if u.Port() == "" {
 		return "", textErr("In der Proxy-Adresse fehlt der Port, zum Beispiel :3128. Den nennt der Betreuer.")
+	}
+	if n, err := strconv.Atoi(u.Port()); err != nil || n < 1 || n > 65535 {
+		return "", textErr("Der Port in der Proxy-Adresse ist ungültig. Erlaubt sind 1 bis 65535, zum Beispiel :3128.")
 	}
 	return u.Scheme + "://" + net.JoinHostPort(host, u.Port()), nil
 }
