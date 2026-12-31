@@ -778,8 +778,8 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     (`inet.ReadNode`), nie die Antwort eines Aufrufs. Bestätigt und zurückgenommen wird zuerst hier, dann zieht `pdh-ha` drüben nach. Von selbst nachgeholt wird nur
     eine bestätigte Änderung, einmal und in derselben Amtszeit (Ausnahme nach einem Ausfall: `inetHeal`, nur bei gleicher Kennung mit verschiedenem Ausgang); was jemand am Server entfernt, kommt nur über „Angleichen“ zurück. Verglichen wird
     `Bundle.Key`, nie etwas aus dem Kennwort. Ein Rollentausch wartet nie, und der Auftrag schaltet nie die Wartung ein (der andere Server übernähme sonst nicht). Aufträge
-    tragen Absender und Amtszeit, der Agent fragt sie unmittelbar vor dem Start ab (`inetMay`). Annahme und Update-Start schließen sich unter `daemon.mu` aus. Ein nicht lesbarer
-    Verbund ist nie ein Einzelserver (`ClusterView.Err`). `/etc/pdh/internet/` wird nicht gespiegelt und kommt nicht ins Beitrittsarchiv; hinterlegt, aber nicht eingetragen = `NodeInfo.Loose`; Merker zu Nextcloud liegen im Verbund unter
+    tragen Absender und Amtszeit, der Agent fragt sie unmittelbar vor dem Start ab (`inetMay`). Annahme und Update-Start schließen sich unter `daemon.mu` aus. `busy` stellt nur `inetBusy`, das den Stand unter `inet.mu` selbst liest. Drüben bestätigt wird nur, was am aktiven Server schon bestätigt ist. Ein nicht lesbarer
+    Verbund ist nie ein Einzelserver (`ClusterView.Err`). `/etc/pdh/internet/` wird nicht gespiegelt und kommt nicht ins Beitrittsarchiv; hinterlegt, aber nicht (oder nicht so) eingetragen = `NodeInfo.Loose`, verglichen wird der Inhalt der verteilten Dateien; Merker zu Nextcloud liegen im Verbund unter
     `/etc/pdh/internet-nextcloud` (gespiegelt), dort ändert nur der aktive Server. Neue Meldungen von `pdh-ha` heißen `inetMsg…` und stehen in `inetAgentTexts`. Neue
     eigene Pakete von `pdh-ha` ins `Dockerfile` des Zeugen.
 

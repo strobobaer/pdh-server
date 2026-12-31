@@ -112,12 +112,20 @@ type inetRun struct {
 	own    atomic.Pointer[inet.NodeInfo]
 	busy   atomic.Bool  // Auftrag oder Änderung hier offen (für das Update, ohne mu)
 	claims atomic.Int32 // gerade für den anderen Server beim Agenten beauftragt (inetTake)
+	taken  inetTaken    // unter mu
 
 	// nur in der Schleife
 	ncAt    time.Time
 	undoAt  time.Time
 	healAt  time.Time
 	crashAt time.Time
+}
+
+// inetTaken: für den anderen Server angenommen, aber das Skript hat noch nichts eingetragen. Solange gilt es als offen.
+type inetTaken struct {
+	id    string
+	note  time.Time // letzte Ablehnung davor
+	until time.Time
 }
 
 func newInetRun() *inetRun { return &inetRun{kick: make(chan struct{}, 1)} }
@@ -429,8 +437,7 @@ func (d *daemon) inetTick(ctx context.Context) {
 		d.inet.busy.Store(false)
 		return
 	}
-	own := d.inetRead()
-	b := d.inetBusy(own)
+	own, b := d.inetBusy()
 	term, peer, seen, err := d.sshActive()
 	if err != nil || b.Job.open() && b.Job.Term != term {
 		if b.Job.open() {
@@ -457,13 +464,18 @@ func (d *daemon) inetTick(ctx context.Context) {
 	d.inetHeal(ctx, own, pi, peer, term)
 }
 
-// inetBusy stellt busy zusammen mit der gelesenen Ablage: Ein gleichzeitig angenommener Auftrag geht nicht unter.
-func (d *daemon) inetBusy(own *inet.NodeInfo) inetBook {
+// inetBusy liest den Stand dieses Servers und stellt busy danach, beides unter mu: Ein Takt mit älterem Stand überschreibt
+// nie, was inzwischen angenommen wurde.
+func (d *daemon) inetBusy() (*inet.NodeInfo, inetBook) {
 	d.inet.mu.Lock()
+	own := d.inetRead()
 	b, _ := d.inetBookLocked()
-	d.inet.busy.Store(b.Job.open() || own.Blocks())
+	if t := d.inet.taken; t.id != "" && (own.Now.Is(t.id) || own.Now != nil && own.Now.Note != "" && !own.Now.NoteAt.Equal(t.note) || d.wall().After(t.until)) {
+		d.inet.taken = inetTaken{}
+	}
+	d.inet.busy.Store(b.Job.open() || own.Blocks() || d.inet.taken.id != "")
 	d.inet.mu.Unlock()
-	return d.inetSnapshot()
+	return own, d.inetSnapshot()
 }
 
 // inetStep: ein Schritt des Auftrags. own und pi sind die gemeldeten Stände; pi = nil: der andere Server ist nicht zu sehen.
@@ -879,16 +891,28 @@ func (d *daemon) inetTake(ctx context.Context, from string, req inetPeerReq) (re
 			return inetPeerResp{Err: inetMsgUpdate, Soft: true}
 		}
 		defer func() {
-			d.inetBusy(d.inetRead())
+			d.inetBusy()
 			d.inet.claims.Add(-1)
 		}()
-		if own := d.inetRead(); own.Now.Is(req.Apply.ID) {
+		own := d.inetRead()
+		if own.Now.Is(req.Apply.ID) {
 			return inetPeerResp{} // schon angenommen, die Antwort ging verloren
 		}
 		ap := *req.Apply
 		ap.From, ap.Term, ap.Role = from, req.Term, inet.RolePassive // der Agent fragt unmittelbar vor dem Start noch einmal nach (inetMay)
-		return fail(d.inetAgent(ctx, "/v1/internet/node/apply", &ap, nil))
+		if res = fail(d.inetAgent(ctx, "/v1/internet/node/apply", &ap, nil)); res.Err == "" {
+			t := inetTaken{id: ap.ID, until: d.wall().Add(inetSoftMax)}
+			if own.Now != nil {
+				t.note = own.Now.NoteAt
+			}
+			d.inet.mu.Lock()
+			d.inet.taken = t
+			d.inet.mu.Unlock()
+		}
+		return res
 	case req.Op == "confirm" || req.Op == "revert":
+		// Wechselt die Rolle nach der Abfrage des Agenten, darf beides trotzdem wirken: Bestätigt wird hier nur, was am Absender
+		// schon dauerhaft gilt, zurückgenommen nur Unbestätigtes. Beides macht die Server gleich.
 		return fail(d.inetAgent(ctx, "/v1/internet/node/"+req.Op, map[string]any{"id": req.ID, "by": req.By, "from": from, "term": req.Term}, nil))
 	case req.Op == "probe" && req.Ask != nil:
 		var out struct {
