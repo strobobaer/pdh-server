@@ -5051,7 +5051,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Drücke in der Karte <b>Anmeldung mit Karte</b> auf <b>Auch an Terminals über Cloudflare</b> und bestätige.</li>
       <li>Zurück geht es mit <b>Karten wieder nur über das Tailnet</b>.</li>
     </ol>
-    <p>Vorgabe bleibt „nur Tailnet“. Handys, PCs und Terminals ohne eigenen Zugang können sich auch in dieser Stufe von außen nie mit Karte anmelden. Fällt eine der Voraussetzungen weg – Zugang gesperrt oder abgelaufen, Terminal entkoppelt, Regel bei Cloudflare nicht geprüft –, nimmt das PDH dort sofort keine Karte mehr an.</p></div>
+    <p>Diese Stufe schließt „nur über das Tailnet“ ein: Karten gehen dann nur noch auf diesen beiden Wegen. Ohne sie nimmt das PDH an einem Terminal über Cloudflare nie eine Karte an, auch wenn der Schalter „nur über das Tailnet“ aus ist. Handys, PCs und Terminals ohne eigenen Zugang können sich auch in dieser Stufe von außen nie mit Karte anmelden. Fällt eine der Voraussetzungen weg – Zugang gesperrt oder abgelaufen, Terminal entkoppelt, Regel bei Cloudflare nicht geprüft –, nimmt das PDH dort sofort keine Karte mehr an.</p></div>
   <div class="hb-howto"><b><i class="ti ti-world-share"></i> So richtest du den Tailnet-Zugang ein</b>
     <ol class="hb-steps">
       <li>Voraussetzung: Tailscale ist auf dem Server installiert und angemeldet, und der Update-Agent läuft. Einrichten darf ein <b>Administrator</b> mit dem Recht „Server-Einstellungen“.</li>

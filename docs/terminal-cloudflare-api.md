@@ -17,7 +17,7 @@ Raspberry Pi ist der Weg noch nicht geprüft.
 
 | Feld | Bedeutung |
 |---|---|
-| fehlt oder `null` | Für dieses Terminal ist kein Zugang freigegeben. Ein gespeichertes Geheimnis **löschen**. |
+| fehlt oder `null` | Zurzeit ist kein Zugang bekannt (auch bei einer Störung am Server). Hat das Terminal ein Geheimnis gespeichert, mit Schritt 2 nachfragen; **gelöscht wird es nur nach der Antwort 404**. |
 | `state` | `abholen` = ein Geheimnis wartet; `fertig` = das Terminal hat das neueste bestätigt |
 | `version` | steigt bei jedem neuen Geheimnis |
 | `host` | Name bei Cloudflare; nur an diesen Namen gehen die Kopfzeilen |

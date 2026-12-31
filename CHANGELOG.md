@@ -19,7 +19,7 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Sicherheit
 - Ein Terminal kommt über Cloudflare nur mit gültigem Zugang und Kopplung desselben Terminals herein. Vertauschte Zugänge weist das PDH ab und meldet sie; Sperren und Entkoppeln wirken sofort, auch auf offene Verbindungen.
-- Anmeldung mit Karte: „Nur Tailnet“ bleibt die Vorgabe. Neu lässt sich als zweite Stufe die Karte auch an gekoppelten Terminals mit eigenem Zugang über Cloudflare erlauben; Handys, PCs und andere Terminals bleiben ausgeschlossen.
+- Anmeldung mit Karte: Über „Cloudflare-Geräte“ nimmt das PDH von sich aus nie eine Karte an. Neu lässt sie sich dort als zweite Stufe neben „nur Tailnet“ für gekoppelte Terminals mit eigenem Zugang erlauben; Handys, PCs und andere Terminals bleiben ausgeschlossen.
 - Das Recht „Cloudflare-Geräte“ gilt jetzt auch für die Zugänge der Terminals und heißt entsprechend; wer es hat, ändert sich nicht.
 
 ## [0.82.530] – 2026-12-31

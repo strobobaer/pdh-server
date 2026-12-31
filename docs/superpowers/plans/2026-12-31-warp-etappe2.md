@@ -29,7 +29,8 @@ zuerst aus der Regel, verlangt kein Gateway und erneuert nie, solange die letzte
    Person am Terminal); Regel vor höchstens 15 Minuten geprüft. Ohne Sitzung sind nur Geräte-Anmeldung und Geräte-Schnittstelle
    erreichbar, und dort muss das Geheimnis zum selben Terminal gehören. Vertauscht: abgewiesen, protokolliert und gemeldet.
 4. **Karten:** „nur Tailnet“ bleibt Vorgabe. Zweite Stufe in einem **eigenen** Schlüssel; er wirkt nur zusammen mit „nur Tailnet“. Ein
-   älterer Server liest dann weiter „nur Tailnet“. Einschaltbar nur, wenn in den letzten 10 Minuten ein Terminal mit allen Punkten kam.
+   älterer Server liest dann weiter „nur Tailnet“. Auch wenn „nur Tailnet“ aus ist (dann
+   gehen Karten sonst an gekoppelten Terminals von überall), nimmt das PDH über diesen Weg ohne die zweite Stufe keine Karte. Einschaltbar nur, wenn in den letzten 10 Minuten ein Terminal mit allen Punkten kam.
 5. **Übergabe:** Das Geheimnis liegt verschlüsselt in `warp_terminals`, bis das gekoppelte Terminal es mit seinem Geräte-Geheimnis abholt
    und bestätigt; danach wird es gelöscht. Nur verschlüsselt (https im Haus), über das Tailnet oder den eigenen Terminal-Zugang.
 6. **Erneuern:** Laufzeit 2160 h (90 Tage). Ab 45 Tagen Rest: verlängern, dann neues Geheimnis, das alte gilt 30 Tage weiter. Nur wenn das

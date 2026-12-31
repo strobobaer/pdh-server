@@ -49,8 +49,9 @@ func overrideBlockedCode(out authOutcome) string {
 // cardPlaceRule sagt, ob an dieser Stelle mit Karte (oder Namensauswahl) gehandelt werden darf.
 // paired: Die Anfrage kommt von einem gekoppelten, aktiven Terminal (Geräte-Token).
 //   - Einstellungen nicht lesbar (cfg.Broken): nirgends, auch nicht am gekoppelten Terminal.
-//   - Nur Tailnet (cfg.TailnetOnly): nur ein gekoppeltes Terminal aus dem Tailnet; mit cfg.CFTerminals auch ein gekoppeltes
-//     Terminal über seinen eigenen, geprüften Zugang bei Cloudflare (o.Terminal, nie eine Kopfzeile).
+//   - Über „Cloudflare-Geräte“ (viaWarp): nur ein gekoppeltes Terminal mit eigenem, geprüftem Zugang (o.Terminal, nie eine
+//     Kopfzeile), und nur mit der zweiten Stufe (cfg.CFTerminals) – auch dann, wenn „nur Tailnet“ aus ist. Handys und PCs nie.
+//   - Nur Tailnet (cfg.TailnetOnly): sonst nur ein gekoppeltes Terminal aus dem Tailnet,
 //   - sonst ein gekoppeltes Terminal von überall,
 //   - sonst nur aus einem Kartennetz (classifyOrigin: mit Haken nur diese Netze, ohne Haken
 //     private Adressen; ausdrücklich gewählt, aber kein Netz mehr mit Haken: keines).
@@ -58,12 +59,16 @@ func cardPlaceRule(cfg authNetConfig, o requestOrigin, paired bool) (ok bool, wh
 	switch {
 	case cfg.Broken:
 		return false, msgCardBroken
-	case cfg.TailnetOnly:
+	case o.Via == viaWarp:
 		switch {
-		case paired && (o.Tailnet || o.Terminal && cfg.CFTerminals):
+		case paired && o.Terminal && cfg.CFTerminals:
 			return true, ""
 		case paired && o.Terminal:
 			return false, msgCardCFTerminal
+		}
+	case cfg.TailnetOnly:
+		if paired && o.Tailnet {
+			return true, ""
 		}
 	case paired:
 		return true, ""

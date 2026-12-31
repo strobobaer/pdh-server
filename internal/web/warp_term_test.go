@@ -420,13 +420,17 @@ func TestCardPlaceCloudflareTerminal(t *testing.T) {
 		{both, cf, false, false}, {both, requestOrigin{Via: viaWarp}, true, false}, {both, requestOrigin{Via: viaCloudflare}, true, false},
 		{both, requestOrigin{Inside: true, CardNet: true}, true, false}, {authNetConfig{Broken: true, CFTerminals: true}, cf, true, false},
 		{authNetConfig{}, cf, false, false},
+		// Ohne „nur Tailnet“ gehen Karten an gekoppelten Terminals von überall, aber nicht über Cloudflare-Geräte: Das braucht die zweite Stufe.
+		{authNetConfig{}, cf, true, false}, {authNetConfig{}, requestOrigin{Via: viaWarp}, true, false}, {authNetConfig{}, requestOrigin{Via: viaCloudflare}, true, true},
 	} {
 		if ok, why := cardPlaceRule(tc.cfg, tc.o, tc.paired); ok != tc.ok || !ok && why == "" {
 			t.Errorf("Fall %d: %v %q", i, ok, why)
 		}
 	}
-	if _, why := cardPlaceRule(only, cf, true); why != msgCardCFTerminal {
-		t.Errorf("Grund %q", why)
+	for _, cfg := range []authNetConfig{only, {}} {
+		if _, why := cardPlaceRule(cfg, cf, true); why != msgCardCFTerminal {
+			t.Errorf("Grund %q", why)
+		}
 	}
 }
 
