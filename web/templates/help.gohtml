@@ -6928,7 +6928,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
 
 <section class="hb-ch" id="esppdh" data-title="ESPPDH – eigene Mess- und Zählgeräte" data-pages="esppdh server-config">
   <h2><i class="ti ti-cpu"></i> ESPPDH – eigene Mess- und Zählgeräte</h2>
-  <p>Mit <b>ESPPDH</b> baust du kleine Messgeräte selbst: eine ESP-Platine (ESP32 oder ESP8266), daran ein Stromzähler, eine Stromzange, ein Energiemesser oder eine Lichtschranke. Das PDH erstellt die Firmware für das Gerät; danach sendet das Gerät seine Werte an den eingebauten MQTT-Broker des PDH, die meisten alle 10 Sekunden.</p>
+  <p>Mit <b>ESPPDH</b> baust du kleine Messgeräte selbst: eine ESP-Platine (ESP32 oder ESP8266), daran ein Stromzähler, eine Stromzange, ein Energiemesser, eine Lichtschranke, ein Fühler für Temperatur oder Raumklima oder ein Geber für Druck und Füllstand. Das PDH erstellt die Firmware für das Gerät; danach sendet das Gerät seine Werte an den eingebauten MQTT-Broker des PDH, die meisten alle 10 Sekunden.</p>
   <p>ESPPDH <b>misst für die Betriebsführung, nicht für die Abrechnung</b>. Die Geräte sind nicht geeicht – für Rechnungen gilt weiter der geeichte Zähler. ESPPDH ist ein Zusatz: Ohne es läuft das PDH wie bisher. Im Docker-Betrieb gibt es ESPPDH nicht. ESPPDH baut auf <b>ESPHome</b> auf (Lizenz GPLv3 bzw. MIT).</p>
   <p>Gibst du Geräte mit ESPPDH-Firmware an Dritte weiter, gilt für die Firmware die Lizenz von ESPHome (GPLv3): die YAML-Konfiguration (ohne Kennwörter, unter <b>Aktionen</b>) und die ESPHome-Version mitgeben.</p>
   <p>Du findest es unter <b>Navigation → Daten → ESPPDH</b> oder auf der Seite <b>Import</b> über den Verweis „ESPPDH – eigene Mess- und Zählgeräte“.</p>
@@ -6993,14 +6993,14 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   </ul>
 
   <h3 id="hb-esp-tpl"><i class="ti ti-template"></i> Messgerät aus einer Vorlage</h3>
-  <p>Eine Vorlage nimmt dir das Auswählen der Bausteine ab. Sie legt das Gerät, die Zuordnungen und die Messstellen in einem Schritt an und zeigt, was du kaufen und wie du es anschließen musst. Es gibt vier Vorlagen: <b>Strom und Energie eines Verbrauchers</b>, <b>Vorhandener Stromzähler</b>, <b>Maschine läuft oder steht</b> und <b>Stückzahl</b>.</p>
+  <p>Eine Vorlage nimmt dir das Auswählen der Bausteine ab. Sie legt das Gerät, die Zuordnungen und die Messstellen in einem Schritt an und zeigt, was du kaufen und wie du es anschließen musst. Es gibt sieben Vorlagen: <b>Strom und Energie eines Verbrauchers</b>, <b>Vorhandener Stromzähler</b>, <b>Maschine läuft oder steht</b>, <b>Stückzahl</b>, <b>Temperatur</b>, <b>Raumklima</b> und <b>Druck oder Füllstand</b>.</p>
   {{template "hb-fig-esptpl"}}
   <div class="hb-howto"><b><i class="ti ti-template"></i> So legst du ein Gerät aus einer Vorlage an</b>
     <ol class="hb-steps">
       <li><b>ESPPDH</b> öffnen und im Menüband <b>Aus Vorlage</b> drücken. Dafür brauchst du das Recht „ESPPDH: Geräte anlegen, ändern, sperren, bauen und flashen“ für die Anlage.</li>
       <li><b>Aufgabe</b> antippen: Was möchtest du messen?</li>
       <li><b>Gerät</b>: Name, Anlage, WLAN oder Kabel, Broker und Platine wählen. Platinen, die nicht passen, sind grau; der Grund steht dabei.</li>
-      <li><b>Angaben</b>: die wenigen Werte zur Messung eintragen, z. B. Impulse je kWh. Sie stehen am Zähler oder am Sensor. Grenzen für die Ampel kannst du hier gleich mit eintragen oder leer lassen.</li>
+      <li><b>Angaben</b>: die wenigen Werte zur Messung eintragen, z. B. Impulse je kWh oder bei „Druck oder Füllstand“ die Einheit und den Messbereich. Sie stehen am Zähler, am Sensor oder auf dem Typenschild des Gebers. Grenzen für die Ampel kannst du hier gleich mit eintragen oder leer lassen.</li>
       <li><b>Prüfen</b>: Du siehst alles, was angelegt wird, und die Einkaufsliste (mit <b>Drucken</b>).</li>
       <li>Den Hinweis <b>„Achtung: elektrische Gefahr“</b> lesen und bestätigen. Erst dann erscheint das Anschlussbild, und erst dann lässt sich das Gerät anlegen. Wer und wann bestätigt hat, steht am Gerät.</li>
       <li><b>Anlegen</b> drücken. Danach wie gewohnt <a href="#hb-esp-build">Firmware bauen</a> und <a href="#hb-esp-flash">aufspielen</a>. Die Karte <b>Inbetriebnahme</b> zeigt, was noch fehlt.</li>
@@ -7011,6 +7011,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <li><b>Fehlende Rechte:</b> Zuordnungen und Messstellen brauchen eigene Rechte an der Anlage. Fehlt dir eines, sagt es die Übersicht. Das Gerät wird trotzdem angelegt; wer das Recht hat, drückt später am Gerät <b>Fehlendes ergänzen</b>.</li>
     <li><b>Nichts doppelt:</b> Gibt es Zuordnung oder Messstelle schon, nutzt das PDH sie und verbindet sie mit dem Gerät; Werte, Name und Einstellungen bleiben. Das Verbinden braucht das Recht auf Zuordnungen – ohne es bleibt die Zuordnung unberührt, und <b>Fehlendes ergänzen</b> holt es nach. Löschst du ein Gerät und legst es mit derselben Kennung an derselben Anlage neu an, übernimmt es auch den Wert „läuft“ – mit der neuen Schwelle. Klappt ein Teil nicht, wird gar nichts angelegt.</li>
     <li><b>Gerät zieht um:</b> Wählst du am Gerät eine andere Anlage, bleiben Zuordnungen und Messstellen samt Verlauf an der bisherigen. Die Karte <b>Inbetriebnahme</b> sagt das unter „Zuordnungen und Messstellen“. Eine Grenze für die Menge der letzten Stunde (Stückzahl) ist danach „nicht prüfbar“ und meldet nichts, weil die Messstelle für die bisherige Anlage zählt. Soll die neue Anlage eigene Werte bekommen, lege dort ein neues Gerät mit einer anderen Kennung an.</li>
+    <li><b>Andere Einheit oder anderer Sensortyp:</b> Änderst du später am Baustein die Einheit des Messwerts, baue die Firmware neu und prüfe die Grenzen. Eine vorhandene Messstelle behält ihre Einheit; die Karte <b>Inbetriebnahme</b> sagt, wenn sie nicht mehr passt. Tauschst du einen SHT3x gegen einen BME280, legt <b>Fehlendes ergänzen</b> die Messstelle für den Luftdruck an.</li>
     <li><b>Passt keine Vorlage,</b> nimm „Neues Gerät“ und wähle die Bausteine selbst.</li>
   </ul>
 
@@ -7029,13 +7030,13 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <tr><td>läuft / steht / in Ordnung</td><td>Es kommt ein aktueller Wert, Grenzen sind nicht eingetragen.</td></tr>
     <tr><td>nicht prüfbar</td><td>Eine Grenze für die Stunde ist eingetragen, aber in der letzten Stunde fehlen Werte. Nach einer vollen Stunde prüft das PDH wieder. Oder die Messstelle fehlt oder liegt nach einem Umzug des Geräts noch an der bisherigen Anlage: Dann gibt es auch keine Meldung. Der Grund steht dabei.</td></tr>
     <tr><td>meldet sich nicht</td><td>Es kam noch kein Wert oder der letzte ist zu alt (siehe <a href="#hb-esp-silent">Wenn sich das Gerät nicht meldet</a>).</td></tr>
-    <tr><td>kein Wert</td><td>Das Gerät sendet, misst aber nichts Gültiges. Prüfe den Anschluss.</td></tr>
+    <tr><td>kein Wert</td><td>Das Gerät sendet, misst aber nichts Gültiges. Prüfe den Anschluss. Bei Druck oder Füllstand heißt das: Der Strom liegt unter 3,6 mA oder ab 21 mA, z. B. weil ein Draht unterbrochen ist.</td></tr>
     <tr><td>unbekannt</td><td>Der Broker läuft an diesem Server nicht.</td></tr>
   </tbody></table>
   <div class="hb-howto"><b><i class="ti ti-bell"></i> So lässt du dich benachrichtigen</b>
     <ol class="hb-steps">
       <li>Das Gerät öffnen, Karte <b>Ampel und Meldung</b>.</li>
-      <li><b>Mindestens</b> und/oder <b>Höchstens</b> eintragen. Bei der Stückzahl gelten sie für die Menge der letzten Stunde, bei Zähler und Energiemesser für die Leistung in W, bei der Maschine für den Strom in A.</li>
+      <li><b>Mindestens</b> und/oder <b>Höchstens</b> eintragen. Bei der Stückzahl gelten sie für die Menge der letzten Stunde, bei Zähler und Energiemesser für die Leistung in W, bei der Maschine für den Strom in A, bei der Temperatur für °C, beim Raumklima für die Luftfeuchte in %, bei Druck oder Füllstand für den Messwert in der gewählten Einheit.</li>
       <li><b>Meldung bei Grenzwert</b> ankreuzen (ab Werk aus) und <b>Grenzen speichern</b> drücken.</li>
     </ol>
     <p>Liegen zwei Messwerte hintereinander außerhalb (geprüft wird jede Minute), bekommen die verantwortliche Person der Anlage und wer die Meldung eingeschaltet hat eine Nachricht im PDH – höchstens einmal je Stunde und nur, wenn sie die Werte an der Anlage sehen dürfen. Ein Ticket entsteht nie von selbst. Die Karte nennt unter „Bekommt gerade“ die Personen. Hat schon jemand anderes die Meldung eingeschaltet, geht sie an diese Person und nicht an dich.</p></div>
@@ -7068,7 +7069,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   </ul>
 
   <h3 id="hb-esp-blocks"><i class="ti ti-puzzle"></i> Bausteine wählen und anschließen</h3>
-  <p>Ein <b>Baustein</b> ist das, was am Gerät hängt: ein Zähler, eine Zange, ein Energiemesser oder ein Sensor. Ein Gerät hat bis zu 24 Bausteine.</p>
+  <p>Ein <b>Baustein</b> ist das, was am Gerät hängt: ein Zähler, eine Zange, ein Energiemesser, ein Fühler oder ein Geber. Ein Gerät hat bis zu 24 Bausteine.</p>
   <div class="hb-howto"><b><i class="ti ti-puzzle"></i> So fügst du einen Baustein hinzu</b>
     <ol class="hb-steps">
       <li>Auf der Seite des Geräts unter <b>Bausteine</b> bei <b>Baustein</b> die Art wählen und <b>Hinzufügen</b> drücken.</li>
@@ -7082,14 +7083,21 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <tr><td><b>Stromzange SCT-013</b> (<code>sct013</code>)</td><td>Analog-Pin; Zangentyp (5A/1V, 30A/1V, 50A/1V oder 100A/50mA – steht auf der Zange); Bürdenwiderstand (Ω), nur bei 100A/50mA; Netzspannung (V, Vorgabe 230)</td><td><code>strom</code> (A), <code>scheinleistung</code> (VA)</td></tr>
     <tr><td><b>PZEM-004T</b> (<code>pzem</code>) – Energiemesser, Version 3</td><td>RX-Pin; TX-Pin; Adresse (Vorgabe 1)</td><td><code>spannung</code> (V), <code>strom</code> (A), <code>leistung</code> (W), <code>energie</code> (kWh)</td></tr>
     <tr><td><b>Stückzähler</b> (<code>counter</code>) – z. B. Lichtschranke</td><td>Pin; Entprellzeit (ms, Vorgabe 50); Flanke (Vorgabe „fallend“)</td><td><code>stueckzahl</code> (Stk)</td></tr>
+    <tr><td><b>Temperaturfühler DS18B20</b> (<code>ds18b20</code>)</td><td>Pin</td><td><code>temperatur</code> (°C)</td></tr>
+    <tr><td><b>Raumklima-Sensor</b> (<code>klima</code>) – SHT3x oder BME280</td><td>Sensortyp; Adresse; SDA-Pin; SCL-Pin</td><td><code>temperatur</code> (°C), <code>feuchte</code> (%), beim BME280 auch <code>luftdruck</code> (hPa)</td></tr>
+    <tr><td><b>Analogeingang 4–20 mA</b> (<code>ma420</code>) – z. B. Druck oder Füllstand, über den Wandler ADS1115</td><td>Einheit; Messwert bei 4 mA; Messwert bei 20 mA; Messwiderstand (Ω, Vorgabe 100, höchstens 150); Adresse und Eingang des ADS1115; SDA-Pin; SCL-Pin</td><td><code>messwert</code> (gewählte Einheit), <code>strom</code> (mA)</td></tr>
   </tbody></table>
   <ul>
     <li>Die Stromzange braucht einen Pin, der analog messen kann; die anderen Bausteine nehmen digitale Pins. Das Feld schlägt jeweils nur passende Pins vor.</li>
+    <li><b>Zwei Leitungen für mehrere Sensoren (I²C):</b> Raumklima-Sensoren und der Wandler ADS1115 dürfen sich SDA- und SCL-Pin teilen, wenn ihre Adressen verschieden sind. An einen ADS1115 passen bis zu vier Geber, jeder an seinen Eingang (A0 bis A3). Der ESP32-C3 und der D1 mini haben nur einen solchen Anschluss, die anderen Platinen zwei. Das PDH prüft das beim Speichern.</li>
+    <li><b>Temperaturfühler:</b> je Pin ein DS18B20. Für mehrere Fühler je einen Baustein mit eigenem Pin anlegen.</li>
     <li><b>Nach einem Neustart beginnt das Gerät bei 0.</b> Zählerstand (S0) und Stückzahl zählt das Gerät seit seinem Start; es speichert sie nicht. Neu starten wird es nach einem Stromausfall oder Ausstecken, nach dem Flashen und nach einem Absturz. Fallen nur Broker, PDH oder WLAN aus, startet es <b>nicht</b> neu: Es zählt weiter und sendet wieder, sobald die Verbindung steht. Die Energie des PZEM-004T zählt der PZEM selbst; sie bleibt.</li>
     <li>Die <b>Scheinleistung</b> der Stromzange ist Strom mal eingetragene Netzspannung, keine gemessene Wirkleistung. Genauer misst der PZEM-004T.</li>
   </ul>
   <div class="hb-howto"><b><i class="ti ti-bolt"></i> Sicherheit: Netzspannung nur durch eine Elektrofachkraft</b>
-    <p>PZEM-004T und Stromzangen sitzen an Leitungen mit 230 V. Den PZEM anschließen, eine Zange um einen Leiter legen oder einen Verteiler öffnen darf <b>nur eine Elektrofachkraft</b>. Die ESP-Platine selbst läuft mit Kleinspannung (USB oder Netzteil). Ihre Pins vertragen höchstens 3,3 V.</p></div>
+    <p>PZEM-004T und Stromzangen sitzen an Leitungen mit 230 V. Den PZEM anschließen, eine Zange um einen Leiter legen oder einen Verteiler öffnen darf <b>nur eine Elektrofachkraft</b>. Die ESP-Platine selbst läuft mit Kleinspannung (USB oder Netzteil). Ihre Pins vertragen höchstens 3,3 V.</p>
+    <p><b>Geber mit 24 V</b> (4–20 mA) nie direkt an die ESP-Platine oder den Wandler anschließen. Messwerte aus ESPPDH ersetzen <b>keine Sicherheitseinrichtung</b>: Sicherheitsventil, Druckwächter, Überfüllsicherung und Temperaturbegrenzer müssen ohne das PDH funktionieren.</p>
+    <p><b>Olimex ESP32-POE:</b> Diese Platine ist nicht vom Netzwerkkabel getrennt. Bekommt sie Strom über das Kabel, nie gleichzeitig USB anstecken: zum Aufspielen per USB erst das Netzwerkkabel ziehen. Hängt ein Geber mit 24 V daran, die getrennte Ausführung <b>ESP32-POE-ISO</b> nehmen – gleiche Pins, gleiche Auswahl im PDH.</p></div>
   <p><b>S0-Zähler:</b> S0+ des Zählers an den Pin des Bausteins, S0− an GND. Der Pin hat einen Pull-up eingebaut; er reicht bei kurzer Leitung. Zählt das Gerät falsch, die Leitung kürzen und von Netzleitungen fernhalten oder einen Widerstand von 4,7 kΩ zwischen 3,3 V und den Pin setzen.</p>
   {{template "hb-fig-esp-s0"}}
   <p><b>Stromzange SCT-013:</b> Die Zange kommt um <b>einen</b> Leiter (L oder N), nicht um das ganze Kabel – sonst heben sich die Ströme auf und die Zange misst 0. Ein Ende der Zange an den Analog-Pin. Das andere Ende an eine Vorspannung auf halber Versorgung: zwei gleiche Widerstände (z. B. je 10 kΩ) zwischen 3,3 V und GND, an ihrer Mitte ein Kondensator (z. B. 10 µF) gegen GND. Beim Typ 100A/50mA gehört zusätzlich der Bürdenwiderstand zwischen die beiden Enden der Zange; seinen Wert trägst du bei „Bürdenwiderstand (Ω)“ ein. Die Typen mit 1V haben die Bürde schon eingebaut.</p>
@@ -7099,6 +7107,13 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   {{template "hb-fig-esp-pzem"}}
   <p><b>Stückzähler mit Lichtschranke:</b> Der Sensorausgang oder ein Kontakt schaltet zwischen Pin und GND; der Pin hat einen Pull-up. Direkt an den Pin dürfen nur ein potentialfreier Kontakt oder ein Ausgang, der nur nach GND schaltet und selbst keine Spannung ausgibt (offener Kollektor). <b>Sensoren mit 24 V nie direkt anschließen</b> – dazwischen ein Koppelrelais oder Optokoppler, dessen Kontakt zwischen Pin und GND schaltet. <b>Flanke:</b> „fallend“ ist der Normalfall und zählt, wenn der Sensor schaltet (Teil kommt an); „steigend“ zählt, wenn er wieder öffnet (Teil ist durch). <b>Entprellzeit:</b> Kürzere Impulse und Prellen zählen nicht – bei schnellen Teilen kleiner einstellen.</p>
   {{template "hb-fig-esp-counter"}}
+  <p><b>Temperaturfühler DS18B20:</b> Versorgung an 3,3 V, Masse an GND, Datenleitung an den Pin. Zwischen Datenleitung und 3,3 V gehört ein Widerstand von 4,7 kΩ – ohne ihn meldet sich der Fühler nicht. Er misst von −55 bis +125 °C, zwischen −10 und +85 °C auf etwa 0,5 °C genau. Im Schaltschrank Fühler und Kabel nie an blanke Teile legen, die Spannung führen.</p>
+  {{template "hb-fig-esp-ds18b20"}}
+  <p><b>Raumklima mit SHT3x oder BME280:</b> Vier Leitungen: 3,3 V, GND, SDA und SCL. Nie mit 5 V versorgen. Die <b>Adresse</b> hängt vom Anschluss ab: beim SHT3x ADDR an GND (<code>0x44</code>) oder an 3,3 V (<code>0x45</code>), beim BME280 SDO an GND (<code>0x76</code>) oder an 3,3 V (<code>0x77</code>); beim BME280 dazu CSB an 3,3 V. Kommt kein Wert an, zuerst die andere Adresse probieren (danach neu bauen). Ein <b>BMP280</b> sieht dem BME280 ähnlich, misst aber keine Luftfeuchte und geht hier nicht. Den Sensor mit Abstand zur ESP-Platine anbringen, sonst misst er deren Wärme mit.</p>
+  {{template "hb-fig-esp-klima"}}
+  <p><b>Druck oder Füllstand mit 4–20 mA:</b> Der Geber braucht ein eigenes 24-V-Netzteil. Sein Strom fließt durch einen Messwiderstand von 100 Ω; die Spannung daran (0,4 bis 2 V) misst der Wandler ADS1115. Einen Weg direkt an einen Pin des ESP gibt es im PDH absichtlich nicht. Ein Widerstand von 4,7 kΩ und zwei Schottky-Dioden vor dem Eingang schützen den Wandler, falls doch einmal 24 V anliegen, z. B. wenn sich am Messwiderstand ein Draht löst; die Sicherung (50 mA) schützt den Messwiderstand. Hängt am selben Geber schon eine Steuerung, gehört ein Trennverstärker dazwischen.</p>
+  <p><b>Messbereich eintragen:</b> „Messwert bei 4 mA“ ist der Anfang, „Messwert bei 20 mA“ das Ende, z. B. 0 und 10 bei einem Geber 0–10 bar. Ein Anfang unter null geht auch (−1). Unter 3,6 mA und ab 21 mA zeigt das PDH „kein Wert“ statt einer falschen Zahl. Der Strom in mA steht am Gerät daneben und hilft bei der Fehlersuche.</p>
+  {{template "hb-fig-esp-ma420"}}
 
   <h3 id="hb-esp-build"><i class="ti ti-hammer"></i> Firmware bauen</h3>
   <div class="hb-howto"><b><i class="ti ti-hammer"></i> So baust du die Firmware</b>

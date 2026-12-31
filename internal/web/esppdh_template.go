@@ -63,7 +63,19 @@ func (d esppdhDevice) template() (esppdh.Template, bool) {
 	if d.Tpl.Key == "" {
 		return esppdh.Template{}, false
 	}
-	return esppdh.TemplateByKey(d.Tpl.Key)
+	t, ok := esppdh.TemplateByKey(d.Tpl.Key)
+	return t.For(d.tplParams(t)), ok
+}
+
+// tplParams: die Felder des Bausteins der Vorlage, wie sie am Gerät stehen – auch nach einer Änderung von Hand.
+// Fehlt der Baustein, gelten die Angaben aus dem Assistenten.
+func (d esppdhDevice) tplParams(t esppdh.Template) map[string]string {
+	for _, b := range d.Blocks {
+		if b.Kind == t.Kind && b.Nr == 1 {
+			return b.Params
+		}
+	}
+	return d.Tpl.Params
 }
 
 // ── Zuordnungen und Messstellen ──────────────────────────────
@@ -128,14 +140,15 @@ func esppdhMovedWhy(d esppdhDevice, infra string) string {
 }
 
 // esppdhMeterOf: vorhandene Messstelle über der Zuordnung bzw. mit der Formel (eingeschaltete zuerst).
-func esppdhMeterOf(ctx context.Context, q esppdhQuerier, mapID, formula, kind string) (id, key, infra string, active bool, err error) {
-	err = q.QueryRow(ctx, `SELECT id::text, meter_key, COALESCE(infrastructure_id::text, ''), active FROM energy_meters
+// unit: ihre Einheit, solange sie nicht umrechnet (Faktor 1), sonst leer.
+func esppdhMeterOf(ctx context.Context, q esppdhQuerier, mapID, formula, kind string) (id, key, infra, unit string, active bool, err error) {
+	err = q.QueryRow(ctx, `SELECT id::text, meter_key, COALESCE(infrastructure_id::text, ''), CASE WHEN factor = 1 THEN unit ELSE '' END, active FROM energy_meters
 		WHERE kind = $3 AND formula = $2 AND ($1 = '' OR import_mapping_id = NULLIF($1, '')::uuid)
-		ORDER BY active DESC, created_at, id LIMIT 1`, mapID, formula, kind).Scan(&id, &key, &infra, &active)
+		ORDER BY active DESC, created_at, id LIMIT 1`, mapID, formula, kind).Scan(&id, &key, &infra, &unit, &active)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", "", "", false, nil
+		return "", "", "", "", false, nil
 	}
-	return id, key, infra, active, err
+	return id, key, infra, unit, active, err
 }
 
 // esppdhMeterKey: Vorschlag für die Messstellen-ID.
@@ -162,18 +175,22 @@ func (h *Handler) esppdhProvision(ctx context.Context, tx pgx.Tx, d esppdhDevice
 	if tx != nil {
 		q = tx
 	}
+	t = t.For(d.tplParams(t))
 	missing := func(label string) string { return "Dafür fehlt das Recht „" + label + "“ an dieser Anlage. Wer es hat, kann es später ergänzen." }
 	meter := func(m energie.Meter, mapID, base string) (key string, err error) {
 		p := esppdhPart{Kind: "Messstelle", Name: m.Name}
-		id, infra, active := "", "", true
+		id, infra, unit, active := "", "", "", true
 		if mapID != "" || m.Formula != "" { // ohne Quelle gibt es auch noch keine Messstelle dazu
-			if id, key, infra, active, err = esppdhMeterOf(ctx, q, mapID, m.Formula, m.Kind); err != nil {
+			if id, key, infra, unit, active, err = esppdhMeterOf(ctx, q, mapID, m.Formula, m.Kind); err != nil {
 				return "", err
 			}
 		}
 		switch {
 		case id != "":
 			p.State, p.Sub, p.Why = "have", key, esppdhMovedWhy(d, infra)
+			if unit != "" && unit != m.Unit { // am Baustein eine andere Einheit gewählt
+				p.Why = "Die Messstelle steht auf „" + unit + "“, das Gerät sendet „" + m.Unit + "“. Bitte die Einheit der Messstelle anpassen und die Grenzen prüfen."
+			}
 			if !active {
 				p.Why = "Die Messstelle ist ausgeschaltet."
 			}
@@ -475,6 +492,9 @@ func (h *Handler) esppdhComplete(ctx context.Context, id string, g esppdhGrants,
 		return esppdhMade{}, errEsppdhNotFound
 	}
 	if err != nil {
+		return esppdhMade{}, err
+	}
+	if d.Blocks, err = esppdhBlocksIn(ctx, tx, id); err != nil {
 		return esppdhMade{}, err
 	}
 	t, ok := d.template()

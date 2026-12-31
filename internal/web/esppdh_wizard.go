@@ -164,6 +164,8 @@ func (h *Handler) EsppdhWizardPage(w http.ResponseWriter, r *http.Request) {
 		answers = esppdhAnswers(r, t)
 		d.L = esppdhLimitFormFrom(r, "a_"+t.Threshold)
 	}
+	t = t.For(answers)
+	d.T = t
 	wired := d.F.Net == esppdhWired
 	if d.F.BoardKey == "" {
 		d.F.BoardKey = esppdh.SuggestBoard(wired)

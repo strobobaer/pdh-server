@@ -614,8 +614,10 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     Nachsehen nur, was `sshScan` je Ressource als belegt eigen liefert (Ziel und Anwendung nur zusammen über die AUD), Unklares wird nur gemeldet; offene Aufträge fallen nie aus der Liste.
 
 26. **ESPPDH-Vorlagen** (Entwurf `2026-12-28-esppdh-vorlagen-design.md`): Etappe 1 (Energie, Zähler, Stückzahl, Stundengrenzen; Migrationen
-    565–567, `esppdh_template.go`, `esppdh_limits.go`) mit 0.82.491 gebaut; offen Browserprüfung, Probe an echter Platine und im echten Grafana, dann
-    Etappe 2–4. Vorhandene S0-Geräte brauchen neu gebaute Firmware, damit die Leistung auf 0 zurückgeht. Dauerregel: Stundenwerte
+    565–567, `esppdh_template.go`, `esppdh_limits.go`) mit 0.82.491 gebaut; offen Browserprüfung, Probe an echter Platine und im echten Grafana, danach
+    Etappe 3 und 4. **Etappe 2** (DS18B20, Raumklima SHT3x/BME280, 4–20 mA; Plan mit Quellen `plans/2026-12-31-esppdh-vorlagen-2.md`, keine Migration) mit 0.82.528 gebaut, mit ESPHome
+    2026.10.2 geprüft; offen Browserprüfung am Testverbund und Probe mit echten Sensoren. Dauerregeln dazu: 4–20 mA nur über den ADS1115 (Messwiderstand höchstens 150 Ω, Schutz im Anschluss), nie an einen Pin des ESP;
+    Schaltungsangaben nur aus Herstellerunterlagen, Quelle in den Plan; Werte und Einheiten eines Geräts nur über `Template.For` (in `d.template()` schon enthalten) bzw. `valuesOf`. Vorhandene S0-Geräte brauchen neu gebaute Firmware, damit die Leistung auf 0 zurückgeht. Dauerregel: Stundenwerte
     zählen nur über die mit dem Gerät verbundene Zuordnung an seiner Anlage.
 
 27. **Browserprüfung am Testverbund mit 0.82.487** (28.12.2026, alle Seiten, zwei Prüfer): Funde mit 0.82.488 behoben. Offen:

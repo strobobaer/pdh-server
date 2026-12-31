@@ -5,15 +5,18 @@
 {{if eq . "pzem"}}<path class="s-line" d="M4 40H60M100 40H156"/><rect class="s-box" x="60" y="14" width="40" height="34" rx="4"/><path class="s-acc" d="M82 19l-9 13h7l-3 11 10-14h-7z"/>
 {{else if eq . "s0"}}<rect class="s-box" x="12" y="8" width="52" height="40" rx="4"/><rect class="s-line" x="20" y="16" width="36" height="12" rx="2"/><path class="s-acc-l" d="M64 38h14v-14h12v14h12v-14h12v14h12v-14h12v14h10"/>
 {{else if eq . "sct013"}}<path class="s-line" d="M4 28H60M100 28H156"/><circle class="s-acc-l" cx="80" cy="28" r="19"/><circle class="s-line" cx="80" cy="28" r="9"/>
+{{else if eq . "ds18b20"}}<path class="s-line" d="M4 28H56"/><rect class="s-box" x="56" y="21" width="40" height="14" rx="7"/><rect class="s-box" x="126" y="6" width="10" height="34" rx="5"/><circle class="s-acc" cx="131" cy="43" r="8"/><path class="s-acc-l" d="M131 40V20"/>
+{{else if eq . "klima"}}<rect class="s-box" x="16" y="8" width="52" height="40" rx="4"/><path class="s-line" d="M26 18H58M26 28H58M26 38H58"/><path class="s-acc" d="M112 8c9 12 14 18 14 25a14 14 0 0 1-28 0c0-7 5-13 14-25z"/>
+{{else if eq . "ma420"}}<path class="s-line" d="M4 44H60M100 44H156"/><circle class="s-box" cx="80" cy="28" r="22"/><path class="s-acc-l" d="M80 28L92 15"/><circle class="s-acc" cx="80" cy="28" r="3.5"/><path class="s-line" d="M64 33A17 17 0 1 1 96 33"/>
 {{else}}<path class="s-line" d="M4 44H156"/><rect class="s-box" x="16" y="26" width="22" height="18" rx="2"/><rect class="s-box" x="62" y="26" width="22" height="18" rx="2"/><rect class="s-box" x="108" y="26" width="22" height="18" rx="2"/><path class="s-acc-l" d="M96 6v36" stroke-dasharray="4 3"/><circle class="s-acc" cx="96" cy="7" r="4"/>{{end}}
 </svg>{{end}}
 
 {{/* Grenzen, Schwelle und Meldung. T Vorlage, L esppdhLimitForm, Thr esppdhWizQuestion oder nil */}}
 {{define "esppdh-tpl-limits"}}
-<p class="esp-note">{{.T.LimitLabel}} in {{.T.LimitUnit}}. Leer lassen, wenn es keine Grenze gibt.{{if .T.Hourly}} Geprüft wird die Menge der letzten Stunde – das geht nach der ersten vollen Stunde.{{end}}</p>
+<p class="esp-note">{{.T.LimitLabel}} in <span data-espt-unit>{{.T.LimitUnit}}</span>. Leer lassen, wenn es keine Grenze gibt.{{if .T.Hourly}} Geprüft wird die Menge der letzten Stunde – das geht nach der ersten vollen Stunde.{{end}}</p>
 <div class="esp-grid">
-  <div class="form-group"><label class="form-label" for="espt-min">Mindestens ({{.T.LimitUnit}})</label><input id="espt-min" name="limit_min" class="form-input" inputmode="decimal" maxlength="20" value="{{.L.Min}}"></div>
-  <div class="form-group"><label class="form-label" for="espt-max">Höchstens ({{.T.LimitUnit}})</label><input id="espt-max" name="limit_max" class="form-input" inputmode="decimal" maxlength="20" value="{{.L.Max}}"></div>
+  <div class="form-group"><label class="form-label" for="espt-min">Mindestens (<span data-espt-unit>{{.T.LimitUnit}}</span>)</label><input id="espt-min" name="limit_min" class="form-input" inputmode="decimal" maxlength="20" value="{{.L.Min}}"></div>
+  <div class="form-group"><label class="form-label" for="espt-max">Höchstens (<span data-espt-unit>{{.T.LimitUnit}}</span>)</label><input id="espt-max" name="limit_max" class="form-input" inputmode="decimal" maxlength="20" value="{{.L.Max}}"></div>
   {{with .Thr}}<div class="form-group"><label class="form-label" for="espt-thr">{{.Label}}</label><input id="espt-thr" name="a_{{.Name}}" class="form-input" inputmode="decimal" maxlength="20" value="{{.Value}}"><div class="esp-help">Gilt sofort, ohne neue Firmware.</div></div>{{end}}
 </div>
 <label class="esp-check"><input type="checkbox" name="notify"{{if .L.Notify}} checked{{end}}> <span><b>Meldung bei Grenzwert</b> – Nachricht im PDH an die verantwortliche Person der Anlage und an {{with .Other}}{{.}}{{else}}dich{{end}}, höchstens einmal je Stunde. Es entsteht nie ein Ticket.</span></label>
@@ -29,7 +32,7 @@
 {{/* Anschlussbild – nur nach bestätigtem Hinweis ausgeben. Fig, Pins, T */}}
 {{define "esppdh-tpl-wiring"}}
 {{template "hb-fig-style"}}
-{{if eq .Fig "pzem"}}{{template "hb-fig-esp-pzem"}}{{else if eq .Fig "s0"}}{{template "hb-fig-esp-s0"}}{{else if eq .Fig "sct013"}}{{template "hb-fig-esp-sct"}}{{else}}{{template "hb-fig-esp-counter"}}{{end}}
+{{if eq .Fig "pzem"}}{{template "hb-fig-esp-pzem"}}{{else if eq .Fig "s0"}}{{template "hb-fig-esp-s0"}}{{else if eq .Fig "sct013"}}{{template "hb-fig-esp-sct"}}{{else if eq .Fig "ds18b20"}}{{template "hb-fig-esp-ds18b20"}}{{else if eq .Fig "klima"}}{{template "hb-fig-esp-klima"}}{{else if eq .Fig "ma420"}}{{template "hb-fig-esp-ma420"}}{{else}}{{template "hb-fig-esp-counter"}}{{end}}
 <dl class="espt-dl">{{range .Pins}}<dt>{{.Key}}</dt><dd><code class="esp-mono">{{.Value}}</code></dd>{{end}}</dl>
 <ol class="espt-wire">{{range .T.Wiring}}<li>{{.}}</li>{{end}}</ol>
 {{end}}

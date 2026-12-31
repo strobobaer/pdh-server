@@ -10,6 +10,16 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.528] – 2026-12-31
+
+### Neu
+- ESPPDH: Drei neue Vorlagen für Messgeräte – „Temperatur“ (Fühler DS18B20), „Raumklima“ (Temperatur und Luftfeuchte mit SHT3x oder BME280, beim BME280 auch der Luftdruck) und „Druck oder Füllstand“ (Geber mit 4–20 mA). Jede bringt Einkaufsliste, Anschlussbild, Zuordnungen, Messstellen und Ampel mit.
+- ESPPDH: Die drei Sensoren gibt es auch als einzelne Bausteine. Mehrere Raumklima-Sensoren und bis zu vier Geber je Wandler dürfen sich zwei Leitungen teilen; doppelte Adressen meldet das PDH beim Speichern.
+- ESPPDH: Bei „Druck oder Füllstand“ wählst du Einheit und Messbereich selbst. Bei Drahtbruch zeigt das PDH „kein Wert“ statt einer falschen Zahl.
+
+### Sicherheit
+- ESPPDH: Geber mit 4–20 mA gehen nur über einen Wandler mit Schutzbeschaltung, nie direkt an die ESP-Platine. Das Handbuch nennt dazu die Grenzen der Olimex ESP32-POE ohne galvanische Trennung.
+
 ## [0.82.525] – 2026-12-30
 
 ### Geändert

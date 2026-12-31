@@ -1446,7 +1446,7 @@
 </figure>
 {{end}}
 
-{{/* ESPPDH: Anschluss-Skizzen je Baustein (S0-Zähler, Stromzange SCT-013, PZEM-004T, Stückzähler).
+{{/* ESPPDH: Anschluss-Skizzen je Baustein (S0-Zähler, Stromzange SCT-013, PZEM-004T, Stückzähler, DS18B20, Raumklima, 4–20 mA).
      Schematisch, Werte sind Beispiele; Pins und Felder wie in internal/modules/esppdh/blocks.go. */}}
 {{define "hb-fig-esp-s0"}}
 <figure class="hb-fig">
@@ -1553,6 +1553,88 @@
   <text x="286" y="220" class="t-c t-b">fallend</text><text x="396" y="220" class="t-c">steigend</text>
 </svg>
 <figcaption>Stückzähler: Kontakt oder Sensorausgang schaltet zwischen Pin und GND. „fallend“ zählt, wenn er schaltet (Teil kommt an) – der Normalfall. „steigend“ zählt, wenn er wieder öffnet (Teil ist durch).</figcaption>
+</figure>
+{{end}}
+
+{{define "hb-fig-esp-ds18b20"}}
+<figure class="hb-fig">
+<svg viewBox="0 0 480 190" role="img" aria-label="Temperaturfühler DS18B20 anschließen: Versorgung an 3,3 Volt, Daten an den Pin, Masse an GND; ein Widerstand mit 4,7 Kiloohm zwischen 3,3 Volt und der Datenleitung">
+  <rect class="bg" x="1" y="1" width="478" height="188" rx="8"/>
+  <rect class="bg3" x="16" y="20" width="150" height="150" rx="8"/>
+  <text x="91" y="42" class="t-c t-b">DS18B20</text><text x="91" y="57" class="t-c t-m">−55 bis +125 °C</text>
+  <rect class="bg" x="86" y="73" width="72" height="18" rx="4"/><text x="122" y="86" class="t-c">VDD</text>
+  <rect class="bg" x="86" y="107" width="72" height="18" rx="4"/><text x="122" y="120" class="t-c">DQ (Daten)</text>
+  <rect class="bg" x="86" y="141" width="72" height="18" rx="4"/><text x="122" y="154" class="t-c">GND</text>
+  <rect class="acl" x="326" y="20" width="138" height="150" rx="8"/><text x="395" y="42" class="t-c t-b">ESP-Platine</text>
+  <rect class="bg" x="336" y="73" width="64" height="18" rx="4"/><text x="368" y="86" class="t-c">3,3 V</text>
+  <rect class="bg" x="336" y="107" width="64" height="18" rx="4"/><text x="368" y="120" class="t-c">Pin</text>
+  <rect class="bg" x="336" y="141" width="64" height="18" rx="4"/><text x="368" y="154" class="t-c">GND</text>
+  <path class="ln" d="M158 82H336M158 150H336"/><path class="acs" d="M158 116H336"/>
+  <path class="ln" d="M236 82V88M236 110V116"/><rect class="ln" x="229" y="88" width="14" height="22" rx="2"/>
+  <circle class="ac" cx="236" cy="82" r="3"/><circle class="ac" cx="236" cy="116" r="3"/>
+  <text x="250" y="103" class="t-m">4,7 kΩ</text>
+  <text x="246" y="72" class="t-c t-m">Versorgung</text><text x="246" y="142" class="t-c t-m">Masse</text>
+</svg>
+<figcaption>DS18B20: drei Leitungen und ein Widerstand 4,7 kΩ zwischen 3,3 V und der Datenleitung. Je Pin ein Fühler. Die Farben der Leitungen stehen im Datenblatt des Fühlers.</figcaption>
+</figure>
+{{end}}
+
+{{define "hb-fig-esp-klima"}}
+<figure class="hb-fig">
+<svg viewBox="0 0 480 240" role="img" aria-label="Raumklima-Sensor SHT3x oder BME280 anschließen: Versorgung an 3,3 Volt, nie an 5 Volt, GND an GND, SDA an den SDA-Pin, SCL an den SCL-Pin. Die Adresse legt der Anschluss ADDR beziehungsweise SDO fest">
+  <rect class="bg" x="1" y="1" width="478" height="238" rx="8"/>
+  <rect class="bg3" x="16" y="16" width="160" height="160" rx="8"/>
+  <text x="96" y="36" class="t-c t-b">SHT3x oder BME280</text>
+  <rect class="bg" x="100" y="51" width="68" height="18" rx="4"/><text x="134" y="64" class="t-c">3,3 V</text>
+  <rect class="bg" x="100" y="81" width="68" height="18" rx="4"/><text x="134" y="94" class="t-c">GND</text>
+  <rect class="bg" x="100" y="111" width="68" height="18" rx="4"/><text x="134" y="124" class="t-c">SDA</text>
+  <rect class="bg" x="100" y="141" width="68" height="18" rx="4"/><text x="134" y="154" class="t-c">SCL</text>
+  <rect class="acl" x="326" y="16" width="138" height="160" rx="8"/><text x="395" y="36" class="t-c t-b">ESP-Platine</text>
+  <rect class="bg" x="336" y="51" width="72" height="18" rx="4"/><text x="372" y="64" class="t-c">3,3 V</text>
+  <rect class="bg" x="336" y="81" width="72" height="18" rx="4"/><text x="372" y="94" class="t-c">GND</text>
+  <rect class="bg" x="336" y="111" width="72" height="18" rx="4"/><text x="372" y="124" class="t-c">SDA-Pin</text>
+  <rect class="bg" x="336" y="141" width="72" height="18" rx="4"/><text x="372" y="154" class="t-c">SCL-Pin</text>
+  <path class="ln" d="M168 60H336M168 90H336"/><path class="acs" d="M168 120H336M168 150H336"/>
+  <text x="252" y="54" class="t-c t-m">nie 5 V</text>
+  <rect class="am" x="16" y="186" width="448" height="44" rx="6"/>
+  <text x="240" y="204" class="t-c">Adresse: SHT3x ADDR an GND = 0x44, an 3,3 V = 0x45</text>
+  <text x="240" y="221" class="t-c">BME280 SDO an GND = 0x76, an 3,3 V = 0x77, dazu CSB an 3,3 V</text>
+</svg>
+<figcaption>Raumklima-Sensor: vier Leitungen, alles mit 3,3 V. SDA und SCL brauchen je einen Widerstand (10 kΩ) an 3,3 V, wenn auf der Sensorplatine keiner sitzt. Die Adresse muss zur Angabe im Baustein passen.</figcaption>
+</figure>
+{{end}}
+
+{{define "hb-fig-esp-ma420"}}
+<figure class="hb-fig">
+<svg viewBox="0 0 480 290" role="img" aria-label="Geber 4 bis 20 Milliampere anschließen: 24 Volt plus über eine Sicherung 50 Milliampere an den Geber, vom Geber über den Messwiderstand 100 Ohm zurück an Minus. Minus liegt an GND. Die Spannung am Messwiderstand geht über 4,7 Kiloohm an den Eingang A0 des Wandlers ADS1115, dort schützt je eine Schottky-Diode nach 3,3 Volt und von GND. Der Wandler läuft mit 3,3 Volt und hängt mit SDA und SCL an der ESP-Platine">
+  <rect class="bg" x="1" y="1" width="478" height="288" rx="8"/>
+  <rect class="rd" x="10" y="16" width="100" height="178" rx="8"/>
+  <text x="60" y="36" class="t-c t-b">24 V</text><text x="60" y="51" class="t-c t-m">eigenes Netzteil</text>
+  <rect class="bg" x="76" y="75" width="26" height="18" rx="4"/><text x="89" y="88" class="t-c">+</text>
+  <rect class="bg" x="76" y="163" width="26" height="18" rx="4"/><text x="89" y="176" class="t-c">−</text>
+  <path class="ln" d="M102 84H118M146 84H160"/><rect class="ln" x="118" y="77" width="28" height="14" rx="2"/><path class="ln" d="M118 84H146"/>
+  <text x="132" y="70" class="t-c t-m">50 mA</text>
+  <rect class="bg3" x="160" y="58" width="80" height="52" rx="6"/><text x="200" y="80" class="t-c t-b">Geber</text><text x="200" y="96" class="t-c t-m">4–20 mA</text>
+  <path class="acs" d="M240 84H292M320 84H376"/><rect class="acs" x="292" y="77" width="28" height="14" rx="2"/>
+  <text x="306" y="70" class="t-c t-m">4,7 kΩ</text>
+  <path class="ln" d="M264 84V112M264 146V172M102 172H376"/><rect class="ln" x="257" y="112" width="14" height="34" rx="2"/>
+  <text x="250" y="128" class="t-m" text-anchor="end">Messwiderstand</text><text x="250" y="142" class="t-m" text-anchor="end">100 Ω</text>
+  <path class="ln" d="M342 84V54H376M342 84V172M335 62H349M335 118H349"/>
+  <path class="ac" d="M335 74H349L342 62zM335 130H349L342 118z"/>
+  <text x="330" y="146" class="t-m" text-anchor="end">Dioden</text>
+  <circle class="ac" cx="264" cy="84" r="3"/><circle class="ac" cx="264" cy="172" r="3"/><circle class="ac" cx="342" cy="84" r="3"/><circle class="ac" cx="342" cy="172" r="3"/>
+  <rect class="bg3" x="368" y="16" width="102" height="178" rx="8"/><text x="419" y="34" class="t-c t-b">ADS1115</text>
+  <rect class="bg" x="376" y="45" width="54" height="18" rx="4"/><text x="403" y="58" class="t-c">3,3 V</text>
+  <rect class="bg" x="376" y="75" width="54" height="18" rx="4"/><text x="403" y="88" class="t-c">A0</text>
+  <rect class="bg" x="376" y="163" width="54" height="18" rx="4"/><text x="403" y="176" class="t-c">GND</text>
+  <text x="419" y="122" class="t-c t-m">ADDR an GND</text><text x="419" y="136" class="t-c t-m">= Adresse 0x48</text>
+  <path class="acs" d="M388 194V224M408 194V224M430 194V224M450 194V224"/>
+  <rect class="acl" x="368" y="224" width="102" height="54" rx="8"/><text x="419" y="244" class="t-c t-b">ESP-Platine</text><text x="419" y="262" class="t-c t-m">3,3V GND SDA SCL</text>
+  <rect class="am" x="10" y="224" width="344" height="54" rx="6"/>
+  <text x="182" y="245" class="t-c t-b">24 V nie direkt an Wandler oder ESP</text>
+  <text x="182" y="263" class="t-c t-m">ADS1115 mit 3,3 V versorgen, nie mit 5 V</text>
+</svg>
+<figcaption>Geber 4–20 mA: Der Strom fließt vom 24-V-Netzteil über Sicherung, Geber und Messwiderstand zurück. Gemessen wird die Spannung am Messwiderstand (0,4 bis 2 V) mit dem Wandler ADS1115. 4,7 kΩ und zwei Schottky-Dioden (Strich nach oben, zu 3,3 V bzw. A0) schützen ihn, falls doch einmal 24 V anliegen.</figcaption>
 </figure>
 {{end}}
 
@@ -2123,7 +2205,7 @@
 
 {{define "hb-fig-esptpl"}}
 <figure class="hb-fig">
-<svg viewBox="0 0 640 176" role="img" aria-label="Assistent mit fünf Schritten: Aufgabe, Gerät, Angaben, Prüfen, In Betrieb nehmen. Darunter die vier Vorlagen, der Warnhinweis mit Haken und das Anschlussbild, das erst nach der Bestätigung erscheint">
+<svg viewBox="0 0 640 176" role="img" aria-label="Assistent mit fünf Schritten: Aufgabe, Gerät, Angaben, Prüfen, In Betrieb nehmen. Darunter die Vorlagen (vier von ihnen als Beispiel), der Warnhinweis mit Haken und das Anschlussbild, das erst nach der Bestätigung erscheint">
   <rect class="win" x="1" y="1" width="638" height="174" rx="8"/>
   <g font-size="10"><text x="16" y="26" class="t-b">1 Aufgabe</text><text x="126" y="26">2 Gerät</text><text x="226" y="26">3 Angaben</text><text x="336" y="26">4 Prüfen</text><text x="446" y="26">5 In Betrieb nehmen</text></g>
   <path d="M16 36H624" stroke="currentColor" fill="none" opacity=".35"/>

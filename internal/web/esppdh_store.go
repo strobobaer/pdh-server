@@ -199,23 +199,32 @@ func (h *Handler) esppdhLoad(ctx context.Context, id string) (esppdhDevice, erro
 		return esppdhDevice{}, err
 	}
 	d.InfraPath = h.infraPaths(ctx, []string{d.InfraID})[d.InfraID]
-	rows, err := h.db.Query(ctx, `SELECT id::text, kind, nr, params FROM esppdh_blocks WHERE device_id = $1::uuid ORDER BY position, kind, nr`, id)
-	if err != nil {
+	if d.Blocks, err = esppdhBlocksIn(ctx, h.db, id); err != nil {
 		return esppdhDevice{}, err
 	}
+	return d, nil
+}
+
+// esppdhBlocksIn liest die Bausteine eines Geräts in ihrer Reihenfolge.
+func esppdhBlocksIn(ctx context.Context, q esppdhQuerier, id string) ([]esppdhBlock, error) {
+	rows, err := q.Query(ctx, `SELECT id::text, kind, nr, params FROM esppdh_blocks WHERE device_id = $1::uuid ORDER BY position, kind, nr`, id)
+	if err != nil {
+		return nil, err
+	}
 	defer rows.Close()
+	var out []esppdhBlock
 	for rows.Next() {
 		var b esppdhBlock
 		var raw []byte
 		if err := rows.Scan(&b.ID, &b.Kind, &b.Nr, &raw); err != nil {
-			return esppdhDevice{}, err
+			return nil, err
 		}
 		if json.Unmarshal(raw, &b.Params) != nil || b.Params == nil {
 			b.Params = map[string]string{}
 		}
-		d.Blocks = append(d.Blocks, b)
+		out = append(out, b)
 	}
-	return d, rows.Err()
+	return out, rows.Err()
 }
 
 // esppdhList: alle Geräte (ohne Bausteine), nach Namen sortiert.

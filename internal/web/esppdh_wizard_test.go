@@ -152,7 +152,7 @@ func TestESPPDHWizardFlow(t *testing.T) {
 	}
 	w := esppdhDo(e.h.EsppdhWizardPage, "GET", esppdhWizardURL, "", u, nil)
 	one := w.Body.String()
-	if w.Code != 200 || !strings.Contains(one, "Was möchtest du messen?") || strings.Count(one, `class="espt-tile"`) != 4 {
+	if w.Code != 200 || !strings.Contains(one, "Was möchtest du messen?") || strings.Count(one, `class="espt-tile"`) != 7 {
 		t.Fatalf("Schritt 1: %d", w.Code)
 	}
 	v := hidden(one)
@@ -973,5 +973,35 @@ func TestESPPDHWizardBurdenHint(t *testing.T) {
 		if w.Code != http.StatusOK || !strings.Contains(b, "Das wird angelegt") || strings.Contains(b, "espt-hint") != (want != "") || !strings.Contains(b, want) {
 			t.Errorf("Bürde %s: %d, Hinweis %v", burden, w.Code, strings.Contains(b, "espt-hint"))
 		}
+	}
+}
+
+// Neue Vorlagen: Einheit der Grenzen folgt der Angabe, das passende Anschlussbild kommt nach der Bestätigung.
+func TestESPPDHWizardSensors(t *testing.T) {
+	e := tplEnv(t)
+	u := e.wizUser(t)
+	page := func(key string, extra url.Values) string {
+		return esppdhDo(e.h.EsppdhWizardPage, "POST", esppdhWizardURL, "", u, e.wizForm(key, "4", extra)).Body.String()
+	}
+	b := page("druck", url.Values{"danger": {"druck-1"}, "a_unit": {"m³"}, "a_low": {"-1"}, "a_high": {"9"}, "limit_max": {"8"}})
+	for _, want := range []string{"höchstens 8 m³", "Schottky-Diode", "GPIO22", "Messwiderstand", "Geber 4 bis 20 Milliampere anschließen"} {
+		if !strings.Contains(b, want) {
+			t.Errorf("Druck ohne %q", want)
+		}
+	}
+	if b := page("druck", url.Values{"a_unit": {"bar"}, "a_low": {"5"}, "a_high": {"5"}}); !strings.Contains(b, "müssen verschieden sein") || strings.Contains(b, `id="espt-danger"`) {
+		t.Error("Messbereich ohne Breite angenommen")
+	}
+	b = page("raumklima", url.Values{"danger": {"raumklima-1"}, "a_sensor": {"BME280"}, "a_address_bme": {"0x77"}, "a_address_sht": {"0x45"}})
+	for _, want := range []string{"Luftdruck", "Sensorplatine BME280", "<dt>Adresse BME280</dt><dd>0x77</dd>"} {
+		if !strings.Contains(b, want) {
+			t.Errorf("Raumklima ohne %q", want)
+		}
+	}
+	if strings.Contains(b, "<dt>Adresse SHT3x</dt>") || strings.Contains(b, "Sensorplatine SHT3x (") {
+		t.Error("Angaben des anderen Sensortyps stehen in der Übersicht")
+	}
+	if b := page("temperatur", url.Values{"danger": {"temperatur-1"}}); !strings.Contains(b, "Temperaturfühler DS18B20 anschließen") {
+		t.Error("Temperatur ohne Anschlussbild")
 	}
 }
