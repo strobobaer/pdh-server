@@ -84,7 +84,7 @@ R=$(api "$A" probe '{"keys":["github","go-proxy"]}')
 is "Prüfen nennt beide Server" "$R" '"peer":{"id"'; is "Ziel wird aufgebrochen" "$R" '"state":"broken"'
 is "am passiven abgelehnt" "$(api "$B" apply "{\"action\":\"add\",\"pem\":$(j <<<"$CA"),\"fingerprints\":[\"$(fp <<<"$CA")\"],\"by\":\"Labor\"}")" '"error"'
 is "angenommen" "$(add "$CA")" '"ok":true'
-SEEN=; MW=nie; for i in $(seq 240); do [[ $(role "$A") == *wartung* ]] && MW=an; a=$(st "$A" phase); b=$(st "$B" phase); [[ $a == applying && $b == wait ]] && SEEN=ja; [[ $(v "$A" job.phase) == wait ]] && break; sleep .5; done
+SEEN=; MW=nie; for i in $(seq 240); do [[ $(role "$A") == *wartung* ]] && MW=an; b=$(st "$B" phase); a=$(st "$A" phase); [[ $b == wait && $a != wait ]] && SEEN=ja; [[ $(v "$A" job.phase) == wait ]] && break; sleep .5; done
 is "erst der passive, dann der aktive" "$SEEN" ja
 is "beide warten" "$(st "$A" phase) $(st "$B" phase)" "wait wait"
 is "keine Übernahme" "$(role "$A")" "aktiv primary"
