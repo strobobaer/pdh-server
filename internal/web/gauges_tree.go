@@ -319,10 +319,15 @@ func (h *Handler) infraPlacesFor(ctx context.Context, component string, sc stock
 // infraPlacesWith: wie infraPlacesFor; die Anlagen aus own gelten zusätzlich als sichtbar (KVP: die
 // Anlagen der gezeigten Vorschläge), gesperrte Anlagen im Bau nie.
 func (h *Handler) infraPlacesWith(ctx context.Context, component string, sc stockScope, nodes []InfraNodeView, own map[string]bool) (infra []InfraNodeView, paths map[string]string, hidden map[string]bool) {
+	infra, paths, hidden, _ = h.infraPlacesErr(ctx, component, sc, nodes, own)
+	return infra, paths, hidden
+}
+
+// infraPlacesErr: wie infraPlacesWith, mit dem Ladefehler (dann ist alles verborgen).
+func (h *Handler) infraPlacesErr(ctx context.Context, component string, sc stockScope, nodes []InfraNodeView, own map[string]bool) (infra []InfraNodeView, paths map[string]string, hidden map[string]bool, failed error) {
 	paths, hidden = map[string]string{}, map[string]bool{}
 	log := componentLog(component)
 	depts := map[string][]string{}
-	failed := false
 	if !sc.All && h.db != nil {
 		rows, err := h.db.Query(ctx, `SELECT infrastructure_id::text, department_id::text FROM infrastructure_department WHERE department_id IS NOT NULL`)
 		if err == nil {
@@ -340,14 +345,14 @@ func (h *Handler) infraPlacesWith(ctx context.Context, component string, sc stoc
 		}
 		if err != nil {
 			log.Error().Err(err).Msg("baum: abteilungen der anlagen")
-			failed = true
+			failed = err
 		}
 	}
-	if failed {
+	if failed != nil {
 		for _, n := range infraFlat(nodes) {
 			hidden[n.ID] = true
 		}
-		return nil, paths, hidden
+		return nil, paths, hidden, failed
 	}
 	for id := range own {
 		delete(depts, id)
@@ -356,7 +361,7 @@ func (h *Handler) infraPlacesWith(ctx context.Context, component string, sc stoc
 	for _, n := range infra {
 		paths[n.ID] = n.Path
 	}
-	return infra, paths, hidden
+	return infra, paths, hidden, nil
 }
 
 // gaugeTreeRows: alle sichtbaren Messmittel zur Suche und Frist, jeder Zustand (ohne Reiter,

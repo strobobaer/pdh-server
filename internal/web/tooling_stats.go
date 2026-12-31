@@ -94,8 +94,10 @@ type toolingStatReport struct {
 	Rows      []toolingStatView
 	Reasons   []toolingStatReason
 	Retired   []toolingStatReason
-	Hidden    bool // Einsätze an nicht sichtbaren Anlagen fehlen
-	NoCosts   bool // zu mindestens einem Ergebnis sind die Kosten nicht sichtbar
+	Hidden    bool     // Einsätze und Schritte an nicht sichtbaren Anlagen fehlen
+	NoPlant   int      // Ergebnisse ohne Anlage, die beim Filter nach Anlage fehlen
+	Dropped   []string // Filter aus der Adresse, die es für die Person nicht gibt
+	NoCosts   bool     // zu mindestens einem Ergebnis sind die Kosten nicht sichtbar
 	Changes   int
 	Unplanned int
 	Sharp     int
@@ -250,10 +252,16 @@ func toolingStatLines(r *tooling.StatRow, n toolingStatNames, lang string) []too
 			}
 			x.Value, x.Few = toolingStatNum(s.Per(), digits), few(s.Tools)
 		}
+		if s.NoTime > 0 {
+			x.Note = fmt.Sprintf(l("Schärfungen im Haus ohne gebuchte Zeit: %d"), s.NoTime)
+		}
 		add(x)
 	}
 	if r.NoPrice > 0 {
 		add(toolingStatLine{Col: tsPer, Label: l("Kosten je Einheit"), Missing: r.NoPrice, Lacks: fmt.Sprintf(l("%d ohne Kaufpreis"), r.NoPrice)})
+	}
+	if r.PriceHidden > 0 {
+		add(toolingStatLine{Col: tsPer, Label: l("Kosten je Einheit"), Missing: r.PriceHidden, Lacks: fmt.Sprintf(l("%d nicht sichtbar"), r.PriceHidden)})
 	}
 	count(tsRetired, "Ausmusterungen im Haus", "im Haus", r.RetireInt)
 	count(tsRetired, "Ausmusterungen außer Haus", "außer Haus", r.RetireExt)
@@ -300,7 +308,7 @@ func toolingStatRank(m map[string][2]int, names map[string]string, lang string) 
 
 // toolingStatBuild beschriftet das Ergebnis und sortiert es: Gruppe, Art, Ausführung.
 func toolingStatBuild(out tooling.StatsOut, n toolingStatNames, by string, places toolingPlaces, lang string) toolingStatReport {
-	d := toolingStatReport{Hidden: out.Hidden}
+	d := toolingStatReport{Hidden: out.Hidden, NoPlant: out.NoPlant}
 	reasons, retired := map[string][2]int{}, map[string][2]int{}
 	for _, r := range out.Rows {
 		v := toolingStatView{Kind: n.Kinds[r.Kind], Lines: toolingStatLines(r, n, lang)}
@@ -319,13 +327,8 @@ func toolingStatBuild(out tooling.StatsOut, n toolingStatNames, by string, place
 		case "art":
 			v.Group = v.Kind
 		case "anlage":
-			switch r.Group {
-			case "":
-				v.Group, last = tr(lang, "nie eingebaut"), 1
-			case tooling.StatHidden:
-				v.Group, last = tr(lang, movesForeign), 2
-			default:
-				v.Group = places.infraName(r.Group)
+			if v.Group = places.infraName(r.Group); v.Group == "" { // nie eingebaut oder eine Schärfung von Kleinteilen
+				v.Group, last = tr(lang, "ohne Anlage"), 1
 			}
 		case "typ":
 			maker, _, _ := strings.Cut(r.Group, "|")
@@ -349,7 +352,7 @@ func toolingStatBuild(out tooling.StatsOut, n toolingStatNames, by string, place
 			retired[id] = [2]int{retired[id][0] + k[0], retired[id][1] + k[1]}
 		}
 		v.Reasons, v.Retired = toolingStatRank(own, n.Reasons, lang), toolingStatRank(r.RetireReasons, n.Reasons, lang)
-		d.NoCosts = d.NoCosts || r.Cost.Hidden > 0
+		d.NoCosts = d.NoCosts || r.Cost.Hidden+r.PriceHidden > 0
 		d.Changes, d.Unplanned = d.Changes+r.Changes(), d.Unplanned+r.Unplanned
 		d.Sharp, d.Gone = d.Sharp+r.SharpInt+r.SharpExt, d.Gone+r.RetireInt+r.RetireExt
 		d.Rows = append(d.Rows, v)
@@ -374,6 +377,7 @@ type toolingStatsData struct {
 	Main, Sharpen, End    []toolingStatView // Zeilen je Tabelle, nur solche mit Inhalt
 	Filter                []string          // Filter in Worten (Druckblatt)
 	Err                   string
+	dropped               []string // Namen dieser Filter in der Adresse
 }
 
 func (d toolingStatsData) ByKind() bool { return d.F.By == "art" }
@@ -388,10 +392,11 @@ func (d toolingStatsData) GroupLabel() string {
 	return ""
 }
 
-// toolingStatsLoad: Filter lesen und auswerten – für Seite, CSV und Druckblatt.
-func (h *Handler) toolingStatsLoad(r *http.Request, lang string) (d toolingStatsData, err error) {
+// toolingStatsLoad: Filter lesen und auswerten – für Seite, CSV und Druckblatt. costs = false: ohne Kosten und Schärfzeit (Widget).
+func (h *Handler) toolingStatsLoad(r *http.Request, lang string, costs bool) (d toolingStatsData, err error) {
 	ctx, q := r.Context(), r.URL.Query()
-	f := toolingStatFilter{Period: chamberPeriodOf(q, time.Now()), By: q.Get("gruppe"), Model: strings.TrimSpace(q.Get("typ"))}
+	f := toolingStatFilter{Period: chamberPeriodOf(q, time.Now()), By: q.Get("gruppe"), noCosts: !costs,
+		Model: strings.TrimSpace(strings.ReplaceAll(strings.ToValidUTF8(q.Get("typ"), ""), "\x00", ""))} // beides nimmt PostgreSQL nicht an
 	if !slices.ContainsFunc(toolingStatGroups, func(o partnerOption) bool { return o.Value == f.By }) {
 		f.By = toolingStatGroups[0].Value
 	}
@@ -404,6 +409,9 @@ func (h *Handler) toolingStatsLoad(r *http.Request, lang string) (d toolingStats
 		return d, err
 	}
 	places := h.toolingPlacesFor(r, sight)
+	if places.err != nil { // sonst fehlten still ganze Anlagen oder alle Kleinteile
+		return d, places.err
+	}
 	places.lang = lang
 	load := func(dst *[]partnerOption, sql string, args ...any) {
 		if err == nil && h.db != nil {
@@ -414,13 +422,16 @@ func (h *Handler) toolingStatsLoad(r *http.Request, lang string) (d toolingStats
 	parts := mapKeys(places.parts)
 	load(&d.Makers, `SELECT id::text, name FROM business_partners WHERE id IN (SELECT i.manufacturer_id FROM tooling_items i WHERE `+toolingVisibleSQL("i", 1)+`)
 		OR id IN (SELECT manufacturer_id FROM spare_parts WHERE id = ANY($2::uuid[])) ORDER BY lower(name), id`, sight.Arg(), parts)
-	load(&d.Depts, `SELECT id::text, name FROM departments WHERE id IN (SELECT t.department_id FROM tooling_department t JOIN tooling_items i ON i.id = t.item_id WHERE `+toolingVisibleSQL("i", 1)+`)
-		ORDER BY lower(name), id`, sight.Arg())
+	load(&d.Depts, `SELECT id::text, name FROM departments WHERE (id IN (SELECT t.department_id FROM tooling_department t JOIN tooling_items i ON i.id = t.item_id WHERE `+toolingVisibleSQL("i", 1)+`)
+		OR id IN (SELECT department_id FROM spare_part_department WHERE part_id = ANY($2::uuid[]))) AND ($1::uuid[] IS NULL OR id = ANY($1::uuid[])) ORDER BY lower(name), id`, sight.Arg(), parts)
 	if err != nil {
 		return d, err
 	}
 	d.Makers = append(d.Makers, partnerOption{toolingNoMaker, tr(lang, "Hersteller unbekannt")})
-	// Was die Person nicht wählen kann, zählt auch in der Adresse nicht
+	// Was die Person nicht wählen kann, zählt auch in der Adresse nicht. Das steht dann dabei: Sonst hielte man die Zahlen für gefiltert.
+	drop := func(key, label string) {
+		d.dropped, d.Report.Dropped = append(d.dropped, key), append(d.Report.Dropped, tr(lang, label))
+	}
 	pick := func(list []partnerOption, key, label string) string {
 		v := q.Get(key)
 		for _, o := range list {
@@ -428,6 +439,9 @@ func (h *Handler) toolingStatsLoad(r *http.Request, lang string) (d toolingStats
 				d.Filter = append(d.Filter, tr(lang, label)+": "+o.Label)
 				return v
 			}
+		}
+		if v != "" {
+			drop(key, label)
 		}
 		return ""
 	}
@@ -442,12 +456,15 @@ func (h *Handler) toolingStatsLoad(r *http.Request, lang string) (d toolingStats
 		}
 		d.F.under[id] = true // auch eine stillgelegte, die im Baum fehlt
 		d.Filter = append(d.Filter, tr(lang, "Anlage")+": "+d.InfraLabel)
-		load(&d.Places, `SELECT id::text, name FROM tooling_places WHERE infrastructure_id = ANY($1::uuid[]) ORDER BY lower(name), id`, mapKeys(d.F.under))
+		load(&d.Places, `SELECT id::text, name FROM tooling_places WHERE infrastructure_id = ANY($1::uuid[]) ORDER BY lower(name), id`,
+			slices.DeleteFunc(mapKeys(d.F.under), func(id string) bool { return !places.sees(id) }))
 		if err != nil {
 			return d, err
 		}
-		d.F.Place = pick(d.Places, "stelle", "Einsatzstelle")
+	} else if id != "" {
+		drop("anlage", "Anlage")
 	}
+	d.F.Place = pick(d.Places, "stelle", "Einsatzstelle")
 	if d.F.Dept = pick(d.Depts, "abteilung", "Abteilung"); d.F.Dept != "" {
 		if d.F.depts, err = h.deptSubtree(ctx, []string{d.F.Dept}); err != nil {
 			return d, err
@@ -457,7 +474,9 @@ func (h *Handler) toolingStatsLoad(r *http.Request, lang string) (d toolingStats
 	if err != nil {
 		return d, err
 	}
+	dropped := d.Report.Dropped
 	d.Report = toolingStatBuild(out, names, d.F.By, places, lang)
+	d.Report.Dropped = dropped
 	return d, nil
 }
 
@@ -486,8 +505,14 @@ func (h *Handler) ToolingStatsPage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, tr(lang, "Keine Berechtigung."), http.StatusForbidden)
 		return
 	}
-	d, err := h.toolingStatsLoad(r, lang)
+	d, err := h.toolingStatsLoad(r, lang, true)
 	csv := q.Get("export") == "csv"
+	if err == nil && csv && toolingStatsRefuse(w, d, lang) {
+		return
+	}
+	for _, key := range d.dropped { // die Verweise der Seite (CSV, Druckblatt) meinen dieselben Zahlen
+		q.Del(key)
+	}
 	status := http.StatusOK
 	if err != nil {
 		componentLog("werkzeuge").Error().Err(err).Msg("werkzeugauswertung")
@@ -524,6 +549,19 @@ func (h *Handler) ToolingStatsPage(w http.ResponseWriter, r *http.Request) {
 	band, _ := h.toolingBand(r, &d.BaseData)
 	attachAreaBand(&d.BaseData, "tooling", tplListe, areaStd{None: true}, h.toolingStatsBand(r, &d.BaseData, q), band, listBandGroup(&d.BaseData, export))
 	h.toolingRenderStatus(w, status, "tooling_stats", d)
+}
+
+// toolingStatsRefuse: Eine Datei mit einem Filter, der nicht gilt, gibt es nicht – ihr sieht man das später nicht an.
+func toolingStatsRefuse(w http.ResponseWriter, d toolingStatsData, lang string) bool {
+	if len(d.Report.Dropped) == 0 {
+		return false
+	}
+	http.Error(w, toolingStatDropped(d.Report.Dropped, lang)+" "+tr(lang, "Bitte die Werkzeugauswertung öffnen und neu wählen."), http.StatusBadRequest)
+	return true
+}
+
+func toolingStatDropped(labels []string, lang string) string {
+	return fmt.Sprintf(tr(lang, "Nicht gefiltert nach %s: Diese Auswahl gibt es hier nicht, oder du siehst sie nicht."), strings.Join(labels, ", "))
 }
 
 // toolingStatsBand: Druckblatt als PDF, Word und Excel – mit denselben Filtern wie die Seite.
@@ -583,7 +621,7 @@ func loadStatToolingStats(h *Handler, ctx context.Context, uid string, _ WidgetI
 		return statData{}, err
 	}
 	lang := ctxLang(ctx)
-	d, err := h.toolingStatsLoad(r, lang)
+	d, err := h.toolingStatsLoad(r, lang, false)
 	if err != nil {
 		return statData{}, err
 	}

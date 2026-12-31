@@ -333,19 +333,24 @@ type toolingPlaces struct {
 	sight         stockScope
 	cut           bool            // toolingSome: es gibt mehr Werkzeuge als geladen
 	parts         map[string]bool // Kleinteile, die die Person sieht (tooling.view und ein Lagerrecht am Teil)
+	err           error           // Anlagen oder Kleinteile nicht ganz geladen: Wer daraus rechnet, bricht ab
 }
 
 func (h *Handler) toolingPlacesFor(r *http.Request, sight stockScope) toolingPlaces {
 	p := toolingPlaces{lang: h.requestLang(r), sight: sight}
-	p.infra, p.infraPath, p.infraHidden = h.infraPlacesFor(r.Context(), "werkzeuge", sight, h.infraTreeFor(r))
+	nodes, treeErr := h.infraTreeForErr(r)
+	var infraErr error
+	p.infra, p.infraPath, p.infraHidden, infraErr = h.infraPlacesErr(r.Context(), "werkzeuge", sight, nodes, nil)
 	p.storages, p.storagePath, p.storageHidden = h.stockVisiblePaths(r.Context(), sight)
-	if err := h.toolingGonePlaces(r, sight, &p); err != nil {
-		componentLog("werkzeuge").Error().Err(err).Msg("stillgelegte anlagen laden")
+	goneErr := h.toolingGonePlaces(r, sight, &p)
+	if goneErr != nil {
+		componentLog("werkzeuge").Error().Err(goneErr).Msg("stillgelegte anlagen laden")
 	}
 	var err error
 	if p.parts, err = h.toolingPartsSeen(r); err != nil {
 		componentLog("werkzeuge").Error().Err(err).Msg("sichtbare kleinteile laden")
 	}
+	p.err = errors.Join(treeErr, infraErr, goneErr, err)
 	return p
 }
 

@@ -117,6 +117,7 @@ type StatRatio struct {
 	Cost, Run   float64
 	Tools, Uses int
 	Missing     int // Werkzeuge mit Preis, bei denen etwas anderes fehlt
+	NoTime      int // Schärfungen im Haus ohne gebuchte Zeit: mit 0 gerechnet
 }
 
 func (r StatRatio) Per() float64 {
@@ -158,6 +159,7 @@ type StatRow struct {
 	LifeSharp            StatList
 	Per                  map[string]*StatRatio
 	NoPrice              int // ausgemusterte ohne Kaufpreis
+	PriceHidden          int // ausgemusterte, deren Kosten die Person nicht sehen darf; ob ein Preis da ist, bleibt offen
 }
 
 // Changes: Ausbauten im Zeitraum.
@@ -171,10 +173,12 @@ func (r StatRow) Share() float64 {
 	return float64(r.Unplanned) / float64(r.Changes()) * 100
 }
 
-// StatsOut: Hidden = mindestens ein Einsatz zählt nicht mit, weil die Person seine Anlage nicht sieht (gleich in welchem Zeitraum).
+// StatsOut: Hidden = mindestens ein Einsatz oder Schritt zählt nicht mit, weil die Person seine Anlage nicht sieht (gleich in welchem
+// Zeitraum). NoPlant = Ergebnisse im Zeitraum, die zu keiner Anlage gehören und deshalb beim Filter nach Anlage fehlen.
 type StatsOut struct {
-	Rows   []*StatRow
-	Hidden bool
+	Rows    []*StatRow
+	Hidden  bool
+	NoPlant int
 }
 
 func (r *StatRow) empty() bool {
@@ -195,6 +199,7 @@ func Stats(in StatsIn) StatsOut {
 		s.uses[u.Item] = append(s.uses[u.Item], u)
 	}
 	for _, e := range in.Events {
+		s.out.Hidden = s.out.Hidden || e.Infra == StatHidden
 		s.events[e.Item] = append(s.events[e.Item], e)
 	}
 	for _, it := range in.Items {
@@ -307,20 +312,29 @@ func (s *statsRun) at(item string, t time.Time) (infra, place string) {
 	return infra, place
 }
 
-func (s *statsRun) eventRow(it StatItem, e StatEvent) *StatRow {
+func (s *statsRun) eventAt(it StatItem, e StatEvent) (infra, place string) {
 	if it.Form == StatParts {
-		return s.row(it, e.Infra, e.Place)
+		return e.Infra, e.Place
 	}
-	infra, place := s.at(it.ID, e.At)
+	return s.at(it.ID, e.At)
+}
+
+// eventRow: nil auch bei einer Anlage, die die Person nicht sieht – wie bei Einsätzen zählt dort nichts.
+func (s *statsRun) eventRow(it StatItem, e StatEvent) *StatRow {
+	infra, place := s.eventAt(it, e)
+	if infra == StatHidden {
+		return nil
+	}
 	return s.row(it, infra, place)
 }
 
 // missingAmount: auswärts geschärft (oder dort ausgemustert), aber kein Betrag.
-func (e StatEvent) missingAmount() bool {
-	return e.External && e.Cost == nil && CostAction(e.Action, e.Order)
-}
+func (e StatEvent) missingAmount() bool { return e.External && e.Cost == nil && e.result() }
 
-func (e StatEvent) result() bool { return CostAction(e.Action, e.Order) }
+// result: Ergebnis beim Schärfen. Nur dessen Beträge sind Schärfkosten, der Preis neuer Messer oder einer Entsorgung nicht.
+func (e StatEvent) result() bool {
+	return CostAction(e.Action, e.Order || (e.External && e.Cost != nil))
+}
 
 func (s *statsRun) eventRows(it StatItem) {
 	for _, e := range s.events[it.ID] {
@@ -329,6 +343,9 @@ func (s *statsRun) eventRows(it StatItem) {
 		}
 		r := s.eventRow(it, e)
 		if r == nil {
+			if infra, _ := s.eventAt(it, e); infra == "" && (e.result() || e.Action == "retire") {
+				s.out.NoPlant++
+			}
 			continue
 		}
 		switch e.Action {
@@ -380,7 +397,7 @@ func (s *statsRun) eventRows(it StatItem) {
 }
 
 func (s *statsRun) addCost(c *StatCost, it StatItem, e StatEvent) {
-	if e.Cost == nil && !e.result() {
+	if !e.result() {
 		return
 	}
 	if !it.CostSeen {
@@ -398,7 +415,7 @@ func (s *statsRun) addCost(c *StatCost, it StatItem, e StatEvent) {
 		c.NoRate++
 	case !e.External && !e.Timed && e.Cost == nil:
 		c.NoTime++
-	case e.result():
+	default:
 		c.N++
 	}
 }
@@ -481,11 +498,15 @@ func (s *statsRun) lifeRows(it StatItem) {
 		s.addCost(&cost, it, e)
 	}
 	r.LifeSharp.Values, r.LifeSharp.Uses = append(r.LifeSharp.Values, float64(sharp)), r.LifeSharp.Uses+len(uses)
-	if it.Price == nil {
+	switch {
+	case !it.CostSeen:
+		r.PriceHidden++
+	case it.Price == nil:
 		r.NoPrice++
 	}
-	// Schärfungen vor dem Archiv haben hier keine Kosten: Der Preis je Einheit wäre zu niedrig
-	known := it.CostSeen && it.StartSharpenings == 0 && cost.NoAmount == 0 && cost.NoRate == 0 && cost.NoTime == 0
+	// Schärfungen vor dem Archiv haben hier keine Kosten: Der Preis je Einheit wäre zu niedrig. Eine Schärfung im Haus ohne gebuchte Zeit
+	// kostet laut PDH nichts (Abschnitt 13: gebuchte Zeit mal Satz); sie wird genannt.
+	known := it.StartSharpenings == 0 && cost.NoAmount == 0 && cost.NoRate == 0
 	for _, unit := range s.unitsOf(it.Kind, append(unitValues(uses), it.Start)...) {
 		l := statEntry(r.Life, unit)
 		start, has := it.Start[unit]
@@ -496,12 +517,13 @@ func (s *statsRun) lifeRows(it StatItem) {
 		} else {
 			l.Missing++
 		}
-		if it.Price == nil {
+		if !it.CostSeen || it.Price == nil {
 			continue
 		}
 		p := statEntry(r.Per, unit)
 		if ok && known && run > 0 {
 			p.Cost, p.Run, p.Tools, p.Uses = statCents(p.Cost+*it.Price+cost.External+cost.Labor), round3(p.Run+run), p.Tools+1, p.Uses+len(uses)
+			p.NoTime += cost.NoTime
 		} else {
 			p.Missing++
 		}

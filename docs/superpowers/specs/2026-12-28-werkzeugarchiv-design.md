@@ -357,10 +357,12 @@ Alle Punkte sind beim Bau festgelegt **[F]**; der Anwender kann widersprechen.
 - **Nur Endstände zählen.** Ein Zwischenstand gilt als „ohne Wert“. Geschätzte Werte gibt es nicht (Abschnitt 17), deshalb auch keinen Filter dafür.
 - **Kopf und Messer:** Der Inhalt hat eigene Laufleistung, aber keinen eigenen Wechsel. Ein Messertausch zählt am Kopf, und nur, wenn Messer heraus und andere hinein kamen.
 - **Standzeit** nur zwischen zwei gebuchten Schärfungen; die Zeit vor der ersten zählt nicht. Fehlt ein Wert, entfällt der ganze Abschnitt.
-- **Anlage** einer Schärfung oder Ausmusterung ist die des letzten Einsatzes davor. Durchlaufzeit gilt für jedes Ergebnis, auch „nicht möglich“.
-- **Kosten je Einheit** nur, wenn alles bekannt ist (Kaufpreis, alle Laufleistungen, Beträge, Zeiten, Sätze) und es vor dem Archiv keine Schärfungen gab.
-- **Kleinteile:** ein Schritt zählt als eine Position; keine Standzeit, Lebensdauer oder Kosten je Einheit, weil das einzelne Stück nicht bekannt ist.
+- **Anlage** einer Schärfung oder Ausmusterung ist die des letzten Einsatzes davor. Ohne einen solchen heißt die Gruppe „ohne Anlage“. Durchlaufzeit gilt für jedes Ergebnis, auch „nicht möglich“.
+- **Kosten je Einheit** nur, wenn Kaufpreis, alle Laufleistungen, Beträge und Sätze bekannt sind und es vor dem Archiv keine Schärfungen gab. Eine Schärfung im Haus ohne gebuchte Zeit kostet nach Abschnitt 13 (Zeit mal Satz) 0 € und wird mit ihrer Zahl genannt; sonst hätte jedes im Haus ohne Auftrag geschärfte Werkzeug nie einen Wert.
+- **Schärfkosten** sind nur Beträge von Ergebnissen beim Schärfen (auch „nicht möglich“ und auswärts ausgemustert), nie der Preis neuer Messer.
+- **Außerplanmäßiger Messertausch** zählt als „Messer getauscht“ am Kopf, nicht beim Anteil und nicht bei den Gründen.
+- **Kleinteile:** ein Schritt zählt als eine Position; keine Standzeit, Lebensdauer oder Kosten je Einheit, weil das einzelne Stück nicht bekannt ist. Schärfungen haben keine Anlage: Gruppe „ohne Anlage“; beim Filter nach Anlage fehlen sie mit Hinweis und Zahl. Der Filter nach Abteilung nimmt die Abteilungen der Lagerorte (wie die Rechte am Teil), nicht die der Anlage. Beim Messertausch am Kopf Ausgemustertes zählt an der Anlage des Kopfs.
 - **„wenige Daten“** unter 5 bei Durchschnitten, Summen und Anteilen, nicht bei bloßen Anzahlen.
-- **Sicht:** Einsätze an nicht sichtbaren Anlagen zählen im Zeitraum nicht (mit Hinweis). Standzeit und Lebensdauer gehören zum Werkzeug und enthalten sie.
-- **Kosten** sieht, wer das Werkzeug schärfen oder pflegen darf – auch die Arbeitszeit in Euro. Daraus lässt sich der Stundensatz ausrechnen.
+- **Sicht:** Einsätze, Schärfungen und Ausmusterungen an nicht sichtbaren Anlagen zählen im Zeitraum nicht (mit Hinweis), ebenso die Standzeit und Lebensdauer, die mit ihnen enden. Endet ein Werkzeug an einer sichtbaren Anlage, stecken frühere fremde Einsätze in Standzeit und Lebensdauer. Ein Filter in der Adresse, den die Person nicht wählen kann, gilt nicht: Die Seite sagt es, CSV und Druckblatt lehnen ab.
+- **Kosten** sieht, wer das Werkzeug schärfen oder pflegen darf – auch die Arbeitszeit in Euro. Daraus lässt sich der Stundensatz ausrechnen. Ohne dieses Recht steht nur „nicht sichtbar“, nie, ob ein Kaufpreis hinterlegt ist.
 - **Rechte:** kein neues. Druckblatt, Word und Excel brauchen zusätzlich „Formulare drucken“.

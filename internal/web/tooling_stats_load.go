@@ -22,6 +22,7 @@ type toolingStatFilter struct {
 	Infra, Place             string
 	under                    map[string]bool // Anlage samt Unteranlagen; nil = alle
 	depts                    []string        // Abteilung samt Unterabteilungen; nil = alle
+	noCosts                  bool            // Widget: Kosten und Schärfzeit nicht laden
 }
 
 // toolingStatNames: Beschriftungen zu den Kennungen.
@@ -130,9 +131,11 @@ func (h *Handler) toolingStatItems(r *http.Request, sight stockScope, f toolingS
 	for i, t := range items {
 		ids[i], at[t.ID] = t.ID, i
 	}
-	costs, err := h.toolingCostIDs(r, ids)
-	if err != nil {
-		return err
+	costs := map[string]bool{}
+	if !f.noCosts {
+		if costs, err = h.toolingCostIDs(r, ids); err != nil {
+			return err
+		}
 	}
 	rows, err = h.db.Query(ctx, `SELECT item_id::text, unit_id::text, start_value::float8 FROM tooling_item_units WHERE item_id = ANY($1::uuid[]) AND start_value IS NOT NULL`, ids)
 	if err != nil {
@@ -157,7 +160,7 @@ func (h *Handler) toolingStatItems(r *http.Request, sight stockScope, f toolingS
 	if err := h.toolingStatUses(ctx, `u.item_id`, ids, in); err != nil {
 		return err
 	}
-	return h.toolingStatEvents(ctx, ids, in)
+	return h.toolingStatEvents(ctx, ids, !f.noCosts, in)
 }
 
 // toolingStatUses: Einsätze mit ihren Endständen. col ist u.item_id oder u.part_id.
@@ -197,14 +200,14 @@ func (h *Handler) toolingStatUses(ctx context.Context, col string, ids []string,
 	return err
 }
 
-func (h *Handler) toolingStatEvents(ctx context.Context, ids []string, in *tooling.StatsIn) error {
+func (h *Handler) toolingStatEvents(ctx context.Context, ids []string, work bool, in *tooling.StatsIn) error {
 	rows, err := h.db.Query(ctx, `SELECT e.item_id::text, e.action, e.happened_at, e.external, COALESCE(e.reason_id::text, ''), e.cost::float8,
 			e.action = 'knives' AND (SELECT COUNT(DISTINCT o.action) FROM (SELECT main_event_id, action FROM tooling_events UNION ALL SELECT main_event_id, action FROM tooling_part_events) o
 				WHERE o.main_event_id = e.id AND o.action IN ('load', 'unload')) = 2,
 			COALESCE(o.id::text, ''), CASE WHEN o.id IS NOT NULL THEN GREATEST(0, (e.happened_at AT TIME ZONE $2::text)::date
 				- ((CASE WHEN o.external THEN o.sent_at ELSE o.created_at END) AT TIME ZONE $2::text)::date) END
 		FROM tooling_events e LEFT JOIN tooling_order_items x ON x.end_event_id = e.id LEFT JOIN tooling_orders o ON o.id = x.order_id
-		WHERE e.item_id = ANY($1::uuid[]) AND e.undone_at IS NULL AND e.action <> 'cost' AND (e.action IN ('sharpened', 'back_blunt', 'retire', 'knives') OR e.cost IS NOT NULL)
+		WHERE e.item_id = ANY($1::uuid[]) AND e.undone_at IS NULL AND e.action IN ('sharpened', 'back_blunt', 'retire', 'knives')
 		ORDER BY e.happened_at, e.seq`, ids, workLocation.String())
 	if err != nil {
 		return err
@@ -220,16 +223,16 @@ func (h *Handler) toolingStatEvents(ctx context.Context, ids []string, in *tooli
 		in.Events = append(in.Events, x)
 		e.Cost, e.Days = nil, nil
 		return nil
-	}); err != nil || len(in.Events) == base || len(orders) == 0 {
+	}); err != nil || !work || len(in.Events) == base || len(orders) == 0 {
 		return err
 	}
-	work, err := h.toolingOrderWork(ctx, orders)
+	booked, err := h.toolingOrderWork(ctx, orders)
 	if err != nil {
 		return err
 	}
 	for i, id := range orders {
 		x := &in.Events[i]
-		if w := work[id]; w.min.Minutes > 0 {
+		if w := booked[id]; w.min.Minutes > 0 {
 			x.Timed, x.Minutes, x.Labor, x.Unrated = true, w.min.share(x.Item), int64(w.cent.share(x.Item)), w.unrated
 		}
 	}
@@ -282,7 +285,7 @@ func (h *Handler) toolingOrderWork(ctx context.Context, orders map[int]string) (
 	return out, err
 }
 
-// toolingStatParts: Kleinteile als Menge. Sie haben keine eigene Abteilung im Werkzeugarchiv: Der Filter danach gilt über die Anlage.
+// toolingStatParts: Kleinteile als Menge. Ihre Abteilungen sind wie bei den Rechten die der Lagerorte, an denen sie liegen.
 func (h *Handler) toolingStatParts(r *http.Request, places toolingPlaces, f toolingStatFilter, in *tooling.StatsIn) error {
 	ctx, seen := r.Context(), make([]string, 0, len(places.parts))
 	for id := range places.parts {
@@ -293,7 +296,8 @@ func (h *Handler) toolingStatParts(r *http.Request, places toolingPlaces, f tool
 	}
 	rows, err := h.db.Query(ctx, `SELECT s.id::text, t.kind_id::text, COALESCE(s.manufacturer_id::text, ''), s.name FROM tooling_parts t JOIN spare_parts s ON s.id = t.part_id
 		WHERE s.id = ANY($1::uuid[]) AND ($2 = '' OR t.kind_id::text = $2) AND ($3 = '' OR COALESCE(s.manufacturer_id::text, '`+toolingNoMaker+`') = $3)
-			AND ($4 = '' OR strpos(lower(s.name), lower($4)) > 0) ORDER BY s.id`, seen, f.Kind, f.Maker, f.Model)
+			AND ($4 = '' OR strpos(lower(s.name), lower($4)) > 0)
+			AND ($5::uuid[] IS NULL OR s.id IN (SELECT part_id FROM spare_part_department WHERE department_id = ANY($5::uuid[]))) ORDER BY s.id`, seen, f.Kind, f.Maker, f.Model, f.depts)
 	if err != nil {
 		return err
 	}
@@ -308,15 +312,15 @@ func (h *Handler) toolingStatParts(r *http.Request, places toolingPlaces, f tool
 	for i, t := range parts {
 		ids[i] = t.ID
 	}
-	useFrom, eventFrom := len(in.Uses), len(in.Events)
 	if err := h.toolingStatUses(ctx, `u.part_id`, ids, in); err != nil {
 		return err
 	}
-	// Ein Schritt zählt als eine Position. Beim Ausbau steht ein Grund nur dabei, wenn dabei Teile ausgemustert wurden.
-	rows, err = h.db.Query(ctx, `SELECT e.part_id::text, CASE WHEN e.action = 'unmount' THEN 'retire' ELSE e.action END, e.happened_at, COALESCE(e.before->>'from_role', '') = $2,
+	// Ein Schritt zählt als eine Position. Beim Ausbau und beim Messertausch am Kopf (unload) steht ein Grund nur dabei, wenn dabei Teile
+	// ausgemustert wurden.
+	rows, err = h.db.Query(ctx, `SELECT e.part_id::text, CASE WHEN e.action IN ('unmount', 'unload') THEN 'retire' ELSE e.action END, e.happened_at, COALESCE(e.before->>'from_role', '') = $2,
 			COALESCE(e.reason_id::text, ''), e.cost::float8, COALESCE(u.infrastructure_id, e.infrastructure_id)::text, COALESCE(u.place_id::text, '')
 		FROM tooling_part_events e LEFT JOIN tooling_uses u ON u.id = e.use_id
-		WHERE e.part_id = ANY($1::uuid[]) AND e.undone_at IS NULL AND (e.action IN ('sharpened', 'back_blunt', 'retire') OR (e.action = 'unmount' AND e.qty_gone > 0 AND e.reason_id IS NOT NULL))
+		WHERE e.part_id = ANY($1::uuid[]) AND e.undone_at IS NULL AND (e.action IN ('sharpened', 'back_blunt', 'retire') OR (e.action IN ('unmount', 'unload') AND e.qty_gone > 0 AND e.reason_id IS NOT NULL))
 		ORDER BY e.happened_at, e.seq`, ids, tooling.RoleAway)
 	if err != nil {
 		return err
@@ -334,39 +338,38 @@ func (h *Handler) toolingStatParts(r *http.Request, places toolingPlaces, f tool
 	}); err != nil {
 		return err
 	}
-	if f.depts != nil {
-		at, err := h.toolingStatInfraIn(ctx, f.depts)
-		if err != nil {
-			return err
-		}
-		in.Uses = append(in.Uses[:useFrom], slices.DeleteFunc(slices.Clone(in.Uses[useFrom:]), func(u tooling.StatUse) bool { return !at[u.Infra] })...)
-		in.Events = append(in.Events[:eventFrom], slices.DeleteFunc(slices.Clone(in.Events[eventFrom:]), func(e tooling.StatEvent) bool { return !at[e.Infra] })...)
-	}
-	booked := map[string]bool{}
-	for _, e := range in.Events[eventFrom:] {
-		booked[e.Item] = true
-	}
-	for i := range parts {
-		if id := parts[i].ID; booked[id] {
-			parts[i].CostSeen = h.toolingPartCan(r, permToolingSharpen, id) || h.toolingPartCan(r, permToolingEdit, id)
+	if !f.noCosts {
+		costs := h.toolingPartCosts(r, ids)
+		for i := range parts {
+			parts[i].CostSeen = costs[parts[i].ID]
 		}
 	}
 	in.Items = append(in.Items, parts...)
 	return nil
 }
 
-// toolingStatInfraIn: Anlagen dieser Abteilungen.
-func (h *Handler) toolingStatInfraIn(ctx context.Context, depts []string) (map[string]bool, error) {
-	rows, err := h.db.Query(ctx, `SELECT infrastructure_id::text FROM infrastructure_department WHERE department_id = ANY($1::uuid[])`, depts)
-	if err != nil {
-		return nil, err
+// toolingPartCosts: Kleinteile unter ids, deren Kosten die Person sehen darf – wie toolingPartCan, mit wenigen Abfragen. ids: sichtbare
+// Teile (toolingPartsSeen).
+func (h *Handler) toolingPartCosts(r *http.Request, ids []string) map[string]bool {
+	out, u := map[string]bool{}, getUser(r)
+	var perms []string
+	for _, p := range []string{permToolingSharpen, permToolingEdit} {
+		if h.toolingMay(r, p) {
+			perms = append(perms, p)
+		}
 	}
-	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	out := map[string]bool{}
+	if u == nil || len(perms) == 0 || len(ids) == 0 {
+		return out
+	}
+	check, ok := h.recordPermBatch(r.Context(), u.ID, string(u.Role), "part", ids)
 	for _, id := range ids {
-		out[id] = true
+		for _, p := range perms {
+			if ok && check(id, p) || !ok && h.toolingPartCan(r, p, id) {
+				out[id] = true
+			}
+		}
 	}
-	return out, err
+	return out
 }
 
 // toolingStatHide: Einsätze und Schritte an Anlagen, die die Person nicht sieht.

@@ -156,11 +156,27 @@ func TestToolingStatsNumbersAndSight(t *testing.T) {
 	wantStats(t, "Zeitraum", e.statCSV(full, q+"&von="+day(35)+"&bis="+day(22)), map[string]string{m + "Laufzeit": "20 h (1/0)", m + "Schärfungen im Haus": "", m + "Schärfungen außer Haus": "1 (1/0)",
 		m + "Standzeit je Schärfung, Durchschnitt": "120 h (1/0)"})
 	// eine fremde Anlage in der Adresse zählt nicht als Filter und wird nicht genannt
-	wantBody(t, "fremde Anlage", e.get(full, toolingStatsURL+"?"+q+"&anlage="+pB), []string{"<b>180 h</b>"}, []string{"TS-B"})
+	wantBody(t, "fremde Anlage", e.get(full, toolingStatsURL+"?"+q+"&anlage="+pB), []string{"<b>180 h</b>", "Nicht gefiltert nach Anlage"}, []string{"TS-B", "anlage=" + pB})
+	for _, x := range []string{"anlage=" + pB, "abteilung=" + e.dB, "hersteller=" + pB, "anlage=" + pA + "&stelle=" + sB} { // eine Datei ohne den Filter zeigte falsche Zahlen
+		wantCode(t, "CSV "+x, e.do("GET", toolingStatsURL+"?export=csv&"+x, full, nil), 400)
+		wantCode(t, "Druckblatt "+x, e.do("GET", toolingStatsPrintURL+"?"+x, full, nil), 400)
+	}
+	// eine fremde Unteranlage: ihre Einsatzstelle steht nicht zur Wahl
+	sub := e.infra("TS-Unter", e.dB, pA)
+	sSub := e.place(sub, "Fremdband ")
+	wantBody(t, "fremde Unteranlage", e.get(full, toolingStatsURL+"?anlage="+pA+"&stelle="+sSub), []string{"Band A ", "Nicht gefiltert nach Einsatzstelle"}, []string{"Fremdband", "TS-Unter"})
+	wantBody(t, "alle Unteranlagen", e.get(all, toolingStatsURL+"?anlage="+pA), []string{"Fremdband"}, nil)
+	for _, x := range []string{"typ=%00", "typ=%ff%fe", "typ=a%00b"} {
+		wantCode(t, x, e.do("GET", toolingStatsURL+"?"+x, full, nil), 200)
+	}
 
 	// das eigene Werkzeug an einer fremden Anlage: zählt im Zeitraum nicht, der Hinweis sagt es, der Name steht nie da
 	e.statUse(t2, sB, unit, "5", 3, "")
-	wantBody(t, "fremder Einsatz", e.get(full, toolingStatsURL+"?"+q+"&gruppe=anlage"), []string{"Einsätze an Anlagen, die du nicht siehst"}, []string{"TS-B"})
+	wantBody(t, "fremder Einsatz", e.get(full, toolingStatsURL+"?"+q+"&gruppe=anlage"), []string{"an Anlagen, die du nicht siehst"}, []string{"TS-B"})
+	// was danach mit ihm geschah, gehört zu der fremden Anlage
+	e.statEvent(t2, "retire", 2, false, "", gone)
+	wantStats(t, "fremde Ausmusterung", e.statCSV(full, q), map[string]string{"Hersteller unbekannt||Ausmusterungen im Haus": ""})
+	wantStats(t, "mit Sicht", e.statCSV(all, q), map[string]string{"Hersteller unbekannt||Ausmusterungen im Haus": "1 (1/0)"})
 
 	for kind, magic := range map[string]string{"": "%PDF", "&datei=word": "PK", "&datei=excel": "PK"} {
 		w := e.do("GET", toolingStatsPrintURL+"?"+q+kind, full, nil)
@@ -172,6 +188,11 @@ func TestToolingStatsNumbersAndSight(t *testing.T) {
 
 	data, err := loadStatToolingStats(e.h, e.req("GET", "/", full, nil).Context(), full, WidgetInstance{}, nil)
 	e.must(err)
+	ctx, cancel := context.WithCancel(e.req("GET", "/", full, nil).Context())
+	cancel()
+	if p := e.h.toolingPlacesFor(e.req("GET", "/", full, nil).WithContext(ctx), stockScope{Depts: []string{e.dA}}); p.err == nil {
+		t.Error("Ladefehler der Anlagen und Kleinteile bleibt still")
+	}
 	if s := data.(statData); !strings.HasPrefix(s.Value, "4 ") || !strings.Contains(s.Sub, "25 % außerplanmäßig") || !strings.Contains(s.Sub, "2 Schärfungen") || s.URL != toolingStatsURL {
 		t.Errorf("Widget: %+v", s)
 	}
@@ -195,6 +216,19 @@ func TestToolingStatsHeadAndSet(t *testing.T) {
 	wantBody(t, "Seite nach Art", e.get(e.full, toolingStatsURL+"?gruppe=art"), []string{"Kopf für Messer", "Messersatz"}, nil)
 }
 
+// Lose Messer: Was beim Messertausch am Kopf ausgemustert wird, zählt bei den Kleinteilen an der Anlage des Kopfs.
+func TestToolingStatsLooseKnivesRetired(t *testing.T) {
+	e := newTLHeads(t)
+	answer(t, "einsetzen", e.knives(e.full, url.Values{"rein": {e.pick(e.partA, e.sharp)}, "in_qty": {"4"}}), true)
+	answer(t, "melden", e.report(e.full), true)
+	wantCode(t, "Einbau", e.swap(e.head, nil), 303)
+	answer(t, "tauschen", e.knives(e.full, url.Values{"warum": {"ausserplan"}, "reason_id": {e.reason("change")}, "rein": {e.set}, "qty_blunt": {"2"}, "qty_back": {"1"}, "qty_gone": {"1"}, "retire_reason_id": {e.reason("retire")}}), true)
+	key, head := "Sägeband "+e.sfx+"|Kleinteile|", "Zerspaner "+e.sfx+"|Kopf für Messer|"
+	for _, q := range []string{"gruppe=art", "gruppe=art&anlage=" + e.infra} {
+		wantStats(t, q, e.statCSV(e.full, q), map[string]string{key + "Ausmusterungen im Haus": "1 (1/0)", head + "Messer getauscht": "1 (1/0)", head + "Wechsel außerplanmäßig": ""})
+	}
+}
+
 // Kleinteile zählen als Menge in einer eigenen Zeile.
 func TestToolingStatsParts(t *testing.T) {
 	e := newTLParts(t)
@@ -205,6 +239,24 @@ func TestToolingStatsParts(t *testing.T) {
 	e.exec(`INSERT INTO tooling_part_events (part_id, action, qty, cost, happened_at, before) VALUES ($1::uuid, 'sharpened', 4, 8, now(), '{"from_role":"away"}')`, e.partA)
 	key := "Sägeband " + e.sfx + "|Kleinteile|"
 	wantStats(t, "Kleinteile", e.statCSV(e.full, "gruppe=art"), map[string]string{key + "Laufzeit": "12,5 h (1/0)", key + "Wechsel planmäßig": "1 (1/0)", key + "Schärfungen außer Haus": "1 (1/0)", key + "Schärfkosten": "8,00 € (1/0)"})
+	// Abteilung: die des Lagerorts. Eine Schärfung gehört zu keiner Anlage: beim Filter danach steht ein Hinweis
+	both := e.newFrameUser("ktbeide", "tooling.view", "infrastructure.view", "inventory.view")
+	wantStats(t, "Abteilung A", e.statCSV(both, "gruppe=art&abteilung="+e.dA), map[string]string{key + "Laufzeit": "12,5 h (1/0)", key + "Schärfungen außer Haus": "1 (1/0)"})
+	wantStats(t, "Abteilung B", e.statCSV(both, "gruppe=art&abteilung="+e.dB), map[string]string{key + "Laufzeit": "", key + "Schärfungen außer Haus": ""}) // nur Kleinteile: trotzdem wählbar
+	wantBody(t, "Filter Anlage", e.get(e.full, toolingStatsURL+"?anlage="+e.infra), []string{"gehört zu keiner Anlage"}, nil)
+	wantStats(t, "nach Anlage", e.statCSV(e.full, "gruppe=anlage"), map[string]string{"ohne Anlage|Kleinteile|Schärfungen außer Haus": "1 (1/0)"})
+	// gesammelt geprüft wie einzeln
+	for _, uid := range []string{e.full, e.noStock, e.foreignUser, both} {
+		r := e.req("GET", "/", uid, nil)
+		seen, err := e.h.toolingPartsSeen(r)
+		e.must(err)
+		costs := e.h.toolingPartCosts(r, mapKeys(seen))
+		for _, id := range mapKeys(seen) {
+			if want := e.h.toolingPartCan(r, permToolingSharpen, id) || e.h.toolingPartCan(r, permToolingEdit, id); costs[id] != want {
+				t.Errorf("Kostensicht %s an %s: %v, einzeln %v", uid, id, costs[id], want)
+			}
+		}
+	}
 	for k := range e.statCSV(e.foreignUser, "gruppe=art") {
 		if strings.HasPrefix(k, key) {
 			t.Errorf("fremde Abteilung sieht %s", k)

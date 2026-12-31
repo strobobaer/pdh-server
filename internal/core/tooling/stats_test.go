@@ -128,11 +128,20 @@ func TestStatsCost(t *testing.T) {
 		{Item: "w1", Action: "sharpened", At: statDay(6, 2), Order: true, Timed: true, Minutes: 30, Labor: 3000},
 		{Item: "w1", Action: "sharpened", At: statDay(6, 3), Order: true, Timed: true, Minutes: 10, Unrated: 10}, // Satz fehlt
 		{Item: "w1", Action: "sharpened", At: statDay(6, 4), External: true},                                     // Betrag fehlt
-		{Item: "w1", Action: "back_blunt", At: statDay(6, 5), External: true, Cost: statPtr(0.0)},                    // kostenlos
+		{Item: "w1", Action: "back_blunt", At: statDay(6, 5), External: true, Cost: statPtr(0.0)},                // kostenlos
 		{Item: "w1", Action: "sharpened", At: statDay(6, 6)},                                                     // im Haus ohne Zeit
 	}
 	if r := statOne(t, statIn([]StatItem{saw}, uses, events...)); r.Cost != (StatCost{External: 12.5, Labor: 30, N: 3, NoAmount: 1, NoRate: 1, NoTime: 1}) {
 		t.Errorf("Kosten %+v", r.Cost)
+	}
+	// Beträge anderer Schritte sind keine Schärfkosten: neue Messer, Ausmustern im Haus. Ein auswärts ausgemustertes zählt mit seinem Betrag.
+	other := []StatEvent{{Item: "w1", Action: "knives", At: statDay(6, 7), Cost: statPtr(70.0)}, {Item: "w1", Action: "retire", At: statDay(6, 8), Cost: statPtr(5.0)}}
+	if r := statOne(t, statIn([]StatItem{saw}, uses, other...)); r.Cost != (StatCost{}) {
+		t.Errorf("andere Beträge %+v", r.Cost)
+	}
+	other[1].External = true
+	if r := statOne(t, statIn([]StatItem{saw}, uses, other...)); r.Cost != (StatCost{External: 5, N: 1}) {
+		t.Errorf("auswärts ausgemustert %+v", r.Cost)
 	}
 	blind := saw
 	blind.CostSeen = false
@@ -162,12 +171,24 @@ func TestStatsLife(t *testing.T) {
 	for name, change := range map[string]func(in *StatsIn){
 		"Betrag fehlt":           func(in *StatsIn) { in.Events[0].Cost = nil },
 		"schon vorher geschärft": func(in *StatsIn) { in.Items[0].StartSharpenings = 2 },
-		"Kosten nicht sichtbar":  func(in *StatsIn) { in.Items[0].CostSeen = false },
 	} {
 		in := statIn([]StatItem{it}, uses, append([]StatEvent(nil), events...)...)
 		change(&in)
 		if r := statOne(t, in); r.Life["h"].N() != 1 || r.Per["h"].Tools != 0 || r.Per["h"].Missing != 1 {
 			t.Errorf("%s: %+v", name, *r.Per["h"])
+		}
+	}
+	// Schärfen im Haus ohne gebuchte Zeit kostet laut PDH nichts: Der Wert bleibt, die Zahl steht dabei
+	home := statIn([]StatItem{it}, uses, append([]StatEvent{{Item: "w1", Action: "sharpened", At: statDay(2, 9)}}, events...)...)
+	if p := statOne(t, home).Per["h"]; p.Tools != 1 || p.Missing != 0 || p.Per() != 0.2 || p.NoTime != 1 {
+		t.Errorf("ohne gebuchte Zeit: %+v", *p)
+	}
+	// Ohne Kostenrecht sieht es mit und ohne Kaufpreis gleich aus
+	for _, price := range []*float64{it.Price, nil} {
+		blind := it
+		blind.CostSeen, blind.Price = false, price
+		if r := statOne(t, statIn([]StatItem{blind}, uses, events...)); r.NoPrice != 0 || len(r.Per) != 0 || r.PriceHidden != 1 || r.Life["h"].N() != 1 {
+			t.Errorf("Kosten nicht sichtbar: %+v", *r)
 		}
 	}
 	in.Items[0].Price = nil
@@ -180,15 +201,25 @@ func TestStatsLife(t *testing.T) {
 	}
 }
 
-// Verborgene Anlagen: Ihre Einsätze zählen im Zeitraum nicht, stecken aber in den Summen über das Werkzeug.
+// Verborgene Anlagen: Was dort geschah – Einsätze, Schärfungen, Ausmusterungen –, zählt im Zeitraum nicht. In Summen über das ganze
+// Werkzeug stecken die Einsätze.
 func TestStatsHidden(t *testing.T) {
 	a, b := statUse("w1", "x", statDay(6, 1), statDay(6, 2), 10), statUse("w1", "fremd", statDay(6, 3), statDay(6, 4), 20)
 	b.Hidden = true
 	in := statIn([]StatItem{saw}, []StatUse{a, b}, StatEvent{Item: "w1", Action: "retire", At: statDay(6, 9)})
 	in.GroupOf = func(_ StatItem, infra string) string { return infra }
 	out := Stats(in)
-	if !out.Hidden || len(out.Rows) != 2 || out.Rows[0].Group != StatHidden || out.Rows[0].Uses != 0 || out.Rows[0].Life["h"].Mean() != 30 || out.Rows[1].Run["h"].Sum != 10 {
+	if !out.Hidden || len(out.Rows) != 1 || out.Rows[0].Group != "x" || out.Rows[0].Run["h"].Sum != 10 || out.Rows[0].RetireInt != 0 || len(out.Rows[0].Life) != 0 {
 		t.Errorf("%+v", out)
+	}
+	back := in
+	back.Uses = append(back.Uses[:2:2], statUse("w1", "x", statDay(6, 5), statDay(6, 6), 5)) // zuletzt wieder an der eigenen Anlage
+	if r := statOne(t, back); r.RetireInt != 1 || r.Life["h"].Mean() != 35 {
+		t.Errorf("wieder zurück: %+v", *r)
+	}
+	part := StatItem{ID: "p", Kind: "messer", Form: StatParts}
+	if out := Stats(statIn([]StatItem{part}, nil, StatEvent{Item: "p", Action: "retire", At: statDay(6, 9), Infra: StatHidden})); !out.Hidden || len(out.Rows) != 0 {
+		t.Errorf("Kleinteil: %+v", out)
 	}
 	in.Match = func(infra, _ string) bool { return infra == "x" }
 	if out := Stats(in); len(out.Rows) != 1 || out.Rows[0].Group != "x" || out.Rows[0].RetireInt != 0 {
@@ -205,6 +236,11 @@ func TestStatsParts(t *testing.T) {
 		StatEvent{Item: "p", Action: "retire", At: statDay(6, 6), Infra: "x"}))
 	if len(out.Rows) != 2 {
 		t.Fatalf("%d Zeilen", len(out.Rows))
+	}
+	in := statIn([]StatItem{p}, nil, StatEvent{Item: "p", Action: "sharpened", At: statDay(6, 3)}, StatEvent{Item: "p", Action: "sharpened", At: statDay(7, 3)})
+	in.Match = func(infra, _ string) bool { return infra == "x" }
+	if out := Stats(in); out.NoPlant != 1 || len(out.Rows) != 0 { // gehört zu keiner Anlage: fehlt, wird aber genannt
+		t.Errorf("Filter nach Anlage: %+v", out)
 	}
 	if r := out.Rows[0]; r.Form != StatParts || r.Run["h"].Sum != 5 || r.SharpExt != 2 || r.Cost.External != 10 || r.RetireInt != 1 || len(r.Stand)+len(r.Life) != 0 {
 		t.Errorf("Kleinteile %+v", *r)

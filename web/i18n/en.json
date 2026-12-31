@@ -10827,7 +10827,6 @@
  "%d ohne Kaufpreis": "%d without a purchase price",
  "Ausmusterungen im Haus": "Retirements in-house",
  "Ausmusterungen außer Haus": "Retirements off site",
- "nie eingebaut": "never fitted",
  "ohne Typ": "without type",
  "Die Auswertung konnte gerade nicht geladen werden.": "The evaluation could not be loaded right now.",
  "Werkzeugauswertung": "Tool evaluation",
@@ -10839,7 +10838,14 @@
  "Ausgemustert im Haus": "Retired in-house",
  "Ausgemustert außer Haus": "Retired off site",
  "%s %% außerplanmäßig": "%s %% unplanned",
- "Einsätze an Anlagen, die du nicht siehst, zählen im Zeitraum nicht mit.": "Assignments at assets you cannot see are not counted in the period.",
  "Kosten stehen nur bei Werkzeugen, die du schärfen oder pflegen darfst.": "Costs are only shown for tools you may sharpen or maintain.",
- "Werkzeugwechsel der letzten 12 Monate mit Anteil außerplanmäßig, Schärfungen und Ausmusterungen": "Tool changes in the last 12 months with unplanned share, sharpenings and retirements"
+ "Werkzeugwechsel der letzten 12 Monate mit Anteil außerplanmäßig, Schärfungen und Ausmusterungen": "Tool changes in the last 12 months with unplanned share, sharpenings and retirements",
+ "ohne Anlage": "without asset",
+ "Schärfungen im Haus ohne gebuchte Zeit: %d": "In-house sharpenings without booked time: %d",
+ "Nicht gefiltert nach %s: Diese Auswahl gibt es hier nicht, oder du siehst sie nicht.": "Not filtered by %s: This choice does not exist here, or you cannot see it.",
+ "Bitte die Werkzeugauswertung öffnen und neu wählen.": "Please open the tool evaluation and choose again.",
+ "Einsätze, Schärfungen und Ausmusterungen an Anlagen, die du nicht siehst, zählen im Zeitraum nicht mit.": "Assignments, sharpenings and retirements at assets you cannot see are not counted in the period.",
+ "Ergebnis gehört zu keiner Anlage und fehlt hier.": "result does not belong to any asset and is missing here.",
+ "Ergebnisse gehören zu keiner Anlage und fehlen hier.": "results do not belong to any asset and are missing here.",
+ "Das betrifft vor allem Schärfungen von Kleinteilen und ihre Kosten.": "This mainly concerns sharpenings of small parts and their costs."
 }

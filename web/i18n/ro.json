@@ -10827,7 +10827,6 @@
  "%d ohne Kaufpreis": "%d fără preț de cumpărare",
  "Ausmusterungen im Haus": "Casări interne",
  "Ausmusterungen außer Haus": "Casări externe",
- "nie eingebaut": "niciodată montat",
  "ohne Typ": "fără tip",
  "Die Auswertung konnte gerade nicht geladen werden.": "Evaluarea nu a putut fi încărcată acum.",
  "Werkzeugauswertung": "Evaluarea sculelor",
@@ -10839,7 +10838,14 @@
  "Ausgemustert im Haus": "Casat intern",
  "Ausgemustert außer Haus": "Casat extern",
  "%s %% außerplanmäßig": "%s %% neplanificate",
- "Einsätze an Anlagen, die du nicht siehst, zählen im Zeitraum nicht mit.": "Utilizările la instalațiile pe care nu le vezi nu se numără în perioadă.",
  "Kosten stehen nur bei Werkzeugen, die du schärfen oder pflegen darfst.": "Costurile apar doar la sculele pe care le poți ascuți sau edita.",
- "Werkzeugwechsel der letzten 12 Monate mit Anteil außerplanmäßig, Schärfungen und Ausmusterungen": "Schimbări de scule din ultimele 12 luni cu pondere neplanificate, ascuțiri și casări"
+ "Werkzeugwechsel der letzten 12 Monate mit Anteil außerplanmäßig, Schärfungen und Ausmusterungen": "Schimbări de scule din ultimele 12 luni cu pondere neplanificate, ascuțiri și casări",
+ "ohne Anlage": "fără instalație",
+ "Schärfungen im Haus ohne gebuchte Zeit: %d": "Ascuțiri în casă fără timp înregistrat: %d",
+ "Nicht gefiltert nach %s: Diese Auswahl gibt es hier nicht, oder du siehst sie nicht.": "Nu s-a filtrat după %s: Această opțiune nu există aici sau nu o vezi.",
+ "Bitte die Werkzeugauswertung öffnen und neu wählen.": "Deschide evaluarea sculelor și alege din nou.",
+ "Einsätze, Schärfungen und Ausmusterungen an Anlagen, die du nicht siehst, zählen im Zeitraum nicht mit.": "Utilizările, ascuțirile și casările la instalațiile pe care nu le vezi nu se numără în perioadă.",
+ "Ergebnis gehört zu keiner Anlage und fehlt hier.": "rezultat nu aparține niciunei instalații și lipsește aici.",
+ "Ergebnisse gehören zu keiner Anlage und fehlen hier.": "rezultate nu aparțin niciunei instalații și lipsesc aici.",
+ "Das betrifft vor allem Schärfungen von Kleinteilen und ihre Kosten.": "Este vorba mai ales de ascuțirile pieselor mici și costurile lor."
 }
