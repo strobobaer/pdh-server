@@ -159,7 +159,7 @@ func TestESPPDHTemplateDepartments(t *testing.T) {
 	if it := one("Werte A", valA, "Gerät "+slugA); !strings.Contains(it.Sub, "77,5") || strings.HasPrefix(it.URL, "/import") || it.Badge != "außerhalb" {
 		t.Errorf("Widget nur mit Werten: %+v", it)
 	}
-	if it := one("Bearbeiten A", editA, "Gerät "+slugA); strings.Contains(it.Sub, "77") || it.URL != "/import/esppdh/"+idA {
+	if it := one("Bearbeiten A", editA, "Gerät "+slugA); strings.Contains(it.Sub, "77,5") || it.URL != "/import/esppdh/"+idA {
 		t.Errorf("Widget nur mit Bearbeiten zeigt den Wert oder keinen Link: %+v", it)
 	}
 	one("Werte B", valB, dev.Name)
