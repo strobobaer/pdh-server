@@ -10912,5 +10912,10 @@
  "Eingetragene Beträge": "Girilen tutarlar",
  "Arbeitszeit nicht bewertet": "çalışma süresi değerlenmedi",
  "Arbeitszeit nicht bewertet: Euro für Arbeitszeit, die Summe der Schärfkosten und die Kosten je Einheit brauchen ein eigenes Recht.": "Çalışma süresi değerlenmedi: Çalışma süresinin euro karşılığı, toplam bileme maliyeti ve birim maliyet için ayrı bir yetki gerekir.",
- "Werkzeuge: Arbeitszeit in Euro und Kosten je Einheit sehen": "Takımlar: çalışma süresini euro olarak ve birim maliyeti görme"
+ "Werkzeuge: Arbeitszeit in Euro und Kosten je Einheit sehen": "Takımlar: çalışma süresini euro olarak ve birim maliyeti görme",
+ "Eigene Vorlagen": "Kendi şablonlarımız",
+ "Eigene Vorlagen auf einer mitgelieferten Grundlage ansehen und anlegen": "Hazır bir şablonu temel alan kendi şablonlarını görüntüle ve oluştur",
+ "Zum Beispiel: „Ich will den Inhalt eines stehenden Tanks mit 1 m Durchmesser in Litern sehen.“ Der Copilot schlägt eine Vorlage vor, freigeben musst du sie selbst.": "Örneğin: “1 m çapındaki dik bir tankın içeriğini litre olarak görmek istiyorum.” Copilot bir şablon önerir; onu kendin onaylaman gerekir.",
+ "Beschreib, was du messen willst. Der Copilot kennt hier nur die ESPPDH-Vorlagen.": "Neyi ölçmek istediğini anlat. Copilot burada yalnızca ESPPDH şablonlarını bilir.",
+ "Auf dieser Seite gehen nur deine Frage und die ESPPDH-Vorlagen an Anthropic – keine Geräte, Messwerte oder Kennwörter.": "Bu sayfada Anthropic’e yalnızca sorun ve ESPPDH şablonları gider – cihaz, ölçüm değeri veya parola gitmez."
 }

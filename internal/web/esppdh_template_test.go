@@ -86,6 +86,7 @@ func TestTemplateCreateAll(t *testing.T) {
 		t.Run(tpl.Key, func(t *testing.T) {
 			e := tplEnv(t)
 			slug := tpl.Key[:4] + "-" + e.sfx
+			tpl := tpl.For(tpl.Defaults()) // ohne Werte, die es mit den Vorgaben nicht gibt
 			id := e.tplCreate(t, tpl.Key, slug, espTplAll)
 			meters, counters := 0, 0
 			for _, v := range tpl.Values {
@@ -100,6 +101,9 @@ func TestTemplateCreateAll(t *testing.T) {
 			calcs := 0
 			if tpl.Threshold != "" {
 				calcs = 1
+			}
+			if tpl.Derived != nil {
+				calcs, meters = 1, meters+1
 			}
 			if n := e.tplCounts(t); n != [4]int{1, len(tpl.Values), calcs, meters} {
 				t.Fatalf("angelegt %v, erwartet %v", n, [4]int{1, len(tpl.Values), calcs, meters})
@@ -438,5 +442,53 @@ func TestTemplateMovedDevice(t *testing.T) {
 	n.InfraID = other
 	if parts, _, err = e.h.esppdhProvision(ctx, nil, n, tpl, espTplAll, ""); err != nil || parts[0].State != "new" || !strings.Contains(parts[0].Why, "anderen Anlage") {
 		t.Errorf("neu an anderer Anlage: %+v %v", parts, err)
+	}
+}
+
+// Einheit und Werte folgen dem Baustein am Gerät, auch nach einer Änderung von Hand; eine Messstelle mit der alten
+// Einheit wird gemeldet und nicht geändert.
+func TestTemplateFollowsBlock(t *testing.T) {
+	e := tplEnv(t)
+	ctx := context.Background()
+	id := e.tplCreate(t, "druck", "druck-"+e.sfx, espTplAll)
+	unit := func() (u string) {
+		if err := e.pool.QueryRow(ctx, `SELECT unit FROM energy_meters WHERE infrastructure_id = $1::uuid`, e.infra).Scan(&u); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	if u := unit(); u != "bar" {
+		t.Fatalf("Messstelle in %q", u)
+	}
+	if _, err := e.pool.Exec(ctx, `UPDATE esppdh_blocks SET params = params || '{"unit": "mbar"}' WHERE device_id = $1::uuid`, id); err != nil {
+		t.Fatal(err)
+	}
+	d, err := e.h.esppdhLoad(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tpl, _ := d.template()
+	d.Tpl.Max = f64(5000)
+	if s := esppdhLimitText(d, tpl); s != "höchstens 5000 mbar" {
+		t.Errorf("Grenzen: %q", s)
+	}
+	parts, _, err := e.h.esppdhProvision(ctx, nil, d, tpl, espTplAll, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if last := parts[len(parts)-1]; last.State != "have" || !strings.Contains(last.Why, "„bar“") || !strings.Contains(last.Why, "„mbar“") {
+		t.Errorf("Hinweis auf die Einheit fehlt: %+v", last)
+	}
+	if made, err := e.h.esppdhComplete(ctx, id, espTplAll, esppdhUser.ID); err != nil || made.any() || unit() != "bar" {
+		t.Errorf("Messstelle verändert: %+v %v", made, err)
+	}
+
+	// SHT3x gegen BME280 getauscht: „Fehlendes ergänzen“ legt den Luftdruck an
+	id = e.tplCreate(t, "raumklima", "klima-"+e.sfx, espTplAll)
+	if _, err := e.pool.Exec(ctx, `UPDATE esppdh_blocks SET params = params || '{"sensor": "BME280"}' WHERE device_id = $1::uuid`, id); err != nil {
+		t.Fatal(err)
+	}
+	if made, err := e.h.esppdhComplete(ctx, id, espTplAll, esppdhUser.ID); err != nil || made != (esppdhMade{Mapping: 1, Meter: 1}) {
+		t.Errorf("Luftdruck: %+v %v", made, err)
 	}
 }

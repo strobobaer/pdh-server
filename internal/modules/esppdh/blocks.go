@@ -18,6 +18,14 @@ const (
 	KindSCT013  = "sct013"
 	KindPZEM    = "pzem"
 	KindCounter = "counter"
+
+	// Etappe 2 der Vorlagen
+	KindDS18B20 = "ds18b20"
+	KindClimate = "klima"
+	KindMA420   = "ma420"
+
+	// Etappe 3: Laser-Abstandssensoren mit 4–20 mA
+	KindDistance = "abstand"
 )
 
 // Block ist ein Baustein eines Geräts; Params enthält die Felder seiner BlockDef (leer = Vorgabe).
@@ -73,6 +81,46 @@ const clampCurrentOut = "100A/50mA"
 var clampAmpsPerVolt = map[string]float64{"5A/1V": 5, "30A/1V": 30, "50A/1V": 50}
 
 const sct013Turns = 2000.0
+
+// Raumklima-Sensoren am I²C-Anschluss.
+const (
+	climateSHT3x  = "SHT3x"
+	climateBME280 = "BME280"
+)
+
+// 4–20 mA: Strom unter maMin (Drahtbruch, Ausfallsignal) und ab maMax ist kein Messwert (NAMUR NE 43).
+const (
+	maMin = "3.6"
+	maMax = "21"
+)
+
+// Abstandssensoren: außerhalb dieses Stroms liegt nichts im Messbereich. Enger als NE 43 und enger als 4–20 mA: Ein Sensor
+// ohne Messung bleibt je nach Einstellung am Ende seines Bereichs stehen (SICK OD Mini Prime: 20,0–22,0 oder 24,0 mA), und
+// Wandler und Messwiderstand weichen bei 20 mA bis 0,05 mA ab. Die beiden Enden (je 0,3 % des Bereichs) zählen deshalb nicht.
+const (
+	distMin    = "4.05"
+	distMax    = "19.95"
+	distMillis = "120" // so lange mittelt eine Messung
+)
+
+// adsAddresses und adsChannels: Adressen und Eingänge des Wandlers ADS1115.
+var (
+	adsAddresses = []string{"0x48", "0x49", "0x4A", "0x4B"}
+	adsChannels  = []string{"A0", "A1", "A2", "A3"}
+)
+
+const adsAddressHelp = "ADDR an GND: 0x48, an 3,3 V: 0x49, an SDA: 0x4A, an SCL: 0x4B."
+
+// measureUnits: Einheiten des Messwerts am Analogeingang.
+var measureUnits = []string{"bar", "mbar", "kPa", "%", "mm", "cm", "m", "l", "m³", "°C", "l/min", "m³/h"}
+
+// i2cFields: die beiden Pins eines I²C-Geräts.
+func i2cFields() []Field {
+	return []Field{
+		{Key: "sda_pin", Label: "SDA-Pin", Type: "pin", Required: true, Help: "Datenleitung (SDA). Geräte an denselben zwei Pins brauchen verschiedene Adressen."},
+		{Key: "scl_pin", Label: "SCL-Pin", Type: "pin", Required: true, Help: "Taktleitung (SCL)."},
+	}
+}
 
 // BlockDefs: alle Bausteine zur Auswahl, in fester Reihenfolge.
 func BlockDefs() []BlockDef {
@@ -130,6 +178,70 @@ func BlockDefs() []BlockDef {
 					Help:    "fallend: zählt, wenn Kontakt oder Sensor schaltet (Teil kommt an). steigend: zählt, wenn er wieder öffnet (Teil ist durch)."},
 			},
 		},
+		{
+			Kind: KindDS18B20, Label: "Temperaturfühler DS18B20",
+			Help: "Digitaler Fühler mit drei Leitungen, von −55 bis +125 °C. Liefert die Temperatur (°C).",
+			Fields: []Field{
+				// Ohne Adresse sucht ESPHome den einen Fühler am Pin; bei mehreren am selben Pin
+				// müsste man die Adresse jedes Fühlers erst auslesen.
+				{Key: "pin", Label: "Pin", Type: "pin", Required: true,
+					Help: "Datenleitung des Fühlers, mit 4,7 kΩ an 3,3 V. Je Pin ein Fühler."},
+			},
+		},
+		{
+			Kind: KindClimate, Label: "Raumklima-Sensor",
+			Help: "SHT3x oder BME280 am I²C-Anschluss. Liefert Temperatur (°C) und Luftfeuchte (%), der BME280 auch den Luftdruck (hPa).",
+			Fields: append([]Field{
+				{Key: "sensor", Label: "Sensortyp", Type: "select", Default: climateSHT3x, Required: true,
+					Options: []string{climateSHT3x, climateBME280}, Help: "Der BMP280 sieht dem BME280 ähnlich, misst aber keine Luftfeuchte und geht hier nicht."},
+				{Key: "address_sht", Label: "Adresse SHT3x", Type: "select", Default: "0x44", Options: []string{"0x44", "0x45"},
+					Help: "0x44: ADDR an GND. 0x45: ADDR an 3,3 V.", onlyIfKey: "sensor", onlyIfValue: climateSHT3x},
+				{Key: "address_bme", Label: "Adresse BME280", Type: "select", Default: "0x76", Options: []string{"0x76", "0x77"},
+					Help: "0x76: SDO an GND. 0x77: SDO an 3,3 V.", onlyIfKey: "sensor", onlyIfValue: climateBME280},
+			}, i2cFields()...),
+		},
+		{
+			// Nie direkt am Pin des ESP: Der Strom geht über einen Messwiderstand an den Wandler ADS1115.
+			// Bemessung: Der Wandler läuft mit 3,3 V und verträgt am Eingang höchstens VDD + 0,3 V
+			// (Datenblatt TI SBAS444). 22 mA · 150 Ω = 3,3 V – mehr Widerstand gibt es hier nicht. Gegen
+			// Fehler außerhalb des Bereichs schützen Reihenwiderstand und Dioden (Vorlage druck.json).
+			Kind: KindMA420, Label: "Analogeingang 4–20 mA",
+			Help: "Messgeber mit 4–20 mA über den Wandler ADS1115, nie direkt am Pin des ESP. Liefert den Messwert in der gewählten Einheit und den Strom (mA). Unter 3,6 mA (z. B. Drahtbruch) und ab 21 mA gibt es keinen Messwert.",
+			Fields: append([]Field{
+				{Key: "unit", Label: "Einheit", Type: "select", Default: "bar", Required: true, Options: measureUnits, Help: "Einheit des Messwerts."},
+				{Key: "low", Label: "Messwert bei 4 mA", Type: "number", Default: "0", Required: true,
+					Help: "Anfang des Messbereichs, steht auf dem Geber (z. B. 0 oder −1).", min: -1000000, max: 1000000},
+				{Key: "high", Label: "Messwert bei 20 mA", Type: "number", Required: true,
+					Help: "Ende des Messbereichs, steht auf dem Geber (z. B. 10 bei 0–10 bar).", min: -1000000, max: 1000000},
+				{Key: "shunt", Label: "Messwiderstand (Ω)", Type: "number", Default: "100", Required: true,
+					Help: "Üblich 100 Ω. Höchstens 150 Ω: Darüber bekäme der Wandler zu viel Spannung.", min: 50, max: 150},
+				{Key: "address", Label: "Adresse ADS1115", Type: "select", Default: "0x48", Required: true,
+					Options: adsAddresses, Help: adsAddressHelp},
+				{Key: "channel", Label: "Eingang des ADS1115", Type: "select", Default: "A0", Required: true,
+					Options: adsChannels, Help: "Ein Wandler hat vier Eingänge – für bis zu vier Geber."},
+			}, i2cFields()...),
+		},
+		{
+			// Zwei Sensoren in einem Baustein: Beide Abstände kommen aus derselben Messrunde, sonst stimmt ihre
+			// Summe bei bewegter Platte nicht. Messwiderstand: Ohne Messung gibt der OD Mini Prime 24 mA aus;
+			// 24 mA · 130 Ω = 3,12 V bleiben unter der Versorgung des Wandlers.
+			Kind: KindDistance, Label: "Abstandssensor",
+			Help: "Ein oder zwei Laser-Abstandssensoren mit Ausgang 4–20 mA über den Wandler ADS1115, nie direkt am Pin des ESP. Liefert die Abstände und ihre Summe (mm). Liegt nichts im Messbereich, gibt es keinen Wert.",
+			Fields: append([]Field{
+				{Key: "sensors", Label: "Anzahl der Sensoren", Type: "select", Default: "2", Required: true, Options: []string{"1", "2"},
+					Help: "2: einer oben, einer unten – ob die Platte höher oder tiefer liegt, ist egal. 1: von oben auf eine feste Auflage."},
+				{Key: "low", Label: "Abstand bei 4 mA (mm)", Type: "number", Default: "20", Required: true,
+					Help: "Wie am Sensor eingestellt, bei beiden gleich.", min: 0, max: 10000},
+				{Key: "high", Label: "Abstand bei 20 mA (mm)", Type: "number", Default: "50", Required: true,
+					Help: "Wie am Sensor eingestellt, bei beiden gleich.", min: 0, max: 10000},
+				{Key: "shunt", Label: "Messwiderstand (Ω)", Type: "number", Default: "100", Required: true,
+					Help: "Je Sensor einer, üblich 100 Ω. Höchstens 130 Ω: Ohne Platte geben manche Sensoren 24 mA aus.", min: 50, max: 130},
+				{Key: "address", Label: "Adresse ADS1115", Type: "select", Default: "0x48", Required: true, Options: adsAddresses, Help: adsAddressHelp},
+				{Key: "channel", Label: "Eingang des Sensors oben", Type: "select", Default: "A0", Required: true, Options: adsChannels},
+				{Key: "channel_2", Label: "Eingang des Sensors unten", Type: "select", Default: "A1", Options: adsChannels,
+					Help: "Am selben Wandler.", onlyIfKey: "sensors", onlyIfValue: "2"},
+			}, i2cFields()...),
+		},
 	}
 }
 
@@ -172,8 +284,9 @@ func resolveBlocks(b Board, blocks []Block) ([]resolvedBlock, []string) {
 		out   []resolvedBlock
 		nrs   = map[string]int{} // "art#nummer" → Baustein
 		pins  = map[string]use{}
-		buses = map[string]int{} // "rx/tx" → kleinste Nummer der PZEM an diesen Pins
-		addrs = map[string]int{} // "rx/tx#adresse" → Baustein
+		buses = map[string]int{}  // "rx/tx" → kleinste Nummer der PZEM an diesen Pins
+		addrs = map[string]int{}  // "rx/tx#adresse" bzw. "sda/scl#adresse" → Baustein
+		i2cs  = map[string]bool{} // "sda/scl"
 	)
 	for i, blk := range blocks {
 		no := i + 1
@@ -216,6 +329,37 @@ func resolveBlocks(b Board, blocks []Block) ([]resolvedBlock, []string) {
 				addrs[key+"#"+p["address"]] = no
 			}
 		}
+		if chans := r.channels(); len(chans) > 0 && p["low"] == p["high"] {
+			what := "Messwert"
+			if def.Kind == KindDistance {
+				what = "Abstand"
+			}
+			msgs = append(msgs, prefix+fmt.Sprintf("„%s bei 4 mA“ und „%s bei 20 mA“ müssen verschieden sein.", what, what))
+			continue
+		}
+		if key := r.i2cKey(); key != "" {
+			if p["sda_pin"] == p["scl_pin"] {
+				msgs = append(msgs, prefix+"SDA und SCL dürfen nicht derselbe Pin sein.")
+				continue
+			}
+			owner, i2cs[key] = "i2c-"+key, true
+			taken := map[string]string{r.i2cAddress(): "Adresse " + r.i2cAddress()}
+			uses := []string{r.i2cAddress()}
+			if chans := r.channels(); len(chans) > 0 { // mehrere Geber an einem Wandler
+				uses = nil
+				for _, c := range chans {
+					uses = append(uses, r.i2cAddress()+"#"+c)
+					taken[r.i2cAddress()+"#"+c] = "Eingang " + c + " des ADS1115 " + r.i2cAddress()
+				}
+			}
+			for _, addr := range uses {
+				if first, ok := addrs[key+"#"+addr]; ok {
+					msgs = append(msgs, prefix+fmt.Sprintf("%s ist an denselben Pins schon vergeben (Baustein %d).", taken[addr], first))
+				} else {
+					addrs[key+"#"+addr] = no
+				}
+			}
+		}
 		for _, f := range def.Fields {
 			if f.Type != "pin" {
 				continue
@@ -241,7 +385,44 @@ func resolveBlocks(b Board, blocks []Block) ([]resolvedBlock, []string) {
 		msgs = append(msgs, fmt.Sprintf("Diese Platine hat nur %d serielle Anschlüsse für PZEM-004T. "+
 			"Mehrere PZEM können sich einen Anschluss teilen: gleiche RX- und TX-Pins, verschiedene Adressen.", b.maxUARTs))
 	}
+	if b.maxI2C > 0 && len(i2cs) > b.maxI2C {
+		n := "nur einen I²C-Anschluss"
+		if b.maxI2C > 1 {
+			n = fmt.Sprintf("nur %d I²C-Anschlüsse", b.maxI2C)
+		}
+		msgs = append(msgs, "Diese Platine hat "+n+". Mehrere Sensoren und Wandler können sich einen Anschluss teilen: gleiche SDA- und SCL-Pins, verschiedene Adressen.")
+	}
 	return out, msgs
+}
+
+// i2cKey: I²C-Anschluss des Bausteins („sda/scl“); "" = keiner.
+func (r resolvedBlock) i2cKey() string {
+	if r.def.Kind != KindClimate && len(r.channels()) == 0 {
+		return ""
+	}
+	return r.p["sda_pin"] + "/" + r.p["scl_pin"]
+}
+
+// channels: Eingänge des ADS1115, die der Baustein belegt; leer = Baustein ohne Wandler.
+func (r resolvedBlock) channels() []string {
+	switch {
+	case r.def.Kind == KindMA420, r.def.Kind == KindDistance && r.p["sensors"] == "1":
+		return []string{r.p["channel"]}
+	case r.def.Kind == KindDistance:
+		return []string{r.p["channel"], r.p["channel_2"]}
+	}
+	return nil
+}
+
+// i2cAddress: Adresse des Bausteins am I²C-Anschluss.
+func (r resolvedBlock) i2cAddress() string {
+	switch {
+	case len(r.channels()) > 0:
+		return r.p["address"]
+	case r.p["sensor"] == climateBME280:
+		return r.p["address_bme"]
+	}
+	return r.p["address_sht"]
 }
 
 // resolveFields prüft die Felder eines Bausteins; Meldungen ohne Bausteinnummer.
@@ -286,7 +467,14 @@ func resolveFields(b Board, def BlockDef, params map[string]string) (map[string]
 				msgs = append(msgs, fmt.Sprintf("„%s“: „%s“ ist nicht eindeutig – bitte ohne Tausenderpunkt, Dezimalstellen mit Komma (z. B. 1000 oder 22,5).", f.Label, short(v)))
 				continue
 			}
-			n, ok := parseNumber(v, f.integer)
+			abs, neg := v, false
+			if f.min < 0 { // „-1“ und „−1“ (so steht es auf Typenschildern und in den Hilfetexten)
+				abs, neg = cutMinus(v)
+			}
+			n, ok := parseNumber(abs, f.integer)
+			if neg {
+				n = -n
+			}
 			if !ok || n < f.min || n > f.max {
 				what := "eine Zahl"
 				if f.integer {
@@ -338,6 +526,16 @@ func normPin(v string) (string, bool) {
 	}
 	n, _ := strconv.Atoi(m[2])
 	return m[1] + strconv.Itoa(n), true
+}
+
+// cutMinus trennt ein Minuszeichen ab (Bindestrich oder „−“).
+func cutMinus(v string) (string, bool) {
+	for _, m := range []string{"-", "−", "–"} {
+		if rest, ok := strings.CutPrefix(v, m); ok {
+			return rest, true
+		}
+	}
+	return v, false
 }
 
 // parseNumber liest eine Zahl; Dezimalzahlen dürfen ein Komma haben. Ganze Zahlen nur aus

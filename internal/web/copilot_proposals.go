@@ -77,6 +77,9 @@ type proposalRow struct {
 	ValidUntil   string `json:"valid_until,omitempty"` // letzter Tag vor der nächsten geplanten Fassung
 	StandMeter   string `json:"stand_meter,omitempty"`
 	StandRefs    string `json:"stand_refs,omitempty"`
+
+	// Eigene ESPPDH-Vorlage (esppdh_copilot.go): der Entwurf, esppdh.Own
+	Own json.RawMessage `json:"own,omitempty"`
 }
 
 // open: die Zeile kann noch übernommen werden.
@@ -597,6 +600,10 @@ func (h *Handler) CopilotProposalApplyWeb(w http.ResponseWriter, r *http.Request
 	}
 	if p.Direction == proposalEnergy { // Fassungen berechneter Messstellen (energy_copilot.go)
 		h.applyEnergyProposalWeb(w, r, p)
+		return
+	}
+	if p.Direction == proposalESPPDH { // eigene ESPPDH-Vorlage (esppdh_copilot.go)
+		h.applyESPPDHProposalWeb(w, r, p.ID)
 		return
 	}
 	if !h.canConnectionWrite(r, p.Direction) {

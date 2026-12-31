@@ -22,12 +22,14 @@
   <div class="espt-tiles">
     {{range .Templates}}<button type="submit" name="vorlage" value="{{.Key}}" class="espt-tile">
       <span class="espt-tname"><i class="ti {{.Icon}}" aria-hidden="true"></i> {{.Name}}</span>
+      {{with .OwnBase}}<span><span class="badge b-gray">Eigene Vorlage</span> <span class="rec-sub">Grundlage: {{.}}</span></span>{{end}}
       <span class="espt-pic" aria-hidden="true">{{template "esppdh-tpl-sketch" .Kind}}</span>
       <span><b>Gemessen wird:</b> {{.Measures}}</span>
       <span class="espt-needs"><b>Du brauchst:</b> {{.Needs}}</span>
+      {{with .Extra.Needs}}<span class="espt-needs"><b>Zusätzlich, vom PDH nicht geprüft:</b> {{.}}</span>{{end}}
     </button>{{end}}
   </div>
-  <p class="esp-note">Passt keine Vorlage? Auf der Seite <a href="/import/esppdh">ESPPDH</a> mit „Neues Gerät“ die Bausteine selbst wählen.</p>
+  <p class="esp-note">Passt keine Vorlage? Unter <a href="/import/esppdh/vorlagen">Eigene Vorlagen</a> eine mitgelieferte anpassen. Oder auf der Seite <a href="/import/esppdh">ESPPDH</a> mit „Neues Gerät“ die Bausteine selbst wählen.</p>
 
 {{else if eq .Step 2}}
   <div class="card esp-card">
@@ -85,7 +87,7 @@
   </div>
   <div class="card esp-card">
     <div class="card-title"><span><i class="ti ti-traffic-lights" aria-hidden="true"></i> Ampel und Meldung <span class="rec-sub">(optional)</span></span></div>
-    {{template "esppdh-tpl-limits" (dict "T" .T "L" .L "Other" "")}}
+    <div{{with .T.UnitFrom}} data-espt-unit-from="{{.}}"{{end}}>{{template "esppdh-tpl-limits" (dict "T" .T "L" .L "Other" "")}}</div>
   </div>
   <div class="espt-nav"><button type="submit" name="to" value="4" class="btn btn-primary">Weiter <i class="ti ti-arrow-right" aria-hidden="true"></i></button>
     <button type="submit" name="to" value="2" class="btn" formnovalidate><i class="ti ti-arrow-left" aria-hidden="true"></i> Zurück</button></div>
@@ -94,6 +96,7 @@
   <div class="card esp-card">
     <div class="card-title"><span><i class="ti ti-list-details" aria-hidden="true"></i> Das wird angelegt</span></div>
     <dl class="espt-dl">{{range .Summary}}<dt>{{.Key}}</dt><dd>{{.Value}}</dd>{{end}}</dl>
+    {{with .T.Derived}}{{with .Accuracy}}<p class="esp-note"><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{.}}</p>{{end}}{{with .Calc}}<p class="esp-note"><i class="ti ti-math-function" aria-hidden="true"></i> {{$.T.Derived.Label}} = <code class="esp-mono">{{.}}</code> – WERT ist der Messwert des Geräts. {{$.T.Derived.Example}}.</p>{{end}}{{end}}
     {{range .Hints}}<p class="esp-note espt-hint"><i class="ti ti-info-circle" aria-hidden="true"></i> {{.}}</p>{{end}}
     {{template "esppdh-tpl-parts" .Parts}}
     {{if .Missing}}<p class="esp-note"><i class="ti ti-info-circle" aria-hidden="true"></i> Das Gerät wird trotzdem angelegt. Wer die fehlenden Rechte hat, ergänzt den Rest später auf der Seite des Geräts.</p>{{end}}
@@ -103,6 +106,10 @@
       <button type="button" class="btn btn-small espt-noprint" data-espt-print><i class="ti ti-printer" aria-hidden="true"></i> Drucken</button></div>
     <ul class="espt-list">{{range .Buy}}<li><span class="espt-qty">{{.Qty}} ×</span> <span>{{.Name}}{{with .Note}} <span class="rec-sub">– {{.}}</span>{{end}}</span></li>{{end}}</ul>
   </div>
+  {{if .T.Extra.Any}}<div class="card esp-card" id="espt-extra">
+    <div class="card-title"><span><i class="ti ti-pencil-plus" aria-hidden="true"></i> Ergänzungen der eigenen Vorlage</span></div>
+    {{template "esppdh-tpl-extra" .T.Extra}}
+  </div>{{end}}
   <div class="card esp-card espt-danger" id="espt-danger">
     <div class="card-title"><span><i class="ti ti-bolt" aria-hidden="true"></i> Achtung: elektrische Gefahr</span></div>
     <ul>{{range .T.Danger}}<li>{{.}}</li>{{end}}</ul>

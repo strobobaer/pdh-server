@@ -93,7 +93,7 @@ var esppdhSelect = `SELECT d.id::text, d.slug, d.name, d.infrastructure_id::text
 		COALESCE(d.segment_id::text, ''), COALESCE(s.name, ''), COALESCE(s.subnet, ''),
 		d.use_tls, d.locked, d.built_hash, d.note, d.mqtt_password_enc, d.ap_password_enc, d.mqtt_pw_sha256, d.created_at, d.updated_at,
 		(SELECT count(*) FROM esppdh_blocks b WHERE b.device_id = d.id), d.web_enabled, d.web_password_enc, d.ota_password_enc,
-		`+esppdhTplCols+`
+		` + esppdhTplCols + `
 	FROM esppdh_devices d
 	JOIN import_export_connections c ON c.id = d.connection_id
 	LEFT JOIN net_wlans w ON w.id = d.wlan_id
@@ -109,7 +109,7 @@ func esppdhScan(row pgx.Row) (esppdhDevice, error) {
 		&d.UseTLS, &d.Locked, &d.BuiltHash, &d.Note, &d.mqttEnc, &d.apEnc, &d.mqttHash, &d.CreatedAt, &d.UpdatedAt, &d.BlockCount,
 		&d.WebEnabled, &d.webEnc, &d.otaEnc,
 		&t.Key, &t.Version, &params, &t.Min, &t.Max, &t.Notify, &t.NotifyBy, &t.NotifyName, &t.State, &t.SentAt, &t.OutAt,
-		&t.SafetyName, &t.SafetyAt, &t.CheckedName, &t.CheckedAt)
+		&t.SafetyName, &t.SafetyAt, &t.CheckedName, &t.CheckedAt, &t.Cal, &t.Own, &t.OwnVersion)
 	if json.Unmarshal(params, &t.Params) != nil || t.Params == nil {
 		t.Params = map[string]string{}
 	}
@@ -199,23 +199,32 @@ func (h *Handler) esppdhLoad(ctx context.Context, id string) (esppdhDevice, erro
 		return esppdhDevice{}, err
 	}
 	d.InfraPath = h.infraPaths(ctx, []string{d.InfraID})[d.InfraID]
-	rows, err := h.db.Query(ctx, `SELECT id::text, kind, nr, params FROM esppdh_blocks WHERE device_id = $1::uuid ORDER BY position, kind, nr`, id)
-	if err != nil {
+	if d.Blocks, err = esppdhBlocksIn(ctx, h.db, id); err != nil {
 		return esppdhDevice{}, err
 	}
+	return d, nil
+}
+
+// esppdhBlocksIn liest die Bausteine eines Geräts in ihrer Reihenfolge.
+func esppdhBlocksIn(ctx context.Context, q esppdhQuerier, id string) ([]esppdhBlock, error) {
+	rows, err := q.Query(ctx, `SELECT id::text, kind, nr, params FROM esppdh_blocks WHERE device_id = $1::uuid ORDER BY position, kind, nr`, id)
+	if err != nil {
+		return nil, err
+	}
 	defer rows.Close()
+	var out []esppdhBlock
 	for rows.Next() {
 		var b esppdhBlock
 		var raw []byte
 		if err := rows.Scan(&b.ID, &b.Kind, &b.Nr, &raw); err != nil {
-			return esppdhDevice{}, err
+			return nil, err
 		}
 		if json.Unmarshal(raw, &b.Params) != nil || b.Params == nil {
 			b.Params = map[string]string{}
 		}
-		d.Blocks = append(d.Blocks, b)
+		out = append(out, b)
 	}
-	return d, rows.Err()
+	return out, rows.Err()
 }
 
 // esppdhList: alle Geräte (ohne Bausteine), nach Namen sortiert.
@@ -364,6 +373,17 @@ func (h *Handler) esppdhUpdate(ctx context.Context, d esppdhDevice) error {
 				return errEsppdhStale
 			}
 			return err
+		}
+	}
+	if d.Tpl.Key != "" { // andere Einstellungen: die Kalibrierung gilt nicht mehr, der berechnete Wert hält an
+		now, err := esppdhReload(ctx, tx, d.ID)
+		if err != nil {
+			return err
+		}
+		if t, ok := now.template(); ok {
+			if err := h.esppdhCalcHold(ctx, tx, now, t); err != nil {
+				return err
+			}
 		}
 	}
 	return tx.Commit(ctx)

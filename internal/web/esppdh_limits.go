@@ -5,11 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -42,9 +44,26 @@ type esppdhLight struct {
 	Name, Value  string // Hauptwert mit Einheit ("" = keiner)
 	Hint         string
 	Fresh        bool      // aktueller Wert liegt vor
+	Raw          float64   // Hauptwert, wie das Gerät ihn sendet (nur bei Fresh)
 	Checked, Out bool      // gegen Grenzen geprüft; außerhalb
 	At           time.Time // Zeit des geprüften Werts
+	Build        string    // Bau, den das Gerät meldet ("" = keiner)
+	NoCal        string    // warum sich nicht kalibrieren lässt, solange die Firmware nicht passt ("" = geht)
 }
+
+// esppdhFW: ob die Firmware auf dem Gerät zu den gespeicherten Angaben des Bausteins passt.
+type esppdhFW int
+
+const (
+	esppdhFWUnknown esppdhFW = iota // meldet keinen Bau oder einen, den das PDH nicht mehr kennt
+	esppdhFWFits
+	esppdhFWOld // mit anderen Angaben gebaut
+)
+
+const (
+	esppdhFWOldText     = "Das Gerät misst noch mit den alten Einstellungen. Erst Firmware bauen und aufspielen."
+	esppdhFWUnknownText = "Das PDH kennt die Firmware auf dem Gerät nicht. Erst Firmware bauen und aufspielen, dann kalibrieren."
+)
 
 // esppdhReading: der letzte Hauptwert eines Geräts.
 type esppdhReading struct {
@@ -53,6 +72,8 @@ type esppdhReading struct {
 	Text   string
 	At     time.Time
 	Stale  time.Duration // so alt darf er sein
+	FW     esppdhFW
+	Build  string // gemeldeter Bau
 
 	// Menge der letzten Stunde (nur Vorlagen mit Hourly); HourNote: warum es keine gibt
 	Hour     *float64
@@ -75,6 +96,9 @@ func esppdhLightOf(d esppdhDevice, t esppdh.Template, r esppdhReading, now time.
 			l.Name, unit = v.Label, v.Unit
 		}
 	}
+	if t.Derived != nil {
+		l.Name, unit = t.Derived.Label, t.Derived.Unit
+	}
 	switch {
 	case d.Locked:
 		l.Key, l.Label, l.Icon = "locked", "gesperrt", "ti-lock"
@@ -89,12 +113,36 @@ func esppdhLightOf(d esppdhDevice, t esppdh.Template, r esppdhReading, now time.
 		l.Key, l.Label, l.Badge, l.Icon, l.Hint = "silent", "meldet sich nicht", "b-amber", "ti-plug-x", "Letzter Wert "+terminalAge(now, r.At)+"."
 		return l
 	}
+	base, hasBase := esppdhBase(d, t)
 	val, err := strconv.ParseFloat(strings.TrimSpace(r.Text), 64)
 	if err != nil || math.IsNaN(val) || math.IsInf(val, 0) {
 		l.Hint = "Das Gerät meldet keinen gültigen Wert – Anschluss prüfen."
 		return l
 	}
-	l.Fresh = true
+	if t.Derived != nil && !hasBase {
+		l.Hint = "Am Gerät fehlt die Angabe, mit der das PDH rechnet."
+		return l
+	}
+	raw := val
+	l.Build = r.Build
+	unchecked := func(label, icon, hint string) esppdhLight {
+		l.Key, l.Label, l.Badge, l.Icon, l.Hint = "unchecked", label, "b-amber", icon, hint
+		return l
+	}
+	if r.FW == esppdhFWOld { // der Wert stimmt nicht: Messbereich, Einheit oder Messwiderstand sind andere
+		l.NoCal = esppdhFWOldText
+		return unchecked("Firmware veraltet", "ti-alert-triangle", esppdhFWOldText)
+	}
+	if why := esppdhUnitWhy(d, t); why != "" {
+		return unchecked("Einheit geändert", "ti-alert-triangle", why)
+	}
+	if t.Derived != nil {
+		if val = t.Derived.Value(base, d.corr(t), raw); math.IsNaN(val) || math.IsInf(val, 0) {
+			l.Hint = "Aus dem Messwert " + esppdh.GermanNumber(raw) + " lässt sich mit der Rechnung der Vorlage kein Wert bilden."
+			return l
+		}
+	}
+	l.Fresh, l.Raw = true, raw
 	l.Key, l.Label, l.Badge, l.Icon = "ok", "in Ordnung", "b-green", "ti-circle-check"
 	l.Value = strings.TrimSpace(esppdh.GermanNumber(val) + " " + unit)
 	if t.Threshold != "" {
@@ -105,6 +153,13 @@ func esppdhLightOf(d esppdhDevice, t esppdh.Template, r esppdhReading, now time.
 				l.Label, l.Badge, l.Icon = t.StateOff, "b-gray", "ti-player-stop"
 			}
 		}
+	}
+	if t.Calibrates() && r.FW != esppdhFWFits {
+		l.NoCal = esppdhFWUnknownText
+		return unchecked("Firmware unbekannt", "ti-alert-triangle", esppdhFWUnknownText)
+	}
+	if why := esppdhCalWhy(d, t); why != "" { // ohne gültige Kalibrierung nie „in Toleranz“ und nie eine Meldung
+		return unchecked("nicht kalibriert", "ti-ruler-measure", why)
 	}
 	if d.Tpl.Min == nil && d.Tpl.Max == nil {
 		return l
@@ -160,6 +215,66 @@ func esppdhMainTopic(d esppdhDevice, t esppdh.Template) (topic string, stale tim
 	return topic, stale
 }
 
+// esppdhLightBroken: Ampel eines Geräts, dessen Vorlage es nicht mehr gibt oder die nicht mehr zu ihrer Grundlage passt
+// (nach einem Update). Ohne sie verschwänden Ampel und Meldung wortlos.
+func esppdhLightBroken() esppdhLight {
+	return esppdhLight{Key: "broken", Label: "Vorlage ungültig", Badge: "b-red", Icon: "ti-template-off", Hint: esppdhBrokenText}
+}
+
+const esppdhBrokenText = "Die Vorlage dieses Geräts passt nicht mehr zu dieser Version des PDH. Ampel, Grenzen und Meldung ruhen. Bitte die Vorlage prüfen und das Gerät aus einer gültigen Vorlage neu anlegen."
+
+// esppdhFirmwareOf: Angaben der Bausteine je gemeldetem Bau (Schlüssel: Bau), nur die eigenen des Geräts. builds: Gerät → Bau.
+func (h *Handler) esppdhFirmwareOf(ctx context.Context, builds map[string]string) map[string][]esppdh.Block {
+	out := map[string][]esppdh.Block{}
+	var ids []string
+	for _, b := range builds {
+		if meterUUIDRe.MatchString(b) {
+			ids = append(ids, b)
+		}
+	}
+	if h.db == nil || len(ids) == 0 {
+		return out
+	}
+	rows, err := h.db.Query(ctx, `SELECT id::text, device_id::text, blocks FROM esppdh_builds WHERE id = ANY($1::uuid[]) AND blocks IS NOT NULL`, ids)
+	if err == nil {
+		defer rows.Close()
+		for rows.Next() {
+			var id, dev string
+			var blocks []esppdh.Block
+			if err = rows.Scan(&id, &dev, &blocks); err != nil {
+				break
+			}
+			if strings.EqualFold(builds[dev], id) {
+				out[strings.ToLower(id)] = blocks
+			}
+		}
+		if err == nil {
+			err = rows.Err()
+		}
+	}
+	if err != nil {
+		componentLog("esppdh").Error().Err(err).Msg("stand der firmware lesen")
+	}
+	return out
+}
+
+// esppdhFWState vergleicht die Angaben des Bausteins im gemeldeten Bau (built, nil = unbekannt) mit den gespeicherten.
+func esppdhFWState(d esppdhDevice, t esppdh.Template, build string, built []esppdh.Block) esppdhFW {
+	if built != nil {
+		for _, b := range built {
+			if b.Kind == t.Kind && b.Nr == 1 && maps.Equal(t.Settings(b.Params, nil), t.Settings(d.tplParams(t), nil)) {
+				return esppdhFWFits
+			}
+		}
+		return esppdhFWOld
+	}
+	// der Bau ist schon aufgeräumt, aber mit ihm wurde bei genau diesen Einstellungen kalibriert
+	if c := d.Tpl.Cal; build != "" && c != nil && strings.EqualFold(c.Build, build) && esppdhCalWhy(d, t) == "" {
+		return esppdhFWFits
+	}
+	return esppdhFWUnknown
+}
+
 // esppdhLights: Ampel je Gerät aus einer Vorlage (Schlüssel: ID; Geräte ohne Vorlage fehlen). Die Geräte
 // brauchen ihre Bausteine. Je Broker ein Abruf.
 func (h *Handler) esppdhLights(ctx context.Context, devs []esppdhDevice, now time.Time) map[string]esppdhLight {
@@ -170,11 +285,16 @@ func (h *Handler) esppdhLights(ctx context.Context, devs []esppdhDevice, now tim
 		vals map[string]mqttbroker.TopicValue
 	}
 	cache := map[string]broker{}
-	for _, d := range devs {
+	tpls, builds := make([]esppdh.Template, len(devs)), map[string]string{}
+	for i, d := range devs {
 		t, ok := d.template()
 		if !ok {
+			if d.Tpl.Key != "" {
+				out[d.ID] = esppdhLightBroken()
+			}
 			continue
 		}
+		tpls[i] = t
 		b, seen := cache[d.ConnID]
 		if !seen && src != nil {
 			var list []mqttbroker.TopicValue
@@ -185,9 +305,20 @@ func (h *Handler) esppdhLights(ctx context.Context, devs []esppdhDevice, now tim
 			}
 			cache[d.ConnID] = b
 		}
+		if v, ok := b.vals[esppdhTopicPrefix(d.Slug)+"info/firmware"]; ok {
+			builds[d.ID] = strings.TrimSpace(v.Payload)
+		}
+	}
+	built := h.esppdhFirmwareOf(ctx, builds)
+	for i, d := range devs {
+		t, b := tpls[i], cache[d.ConnID]
+		if t.Key == "" {
+			continue
+		}
 		topic, stale := esppdhMainTopic(d, t)
 		v, has := b.vals[topic]
-		r := esppdhReading{Broker: b.ok, Has: has, Text: v.Payload, At: v.At, Stale: stale}
+		id := builds[d.ID]
+		r := esppdhReading{Broker: b.ok, Has: has, Text: v.Payload, At: v.At, Stale: stale, Build: id, FW: esppdhFWState(d, t, id, built[strings.ToLower(id)])}
 		if t.Hourly && (d.Tpl.Min != nil || d.Tpl.Max != nil) {
 			r.Hour, r.HourAt, r.HourNote = h.esppdhHour(ctx, d, topic, now)
 		}
@@ -317,10 +448,7 @@ func (h *Handler) EsppdhLimitsWeb(w http.ResponseWriter, r *http.Request) {
 	_ = r.ParseForm()
 	f := esppdhLimitFormFrom(r, "a_"+t.Threshold)
 	lo, hi, msgs := f.limits()
-	params := map[string]string{}
-	for k, v := range d.Tpl.Params {
-		params[k] = v
-	}
+	params := map[string]string{} // nur, was sich ändert
 	var thr float64
 	changed := false
 	for _, q := range t.Questions {
@@ -333,7 +461,7 @@ func (h *Handler) EsppdhLimitsWeb(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		thr = v
-		old, _ := esppdh.ParseLimit(params[t.Threshold])
+		old, _ := esppdh.ParseLimit(d.Tpl.Params[t.Threshold])
 		changed = old == nil || *old != v
 		params[t.Threshold] = esppdh.ExactNumber(v)
 	}
@@ -353,7 +481,7 @@ func (h *Handler) EsppdhLimitsWeb(w http.ResponseWriter, r *http.Request) {
 			return
 		case errors.Is(err, errEsppdhThresholdRight):
 			msgs = append(msgs, "Die Schwelle steckt auch in einem berechneten Wert. Zum Ändern fehlt das Recht „"+g.MappingLabel+"“ an dieser Anlage.")
-		case errors.Is(err, errEsppdhThresholdHand), calc.UserError(err):
+		case errors.Is(err, errEsppdhFormulaHand), errors.Is(err, errEsppdhFormulaInput), calc.UserError(err):
 			msgs = append(msgs, err.Error())
 		default:
 			componentLog("esppdh").Error().Err(err).Str("gerät", d.Slug).Msg("grenzen speichern")
@@ -375,7 +503,7 @@ func (h *Handler) esppdhSaveLimits(ctx context.Context, d esppdhDevice, lo, hi *
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err := tx.Exec(ctx, `UPDATE esppdh_devices SET limit_min = $2, limit_max = $3, template_params = $4,
+	if _, err := tx.Exec(ctx, `UPDATE esppdh_devices SET limit_min = $2, limit_max = $3, template_params = template_params || $4::jsonb,
 			limit_notify_by = CASE WHEN NOT $5 THEN NULL WHEN limit_notify AND limit_notify_by IS NOT NULL THEN limit_notify_by ELSE NULLIF($6, '')::uuid END,
 			limit_notify = $5, limit_state = '', limit_out_at = NULL, updated_at = now()
 		WHERE id = $1::uuid`, d.ID, lo, hi, raw, notify, uid); err != nil {
@@ -390,7 +518,12 @@ func (h *Handler) esppdhSaveLimits(ctx context.Context, d esppdhDevice, lo, hi *
 			if !g.Mapping {
 				return errEsppdhThresholdRight
 			}
-			if err := h.esppdhSaveThreshold(ctx, tx, d, id, thr, uid); err != nil {
+			t, _ := d.template()
+			old, perr := esppdh.ParseLimit(d.Tpl.Params[t.Threshold])
+			if perr != nil || old == nil {
+				return errEsppdhFormulaHand
+			}
+			if err := h.esppdhSaveFormula(ctx, tx, d, t, id, "STROM", esppdhThresholdFormula(*old), esppdhThresholdFormula(thr), uid); err != nil {
 				return err
 			}
 		}
@@ -398,28 +531,38 @@ func (h *Handler) esppdhSaveLimits(ctx context.Context, d esppdhDevice, lo, hi *
 	return tx.Commit(ctx)
 }
 
-var errEsppdhThresholdHand = errors.New("Der berechnete Wert „läuft“ wurde von Hand geändert oder verschoben. Bitte die Schwelle dort anpassen – das PDH überschreibt ihn nicht.")
+var errEsppdhFormulaHand = errors.New("Der berechnete Wert dieses Geräts wurde von Hand geändert oder verschoben. Bitte ihn dort anpassen – das PDH überschreibt ihn nicht.")
 
-// esppdhSaveThreshold: neue Fassung des berechneten Werts mit der neuen Schwelle; Name, Einheit und Eingangswert
-// bleiben. Eine von Hand geänderte Formel überschreibt es nie.
-func (h *Handler) esppdhSaveThreshold(ctx context.Context, tx pgx.Tx, d esppdhDevice, id string, thr float64, uid string) error {
-	t, _ := d.template()
-	in := calc.SaveInput{ID: id, Formula: esppdhThresholdFormula(thr)}
-	var formula, src string
-	err := tx.QueryRow(ctx, `SELECT m.name, m.infrastructure_id::text, c.unit, c.decimals, c.max_age_minutes, v.formula, COALESCE(i.input_mapping_id::text, '')
-		FROM import_mappings m JOIN calc_values c ON c.mapping_id = m.id
-		JOIN calc_versions v ON v.mapping_id = m.id
-		LEFT JOIN calc_inputs i ON i.version_id = v.id AND i.short_name = 'STROM'
-		WHERE m.id = $1::uuid ORDER BY v.valid_from DESC, v.created_at DESC LIMIT 1`, id).
-		Scan(&in.Name, &in.InfraID, &in.Unit, &in.Decimals, &in.MaxAgeMinutes, &formula, &src)
+var errEsppdhFormulaInput = errors.New("Der berechnete Wert dieses Geräts liest nicht den Messwert dieses Geräts: Der Eingangswert wurde von Hand geändert oder das Gerät nutzt inzwischen einen anderen Broker. Bitte dort den Messwert dieses Geräts als Eingangswert wählen und noch einmal versuchen.")
+
+// esppdhReadsMain: Die Zuordnung src ist der Hauptwert dieses Geräts an seinem Broker.
+func esppdhReadsMain(ctx context.Context, q esppdhQuerier, d esppdhDevice, t esppdh.Template, src string) (ok bool, err error) {
+	err = q.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM import_mappings WHERE id = NULLIF($1, '')::uuid AND connection_id = $2::uuid AND source_ref = $3)`,
+		src, d.ConnID, t.ValueTopic(d.Slug, t.Main)).Scan(&ok)
+	return ok, err
+}
+
+// esppdhSaveFormula: neue Fassung des berechneten Werts mit der Formel to; Name, Einheit und Eingangswert (short)
+// bleiben. Steht dort nicht mehr from, wurde sie von Hand geändert – dann überschreibt das PDH sie nie.
+func (h *Handler) esppdhSaveFormula(ctx context.Context, tx pgx.Tx, d esppdhDevice, t esppdh.Template, id, short, from, to, uid string) error {
+	formula, src, err := esppdhFormulaNow(ctx, tx, id, short)
 	if err != nil {
 		return err
 	}
-	old, perr := esppdh.ParseLimit(d.Tpl.Params[t.Threshold])
-	if perr != nil || old == nil || formula != esppdhThresholdFormula(*old) || src == "" || in.InfraID != d.InfraID {
-		return errEsppdhThresholdHand
+	in := calc.SaveInput{ID: id, Formula: to, Inputs: []calc.InputRef{{Short: short, MappingID: src}}}
+	if err := tx.QueryRow(ctx, `SELECT m.name, m.infrastructure_id::text, c.unit, c.decimals, c.max_age_minutes
+		FROM import_mappings m JOIN calc_values c ON c.mapping_id = m.id WHERE m.id = $1::uuid`, id).
+		Scan(&in.Name, &in.InfraID, &in.Unit, &in.Decimals, &in.MaxAgeMinutes); err != nil {
+		return err
 	}
-	in.Inputs = []calc.InputRef{{Short: "STROM", MappingID: src}}
+	if formula != from || in.InfraID != d.InfraID {
+		return errEsppdhFormulaHand
+	}
+	if ok, err := esppdhReadsMain(ctx, tx, d, t, src); err != nil {
+		return err
+	} else if !ok {
+		return errEsppdhFormulaInput
+	}
 	_, err = h.calcStore().WithTx(tx).Save(ctx, in, uid)
 	return err
 }
@@ -499,6 +642,8 @@ func (h *Handler) StartESPPDHLimits(ctx context.Context) {
 	}()
 }
 
+var esppdhBrokenLogged sync.Map
+
 // esppdhLimitTick: Gemeldet wird, wenn auch ein neuerer Wert außerhalb liegt – ein einzelner Ausreißer meldet nichts,
 // derselbe Wert zählt nie zweimal. Kein
 // Wert (Gerät schweigt, Broker aus) lässt den Merker stehen.
@@ -512,6 +657,11 @@ func (h *Handler) esppdhLimitTick(ctx context.Context, now time.Time) {
 	lights := h.esppdhLights(ctx, devs, now)
 	for _, d := range devs {
 		l := lights[d.ID]
+		if l.Key == "broken" { // einmal je Start ins Protokoll; sichtbar an Gerät und Startseite
+			if _, known := esppdhBrokenLogged.LoadOrStore(d.ID, true); !known {
+				lg.Warn().Str("gerät", d.Slug).Str("vorlage", d.Tpl.Key).Msg("vorlage ungültig – grenzen werden nicht geprüft")
+			}
+		}
 		if !l.Checked {
 			continue
 		}
@@ -704,9 +854,9 @@ func loadListESPPDH(h *Handler, ctx context.Context, uid string, _ WidgetInstanc
 		if l, ok := lights[d.ID]; ok && s.values {
 			it.Badge, it.BadgeClass, value = tr(lang, l.Label), l.Badge, l.Value
 			switch l.Key {
-			case "out":
+			case "out", "broken":
 				rank = 0
-			case "silent", "none":
+			case "silent", "none", "unchecked":
 				rank = 1
 			}
 		} else {

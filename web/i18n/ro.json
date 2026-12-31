@@ -10912,5 +10912,10 @@
  "Eingetragene Beträge": "Sume introduse",
  "Arbeitszeit nicht bewertet": "timpul de lucru nu este evaluat",
  "Arbeitszeit nicht bewertet: Euro für Arbeitszeit, die Summe der Schärfkosten und die Kosten je Einheit brauchen ein eigenes Recht.": "Timpul de lucru nu este evaluat: sumele în euro pentru timpul de lucru, totalul costurilor de ascuțire și costurile pe unitate necesită un drept separat.",
- "Werkzeuge: Arbeitszeit in Euro und Kosten je Einheit sehen": "Scule: vizualizare timp de lucru în euro și costuri pe unitate"
+ "Werkzeuge: Arbeitszeit in Euro und Kosten je Einheit sehen": "Scule: vizualizare timp de lucru în euro și costuri pe unitate",
+ "Eigene Vorlagen": "Șabloane proprii",
+ "Eigene Vorlagen auf einer mitgelieferten Grundlage ansehen und anlegen": "Vizualizează și creează șabloane proprii pe baza unui șablon livrat",
+ "Zum Beispiel: „Ich will den Inhalt eines stehenden Tanks mit 1 m Durchmesser in Litern sehen.“ Der Copilot schlägt eine Vorlage vor, freigeben musst du sie selbst.": "De exemplu: „Vreau să văd conținutul unui rezervor vertical cu diametrul de 1 m în litri.” Copilotul propune un șablon, dar trebuie să îl aprobi tu.",
+ "Beschreib, was du messen willst. Der Copilot kennt hier nur die ESPPDH-Vorlagen.": "Descrie ce vrei să măsori. Aici Copilotul cunoaște doar șabloanele ESPPDH.",
+ "Auf dieser Seite gehen nur deine Frage und die ESPPDH-Vorlagen an Anthropic – keine Geräte, Messwerte oder Kennwörter.": "De pe această pagină ajung la Anthropic doar întrebarea ta și șabloanele ESPPDH – fără dispozitive, valori măsurate sau parole."
 }

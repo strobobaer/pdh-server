@@ -1620,6 +1620,7 @@ function copRenderProposal(msgs, p) {
     if(r.valid_from) body.appendChild(el('div', 'm', r.valid_from_old && r.valid_from_old !== r.valid_from
       ? put('gültig ab {d} (bisher {alt})', '{d}', r.valid_from).replace('{alt}', r.valid_from_old) : put('gültig ab {d}', '{d}', r.valid_from)));
     if(r.valid_until) body.appendChild(el('div', 'm', put('gilt bis {d}, dann kommt die nächste geplante Fassung', '{d}', r.valid_until)));
+    (r.lines || []).forEach(l => body.appendChild(el('div', 'm', l))); // eigene ESPPDH-Vorlage (esppdh_copilot.go)
     if(r.note) body.appendChild(el('div', 'm', r.note));
     if(r.reason) body.appendChild(el('div', 'm', r.reason));
     if(state) body.appendChild(el('div', 'm', state));

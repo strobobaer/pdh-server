@@ -1,0 +1,49 @@
+{
+  "key": "raumklima", "version": 1, "order": 6,
+  "name": "Raumklima",
+  "icon": "ti-droplet",
+  "measures": "Temperatur und Luftfeuchte eines Raums, mit dem BME280 auch den Luftdruck. Die Grenzen und die Ampel gelten für die Luftfeuchte.",
+  "needs": "Sensorplatine mit SHT3x (z. B. SHT31) oder BME280. Im Schaltschrank eine Elektrofachkraft.",
+  "danger": [
+    "Der Sensor und die ESP-Platine arbeiten nur mit 3,3 V. Sie dürfen nie mit Netzspannung in Berührung kommen.",
+    "Den Schaltschrank öffnen und darin arbeiten darf nur eine Elektrofachkraft: spannungsfrei schalten und gegen Wiedereinschalten sichern."
+  ],
+  "kind": "klima",
+  "fixed": {},
+  "pins": {
+    "esp32dev": {"sda_pin": "GPIO21", "scl_pin": "GPIO22"},
+    "esp32-s3": {"sda_pin": "GPIO8", "scl_pin": "GPIO9"},
+    "esp32-c3": {"sda_pin": "GPIO5", "scl_pin": "GPIO6"},
+    "d1-mini": {"sda_pin": "D2", "scl_pin": "D1"},
+    "wt32-eth01": {"sda_pin": "GPIO14", "scl_pin": "GPIO4"},
+    "olimex-poe": {"sda_pin": "GPIO13", "scl_pin": "GPIO16"}
+  },
+  "unsuitable": {},
+  "questions": [
+    {"field": "sensor"},
+    {"field": "address_sht"},
+    {"field": "address_bme"}
+  ],
+  "values": [
+    {"key": "temperatur", "meter": "instant"},
+    {"key": "feuchte", "meter": "instant"},
+    {"key": "luftdruck", "meter": "instant"}
+  ],
+  "main": "feuchte",
+  "limit_label": "Luftfeuchte", "limit_unit": "%",
+  "parts": [
+    {"qty": "1", "name": "Sensorplatine SHT3x (I²C, 3,3 V)", "note": "z. B. SHT31", "when": {"sensor": "SHT3x"}},
+    {"qty": "1", "name": "Sensorplatine BME280 (I²C, 3,3 V)", "note": "nicht BMP280 – der misst keine Luftfeuchte", "when": {"sensor": "BME280"}},
+    {"qty": "2", "name": "Widerstand 10 kΩ", "note": "nur, wenn auf der Sensorplatine keine für SDA und SCL sitzen"},
+    {"qty": "4", "name": "Litze oder Steckkabel für 3,3 V, GND, SDA und SCL", "note": "kurz halten"},
+    {"qty": "1", "name": "Gehäuse mit Lüftungsschlitzen", "note": "der Sensor braucht Raumluft"}
+  ],
+  "wiring": [
+    "Versorgung (VCC, VIN oder VDD) an 3,3 V – nie an 5 V. GND an GND, SDA an den SDA-Pin, SCL an den SCL-Pin.",
+    "Adresse festlegen: beim SHT3x ADDR an GND (0x44) oder an 3,3 V (0x45), beim BME280 SDO an GND (0x76) oder an 3,3 V (0x77). Sie muss zur Angabe passen. Beim BME280 dazu CSB an 3,3 V.",
+    "SDA und SCL brauchen je einen Widerstand an 3,3 V. Fehlen sie auf der Sensorplatine, je 10 kΩ einsetzen.",
+    "Den Sensor mit Abstand zur ESP-Platine anbringen, sonst misst er deren Wärme mit.",
+    "Olimex ESP32-POE und ESP32-POE-ISO nur mit WROOM-Modul nehmen: Bei der Ausführung mit WROVER fehlt GPIO16, der hier SCL ist. Kommt der Strom über das Netzwerkkabel, nie gleichzeitig USB anstecken; getrennt ist nur die Ausführung ESP32-POE-ISO."
+  ],
+  "check": "Den Sensor kurz anhauchen: Die Luftfeuchte muss deutlich steigen und danach langsam fallen. Meldet sich das Gerät, aber kein Wert kommt an, stimmt die Adresse, der Sensortyp oder eine Leitung nicht."
+}

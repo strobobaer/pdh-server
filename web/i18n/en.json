@@ -10912,5 +10912,10 @@
  "Eingetragene Beträge": "Entered amounts",
  "Arbeitszeit nicht bewertet": "labour not valued",
  "Arbeitszeit nicht bewertet: Euro für Arbeitszeit, die Summe der Schärfkosten und die Kosten je Einheit brauchen ein eigenes Recht.": "Labour not valued: euros for labour, the total sharpening costs and the costs per unit need a separate right.",
- "Werkzeuge: Arbeitszeit in Euro und Kosten je Einheit sehen": "Tools: view labour in euros and costs per unit"
+ "Werkzeuge: Arbeitszeit in Euro und Kosten je Einheit sehen": "Tools: view labour in euros and costs per unit",
+ "Eigene Vorlagen": "Custom templates",
+ "Eigene Vorlagen auf einer mitgelieferten Grundlage ansehen und anlegen": "View and create custom templates based on a supplied one",
+ "Zum Beispiel: „Ich will den Inhalt eines stehenden Tanks mit 1 m Durchmesser in Litern sehen.“ Der Copilot schlägt eine Vorlage vor, freigeben musst du sie selbst.": "For example: “I want to see the contents of an upright tank with a diameter of 1 m in litres.” The Copilot suggests a template; you have to release it yourself.",
+ "Beschreib, was du messen willst. Der Copilot kennt hier nur die ESPPDH-Vorlagen.": "Describe what you want to measure. Here the Copilot only knows the ESPPDH templates.",
+ "Auf dieser Seite gehen nur deine Frage und die ESPPDH-Vorlagen an Anthropic – keine Geräte, Messwerte oder Kennwörter.": "On this page only your question and the ESPPDH templates go to Anthropic – no devices, readings or passwords."
 }

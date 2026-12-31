@@ -1,0 +1,63 @@
+{
+  "key": "plattenstaerke", "version": 1, "order": 8,
+  "name": "Plattenstärke",
+  "icon": "ti-ruler-measure",
+  "measures": "Die Stärke einer Platte in mm, berührungslos mit einem oder zwei Laser-Abstandssensoren. Die Genauigkeit ist noch nicht an echten Platten geprüft.",
+  "needs": "Ein oder zwei Laser-Abstandssensoren mit Ausgang 4–20 mA, starrer Halter, 24-V-Netzteil, Wandler ADS1115 mit Schutzbeschaltung, eine Platte mit bekannter Stärke und eine Elektrofachkraft.",
+  "danger": [
+    "Anschließen darf nur eine Elektrofachkraft. Das 24-V-Netzteil hängt an der Netzspannung: vorher spannungsfrei schalten und gegen Wiedereinschalten sichern.",
+    "Die Sensoren messen mit einem Laserstrahl. Nie in den Strahl oder seinen Spiegelstrahl schauen, nie auf Augen richten. Die Laserklasse steht auf dem Sensor (z. B. Klasse 1); ab Klasse 2 zuerst mit der Fachkraft für Arbeitssicherheit oder dem Laserschutzbeauftragten sprechen.",
+    "Den Sensorausgang nie direkt an die ESP-Platine oder den Wandler anschließen: 24 V zerstören beide. Nur mit Messwiderstand, Reihenwiderstand, Dioden und Sicherung wie im Anschlussbild.",
+    "Halter nur bei stillstehender, gegen Einschalten gesicherter Maschine anbauen. Der Halter darf keine Schutzeinrichtung verdecken.",
+    "Die Anzeige ist keine Sicherheitsfunktion und kein geeichtes oder rückgeführtes Prüfmittel: Freigaben und Prüfprotokolle brauchen weiter ein überwachtes Messmittel."
+  ],
+  "kind": "abstand",
+  "fixed": {"shunt": "100", "address": "0x48", "channel": "A0", "channel_2": "A1"},
+  "pins": {
+    "esp32dev": {"sda_pin": "GPIO21", "scl_pin": "GPIO22"},
+    "esp32-s3": {"sda_pin": "GPIO8", "scl_pin": "GPIO9"},
+    "esp32-c3": {"sda_pin": "GPIO5", "scl_pin": "GPIO6"},
+    "d1-mini": {"sda_pin": "D2", "scl_pin": "D1"},
+    "wt32-eth01": {"sda_pin": "GPIO14", "scl_pin": "GPIO4"},
+    "olimex-poe": {"sda_pin": "GPIO13", "scl_pin": "GPIO16"}
+  },
+  "unsuitable": {},
+  "questions": [
+    {"field": "sensors"},
+    {"field": "low"},
+    {"field": "high"},
+    {"key": "base", "label": "Grundmaß (mm)", "help": "Zwei Sensoren: Abstand zwischen den Vorderseiten beider Sensoren. Ein Sensor: Abstand vom Sensor bis zur leeren Auflage. Auf 1 mm genau reicht, den Rest gleicht das Kalibrieren aus.", "default": "100", "min": 1, "max": 20000}
+  ],
+  "values": [{"key": "summe", "meter": ""}],
+  "main": "summe",
+  "derived": {
+    "key": "dicke", "label": "Plattenstärke", "unit": "mm", "base": "base", "decimals": 2, "input": "ABSTAND",
+    "accuracy": "Die Genauigkeit ist nicht an echten Platten geprüft. Der Hersteller nennt z. B. für den SICK OD1-B035H15I25 (20–50 mm) eine Wiederholgenauigkeit von 0,006 mm und eine Linearität von ±0,03 mm, gemessen auf weißer Keramik bei gleichbleibender Umgebung und Mittelung 512, dazu eine Drift bis ±0,024 mm je °C (Datenblatt SICK 6050504). Wandler und Messwiderstand können zusätzlich bis etwa 0,09 mm je Sensor ausmachen, die Schutzdioden bei 25 °C bis etwa 0,02 mm, bei Wärme mehr. Der Wandler liest beide Seiten abwechselnd, 0,12 s lang: Bewegt sich die Platte gleichmäßig, hebt sich der Versatz auf; flattert sie schnell, stimmt der Wert nicht. Oberfläche, Staub, Schwingungen und der Halter kommen dazu. Was die Anlage wirklich schafft, zeigt nur der Vergleich mit einem Messmittel."
+  },
+  "limit_label": "Plattenstärke", "limit_unit": "mm",
+  "parts": [
+    {"qty": "2", "name": "Laser-Abstandssensor, Ausgang 4–20 mA", "note": "z. B. SICK OD1-B035H15I25 (20–50 mm) oder OD1-B100H50I25 (50–150 mm); Ausgang muss mindestens 250 Ω treiben", "when": {"sensors": "2"}},
+    {"qty": "1", "name": "Laser-Abstandssensor, Ausgang 4–20 mA", "note": "z. B. SICK OD1-B035H15I25 (20–50 mm) oder OD1-B100H50I25 (50–150 mm); Ausgang muss mindestens 250 Ω treiben", "when": {"sensors": "1"}},
+    {"qty": "1", "name": "Starrer Halter für die Sensoren", "note": "aus einem Stück, nicht an schwingenden Teilen"},
+    {"qty": "1", "name": "Netzteil 24 V Gleichspannung, sicher getrennt (SELV), mindestens 0,5 A", "note": "nur für diese Sensoren, Minus nirgends sonst geerdet oder verbunden"},
+    {"qty": "1", "name": "Wandlerplatine ADS1115 (I²C)", "note": "mit 3,3 V betreiben"},
+    {"qty": "1", "name": "Messwiderstand 100 Ω, 0,1 %, mindestens 0,25 W", "note": "je Sensor; mit kleinem Temperaturbeiwert"},
+    {"qty": "1", "name": "Widerstand 4,7 kΩ, 0,25 W", "note": "je Sensor; Schutz vor dem Eingang des Wandlers"},
+    {"qty": "2", "name": "Schottky-Diode 1N5711", "note": "je Sensor; Schutz an 3,3 V und GND; kein anderer Typ, ein größerer Sperrstrom verfälscht den Messwert"},
+    {"qty": "1", "name": "Sicherung 50 mA flink mit Halter", "note": "je Sensor; in der Leitung vom Ausgang"},
+    {"qty": "1", "name": "Sicherung 500 mA mit Halter", "note": "je Sensor; in der Versorgung"},
+    {"qty": "2", "name": "Widerstand 10 kΩ", "note": "nur, wenn auf der Wandlerplatine keine für SDA und SCL sitzen"},
+    {"qty": "1", "name": "Platte oder Endmaß mit bekannter Stärke", "note": "zum Kalibrieren, dazu eine zweite Stärke zum Prüfen"}
+  ],
+  "wiring": [
+    "Halter: Bei zwei Sensoren stehen sie sich genau gegenüber, einer über und einer unter der Platte. Jeder Abstand zur Platte muss im Messbereich liegen, mit etwas Luft zu beiden Enden: Das letzte Stück (0,3 % des Bereichs) zählt das PDH als „kein Wert“.",
+    "Versorgung je Sensor: +24 V – Sicherung 500 mA – Plus des Sensors, Minus des Sensors an Minus des Netzteils. Beim SICK OD Mini Prime ist braun Plus, blau Minus und schwarz der Ausgang; bei anderen gilt die Anleitung des Sensors.",
+    "Ausgang je Sensor: Ausgang – Sicherung 50 mA – Messwiderstand 100 Ω – Minus des 24-V-Netzteils. Minus des Netzteils an GND der ESP-Platine.",
+    "Vor dem Anschließen des Wandlers messen: Am Messwiderstand liegen mit Platte 0,4 bis 2 V, ohne Platte höchstens 2,4 V, Plus auf der Seite des Sensors. Sonst stimmt der Anschluss nicht.",
+    "Vom Messwiderstand des oberen Sensors über 4,7 kΩ an A0, vom unteren über 4,7 kΩ an A1 des ADS1115. Je Eingang eine Diode nach 3,3 V (Strich an 3,3 V) und eine von GND zum Eingang (Strich am Eingang).",
+    "ADS1115: VDD an 3,3 V – nie an 5 V. GND an GND, ADDR an GND, SDA an den SDA-Pin, SCL an den SCL-Pin. Fehlen auf der Platine die Widerstände für SDA und SCL, je 10 kΩ an 3,3 V.",
+    "Am Sensor einstellen: 4 mA und 20 mA auf dieselben Abstände wie bei „Angaben“, bei beiden Sensoren gleich, Mittelung hoch. Ohne Messung muss der Ausgang auf mindestens 21 mA gehen – nie bei 20 mA stehen bleiben und nie den letzten Wert halten (OD Mini Prime: ALrM auf cLMP, LiMt auf 24.0, AVG auf 512).",
+    "Bei Strom über das Netzwerkkabel die getrennte Ausführung Olimex ESP32-POE-ISO nehmen (gleiche Pins). Olimex ESP32-POE und ESP32-POE-ISO nur mit WROOM-Modul nehmen: Bei der Ausführung mit WROVER fehlt GPIO16, der hier SCL ist."
+  ],
+  "check": "Erst 5 Minuten warmlaufen lassen und unten kalibrieren. Danach eine Platte mit anderer bekannter Stärke auflegen: Stimmt sie nicht, sind 4 mA und 20 mA vertauscht oder falsch eingetragen. Ohne Platte muss „kein Wert“ stehen. Die Platte liegt beim Kalibrieren still."
+}

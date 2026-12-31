@@ -1,4 +1,4 @@
-// Assistent „Messgerät aus Vorlage“: Platinen je nach Anschluss sperren, bedingte Angaben, Einkaufsliste
+// Assistent „Messgerät aus Vorlage“: Platinen je nach Anschluss sperren, bedingte Angaben, Einheit der Grenzen, Einkaufsliste
 // drucken. Der Server prüft alles noch einmal; ohne Skript geht der Assistent auch.
 (() => {
   const root = document.querySelector('.espt-form');
@@ -33,6 +33,13 @@
     el.hidden = !!src && src.value !== el.dataset.esptVal;
   });
   if (only.length) { root.addEventListener('change', syncOnly); syncOnly(); }
+  // Einheit der Grenzen folgt der gewählten Einheit des Messwerts
+  const box = root.querySelector('[data-espt-unit-from]'), unit = box && root.querySelector('[name="a_' + box.dataset.esptUnitFrom + '"]');
+  if (unit) {
+    const syncUnit = () => box.querySelectorAll('[data-espt-unit]').forEach(el => { el.textContent = unit.value; });
+    unit.addEventListener('change', syncUnit);
+    syncUnit();
+  }
   const print = root.querySelector('[data-espt-print]');
   if (print) {
     print.addEventListener('click', () => window.pdhPrint.page('espt-print'));

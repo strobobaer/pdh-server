@@ -10912,5 +10912,10 @@
  "Eingetragene Beträge": "Внесени износи",
  "Arbeitszeit nicht bewertet": "работното време не е вреднувано",
  "Arbeitszeit nicht bewertet: Euro für Arbeitszeit, die Summe der Schärfkosten und die Kosten je Einheit brauchen ein eigenes Recht.": "Работното време не е вреднувано: еврата за работно време, збирот на трошоците за острење и трошоците по единица бараат посебно право.",
- "Werkzeuge: Arbeitszeit in Euro und Kosten je Einheit sehen": "Алати: преглед на работно време во евра и трошоци по единица"
+ "Werkzeuge: Arbeitszeit in Euro und Kosten je Einheit sehen": "Алати: преглед на работно време во евра и трошоци по единица",
+ "Eigene Vorlagen": "Сопствени шаблони",
+ "Eigene Vorlagen auf einer mitgelieferten Grundlage ansehen und anlegen": "Преглед и креирање сопствени шаблони врз основа на испорачан шаблон",
+ "Zum Beispiel: „Ich will den Inhalt eines stehenden Tanks mit 1 m Durchmesser in Litern sehen.“ Der Copilot schlägt eine Vorlage vor, freigeben musst du sie selbst.": "На пример: „Сакам да ја видам содржината на исправен резервоар со пречник од 1 m во литри.“ Copilot предлага шаблон, но мора сам да го одобриш.",
+ "Beschreib, was du messen willst. Der Copilot kennt hier nur die ESPPDH-Vorlagen.": "Опиши што сакаш да мериш. Тука Copilot ги знае само шаблоните на ESPPDH.",
+ "Auf dieser Seite gehen nur deine Frage und die ESPPDH-Vorlagen an Anthropic – keine Geräte, Messwerte oder Kennwörter.": "На оваа страница до Anthropic одат само твоето прашање и шаблоните на ESPPDH – без уреди, мерени вредности или лозинки."
 }

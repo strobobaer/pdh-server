@@ -34,7 +34,9 @@ func esppdhTplBand(b *BaseData, canEdit, enabled bool) ribbonGroup {
 	case !enabled:
 		it.Href, it.Why = "", tr(b.Lang, "ESPPDH ist ausgeschaltet.")
 	}
-	return ribbonGroup{Label: tr(b.Lang, "Vorlagen"), Items: []ribbonItem{it}}
+	own := ribbonItem{Key: "esp-own", Label: tr(b.Lang, "Eigene Vorlagen"), Icon: "ti-stack-2", Href: esppdhOwnURL,
+		Tip: tr(b.Lang, "Eigene Vorlagen auf einer mitgelieferten Grundlage ansehen und anlegen")}
+	return ribbonGroup{Label: tr(b.Lang, "Vorlagen"), Items: []ribbonItem{it, own}}
 }
 
 type esppdhKV struct{ Key, Value string }
@@ -85,7 +87,14 @@ type ESPPDHWizardData struct {
 }
 
 // esppdhDangerMark: Wert der Bestätigung – gilt nur für diese Vorlage in dieser Fassung.
-func esppdhDangerMark(t esppdh.Template) string { return t.Key + "-" + strconv.Itoa(t.Version) }
+// Bei einer eigenen Vorlage zählt auch die Fassung der Grundlage: Von ihr kommen die Hinweise.
+func esppdhDangerMark(t esppdh.Template) string {
+	m := t.Key + "-" + strconv.Itoa(t.Version)
+	if t.OwnBase != "" {
+		m += "-" + strconv.Itoa(t.BaseVersion)
+	}
+	return m
+}
 
 // answers: Angaben der Vorlage aus dem Formular; was noch nicht gefragt wurde, mit der Vorgabe.
 func esppdhAnswers(r *http.Request, t esppdh.Template) map[string]string {
@@ -111,7 +120,7 @@ func (h *Handler) EsppdhWizardPage(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	d := ESPPDHWizardData{BaseData: h.baseData(r, "esppdh", "Messgerät aus Vorlage", "Import"), Step: 1, State: h.esppdhStateOf(ctx),
 		Steps: []esppdhWizStep{{1, "Aufgabe"}, {2, "Gerät"}, {3, "Angaben"}, {4, "Prüfen"}, {5, "In Betrieb nehmen"}}}
-	list, err := esppdh.Templates()
+	list, err := h.esppdhTemplates(ctx)
 	if err != nil {
 		componentLog("esppdh").Error().Err(err).Msg("vorlagen lesen")
 		http.Error(w, "Die Vorlagen konnten nicht gelesen werden", http.StatusInternalServerError)
@@ -152,8 +161,14 @@ func (h *Handler) EsppdhWizardPage(w http.ResponseWriter, r *http.Request) {
 			d.F.Net = d.Choices.WLANs[0].ID
 		}
 	}
-	t, ok := esppdh.TemplateByKey(key)
-	if !ok || to == "1" {
+	var t esppdh.Template
+	i := slices.IndexFunc(list, func(x esppdh.Template) bool { return x.Key == key })
+	if i >= 0 {
+		t = list[i]
+	} else if key != "" && to != "1" { // z. B. inzwischen zurückgezogen
+		d.Errs = []string{"Diese Vorlage gibt es nicht mehr zur Auswahl. Bitte eine andere wählen."}
+	}
+	if i < 0 || to == "1" {
 		h.esppdhWizardRender(w, r, &d, token)
 		return
 	}
@@ -164,6 +179,14 @@ func (h *Handler) EsppdhWizardPage(w http.ResponseWriter, r *http.Request) {
 		answers = esppdhAnswers(r, t)
 		d.L = esppdhLimitFormFrom(r, "a_"+t.Threshold)
 	}
+	if !r.PostForm.Has("limit_min") { // noch nicht gefragt: Vorgabe einer eigenen Vorlage
+		d.L.Min = t.LimitMin
+	}
+	if !r.PostForm.Has("limit_max") {
+		d.L.Max = t.LimitMax
+	}
+	t = t.For(answers)
+	d.T = t
 	wired := d.F.Net == esppdhWired
 	if d.F.BoardKey == "" {
 		d.F.BoardKey = esppdh.SuggestBoard(wired)
@@ -219,14 +242,14 @@ func (h *Handler) EsppdhWizardPage(w http.ResponseWriter, r *http.Request) {
 		h.esppdhWizardRender(w, r, &d, token)
 		return
 	}
-	params := map[string]string{}
+	params, all := map[string]string{}, t.With(answers)
 	for _, q := range t.Questions {
 		v := answers[q.Name()]
 		if q.Field == "" { // geprüft in t.Block
 			n, _ := q.Number(v)
 			v = esppdh.ExactNumber(n)
 		}
-		if v != "" && (q.OnlyKey == "" || answers[q.OnlyKey] == q.OnlyVal) {
+		if v != "" && (q.OnlyKey == "" || all[q.OnlyKey] == q.OnlyVal) {
 			params[q.Name()] = v
 		}
 	}
@@ -335,7 +358,11 @@ func esppdhPinList(d esppdhDevice, t esppdh.Template) []esppdhKV {
 }
 
 func (h *Handler) esppdhWizardSummary(ctx context.Context, dev esppdhDevice, t esppdh.Template, d ESPPDHWizardData) []esppdhKV {
-	out := []esppdhKV{{"Vorlage", t.Name}, {"Name", dev.Name}, {"Kennung", dev.Slug},
+	name := t.Name
+	if t.OwnBase != "" {
+		name += " (eigene Vorlage, Grundlage " + t.OwnBase + ")"
+	}
+	out := []esppdhKV{{"Vorlage", name}, {"Name", dev.Name}, {"Kennung", dev.Slug},
 		{"Anlage", h.infraPaths(ctx, []string{dev.InfraID})[dev.InfraID]}, {"Platine", esppdhBoardLabel(dev.BoardKey, "")}}
 	net := "Kabel"
 	for _, c := range d.Choices.WLANs {
@@ -390,8 +417,7 @@ func (h *Handler) esppdhWizardRender(w http.ResponseWriter, r *http.Request, d *
 		for _, q := range d.Questions {
 			d.Hidden = append(d.Hidden, esppdhKV{"a_" + q.Name(), q.Value}) // auch leer: bewusst geleert
 		}
-		add("limit_min", d.L.Min)
-		add("limit_max", d.L.Max)
+		d.Hidden = append(d.Hidden, esppdhKV{"limit_min", d.L.Min}, esppdhKV{"limit_max", d.L.Max}) // auch leer: bewusst geleert
 		add("notify", on[d.L.Notify])
 	}
 	if d.Danger {
@@ -426,10 +452,12 @@ type esppdhTplView struct {
 	PartsErr    bool
 	CanComplete bool // mit den Rechten der Person lässt sich etwas ergänzen
 	Missing     bool
-	Newer       bool   // es gibt eine neuere Fassung der Vorlage
-	NobodyGets  bool   // Meldung an, aber niemand bekäme sie
-	Gets        string // wer die Meldung gerade bekäme
-	ByOther     string // eingeschaltet von jemand anderem (Name)
+	Newer       bool           // es gibt eine neuere Fassung der Vorlage
+	NobodyGets  bool           // Meldung an, aber niemand bekäme sie
+	Gets        string         // wer die Meldung gerade bekäme
+	ByOther     string         // eingeschaltet von jemand anderem (Name)
+	Cal         *esppdhCalView // nil = Vorlage ohne Kalibrierung
+	SeesValues  bool
 }
 
 func (h *Handler) esppdhTplCard(r *http.Request, pd *ESPPDHDevicePageData, d esppdhDevice, lf *esppdhLimitForm) *esppdhTplView {
@@ -439,7 +467,7 @@ func (h *Handler) esppdhTplCard(r *http.Request, pd *ESPPDHDevicePageData, d esp
 	}
 	ctx := r.Context()
 	v := &esppdhTplView{T: t, D: d, Fig: t.Kind, CanEdit: pd.CanEdit, Limits: esppdhLimitText(d, t), LF: esppdhLimitFormOf(d, t),
-		Newer: t.Version > d.Tpl.Version, Pins: esppdhPinList(d, t)}
+		Newer: max(t.Version, d.Tpl.OwnVersion) > d.Tpl.Version, Pins: esppdhPinList(d, t)}
 	if lf != nil {
 		v.LF = *lf
 	}
@@ -461,6 +489,10 @@ func (h *Handler) esppdhTplCard(r *http.Request, pd *ESPPDHDevicePageData, d esp
 		{pd.Live.Key == "online", "Gerät meldet sich", pd.Live.Hint},
 		{v.Light.Fresh, "Wert kommt an", v.Light.Hint},
 		{d.Tpl.CheckedAt != nil, "Wert ist plausibel", t.Check},
+	}
+	v.SeesValues = pd.SeesValues
+	if v.Cal = h.esppdhCalCard(r, d, t, v.Light, pd.SeesValues); v.Cal != nil {
+		v.Steps = slices.Insert(v.Steps, 3, esppdhStart{v.Cal.Why == "", "Kalibriert", v.Cal.Why})
 	}
 	parts, _, err := h.esppdhProvision(ctx, nil, d, t, h.esppdhGrantsFor(r, d.InfraID), "")
 	if err != nil {
