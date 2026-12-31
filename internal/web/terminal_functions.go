@@ -548,6 +548,10 @@ func (h *Handler) terminalBearer(w http.ResponseWriter, r *http.Request) (termin
 		terminalJSONErr(w, http.StatusInternalServerError, "Gerätezustand derzeit nicht abrufbar")
 		return dev, false
 	}
+	if !h.warpTermSame(r, dev.ID) { // Zugang über Cloudflare gehört zu einem anderen Terminal
+		terminalJSONErr(w, http.StatusForbidden, warpNoMatch)
+		return dev, false
+	}
 	return dev, true
 }
 

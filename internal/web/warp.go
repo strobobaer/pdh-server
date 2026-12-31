@@ -33,8 +33,10 @@ const (
 	warpSeats   = "warp.seats" // Plätze laut Vertrag
 	warpSeatDef = 50           // kostenloser Umfang
 
-	warpNamePrefix = "PDH: WARP "   // Anwendung und Regel, dahinter Name und Marke
-	warpMarkPrefix = "PDH: WARP · " // Geräteprüfung und DNS-Vermerk, dahinter die Marke
+	warpNamePrefix = "PDH: WARP "          // Anwendung und Regel, dahinter Name und Marke
+	warpMarkPrefix = "PDH: WARP · "        // Geräteprüfung und DNS-Vermerk, dahinter die Marke
+	warpTermPrefix = "PDH: WARP-Terminal " // dasselbe für den Zugang der Terminals
+	warpTermMark   = "PDH: WARP-Terminal · "
 
 	warpOpening = "oeffnet"
 	warpOpen    = "offen"
@@ -44,8 +46,9 @@ const (
 	warpProbeMax = 3                // so viele misslungene Proben von außen in Folge
 )
 
-// warpState: app_settings warp.access. Keine Geheimnisse.
+// warpState: app_settings warp.access bzw. warp.terminals. Keine Geheimnisse.
 type warpState struct {
+	Kind    string   `json:"kind,omitempty"`  // warpKindTerm = Terminals (warp_lane.go)
 	Rev     int64    `json:"rev,omitempty"`   // zählt jedes Speichern; warpSave ersetzt nur den Stand, der gelesen wurde
 	Phase   string   `json:"phase,omitempty"` // "" = aus
 	Host    string   `json:"host,omitempty"`  // bleibt nach dem Ausschalten reserviert
@@ -67,7 +70,7 @@ type warpState struct {
 	DNS     bool `json:"dns,omitempty"`
 	Ingress bool `json:"ingress,omitempty"`
 
-	Emails []string `json:"emails,omitempty"` // so zuletzt in die Regel geschrieben
+	Emails []string `json:"emails,omitempty"` // so zuletzt in die Regel geschrieben; bei Terminals die Kennungen ihrer Dienst-Token
 
 	Binding string    `json:"binding,omitempty"` // „Server:Amtszeit“ des Einschaltens, im Verbund
 	By      string    `json:"by,omitempty"`
@@ -134,7 +137,7 @@ func (c warpState) reserved() []string {
 func (c warpState) keep() []warpState {
 	out := slices.Clone(c.Kept)
 	if c.App || c.Policy || c.Posture {
-		out = append(out, warpState{Host: c.Host, Zone: c.Zone, Account: c.Account, Tunnel: c.Tunnel, Mark: c.Mark, AppID: c.AppID, AUD: c.AUD,
+		out = append(out, warpState{Kind: c.Kind, Host: c.Host, Zone: c.Zone, Account: c.Account, Tunnel: c.Tunnel, Mark: c.Mark, AppID: c.AppID, AUD: c.AUD,
 			PolicyID: c.PolicyID, PostureID: c.PostureID, App: c.App, Policy: c.Policy, Posture: c.Posture})
 	}
 	return out
@@ -142,7 +145,7 @@ func (c warpState) keep() []warpState {
 
 // place: nur der Ort eines früheren Zugangs.
 func (c warpState) place() warpState {
-	return warpState{Host: c.Host, Zone: c.Zone, Account: c.Account, Tunnel: c.Tunnel}
+	return warpState{Kind: c.Kind, Host: c.Host, Zone: c.Zone, Account: c.Account, Tunnel: c.Tunnel}
 }
 
 // Cutting: Ein Freigeben ist nicht fertig geworden.
@@ -150,8 +153,12 @@ func (c warpState) Cutting() bool {
 	return slices.ContainsFunc(c.Kept, func(k warpState) bool { return k.Cut })
 }
 
-func (c warpState) appName() string  { return warpNamePrefix + c.Host + " · " + c.Mark }
-func (c warpState) markName() string { return warpMarkPrefix + c.Mark }
+func (c warpState) term() bool { return c.Kind == warpKindTerm }
+
+func (c warpState) namePrefix() string { return warpText(c.term(), warpNamePrefix, warpTermPrefix) }
+func (c warpState) markPrefix() string { return warpText(c.term(), warpMarkPrefix, warpTermMark) }
+func (c warpState) appName() string    { return c.namePrefix() + c.Host + " · " + c.Mark }
+func (c warpState) markName() string   { return c.markPrefix() + c.Mark }
 
 // ── Was gehört dem PDH? ───────────────────────────────────────────────────
 
@@ -195,25 +202,11 @@ func warpIngressOf(raw string) func(cloudflare.Ingress) bool {
 	}
 }
 
-// warpGuard: Die allgemeine Pflege der Tunnel-Ziele lässt den Namen des Geräte-Zugangs in Ruhe.
-func (h *Handler) warpGuard(ctx context.Context, host, old string) error {
-	c, err := h.warpLoadE(ctx)
-	if err != nil {
-		return errors.New(tr(ctxLang(ctx), "Der Stand des Zugangs für Cloudflare-Geräte ist gerade nicht lesbar. Bitte gleich noch einmal versuchen."))
-	}
-	if c.Active() && (cfSameHost(host, c.Host) || old != "" && cfSameHost(old, c.Host)) {
-		return errors.New(tr(ctxLang(ctx), "%s gehört zum Zugang für Cloudflare-Geräte und lässt sich nur dort ändern oder entfernen (Netzwerk › Cloudflare-Geräte).", c.Host))
-	}
-	if slices.ContainsFunc(c.reserved(), func(n string) bool { return cfSameHost(host, n) }) {
-		return errors.New(tr(ctxLang(ctx), "%s war ein Name für Cloudflare-Geräte und ist noch reserviert. Bitte zuerst dort freigeben (Netzwerk › Cloudflare-Geräte).", host))
-	}
-	return nil
-}
-
 // ── Speicher ──────────────────────────────────────────────────────────────
 
 // warpLoadE liest den Stand; ein Lesefehler gilt nie als „aus“.
-func (h *Handler) warpLoadE(ctx context.Context) (c warpState, err error) {
+func (h *warpLane) warpLoadE(ctx context.Context) (c warpState, err error) {
+	defer func() { c.Kind = h.kind }()
 	if h.warpStore != nil {
 		return h.warpStore(nil)
 	}
@@ -221,7 +214,7 @@ func (h *Handler) warpLoadE(ctx context.Context) (c warpState, err error) {
 		return c, nil
 	}
 	var raw string
-	err = h.db.QueryRow(ctx, `SELECT value FROM app_settings WHERE key = $1`, warpSetting).Scan(&raw)
+	err = h.db.QueryRow(ctx, `SELECT value FROM app_settings WHERE key = $1`, h.setting()).Scan(&raw)
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && raw == "" {
 		return c, nil
 	}
@@ -239,8 +232,9 @@ var (
 // warpSave ersetzt genau den Stand, der gelesen wurde (Rev); hat ihn inzwischen jemand geändert, auch der andere Server, kommt
 // errWarpMoved und nichts wird geschrieben. Die Frist ist eigen: auch dann noch, wenn die für Cloudflare um ist. Der Eingang sieht
 // den neuen Stand sofort.
-func (h *Handler) warpSave(ctx context.Context, p *warpState) (err error) {
+func (h *warpLane) warpSave(ctx context.Context, p *warpState) (err error) {
 	c := *p
+	c.Kind = h.kind
 	c.Rev++
 	defer func() {
 		if err == nil {
@@ -274,11 +268,11 @@ func (h *Handler) warpSave(ctx context.Context, p *warpState) (err error) {
 }
 
 // warpSwap: bedingter Übergang in einem Schritt der Datenbank.
-func (h *Handler) warpSwap(ctx context.Context, val string, rev int64) (bool, error) {
+func (h *warpLane) warpSwap(ctx context.Context, val string, rev int64) (bool, error) {
 	tag, err := h.db.Exec(ctx, `INSERT INTO app_settings (key, value, updated_at)
 		SELECT $1::text, $2::text, NOW() WHERE $3::bigint = 0 OR EXISTS (SELECT 1 FROM app_settings WHERE key = $1::text)
 		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
-		WHERE CASE WHEN app_settings.value = '' THEN 0 ELSE COALESCE((app_settings.value::jsonb ->> 'rev')::bigint, 0) END = $3::bigint`, warpSetting, val, rev)
+		WHERE CASE WHEN app_settings.value = '' THEN 0 ELSE COALESCE((app_settings.value::jsonb ->> 'rev')::bigint, 0) END = $3::bigint`, h.setting(), val, rev)
 	return err == nil && tag.RowsAffected() == 1, err
 }
 
@@ -294,7 +288,7 @@ func (h *Handler) warpMine(ctx context.Context) error {
 }
 
 // warpStill liest vor einem Schreiben bei Cloudflare Rolle und Stand neu.
-func (h *Handler) warpStill(ctx context.Context, c warpState) error {
+func (h *warpLane) warpStill(ctx context.Context, c warpState) error {
 	if err := h.warpMine(ctx); err != nil {
 		return err
 	}
@@ -314,12 +308,18 @@ type warpPerson struct {
 	Now      string // heute am Konto
 	Active   bool
 	AddedAt  time.Time
+	// Terminals: Email und Now sind die Kennung des Dienst-Tokens
+	Client string // Client-ID, so nennt sie der Nachweis
+	Device string // terminal_devices.id
 }
 
 // OK: aktives Konto mit unveränderter Adresse.
 func (p warpPerson) OK() bool { return p.Active && p.Email != "" && p.Email == p.Now }
 
-func (h *Handler) warpPeople(ctx context.Context) ([]warpPerson, error) {
+func (h *warpLane) warpPeople(ctx context.Context) ([]warpPerson, error) {
+	if h.term() {
+		return h.warpTermPeople(ctx, time.Now())
+	}
 	if h.warpPeopleHook != nil {
 		return h.warpPeopleHook(), nil
 	}
@@ -370,11 +370,52 @@ func warpWho(ps []warpPerson) map[string]string {
 // ── Zugriffsregel ─────────────────────────────────────────────────────────
 
 func (c warpState) policy(emails []string) cloudflare.AccessPolicy {
+	if c.term() { // „Service Auth“: genau diese Token, keine Person
+		p := cloudflare.AccessPolicy{Name: c.appName(), Decision: "non_identity"}
+		for _, id := range emails {
+			p.Include = append(p.Include, cloudflare.ServiceTokenRule(id))
+		}
+		return p
+	}
 	p := cloudflare.AccessPolicy{Name: c.appName(), Decision: "allow", Require: []cloudflare.AccessRule{cloudflare.PostureUse(c.PostureID)}}
 	for _, e := range emails {
 		p.Include = append(p.Include, cloudflare.EmailRule(e))
 	}
 	return p
+}
+
+func (c warpState) policyBad(ps []cloudflare.AccessPolicy) (bad string, who []string) {
+	if c.term() {
+		return warpTermPolicyBad(ps)
+	}
+	return warpPolicyBad(ps, c.PostureID)
+}
+
+// warpTermPolicyBad: warum die Regeln mehr zulassen als einzelne Dienst-Token. who: Kennungen der zugelassenen Token.
+func warpTermPolicyBad(ps []cloudflare.AccessPolicy) (bad string, who []string) {
+	for _, p := range ps {
+		if strings.EqualFold(p.Decision, "deny") {
+			continue
+		}
+		if !strings.EqualFold(p.Decision, "non_identity") {
+			return "Die Regel „" + p.Name + "“ lässt nicht nur Terminals zu", nil
+		}
+		if len(p.Include) == 0 {
+			return "Die Regel „" + p.Name + "“ nennt keine Terminals", nil
+		}
+		for _, r := range p.Include {
+			id := r.ServiceTokenOf()
+			if len(r) != 1 || id == "" {
+				return "Die Regel „" + p.Name + "“ lässt mehr als einzelne Terminals zu", nil
+			}
+			who = append(who, id)
+		}
+	}
+	if len(who) == 0 {
+		return "Es gibt keine Regel mehr, die ein Terminal zulässt", nil
+	}
+	slices.Sort(who)
+	return "", slices.Compact(who)
 }
 
 // warpPolicyBad: warum die Regeln einer Anwendung mehr zulassen als „diese Personen mit einem Gerät der Organisation“; "" = streng
@@ -456,7 +497,7 @@ func warpHostIn(lang, in, zone string) (string, error) {
 }
 
 // warpBlock: was dem Einschalten entgegensteht. Fragt nur, was hier bekannt ist, nicht Cloudflare.
-func (h *Handler) warpBlock(ctx context.Context, people []warpPerson) (out []string) {
+func (h *warpLane) warpBlock(ctx context.Context, people []warpPerson) (out []string) {
 	lang := ctxLang(ctx)
 	add := func(bad bool, msg string) {
 		if bad {
@@ -474,7 +515,7 @@ func (h *Handler) warpBlock(ctx context.Context, people []warpPerson) (out []str
 	case a.tunnel == "":
 		add(true, "Es ist noch kein Tunnel-Token eingetragen (Server-Einstellungen › Cloudflare-Tunnel).")
 	}
-	add(len(warpEmails(people)) == 0, "Es ist noch niemand zugelassen. Bitte zuerst Personen hinzufügen.")
+	add(len(warpEmails(people)) == 0, warpText(h.term(), "Es ist noch niemand zugelassen. Bitte zuerst Personen hinzufügen.", warpTermNobody))
 	return out
 }
 
@@ -507,7 +548,7 @@ func (h *Handler) warpAddressErr(ctx context.Context, updates map[string]string)
 }
 
 // warpHostTaken: Der Name darf keiner sein, unter dem das PDH oder ein anderer Dienst schon läuft.
-func (h *Handler) warpHostTaken(ctx context.Context, host string) bool {
+func (h *warpLane) warpHostTaken(ctx context.Context, host string) bool {
 	names := []string{h.sshManagedHost(ctx)}
 	if v, _ := h.nextStartValue(ctx, cfHostKey); v != "" {
 		names = append(names, v)
@@ -526,6 +567,11 @@ func (h *Handler) warpHostTaken(ctx context.Context, host string) bool {
 	}
 	rec := h.vaultCFRecord(ctx)
 	names = append(names, rec.Name, c.Host)
+	o, err := h.other().warpLoadE(ctx) // Personen und Terminals nie unter demselben Namen
+	if err != nil {
+		return true
+	}
+	names = append(names, o.reserved()...)
 	if rec.Setup {
 		if st, err := h.vaultStatusGet(ctx); err == nil {
 			names = append(names, st.State.Name)

@@ -29,8 +29,12 @@ func (h *Handler) warpMayAct(r *http.Request) bool {
 
 // warpActive: ein- oder ausschaltend oder eingeschaltet (für die Freigabeliste); ein Lesefehler gilt hier als „aus“.
 func (h *Handler) warpActive(ctx context.Context) bool {
-	c, err := h.warpLoadE(ctx)
-	return err == nil && c.Active()
+	for _, l := range h.warpLanes() {
+		if c, err := l.warpLoadE(ctx); err == nil && c.Active() {
+			return true
+		}
+	}
+	return false
 }
 
 type warpPick struct{ ID, Name, Email string }
@@ -56,7 +60,33 @@ type warpPageData struct {
 	Resting      bool
 	Reserved     string // Namen eines ausgeschalteten Zugangs
 	Stale        bool   // in der Regel fehlt jemand, der zugelassen ist
+	Term         warpLaneView
+	Terms        []warpTermView
+	TermsErr     bool
+	TermPick     []warpPick // gekoppelte Terminals ohne eigenen Zugang
 }
+
+// warpLaneView: die Karte „Zugang“ eines der beiden Zugänge. On … Free sind die Aktionen seiner Knöpfe.
+type warpLaneView struct {
+	Term                                bool
+	C                                   warpState
+	Path, On, Off, Check, Rule, Free    string
+	Can, CanOff, ReadOnly, NeedPassword bool
+	LoginHint, Zone, HostIn, Reserved   string
+	Block                               []string
+	Count                               int
+	Resting, Stale                      bool
+}
+
+// Dev: die Karte „Zugang“ für Handys und PCs.
+func (d warpPageData) Dev() warpLaneView {
+	return warpLaneView{C: d.C, Path: d.Path, On: "einschalten", Off: "ausschalten", Check: "pruefen", Rule: "regel", Free: "freigeben",
+		Can: d.Can, CanOff: d.CanOff, ReadOnly: d.ReadOnly, NeedPassword: d.NeedPassword, LoginHint: d.LoginHint, Zone: d.Zone, HostIn: d.HostIn,
+		Reserved: d.Reserved, Block: d.Block, Count: d.Count, Resting: d.Resting, Stale: d.Stale}
+}
+
+// Busy: Einer der Zugänge wird gerade ein- oder ausgeschaltet; die Seite lädt sich nach.
+func (d warpPageData) Busy() bool { return d.C.Busy() || d.Term.C.Busy() }
 
 type warpCheckView struct{ State, Icon, Text string }
 
@@ -82,6 +112,9 @@ var warpNotices = map[string]string{
 	"weg":      "Die Person ist nicht mehr zugelassen.",
 	"plaetze":  "Gespeichert.",
 	"frei":     "Die Namen sind freigegeben. Das PDH achtet nicht mehr auf sie.",
+	"gegeben":  "Das Terminal hat einen Zugang. Es holt ihn bei seiner nächsten Meldung selbst ab.",
+	"gesperrt": "Das Terminal ist gesperrt. Es kommt über Cloudflare nicht mehr herein.",
+	"erneuert": "Der Zugang ist erneuert. Das Terminal holt das neue Geheimnis selbst ab.",
 }
 
 // WarpPage: GET /admin/network/cloudflare-geraete
@@ -108,6 +141,10 @@ func (h *Handler) warpRender(w http.ResponseWriter, r *http.Request, errText, ho
 	if d.ReadOnly {
 		d.Can, d.CanOff = false, false
 	}
+	own := strings.HasPrefix(r.URL.Path, warpPath+"/terminal") // die Eingabe gehört zu den Terminals
+	if own {
+		d.HostIn = ""
+	}
 	d.Resting = d.C.Resting(time.Now())
 	if !d.C.Active() {
 		d.Reserved = strings.Join(d.C.reserved(), ", ")
@@ -124,12 +161,13 @@ func (h *Handler) warpRender(w http.ResponseWriter, r *http.Request, errText, ho
 			d.PeopleErr = true
 		}
 		if !d.C.Active() {
-			d.Block = h.warpBlock(context.WithValue(ctx, langCtxKey{}, lang), people)
+			d.Block = h.warpDev().warpBlock(context.WithValue(ctx, langCtxKey{}, lang), people)
 		}
 	}
 	if a, err := h.warpAccess(ctx); err == nil {
 		d.Zone = a.zone
 	}
+	h.warpTermRender(context.WithValue(ctx, langCtxKey{}, lang), &d, hostIn, own)
 	icons := map[string]string{"ok": "ti-circle-check", "warn": "ti-alert-triangle", "err": "ti-circle-x", "unknown": "ti-help-circle"}
 	for _, c := range d.C.List {
 		if t := c.Text(lang); t != "" {
@@ -189,11 +227,13 @@ func (h *Handler) warpConfirm(r *http.Request) error {
 	return nil
 }
 
-// WarpActWeb: POST /admin/network/cloudflare-geraete/{einschalten|ausschalten|pruefen|regel|person|entfernen|plaetze}
+// WarpActWeb: POST /admin/network/cloudflare-geraete/{einschalten|ausschalten|pruefen|regel|person|entfernen|plaetze} und für die
+// Terminals {terminalein|terminalaus|terminalpruefen|terminalregel|terminalfrei|terminalgeben|terminalsperren|terminalerneuern}.
+// Ausschalten und Sperren gehen mit system.warp allein.
 func (h *Handler) WarpActWeb(w http.ResponseWriter, r *http.Request) {
 	act := strings.TrimPrefix(r.URL.Path, warpPath+"/")
 	may := h.warpMayAct(r)
-	if act == "ausschalten" {
+	if act == "ausschalten" || act == "terminalaus" || act == "terminalsperren" {
 		may = h.warpMayClose(r)
 	}
 	if !may || foreignSite(r) {
@@ -221,9 +261,25 @@ func (h *Handler) WarpActWeb(w http.ResponseWriter, r *http.Request) {
 	case "regel":
 		notice, err = "regel", h.warpRewrite(ctx)
 	case "person":
-		notice, err = "person", h.warpAdd(ctx, getUser(r).ID, r.PostFormValue("user"), func() error { return h.warpConfirm(r) })
+		notice, err = "person", h.warpDev().warpAdd(ctx, getUser(r).ID, r.PostFormValue("user"), func() error { return h.warpConfirm(r) })
 	case "entfernen":
-		notice, err = "weg", h.warpRemove(ctx, r.PostFormValue("user"))
+		notice, err = "weg", h.warpDev().warpRemove(ctx, r.PostFormValue("user"))
+	case "terminalein":
+		notice, err = "ein", h.warpTerm().warpOpenStart(ctx, getUser(r).ID, r.PostFormValue("host"), func() error { return h.warpConfirm(r) })
+	case "terminalaus":
+		notice, err = "aus", h.warpTerm().warpCloseStart(ctx, "")
+	case "terminalfrei":
+		notice, err = "frei", h.warpTerm().warpRelease(ctx, func() error { return h.warpConfirm(r) })
+	case "terminalpruefen":
+		notice, err = "geprueft", h.warpTerm().warpCheckNow(ctx)
+	case "terminalregel":
+		notice, err = "regel", h.warpTerm().warpRewrite(ctx)
+	case "terminalgeben":
+		notice, err = "gegeben", h.warpTerm().warpTermGive(ctx, getUser(r).ID, r.PostFormValue("terminal"), func() error { return h.warpConfirm(r) })
+	case "terminalsperren":
+		notice, err = "gesperrt", h.warpTerm().warpTermBlock(ctx, r.PostFormValue("zugang"))
+	case "terminalerneuern":
+		notice, err = "erneuert", h.warpTerm().warpTermRenewNow(ctx, r.PostFormValue("zugang"))
 	case "plaetze":
 		n, cerr := strconv.Atoi(strings.TrimSpace(r.PostFormValue("seats")))
 		if notice = "plaetze"; cerr != nil || n < 1 || n > 100000 {
@@ -244,7 +300,7 @@ func (h *Handler) WarpActWeb(w http.ResponseWriter, r *http.Request) {
 }
 
 // warpLocked führt fn unter warpMu mit dem gespeicherten Stand aus; läuft gerade etwas, heißt es „bitte warten“.
-func (h *Handler) warpLocked(ctx context.Context, fn func(ctx context.Context, c *warpState) error) error {
+func (h *warpLane) warpLocked(ctx context.Context, fn func(ctx context.Context, c *warpState) error) error {
 	if !h.warpMu.TryLock() {
 		return warpErr(ctx, errWarpBusy.Error())
 	}
@@ -263,7 +319,7 @@ func (h *Handler) warpLocked(ctx context.Context, fn func(ctx context.Context, c
 }
 
 // warpCheckNow: „Jetzt prüfen“ – Regel, Probe von außen, Prüfliste und Reste.
-func (h *Handler) warpCheckNow(ctx context.Context) error {
+func (h *warpLane) warpCheckNow(ctx context.Context) error {
 	return h.warpLocked(ctx, func(ctx context.Context, c *warpState) error {
 		if c.Busy() {
 			return warpErr(ctx, errWarpBusy.Error())
@@ -280,7 +336,11 @@ func (h *Handler) warpCheckNow(ctx context.Context) error {
 				return warpErr(ctx, "Der Schutz stimmte nicht mehr. Der Zugang wurde deshalb geschlossen.")
 			}
 		}
-		h.warpListNote(ctx, c, now)
+		if c.term() {
+			h.warpTermKeep(ctx, *c, now, true)
+		} else {
+			h.warpListNote(ctx, c, now)
+		}
 		h.warpRestNote(ctx, c, now)
 		if c.Open() && c.RuleErr != "" {
 			return errors.New(c.RuleErr)
@@ -290,10 +350,10 @@ func (h *Handler) warpCheckNow(ctx context.Context) error {
 }
 
 // warpWriteAll (unter warpMu) schreibt die ganze Personenliste des PDH in die Zugriffsregel.
-func (h *Handler) warpWriteAll(ctx context.Context, c *warpState) error {
+func (h *warpLane) warpWriteAll(ctx context.Context, c *warpState) error {
 	ps, err := h.warpPeople(ctx)
 	if err != nil {
-		return warpErr(ctx, "Die zugelassenen Personen sind gerade nicht lesbar.")
+		return warpErr(ctx, "Die Liste der Zugelassenen ist gerade nicht lesbar.")
 	}
 	a, err := h.warpAccess(ctx)
 	if err != nil {
@@ -311,7 +371,7 @@ func (h *Handler) warpWriteAll(ctx context.Context, c *warpState) error {
 // warpRelease gibt die reservierten Namen eines ausgeschalteten Zugangs frei und entfernt bei Cloudflare die Anwendungen und Regeln,
 // die bis dahin davor stehen. Dafür muss das PDH bei Cloudflare nachsehen können: im Konto und in der Domain, in denen sie angelegt
 // sind, im Tunnel von damals und im jetzigen. Steht unter einem der Namen noch ein Ziel oder DNS-Eintrag, bleibt alles, wie es ist.
-func (h *Handler) warpRelease(ctx context.Context, passwordOK func() error) error {
+func (h *warpLane) warpRelease(ctx context.Context, passwordOK func() error) error {
 	return h.warpLocked(ctx, func(ctx context.Context, c *warpState) error {
 		if c.Active() {
 			return warpErr(ctx, "Der Zugang ist schon eingeschaltet oder wird gerade geschlossen.")
@@ -385,7 +445,7 @@ func (h *Handler) warpRelease(ctx context.Context, passwordOK func() error) erro
 	})
 }
 
-func (h *Handler) warpRewrite(ctx context.Context) error {
+func (h *warpLane) warpRewrite(ctx context.Context) error {
 	return h.warpLocked(ctx, func(ctx context.Context, c *warpState) error {
 		if !c.Open() {
 			return warpErr(ctx, "Der Zugang ist nicht eingeschaltet.")
@@ -395,7 +455,7 @@ func (h *Handler) warpRewrite(ctx context.Context) error {
 }
 
 // warpAdd lässt eine Person zu. Ist der Zugang offen, braucht es die Bestätigung, und die Regel bei Cloudflare folgt gleich.
-func (h *Handler) warpAdd(ctx context.Context, by, id string, passwordOK func() error) error {
+func (h *warpLane) warpAdd(ctx context.Context, by, id string, passwordOK func() error) error {
 	if !isUUIDString(id) {
 		return warpErr(ctx, "Bitte eine Person auswählen.")
 	}
@@ -430,7 +490,7 @@ func (h *Handler) warpAdd(ctx context.Context, by, id string, passwordOK func() 
 }
 
 // warpRemove nimmt eine Person heraus. Im PDH gilt das sofort; die Regel bei Cloudflare folgt gleich oder beim nächsten Lauf.
-func (h *Handler) warpRemove(ctx context.Context, id string) error {
+func (h *warpLane) warpRemove(ctx context.Context, id string) error {
 	if !isUUIDString(id) {
 		return warpErr(ctx, "Bitte eine Person auswählen.")
 	}
@@ -458,6 +518,158 @@ func loadStatWarp(h *Handler, ctx context.Context, _ string, _ WidgetInstance, _
 		return nil, err
 	}
 	return warpStat(ctxLang(ctx), c, len(warpEmails(ps)), h.warpSeatMax(ctx), time.Now()), nil
+}
+
+// loadStatWarpTerms: Widget „Terminals über Cloudflare“ – derselbe Stand wie auf der Seite (Recht „Netzwerk“), ohne Namen.
+func loadStatWarpTerms(h *Handler, ctx context.Context, _ string, _ WidgetInstance, _ func(string) bool) (any, error) {
+	c, err := h.warpTerm().warpLoadE(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := h.warpTermRows(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return warpTermStat(ctxLang(ctx), c, rows, time.Now()), nil
+}
+
+func warpTermStat(lang string, c warpState, rows []warpTermRow, now time.Time) statData {
+	d := warpStat(lang, c, 0, 0, now)
+	ok, soon, bad := 0, 0, 0
+	for _, r := range rows {
+		if r.OK(now) {
+			ok++
+			if r.Soon(now) {
+				soon++
+			}
+		}
+		if r.Problem() || r.Blocked.IsZero() && !r.OK(now) {
+			bad++
+		}
+	}
+	if d.Alert { // ruht
+		return d
+	}
+	if c.Open() || ok > 0 {
+		d.Sub = tr(lang, "%d Terminals freigegeben", ok)
+	}
+	switch {
+	case bad > 0:
+		d.Warn, d.Sub = true, tr(lang, "%d Terminals mit Problem", bad)
+	case soon > 0:
+		d.Warn, d.Sub = true, tr(lang, "%d Terminals laufen bald ab", soon)
+	}
+	return d
+}
+
+// warpTermView: ein Terminal in der Liste.
+type warpTermView struct {
+	warpTermRow
+	State, Icon, Text string
+	CanRenew          bool
+}
+
+func (r warpTermRow) ExpiresText() string { return warpTimeText(r.Expires) }
+func (r warpTermRow) SeenText() string    { return warpTimeText(r.Seen) }
+
+func warpTermShow(lang string, r warpTermRow, now time.Time) warpTermView {
+	v := warpTermView{warpTermRow: r, CanRenew: r.OK(now) && r.settled()}
+	set := func(state, icon, text string) { v.State, v.Icon, v.Text = state, icon, tr(lang, text) }
+	switch {
+	case !r.Blocked.IsZero():
+		set("err", "ti-ban", "gesperrt, wird bei Cloudflare noch gelöscht")
+		if r.Why != "" {
+			v.Text += " (" + tr(lang, r.Why) + ")"
+		}
+	case r.TokenID == "":
+		set("unknown", "ti-loader", "wird angelegt")
+	case !r.Active:
+		set("err", "ti-ban", "nicht mehr gekoppelt, zählt nicht")
+	case r.Off:
+		set("err", "ti-circle-x", "bei Cloudflare abgeschaltet, zählt nicht")
+	case !now.Before(r.Expires):
+		set("err", "ti-circle-x", "abgelaufen")
+	case r.Waiting && r.Fetched.IsZero() && r.Version > 1:
+		set("warn", "ti-hourglass", "erneuert, das Terminal hat das neue Geheimnis noch nicht abgeholt")
+	case r.Waiting && r.Fetched.IsZero():
+		set("warn", "ti-hourglass", "wartet darauf, dass das Terminal den Zugang abholt")
+	case r.Waiting:
+		set("warn", "ti-hourglass", "abgeholt, vom Terminal noch nicht bestätigt")
+	case r.Soon(now):
+		set("warn", "ti-alert-triangle", "läuft bald ab")
+	case r.Problem():
+		set("warn", "ti-alert-triangle", "eingerichtet")
+	default:
+		set("ok", "ti-circle-check", "eingerichtet")
+	}
+	if r.Soon(now) && r.Waiting && r.Active && !r.Off && now.Before(r.Expires) {
+		v.Text += " · " + tr(lang, "läuft bald ab")
+	}
+	return v
+}
+
+// warpTermRender füllt den Teil der Seite für die Terminals. Namen sieht wie bei Personen nur, wer schalten darf.
+func (h *Handler) warpTermRender(ctx context.Context, d *warpPageData, hostIn string, own bool) {
+	l, lang, now := h.warpTerm(), ctxLang(ctx), time.Now()
+	v := warpLaneView{Term: true, Path: d.Path, On: "terminalein", Off: "terminalaus", Check: "terminalpruefen", Rule: "terminalregel", Free: "terminalfrei",
+		Can: d.Can, CanOff: d.CanOff, ReadOnly: d.ReadOnly, NeedPassword: d.NeedPassword, LoginHint: d.LoginHint, Zone: d.Zone}
+	if own {
+		v.HostIn = hostIn
+	}
+	var err error
+	if v.C, err = l.warpLoadE(ctx); err != nil {
+		d.Err, v.Can, v.CanOff = firstNonEmpty(d.Err, tr(lang, "Der Stand des Zugangs ist gerade nicht lesbar.")), false, false
+	}
+	v.Resting = v.C.Resting(now)
+	if !v.C.Active() {
+		v.Reserved = strings.Join(v.C.reserved(), ", ")
+	}
+	rows, err := h.warpTermRows(ctx)
+	d.TermsErr = err != nil
+	ps, _ := l.warpTermPeople(ctx, now)
+	ok := warpEmails(ps)
+	v.Count = len(ok)
+	v.Stale = v.C.Open() && slices.ContainsFunc(ok, func(e string) bool { return !slices.Contains(v.C.Emails, e) })
+	if v.Can {
+		if !v.C.Active() {
+			v.Block = l.warpBlock(ctx, ps)
+		}
+		if d.TermPick, err = h.warpTermPick(ctx); err != nil {
+			d.TermsErr = true
+		}
+	}
+	if d.CanOff { // sperren darf auch, wer nur ausschalten darf
+		for _, r := range rows {
+			t := warpTermShow(lang, r, now)
+			t.CanRenew = t.CanRenew && v.Can
+			d.Terms = append(d.Terms, t)
+		}
+	}
+	d.Term = v
+}
+
+// warpTermPick: gekoppelte Terminals ohne gültigen eigenen Zugang.
+func (h *Handler) warpTermPick(ctx context.Context) ([]warpPick, error) {
+	if h.db == nil {
+		return nil, nil
+	}
+	rows, err := h.db.Query(ctx, `SELECT d.id::text, d.name, COALESCE(NULLIF(TRIM(CONCAT(u.first_name, ' ', u.last_name)), ''), u.username)
+		FROM terminal_devices d JOIN users u ON u.id = d.user_id
+		WHERE `+deviceActiveSQL+` AND NOT EXISTS (SELECT 1 FROM warp_terminals w WHERE w.device_id = d.id AND w.blocked_at IS NULL AND w.expires_at > NOW())
+		ORDER BY 2, 1 LIMIT 2000`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []warpPick
+	for rows.Next() {
+		var p warpPick
+		if err := rows.Scan(&p.ID, &p.Name, &p.Email); err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
 }
 
 func warpStat(lang string, c warpState, people, seats int, now time.Time) statData {

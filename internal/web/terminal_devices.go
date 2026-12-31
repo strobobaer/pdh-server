@@ -300,6 +300,10 @@ func (h *Handler) TerminalDeviceLogin(w http.ResponseWriter, r *http.Request) {
 		h.renderDeviceError(w, http.StatusInternalServerError, "Anmeldung derzeit nicht möglich. Bitte später erneut versuchen.")
 		return
 	}
+	if !h.warpTermSame(r, devID) { // Zugang über Cloudflare gehört zu einem anderen Terminal
+		h.renderDeviceError(w, http.StatusForbidden, warpNoMatch)
+		return
+	}
 	token, err := h.users.IssueToken(u, 10*365*24*time.Hour, map[string]interface{}{"device": devID})
 	if err != nil {
 		componentLog("terminal").Error().Err(err).Msg("geräte-token fehlgeschlagen")
@@ -392,6 +396,7 @@ func (h *Handler) TerminalDeviceRevokeWeb(w http.ResponseWriter, r *http.Request
 		return
 	}
 	terminalDevices.forget(dev)
+	h.warpTermForget()
 	h.eventHub().closeUser(id) // offene Ereigniskanäle des Terminal-Benutzers beenden (Gerät verbindet sich neu und erhält 403)
 	h.addHistory(ctx, "user", id, "terminal_revoked", "", name, "", "", getUser(r).ID)
 	componentLog("terminal").Info().Str("user", id).Str("device", dev).Str("von", getUser(r).ID).Msg("gerät gesperrt")
@@ -419,6 +424,7 @@ func deleteTerminalDeviceTx(ctx context.Context, tx pgx.Tx, devID string) error 
 // das gelöschte erhält 403).
 func (h *Handler) forgetTerminalDevice(devID, userID string) {
 	terminalDevices.forget(devID)
+	h.warpTermForget()
 	h.eventHub().closeUser(userID)
 }
 

@@ -28,7 +28,10 @@ const (
 type warpCtxKey struct{}
 
 // warpVisit: eine geprüfte Anfrage.
-type warpVisit struct{ Host, Email string }
+type warpVisit struct {
+	Host, Email string
+	Device      string // Zugang der Terminals: das Terminal, dem der Dienst-Token gehört (terminal_devices.id); Email ist dann leer
+}
 
 func warpVisitOf(r *http.Request) (warpVisit, bool) {
 	v, ok := r.Context().Value(warpCtxKey{}).(warpVisit)
@@ -41,7 +44,8 @@ type warpGateView struct {
 	Open   bool
 	Team   string
 	AUD    string
-	Emails []string
+	Emails []string          // wer herein darf: Adressen, bei Terminals Client-IDs
+	Terms  map[string]string // Client-ID → Terminal
 	Since  string            // welches Einschalten, im Verbund samt Amtszeit
 	Who    map[string]string // Adresse → welche Zulassung; wer entfernt und wieder zugelassen wird, hat eine neue
 	Names  []string          // reserviert: nie ohne geprüften Nachweis, auch nach dem Ausschalten
@@ -69,8 +73,8 @@ type warpGateState struct {
 }
 
 // warpGateForget: Der nächste Zugriff liest neu.
-func (h *Handler) warpGateForget() {
-	g := &h.warpGate
+func (h *warpLane) warpGateForget() {
+	g := h.warpGate
 	g.mu.Lock()
 	g.at = time.Time{}
 	g.gen++
@@ -91,16 +95,16 @@ func (g *warpGateState) waker() <-chan struct{} {
 }
 
 // warpGateKnow merkt die Namen eines eben gespeicherten Standes: Sie sind auch dann gesperrt, wenn er sich danach nicht lesen lässt.
-func (h *Handler) warpGateKnow(c warpState) {
-	g := &h.warpGate
+func (h *warpLane) warpGateKnow(c warpState) {
+	g := h.warpGate
 	g.mu.Lock()
 	g.view.Names = c.reserved()
 	g.mu.Unlock()
 }
 
 // warpGateNow liefert den Stand, höchstens fünf Sekunden alt. Lässt er sich nicht lesen, bleibt ein bekannter Name gesperrt.
-func (h *Handler) warpGateNow(ctx context.Context) warpGateView {
-	g := &h.warpGate
+func (h *warpLane) warpGateNow(ctx context.Context) warpGateView {
+	g := h.warpGate
 	get := func() (warpGateView, bool) {
 		g.mu.Lock()
 		defer g.mu.Unlock()
@@ -133,11 +137,11 @@ func (h *Handler) warpGateNow(ctx context.Context) warpGateView {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	v := g.view
-	v.Open, v.Emails, v.Who, v.Blind = false, nil, nil, true
+	v.Open, v.Emails, v.Terms, v.Who, v.Blind = false, nil, nil, nil, true
 	return v
 }
 
-func (h *Handler) warpGateRead(ctx context.Context, old warpGateView) warpGateView {
+func (h *warpLane) warpGateRead(ctx context.Context, old warpGateView) warpGateView {
 	c, err := h.warpLoadE(ctx)
 	v := warpGateView{Known: true, Names: c.reserved()}
 	if err == nil && c.Active() {
@@ -146,6 +150,9 @@ func (h *Handler) warpGateRead(ctx context.Context, old warpGateView) warpGateVi
 		if c.Open() && !c.Resting(time.Now()) && (!node.Cluster || node.Sure()) {
 			var ps []warpPerson
 			if ps, err = h.warpPeople(ctx); err == nil {
+				if h.term() {
+					ps, v.Terms = warpByClient(ps)
+				}
 				v.Open, v.Emails, v.Who = true, warpEmails(ps), warpWho(ps)
 				if v.Since = c.At.UTC().Format(time.RFC3339Nano); node.Cluster {
 					v.Since += " " + node.Key()
@@ -157,7 +164,7 @@ func (h *Handler) warpGateRead(ctx context.Context, old warpGateView) warpGateVi
 		if v.Host == "" {
 			v = old
 		}
-		v.Open, v.Emails, v.Who, v.Blind = false, nil, nil, true
+		v.Open, v.Emails, v.Terms, v.Who, v.Blind = false, nil, nil, nil, true
 	}
 	return v
 }
@@ -182,37 +189,47 @@ func warpHostOf(r *http.Request) string {
 	return strings.ToLower(strings.TrimSuffix(host, "."))
 }
 
-// WarpMiddleware lässt unter dem internen Namen nur geprüfte Anfragen durch; alle anderen Namen berührt sie nicht.
+// WarpMiddleware lässt unter den internen Namen nur geprüfte Anfragen durch; alle anderen Namen berührt sie nicht.
 func (h *Handler) WarpMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		v := h.warpGateNow(r.Context())
-		host := warpHostOf(r)
-		if !slices.Contains(v.Names, host) && (v.Host == "" || host != v.Host) {
-			if !v.Known && h.warpMaybe(r, host) {
-				h.warpRefuse(w, r, warpNoIdea)
+		host, blind := warpHostOf(r), false
+		for _, l := range h.warpLanes() {
+			v := l.warpGateNow(r.Context())
+			if slices.Contains(v.Names, host) || v.Host != "" && host == v.Host {
+				l.warpServe(w, r, next, v, host)
 				return
 			}
-			next.ServeHTTP(w, r)
+			blind = blind || !v.Known
+		}
+		if blind && h.warpMaybe(r, host) {
+			h.warpDev().warpRefuse(w, r, warpNoIdea)
 			return
 		}
-		v.Open = v.Open && host == v.Host && !h.warpClosingNow()
-		c, why := h.warpAdmit(r, v)
-		if why != "" {
-			h.warpRefuse(w, r, why)
-			return
-		}
-		ctx, done, ok := h.warpHold(r, v, c)
-		defer done()
-		if !ok { // während der Prüfung widerrufen
-			h.warpRefuse(w, r, warpNoProof)
-			return
-		}
-		next.ServeHTTP(w, r.WithContext(context.WithValue(ctx, warpCtxKey{}, warpVisit{Host: v.Host, Email: c.Email})))
+		next.ServeHTTP(w, r)
 	})
 }
 
+func (h *warpLane) warpServe(w http.ResponseWriter, r *http.Request, next http.Handler, v warpGateView, host string) {
+	v.Open = v.Open && host == v.Host && !h.warpClosingNow()
+	c, why := h.warpAdmit(r, v)
+	if why == "" && h.term() {
+		why = h.warpTermSession(r, v.Terms[c.Service])
+	}
+	if why != "" {
+		h.warpRefuse(w, r, why)
+		return
+	}
+	ctx, done, ok := h.warpHold(r, v, c)
+	defer done()
+	if !ok { // während der Prüfung widerrufen
+		h.warpRefuse(w, r, warpNoProof)
+		return
+	}
+	next.ServeHTTP(w, r.WithContext(context.WithValue(ctx, warpCtxKey{}, warpVisit{Host: v.Host, Email: c.Email, Device: v.Terms[c.Service]})))
+}
+
 // warpClosingNow: Es wird gerade ausgeschaltet.
-func (h *Handler) warpClosingNow() bool { return h.warpStop.Load() > 0 || h.warpShut.Load() > 0 }
+func (h *warpLane) warpClosingNow() bool { return h.warpStop.Load() > 0 || h.warpShut.Load() > 0 }
 
 // Variablen für Tests.
 var (
@@ -223,12 +240,12 @@ var (
 // warpHold: Der Kontext einer geprüften Anfrage endet, sobald sie nicht mehr hereinkäme: ausgeschaltet, ruhend, Rolle abgegeben,
 // Person entfernt, Nachweis abgelaufen, Stand nicht lesbar. Ereignisströme und WebSockets enden damit (wie bei cutStreams). Eine
 // gewöhnliche Anfrage wird erst nach einer Minute nachgesehen. ok = false: Die Zulassung gilt schon nicht mehr, die Seite startet nicht.
-func (h *Handler) warpHold(r *http.Request, v warpGateView, c cfaccess.Claims) (_ context.Context, done func(), ok bool) {
+func (h *warpLane) warpHold(r *http.Request, v warpGateView, c cfaccess.Claims) (_ context.Context, done func(), ok bool) {
 	// Der Ablauf wartet auf kein Lesen und gilt für jede Anfrage. Auch ein eben begonnenes Speichern behält Zeit: Cloudflare lässt mit
 	// abgelaufener Anmeldung nichts mehr durch, hier zählt der Nachweis noch cfaccess.Leeway länger.
 	ctx, cancel := context.WithDeadline(r.Context(), c.Until)
 	still := func() bool {
-		return !h.warpClosingNow() && time.Now().Before(c.Until) && v.still(h.warpGateNow(ctx), c.Email) && !h.warpClosingNow()
+		return !h.warpClosingNow() && time.Now().Before(c.Until) && v.still(h.warpGateNow(ctx), warpKey(c)) && !h.warpClosingNow()
 	}
 	wake := h.warpGate.waker() // immer vor dem Lesen: Eine Änderung danach weckt, eine davor steht im gelesenen Stand
 	if !still() {
@@ -286,33 +303,42 @@ const (
 	warpNoPerson = "Du bist im PDH für diesen Zugang nicht zugelassen."
 )
 
+// warpKey: worunter der Nachweis in der Liste des Eingangs steht.
+func warpKey(c cfaccess.Claims) string { return firstNonEmpty(c.Service, c.Email) }
+
 // warpAdmit prüft eine Anfrage; why = "" heißt zugelassen.
-func (h *Handler) warpAdmit(r *http.Request, v warpGateView) (c cfaccess.Claims, why string) {
+func (h *warpLane) warpAdmit(r *http.Request, v warpGateView) (c cfaccess.Claims, why string) {
 	if !v.Open {
 		return c, warpNoOff
 	}
 	if _, via := originAddr(r); via != viaCloudflare { // der Tunnel endet auf diesem Rechner
-		return c, warpNoWay
+		return c, warpText(h.term(), warpNoWay, warpNoTermWay)
 	}
 	proof := r.Header.Values(cfaccess.Header)
 	if len(proof) != 1 {
 		return c, warpNoProof
 	}
-	c, err := h.warpGate.verifier(v.Team).Verify(r.Context(), proof[0], v.AUD)
+	verify := h.warpGate.verifier(v.Team).Verify
+	if h.term() {
+		verify = h.warpGate.verifier(v.Team).VerifyService
+	}
+	c, err := verify(r.Context(), proof[0], v.AUD)
 	switch {
 	case errors.Is(err, cfaccess.ErrKeys):
 		return c, warpNoKeys
 	case err != nil:
 		return c, warpNoProof
-	case !slices.Contains(v.Emails, c.Email):
+	case h.term() && (!slices.Contains(v.Emails, c.Service) || v.Terms[c.Service] == ""):
+		return c, warpNoTerm
+	case !h.term() && !slices.Contains(v.Emails, c.Email):
 		return c, warpNoPerson
 	}
 	return c, ""
 }
 
 // warpRefuse: eine kleine Seite ohne Anmeldung. Protokolliert wird je Grund höchstens einmal in der Minute.
-func (h *Handler) warpRefuse(w http.ResponseWriter, r *http.Request, why string) {
-	g := &h.warpGate
+func (h *warpLane) warpRefuse(w http.ResponseWriter, r *http.Request, why string) {
+	g := h.warpGate
 	g.mu.Lock()
 	if g.loud == nil {
 		g.loud, g.quiet = map[string]time.Time{}, map[string]int{}

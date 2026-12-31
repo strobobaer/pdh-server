@@ -39,9 +39,10 @@ var (
 	ErrKeys    = errors.New("die Schlüssel von Cloudflare sind nicht abrufbar")
 )
 
-// Claims: was der Nachweis über die Person sagt.
+// Claims: was der Nachweis über die Person oder den Dienst-Token sagt.
 type Claims struct {
 	Email   string
+	Service string // Client-ID des Dienst-Tokens (VerifyService), sonst leer
 	Subject string
 	Until   time.Time // Ende der Gültigkeit samt Uhr-Toleranz: So lange nimmt Verify den Nachweis an
 }
@@ -70,20 +71,43 @@ type claims struct {
 	jwt.RegisteredClaims
 	Email string `json:"email"`
 	Type  string `json:"type"`
+	Name  string `json:"common_name"` // Client-ID eines Dienst-Tokens
 }
 
 // Verify prüft Signatur (nur RS256), Aussteller, Empfänger (genau die Anwendung aud), Gültigkeit und dass eine Person
 // angemeldet ist. Dienst-Token zählen hier nicht.
 func (v *Verifier) Verify(ctx context.Context, token, aud string) (Claims, error) {
+	c, err := v.check(ctx, token, aud)
+	if err != nil {
+		return Claims{}, err
+	}
+	if c.Subject == "" || strings.TrimSpace(c.Email) == "" {
+		return Claims{}, fmt.Errorf("%w: keine angemeldete Person", ErrInvalid)
+	}
+	return Claims{Email: strings.ToLower(strings.TrimSpace(c.Email)), Subject: c.Subject, Until: c.ExpiresAt.Add(Leeway)}, nil
+}
+
+// VerifyService wie Verify, aber nur für Dienst-Token: Der Nachweis nennt die Client-ID und keine Person.
+func (v *Verifier) VerifyService(ctx context.Context, token, aud string) (Claims, error) {
+	c, err := v.check(ctx, token, aud)
+	if err != nil {
+		return Claims{}, err
+	}
+	if c.Name == "" || c.Subject != "" || c.Email != "" {
+		return Claims{}, fmt.Errorf("%w: kein Dienst-Token", ErrInvalid)
+	}
+	return Claims{Service: c.Name, Until: c.ExpiresAt.Add(Leeway)}, nil
+}
+
+func (v *Verifier) check(ctx context.Context, token, aud string) (c claims, err error) {
 	if token == "" {
-		return Claims{}, ErrMissing
+		return c, ErrMissing
 	}
 	if v.Team == "" || aud == "" || len(token) > maxToken {
-		return Claims{}, ErrInvalid
+		return c, ErrInvalid
 	}
-	var c claims
 	var keyErr error
-	_, err := jwt.ParseWithClaims(token, &c, func(t *jwt.Token) (any, error) {
+	_, err = jwt.ParseWithClaims(token, &c, func(t *jwt.Token) (any, error) {
 		kid, _ := t.Header["kid"].(string)
 		if kid == "" {
 			return nil, ErrInvalid
@@ -95,13 +119,13 @@ func (v *Verifier) Verify(ctx context.Context, token, aud string) (Claims, error
 		jwt.WithExpirationRequired(), jwt.WithTimeFunc(v.Now))
 	switch {
 	case errors.Is(keyErr, ErrKeys):
-		return Claims{}, ErrKeys
+		return c, ErrKeys
 	case err != nil:
-		return Claims{}, fmt.Errorf("%w: %v", ErrInvalid, err)
-	case c.Type != "app" || c.Subject == "" || strings.TrimSpace(c.Email) == "":
-		return Claims{}, fmt.Errorf("%w: keine angemeldete Person", ErrInvalid)
+		return c, fmt.Errorf("%w: %v", ErrInvalid, err)
+	case c.Type != "app":
+		return c, fmt.Errorf("%w: andere Art", ErrInvalid)
 	}
-	return Claims{Email: strings.ToLower(strings.TrimSpace(c.Email)), Subject: c.Subject, Until: c.ExpiresAt.Add(Leeway)}, nil
+	return c, nil
 }
 
 // key liefert den Schlüssel zur Kennung. Ein unbekannter lädt nach (Schlüsselwechsel), höchstens alle 30 Sekunden. Nach einer

@@ -339,6 +339,7 @@ func (h *Handler) TerminalDeviceAPI(w http.ResponseWriter, r *http.Request) {
 		route = CASE WHEN $6 THEN $7::text ELSE route END,
 		last_origin = $8, last_origin_at = NOW() WHERE id = $1::uuid`,
 		dev.ID, terminalClientVersion(r), terminalAdminURL(r), lpSet, lpPort, rtSet, rtVal, origin)
+	h.warpTermSeen(r, dev.ID)
 	out := map[string]any{"device_id": dev.ID, "user": displayUserName(dev.First, dev.Last, dev.Username), "name": dev.Name}
 	fn, theme, err := h.terminalFnPayload(ctx, dev.UserID)
 	if err != nil {
@@ -348,6 +349,12 @@ func (h *Handler) TerminalDeviceAPI(w http.ResponseWriter, r *http.Request) {
 	}
 	if rtSet && rtVal == "tailnet" {
 		h.noteTerminalTailnetSeen(ctx, dev.ID)
+	}
+	// Eigener Zugang über Cloudflare (warp_term_api.go): Zustand, nie ein Geheimnis; fehlt, wenn keiner freigegeben ist.
+	if cf, err := h.warpTermInfo(ctx, dev.ID); err != nil {
+		componentLog("terminal").Error().Err(err).Msg("zugang über cloudflare für die statusabfrage")
+	} else if cf != nil {
+		out["cloudflare"] = cf
 	}
 	// Tailnet-Name des antwortenden Servers (Term 3): nur hier, für gekoppelte aktive Geräte; fehlt, wenn keiner eingetragen ist.
 	if tn := h.terminalTailnetURLFrom(ctx, h.tailnetTopologyOf(ctx)); tn != "" {

@@ -624,6 +624,7 @@ type Handler struct {
 	warpOutHook    func(ctx context.Context, c warpState) warpOutside       // nur Tests: Probe von außen
 	warpTell       func(ctx context.Context, body string)                   // nur Tests: statt systemNotify
 	warpShow       func(w http.ResponseWriter, d warpPageData)              // nur Tests: Seite ohne Rahmen
+	warpTerms      warpTermState                                            // Terminals mit eigenem Zugang (warp_lane.go, warp_term.go)
 
 	// Karte „Dieser Server“ (network_server.go)
 	netAgentHook func(ctx context.Context, method, path string, body, out any) error // nur Tests; nil = agentJSON

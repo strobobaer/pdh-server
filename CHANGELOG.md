@@ -10,6 +10,18 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.534] – 2026-12-31
+
+### Neu
+- Cloudflare-Geräte: Anlagenterminals außerhalb des Firmennetzes können das PDH über einen zweiten eigenen Namen bei Cloudflare erreichen, ohne dass sich dort jemand anmeldet. Ab Werk aus; mit einem echten Cloudflare-Konto und an einem echten Terminal noch nicht erprobt, und die Terminal-Software muss es unterstützen.
+- Cloudflare-Geräte: Jedes Terminal bekommt einen eigenen Zugang, holt ihn selbst ab und behält ihn: Das PDH erneuert ihn rechtzeitig und warnt 30 Tage vor dem Ablauf.
+- Startseite: Neues Widget „Terminals über Cloudflare“ mit Zustand, Zahl der Terminals und Warnung vor dem Ablauf.
+
+### Sicherheit
+- Ein Terminal kommt über Cloudflare nur mit gültigem Zugang und Kopplung desselben Terminals herein. Vertauschte Zugänge weist das PDH ab und meldet sie; Sperren und Entkoppeln wirken sofort, auch auf offene Verbindungen.
+- Anmeldung mit Karte: „Nur Tailnet“ bleibt die Vorgabe. Neu lässt sich als zweite Stufe die Karte auch an gekoppelten Terminals mit eigenem Zugang über Cloudflare erlauben; Handys, PCs und andere Terminals bleiben ausgeschlossen.
+- Das Recht „Cloudflare-Geräte“ gilt jetzt auch für die Zugänge der Terminals und heißt entsprechend; wer es hat, ändert sich nicht.
+
 ## [0.82.530] – 2026-12-31
 
 ### Neu
