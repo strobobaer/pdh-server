@@ -116,7 +116,7 @@ func TestInetApply(t *testing.T) {
 		code int
 		want string
 	}{
-		"Verbund":         {func(f *inetFixture) { f.put(t, "etc/pdh/ha/node.json", "{}") }, add, 409, "Verbund"},
+		"Verbund":         {func(f *inetFixture) { f.put(t, "etc/pdh/ha/node.json", "{}"); f.haDown() }, add, 409, "Ausfallschutz antwortet nicht"},
 		"Docker":          {func(f *inetFixture) { f.a.mode = "docker" }, add, 409, "Docker"},
 		"wartet":          {func(f *inetFixture) { f.put(t, "var/lib/pdh-internet/state", "phase=wait\nstarted=1\n") }, add, 409, "wartet"},
 		"Rücknahme":       {func(f *inetFixture) { f.put(t, "var/lib/pdh-internet/state", "phase=restore_failed\n") }, add, 409, "noch nicht fertig"},
@@ -220,7 +220,7 @@ func TestInetStateNoteAndNextcloud(t *testing.T) {
 	if s = parseInetState(st, []byte("at=50\nmsg=alt\n")); s.Note != "" {
 		t.Errorf("alte Ablehnung bleibt stehen: %+v", s)
 	}
-	if s = parseInetState(nil, []byte("at=50\nmsg=neu\n")); s == nil || s.open() || s.Note != "neu" {
+	if s = parseInetState(nil, []byte("at=50\nmsg=neu\n")); s == nil || s.Open() || s.Note != "neu" {
 		t.Errorf("Ablehnung ohne Zustand: %+v", s)
 	}
 	if parseInetState(nil, nil) != nil {

@@ -98,7 +98,7 @@ func TestInternetProxyRefusals(t *testing.T) {
 		}
 	}
 	for name, prep := range map[string]func(*inetWebFix){
-		"Verbund": func(f *inetWebFix) { f.st.Cluster = true },
+		"Verbund": func(f *inetWebFix) { f.st.Cluster, f.st.HA = true, &inet.ClusterView{Active: true, PeerID: "b"} },
 		"Docker":  func(f *inetWebFix) { f.st.Docker = true },
 		"von Hand": func(f *inetWebFix) {
 			f.st.Found = []inetFoundProxy{{Where: "/etc/pdh/proxy.env", Addr: "alt.example:3128"}}

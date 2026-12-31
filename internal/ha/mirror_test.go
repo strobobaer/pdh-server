@@ -187,6 +187,9 @@ func TestMirrorSources(t *testing.T) {
 	if !has(byL("etc-pdh"), "--exclude=/update-agent.env") {
 		t.Error("etc-pdh muss update-agent.env ausschließen (Token je Server)")
 	}
+	if !has(byL("etc-pdh"), "--exclude=/internet/") {
+		t.Error("etc-pdh muss /internet/ ausschließen: Jeder Server hat seinen eigenen Stand am Internetzugang")
+	}
 	if !has(byL("etc-pdh"), "--exclude=/.update-agent.env.*") {
 		t.Error("etc-pdh muss die Temp-Datei .update-agent.env.* ausschließen")
 	}

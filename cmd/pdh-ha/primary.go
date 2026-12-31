@@ -160,7 +160,8 @@ GRANT EXECUTE ON FUNCTION pg_read_binary_file(text, bigint, bigint, boolean) TO 
 	return a.disableAutostart(ctx)
 }
 
-// configArchive packt .env des PDH und /etc/pdh ohne ha/ (tar.gz).
+// configArchive packt .env des PDH und /etc/pdh ohne ha/ und internet/ (tar.gz). Zertifikate für den Internetzugang gelten erst,
+// wenn das Skript sie einträgt; als bloße Dateien täuschten sie einen Stand vor.
 func configArchive(repo, etc string) ([]byte, error) {
 	var buf bytes.Buffer
 	gz := gzip.NewWriter(&buf)
@@ -200,7 +201,7 @@ func configArchive(repo, etc string) ([]byte, error) {
 		rel, _ := filepath.Rel(etc, p)
 		rel = filepath.ToSlash(rel)
 		if de.IsDir() {
-			if rel == "ha" {
+			if rel == "ha" || rel == "internet" {
 				return filepath.SkipDir // knotenspezifisch, nie übertragen
 			}
 			fi, err := de.Info()
@@ -258,6 +259,9 @@ func extractConfig(archive []byte, repo, etc string) error {
 			return fmt.Errorf("Ungültiger Eintrag im Konfigurationsarchiv: %q", name)
 		}
 		rest, inEtc := strings.CutPrefix(name, "etc/")
+		if inEtc && (rest == "internet" || strings.HasPrefix(rest, "internet/")) {
+			continue // Archiv eines älteren Servers
+		}
 		if inEtc && rest == ha.MirrorIDName && !dir {
 			io.Copy(io.Discard, tr) // Kennung der Spiegelung einer anderen Fassung: nie die eigene überschreiben (R57)
 			continue

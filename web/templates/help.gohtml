@@ -5168,17 +5168,34 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <p><b>„Die Rücknahme ist noch nicht fertig“</b> heißt: Der Server versucht es alle paar Sekunden selbst weiter. Mit <b>Zurücknehmen</b> stößt du es gleich noch einmal an. Updates und Sicherungen warten so lange, höchstens 24 Stunden. <b>„Nextcloud vertraut dem Zertifikat noch“</b> heißt: Nextcloud hat nicht geantwortet; der Server holt es etwa einen Tag lang nach.</p>
   <p>Das Zertifikat gilt für den <b>ganzen Server</b>: PDH, Betriebssystem-Updates, Nextcloud und ESPHome, Docker nach seinem Neustart. Damit kann die Firewall alles mitlesen, auch Kennwörter und Zugangsschlüssel. Trage deshalb nur ein Zertifikat ein, dessen Fingerabdruck du verglichen hast.</p>
   <h3>Ablauf und Wechsel</h3>
-  <p>60, 30 und 7 Tage vor dem Ablauf und am Ablauftag bekommen die Administratoren eine Nachricht. Das neue Zertifikat trägst du <b>zusätzlich</b> ein, beide gelten nebeneinander. Das alte entfernst du später über <b>Entfernen …</b>. Läuft Docker, setze dabei <b>Docker gleich mit neu starten</b>: Ohne Neustart vertraut Docker dem alten Zertifikat weiter. Das Widget <b>Internetzugang</b> auf der Startseite zeigt Ablauf, Proxy, letzte Prüfung und eine wartende Änderung.</p>
+  <p>60, 30 und 7 Tage vor dem Ablauf und am Ablauftag bekommen die Administratoren eine Nachricht. Das neue Zertifikat trägst du <b>zusätzlich</b> ein, beide gelten nebeneinander. Das alte entfernst du später über <b>Entfernen …</b>. Läuft Docker, setze dabei <b>Docker gleich mit neu starten</b>: Ohne Neustart vertraut Docker dem alten Zertifikat weiter. Das Widget <b>Internetzugang</b> auf der Startseite zeigt Ablauf, Proxy, letzte Prüfung und eine wartende Änderung, im Verbund auch, ob beide Server denselben Stand haben.</p>
+  <h3>Zwei Server im Verbund</h3>
+  <p>Du trägst alles nur einmal ein, am aktiven Server. Beide bekommen dieselben Stammzertifikate und denselben Proxy samt Anmeldung und Ausnahmen. So kommt nach einem Rollentausch auch der andere Server ins Internet. Beide müssen dafür laufen und dieselbe Version des PDH haben. Was die Server untereinander austauschen, geht nie über den Proxy.</p>
+  <div class="hb-howto"><b><i class="ti ti-server-2"></i> So läuft eine Änderung im Verbund ab</b>
+    <ol class="hb-steps">
+      <li><b>Prüfen:</b> Beide Server probieren die Ziele aus. Die Ergebnisse stehen getrennt da, denn der andere kann hinter einer anderen Firewall stehen.</li>
+      <li><b>Anwenden:</b> Zuerst übernimmt der andere Server, danach dieser. Die Karte zeigt den Schritt. Klappt es an einem nicht, behalten beide den alten Stand. Solange der andere Server dran ist, geht noch <b>Abbrechen</b>.</li>
+      <li>Danach hast du wie sonst <b>5 Minuten</b> für <b>Änderung behalten</b>. Bestätigt wird einmal für beide.</li>
+    </ol></div>
+  <p>Der Neustart von PDH oder Docker löst keine Übernahme aus: Der andere Server übernimmt nur, wenn dieser Server ausfällt. Die Wartung im Verbund musst du deshalb nicht einschalten. Solange eine Änderung offen ist, startet kein Update des Verbunds; gelingt eine Rücknahme nicht, sperrt sie höchstens 24 Stunden. Einen Rollentausch hält sie nie auf: Eine unbestätigte Änderung nimmt dann jeder Server von selbst zurück, der andere nach höchstens 30 Minuten. Fällt der andere Server genau beim Bestätigen aus, holt das PDH die Änderung dort einmal nach, sobald er wieder da ist. Fällt der aktive Server gleich nach dem Bestätigen aus und hat der andere bis zu seiner Rückkehr schon zurückgenommen, gilt an beiden wieder der vorige Stand. Die Karte sagt es dir, und du trägst die Änderung neu ein.</p>
+  <div class="hb-howto"><b><i class="ti ti-equal"></i> „Partner abweichend“: So gleichst du die Server an</b>
+    <ol class="hb-steps">
+      <li>Die Karte <b>Server im Verbund</b> zeigt, was an welchem Server eingetragen ist. Verschieden sind sie zum Beispiel nach <code>pdh-internet aus</code> an einem Server, wenn einer neu aufgesetzt oder in den Verbund aufgenommen wurde oder wenn vor dem Verbund schon etwas eingetragen war.</li>
+      <li><b>Angleichen …</b> überträgt den Stand <b>dieses</b> Servers auf den anderen. Was dort sonst vom PDH eingetragen ist, fällt weg. Soll der Stand des anderen gelten, tausche zuerst die Rollen.</li>
+      <li>Kennwort eingeben und <b>Anderen Server angleichen</b>. Dieser Server ändert sich dabei nicht und startet nicht neu.</li>
+    </ol></div>
+  <p><b>Zeuge:</b> Er braucht im Betrieb kein Internet. Nur sein Helfer lädt neue Versionen. Der Zeuge steht auf einem anderen Rechner, dort stellt das PDH nichts um. Die Karte nennt unter <b>Zeuge: Was dort von Hand zu tun ist</b> die Ziele für die Firewall und die Befehle.</p>
   <div class="hb-howto"><b><i class="ti ti-lifebuoy"></i> Notausgang: Das PDH ist nicht erreichbar</b>
     <ol class="hb-steps">
       <li>Am Server anmelden (Bildschirm oder SSH). Internet und PDH werden dafür nicht gebraucht.</li>
       <li><code>sudo pdh-internet status</code> zeigt den Stand.</li>
       <li><code>sudo pdh-internet zurueck</code> nimmt die letzte Änderung zurück.</li>
       <li><code>sudo pdh-internet aus</code> entfernt alle Stammzertifikate und den Proxy, die das PDH eingetragen hat. Von Hand Eingetragenes bleibt. Das ist auch der Weg, wenn der Server ohne Proxy gar nicht ins Internet kommt: Auf der Seite nähme er das Entfernen von selbst zurück.</li>
+      <li>Im Verbund gelten die Befehle nur für den Server, an dem du sie aufrufst. Der andere behält seinen Stand; danach steht auf der Seite „Partner abweichend“.</li>
       <li>Docker startet bei beiden Befehlen nur mit <code>--docker</code> am Ende neu. Ohne diesen Zusatz übernimmt Docker die Änderung erst mit seinem nächsten Neustart. Nur eine noch nicht bestätigte Änderung mit gesetztem Docker-Häkchen nimmt <code>zurueck</code> samt Docker-Neustart zurück.</li>
     </ol>
     <p>Den Befehl gibt es, sobald das erste Mal ein Zertifikat oder ein Proxy angewendet wurde. Läuft gerade eine ältere Fassung des PDH, die noch keinen Proxy kennt, entfernt ihn <code>sudo bash /usr/local/lib/pdh-internet/pdh-internet aus</code>.</p></div>
-  <p><b>Grenzen:</b> Im <b>Verbund</b> mit zwei Servern und im Docker-Testsystem lassen sich noch weder Zertifikate noch ein Proxy eintragen; prüfen und die Freigabeliste drucken geht dort. Bei der Anmeldung am Proxy kann das PDH nur die Art „Basic“, nicht NTLM oder Kerberos, und keine SOCKS-Proxys. Kopien des Zertifikats auf Handys, PCs und Terminals richtet das PDH nicht ein.</p>
+  <p><b>Grenzen:</b> Im Docker-Testsystem lassen sich weder Zertifikate noch ein Proxy eintragen; prüfen und die Freigabeliste drucken geht dort. Bei der Anmeldung am Proxy kann das PDH nur die Art „Basic“, nicht NTLM oder Kerberos, und keine SOCKS-Proxys. Kopien des Zertifikats auf Handys, PCs und Terminals richtet das PDH nicht ein.</p>
   {{template "hb-shots" (dict "Ref" (index $s "internetzugang") "Can" $can)}}
 </section>
 

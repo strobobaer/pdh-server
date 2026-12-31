@@ -10,6 +10,25 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.526] – 2026-12-31
+
+### Neu
+
+- Internetzugang im Verbund: Stammzertifikat und Proxy samt Anmeldung und Ausnahmen trägst du jetzt auch mit zwei Servern ein. Zuerst übernimmt der andere Server, danach der aktive; klappt es an einem nicht, behalten beide den alten Stand.
+- Internetzugang, Karte „Server im Verbund“: Sie zeigt, was an welchem Server eingetragen ist, und meldet „Partner abweichend“. „Angleichen“ überträgt den Stand des aktiven Servers auf den anderen.
+- „Verbindung prüfen“ prüft im Verbund beide Server und zeigt die Ergebnisse getrennt.
+- Widget „Internetzugang“: Es zeigt im Verbund, ob beide Server denselben Stand haben und ob der andere alle Ziele erreicht.
+- Internetzugang: Für den Zeugen steht auf der Seite, welche Ziele er braucht und was dort von Hand zu tun ist.
+
+### Geändert
+
+- Ausfallschutz: Solange eine Änderung am Internetzugang auf Bestätigung wartet, startet kein Update des Verbunds.
+
+### Sicherheit
+
+- Das Kennwort des Proxys geht nur verschlüsselt und nur vom aktiven zum anderen Server. Es steht in keinem Protokoll und nicht in der Datenbank.
+- Internetzugang: „Angleichen“ braucht das Recht „Server-Einstellungen“ ohne Abteilungsgrenze und das eigene Kennwort; alle Administratoren bekommen eine Nachricht.
+
 ## [0.82.525] – 2026-12-30
 
 ### Geändert

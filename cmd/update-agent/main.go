@@ -63,9 +63,10 @@ type updateAgent struct {
 	netCollect  func(context.Context) hostnet.Summary                            // nil = hostnet.Collect über a.run
 	netProbe    func(ctx context.Context, server string) error                   // nil = hostnet.ProbeDNS
 
-	inetRoot  string                                                     // "" = Betrieb; Ordner statt / in Tests (internet.go)
-	inetProbe func(context.Context, inetProbeReq) ([]inet.Result, error) // nil = eigener Prozess
-	inetDraft inetDraft                                                  // geprüfte, noch nicht angewendete Proxy-Angaben (nur im Speicher)
+	inetRoot  string                                                                     // "" = Betrieb; Ordner statt / in Tests (internet.go)
+	inetProbe func(context.Context, inetProbeReq) ([]inet.Result, error)                 // nil = eigener Prozess
+	inetHAFn  func(ctx context.Context, method, path string, body, out any) (int, error) // nil = pdh-ha am Socket (nur Internetzugang)
+	inetDraft inetDraft                                                                  // geprüfte, noch nicht angewendete Proxy-Angaben (nur im Speicher)
 
 	mountUnitShow func(context.Context) (string, error) // nil = „systemctl show pdh -p User -p Group“ (mounts.go)
 

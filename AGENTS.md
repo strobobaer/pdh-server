@@ -755,8 +755,10 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     Freigabeliste; Einzelserver) mit 0.82.507 gebaut, keine Migration (`internal/inet`, `update-agent/internet.go`, `internet_script.sh`,
     `web/internet_access.go`, Labor `deploy/lab/proxy`); offen Browserprüfung am Testverbund und Probe auf `pipi` (nur mit dem Anwender). **Etappe 2**
     (Proxy-Adresse, Ausnahmen, Anmeldung; Einzelserver) mit 0.82.518 gebaut, keine Migration (`inet/proxy.go`, `inet/relay.go`,
-    `update-agent/internet_proxy.go`, `web/internet_proxy.go`, `labor-proxy.sh`); offen Browserprüfung und Probe an einem echten Proxy. Es fehlen
-    Etappe 3 (eigenes Zertifikat des PDH) und 4 (Verbund). PDH-Ziele soll die Firewall nicht aufbrechen.
+    `update-agent/internet_proxy.go`, `web/internet_proxy.go`, `labor-proxy.sh`); offen Browserprüfung und Probe an einem echten Proxy. **Etappe 3**
+    (Verbund; Plan `2026-12-31-proxy-etappe3.md`) mit 0.82.526 gebaut, keine Migration (`inet/node.go`, `pdh-ha/inet_job.go`,
+    `update-agent/internet_node.go`, `web/internet_cluster.go`, `labor-verbund.sh`), im Labor mit zwei Servern geprüft; offen Probe am Testverbund samt Zeuge und Nextcloud (beide Server
+    zuerst auf 0.82.526). Es fehlt Etappe 4 (eigenes Zertifikat des PDH). PDH-Ziele soll die Firewall nicht aufbrechen.
     Dauerregeln: Geändert wird nur im Skript `pdh-internet` (Wecker steht, bevor geschrieben wird; angefasst wird nur Eigenes); maßgeblich ist der
     Server, nie die Datenbank; geprüft wird immer in einem frischen Prozess und nur gegen feste Kennungen aus `inet.Targets`/`AptTargets`; neue
     Dienste mit Ziel im Internet dort eintragen; neue Sätze von Agent und Skript in `inetAgentTexts`.
@@ -771,6 +773,15 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     sie ab. Ziele des Vermittlers entscheidet nur `inet/outside.go`; mit Auflösung und Verbindungsaufbau bleibt er unter der Zeit der Probe
     (10 s); ein Tunnel ohne Daten endet nach 10 Minuten. Nextcloud ändert das Skript nur, wenn es den jetzigen Stand lesen kann (`nc_get`).
     `ALL_PROXY` wird nie gesetzt, `pdh-ha` bekommt keinen Proxy.
+    Dauerregeln zum Verbund: Aufträge führt nur `pdh-ha` am aktiven Server (erst drüben, dann hier; der Stand samt Kennwort nur im Speicher, in `internet.json`
+    nie Angaben); angewendet wird an jedem Server nur vom eigenen Agenten und Skript, mit eigenem Wecker. Den Fortschritt sagen die Zustandsdateien
+    (`inet.ReadNode`), nie die Antwort eines Aufrufs. Bestätigt und zurückgenommen wird zuerst hier, dann zieht `pdh-ha` drüben nach. Von selbst nachgeholt wird nur
+    eine bestätigte Änderung, einmal und in derselben Amtszeit (Ausnahme nach einem Ausfall: `inetHeal`, nur bei gleicher Kennung mit verschiedenem Ausgang); was jemand am Server entfernt, kommt nur über „Angleichen“ zurück. Verglichen wird
+    `Bundle.Key`, nie etwas aus dem Kennwort. Ein Rollentausch wartet nie, und der Auftrag schaltet nie die Wartung ein (der andere Server übernähme sonst nicht). Aufträge
+    tragen Absender und Amtszeit, der Agent fragt sie unmittelbar vor dem Start ab (`inetMay`). Annahme und Update-Start schließen sich unter `daemon.mu` aus. Ein nicht lesbarer
+    Verbund ist nie ein Einzelserver (`ClusterView.Err`). `/etc/pdh/internet/` wird nicht gespiegelt und kommt nicht ins Beitrittsarchiv; hinterlegt, aber nicht eingetragen = `NodeInfo.Loose`; Merker zu Nextcloud liegen im Verbund unter
+    `/etc/pdh/internet-nextcloud` (gespiegelt), dort ändert nur der aktive Server. Neue Meldungen von `pdh-ha` heißen `inetMsg…` und stehen in `inetAgentTexts`. Neue
+    eigene Pakete von `pdh-ha` ins `Dockerfile` des Zeugen.
 
 36. **Cloudflare WARP** (Entwurf `2026-12-30-cloudflare-warp-design.md`, sechs Etappen, neben Tailscale nutzbar): **Etappe 1** (Handys und PCs über den
     vorhandenen Tunnel, Seite „Cloudflare-Geräte“) mit 0.82.519 gebaut (Migrationen 650/651, `warp*.go`, `core/cfaccess`,

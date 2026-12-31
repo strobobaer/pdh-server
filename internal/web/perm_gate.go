@@ -697,7 +697,7 @@ var gateRules = []gateRule{
 	gr(wPost, permVaultUse, "", false, `^/kennwoerter/aufklaerung$`),
 	gr(wPost, permVaultManage, "", false, `^/kennwoerter/verwalten/[a-z0-9-]+/[a-z-]+$`),
 	// Internetzugang: Stammzertifikat und Proxy treffen den ganzen Server – nur ohne Abteilungsgrenze, zusätzlich Kennwort (internet_access.go)
-	gr(wPost, permServerConfig, gateEverywhere, false, `^/admin/server-config/internet/(?:check|apply|remove|confirm|revert|probe|proxy-check|proxy-apply|proxy-remove)$`),
+	gr(wPost, permServerConfig, gateEverywhere, false, `^/admin/server-config/internet/(?:check|apply|remove|confirm|revert|probe|proxy-check|proxy-apply|proxy-remove|sync)$`),
 	// pgAdmin-Anmeldung über das PDH (pgadmin_sso.go): Schalter nur überall; zusätzlich verlangt der Handler system.server_config
 	gr(wPost, permPgadminSSO, gateEverywhere, false, `^/admin/server-config/pgadmin-sso$`),
 	gr(wPost, permCerts, "", false, `^/admin/server-config/certs/(?:settings|add|issue)$`),

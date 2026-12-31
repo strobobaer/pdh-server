@@ -29,7 +29,7 @@ leaks() { # wo das Kennwort (auch kodiert) außer in „login“ steht. Die Must
     grep -rlF -f /tmp/muster /etc /run /var/lib /var/log /usr/local /var/www /opt/pdh 2>/dev/null | grep -v -e /var/lib/docker/ -e /var/lib/containerd/; true'; }
 allowed='^(/etc/pdh-internet/login|/var/lib/pdh-internet/alt(\.[a-z]+)?/proxy/login|/run/credentials/pdh-internet.service/login)$'
 
-direct_off; x 'rm -rf /tmp/git-probe'; START=$(etc)
+direct_off; x 'rm -rf /tmp/git-probe; rmdir /etc/cni/net.d /etc/cni 2>/dev/null; true'; START=$(etc)
 echo "1. Ohne Proxy kein Internet"
 is "gesperrt" "$(probe)" '"state":"down"'
 is "kein Proxy im Status" "$([[ $(api status) == *'"proxy"'* ]] || echo keiner)" keiner

@@ -1733,6 +1733,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/admin/server-config/internet/proxy-check", h.InternetProxyCheckWeb)
 	r.Post("/admin/server-config/internet/proxy-apply", h.InternetProxyApplyWeb)
 	r.Post("/admin/server-config/internet/proxy-remove", h.InternetProxyRemoveWeb)
+	r.Post("/admin/server-config/internet/sync", h.InternetSyncWeb)
 	r.Get("/admin/server-config/cache", h.CachePanelWeb)
 	// Kennwort-Tresor (vault.go): Karte, Angaben, Einrichten, Testmail, Zertifikat, Ein/Aus, Update, Sicherung, Entfernen
 	r.Get("/admin/server-config/vault", h.VaultPanelWeb)

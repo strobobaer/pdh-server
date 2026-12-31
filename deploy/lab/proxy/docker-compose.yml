@@ -47,7 +47,22 @@ services:
     image: "${LABOR_NAME:-pdh-lab-proxy}-debian:local"
     hostname: labor-debian
     networks: {labor: {ipv4_address: 172.31.77.11}}
-volumes: {ca: {}}
+  # Verbund (labor-verbund.sh): zwei Server mit eigener Datenbank und pdh-ha, nur mit „--profile verbund“
+  eins: &verbund
+    <<: *server
+    profiles: [verbund]
+    build: {context: ., dockerfile: Dockerfile.server, args: {BASE: "debian:13", VERBUND: "1"}}
+    image: "${LABOR_NAME:-pdh-lab-proxy}-verbund:local"
+    hostname: eins
+    depends_on: {firewall: {condition: service_started}}
+    volumes: ["${LABOR_BIN:?Ordner mit den Linux-Programmen}:/labor:ro", "pg-eins:/var/lib/postgresql"]
+    networks: {labor: {ipv4_address: 172.31.77.21}}
+  zwei:
+    <<: *verbund
+    hostname: zwei
+    volumes: ["${LABOR_BIN:?Ordner mit den Linux-Programmen}:/labor:ro", "pg-zwei:/var/lib/postgresql"]
+    networks: {labor: {ipv4_address: 172.31.77.22}}
+volumes: {ca: {}, pg-eins: {}, pg-zwei: {}}
 networks:
   labor:
     ipam: {config: [{subnet: 172.31.77.0/24, gateway: 172.31.77.1}]}

@@ -1,6 +1,6 @@
 # Proxy und Zertifikate für den Internetzugang (Kurzentwurf, 29.12.2026)
 
-**Status: vom Anwender bestätigt am 29.12.2026; Etappe 1 (0.82.507) und 2 (0.82.518, samt Anmeldung über den Vermittler) gebaut, es folgen eigenes Zertifikat und Verbund.** Stand `main` 0.82.498, am Code gelesen; an keiner
+**Status: vom Anwender bestätigt am 29.12.2026; Etappe 1 (0.82.507), 2 (0.82.518, samt Anmeldung über den Vermittler) und 3 (Verbund, 0.82.526) gebaut; es folgt Etappe 4 (nur noch das eigene Zertifikat).** Stand `main` 0.82.498, am Code gelesen; an keiner
 Firewall ausprobiert. Was über fremde Programme nicht belegt ist, steht als „offen“ da.
 
 **Antworten des Anwenders (29.12.2026):**
@@ -123,8 +123,12 @@ Verlangt der Proxy Benutzer/Kennwort oder ein Zertifikat, startet ein kleiner Di
 
 - Eintragen am aktiven Server; Übertragung an den Partner über `pdh-ha` nach dem Muster der SSH-Schlüssel (nur aktiv → passiv, mit Amtszeit, Versäumtes wird
   nachgeholt). Das PDH schickt nichts über die Datenbank. **Je Server eigene Prüfung**: Der Partner kann hinter einer anderen Firewall stehen.
-- **Reihenfolge:** erst der passive Server, prüfen, dann der aktive. Kein Anwenden während eines Updates oder ohne erreichbaren Partner. Der Neustart
-  des PDH läuft mit Wartung des Ausfallschutzes, damit er keine Übernahme auslöst; Docker nie an beiden gleichzeitig.
+- **Reihenfolge:** erst der passive Server, prüfen, dann der aktive. Kein Anwenden während eines Updates oder ohne erreichbaren Partner. Docker nie
+  an beiden gleichzeitig. **Ohne Wartung des Ausfallschutzes** (geändert 31.12.2026): Der passive Server übernimmt nur, wenn der andere ganz weg ist
+  (`passiveDuo`/`passiveTrio` in `internal/ha/step.go`), nicht wenn PDH oder Docker neu starten. Eine selbst eingeschaltete Wartung bliebe dagegen an,
+  wenn der aktive Server mitten im Auftrag ausfällt, und verhinderte dann die Übernahme.
+- **Ausfall nach der Bestätigung:** Kennen beide Server dieselbe Änderung mit verschiedenem Ausgang, wird sie beim noch wartenden bestätigt. Hat er schon
+  wegen Zeitablauf zurückgenommen, bekommt der andere einmal den Stand des aktiven Servers; die Seite bittet, die Änderung neu einzutragen.
 - **Rollentausch:** Beide haben die Werte schon, es ist nichts umzustellen. Der Wecker gehört dem jeweiligen Server und läuft weiter. Hat der Partner einen anderen Stand,
   zeigen Seite und Widget „Partner abweichend“. Die Übernahme wird dadurch nie verhindert.
 - **Verbundverkehr nie über den Proxy:** `pdh-ha` bekommt keine `proxy.env`, ein Test wacht darüber. Seine Verbindungen prüfen gegen die eigene
