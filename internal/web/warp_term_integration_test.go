@@ -517,9 +517,10 @@ func TestWarpTermDBCurrent(t *testing.T) {
 	d := newTermDB(t)
 	a := d.device("ztn", "geheim-n")
 	d.e.must(d.give(t, a))
-	r := d.row(t, a)
-	ok := func() bool { return d.h.warpTerm().warpTermCurrent(context.Background(), a, r.Client) }
-	if !ok() || d.h.warpTerm().warpTermCurrent(context.Background(), a, "fremd") {
+	d.e.must(d.topen(t))
+	r, v := d.row(t, a), d.h.warpTerm().warpGateNow(context.Background())
+	ok := func() bool { return d.h.warpTerm().warpTermCurrent(context.Background(), v, a, r.Client) }
+	if !ok() || d.h.warpTerm().warpTermCurrent(context.Background(), v, a, "fremd") {
 		t.Fatal("gültiger Zugang")
 	}
 	for name, sql := range map[string][2]string{
@@ -538,7 +539,7 @@ func TestWarpTermDBCurrent(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if d.h.warpTerm().warpTermCurrent(ctx, a, r.Client) {
+	if d.h.warpTerm().warpTermCurrent(ctx, v, a, r.Client) {
 		t.Error("nicht lesbar gilt als ja")
 	}
 }

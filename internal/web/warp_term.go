@@ -441,23 +441,30 @@ func warpTermRevoke(ctx context.Context, tx pgx.Tx, device string) error {
 	return err
 }
 
-// warpTermCurrent: Gilt der Zugang in diesem Augenblick noch? Der Stand des Eingangs darf fünf Sekunden alt sein, für ein Terminal zählt
-// die Sperre aber sofort: auch wenn sein Benutzer eben gesperrt wurde, und auch an einem Server, der die Rolle gerade abgegeben hat
-// (dessen Datenbank dann nur noch mitliest). Nicht lesbar = nein.
-func (h *warpLane) warpTermCurrent(ctx context.Context, device, client string) bool {
-	if h.Mirror().On || h.sshGiving() {
+// warpTermCurrent: Gilt der Zugang in diesem Augenblick noch? Die Sicht des Eingangs (v) darf fünf Sekunden alt sein. Für ein Terminal
+// zählt aber sofort, wenn es gesperrt wird, wenn der Zugang geschlossen wird oder ruht und wenn sein Dienst-Token nicht mehr als geprüft
+// gilt. Auch ein Server, der die Rolle gerade abgegeben hat, weist ab: Seine Datenbank liest dann nur noch mit. Nicht lesbar = nein.
+func (h *warpLane) warpTermCurrent(ctx context.Context, v warpGateView, device, client string) bool {
+	if h.Mirror().On || h.sshGiving() || h.warpClosingNow() {
 		return false
-	}
-	if h.warpTerms.rows != nil || h.db == nil { // nur Tests
-		rows, err := h.warpTermRows(ctx)
-		return err == nil && slices.ContainsFunc(rows, func(r warpTermRow) bool { return r.Device == device && r.Client == client && r.OK(time.Now()) })
 	}
 	ctx, cancel := context.WithTimeout(ctx, warpGateWait)
 	defer cancel()
-	var ok bool
-	err := h.db.QueryRow(ctx, `SELECT NOT pg_is_in_recovery() AND EXISTS (SELECT 1 FROM warp_terminals w JOIN terminal_devices d ON d.id = w.device_id JOIN users u ON u.id = d.user_id
-		WHERE w.device_id::text = LOWER($1) AND w.client_id = $2 AND w.token_id <> '' AND w.blocked_at IS NULL AND NOT w.cf_off AND w.expires_at > NOW() AND `+deviceActiveSQL+`)`, device, client).Scan(&ok)
-	return err == nil && ok
+	var token, account string
+	if h.warpTerms.rows != nil || h.db == nil { // nur Tests
+		rows, err := h.warpTermRows(ctx)
+		i := slices.IndexFunc(rows, func(r warpTermRow) bool { return r.Device == device && r.Client == client && r.OK(time.Now()) })
+		if err != nil || i < 0 {
+			return false
+		}
+		token, account = rows[i].TokenID, rows[i].Account
+	} else if err := h.db.QueryRow(ctx, `SELECT w.token_id, w.account FROM warp_terminals w JOIN terminal_devices d ON d.id = w.device_id JOIN users u ON u.id = d.user_id
+		WHERE NOT pg_is_in_recovery() AND w.device_id::text = LOWER($1) AND w.client_id = $2 AND w.token_id <> '' AND w.blocked_at IS NULL AND NOT w.cf_off
+			AND w.expires_at > NOW() AND `+deviceActiveSQL, device, client).Scan(&token, &account); err != nil {
+		return false
+	}
+	c, err := h.warpLoadE(ctx)
+	return err == nil && c.Open() && !c.Resting(time.Now()) && c.AUD == v.AUD && strings.EqualFold(c.Host, v.Host) && c.Account == account && slices.Contains(c.Proven, token)
 }
 
 // warpTermBlock sperrt ein Terminal von Hand. Im PDH gilt es sofort; Regel und Token folgen gleich oder beim nächsten Lauf.

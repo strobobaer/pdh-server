@@ -215,7 +215,7 @@ func (h *warpLane) warpServe(w http.ResponseWriter, r *http.Request, next http.H
 	c, why := h.warpAdmit(r, v)
 	if why == "" && h.term() {
 		why = h.warpTermSession(r, v.Terms[c.Service])
-		if why == "" && !h.warpTermCurrent(r.Context(), v.Terms[c.Service], c.Service) {
+		if why == "" && !h.warpTermCurrent(r.Context(), v, v.Terms[c.Service], c.Service) {
 			why = warpNoTerm
 		}
 	}

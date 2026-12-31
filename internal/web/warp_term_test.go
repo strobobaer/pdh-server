@@ -391,6 +391,33 @@ func TestWarpTermGate(t *testing.T) {
 			t.Errorf("nach %s: kommt nicht mehr herein", name)
 		}
 	}
+	// Die gemerkte Sicht des Eingangs ist noch „offen“, der gespeicherte Stand aber weiter: sofort draußen.
+	for name, change := range map[string]func(*warpState){
+		"wird geschlossen":     func(c *warpState) { c.Phase = warpClosing },
+		"ruht":                 func(c *warpState) { c.CheckBad = warpProbeMax },
+		"nicht mehr geprüft":   func(c *warpState) { c.Proven = []string{"tok2"} },
+		"neue Anwendung":       func(c *warpState) { c.AUD = "andere" },
+		"anderes Konto":        func(c *warpState) { c.Account = "acc9" },
+		"Stand ist weggeräumt": func(c *warpState) { *c = warpState{} },
+	} {
+		if code, _, _ := ask(termReq("GET", "/terminal", good, a)); code != 204 {
+			t.Fatalf("vor „%s“: %d", name, code)
+		}
+		l.tmu.Lock()
+		was := l.tstate
+		change(&l.tstate) // ohne warpTermForget: etwa vom anderen Server gespeichert
+		l.tmu.Unlock()
+		if v := l.h.warpTerm().warpGateNow(context.Background()); !v.Open || v.Terms["c1.access"] == "" {
+			t.Fatalf("„%s“: Die gemerkte Sicht ist nicht mehr alt", name)
+		}
+		code, _, _ := ask(termReq("GET", "/terminal", good, a))
+		l.tmu.Lock()
+		l.tstate = was
+		l.tmu.Unlock()
+		if code == 204 {
+			t.Errorf("%s: kommt mit alter Sicht noch herein", name)
+		}
+	}
 	dup := termRow("2", termB)
 	dup.Client = "c1.access"
 	l.setRows(termRow("1", termA), dup)
@@ -538,6 +565,27 @@ func TestWarpTermProven(t *testing.T) {
 	check(18 * time.Minute)
 	if got := in(); len(got) != 1 {
 		t.Errorf("von selbst wieder zugelassen: %v", got)
+	}
+}
+
+// Beim Einschalten wird die Regel vor der letzten Probe nachgelesen; geprüft gilt erst, was danach auch geprobt ist.
+func TestWarpTermOpenOrder(t *testing.T) {
+	l := newTermLab(t)
+	l.out = func(_ int, c warpState) warpOutside {
+		if len(c.Proven) != 0 || len(l.tnow().Proven) != 0 {
+			t.Error("vor der Probe schon als geprüft geführt")
+		}
+		return warpOutside{}
+	}
+	if err := l.topen(t); err != nil || !l.tnow().Open() || l.probes != 2 || len(l.tnow().Proven) != 2 {
+		t.Fatalf("Reihenfolge: %v, %d Proben, %+v", err, l.probes, l.tnow())
+	}
+	// Ist die Regel schon vor der letzten Probe falsch, wird nicht mehr geprobt und nichts geöffnet.
+	l = newTermLab(t)
+	l.f.afterPut = func() { l.f.reusable[0].Decision = "bypass" }
+	_ = l.topen(t)
+	if l.tnow().Open() || l.probes != 1 || len(l.tnow().Proven) != 0 {
+		t.Errorf("mit falscher Regel: %d Proben, %+v", l.probes, l.tnow())
 	}
 }
 

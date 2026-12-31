@@ -326,16 +326,17 @@ func (h *warpLane) warpOpenSteps(ctx context.Context, c *warpState, emails []str
 	if err := step("Zweite Probe von außen"); err != nil {
 		return err
 	}
-	if g, err := h.warpProbeWait(ctx, *c, 3, h.warpStopped); err != nil {
-		return err
-	} else if g.Err != "" {
-		return errors.New("Zweite Probe von außen nicht bestanden: " + g.Err)
-	}
+	// Wie in warpProve: erst die Regel samt Ziel nachlesen, dann proben, dann gelten die Terminals als geprüft
 	g := h.warpReadRule(ctx, a, *c, true)
 	if g.err != nil {
 		return g.err
 	} else if g.bad != "" || c.term() && g.note != "" {
 		return errors.New(firstNonEmpty(g.bad, g.note))
+	}
+	if g, err := h.warpProbeWait(ctx, *c, 3, h.warpStopped); err != nil {
+		return err
+	} else if g.Err != "" {
+		return errors.New("Zweite Probe von außen nicht bestanden: " + g.Err)
 	}
 	if c.term() {
 		c.Proven = warpBoth(g.who, emails)
