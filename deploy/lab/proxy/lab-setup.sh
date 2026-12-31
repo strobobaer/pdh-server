@@ -89,3 +89,29 @@ ExecStart=/bin/mount --make-rshared /
 WantedBy=sysinit.target
 E
 systemctl enable lab-mount lab-route lab-bin pdh pdh-update-agent
+[[ -n ${VERBUND:-} ]] || exit 0
+
+# Verbund: Datenbank am Server selbst, dazu pdh-ha wie von scripts/install-pdh-ha.sh eingerichtet
+groupadd -f --system pdh; install -d -m 700 /etc/pdh/ha; mkdir -p /opt/pdh/uploads; chown pdh:pdh /opt/pdh/uploads
+sed -i 's/^PDH_DATABASE_HOST=.*/PDH_DATABASE_HOST=127.0.0.1/' /etc/pdh/pdh.env
+cp /etc/pdh/pdh.env /opt/pdh/.env; chmod 600 /opt/pdh/.env /etc/pdh/pdh.env; chown pdh /opt/pdh/.env
+sed -i 's#install -m 755 /labor/pdh /labor/pdh-update-agent#install -m 755 /labor/pdh /labor/pdh-update-agent /labor/pdh-ha#; s/^Before=.*/& pdh-ha.service/' /etc/systemd/system/lab-bin.service
+cat >/etc/systemd/system/pdh-ha.service <<'E'
+[Unit]
+Description=PDH Ausfallschutz (pdh-ha)
+After=network-online.target lab-bin.service
+Wants=network-online.target
+[Service]
+Type=simple
+Environment=PDH_REPO=/opt/pdh
+ExecStart=/usr/local/bin/pdh-ha run
+Restart=always
+RestartSec=2
+RuntimeDirectory=pdh-ha
+RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
+StateDirectory=pdh-ha
+[Install]
+WantedBy=multi-user.target
+E
+systemctl enable pdh-ha

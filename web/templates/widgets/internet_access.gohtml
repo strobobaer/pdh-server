@@ -41,7 +41,7 @@
 
 {{define "internet-proxy"}}
 <div class="card" id="internet-proxy">
-  <div class="card-title"><span><i class="ti ti-route" aria-hidden="true"></i> {{t "Proxy"}}</span><span class="sc-sub">{{t "gilt für den ganzen Server"}}</span></div>
+  <div class="card-title"><span><i class="ti ti-route" aria-hidden="true"></i> {{t "Proxy"}}</span><span class="sc-sub">{{if .HA}}{{t "gilt für beide Server"}}{{else}}{{t "gilt für den ganzen Server"}}{{end}}</span></div>
   <p class="sc-sub" style="margin:0 0 var(--sp-3)">{{t "Nur nötig, wenn der Server nicht direkt ins Internet darf, sondern über einen Proxy gehen muss. Adresse und Anmeldung nennt der Betreuer der Firewall."}}</p>
   {{with .Proxy.Now}}<div class="ia-box{{if and .Relay (not .RelayUp)}} err{{end}}">{{template "internet-proxy-view" .}}
     {{if and .Relay (not .RelayUp)}}<p class="ia-err" style="margin:0 0 var(--sp-2)"><i class="ti ti-plug-off" aria-hidden="true"></i> {{t "Die Verbindung zum Proxy läuft nicht. Der Server kommt so nicht ins Internet. Am Server nachsehen:"}} <code>systemctl status pdh-internet</code></p>{{end}}
@@ -175,7 +175,7 @@
 </div>
 
 <div class="card">
-  <div class="card-title"><span><i class="ti ti-certificate" aria-hidden="true"></i> {{t "Stammzertifikate der Firewall"}}</span><span class="sc-sub">{{t "gilt für den ganzen Server"}}</span></div>
+  <div class="card-title"><span><i class="ti ti-certificate" aria-hidden="true"></i> {{t "Stammzertifikate der Firewall"}}</span><span class="sc-sub">{{if .HA}}{{t "gilt für beide Server"}}{{else}}{{t "gilt für den ganzen Server"}}{{end}}</span></div>
   <p class="sc-sub" style="margin:0 0 var(--sp-3)">{{t "Nur nötig, wenn die Firewall verschlüsselte Verbindungen aufbricht. Das Zertifikat weist das PDH nicht aus und gibt es nicht frei – es sorgt nur dafür, dass der Server der Firewall glaubt."}}</p>
   {{range .Certs}}<div class="ia-box{{if ne .Kind "ok"}} {{.Kind}}{{end}}">{{template "internet-cert" .}}
     {{if and (not $.WhyNot) (not $.Polling)}}<details><summary class="ia-err" style="cursor:pointer">{{t "Entfernen …"}}</summary>
