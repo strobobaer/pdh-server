@@ -235,7 +235,7 @@ func TestVisitStaffAndReset(t *testing.T) {
 	if got == nil || got.AssignedTo == nil || *got.AssignedTo != other || got.GroupID == nil || *got.GroupID != f.groupA || !got.StaffManual {
 		t.Fatalf("nach dem Besetzen: %+v", got)
 	}
-	moved := v.Day.AddDate(0, 0, 3).Format(dayISO)
+	moved := dueWorkday(t, f.pool, v.Day.AddDate(0, 0, 3)).Format(dayISO)
 	if w := f.postJSON(f.editA, f.roleEditA, f.h.MaintenanceVisitMoveWeb, "/maintenance/visits/"+v.ID+"/move", v.ID, `{"to_date":"`+moved+`"}`); w.Code != http.StatusOK {
 		t.Fatalf("verschieben: %d", w.Code)
 	}
