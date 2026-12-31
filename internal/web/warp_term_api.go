@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -24,6 +25,10 @@ const (
 	msgCFTermPlain = "Den Zugang gibt es nur verschlüsselt: über https im Haus oder über das Tailnet"
 	msgCFTermNone  = "Für dieses Terminal ist kein Zugang über Cloudflare freigegeben"
 	msgCFTermOld   = "Dieses Geheimnis ist nicht mehr das neueste"
+	msgCFTermEnded = "Der Zugang dieses Terminals über Cloudflare ist im PDH gesperrt"
+
+	// codeCFTermEnded unterscheidet diese Absage von der 401 wegen eines unbekannten Geräte-Geheimnisses (terminalBearer). Vertrag, nie ändern.
+	codeCFTermEnded = "cloudflare_gesperrt"
 )
 
 // warpTermDirect: Wege, auf denen sich das Terminal erst ausweist. Dort vergleicht warpTermSame, nachdem das Geheimnis geprüft ist.
@@ -70,6 +75,58 @@ func (h *warpLane) warpTermSession(r *http.Request, device string) string {
 		return warpNoPair
 	}
 	return ""
+}
+
+// warpTermEnds: Sperrgründe, die das Terminal erfahren darf. Abgelaufen und abgebrochen gehören nicht dazu, ein neuer Grund erst nach Prüfung.
+var warpTermEnds = []string{warpTermByHand, warpTermGone, warpTermLost, warpTermLeaked, warpTermSwapped}
+
+// warpTermEnded: Darf eine abgewiesene Statusabfrage 401 mit codeCFTermEnded statt 403 bekommen? Danach löscht das Terminal das Geheimnis,
+// mit dem es gefragt hat. Deshalb nur, wenn der Nachweis schon geprüft ist (client stammt daraus) und das PDH genau diesen Zugang aus einem
+// Grund aus warpTermEnds gesperrt hat. Eine solche Sperre nimmt es im Betrieb nie zurück; ein neuer Zugang hat ein neues Geheimnis. Nur nach
+// Datenverlust oder dem Zurückspielen einer Sicherung kann die Zeile wieder ungesperrt sein; dann braucht das Terminal ein neues Geheimnis.
+// Abgelaufen, bei Cloudflare abgeschaltet, unbekannt oder nicht lesbar heißt nein. Gilt für das Terminal schon ein neuer Zugang, ebenfalls.
+// Herein kommt dadurch nichts.
+func (h *warpLane) warpTermEnded(r *http.Request, v warpGateView, client string) bool {
+	if !h.term() || client == "" || !v.Open || r.Method != http.MethodGet || r.URL.Path != "/api/terminal/v1/device" || !hasBearer(r) ||
+		h.Mirror().On || h.sshGiving() || h.warpClosingNow() {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), warpGateWait)
+	defer cancel()
+	c, err := h.warpLoadE(ctx)
+	if err != nil || !c.Open() || c.Resting(time.Now()) || c.AUD != v.AUD || !strings.EqualFold(c.Host, v.Host) {
+		return false
+	}
+	rows, err := h.warpTermRows(ctx)
+	if err != nil {
+		return false
+	}
+	var row *warpTermRow
+	for i := range rows {
+		if rows[i].Client == client {
+			if row != nil {
+				return false
+			}
+			row = &rows[i]
+		}
+	}
+	if row == nil || row.Blocked.IsZero() || !slices.Contains(warpTermEnds, row.Why) || row.TokenID == "" || row.Account != c.Account {
+		return false
+	}
+	for _, o := range rows {
+		if row.Device != "" && o.Blocked.IsZero() && strings.EqualFold(o.Device, row.Device) {
+			return false
+		}
+	}
+	if h.db == nil { // nur Tests
+		return true
+	}
+	// Nur am schreibenden Server, und nie für das Geheimnis eines anderen Terminals, das noch gekoppelt ist (vertauschte Zugänge)
+	var sure bool
+	err = h.db.QueryRow(ctx, `SELECT NOT pg_is_in_recovery() AND NOT EXISTS (SELECT 1 FROM terminal_devices d JOIN users u ON u.id = d.user_id
+		WHERE d.secret_sha256 = $1 AND d.id::text <> LOWER($2) AND `+deviceActiveSQL+`)`,
+		hashDeviceSecret(strings.TrimSpace(r.Header.Get("Authorization")[7:])), row.Device).Scan(&sure)
+	return err == nil && sure
 }
 
 // warpTermSame: Kam die Anfrage über den Zugang eines Terminals, muss sie auch von diesem stammen.

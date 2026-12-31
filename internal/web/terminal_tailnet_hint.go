@@ -17,7 +17,7 @@ const (
 	terminalTailnetSeenEvery     = time.Hour
 )
 
-// terminalTailnetHint: soll der Hinweis erscheinen? route ist die Anzeige („LAN“/„Tailnet“),
+// terminalTailnetHint: soll der Hinweis erscheinen? route ist die Anzeige („LAN“/„Tailnet“/„Cloudflare“),
 // nameSet der Zeitpunkt des hinterlegten Tailnet-Namens (nil = keiner eingetragen),
 // seen der letzte gemeldete Tailnet-Weg (nil = nie), paired der Kopplungszeitpunkt.
 func terminalTailnetHint(route string, online bool, paired time.Time, nameSet, seen *time.Time, now time.Time) bool {

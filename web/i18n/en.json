@@ -11119,5 +11119,6 @@
  "Karten an Terminals über Cloudflare: Der Schalter dafür erscheint hier, sobald sich ein gekoppeltes Terminal mit eigenem Zugang in den letzten 10 Minuten über Cloudflare gemeldet hat. Den Zugang gibst du ihm auf der Seite": "Cards at terminals via Cloudflare: The switch for this appears here as soon as a paired terminal with its own access has reported via Cloudflare within the last 10 minutes. You give it access on the page",
  "Ungültige Angabe in der Adresse: %s. Dafür gilt die Vorgabe.": "Invalid value in the address: %s. The default applies instead.",
  "„Von“ lag nach „Bis“. Die beiden Tage sind getauscht.": "“From” was after “To”. The two days have been swapped.",
- "Der Zeitraum umfasst höchstens fünf Jahre und beginnt deshalb am %s.": "The period covers five years at most and therefore starts on %s."
+ "Der Zeitraum umfasst höchstens fünf Jahre und beginnt deshalb am %s.": "The period covers five years at most and therefore starts on %s.",
+ "Nimmst du einen anderen Namen als bisher, braucht jedes Terminal ein neues Geheimnis. Drücke dann nach dem Einschalten bei jedem Terminal „Erneuern“. Es holt das neue Geheimnis im Haus über https oder über das Tailnet ab; bis dahin kommt es über Cloudflare nicht herein.": "If you use a different name than before, every terminal needs a new secret. After switching on, press “Renew” for each terminal. It fetches the new secret on site via https or via the tailnet; until then it cannot get in via Cloudflare."
 }

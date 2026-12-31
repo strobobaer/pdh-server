@@ -77,6 +77,7 @@ type warpLaneView struct {
 	Block                               []string
 	Count                               int
 	Resting, Stale                      bool
+	NewName                             bool // Terminals haben ein Geheimnis für den bisherigen Namen: Ein anderer braucht neue
 }
 
 // Dev: die Karte „Zugang“ für Handys und PCs.
@@ -693,6 +694,10 @@ func (h *Handler) warpTermRender(ctx context.Context, d *warpPageData, hostIn st
 	v.Stale = v.C.Open() && len(warpBoth(ok, v.C.Proven)) != len(ok)
 	if v.Can {
 		if !v.C.Active() {
+			// Einen bisherigen Namen gibt es, wenn er noch dasteht oder nach dem Ausschalten freigegeben wurde
+			v.NewName = (v.C.Host != "" || !v.C.ClosedAt.IsZero()) && slices.ContainsFunc(rows, func(r warpTermRow) bool {
+				return r.Blocked.IsZero() && (!r.Fetched.IsZero() || !r.Confirmed.IsZero() || r.Version > 1)
+			})
 			v.Block = l.warpBlock(ctx, ps)
 		}
 		if d.TermPick, err = h.warpTermPick(ctx); err != nil {

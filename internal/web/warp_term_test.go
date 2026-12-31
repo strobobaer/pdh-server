@@ -733,3 +733,185 @@ func TestWarpTermStat(t *testing.T) {
 		}
 	}
 }
+
+// Ein gesperrtes Terminal erfährt es über Cloudflare: 401 mit JSON, aber nur bei der Statusabfrage, nur mit gültigem Nachweis und nur, wenn
+// das PDH den Zugang selbst endgültig gesperrt hat. Sonst bleibt es bei der Seite mit 403, denn nach 401 löscht das Terminal sein Geheimnis.
+func TestWarpTermTellsBlocked(t *testing.T) {
+	l := newTermLab(t)
+	sign := warpSigner(t, l.warpLab)
+	l.h.warpTerms.gate.client = l.h.warpGate.client
+	if err := l.topen(t); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.open(t); err != nil {
+		t.Fatal(err)
+	}
+	proof := func(client string, change func(jwt.MapClaims)) string {
+		return sign("", func(c jwt.MapClaims) {
+			delete(c, "email")
+			c["aud"], c["sub"], c["common_name"] = []string{l.tnow().AUD}, "", client
+			if change != nil {
+				change(c)
+			}
+		})
+	}
+	good := proof("c1.access", nil)
+	status := func(proof string) *http.Request {
+		r := termReq("GET", "/api/terminal/v1/device", proof)
+		r.Header.Set("Authorization", "Bearer x")
+		return r
+	}
+	ask := func(name string, r *http.Request, want int) {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		l.h.WarpMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(204)
+		})).ServeHTTP(rec, r)
+		body, kind := rec.Body.String(), rec.Header().Get("Content-Type")
+		if rec.Code != want {
+			t.Errorf("%s: %d statt %d", name, rec.Code, want)
+		}
+		switch rec.Code {
+		case 401:
+			var e struct{ Error, Code string }
+			if json.Unmarshal(rec.Body.Bytes(), &e) != nil || e.Error == "" || e.Code != "cloudflare_gesperrt" || !strings.HasPrefix(kind, "application/json") || rec.Header().Get("Cache-Control") != "no-store" {
+				t.Errorf("%s: Antwort %q %s", name, kind, body)
+			}
+		case 403:
+			if !strings.HasPrefix(kind, "text/html") || r.Method != "HEAD" && !strings.Contains(body, "<title>PDH</title><h1>") {
+				t.Errorf("%s: Seite %q %s", name, kind, body)
+			}
+		}
+	}
+	blocked := func() warpTermRow { r := termRow("1", termA); r.Blocked, r.Why = time.Now(), warpTermByHand; return r }
+	other := termRow("2", termB)
+
+	ask("gültig", status(good), 204)
+	gone := blocked()
+	gone.Device, gone.Active, gone.Why = "", false, warpTermGone
+	swapped := blocked()
+	swapped.Why = warpTermSwapped // und der neue ist inzwischen auch weg
+	for name, row := range map[string]warpTermRow{"gesperrt": blocked(), "entkoppelt und gelöscht": gone, "ersetzt": swapped} {
+		l.setRows(row, other)
+		ask(name, status(good), 401)
+	}
+
+	// Nicht endgültig oder nicht eindeutig: nie 401.
+	for name, change := range map[string]func(*warpTermRow){
+		"abgelaufen":                  func(r *warpTermRow) { r.Expires = time.Now().Add(-time.Second) },
+		"bei Cloudflare abgeschaltet": func(r *warpTermRow) { r.Off = true },
+		"Konto gerade nicht aktiv":    func(r *warpTermRow) { r.Active = false },
+		"gesperrt, anderes Konto":     func(r *warpTermRow) { r.Blocked, r.Why, r.Account = time.Now(), warpTermByHand, "acc9" },
+		"gesperrt, ohne Kennung":      func(r *warpTermRow) { r.Blocked, r.Why, r.TokenID = time.Now(), warpTermByHand, "" },
+		"abgelaufen und ersetzt":      func(r *warpTermRow) { r.Blocked, r.Why = time.Now(), warpTermExpired },
+		"Anlegen abgebrochen":         func(r *warpTermRow) { r.Blocked, r.Why = time.Now(), warpTermHalf },
+		"gesperrt ohne Grund":         func(r *warpTermRow) { r.Blocked = time.Now() },
+	} {
+		row := termRow("1", termA)
+		change(&row)
+		l.setRows(row, other)
+		ask(name, status(good), 403)
+	}
+	l.setRows(other)
+	ask("Zeile weggeräumt", status(good), 403)
+	fresh := termRow("3", termA)
+	l.setRows(blocked(), fresh, other)
+	ask("ersetzt, neuer Zugang gilt", status(good), 403) // sonst löschte das Terminal auch den neuen, schon abgeholten
+	twin := other
+	twin.Client, twin.Blocked, twin.Why = "c1.access", time.Now(), warpTermByHand
+	l.setRows(blocked(), twin)
+	ask("doppelte Client-ID", status(good), 403)
+
+	l.setRows(blocked(), other)
+	for name, r := range map[string]*http.Request{
+		"ohne Geheimnis":      termReq("GET", "/api/terminal/v1/device", good),
+		"anderer Weg":         func() *http.Request { r := status(good); r.URL.Path = "/api/terminal/v1/functions"; return r }(),
+		"Ereigniskanal":       func() *http.Request { r := status(good); r.URL.Path = "/terminal/events"; return r }(),
+		"Schrägstrich":        func() *http.Request { r := status(good); r.URL.Path += "/"; return r }(),
+		"POST":                func() *http.Request { r := status(good); r.Method = "POST"; return r }(),
+		"HEAD":                func() *http.Request { r := status(good); r.Method = "HEAD"; return r }(),
+		"Seite":               termReq("GET", "/terminal", good, l.cookie(t, sessionCookieName, map[string]any{"device": termA})),
+		"ohne Nachweis":       status(""),
+		"unbekannter Token":   status(proof("c9.access", nil)),
+		"Nachweis abgelaufen": status(proof("c1.access", func(c jwt.MapClaims) { c["exp"] = time.Now().Add(-time.Hour).Unix() })),
+		"andere Anwendung":    status(proof("c1.access", func(c jwt.MapClaims) { c["aud"] = []string{l.now().AUD} })),
+		"Nachweis mit Person": status(proof("c1.access", func(c jwt.MapClaims) { c["sub"] = "s1" })),
+		"nicht über den Tunnel": func() *http.Request {
+			r := status(good)
+			r.RemoteAddr = "192.168.1.30:4000"
+			return r
+		}(),
+	} {
+		ask(name, r, 403)
+	}
+	r := warpReq("intern.firma.de", good) // der Zugang der Personen
+	r.URL.Path = "/api/terminal/v1/device"
+	r.Header.Set("Authorization", "Bearer x")
+	ask("Name der Personen", r, 403)
+
+	// Stand oder Tabelle nicht lesbar, Zugang ruht oder schließt: 403.
+	rows, store := l.h.warpTerms.rows, l.h.warpTerms.store
+	l.h.warpTerms.rows = func() ([]warpTermRow, error) { return nil, errWarpMoved }
+	ask("Tabelle nicht lesbar, alte Sicht", status(good), 403)
+	l.h.warpTermForget()
+	ask("Tabelle nicht lesbar", status(good), 403)
+	l.h.warpTerms.rows = rows
+	l.h.warpTermForget()
+	ask("wieder lesbar", status(good), 401)
+	l.h.warpTerms.store = func(*warpState) (warpState, error) { return warpState{}, errWarpMoved }
+	ask("Stand nicht lesbar, alte Sicht", status(good), 403)
+	l.h.warpTerms.store = store
+	for name, change := range map[string]func(*warpState){
+		"schließt":       func(c *warpState) { c.Phase = warpClosing },
+		"ruht":           func(c *warpState) { c.CheckBad = warpProbeMax },
+		"neue Anwendung": func(c *warpState) { c.AUD = "andere" },
+	} {
+		l.tmu.Lock()
+		was := l.tstate
+		change(&l.tstate)
+		l.tmu.Unlock()
+		ask(name, status(good), 403)
+		l.tmu.Lock()
+		l.tstate = was
+		l.tmu.Unlock()
+	}
+	l.h.warpTerms.shut.Add(1)
+	ask("wird gerade ausgeschaltet", status(good), 403)
+	l.h.warpTerms.shut.Add(-1)
+	ask("am Ende wieder", status(good), 401)
+}
+
+// Vor dem Einschalten steht da, was ein anderer Name für die Terminals bedeutet – sobald es einen bisherigen Namen gibt und eines ein
+// Geheimnis dafür hat.
+func TestWarpTermNameHint(t *testing.T) {
+	l := newTermLab(t)
+	page := func() string { return warpSend(l.warpLab, l.h.WarpPage, warpPath, nil) }
+	const hint = `id="wp-term-name"`
+	if strings.Contains(page(), hint) {
+		t.Error("Hinweis auf einen anderen Namen, obwohl es noch nie einen gab")
+	}
+	l.tmu.Lock()
+	l.tstate.ClosedAt = time.Now() // ausgeschaltet, Name schon freigegeben: Die Terminals haben ihn noch
+	l.tmu.Unlock()
+	if !strings.Contains(page(), hint) {
+		t.Error("Hinweis fehlt nach dem Freigeben des Namens")
+	}
+	l.tmu.Lock()
+	l.tstate.Host, l.tstate.ClosedAt = "terminal.firma.de", time.Time{}
+	l.tmu.Unlock()
+	if out := page(); strings.Count(out, hint) != 1 || !strings.Contains(out, "braucht jedes Terminal ein neues Geheimnis") {
+		t.Error("Hinweis fehlt vor dem Einschalten")
+	}
+	renewed := termRow("1", termA)
+	renewed.Version, renewed.Waiting, renewed.Confirmed = 2, true, time.Time{}
+	l.setRows(renewed)
+	if !strings.Contains(page(), hint) {
+		t.Error("nach dem Erneuern hat das Terminal noch das alte Geheimnis")
+	}
+	waits, gone := termRow("1", termA), termRow("2", termB)
+	waits.Waiting, waits.Confirmed, gone.Blocked = true, time.Time{}, time.Now()
+	l.setRows(waits, gone)
+	if strings.Contains(page(), hint) {
+		t.Error("Hinweis, obwohl noch kein Terminal ein Geheimnis hat")
+	}
+}

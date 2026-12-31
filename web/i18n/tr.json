@@ -11119,5 +11119,6 @@
  "Karten an Terminals über Cloudflare: Der Schalter dafür erscheint hier, sobald sich ein gekoppeltes Terminal mit eigenem Zugang in den letzten 10 Minuten über Cloudflare gemeldet hat. Den Zugang gibst du ihm auf der Seite": "Cloudflare üzerinden terminallerde kartlar: Bunun anahtarı, kendi erişimi olan eşleştirilmiş bir terminal son 10 dakika içinde Cloudflare üzerinden bildirimde bulunur bulunmaz burada görünür. Erişimi şu sayfada verirsin:",
  "Ungültige Angabe in der Adresse: %s. Dafür gilt die Vorgabe.": "Adreste geçersiz değer: %s. Bunun yerine varsayılan geçerlidir.",
  "„Von“ lag nach „Bis“. Die beiden Tage sind getauscht.": "“Başlangıç”, “Bitiş”ten sonraydı. İki gün yer değiştirdi.",
- "Der Zeitraum umfasst höchstens fünf Jahre und beginnt deshalb am %s.": "Dönem en fazla beş yılı kapsar ve bu nedenle %s tarihinde başlar."
+ "Der Zeitraum umfasst höchstens fünf Jahre und beginnt deshalb am %s.": "Dönem en fazla beş yılı kapsar ve bu nedenle %s tarihinde başlar.",
+ "Nimmst du einen anderen Namen als bisher, braucht jedes Terminal ein neues Geheimnis. Drücke dann nach dem Einschalten bei jedem Terminal „Erneuern“. Es holt das neue Geheimnis im Haus über https oder über das Tailnet ab; bis dahin kommt es über Cloudflare nicht herein.": "Öncekinden farklı bir ad kullanırsan her terminalin yeni bir gizli anahtara ihtiyacı olur. Açtıktan sonra her terminalde “Yenile” düğmesine bas. Terminal yeni anahtarı şirket içinde https üzerinden veya Tailnet üzerinden alır; o zamana kadar Cloudflare üzerinden giremez."
 }

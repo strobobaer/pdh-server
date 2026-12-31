@@ -6,10 +6,10 @@ import (
 	"testing"
 )
 
-// Nur genau "lan" und "tailnet" gelten; alles andere (Großschreibung, Leerzeichen, Fremdes, leer) liefert "".
+// Nur genau "lan", "tailnet" und "cloudflare" gelten; alles andere (Großschreibung, Leerzeichen, Fremdes, leer) liefert "".
 func TestTerminalRoute(t *testing.T) {
 	for _, c := range []struct{ v, want string }{
-		{"", ""}, {"lan", "lan"}, {"tailnet", "tailnet"}, {"LAN", ""}, {"vpn", ""}, {" tailnet", ""}, {"tailnet ", ""}, {"Tailnet", ""},
+		{"", ""}, {"lan", "lan"}, {"tailnet", "tailnet"}, {"cloudflare", "cloudflare"}, {"Cloudflare", ""}, {"LAN", ""}, {"vpn", ""}, {" tailnet", ""}, {"tailnet ", ""}, {"Tailnet", ""},
 	} {
 		r := httptest.NewRequest("GET", "/", nil)
 		if c.v != "" {
@@ -32,6 +32,7 @@ func TestTerminalRouteUpdate(t *testing.T) {
 		{false, "", nil, true},
 		{true, "lan", "lan", true},
 		{true, "tailnet", "tailnet", true},
+		{true, "cloudflare", "cloudflare", true},
 		{true, "LAN", nil, false},
 		{true, "vpn", nil, false},
 		{true, " tailnet", nil, false},
@@ -53,7 +54,7 @@ func TestTerminalRouteLabel(t *testing.T) {
 	for _, c := range []struct {
 		in   *string
 		want string
-	}{{nil, "LAN"}, {s("lan"), "LAN"}, {s("tailnet"), "Tailnet"}, {s("x"), "LAN"}} {
+	}{{nil, "LAN"}, {s("lan"), "LAN"}, {s("tailnet"), "Tailnet"}, {s("cloudflare"), "Cloudflare"}, {s("x"), "LAN"}} {
 		if got := terminalRouteLabel(c.in); got != c.want {
 			t.Errorf("%v: %q, erwartet %q", c.in, got, c.want)
 		}

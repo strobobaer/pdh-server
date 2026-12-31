@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/golang-jwt/jwt/v5"
 
 	"pdh/internal/core/users"
 )
@@ -28,7 +29,7 @@ func TestWarpTermDBMigration(t *testing.T) {
 	e.must(err)
 	defer tx.Rollback(context.Background())
 	for range 2 {
-		for _, f := range []string{"730_warp_terminals", "731_warp_right_label"} {
+		for _, f := range []string{"730_warp_terminals", "731_warp_right_label", "732_terminal_route_cloudflare"} {
 			sql, err := os.ReadFile("../../migrations/" + f + ".up.sql")
 			e.must(err)
 			_, err = tx.Exec(e.ctx, string(sql))
@@ -330,7 +331,10 @@ func TestWarpTermDBRenew(t *testing.T) {
 	if w, _ := d.h.warpTerms.due.Load().(string); w != warpTermErrText {
 		t.Errorf("Statusleiste %q", w)
 	}
-	// Ersetzen: alter Zugang zuerst gesperrt, dann ein neuer.
+	// Ersetzen in einem Schritt: Scheitert das Anlegen, gilt der alte weiter.
+	if err := d.h.warpTerm().warpTermReplace(context.Background(), "00000000-0000-7000-8000-0000000000ff", r.ID, func() error { return nil }); err == nil || d.row(t, a).ID != r.ID {
+		t.Error("alter Zugang gesperrt, obwohl kein neuer angelegt ist")
+	}
 	if err := d.h.warpTerm().warpTermReplace(context.Background(), d.admin.ID, r.ID, func() error { return errWarpBusy }); err == nil || d.row(t, a).ID != r.ID {
 		t.Error("ohne Bestätigung ersetzt")
 	}
@@ -592,7 +596,7 @@ func TestWarpTermDBWarnAndLost(t *testing.T) {
 	d := newTermDB(t)
 	a := d.device("ztw", "geheim-w")
 	d.e.must(d.give(t, a))
-	d.e.exec(`UPDATE warp_terminals SET expires_at = NOW() + interval '20 days'`)
+	d.e.exec(`UPDATE warp_terminals SET expires_at = NOW() + interval '19 days 12 hours'`)
 	d.keep(time.Now())
 	d.keep(time.Now())
 	if n := strings.Count(d.say(), "läuft in 19 Tagen ab"); n != 1 {
@@ -715,4 +719,61 @@ func TestWarpTermDBCards(t *testing.T) {
 	if picks, err := d.h.warpTermPick(context.Background()); err != nil || !has(picks, b) || has(picks, a) {
 		t.Errorf("Auswahl %+v %v", picks, err)
 	}
+}
+
+// 401 über Cloudflare mit echter Tabelle: nach dem Sperren und nach dem Löschen des Terminals, nicht mit dem Geheimnis eines anderen
+// gekoppelten Terminals und nicht, solange ein neuer Zugang gilt.
+func TestWarpTermDBTellsBlocked(t *testing.T) {
+	d := newTermDB(t)
+	sign := warpSigner(t, d.warpLab)
+	d.h.warpTerms.gate.client = d.h.warpGate.client
+	a, b := d.device("zto", "geheim-o"), d.device("ztp", "geheim-p")
+	d.e.must(d.give(t, a))
+	d.e.must(d.give(t, b))
+	d.e.must(d.topen(t))
+	old := d.row(t, a)
+	ask := func(client, secret string) int {
+		r := termReq("GET", "/api/terminal/v1/device", sign("", func(c jwt.MapClaims) {
+			delete(c, "email")
+			c["aud"], c["sub"], c["common_name"] = []string{d.tnow().AUD}, "", client
+		}))
+		r.Header.Set("Authorization", "Bearer "+secret)
+		w := httptest.NewRecorder()
+		d.h.WarpMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(204) })).ServeHTTP(w, r)
+		return w.Code
+	}
+	want := func(name string, got, code int) {
+		t.Helper()
+		if got != code {
+			t.Errorf("%s: %d statt %d", name, got, code)
+		}
+	}
+	want("gültig", ask(old.Client, "geheim-o"), 204)
+	// Unbekanntes Geheimnis bei gültigem Zugang: auch 401, aber ohne den Code der Sperre
+	w := httptest.NewRecorder()
+	r := httptest.NewRequest("GET", "/api/terminal/v1/device", nil)
+	r.Header.Set("Authorization", "Bearer unbekannt")
+	d.h.TerminalDeviceAPI(w, r.WithContext(context.WithValue(r.Context(), warpCtxKey{}, warpVisit{Host: "terminal.firma.de", Device: a})))
+	if w.Code != 401 || !strings.Contains(w.Body.String(), msgDeviceInvalid) || strings.Contains(w.Body.String(), "code") {
+		t.Errorf("unbekanntes Geheimnis: %d %s", w.Code, w.Body)
+	}
+	d.e.exec(`UPDATE warp_terminals SET blocked_at = NOW(), secret_enc = '', why = '` + warpTermByHand + `' WHERE device_id = '` + a + `'`)
+	d.h.warpTermForget()
+	want("Zugang gesperrt, noch gekoppelt", ask(old.Client, "geheim-o"), 401)
+	want("Geheimnis eines anderen Terminals", ask(old.Client, "geheim-p"), 403)
+	d.e.exec(`INSERT INTO warp_terminals (device_id, device_name, account, token_name, expires_at) VALUES ('` + a + `', 'neu', 'acc1', 'zz-neu', NOW() + interval '1 day')`)
+	want("neuer Zugang gilt", ask(old.Client, "geheim-o"), 403)
+	d.e.exec(`UPDATE warp_terminals SET why = $1 WHERE client_id = $2`, warpTermExpired, old.Client)
+	d.e.exec(`UPDATE warp_terminals SET blocked_at = NOW() WHERE token_name = 'zz-neu'`)
+	want("abgelaufen und ersetzt, der neue ist auch weg", ask(old.Client, "geheim-o"), 403)
+	d.e.exec(`UPDATE warp_terminals SET why = $1 WHERE client_id = $2`, warpTermGone, old.Client)
+	d.e.exec(`DELETE FROM warp_terminals WHERE token_name = 'zz-neu'`)
+	tx, err := d.e.pool.Begin(d.e.ctx)
+	d.e.must(err)
+	d.e.must(deleteTerminalDeviceTx(d.e.ctx, tx, a))
+	d.e.must(tx.Commit(d.e.ctx))
+	d.h.warpTermForget()
+	want("Terminal gelöscht", ask(old.Client, "geheim-o"), 401)
+	d.e.exec(`DELETE FROM warp_terminals WHERE blocked_at IS NOT NULL`)
+	want("Zeile weggeräumt", ask(old.Client, "geheim-o"), 403)
 }

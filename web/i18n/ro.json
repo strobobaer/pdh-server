@@ -11119,5 +11119,6 @@
  "Karten an Terminals über Cloudflare: Der Schalter dafür erscheint hier, sobald sich ein gekoppeltes Terminal mit eigenem Zugang in den letzten 10 Minuten über Cloudflare gemeldet hat. Den Zugang gibst du ihm auf der Seite": "Carduri la terminale prin Cloudflare: Comutatorul apare aici imediat ce un terminal asociat cu acces propriu s-a anunțat prin Cloudflare în ultimele 10 minute. Accesul i-l dai pe pagina",
  "Ungültige Angabe in der Adresse: %s. Dafür gilt die Vorgabe.": "Valoare nevalidă în adresă: %s. Se aplică în schimb valoarea implicită.",
  "„Von“ lag nach „Bis“. Die beiden Tage sind getauscht.": "„De la” era după „Până la”. Cele două zile au fost inversate.",
- "Der Zeitraum umfasst höchstens fünf Jahre und beginnt deshalb am %s.": "Perioada cuprinde cel mult cinci ani și începe de aceea la %s."
+ "Der Zeitraum umfasst höchstens fünf Jahre und beginnt deshalb am %s.": "Perioada cuprinde cel mult cinci ani și începe de aceea la %s.",
+ "Nimmst du einen anderen Namen als bisher, braucht jedes Terminal ein neues Geheimnis. Drücke dann nach dem Einschalten bei jedem Terminal „Erneuern“. Es holt das neue Geheimnis im Haus über https oder über das Tailnet ab; bis dahin kommt es über Cloudflare nicht herein.": "Dacă folosești alt nume decât până acum, fiecare terminal are nevoie de un secret nou. După pornire, apasă „Reînnoiește” la fiecare terminal. Acesta preia noul secret în firmă prin https sau prin Tailnet; până atunci nu poate intra prin Cloudflare."
 }

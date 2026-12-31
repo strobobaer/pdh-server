@@ -246,24 +246,31 @@ func (h *warpLane) warpTermNew(ctx context.Context, c *warpState, by, device, ol
 	if _, err := rand.Read(mark); err != nil {
 		return err
 	}
-	if old != "" {
-		if err := h.warpTermMark(ctx, old, warpTermSwapped); err != nil {
-			return err
-		}
-	}
 	label := []rune(name)
 	tokenName := warpTokenPrefix + string(label[:min(len(label), 60)]) + " · " + hex.EncodeToString(mark)
-	// Die Zeile steht vor dem Token: Bricht es danach ab, nennt das Aufräumen, was unter dem Namen dort steht.
-	if _, err := h.db.Exec(ctx, `UPDATE warp_terminals SET blocked_at = NOW(), secret_enc = '', why = $2 WHERE device_id = $1::uuid AND blocked_at IS NULL AND expires_at <= NOW()`, device, warpTermExpired); err != nil {
-		return err
-	}
+	// Die Zeile steht vor dem Token: Bricht es danach ab, nennt das Aufräumen, was unter dem Namen dort steht. Der alte Zugang endet im selben
+	// Schritt; scheitert er, gilt der alte weiter. Sperrreihenfolge Gerät, dann Zugang (warpTermRevoke).
 	var id string
-	err = h.db.QueryRow(ctx, `INSERT INTO warp_terminals (device_id, device_name, account, token_name, given_by, expires_at)
+	err = pgx.BeginFunc(ctx, h.db, func(tx pgx.Tx) error {
+		var one int
+		if err := tx.QueryRow(ctx, `SELECT 1 FROM terminal_devices d JOIN users u ON u.id = d.user_id WHERE d.id = $1::uuid AND `+deviceActiveSQL+` FOR SHARE OF d, u`, device).Scan(&one); isNoRows(err) {
+			return warpErr(ctx, "Dieses Terminal ist nicht gekoppelt oder gesperrt.")
+		} else if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE warp_terminals SET blocked_at = NOW(), secret_enc = '', why = CASE WHEN id::text = $2 THEN $3 ELSE $4 END, err = '', tried_at = NULL
+			WHERE device_id = $1::uuid AND blocked_at IS NULL AND (id::text = $2 OR expires_at <= NOW())`, device, old, warpTermSwapped, warpTermExpired); err != nil {
+			return err
+		}
+		err := tx.QueryRow(ctx, `INSERT INTO warp_terminals (device_id, device_name, account, token_name, given_by, expires_at)
 			VALUES ($1::uuid, $2, $3, $4, $5::uuid, NOW() + interval '90 days')
 			ON CONFLICT (device_id) WHERE blocked_at IS NULL DO NOTHING RETURNING id::text`, device, name, a.account, tokenName, by).Scan(&id)
-	if isNoRows(err) {
-		return warpErr(ctx, "Dieses Terminal hat schon einen Zugang. Bitte ihn zuerst sperren.")
-	}
+		if isNoRows(err) {
+			return warpErr(ctx, "Dieses Terminal hat schon einen Zugang. Bitte ihn zuerst sperren.")
+		}
+		return err
+	})
+	h.warpGateForget() // der alte endet sofort
 	if err != nil {
 		return err
 	}

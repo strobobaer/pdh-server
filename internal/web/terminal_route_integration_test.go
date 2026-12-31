@@ -75,6 +75,19 @@ func TestTerminalRouteStoredAndShown(t *testing.T) {
 			t.Fatalf("%q überschrieb den Wert: %s", bad, got)
 		}
 	}
+	call(str("cloudflare"))
+	if got := stored(); got != "cloudflare" {
+		t.Fatalf("cloudflare: %s", got)
+	}
+	if k, d := listed(); k != "Cloudflare" || d != "Cloudflare" {
+		t.Errorf("Listen cloudflare: %q %q", k, d)
+	}
+	// Nur Anzeige: Die Herkunft kommt aus der Adresse, und als Tailnet zählt der Weg nicht.
+	var origin string
+	g.e.must(g.e.pool.QueryRow(g.e.ctx, `SELECT last_origin FROM terminal_devices WHERE id = $1::uuid`, devID).Scan(&origin))
+	if origin != "aussen" {
+		t.Errorf("Herkunft aus der Kopfzeile: %q", origin)
+	}
 	call(str("lan"))
 	if got := stored(); got != "lan" {
 		t.Fatalf("lan: %s", got)

@@ -129,6 +129,7 @@
     {{if .Block}}<ul class="wp-list">{{range .Block}}<li><i class="ti ti-info-circle" aria-hidden="true"></i><span>{{.}}</span></li>{{end}}</ul>
     {{else if .LoginHint}}<p class="wp-note wp-warn">{{t .LoginHint}}</p>
     {{else}}
+    {{if .NewName}}<p class="wp-note wp-warn" id="wp-term-name"><i class="ti ti-info-circle" aria-hidden="true"></i> {{t "Nimmst du einen anderen Namen als bisher, braucht jedes Terminal ein neues Geheimnis. Drücke dann nach dem Einschalten bei jedem Terminal „Erneuern“. Es holt das neue Geheimnis im Haus über https oder über das Tailnet ab; bis dahin kommt es über Cloudflare nicht herein."}}</p>{{end}}
     <form method="POST" action="{{.Path}}/{{.On}}" class="wp-form" data-band-action>
       <label>{{if .Term}}{{t "Eigener Name für die Terminals"}}{{else}}{{t "Eigener Name für die Geräte"}}{{end}}<input class="form-input" name="host" required maxlength="200" autocomplete="off" spellcheck="false" value="{{if .HostIn}}{{.HostIn}}{{else if .C.Host}}{{.C.Host}}{{else if .Term}}terminal.{{.Zone}}{{else}}intern.{{.Zone}}{{end}}"></label>
       {{if .NeedPassword}}<label>{{t "Dein Kennwort"}}<input class="form-input" type="password" name="password" required autocomplete="current-password"></label>{{end}}
