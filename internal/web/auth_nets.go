@@ -352,12 +352,12 @@ func authRangeWhy(p netip.Prefix) int {
 type requestOrigin struct {
 	Addr    netip.Addr
 	Via     originVia
-	Inside  bool   // zählt als innerhalb des Firmennetzes
-	CardNet bool   // aus einem Netz, in dem Karten angemeldet werden dürfen
-	Tailnet bool   // aus dem Tailnet
+	Inside  bool // zählt als innerhalb des Firmennetzes
+	CardNet bool // aus einem Netz, in dem Karten angemeldet werden dürfen
+	Tailnet bool // aus dem Tailnet
 	// Terminal: über den eigenen Zugang eines Terminals bei Cloudflare (geprüft in warp_gate.go). Bleibt immer außerhalb.
 	Terminal bool
-	Net     string // Name des Netzes (längster passender Bereich)
+	Net      string // Name des Netzes (längster passender Bereich)
 }
 
 // classifyOrigin teilt eine Anfrage ein. Im Zweifel außerhalb: Cloudflare (auch geprüfte Cloudflare-Geräte), fremde

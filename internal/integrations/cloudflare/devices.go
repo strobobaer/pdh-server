@@ -142,7 +142,7 @@ func (c *Client) CreateAccessAppWith(ctx context.Context, account string, app Ac
 	}
 	body := map[string]any{
 		"name": app.Name, "domain": app.Domain, "type": app.Type, "session_duration": app.SessionDuration,
-		"policies": []link{{ID: policy, Precedence: 1}}, 
+		"policies":             []link{{ID: policy, Precedence: 1}},
 		"app_launcher_visible": false, "http_only_cookie_attribute": true,
 	}
 	if idp != "" {
