@@ -32,6 +32,7 @@ until_role() { local i r=; for i in $(seq "${3:-180}"); do r=$(role "$1"); [[ $r
 mirror() { local i a= b=; for i in $(seq 180); do a=$(role "$A"); b=$(role "$B"); [[ $a == "aktiv primary frei sync" && $b == "passiv standby frei"* ]] && { echo bereit; return; }; sleep 1; done; echo "$A: $a, $B: $b"; }
 etc() { x "$1" "find /etc/pdh/internet /etc/pdh-internet /usr/local/share/ca-certificates /etc/apt/apt.conf.d /etc/systemd/system -type f ! -name '*wecker*' ! -name conf ! -path '*nextcloud*' 2>/dev/null | sort | xargs sha256sum | sha256sum"; }
 change() { api "$A" apply "$1"; }
+for i in $(seq 60); do docker exec "$F" test -s /ca/mitmproxy-ca-cert.pem && break; sleep 1; done
 CA=$(docker exec "$F" cat /ca/mitmproxy-ca-cert.pem | tr -d '\r')
 add() { change "{\"action\":\"add\",\"pem\":$(j <<<"$1"),\"fingerprints\":[\"$(fp <<<"$1")\"],\"docker\":${2:-false},\"by\":\"Labor\"}"; }
 json() { python -c 'import json,sys; a=sys.argv[1:]; print(json.dumps(dict(zip(a[::2],a[1::2]))))' "$@"; }
