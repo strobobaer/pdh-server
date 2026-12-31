@@ -1,5 +1,38 @@
 // Assistent „Messgerät aus Vorlage“: Platinen je nach Anschluss sperren, bedingte Angaben, Einheit der Grenzen, Einkaufsliste
 // drucken. Der Server prüft alles noch einmal; ohne Skript geht der Assistent auch.
+// Eigene Vorlage: Freigegeben wird der gespeicherte Entwurf. Solange im Formular etwas anderes steht, bleibt „Freigeben“ gesperrt.
+(() => {
+  const draft = document.querySelector('[data-espo-draft]'), release = document.querySelector('[data-espo-release]');
+  if (!draft || !release) return;
+  const note = document.getElementById('espo-dirty'), button = release.querySelector('[type="submit"]');
+  const changed = (el) => {
+    if (!el.name || el.type === 'hidden') return false;
+    if (el.type === 'checkbox' || el.type === 'radio') return el.checked !== el.defaultChecked;
+    if (el.tagName === 'SELECT') {
+      const o = [...el.options], first = o.findIndex((x) => x.defaultSelected);
+      return el.selectedIndex !== Math.max(first, 0);
+    }
+    return el.value !== el.defaultValue;
+  };
+  const sync = () => {
+    const dirty = [...draft.elements].some(changed);
+    note.hidden = !dirty;
+    button.disabled = dirty;
+    return dirty;
+  };
+  for (const ev of ['input', 'change']) draft.addEventListener(ev, sync);
+  draft.addEventListener('reset', () => setTimeout(sync));
+  // Bildschirmschoner: bei ungespeicherten Eingaben sperren statt abmelden.
+  (window.pdhDirtyChecks = window.pdhDirtyChecks || []).push(() => [...draft.elements].some(changed));
+  release.addEventListener('submit', (e) => {
+    if (!sync()) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    note.scrollIntoView({ block: 'center' });
+  }, true);
+  window.addEventListener('pageshow', sync); // „Zurück“ im Browser stellt alte Eingaben wieder her
+  sync();
+})();
 (() => {
   const root = document.querySelector('.espt-form');
   if (!root) return;

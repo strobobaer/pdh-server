@@ -1,6 +1,7 @@
 package tooling
 
 import (
+	"math/big"
 	"testing"
 	"time"
 )
@@ -125,7 +126,7 @@ func TestStatsCost(t *testing.T) {
 	uses := []StatUse{statUse("w1", "x", statDay(1, 1), statDay(1, 2), 1)}
 	events := []StatEvent{
 		{Item: "w1", Action: "sharpened", At: statDay(6, 1), Order: true, External: true, Cost: statPtr(12.5)},
-		{Item: "w1", Action: "sharpened", At: statDay(6, 2), Order: true, Timed: true, Minutes: 30, Labor: 3000},
+		{Item: "w1", Action: "sharpened", At: statDay(6, 2), Order: true, Timed: true, Minutes: 30, Labor: big.NewRat(30, 1)},
 		{Item: "w1", Action: "sharpened", At: statDay(6, 3), Order: true, Timed: true, Minutes: 10, Unrated: 10}, // Satz fehlt
 		{Item: "w1", Action: "sharpened", At: statDay(6, 4), External: true},                                     // Betrag fehlt
 		{Item: "w1", Action: "back_blunt", At: statDay(6, 5), External: true, Cost: statPtr(0.0)},                // kostenlos
@@ -164,7 +165,7 @@ func TestStatsCost(t *testing.T) {
 		t.Errorf("ohne Arbeitszeit in Euro %+v, %+v, Zeit %+v", r.Cost, r.Amounts, r.Time)
 	}
 	dear := append([]StatEvent(nil), events...)
-	dear[1].Labor, dear[2].Unrated = 9900, 0
+	dear[1].Labor, dear[2].Unrated = big.NewRat(99, 1), 0
 	if x := statOne(t, statIn([]StatItem{amounts}, uses, dear...)); x.Amounts != r.Amounts {
 		t.Errorf("der Satz ist erkennbar: %+v", x.Amounts)
 	}
@@ -172,6 +173,28 @@ func TestStatsCost(t *testing.T) {
 	blind.CostSeen = false
 	if r := statOne(t, statIn([]StatItem{blind}, uses, events...)); r.Cost != (StatCost{Hidden: 6}) {
 		t.Errorf("ohne Kostensicht %+v", r.Cost)
+	}
+}
+
+// 1 min zu 60,90 €/h = 1,015 €, auf drei Werkzeuge verteilt: Die Summe ist genau 1,015 € und damit 1,02 €, nicht 1,01 €.
+func TestStatsLaborExact(t *testing.T) {
+	var items []StatItem
+	var uses []StatUse
+	var events []StatEvent
+	for _, id := range []string{"w1", "w2", "w3"} {
+		it := saw
+		it.ID, it.Price = id, statPtr(0.0)
+		items = append(items, it)
+		uses = append(uses, statUse(id, "x", statDay(1, 1), statDay(1, 2), 1))
+		events = append(events, StatEvent{Item: id, Action: "sharpened", At: statDay(6, 1), Order: true, Timed: true, Minutes: 1, Labor: big.NewRat(6090, 100*60*3)},
+			StatEvent{Item: id, Action: "retire", At: statDay(6, 2)})
+	}
+	r := statOne(t, statIn(items, uses, events...))
+	if r.Cost.Labor != 1.02 || r.Cost.N != 3 {
+		t.Errorf("Arbeitszeit %+v", r.Cost)
+	}
+	if p := r.Per["h"]; p == nil || p.Cost != 1.015 || p.Tools != 3 {
+		t.Errorf("je Einheit %+v", p)
 	}
 }
 

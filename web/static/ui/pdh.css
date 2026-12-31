@@ -1679,10 +1679,12 @@ td>small.tl-err{display:block;margin-top:var(--sp-1)}
 /* Werkzeugauswertung (tooling_stats.gohtml) */
 .ts-page{display:flex;flex-direction:column;gap:var(--sp-3);max-width:1600px;min-width:0}
 .ts-note{margin:0;font-size:var(--fs-sm);color:var(--muted)}
-.ts-note a{display:inline-block;padding:var(--sp-1) var(--sp-2)}
+.ts-months{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2)}
 .ts-card{margin:0;min-width:0}
 .ts-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:var(--sp-3);align-items:start}
 .ts-table td{vertical-align:top}
+/* geteilt: Eine Kennzahl mit langer Erläuterung nimmt sich keine ganze Zeile, sonst steht ein Teil einspaltig unter den Spalten */
+html.frame-ui table.pdh-split.ts-table>tbody>tr>[data-sp-k=wide]{grid-column:auto}
 .ts-fig+.ts-fig{margin-top:var(--sp-2)}
 .ts-sub{color:var(--muted);font-size:var(--fs-sm)}
 .ts-fig .ts-sub{display:block}

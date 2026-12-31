@@ -179,6 +179,20 @@ test('Bildtausch: Nach „Rückgängig“ gilt die Ausgangslage zum wiederherges
   assert.equal(L.smallQR(memo), null);
 });
 
+test('Bildtausch: Der Hinweis auf den kleinen QR-Code gilt auch nach „Rückgängig“ und „Wiederholen“', () => {
+  const box = { x: 0, y: 0, w: 210, h: 297 }, memo = {}, start = { id: 'q', type: 'lqr', x: 119.7, y: 110.1, w: 75.4, h: 75.4 };
+  const pano = L.shownRect(box, 2.85, 'contain'), a4 = L.shownRect(box, 877 / 1241, 'contain');
+  const small = { ...start, ...L.followImage([start], box, pano, box, memo, '|contain', 'pano|contain')[0] };
+  const hint = L.smallQR(memo);
+  assert.ok(hint && hint.mm < 40);
+  L.followImage([small], pano, a4, box, memo, 'pano|contain', 'a4|contain');
+  assert.equal(L.smallQR(memo), null);
+  assert.deepEqual(L.smallNow([small], memo, 'pano|contain'), hint); // rückgängig: wieder klein
+  assert.equal(L.smallNow([start], memo, '|contain'), null); // ganz zurück
+  assert.equal(L.smallNow([{ ...small, x: small.x + 5 }], memo, 'pano|contain'), null); // von Hand verschoben
+  assert.equal(L.smallNow([{ ...small, hidden: true }], memo, 'pano|contain'), null);
+});
+
 test('Bildtausch: Schnelle Änderungen hintereinander – die ältere Anfrage überholt die jüngere nicht', () => {
   const img = { id: 'b', asset: 'alt', fit: 'contain' }, wait = [], done = [];
   const change = L.imageChanges(() => img, (asset, cb) => wait.push([asset, cb]), (cur, p, before, after) => { done.push([p, before, after]); Object.assign(img, p); });

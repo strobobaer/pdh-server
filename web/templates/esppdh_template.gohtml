@@ -96,7 +96,7 @@
   <div class="card esp-card">
     <div class="card-title"><span><i class="ti ti-list-details" aria-hidden="true"></i> Das wird angelegt</span></div>
     <dl class="espt-dl">{{range .Summary}}<dt>{{.Key}}</dt><dd>{{.Value}}</dd>{{end}}</dl>
-    {{with .T.Derived}}{{with .Accuracy}}<p class="esp-note"><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{.}}</p>{{end}}{{with .Calc}}<p class="esp-note"><i class="ti ti-math-function" aria-hidden="true"></i> {{$.T.Derived.Label}} = <code class="esp-mono">{{.}}</code> – WERT ist der Messwert des Geräts. {{$.T.Derived.Example}}.</p>{{end}}{{end}}
+    {{with .T.Derived}}{{with .Accuracy}}<p class="esp-note"><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{.}}</p>{{end}}{{with .Calc}}<p class="esp-note"><i class="ti ti-math-function" aria-hidden="true"></i> {{$.T.Derived.Label}} = <code class="esp-mono">{{.}}</code> – WERT ist der Messwert des Geräts. {{$.Example}}.</p>{{end}}{{end}}
     {{range .Hints}}<p class="esp-note espt-hint"><i class="ti ti-info-circle" aria-hidden="true"></i> {{.}}</p>{{end}}
     {{template "esppdh-tpl-parts" .Parts}}
     {{if .Missing}}<p class="esp-note"><i class="ti ti-info-circle" aria-hidden="true"></i> Das Gerät wird trotzdem angelegt. Wer die fehlenden Rechte hat, ergänzt den Rest später auf der Seite des Geräts.</p>{{end}}
@@ -104,6 +104,7 @@
   <div class="card esp-card espt-buy">
     <div class="card-title"><span><i class="ti ti-shopping-cart" aria-hidden="true"></i> Einkaufsliste</span>
       <button type="button" class="btn btn-small espt-noprint" data-espt-print><i class="ti ti-printer" aria-hidden="true"></i> Drucken</button></div>
+    <p class="esp-note">Für das Gerät <b>{{.F.Name}}</b>, Vorlage „{{.T.Name}}“{{with .T.OwnBase}} (Grundlage: {{.}}){{end}}.</p>
     <ul class="espt-list">{{range .Buy}}<li><span class="espt-qty">{{.Qty}} ×</span> <span>{{.Name}}{{with .Note}} <span class="rec-sub">– {{.}}</span>{{end}}</span></li>{{end}}</ul>
   </div>
   {{if .T.Extra.Any}}<div class="card esp-card" id="espt-extra">

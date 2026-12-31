@@ -1,8 +1,10 @@
 package esppdh
 
 import (
+	"maps"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -98,6 +100,44 @@ func TestTemplateBuyParts(t *testing.T) {
 		got := slices.ContainsFunc(m.BuyParts(map[string]string{"clamp": clamp}), func(p Part) bool { return strings.HasPrefix(p.Name, "Bürdenwiderstand") })
 		if got != want {
 			t.Errorf("%q: Bürdenwiderstand in der Liste = %v", clamp, got)
+		}
+	}
+}
+
+// Mengen je Sensor stehen als Gesamtmenge in der Liste, nie als „je Sensor“ (Browserprüfung 0.82.530).
+func TestTemplateBuyPartsTotals(t *testing.T) {
+	x, _ := TemplateByKey("plattenstaerke")
+	own, msgs := Own{Base: "plattenstaerke", Name: "Ein Sensor", Measures: "Plattenstärke", Answers: map[string]OwnAnswer{"sensors": {Value: "1", Fixed: true}}}.Compose("eigene-1", 1)
+	if len(msgs) > 0 {
+		t.Fatal(msgs)
+	}
+	for _, c := range []struct {
+		t       Template
+		params  map[string]string
+		sensors int
+	}{{x, map[string]string{"sensors": "2"}, 2}, {x, map[string]string{"sensors": "1"}, 1}, {x, nil, 2}, {own, own.Defaults(), 1}} {
+		seen := map[string]int{}
+		for _, p := range c.t.BuyParts(c.params) {
+			if strings.Contains(p.Note, "je Sensor") {
+				t.Errorf("Menge je Sensor: %+v", p)
+			}
+			for _, part := range []string{"Laser-", "Messwiderstand", "Widerstand 4,7", "Sicherung 50 mA", "Sicherung 500 mA", "Schottky-Diode", "Netzteil"} {
+				if strings.HasPrefix(p.Name, part) {
+					n, _ := strconv.Atoi(p.Qty)
+					seen[part] += n
+				}
+			}
+		}
+		n := c.sensors
+		want := map[string]int{"Laser-": n, "Messwiderstand": n, "Widerstand 4,7": n, "Sicherung 50 mA": n, "Sicherung 500 mA": n, "Schottky-Diode": 2 * n, "Netzteil": 1}
+		if !maps.Equal(seen, want) {
+			t.Errorf("%v: %v, erwartet %v", c.params, seen, want)
+		}
+	}
+	// ein von Hand geänderter Wert ohne Anzahl: Menge bleibt, der Bezug steht dabei
+	for _, p := range x.BuyParts(map[string]string{"sensors": "zwei"}) {
+		if strings.HasPrefix(p.Name, "Schottky-") && (p.Qty != "2" || !strings.HasPrefix(p.Note, "je Stück zu")) {
+			t.Errorf("%+v", p)
 		}
 	}
 }

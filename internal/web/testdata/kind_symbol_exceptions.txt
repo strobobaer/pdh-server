@@ -79,6 +79,7 @@ web/templates/esppdh.gohtml|1|ti-alert-triangle" aria-hidden|Warn- oder Fehlerhi
 web/templates/esppdh_device.gohtml|2|ti-alert-triangle" aria-hidden|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
 web/templates/esppdh_device.gohtml|1|ti-list-check" aria-hidden="tr|Checkliste, Inventur, Vorschläge oder Sammelliste „Vorgänge“; nicht die Art Aufgabe
 web/templates/esppdh_device.gohtml|1|ti-tool" aria-hidden="true"></|Aktion, Tätigkeit, Wartungsmodus oder Werkzeug-Reiter; nicht die Art Wartung
+web/templates/esppdh_own.gohtml|1|ti-alert-triangle" aria-hidden|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
 web/templates/export_efficio.gohtml|1|ti-alert-triangle" style="colo|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
 web/templates/fault_detail.gohtml|1|ti-tool" "Due" $f.DueDate "Don|Aktionstaste „Beheben & abschließen“, keine Art
 web/templates/help.gohtml|1|ti-alert-triangle"></i> <b>Man|Handbuch: Beschreibung oder Skizze nennt das Standardsymbol der Oberfläche

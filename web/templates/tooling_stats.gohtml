@@ -15,7 +15,7 @@
     <label class="lb-f"><span>{{t "Abteilung"}}</span><select class="form-input" name="abteilung"><option value="">{{t "alle"}}</option>{{range .Depts}}<option value="{{.Value}}"{{if eq .Value $.F.Dept}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
     <div class="lb-btns"><button type="submit" class="btn btn-primary"><i class="ti ti-filter" aria-hidden="true"></i> {{t "Anwenden"}}</button><a class="btn" href="/werkzeuge/auswertung"><i class="ti ti-x" aria-hidden="true"></i> {{t "Zurücksetzen"}}</a></div>
   </form>
-  <p class="ts-note lb-noprint">{{t "Letzte Monate:"}} {{range .Months}}<a href="{{.Label}}">{{.Value}}</a> {{end}}</p>
+  <p class="ts-note ts-months lb-noprint">{{t "Letzte Monate:"}} {{range .Months}}<a class="btn btn-small" href="{{.Label}}">{{.Value}}</a> {{end}}</p>
   {{if not .Err}}
   <p class="ts-note">{{t "Ein Einsatz zählt in dem Zeitraum, in dem er endete. Kopf, Messer und Kleinteile stehen getrennt, damit nichts doppelt zählt."}}{{range .Notes}} {{.}}{{end}}</p>
   {{if not .Report.Rows}}<div class="card"><div class="lb-empty">{{t "Im Zeitraum gibt es mit diesem Filter keine Einsätze, Schärfungen oder Ausmusterungen."}}</div></div>{{end}}

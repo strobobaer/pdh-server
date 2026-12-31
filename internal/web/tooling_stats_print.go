@@ -35,7 +35,7 @@ func (h *Handler) ToolingStatsPrint(w http.ResponseWriter, r *http.Request) {
 		"note": strings.Join(toolingStatNotes(d.Report, "de"), " ")},
 		Tables: map[string]protocol.Table{"figures": toolingStatFigures(d), "reasons": toolingStatReasons(d.Report.Reasons), "retired": toolingStatReasons(d.Report.Retired)}}
 	h.protoLetterhead(r.Context(), &data, getUser(r).ID, data.Fields["date"])
-	h.formServe(w, r, document.KindFormTooling, data, "", "", safeFileName("Werkzeugauswertung "+d.From+" bis "+d.To))
+	h.formServe(w, r, document.KindFormTooling, data, "", "", safeFileName("Werkzeugauswertung "+d.F.Period.From.Format("02.01.2006")+" bis "+d.F.Period.To.Format("02.01.2006")))
 }
 
 // toolingStatNotes: was nicht mitzählt.
@@ -60,7 +60,7 @@ func toolingStatNotes(p toolingStatReport, lang string) (out []string) {
 
 // toolingStatFigures: je Gruppe und Art eine Zwischenüberschrift, darunter ihre Kennzahlen.
 func toolingStatFigures(d toolingStatsData) protocol.Table {
-	t := protocol.Table{Empty: "Im Zeitraum gibt es keine Einsätze, Schärfungen oder Ausmusterungen."}
+	t := protocol.Table{RepeatGroup: true, Empty: "Im Zeitraum gibt es keine Einsätze, Schärfungen oder Ausmusterungen."}
 	for _, v := range d.Report.Rows {
 		head := joinSub(v.Group, v.Name())
 		if d.ByKind() {
