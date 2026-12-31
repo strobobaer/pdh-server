@@ -55,8 +55,16 @@ func (s *inetServer) set(p *inet.Proxy) string {
 	old, _ := os.ReadFile(filepath.Join(s.root, "etc/pdh-internet/conf"))
 	s.put("etc/pdh-internet/conf", conf)
 	s.put("etc/pdh-internet/login", "Streng-Geheim-1")
-	s.put("etc/apt/apt.conf.d/96pdh-internet", conf) // verteilt
+	s.spread(conf)
 	return string(old)
+}
+
+// spread: hinterlegt und im System eingetragen.
+func (s *inetServer) spread(text string) {
+	s.put("etc/pdh-internet/apt", text)
+	s.put("etc/apt/apt.conf.d/96pdh-internet", text)
+	s.put("etc/pdh-internet/unit", text)
+	s.put("etc/systemd/system/pdh-internet.service", text)
 }
 
 func (s *inetServer) call(_ context.Context, path string, in, out any) (bool, error) {
@@ -92,7 +100,7 @@ func (s *inetServer) call(_ context.Context, path string, in, out any) (bool, er
 
 func (s *inetServer) restore() {
 	s.put("etc/pdh-internet/conf", s.old)
-	s.put("etc/apt/apt.conf.d/96pdh-internet", s.old)
+	s.spread(s.old)
 }
 
 func (s *inetServer) back(msg string) {
@@ -130,6 +138,11 @@ func newInetPair(t *testing.T) *inetPair {
 			var req inetPeerReq
 			b, _ := json.Marshal(in)
 			_ = json.Unmarshal(b, &req)
+			// Drüben bestätigt wird erst, was hier schon dauerhaft gilt. Deshalb darf eine Bestätigung auch noch nach einem
+			// Rollentausch wirken: Sie macht die Server gleich, nie verschieden.
+			if own := d.inetRead(); req.Op == "confirm" && !p.job(self).Sync && (!own.Now.Is(req.ID) || own.Now.Phase != "confirmed") {
+				t.Errorf("%s bestätigt drüben, was hier nicht gilt: %+v", self, own.Now)
+			}
 			b, _ = json.Marshal(p.d[peer.ID].inetTake(ctx, self, req))
 			if p.cut {
 				p.cut = false
@@ -572,7 +585,7 @@ func TestInetStartPublishesTogether(t *testing.T) {
 				t.Error("Auftrag ohne Angaben sichtbar")
 				return
 			}
-			d.inetBusy(&inet.NodeInfo{})
+			d.inetBusy()
 			select {
 			case <-stop:
 				return
@@ -625,6 +638,56 @@ func TestInetTakeClaims(t *testing.T) {
 	p.run(3, 2*time.Second)
 	if a := p.s["a"].applied; a == nil || a.From != "a" || a.Role != inet.RoleActive || b.inet.claims.Load() != 0 {
 		t.Fatalf("%+v", a)
+	}
+}
+
+// Ein Takt mit älterem Stand gibt die Sperre nicht frei, die ein inzwischen angenommener Auftrag gesetzt hat.
+func TestInetTickKeepsFreshBusy(t *testing.T) {
+	p := newInetPair(t)
+	b := p.d["b"]
+	b.inetTick(context.Background())
+	b.inet.mu.Lock()
+	done := make(chan struct{})
+	go func() { b.inetTick(context.Background()); close(done) }()
+	time.Sleep(200 * time.Millisecond) // der Takt wartet jetzt an der Ablage
+	p.s["b"].state(inetTestID, "applying", "")
+	b.inet.busy.Store(true)
+	b.inet.mu.Unlock()
+	<-done
+	if !b.inet.busy.Load() {
+		t.Fatal("Update könnte trotz offener Änderung starten")
+	}
+}
+
+// Zwischen der Annahme beim Agenten und dem ersten Eintrag des Skripts vergeht Zeit: Auch dann startet kein Update.
+func TestInetTakenHoldsUntilVisible(t *testing.T) {
+	for name, c := range map[string]struct {
+		then func(*inetPair)
+		open bool
+	}{
+		"noch nichts zu sehen": {func(*inetPair) {}, true},
+		"läuft":                {func(p *inetPair) { p.s["b"].state(inetTestID, "applying", "") }, true},
+		"zurückgenommen":       {func(p *inetPair) { p.s["b"].state(inetTestID, "restored", "") }, false},
+		"vom Skript abgelehnt": {func(p *inetPair) {
+			p.s["b"].put("var/lib/pdh-internet/hinweis", fmt.Sprintf("at=%d\nmsg=Nein\n", time.Now().Unix()))
+		}, false},
+		"nie begonnen": {func(p *inetPair) { p.now = p.now.Add(inetSoftMax + time.Second) }, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := newInetPair(t)
+			b := p.d["b"]
+			b.inetAgent = func(context.Context, string, any, any) (bool, error) { return false, nil }
+			if res := b.inetTake(context.Background(), "a", inetPeerReq{Term: 1, Op: "apply", Apply: &inet.NodeApply{ID: inetTestID}}); res.Err != "" {
+				t.Fatal(res.Err)
+			}
+			c.then(p)
+			b.inetTick(context.Background())
+			b.mu.Lock()
+			defer b.mu.Unlock()
+			if got := b.inetOpenLocked("a"); got != c.open {
+				t.Errorf("offen: %v", got)
+			}
+		})
 	}
 }
 

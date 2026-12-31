@@ -1,6 +1,7 @@
 package inet
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -147,8 +148,14 @@ func entered(root string, b Bundle) bool {
 	if b.Proxy == nil {
 		return true
 	}
-	_, err := os.Stat(rooted(root, "/etc/apt/apt.conf.d/96pdh-internet"))
-	return err == nil
+	// Das Skript verteilt die Dateien unverändert: Was anders aussieht, gehört zu einem früheren Stand
+	same := func(name, target string) bool {
+		want, err := os.ReadFile(rooted(root, ProxyDir+"/"+name))
+		got, e := os.ReadFile(rooted(root, target))
+		return err == nil && e == nil && bytes.Equal(want, got)
+	}
+	return same("apt", "/etc/apt/apt.conf.d/96pdh-internet") &&
+		(!b.Proxy.NeedsRelay() || same("unit", "/etc/systemd/system/pdh-internet.service"))
 }
 
 // ReadNode liest den Stand dieses Servers.

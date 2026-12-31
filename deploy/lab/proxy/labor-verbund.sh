@@ -150,6 +150,9 @@ for s in eins zwei; do
 done
 is "bereit" "$(mirror)" bereit
 set_proxy $Q labor '' '.zwei.example' >/dev/null; is "nur Ausnahmen, Kennwort bleibt" "$(done_ok)" "done"; is "gleich" "$(same)" gleich; ready; mirror >/dev/null
+x "$B" "sed -i s/127.0.0.1/192.0.2.9/ /etc/apt/apt.conf.d/96pdh-internet"; is "apt mit altem Proxy: abweichend" "$(until_v "$A" peer.loose True 60)" True
+is "Angleichen" "$(api "$A" sync '{"by":"Labor","docker":false}')" '"ok":true'; is "fertig" "$(until_v "$A" job.phase "done")" "done"; ready
+is "apt wieder richtig" "$(x "$B" 'cmp /etc/pdh-internet/apt /etc/apt/apt.conf.d/96pdh-internet && echo ja')$(until_v "$A" peer.loose "" 60)" ja; mirror >/dev/null
 
 echo "7. Rollentausch"
 swap; is "getauscht" "$(role "$A")" "aktiv primary"; is "bereit" "$(mirror)" bereit; ready

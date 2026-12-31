@@ -55,6 +55,45 @@ func TestReadBundleAndKey(t *testing.T) {
 	}
 }
 
+// Eingetragen ist nur, was im System genauso steht wie hinterlegt.
+func TestReadNodeLooseProxy(t *testing.T) {
+	const apt, unit = "/etc/apt/apt.conf.d/96pdh-internet", "/etc/systemd/system/pdh-internet.service"
+	render := func(url string) map[string]string {
+		return ProxyRender{Proxy: Proxy{URL: url, User: "ada", ID: "eins", Port: 3129}, Pass: "x", Fixed: FixedDirect("a", nil), Mark: "# x"}.Files()
+	}
+	root, want := t.TempDir(), render("http://b.example:3128")
+	for n, body := range want {
+		putFile(t, root, ProxyDir+"/"+n, body)
+	}
+	loose := func() bool { return ReadNode(root, time.Now()).Loose }
+	if !loose() {
+		t.Error("nichts verteilt, aber als eingetragen gemeldet")
+	}
+	putFile(t, root, apt, want["apt"])
+	if !loose() {
+		t.Error("Vermittler fehlt, aber als eingetragen gemeldet")
+	}
+	putFile(t, root, unit, want["unit"])
+	if loose() {
+		t.Error("vollständig eingetragen, aber nicht so gemeldet")
+	}
+	putFile(t, root, apt, "# x\nAcquire::http::Proxy \"http://a.example:3128\";\n")
+	if !loose() {
+		t.Error("apt benutzt noch den alten Proxy, aber als eingetragen gemeldet")
+	}
+	// ohne Anmeldung gibt es keinen Vermittler
+	root = t.TempDir()
+	for n, body := range (ProxyRender{Proxy: Proxy{URL: "http://b.example:3128", ID: "eins"}, Mark: "# x"}).Files() {
+		putFile(t, root, ProxyDir+"/"+n, body)
+		if n == "apt" {
+			putFile(t, root, apt, body)
+		}
+	}
+	if loose() {
+		t.Error("ohne Vermittler vollständig eingetragen, aber nicht so gemeldet")
+	}
+}
+
 func TestReadNodeStaysSmall(t *testing.T) {
 	root, long := t.TempDir(), strings.Repeat("ä", 5000)
 	putFile(t, root, StateDir+"/state", "id="+long+"\nphase=wait\nby="+long+"\nmsg="+long+"\nwarn="+long+"\nstarted=100\ndeadline=400\n")
