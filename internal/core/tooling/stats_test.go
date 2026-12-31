@@ -11,7 +11,7 @@ func statDay(month time.Month, day int) time.Time {
 	return time.Date(2026, month, day, 12, 0, 0, 0, time.UTC)
 }
 
-func ptr[T any](v T) *T { return &v }
+func statPtr[T any](v T) *T { return &v }
 
 func statUse(item, infra string, from, to time.Time, h float64) StatUse {
 	return StatUse{Item: item, Infra: infra, Start: from, End: &to, Values: map[string]float64{"h": h}}
@@ -104,10 +104,10 @@ func TestStatsStand(t *testing.T) {
 // Schärfungen intern/extern, nicht mögliche gesondert, Schärfzeit und Durchlaufzeit.
 func TestStatsSharpen(t *testing.T) {
 	r := statOne(t, statIn([]StatItem{saw}, []StatUse{statUse("w1", "x", statDay(1, 1), statDay(1, 2), 1)},
-		StatEvent{Item: "w1", Action: "sharpened", At: statDay(6, 1), Order: true, Timed: true, Minutes: 25, Days: ptr(2)},
-		StatEvent{Item: "w1", Action: "sharpened", At: statDay(6, 5), Order: true, Days: ptr(4)}, // im Haus, keine Zeit gebucht
-		StatEvent{Item: "w1", Action: "sharpened", At: statDay(6, 10), Order: true, External: true, Days: ptr(10)},
-		StatEvent{Item: "w1", Action: "back_blunt", At: statDay(6, 20), Order: true, External: true, Days: ptr(7)},
+		StatEvent{Item: "w1", Action: "sharpened", At: statDay(6, 1), Order: true, Timed: true, Minutes: 25, Days: statPtr(2)},
+		StatEvent{Item: "w1", Action: "sharpened", At: statDay(6, 5), Order: true, Days: statPtr(4)}, // im Haus, keine Zeit gebucht
+		StatEvent{Item: "w1", Action: "sharpened", At: statDay(6, 10), Order: true, External: true, Days: statPtr(10)},
+		StatEvent{Item: "w1", Action: "back_blunt", At: statDay(6, 20), Order: true, External: true, Days: statPtr(7)},
 		StatEvent{Item: "w1", Action: "sharpened", At: statDay(7, 1), External: true}))
 	if r.SharpInt != 2 || r.SharpExt != 1 || r.BluntExt != 1 || r.BluntInt != 0 {
 		t.Errorf("Schärfungen %+v", *r)
@@ -124,11 +124,11 @@ func TestStatsSharpen(t *testing.T) {
 func TestStatsCost(t *testing.T) {
 	uses := []StatUse{statUse("w1", "x", statDay(1, 1), statDay(1, 2), 1)}
 	events := []StatEvent{
-		{Item: "w1", Action: "sharpened", At: statDay(6, 1), Order: true, External: true, Cost: ptr(12.5)},
+		{Item: "w1", Action: "sharpened", At: statDay(6, 1), Order: true, External: true, Cost: statPtr(12.5)},
 		{Item: "w1", Action: "sharpened", At: statDay(6, 2), Order: true, Timed: true, Minutes: 30, Labor: 3000},
 		{Item: "w1", Action: "sharpened", At: statDay(6, 3), Order: true, Timed: true, Minutes: 10, Unrated: 10}, // Satz fehlt
 		{Item: "w1", Action: "sharpened", At: statDay(6, 4), External: true},                                     // Betrag fehlt
-		{Item: "w1", Action: "back_blunt", At: statDay(6, 5), External: true, Cost: ptr(0.0)},                    // kostenlos
+		{Item: "w1", Action: "back_blunt", At: statDay(6, 5), External: true, Cost: statPtr(0.0)},                    // kostenlos
 		{Item: "w1", Action: "sharpened", At: statDay(6, 6)},                                                     // im Haus ohne Zeit
 	}
 	if r := statOne(t, statIn([]StatItem{saw}, uses, events...)); r.Cost != (StatCost{External: 12.5, Labor: 30, N: 3, NoAmount: 1, NoRate: 1, NoTime: 1}) {
@@ -144,9 +144,9 @@ func TestStatsCost(t *testing.T) {
 // Lebensdauer: Anfangsstand 200 + 300 + 100 = 600 h und 1 Schärfung; Kosten je Stunde (90 + 30) / 600 = 0,20.
 func TestStatsLife(t *testing.T) {
 	it := saw
-	it.Price, it.Start = ptr(90.0), map[string]float64{"h": 200}
+	it.Price, it.Start = statPtr(90.0), map[string]float64{"h": 200}
 	uses := []StatUse{statUse("w1", "x", statDay(1, 1), statDay(1, 9), 300), statUse("w1", "x", statDay(3, 1), statDay(3, 9), 100)}
-	events := []StatEvent{{Item: "w1", Action: "sharpened", At: statDay(2, 1), External: true, Cost: ptr(30.0)}, {Item: "w1", Action: "retire", At: statDay(6, 1), Reason: "alt"}}
+	events := []StatEvent{{Item: "w1", Action: "sharpened", At: statDay(2, 1), External: true, Cost: statPtr(30.0)}, {Item: "w1", Action: "retire", At: statDay(6, 1), Reason: "alt"}}
 	in := statIn([]StatItem{it}, uses, events...)
 	r := statOne(t, in)
 	if l, p := r.Life["h"], r.Per["h"]; l.Mean() != 600 || l.N() != 1 || l.Uses != 2 || r.LifeSharp.Mean() != 1 || p.Per() != 0.2 || p.Tools != 1 {
@@ -201,7 +201,7 @@ func TestStatsParts(t *testing.T) {
 	p := StatItem{ID: "p", Kind: "messer", Form: StatParts, Maker: "A", CostSeen: true}
 	s := StatItem{ID: "s", Kind: "messer", Form: "set", Maker: "A", CostSeen: true}
 	out := Stats(statIn([]StatItem{p, s}, []StatUse{statUse("p", "x", statDay(6, 1), statDay(6, 2), 5), statUse("s", "x", statDay(6, 1), statDay(6, 2), 7)},
-		StatEvent{Item: "p", Action: "sharpened", At: statDay(6, 3), External: true, Cost: ptr(8.0)}, StatEvent{Item: "p", Action: "sharpened", At: statDay(6, 5), External: true, Cost: ptr(2.0)},
+		StatEvent{Item: "p", Action: "sharpened", At: statDay(6, 3), External: true, Cost: statPtr(8.0)}, StatEvent{Item: "p", Action: "sharpened", At: statDay(6, 5), External: true, Cost: statPtr(2.0)},
 		StatEvent{Item: "p", Action: "retire", At: statDay(6, 6), Infra: "x"}))
 	if len(out.Rows) != 2 {
 		t.Fatalf("%d Zeilen", len(out.Rows))

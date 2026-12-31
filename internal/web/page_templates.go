@@ -179,7 +179,6 @@ var pageExtraUses = []pageUse{
 	{"part-labels", "Etiketten Ersatzteile", "inventory", "/inventory/labels", "inventory", tplDruck},
 	{"label-editor", "Etikettenvorlage bearbeiten", "labels-designer", "/labels/designer/{id}", "labeldesign", tplDruck},
 	{"asset-labels", "Etiketten Anlagen", "infrastructure", "/a/labels", "infrastructure", tplDruck},
-	{"tooling-stats-print", "Druckblatt Werkzeugauswertung", "tooling-stats", "/werkzeuge/auswertung/druck", "tooling-stats", tplDruck},
 	{"tooling-labels", "Etiketten Werkzeuge", "tooling", "/werkzeuge/etiketten", "tooling", tplDruck},
 	{"kanban-print", "Kanban-Karte", "procurement", "/procurement/kanban/{id}/print", "procurement", tplDruck},
 	{"kvp-print", "KVP-Vorschlag drucken", "kvp", "/kvp/{id}/print", "kvp", tplDruck},

@@ -91,4 +91,5 @@ tooling_detail.go	kein Vorgang	Einsätze eines Werkzeugs: Titel der verknüpften
 tooling_guard.go	kein Vorgang	Werkzeugarchiv: bildet nur einen Prüfwert über die Abteilungen, um eine Änderung zwischen Rechteprüfung und Buchung zu erkennen; angezeigt wird nichts
 tooling_job.go	kein Vorgang	Fällige Werkzeugwechsel: liest nur, bei wem die eigene Aufgabe des Einsatzes steht; Empfänger prüft toolingReceivers mit toolingAtInfra
 tooling_orders.go	kein Vorgang	Schärfaufträge: Sicht folgt den Werkzeugen (toolingSight); von der Aufgabe nur offen/abgeschlossen und die Summe der Zeit, Termin, Zuständige und Verweis nur nach canViewRec
+tooling_stats_load.go	kein Vorgang	Werkzeugauswertung: grenzt die Kleinteile nur auf die gewählte Abteilung ein (Kennungen, kein Name); Anlagen, die die Person nicht sieht, blendet toolingStatHide über toolingPlaces.sees aus
 internet_access.go	kein Vorgang	fragt nur, ob es überhaupt ein ESPPDH-Gerät gibt (Ja/Nein für die Freigabeliste); nennt kein Gerät und keine Anlage, Seite nur mit system.server_config ohne Abteilungsgrenze
