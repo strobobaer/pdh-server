@@ -757,7 +757,7 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     (Proxy-Adresse, Ausnahmen, Anmeldung; Einzelserver) mit 0.82.518 gebaut, keine Migration (`inet/proxy.go`, `inet/relay.go`,
     `update-agent/internet_proxy.go`, `web/internet_proxy.go`, `labor-proxy.sh`); offen Browserprüfung und Probe an einem echten Proxy. **Etappe 3**
     (Verbund; Plan `2026-12-31-proxy-etappe3.md`) mit 0.82.526 gebaut, keine Migration (`inet/node.go`, `pdh-ha/inet_job.go`,
-    `update-agent/internet_node.go`, `web/internet_cluster.go`, `labor-verbund.sh`); offen Browserprüfung und Probe am Testverbund (beide Server
+    `update-agent/internet_node.go`, `web/internet_cluster.go`, `labor-verbund.sh`), im Labor mit zwei Servern geprüft; offen Probe am Testverbund samt Zeuge und Nextcloud (beide Server
     zuerst auf 0.82.526). Es fehlt Etappe 4 (eigenes Zertifikat des PDH). PDH-Ziele soll die Firewall nicht aufbrechen.
     Dauerregeln: Geändert wird nur im Skript `pdh-internet` (Wecker steht, bevor geschrieben wird; angefasst wird nur Eigenes); maßgeblich ist der
     Server, nie die Datenbank; geprüft wird immer in einem frischen Prozess und nur gegen feste Kennungen aus `inet.Targets`/`AptTargets`; neue
