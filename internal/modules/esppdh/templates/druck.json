@@ -1,0 +1,52 @@
+{
+  "key": "druck", "version": 1, "order": 7,
+  "name": "Druck oder Füllstand",
+  "icon": "ti-gauge",
+  "measures": "Den Messwert eines Gebers mit 4–20 mA, z. B. Druck in einer Leitung oder Füllstand eines Behälters, in der Einheit, die du wählst.",
+  "needs": "Messgeber 4–20 mA (zwei Leitungen, 24 V), eigenes 24-V-Netzteil, Wandler ADS1115 mit Schutzbeschaltung und eine Elektrofachkraft.",
+  "danger": [
+    "Anschließen darf nur eine Elektrofachkraft. Das 24-V-Netzteil hängt an der Netzspannung: vorher spannungsfrei schalten und gegen Wiedereinschalten sichern.",
+    "Den Geber nie direkt an die ESP-Platine oder den Wandler anschließen: 24 V zerstören beide. Nur mit Messwiderstand, Reihenwiderstand, Dioden und Sicherung wie im Anschlussbild.",
+    "Den Geber nur bei druckloser Leitung oder leerem Behälter ein- und ausbauen. In Bereichen mit Explosionsgefahr diese Schaltung nicht einsetzen.",
+    "Die Anzeige ist keine Sicherheitsfunktion: Sie ersetzt kein Sicherheitsventil, keinen Druckwächter und keine Überfüllsicherung."
+  ],
+  "kind": "ma420",
+  "fixed": {"shunt": "100", "address": "0x48", "channel": "A0"},
+  "pins": {
+    "esp32dev": {"sda_pin": "GPIO21", "scl_pin": "GPIO22"},
+    "esp32-s3": {"sda_pin": "GPIO8", "scl_pin": "GPIO9"},
+    "esp32-c3": {"sda_pin": "GPIO5", "scl_pin": "GPIO6"},
+    "d1-mini": {"sda_pin": "D2", "scl_pin": "D1"},
+    "wt32-eth01": {"sda_pin": "GPIO14", "scl_pin": "GPIO4"},
+    "olimex-poe": {"sda_pin": "GPIO13", "scl_pin": "GPIO16"}
+  },
+  "unsuitable": {},
+  "questions": [
+    {"field": "unit"},
+    {"field": "low"},
+    {"field": "high", "default": "10"}
+  ],
+  "values": [{"key": "messwert", "meter": "instant"}],
+  "main": "messwert",
+  "limit_label": "Messwert", "limit_unit": "",
+  "parts": [
+    {"qty": "1", "name": "Messgeber 4–20 mA, zwei Leitungen, 24 V", "note": "Messbereich und Anschluss passend zur Anlage"},
+    {"qty": "1", "name": "Netzteil 24 V Gleichspannung, sicher getrennt (SELV)", "note": "nur für diesen Geber, Minus nirgends sonst geerdet oder verbunden"},
+    {"qty": "1", "name": "Wandlerplatine ADS1115 (I²C)", "note": "mit 3,3 V betreiben"},
+    {"qty": "1", "name": "Messwiderstand 100 Ω, 0,1 %, mindestens 0,25 W"},
+    {"qty": "1", "name": "Widerstand 4,7 kΩ, 0,25 W", "note": "Schutz vor dem Eingang des Wandlers"},
+    {"qty": "2", "name": "Schottky-Diode für kleine Signale", "note": "Schutz an 3,3 V und GND"},
+    {"qty": "1", "name": "Sicherung 50 mA flink mit Halter"},
+    {"qty": "2", "name": "Widerstand 10 kΩ", "note": "nur, wenn auf der Wandlerplatine keine für SDA und SCL sitzen"},
+    {"qty": "1", "name": "Gehäuse, für den Schaltschrank mit Hutschienenhalter"}
+  ],
+  "wiring": [
+    "Stromkreis des Gebers: +24 V – Sicherung 50 mA – Plus des Gebers – Minus des Gebers – Messwiderstand 100 Ω – Minus des 24-V-Netzteils. Der Strom fließt nur durch den Messwiderstand, nie durch die ESP-Platine.",
+    "Das Ende des Messwiderstands am Minus des Netzteils an GND der ESP-Platine. Das andere Ende über 4,7 kΩ an den Eingang A0 des ADS1115.",
+    "Schutz am Eingang A0: eine Diode von A0 nach 3,3 V (Strich an 3,3 V), eine von GND nach A0 (Strich an A0).",
+    "ADS1115: VDD an 3,3 V – nie an 5 V. GND an GND, ADDR an GND, SDA an den SDA-Pin, SCL an den SCL-Pin. Fehlen auf der Platine die Widerstände für SDA und SCL, je 10 kΩ an 3,3 V.",
+    "Hängt am selben Geber schon eine Steuerung oder Anzeige, einen Trennverstärker dazwischen setzen. Bei Strom über das Netzwerkkabel die getrennte Ausführung Olimex ESP32-POE-ISO nehmen (gleiche Pins).",
+    "Vor dem Anschließen des Wandlers messen: Am Messwiderstand dürfen bei 20 mA höchstens etwa 2 V anliegen."
+  ],
+  "check": "Ohne Druck bzw. bei leerem Behälter muss der Strom bei etwa 4 mA liegen und der Messwert am Anfang des Messbereichs. Danach mit einem Manometer oder Peilstab vergleichen. „kein Wert“ bei 0 mA heißt: Draht unterbrochen, Geber verpolt oder Sicherung defekt."
+}

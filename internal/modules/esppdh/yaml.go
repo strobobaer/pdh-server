@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"math"
 	"net"
 	"regexp"
 	"strconv"
@@ -266,9 +267,29 @@ func Generate(d Device) (config, secrets []byte, err error) {
 	root.add("ota", seq(otaNode())).add("safe_mode", empty())
 	root.add("mqtt", mqttNode(d))
 
-	var uarts, modbus, sensors []*yaml.Node
-	seenBus := map[int]bool{}
+	var uarts, modbus, wires, i2cs, converters, sensors []*yaml.Node
+	seenBus, seenI2C := map[int]bool{}, map[string]bool{}
 	for _, r := range blocks {
+		if r.def.Kind == KindDS18B20 {
+			wires = append(wires, newMap().
+				add("platform", plain("gpio")).
+				add("id", plain(fmt.Sprintf("ds18b20_%d_bus", r.nr))).
+				add("pin", plain(r.p["pin"])).Node)
+		}
+		if id := r.i2cID(); id != "" && !seenI2C[id] {
+			seenI2C[id] = true
+			i2cs = append(i2cs, newMap().
+				add("id", plain(id)).
+				add("sda", plain(r.p["sda_pin"])).
+				add("scl", plain(r.p["scl_pin"])).Node)
+		}
+		if id := r.converterID(); id != "" && !seenI2C[id] {
+			seenI2C[id] = true
+			converters = append(converters, newMap().
+				add("id", plain(id)).
+				add("i2c_id", plain(r.i2cID())).
+				add("address", plain(r.i2cAddress())).Node)
+		}
 		if r.def.Kind == KindPZEM && !seenBus[r.bus] {
 			seenBus[r.bus] = true
 			uarts = append(uarts, newMap().
@@ -284,6 +305,15 @@ func Generate(d Device) (config, secrets []byte, err error) {
 	}
 	if len(uarts) > 0 {
 		root.add("uart", seq(uarts...)).add("modbus", seq(modbus...))
+	}
+	if len(wires) > 0 {
+		root.add("one_wire", seq(wires...))
+	}
+	if len(i2cs) > 0 {
+		root.add("i2c", seq(i2cs...))
+	}
+	if len(converters) > 0 {
+		root.add("ads1115", seq(converters...))
 	}
 	sensors = append(sensors, uptimeNode(d.Slug))
 	root.add("sensor", seq(sensors...))
@@ -573,8 +603,93 @@ func blockSensors(slug string, r resolvedBlock, platform string, adcScale float6
 				add("name", name("Stückzahl")).
 				add("unit_of_measurement", plain("Stk")).
 				add("state_topic", topic("stueckzahl")).Node).Node}
+
+	case KindDS18B20:
+		return []*yaml.Node{newMap().
+			add("platform", plain("dallas_temp")).
+			add("one_wire_id", id("bus")).
+			add("name", name("Temperatur")).
+			add("update_interval", plain(interval)).
+			add("state_topic", topic("temperatur")).Node}
+
+	case KindClimate:
+		value := func(label, t string) *yaml.Node {
+			return newMap().add("name", name(label)).add("state_topic", topic(t)).Node
+		}
+		s := newMap()
+		if r.p["sensor"] == climateBME280 {
+			s.add("platform", plain("bme280_i2c"))
+		} else {
+			s.add("platform", plain("sht3xd"))
+		}
+		s.add("i2c_id", plain(r.i2cID())).
+			add("address", plain(r.i2cAddress())).
+			add("update_interval", plain(interval)).
+			add("temperature", value("Temperatur", "temperatur")).
+			add("humidity", value("Luftfeuchte", "feuchte"))
+		if r.p["sensor"] == climateBME280 {
+			s.add("pressure", value("Luftdruck", "luftdruck"))
+		}
+		return []*yaml.Node{s.Node}
+
+	case KindMA420:
+		// ADS1115 misst die Spannung am Messwiderstand (Bereich ±4,096 V): mA = V · 1000 / Ω. 8 Messungen
+		// je Sekunde heißt: jede mittelt über 125 ms, mehrere Perioden der Netzfrequenz. Der Messwert folgt
+		// daraus; außerhalb von 3,6 bis 21 mA ist er NaN – das PDH zeigt dann „kein Wert“ statt eines
+		// falschen Drucks.
+		current := newMap().
+			add("platform", plain("ads1115")).
+			add("id", id("strom")).
+			add("ads1115_id", plain(r.converterID())).
+			add("multiplexer", plain(r.p["channel"]+"_GND")).
+			add("gain", plain("4.096")).
+			add("sample_rate", plain("8")).
+			add("name", name("Strom")).
+			add("unit_of_measurement", plain("mA")).
+			add("device_class", plain("current")).
+			add("accuracy_decimals", plain("2")).
+			add("update_interval", plain(interval)).
+			add("filters", seq(filter("multiply", fnum(1000/num("shunt"))))).
+			add("state_topic", topic("strom"))
+		low, high := num("low"), num("high")
+		calibrate := newMap().add("calibrate_linear", newMap().
+			add("datapoints", seq(plain("4 -> "+fnum(low)), plain("20 -> "+fnum(high)))).Node).Node
+		measured := newMap().
+			add("platform", plain("copy")).
+			add("source_id", id("strom")).
+			add("name", name("Messwert")).
+			add("unit_of_measurement", plain(r.p["unit"])).
+			add("device_class", &yaml.Node{Kind: yaml.ScalarNode, Style: yaml.DoubleQuotedStyle}). // sonst „current“ von der Quelle
+			add("state_class", plain("measurement")).
+			add("accuracy_decimals", plain(strconv.Itoa(spanDecimals(high-low)))).
+			add("filters", seq(filter("lambda", "return x < "+maMin+"f || x >= "+maMax+".0f ? NAN : x;"), calibrate)).
+			add("state_topic", topic("messwert"))
+		return []*yaml.Node{current.Node, measured.Node}
 	}
 	return nil
+}
+
+// spanDecimals: Nachkommastellen eines Messbereichs – mindestens ein Tausendstel davon (0–10 bar: 0,01).
+func spanDecimals(span float64) int {
+	n := 3 - int(math.Floor(math.Log10(math.Abs(span))))
+	return max(0, min(n, 6))
+}
+
+// i2cID: Kennung des I²C-Anschlusses, aus den Pins gebildet ("" = keiner).
+func (r resolvedBlock) i2cID() string {
+	key := r.i2cKey()
+	if key == "" {
+		return ""
+	}
+	return "i2c_" + strings.ToLower(strings.ReplaceAll(key, "/", "_"))
+}
+
+// converterID: Kennung des ADS1115 – mehrere 4–20-mA-Eingänge teilen sich einen Wandler ("" = keiner).
+func (r resolvedBlock) converterID() string {
+	if r.def.Kind != KindMA420 {
+		return ""
+	}
+	return "ads1115_" + strings.TrimPrefix(r.i2cID(), "i2c_") + "_" + strings.ToLower(r.p["address"])
 }
 
 // inputPin: digitaler Eingang mit internem Pull-up (S0-Ausgang und Sensoren mit offenem

@@ -55,12 +55,35 @@ func Samples() []Sample {
 	c5 := sampleDevice("esp32-c3", Block{Kind: "counter", Nr: 1, Params: map[string]string{"pin": "GPIO4", "edge": "steigend"}})
 	c5.Slug, c5.MQTTUser, c5.Name = "stanze-c3", "esppdh-stanze-c3", "Stanze C3"
 
+	// ESP32 mit drei I²C-Geräten an einem Anschluss (BME280, zwei Geber an einem ADS1115), einem SHT3x am
+	// zweiten Anschluss und zwei Temperaturfühlern
+	i2c := func(p map[string]string) map[string]string { p["sda_pin"], p["scl_pin"] = "GPIO21", "GPIO22"; return p }
+	c6 := sampleDevice("esp32dev",
+		Block{Kind: "klima", Nr: 1, Params: i2c(map[string]string{"sensor": "BME280", "address_bme": "0x77"})},
+		Block{Kind: "ma420", Nr: 1, Params: i2c(map[string]string{"unit": "bar", "low": "-1", "high": "9"})},
+		Block{Kind: "ma420", Nr: 2, Params: i2c(map[string]string{"unit": "m³", "high": "2,5", "channel": "A1", "shunt": "150"})},
+		Block{Kind: "klima", Nr: 2, Params: map[string]string{"sda_pin": "GPIO18", "scl_pin": "GPIO19"}},
+		Block{Kind: "ds18b20", Nr: 1, Params: map[string]string{"pin": "GPIO4"}},
+		Block{Kind: "ds18b20", Nr: 2, Params: map[string]string{"pin": "GPIO5"}},
+	)
+	c6.Slug, c6.MQTTUser, c6.Name = "technik-h1", "esppdh-technik-h1", "Technikraum Halle 1"
+
+	// D1 mini mit Raumklima, 4–20 mA und Temperaturfühler
+	c7 := sampleDevice("d1-mini",
+		Block{Kind: "klima", Nr: 1, Params: map[string]string{"sensor": "BME280", "sda_pin": "D2", "scl_pin": "D1"}},
+		Block{Kind: "ma420", Nr: 1, Params: map[string]string{"unit": "%", "high": "100", "sda_pin": "D2", "scl_pin": "D1"}},
+		Block{Kind: "ds18b20", Nr: 1, Params: map[string]string{"pin": "D5"}},
+	)
+	c7.Slug, c7.MQTTUser, c7.Name = "lager-klima", "esppdh-lager-klima", "Lager Klima"
+
 	list := []Sample{
 		{"esp32dev-s0", c1},
 		{"d1-mini-counter", c2},
 		{"wt32-eth01-pzem", c3},
 		{"esp32-s3-sct013-s0", c4},
 		{"esp32-c3-counter", c5},
+		{"esp32dev-klima-ma420-ds18b20", c6},
+		{"d1-mini-klima-ma420-ds18b20", c7},
 	}
 	return append(list, templateSamples()...)
 }

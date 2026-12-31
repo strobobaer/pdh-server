@@ -16,7 +16,7 @@ func TestTemplatesValid(t *testing.T) {
 	for _, x := range list {
 		keys = append(keys, x.Key)
 	}
-	if got := strings.Join(keys, " "); got != "energie zaehler maschine stueckzahl" {
+	if got := strings.Join(keys, " "); got != "energie zaehler maschine stueckzahl temperatur raumklima druck" {
 		t.Fatalf("Vorlagen: %s", got)
 	}
 	for _, x := range list {
@@ -56,7 +56,7 @@ func TestTemplateParseRejects(t *testing.T) {
 		"Hauptwert":   {`"main": "leistung"`, `"main": "strom"`},
 		"Wert":        {`"key": "zaehlerstand"`, `"key": "druck"`},
 		"Platine":     {`"d1-mini": {"pin": "D5"},`, ``},
-		"Baustein":    {`"kind": "s0"`, `"kind": "ds18b20"`},
+		"Baustein":    {`"kind": "s0"`, `"kind": "gibts-nicht"`},
 		"Fassung":     {`"version": 1`, `"version": 0`},
 		"Unbekanntes": {`"icon"`, `"kennwort": "x", "icon"`},
 	} {

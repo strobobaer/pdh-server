@@ -54,7 +54,8 @@ type Template struct {
 	Hourly bool            `json:"hourly"` // die Grenzen gelten der Menge je Stunde, nicht dem Wert
 
 	LimitLabel string `json:"limit_label"`
-	LimitUnit  string `json:"limit_unit"`
+	LimitUnit  string `json:"limit_unit"` // leer = Einheit des Hauptwerts, siehe For
+	UnitFrom   string `json:"-"`          // Angabe, die die Einheit des Hauptwerts bestimmt
 
 	Threshold string `json:"threshold"` // Angabe, ab der StateOn gilt ("" = keine)
 	StateOn   string `json:"state_on"`
@@ -109,6 +110,29 @@ type Part struct {
 	Note string `json:"note"`
 	// When: nur bei diesen Antworten nötig (Feld → Wert); leer = immer
 	When map[string]string `json:"when"`
+}
+
+// For: die Vorlage zu den Feldern params eines Geräts – Werte, die es mit diesen Feldern nicht gibt (Luftdruck
+// ohne BME280), fallen weg, die Einheiten stimmen. Wer Werte oder Einheiten eines Geräts zeigt, nimmt diese Fassung.
+func (t Template) For(params map[string]string) Template {
+	units := map[string]blockValue{}
+	for _, v := range valuesOf(t.Kind, params) {
+		units[v.key] = v
+	}
+	var list []TemplateValue
+	for _, v := range t.Values {
+		bv, ok := units[v.Key]
+		if !ok {
+			continue
+		}
+		v.Unit = bv.unit
+		if v.Key == t.Main && bv.unitField != "" {
+			t.LimitUnit = bv.unit
+		}
+		list = append(list, v)
+	}
+	t.Values = list
+	return t
 }
 
 // BuyParts: Einkaufsliste zu den Antworten params. Eine noch offene Frage lässt das Teil stehen.
@@ -223,7 +247,13 @@ func parseTemplate(raw []byte) (Template, error) {
 			return t, fmt.Errorf("Wert %q oder seine Messstelle gibt es nicht", v.Key)
 		}
 		v.Label, v.Unit = bv.label, bv.unit
-		main = main || v.Key == t.Main
+		if v.Key == t.Main {
+			main = true
+			t.UnitFrom = bv.unitField
+			if bv.onlyKey != "" || (t.LimitUnit == "") != (bv.unitField != "") {
+				return t, fmt.Errorf("Hauptwert %q: Einheit der Grenzen passt nicht oder den Wert gibt es nicht immer", v.Key)
+			}
+		}
 		if v.Key == t.Main && t.Hourly && v.Meter != MeterCounter {
 			return t, fmt.Errorf("eine Menge je Stunde braucht eine Zähler-Messstelle")
 		}
