@@ -10775,5 +10775,10 @@
  "„Fläche ausfüllen“ schneidet das Bild ab, wenn seine Form nicht passt. „Ganz sichtbar“ schneidet nie ab; freie Ränder zeigen die Grundfarbe.": "“Alanı doldur” biçimi uymuyorsa resmi kırpar. “Tamamı görünür” hiç kırpmaz; boş kenarlar temel rengi gösterir.",
  "Bitte eine Darstellung aus der Liste wählen.": "Lütfen listeden bir görüntüleme seçin.",
  "Dieses Bild lässt sich nicht drucken, zum Beispiel weil es sich bewegt oder beschädigt ist. Bitte als PNG oder JPEG speichern und noch einmal hochladen.": "Bu resim yazdırılamıyor, örneğin hareketli veya bozuk olduğu için. Lütfen PNG veya JPEG olarak kaydedip yeniden yükleyin.",
- "Das Bild hat zu viele Bildpunkte. Für A3 reichen 3508 × 4961 Punkte.": "Resimde çok fazla piksel var. A3 için 3508 × 4961 piksel yeterlidir."
+ "Das Bild hat zu viele Bildpunkte. Für A3 reichen 3508 × 4961 Punkte.": "Resimde çok fazla piksel var. A3 için 3508 × 4961 piksel yeterlidir.",
+ "Eigene Vorlagen": "Kendi şablonlarımız",
+ "Eigene Vorlagen auf einer mitgelieferten Grundlage ansehen und anlegen": "Hazır bir şablonu temel alan kendi şablonlarını görüntüle ve oluştur",
+ "Zum Beispiel: „Ich will den Inhalt eines stehenden Tanks mit 1 m Durchmesser in Litern sehen.“ Der Copilot schlägt eine Vorlage vor, freigeben musst du sie selbst.": "Örneğin: “1 m çapındaki dik bir tankın içeriğini litre olarak görmek istiyorum.” Copilot bir şablon önerir; onu kendin onaylaman gerekir.",
+ "Beschreib, was du messen willst. Der Copilot kennt hier nur die ESPPDH-Vorlagen.": "Neyi ölçmek istediğini anlat. Copilot burada yalnızca ESPPDH şablonlarını bilir.",
+ "Auf dieser Seite gehen nur deine Frage und die ESPPDH-Vorlagen an Anthropic – keine Geräte, Messwerte oder Kennwörter.": "Bu sayfada Anthropic’e yalnızca sorun ve ESPPDH şablonları gider – cihaz, ölçüm değeri veya parola gitmez."
 }

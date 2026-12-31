@@ -66,6 +66,9 @@ func esppdhBase(d esppdhDevice, t esppdh.Template) (float64, bool) {
 	if t.Derived == nil {
 		return 0, false
 	}
+	if t.Derived.Calc != "" { // eigene Rechnung: braucht keine Angabe
+		return 0, true
+	}
 	f, err := esppdh.ParseLimit(d.Tpl.Params[t.Derived.Base])
 	if err != nil || f == nil {
 		return 0, false
@@ -76,7 +79,7 @@ func esppdhBase(d esppdhDevice, t esppdh.Template) (float64, bool) {
 // esppdhCalWhy: warum die Anzeige (noch) nicht als kalibriert gilt ("" = kalibriert oder Vorlage ohne Kalibrierung).
 func esppdhCalWhy(d esppdhDevice, t esppdh.Template) string {
 	switch {
-	case t.Derived == nil:
+	case !t.Calibrates():
 		return ""
 	case d.Tpl.Cal == nil:
 		return "Bitte zuerst mit einem bekannten Maß kalibrieren."
@@ -107,7 +110,7 @@ func (h *Handler) EsppdhCalibrateWeb(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if t.Derived == nil {
+	if !t.Calibrates() {
 		http.Error(w, "Dieses Gerät lässt sich nicht kalibrieren.", http.StatusConflict)
 		return
 	}
@@ -220,7 +223,7 @@ type esppdhCalView struct {
 }
 
 func (h *Handler) esppdhCalCard(r *http.Request, d esppdhDevice, t esppdh.Template, sees bool) *esppdhCalView {
-	if t.Derived == nil {
+	if !t.Calibrates() {
 		return nil
 	}
 	v := &esppdhCalView{Why: esppdhCalWhy(d, t), Accuracy: t.Derived.Accuracy}

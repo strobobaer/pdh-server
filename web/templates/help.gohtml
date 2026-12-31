@@ -6253,6 +6253,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>„ESPPDH: Sensorwerte ansehen (Anlage und Terminal)“</b> (<code>esppdh.values</code>): Reiter „ESPPDH“ an der Anlage, Sensoren am Anlagenterminal nach Kartenanmeldung und der Zähler auf der Schnellübersicht. Ab 0.82.11 bei Administrator, Manager, Anlagenverantwortlichen und Technikern.</li>
       <li><b>„ESPPDH: Geräte anlegen, ändern, sperren, bauen und flashen“</b> (<code>esppdh.edit</code>): dazu Firmware herunterladen und das Kennwort des Notzugangs sehen.</li>
       <li><b>„ESPPDH: Firmware übers Netz aufspielen“</b> (<code>esppdh.ota</code>): Knopf „Firmware aufspielen“ am Gerät; gilt es in allen Abteilungen, auch „Alle veralteten Geräte aktualisieren“. Ab 0.82.25 bei allen, die <code>esppdh.edit</code> haben, in derselben Abteilung.</li>
+      <li><b>„ESPPDH: Vorlagen anlegen und freigeben“</b> (<code>esppdh.templates</code>): <a href="#hb-esp-own">eigene Vorlagen</a>. Es muss in allen Abteilungen gelten. Ab 0.82.530 bei allen, die <code>esppdh.admin</code> haben.</li>
       <li><b>„ESPPDH: Geräte löschen (Bereichsadministrator)“</b> (<code>esppdh.admin</code>): alle Rechte von ESPPDH und als Einziger Geräte endgültig löschen.</li>
     </ul>
     <p>Die Rechte gelten überall oder nur in einer Abteilung; maßgeblich ist die Anlage des Geräts. Beim Update bekamen „ansehen“ und „anlegen, ändern …“ alle Rollen und Personen mit „Import verwalten“ – mit derselben Abteilung. Den Bereichsadministrator bekamen die Rollen, die überall „Import verwalten“ und „Server-Einstellungen (.env) bearbeiten &amp; Server neu starten“ haben. Wem „Import verwalten“ einzeln verboten ist, dem sind alle drei ESPPDH-Rechte verboten; wem nur „Server-Einstellungen (.env) bearbeiten &amp; Server neu starten“ einzeln verboten ist, dem nur der Bereichsadministrator. Den Reiter <b>ESPPDH</b> der Server-Einstellungen bedienen Administratoren mit „Server-Einstellungen (.env) bearbeiten &amp; Server neu starten“ (<a href="#esppdh">mehr</a>).</p></div>
@@ -6993,7 +6994,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   </ul>
 
   <h3 id="hb-esp-tpl"><i class="ti ti-template"></i> Messgerät aus einer Vorlage</h3>
-  <p>Eine Vorlage nimmt dir das Auswählen der Bausteine ab. Sie legt das Gerät, die Zuordnungen und die Messstellen in einem Schritt an und zeigt, was du kaufen und wie du es anschließen musst. Es gibt acht Vorlagen: <b>Strom und Energie eines Verbrauchers</b>, <b>Vorhandener Stromzähler</b>, <b>Maschine läuft oder steht</b>, <b>Stückzahl</b>, <b>Temperatur</b>, <b>Raumklima</b>, <b>Druck oder Füllstand</b> und <b>Plattenstärke</b>.</p>
+  <p>Eine Vorlage nimmt dir das Auswählen der Bausteine ab. Sie legt das Gerät, die Zuordnungen und die Messstellen in einem Schritt an und zeigt, was du kaufen und wie du es anschließen musst. Mitgeliefert sind acht Vorlagen (dazu kommen <a href="#hb-esp-own">eigene Vorlagen</a>): <b>Strom und Energie eines Verbrauchers</b>, <b>Vorhandener Stromzähler</b>, <b>Maschine läuft oder steht</b>, <b>Stückzahl</b>, <b>Temperatur</b>, <b>Raumklima</b>, <b>Druck oder Füllstand</b> und <b>Plattenstärke</b>.</p>
   {{template "hb-fig-esptpl"}}
   <div class="hb-howto"><b><i class="ti ti-template"></i> So legst du ein Gerät aus einer Vorlage an</b>
     <ol class="hb-steps">
@@ -7042,6 +7043,24 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     </ol>
     <p>Liegen zwei Messwerte hintereinander außerhalb (geprüft wird jede Minute), bekommen die verantwortliche Person der Anlage und wer die Meldung eingeschaltet hat eine Nachricht im PDH – höchstens einmal je Stunde und nur, wenn sie die Werte an der Anlage sehen dürfen. Ein Ticket entsteht nie von selbst. Die Karte nennt unter „Bekommt gerade“ die Personen. Hat schon jemand anderes die Meldung eingeschaltet, geht sie an diese Person und nicht an dich.</p></div>
 
+  <h3 id="hb-esp-own"><i class="ti ti-stack-2"></i> Eigene Vorlagen</h3>
+  <p>Baust du öfter das gleiche Messgerät, mach daraus eine eigene Vorlage. Sie baut immer auf einer mitgelieferten auf, der <b>Grundlage</b>. Sensor, Pins, Anschluss und Gefahrenhinweise kommen aus der Grundlage und lassen sich nicht ändern. Du bestimmst den Rest: Vorgaben, eine Rechnung, Grenzen und Hinweise zum Einbau.</p>
+  <div class="hb-howto"><b><i class="ti ti-stack-2"></i> So legst du eine eigene Vorlage an</b>
+    <ol class="hb-steps">
+      <li><b>ESPPDH</b> öffnen und im Menüband <b>Eigene Vorlagen</b> drücken. Zum Anlegen brauchst du das Recht „ESPPDH: Vorlagen anlegen und freigeben“ in allen Abteilungen.</li>
+      <li><b>Grundlage</b> wählen, einen Namen eintragen und <b>Entwurf anlegen</b> drücken. Die Grundlage lässt sich später nicht wechseln.</li>
+      <li>Bei <b>Angaben beim Anlegen</b> die Vorgaben eintragen. Mit <b>Fest</b> wird beim Anlegen eines Geräts nicht mehr danach gefragt.</li>
+      <li>Bei <b>Rechnung</b> aus dem Messwert eine andere Größe machen, wenn du sie brauchst. <code>WERT</code> steht für den Messwert. Beispiel: Ein Geber misst die Füllhöhe in m, der Tank hat 0,785 m² Grundfläche. Die Formel <code>WERT * 785</code> ergibt Liter. Nach dem Speichern zeigt die Seite, was bei <code>WERT</code> = 10 herauskommt – rechne nach.</li>
+      <li><b>Entwurf speichern</b>. Fehlt etwas, steht es oben unter „Vor dem Freigeben fehlt noch“.</li>
+      <li>Alles prüfen, <b>Ich habe die Vorlage geprüft</b> anhaken und freigeben. Jetzt steht sie bei <b>Aus Vorlage</b> hinter den mitgelieferten.</li>
+    </ol>
+  </div>
+  <p><b>Ändern:</b> Eine freigegebene Fassung bleibt, wie sie ist. Speicherst du etwas, entsteht ein neuer Entwurf und nach dem Freigeben die nächste Fassung. Vorhandene Geräte behalten ihre Fassung; auf ihrer Seite steht dann, dass es eine neuere gibt. Nur die Gefahrenhinweise und der Anschluss aus der Grundlage sind überall auf dem neuesten Stand.</p>
+  <p><b>Nicht mehr benutzen:</b> <b>Zurückziehen</b> nimmt die Vorlage aus der Auswahl, vorhandene Geräte laufen weiter. Löschen lässt sich nur, was nie freigegeben war; das darf nur der Bereichsadministrator.</p>
+  <p><b>Wann keine Rechnung geht:</b> bei Zählern und Stückzahl, bei „Maschine läuft oder steht“ und bei der Plattenstärke. Dort steht der Grund auf der Seite.</p>
+  <div class="hb-howto"><b><i class="ti ti-message-question"></i> Den Copilot fragen</b>
+    <p>Auf dieser Seite kennt der Copilot die Vorlagen. Beschreib, was du messen willst; er schlägt eine Vorlage mit Rechnung vor. <b>Übernehmen</b> macht daraus nur einen Entwurf. Prüfe ihn wie einen eigenen und gib ihn selbst frei. Den elektrischen Anschluss schlägt der Copilot nie vor. An Anthropic gehen dabei nur deine Frage und die Vorlagen, keine Geräte und keine Messwerte. Es geht nur mit Claude als Copilot.</p>
+  </div>
   <h3 id="hb-esp-cal"><i class="ti ti-ruler-measure"></i> Plattenstärke messen und kalibrieren</h3>
   <p><b>Wichtig: Wie genau die Vorlage misst, ist nicht an echten Platten geprüft.</b> Nimm die Anzeige als Anhalt und vergleiche sie an deiner Anlage mit einem Messmittel, bevor du dich darauf verlässt. Sie ersetzt kein überwachtes Prüfmittel und keine Sicherheitseinrichtung.</p>
   <p>Zwei Laser-Abstandssensoren stehen sich gegenüber, die Platte liegt dazwischen. Das PDH rechnet: <b>Grundmaß minus beide Abstände</b>. Mit nur einem Sensor geht es auch, wenn die Platte fest auf einer Auflage liegt. Hebt oder biegt sie sich, misst ein Sensor falsch, zwei gleichen das aus.</p>
@@ -7272,6 +7291,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <li><b>ESPPDH: Sensorwerte ansehen (Anlage und Terminal)</b> (<code>esppdh.values</code>) – Reiter „ESPPDH“ an der Anlage, Sensoren am Terminal, Zähler auf der Schnellübersicht.</li>
     <li><b>ESPPDH: Geräte anlegen, ändern, sperren, bauen und flashen</b> (<code>esppdh.edit</code>) – dazu Firmware herunterladen und das Kennwort des Notzugangs sehen.</li>
     <li><b>ESPPDH: Firmware übers Netz aufspielen</b> (<code>esppdh.ota</code>) – am Gerät „Firmware aufspielen“; in allen Abteilungen auch die Sammelaktion.</li>
+    <li><b>ESPPDH: Vorlagen anlegen und freigeben</b> (<code>esppdh.templates</code>) – eigene Vorlagen; muss in allen Abteilungen gelten.</li>
     <li><b>ESPPDH: Geräte löschen (Bereichsadministrator)</b> (<code>esppdh.admin</code>) – alle Rechte von ESPPDH und als Einziger Geräte löschen.</li>
   </ul>
   <p>Die Rechte gelten überall oder nur in einer Abteilung; maßgeblich ist die Anlage des Geräts. Wer sie mit dem Update bekommen hat, steht unter <a href="#admin">Administration</a>.</p>

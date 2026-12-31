@@ -10,6 +10,17 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.530] – 2026-12-31
+
+### Neu
+- ESPPDH: Eigene Vorlagen für Messgeräte – auf einer mitgelieferten Vorlage aufbauen, Angaben fest vorgeben, aus dem Messwert eine andere Größe rechnen (z. B. Liter aus der Füllhöhe), Grenzen und Hinweise zum Einbau ergänzen. Sie stehen nach dem Freigeben unter „Aus Vorlage“.
+- ESPPDH: Freigegebene Vorlagen haben Fassungen. Vorhandene Geräte behalten ihre Fassung; Vorlagen lassen sich zurückziehen und wieder anbieten.
+- Copilot: Auf der Seite „Eigene Vorlagen“ schlägt der Copilot eine Vorlage vor. „Übernehmen“ macht daraus nur einen Entwurf, prüfen und freigeben musst du ihn selbst.
+
+### Sicherheit
+- Neues Recht „ESPPDH: Vorlagen anlegen und freigeben“. Es haben alle Rollen und Personen, die bisher Bereichsadministrator von ESPPDH sind; wirksam ist es nur, wenn es in allen Abteilungen gilt.
+- ESPPDH: Sensor, Pins, elektrischer Anschluss und Gefahrenhinweise einer eigenen Vorlage kommen immer aus der mitgelieferten Grundlage und lassen sich nicht ändern oder weglassen.
+
 ## [0.82.529] – 2026-12-31
 
 ### Neu

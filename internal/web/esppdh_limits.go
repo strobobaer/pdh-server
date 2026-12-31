@@ -103,10 +103,14 @@ func esppdhLightOf(d esppdhDevice, t esppdh.Template, r esppdhReading, now time.
 		l.Hint = "Am Gerät fehlt die Angabe, mit der das PDH rechnet."
 		return l
 	}
-	l.Fresh, l.Raw = true, val
+	raw := val
 	if t.Derived != nil {
-		val = t.Derived.Value(base, d.Tpl.Cal.corr(), val)
+		if val = t.Derived.Value(base, d.Tpl.Cal.corr(), raw); math.IsNaN(val) || math.IsInf(val, 0) {
+			l.Hint = "Aus dem Messwert " + esppdh.GermanNumber(raw) + " lässt sich mit der Rechnung der Vorlage kein Wert bilden."
+			return l
+		}
 	}
+	l.Fresh, l.Raw = true, raw
 	l.Key, l.Label, l.Badge, l.Icon = "ok", "in Ordnung", "b-green", "ti-circle-check"
 	l.Value = strings.TrimSpace(esppdh.GermanNumber(val) + " " + unit)
 	if t.Threshold != "" {

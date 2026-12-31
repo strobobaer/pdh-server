@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 
@@ -47,6 +48,9 @@ type esppdhTpl struct {
 	SafetyName, CheckedName string     // wer den Hinweis bzw. den plausiblen Wert bestätigt hat
 	SafetyAt, CheckedAt     *time.Time
 	Cal                     *esppdhCal // letzte Kalibrierung, nil = keine (esppdh_calibrate.go)
+
+	Own        *esppdh.Own // eigene Vorlage in der Fassung des Geräts, nil = mitgeliefert (esppdh_own.go)
+	OwnVersion int         // ihre neueste freigegebene Fassung
 }
 
 func esppdhNameSQL(col string) string {
@@ -57,12 +61,18 @@ func esppdhNameSQL(col string) string {
 // esppdhTplCols: Spalten zu esppdhTpl, in der Reihenfolge von esppdhScan.
 var esppdhTplCols = `d.template_key, d.template_version, d.template_params, d.limit_min, d.limit_max, d.limit_notify,
 		COALESCE(d.limit_notify_by::text, ''), ` + esppdhNameSQL("d.limit_notify_by") + `, d.limit_state, d.limit_sent_at, d.limit_out_at,
-		` + esppdhNameSQL("d.safety_by") + `, d.safety_at, ` + esppdhNameSQL("d.checked_by") + `, d.checked_at, ` + esppdhCalSQL
+		` + esppdhNameSQL("d.safety_by") + `, d.safety_at, ` + esppdhNameSQL("d.checked_by") + `, d.checked_at, ` + esppdhCalSQL + `,
+		(SELECT v.body FROM esppdh_templates o JOIN esppdh_template_versions v ON v.template_id = o.id AND v.version = d.template_version WHERE o.key = d.template_key),
+		COALESCE((SELECT o.version FROM esppdh_templates o WHERE o.key = d.template_key), 0)`
 
 // template: Vorlage des Geräts; ok falsch = ohne Vorlage angelegt oder die Vorlage gibt es nicht mehr.
 func (d esppdhDevice) template() (esppdh.Template, bool) {
 	if d.Tpl.Key == "" {
 		return esppdh.Template{}, false
+	}
+	if d.Tpl.Own != nil {
+		t, msgs := d.Tpl.Own.Compose(d.Tpl.Key, d.Tpl.Version)
+		return t.For(d.tplParams(t)), len(msgs) == 0
 	}
 	t, ok := esppdh.TemplateByKey(d.Tpl.Key)
 	return t.For(d.tplParams(t)), ok
@@ -181,6 +191,10 @@ func esppdhCalcOf(d esppdhDevice, t esppdh.Template) (*esppdhCalc, error) {
 		base, ok := esppdhBase(d, t)
 		if !ok {
 			return nil, errors.New("das Grundmaß fehlt")
+		}
+		if t.Derived.Calc != "" { // eigene Vorlage: die Formel gilt wörtlich
+			return &esppdhCalc{Name: d.Name + " – " + t.Derived.Label, Short: t.Derived.Input, Formula: t.Derived.Calc, Unit: t.Derived.Unit, Decimals: t.Derived.Decimals,
+				Own: "^" + regexp.QuoteMeta(t.Derived.Calc) + "$", Changed: "Der vorhandene Wert bekommt die Rechnung der Vorlage."}, nil
 		}
 		return &esppdhCalc{Name: d.Name + " – " + t.Derived.Label, Short: t.Derived.Input, Formula: t.Derived.Formula(base, d.Tpl.Cal.corr()),
 			Unit: t.Derived.Unit, Decimals: t.Derived.Decimals, Own: `^-?[0-9,]+ - ` + t.Derived.Input + `$`,
@@ -374,6 +388,9 @@ func (h *Handler) esppdhProvision(ctx context.Context, tx pgx.Tx, d esppdhDevice
 				}
 				if now != formula {
 					p.Sub, p.Why = now, "Die Formel wurde von Hand geändert. Die Ampel rechnet weiter mit Grundmaß und Korrektur des Geräts, kalibrieren geht so nicht."
+					if !t.Calibrates() {
+						p.Why = "Die Formel wurde von Hand geändert. Die Ampel rechnet weiter mit der Rechnung der Vorlage."
+					}
 				}
 			}
 		case !g.Mapping:

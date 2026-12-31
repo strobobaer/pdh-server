@@ -43,7 +43,7 @@ var limitedAllowed = map[string]bool{
 	"design.dashboards_global": true, "design.delete": true, "design.edit": true, "design.release": true,
 	"design.view": true, "downtime.admin": true, "downtime.edit": true, "downtime.reopen": true, "downtime.view": true,
 	"due.view": true, "energy.admin": true, "energy.edit": true, "energy.thresholds": true, "energy.view": true,
-	"equipment.admin": true, "equipment.view": true, "esppdh.admin": true, "esppdh.edit": true, "esppdh.ota": true,
+	"equipment.admin": true, "equipment.view": true, "esppdh.admin": true, "esppdh.edit": true, "esppdh.ota": true, "esppdh.templates": true,
 	"esppdh.values": true, "esppdh.view": true, "export.execute": true, "export.read": true, "export.write": true,
 	"faults.admin": true, "faults.edit": true, "faults.planned": true, "faults.reopen": true, "faults.resolve": true,
 	"faults.view": true, "forms.admin": true, "forms.create": true, "forms.labels": true, "forms.letterhead": true,

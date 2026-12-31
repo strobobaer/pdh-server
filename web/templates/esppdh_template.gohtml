@@ -22,12 +22,13 @@
   <div class="espt-tiles">
     {{range .Templates}}<button type="submit" name="vorlage" value="{{.Key}}" class="espt-tile">
       <span class="espt-tname"><i class="ti {{.Icon}}" aria-hidden="true"></i> {{.Name}}</span>
+      {{with .OwnBase}}<span><span class="badge b-gray">Eigene Vorlage</span> <span class="rec-sub">Grundlage: {{.}}</span></span>{{end}}
       <span class="espt-pic" aria-hidden="true">{{template "esppdh-tpl-sketch" .Kind}}</span>
       <span><b>Gemessen wird:</b> {{.Measures}}</span>
       <span class="espt-needs"><b>Du brauchst:</b> {{.Needs}}</span>
     </button>{{end}}
   </div>
-  <p class="esp-note">Passt keine Vorlage? Auf der Seite <a href="/import/esppdh">ESPPDH</a> mit „Neues Gerät“ die Bausteine selbst wählen.</p>
+  <p class="esp-note">Passt keine Vorlage? Unter <a href="/import/esppdh/vorlagen">Eigene Vorlagen</a> eine mitgelieferte anpassen. Oder auf der Seite <a href="/import/esppdh">ESPPDH</a> mit „Neues Gerät“ die Bausteine selbst wählen.</p>
 
 {{else if eq .Step 2}}
   <div class="card esp-card">
@@ -94,7 +95,7 @@
   <div class="card esp-card">
     <div class="card-title"><span><i class="ti ti-list-details" aria-hidden="true"></i> Das wird angelegt</span></div>
     <dl class="espt-dl">{{range .Summary}}<dt>{{.Key}}</dt><dd>{{.Value}}</dd>{{end}}</dl>
-    {{with .T.Derived}}<p class="esp-note"><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{.Accuracy}}</p>{{end}}
+    {{with .T.Derived}}{{with .Accuracy}}<p class="esp-note"><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{.}}</p>{{end}}{{with .Calc}}<p class="esp-note"><i class="ti ti-math-function" aria-hidden="true"></i> {{$.T.Derived.Label}} = <code class="esp-mono">{{.}}</code> – WERT ist der Messwert des Geräts. {{$.T.Derived.Example}}.</p>{{end}}{{end}}
     {{range .Hints}}<p class="esp-note espt-hint"><i class="ti ti-info-circle" aria-hidden="true"></i> {{.}}</p>{{end}}
     {{template "esppdh-tpl-parts" .Parts}}
     {{if .Missing}}<p class="esp-note"><i class="ti ti-info-circle" aria-hidden="true"></i> Das Gerät wird trotzdem angelegt. Wer die fehlenden Rechte hat, ergänzt den Rest später auf der Seite des Geräts.</p>{{end}}

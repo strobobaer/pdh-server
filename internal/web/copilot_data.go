@@ -51,6 +51,7 @@ type copilotData struct {
 	can    func(string) bool
 	conn   *copilotConn   // Frage von einer Verbindungsseite: zusätzliche Werkzeuge (copilot_mapping.go)
 	energy *copilotEnergy // Frage von der Seite „Messstellen“ (energy_copilot.go)
+	esppdh *copilotESPPDH // Frage von der Seite „Eigene Vorlagen“ (esppdh_copilot.go)
 	// assetRead: Prüfung je Anlage (Fachrecht in der Abteilung der Anlage) für Messwerte
 	// (import_values, asset_overview). Der KI-Zugang (MCP) setzt es; nil = wie bisher.
 	assetRead func(perm string, ids []string) map[string]bool
@@ -224,6 +225,12 @@ func (d *copilotData) exec(ctx context.Context, name string, raw json.RawMessage
 	flag := func(k string) bool { b, _ := in[k].(bool); return b }
 	if d.energy != nil { // Seite „Messstellen“: nur ihre eigenen Werkzeuge
 		if out, known, err := d.energy.exec(ctx, d, name, in); known {
+			return out, err
+		}
+		return "", fmt.Errorf("unbekanntes Werkzeug %s", name)
+	}
+	if d.esppdh != nil { // Seite „Eigene Vorlagen“: ebenso
+		if out, known, err := d.esppdh.exec(ctx, d, name, in); known {
 			return out, err
 		}
 		return "", fmt.Errorf("unbekanntes Werkzeug %s", name)
@@ -976,6 +983,7 @@ var copilotToolLabels = map[string]string{
 	"export_sources": "Importwerte", "propose_mappings": "Vorschlag", "web_search": "Internet", "web_fetch": "Internet",
 	"calc_values": "Berechnete Werte", "calc_inputs": "Eingangswerte", "propose_calc": "Vorschlag",
 	"energy_meters": "Messstellen", "propose_energy": "Vorschlag",
+	"esp_template_bases": "ESPPDH-Vorlagen", "propose_esp_template": "Vorschlag",
 }
 
 // askCopilot: Frage mit PDH-Daten. Claude ruft die Werkzeuge selbst; Ollama
@@ -989,6 +997,9 @@ func (h *Handler) askCopilot(ctx context.Context, d *copilotData, userName, ques
 	}
 	if d.energy != nil {
 		return askEnergyCopilot(ctx, cp, d, question)
+	}
+	if d.esppdh != nil {
+		return askESPPDHCopilot(ctx, cp, d, question)
 	}
 	extra := ""
 	if faultID != "" {

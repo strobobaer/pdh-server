@@ -36,7 +36,7 @@ var directorySafeKeys = directoryKeySet(`
 	due.view
 	energy.edit energy.thresholds energy.view
 	equipment.view
-	esppdh.edit esppdh.ota esppdh.values esppdh.view
+	esppdh.edit esppdh.ota esppdh.templates esppdh.values esppdh.view
 	export.execute export.read export.write
 	faults.edit faults.planned faults.reopen faults.resolve faults.view
 	fieldsets.manage fieldsets.options

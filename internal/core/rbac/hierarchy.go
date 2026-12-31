@@ -97,7 +97,7 @@ var permImplies = map[string][]string{
 	"legal.edit": {"legal.view"},
 	"ms.edit":    {"ms.view"}, "ms.manage": {"ms.view"}, "ms.approve": {"ms.view"},
 	"energy.edit": {"energy.view"}, "energy.thresholds": {"energy.view"},
-	"esppdh.edit": {"esppdh.view"}, "esppdh.ota": {"esppdh.view"},
+	"esppdh.edit": {"esppdh.view"}, "esppdh.ota": {"esppdh.view"}, "esppdh.templates": {"esppdh.view"},
 	"sync.edit": {"sync.view"}, "sync.run": {"sync.view"},
 	"datanet.edit": {"datanet.view"},
 	"shifts.edit":  {"shifts.view"}, "shifts.duties": {"shifts.view"},

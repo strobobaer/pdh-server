@@ -1,6 +1,6 @@
 # ESPPDH-Vorlagen für Messaufgaben (Kurzentwurf, 28.12.2026)
 
-**Status: bestätigt 28.12.2026.** Gebaut: Etappe 1 (0.82.491), Etappe 2 (0.82.528), Etappe 3 (0.82.529). Der Text
+**Status: bestätigt 28.12.2026.** Gebaut: Etappe 1 (0.82.491), Etappe 2 (0.82.528), Etappe 3 (0.82.529), Etappe 4 (0.82.530). Der Text
 unten beschreibt den Stand vor dem Bau (`main` 0.82.482). Baut auf `2026-11-18-esppdh-design.md` und
 `2026-11-21-esppdh-sensoren-webserver-design.md` auf.
 

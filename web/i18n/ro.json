@@ -10775,5 +10775,10 @@
  "„Fläche ausfüllen“ schneidet das Bild ab, wenn seine Form nicht passt. „Ganz sichtbar“ schneidet nie ab; freie Ränder zeigen die Grundfarbe.": "„Umple suprafața” decupează imaginea dacă forma nu se potrivește. „Complet vizibilă” nu decupează niciodată; marginile libere arată culoarea de bază.",
  "Bitte eine Darstellung aus der Liste wählen.": "Alegeți un mod de afișare din listă.",
  "Dieses Bild lässt sich nicht drucken, zum Beispiel weil es sich bewegt oder beschädigt ist. Bitte als PNG oder JPEG speichern und noch einmal hochladen.": "Această imagine nu poate fi tipărită, de exemplu pentru că este animată sau deteriorată. Salvați-o ca PNG sau JPEG și încărcați-o din nou.",
- "Das Bild hat zu viele Bildpunkte. Für A3 reichen 3508 × 4961 Punkte.": "Imaginea are prea mulți pixeli. Pentru A3 sunt suficienți 3508 × 4961 pixeli."
+ "Das Bild hat zu viele Bildpunkte. Für A3 reichen 3508 × 4961 Punkte.": "Imaginea are prea mulți pixeli. Pentru A3 sunt suficienți 3508 × 4961 pixeli.",
+ "Eigene Vorlagen": "Șabloane proprii",
+ "Eigene Vorlagen auf einer mitgelieferten Grundlage ansehen und anlegen": "Vizualizează și creează șabloane proprii pe baza unui șablon livrat",
+ "Zum Beispiel: „Ich will den Inhalt eines stehenden Tanks mit 1 m Durchmesser in Litern sehen.“ Der Copilot schlägt eine Vorlage vor, freigeben musst du sie selbst.": "De exemplu: „Vreau să văd conținutul unui rezervor vertical cu diametrul de 1 m în litri.” Copilotul propune un șablon, dar trebuie să îl aprobi tu.",
+ "Beschreib, was du messen willst. Der Copilot kennt hier nur die ESPPDH-Vorlagen.": "Descrie ce vrei să măsori. Aici Copilotul cunoaște doar șabloanele ESPPDH.",
+ "Auf dieser Seite gehen nur deine Frage und die ESPPDH-Vorlagen an Anthropic – keine Geräte, Messwerte oder Kennwörter.": "De pe această pagină ajung la Anthropic doar întrebarea ta și șabloanele ESPPDH – fără dispozitive, valori măsurate sau parole."
 }

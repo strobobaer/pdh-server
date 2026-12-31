@@ -10775,5 +10775,10 @@
  "„Fläche ausfüllen“ schneidet das Bild ab, wenn seine Form nicht passt. „Ganz sichtbar“ schneidet nie ab; freie Ränder zeigen die Grundfarbe.": "„Пополни ја површината“ ја сече сликата ако обликот не одговара. „Целосно видлива“ никогаш не сече; слободните рабови ја покажуваат основната боја.",
  "Bitte eine Darstellung aus der Liste wählen.": "Изберете приказ од листата.",
  "Dieses Bild lässt sich nicht drucken, zum Beispiel weil es sich bewegt oder beschädigt ist. Bitte als PNG oder JPEG speichern und noch einmal hochladen.": "Оваа слика не може да се испечати, на пример затоа што е анимирана или оштетена. Зачувајте ја како PNG или JPEG и прикачете ја повторно.",
- "Das Bild hat zu viele Bildpunkte. Für A3 reichen 3508 × 4961 Punkte.": "Сликата има премногу пиксели. За A3 се доволни 3508 × 4961 пиксели."
+ "Das Bild hat zu viele Bildpunkte. Für A3 reichen 3508 × 4961 Punkte.": "Сликата има премногу пиксели. За A3 се доволни 3508 × 4961 пиксели.",
+ "Eigene Vorlagen": "Сопствени шаблони",
+ "Eigene Vorlagen auf einer mitgelieferten Grundlage ansehen und anlegen": "Преглед и креирање сопствени шаблони врз основа на испорачан шаблон",
+ "Zum Beispiel: „Ich will den Inhalt eines stehenden Tanks mit 1 m Durchmesser in Litern sehen.“ Der Copilot schlägt eine Vorlage vor, freigeben musst du sie selbst.": "На пример: „Сакам да ја видам содржината на исправен резервоар со пречник од 1 m во литри.“ Copilot предлага шаблон, но мора сам да го одобриш.",
+ "Beschreib, was du messen willst. Der Copilot kennt hier nur die ESPPDH-Vorlagen.": "Опиши што сакаш да мериш. Тука Copilot ги знае само шаблоните на ESPPDH.",
+ "Auf dieser Seite gehen nur deine Frage und die ESPPDH-Vorlagen an Anthropic – keine Geräte, Messwerte oder Kennwörter.": "На оваа страница до Anthropic одат само твоето прашање и шаблоните на ESPPDH – без уреди, мерени вредности или лозинки."
 }

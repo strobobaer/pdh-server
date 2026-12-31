@@ -10775,5 +10775,10 @@
  "„Fläche ausfüllen“ schneidet das Bild ab, wenn seine Form nicht passt. „Ganz sichtbar“ schneidet nie ab; freie Ränder zeigen die Grundfarbe.": "“Fill the area” crops the picture if its shape does not match. “Fully visible” never crops; free margins show the base colour.",
  "Bitte eine Darstellung aus der Liste wählen.": "Please choose a display option from the list.",
  "Dieses Bild lässt sich nicht drucken, zum Beispiel weil es sich bewegt oder beschädigt ist. Bitte als PNG oder JPEG speichern und noch einmal hochladen.": "This picture cannot be printed, for example because it is animated or damaged. Please save it as PNG or JPEG and upload it again.",
- "Das Bild hat zu viele Bildpunkte. Für A3 reichen 3508 × 4961 Punkte.": "The picture has too many pixels. For A3, 3508 × 4961 pixels are enough."
+ "Das Bild hat zu viele Bildpunkte. Für A3 reichen 3508 × 4961 Punkte.": "The picture has too many pixels. For A3, 3508 × 4961 pixels are enough.",
+ "Eigene Vorlagen": "Custom templates",
+ "Eigene Vorlagen auf einer mitgelieferten Grundlage ansehen und anlegen": "View and create custom templates based on a supplied one",
+ "Zum Beispiel: „Ich will den Inhalt eines stehenden Tanks mit 1 m Durchmesser in Litern sehen.“ Der Copilot schlägt eine Vorlage vor, freigeben musst du sie selbst.": "For example: “I want to see the contents of an upright tank with a diameter of 1 m in litres.” The Copilot suggests a template; you have to release it yourself.",
+ "Beschreib, was du messen willst. Der Copilot kennt hier nur die ESPPDH-Vorlagen.": "Describe what you want to measure. Here the Copilot only knows the ESPPDH templates.",
+ "Auf dieser Seite gehen nur deine Frage und die ESPPDH-Vorlagen an Anthropic – keine Geräte, Messwerte oder Kennwörter.": "On this page only your question and the ESPPDH templates go to Anthropic – no devices, readings or passwords."
 }
