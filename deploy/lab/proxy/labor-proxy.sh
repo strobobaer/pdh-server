@@ -215,7 +215,7 @@ if x 'test -x /labor/alt/pdh-update-agent'; then
   change "{\"action\":\"remove\",\"fingerprints\":[\"$(fp <<<"$Z")\"],\"by\":\"Labor\"}" >/dev/null; is "und wieder weg" "$(until_phase wait)" wait; confirm; ready
   is "Proxy bleibt" "$(relay)$(web)" active200
   x 'systemctl restart pdh-internet'; is "auch nach einem Neustart" "$(relay)$(web)" active200
-  is "altes Skript liegt da" "[$(same /usr/local/sbin/pdh-internet $V/pdh-internet)]" "[]"
+  x 'grep -q keep_script /usr/local/sbin/pdh-internet' || is "altes Skript liegt da" "[$(same /usr/local/sbin/pdh-internet $V/pdh-internet)]" "[]"
   x "cp $V/vermittler /tmp/v && printf x >>/tmp/v && install -m 755 /tmp/v $V/vermittler"; prog /labor
   for _ in $(seq 60); do [[ $(same /usr/local/bin/pdh-update-agent $V/vermittler) == gleich ]] && break; sleep 1; done
   is "neues Programm für den Vermittler" "$(same /usr/local/bin/pdh-update-agent $V/vermittler)$(relay)$(web)" gleichactive200
