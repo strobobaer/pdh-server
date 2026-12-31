@@ -74,7 +74,7 @@ var directorySafeKeys = directoryKeySet(`
 	terminal.selectable terminal.slides.edit terminal.test
 	tickets.edit tickets.planned tickets.reopen tickets.resolve tickets.view
 	timetracking.view_all
-	tooling.change tooling.edit tooling.retire tooling.sharpen tooling.view
+	tooling.change tooling.cost_view tooling.edit tooling.retire tooling.sharpen tooling.view
 	trainings.manage
 	vpn.use
 	work.board_move

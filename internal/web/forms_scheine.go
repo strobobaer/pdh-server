@@ -28,6 +28,7 @@ const (
 	settingFallbackWork       = "forms.fallback.work"
 	settingFallbackInspection = "forms.fallback.inspection"
 	settingFallbackDelivery   = "forms.fallback.delivery"
+	settingFallbackTooling    = "forms.fallback.tooling"
 )
 
 // formFallbackKeys: Einstellung und Beschriftung je Scheinart (Reihenfolge der Einstellungsseite).
@@ -41,6 +42,7 @@ var formFallbackKeys = []struct {
 	{document.KindFormWork, settingFallbackWork, "Arbeitsschein", "rueckfall_arbeit"},
 	{document.KindFormInspection, settingFallbackInspection, "Prüfprotokoll", "rueckfall_pruefung"},
 	{document.KindFormDelivery, settingFallbackDelivery, "Lieferschein", "rueckfall_lieferung"},
+	{document.KindFormTooling, settingFallbackTooling, "Werkzeugauswertung", "rueckfall_werkzeuge"},
 }
 
 // formFallbackOpt: ein Schalter der Einstellungsseite.

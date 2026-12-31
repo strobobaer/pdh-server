@@ -1,0 +1,66 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Werkzeugauswertung (tooling_stats.go). CSV, Druckblatt, Word und Excel stehen im Menüband. */}}
+<div class="lb-page ts-page">
+  {{template "tooling-msgs" (dict "Msg" "" "Err" .Err)}}
+  <form class="lb-filter" method="get" action="/werkzeuge/auswertung" aria-label="{{t "Filter"}}">
+    <label class="lb-f"><span>{{t "Von"}}</span><input type="date" class="form-input" name="von" value="{{.From}}"></label>
+    <label class="lb-f"><span>{{t "Bis"}}</span><input type="date" class="form-input" name="bis" value="{{.To}}"></label>
+    <label class="lb-f"><span>{{t "Gruppieren nach"}}</span><select class="form-input" name="gruppe">{{range .Groups}}<option value="{{.Value}}"{{if eq .Value $.F.By}} selected{{end}}>{{t .Label}}</option>{{end}}</select></label>
+    <label class="lb-f"><span>{{t "Art"}}</span><select class="form-input" name="art"><option value="">{{t "alle"}}</option>{{range .Kinds}}<option value="{{.Value}}"{{if eq .Value $.F.Kind}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+    <label class="lb-f"><span>{{t "Hersteller"}}</span><select class="form-input" name="hersteller"><option value="">{{t "alle"}}</option>{{range .Makers}}<option value="{{.Value}}"{{if eq .Value $.F.Maker}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+    <label class="lb-f"><span>{{t "Typ enthält"}}</span><input class="form-input" name="typ" value="{{.F.Model}}" maxlength="200"></label>
+    <div class="lb-f"><span>{{t "Anlage"}}</span>{{template "infra-tree-picker" (dict "Compact" true "TargetID" "ts-infra" "SelectedLabelID" "ts-infra-label" "Label" (t "Anlage") "Name" "anlage" "Value" .F.Infra "SelectedLabel" .InfraLabel)}}</div>
+    {{if .Places}}<label class="lb-f"><span>{{t "Einsatzstelle"}}</span><select class="form-input" name="stelle"><option value="">{{t "alle"}}</option>{{range .Places}}<option value="{{.Value}}"{{if eq .Value $.F.Place}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>{{end}}
+    <label class="lb-f"><span>{{t "Abteilung"}}</span><select class="form-input" name="abteilung"><option value="">{{t "alle"}}</option>{{range .Depts}}<option value="{{.Value}}"{{if eq .Value $.F.Dept}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+    <div class="lb-btns"><button type="submit" class="btn btn-primary"><i class="ti ti-filter" aria-hidden="true"></i> {{t "Anwenden"}}</button><a class="btn" href="/werkzeuge/auswertung"><i class="ti ti-x" aria-hidden="true"></i> {{t "Zurücksetzen"}}</a></div>
+  </form>
+  <p class="ts-note lb-noprint">{{t "Letzte Monate:"}} {{range .Months}}<a href="{{.Label}}">{{.Value}}</a> {{end}}</p>
+  {{if not .Err}}
+  <p class="ts-note">{{t "Ein Einsatz zählt in dem Zeitraum, in dem er endete. Kopf, Messer und Kleinteile stehen getrennt, damit nichts doppelt zählt."}}{{range .Notes}} {{.}}{{end}}</p>
+  {{if not .Report.Rows}}<div class="card"><div class="lb-empty">{{t "Im Zeitraum gibt es mit diesem Filter keine Einsätze, Schärfungen oder Ausmusterungen."}}</div></div>{{end}}
+
+  {{if .Main}}<section class="card ts-card"><div class="card-title"><span><i class="ti ti-replace" aria-hidden="true"></i> {{t "Einsätze und Wechsel"}}</span></div>
+  <div class="lb-scroll"><table class="lb-table ts-table">
+    <thead><tr>{{template "ts-head" .}}<th>{{t "Laufzeit und Laufleistung"}}</th><th>{{t "Wechsel"}}</th><th>{{t "Anteil außerplanmäßig"}}</th></tr></thead>
+    <tbody>{{range .Main}}<tr>{{template "ts-group" (dict "D" $ "V" .)}}
+      <td class="lb-wrap" data-label="{{t "Laufzeit und Laufleistung"}}">{{template "ts-cell" (.Cell "run")}}</td>
+      <td class="lb-wrap" data-label="{{t "Wechsel"}}">{{template "ts-cell" (.Cell "change")}}</td>
+      <td class="lb-wrap" data-label="{{t "Anteil außerplanmäßig"}}">{{template "ts-cell" (.Cell "share")}}</td></tr>{{end}}</tbody>
+  </table></div></section>{{end}}
+
+  {{if .Sharpen}}<section class="card ts-card"><div class="card-title"><span><i class="ti ti-diamond" aria-hidden="true"></i> {{t "Schärfen"}}</span></div>
+  <div class="lb-scroll"><table class="lb-table ts-table">
+    <thead><tr>{{template "ts-head" .}}<th>{{t "Standzeit je Schärfung"}}</th><th>{{t "Schärfungen"}}</th><th>{{t "Schärfzeit"}}</th><th>{{t "Durchlaufzeit"}}</th><th>{{t "Schärfkosten"}}</th></tr></thead>
+    <tbody>{{range .Sharpen}}<tr>{{template "ts-group" (dict "D" $ "V" .)}}
+      <td class="lb-wrap" data-label="{{t "Standzeit je Schärfung"}}">{{template "ts-cell" (.Cell "stand")}}</td>
+      <td class="lb-wrap" data-label="{{t "Schärfungen"}}">{{template "ts-cell" (.Cell "sharp")}}</td>
+      <td class="lb-wrap" data-label="{{t "Schärfzeit"}}">{{template "ts-cell" (.Cell "time")}}</td>
+      <td class="lb-wrap" data-label="{{t "Durchlaufzeit"}}">{{template "ts-cell" (.Cell "turn")}}</td>
+      <td class="lb-wrap" data-label="{{t "Schärfkosten"}}">{{template "ts-cell" (.Cell "cost")}}</td></tr>{{end}}</tbody>
+  </table></div></section>{{end}}
+
+  {{if .End}}<section class="card ts-card"><div class="card-title"><span><i class="ti ti-archive" aria-hidden="true"></i> {{t "Ausgemusterte Werkzeuge"}}</span></div>
+  <div class="lb-scroll"><table class="lb-table ts-table">
+    <thead><tr>{{template "ts-head" .}}<th>{{t "Ausmusterungen"}}</th><th>{{t "Lebensdauer"}}</th><th>{{t "Kosten je Einheit"}}</th></tr></thead>
+    <tbody>{{range .End}}<tr>{{template "ts-group" (dict "D" $ "V" .)}}
+      <td class="lb-wrap" data-label="{{t "Ausmusterungen"}}">{{template "ts-cell" (.Cell "retired")}}</td>
+      <td class="lb-wrap" data-label="{{t "Lebensdauer"}}">{{template "ts-cell" (.Cell "life")}}</td>
+      <td class="lb-wrap" data-label="{{t "Kosten je Einheit"}}">{{template "ts-cell" (.Cell "per")}}</td></tr>{{end}}</tbody>
+  </table></div></section>{{end}}
+
+  {{if or .Report.Reasons .Report.Retired}}<div class="ts-grid">
+    {{if .Report.Reasons}}<section class="card ts-card"><div class="card-title"><span><i class="ti ti-list-numbers" aria-hidden="true"></i> {{t "Gründe außerplanmäßiger Wechsel"}}</span></div>
+    <div class="lb-scroll"><table class="lb-table ts-table"><thead><tr><th class="lb-num">{{t "Platz"}}</th><th data-split-title>{{t "Grund"}}</th><th class="lb-num">{{t "Anzahl"}}</th><th class="lb-num">{{t "Anteil"}}</th></tr></thead>
+      <tbody>{{range .Report.Reasons}}<tr><td class="lb-num" data-label="{{t "Platz"}}">{{.Place}}</td><td class="lb-wrap" data-label="{{t "Grund"}}">{{.Name}}</td><td class="lb-num" data-label="{{t "Anzahl"}}">{{.N}}</td><td class="lb-num" data-label="{{t "Anteil"}}">{{.Percent}} %</td></tr>{{end}}</tbody></table></div></section>{{end}}
+    {{if .Report.Retired}}<section class="card ts-card"><div class="card-title"><span><i class="ti ti-list-numbers" aria-hidden="true"></i> {{t "Gründe der Ausmusterung"}}</span></div>
+    <div class="lb-scroll"><table class="lb-table ts-table"><thead><tr><th data-split-title>{{t "Grund"}}</th><th class="lb-num">{{t "im Haus"}}</th><th class="lb-num">{{t "außer Haus"}}</th></tr></thead>
+      <tbody>{{range .Report.Retired}}<tr><td class="lb-wrap" data-label="{{t "Grund"}}">{{.Name}}</td><td class="lb-num" data-label="{{t "im Haus"}}">{{.In}}</td><td class="lb-num" data-label="{{t "außer Haus"}}">{{.Out}}</td></tr>{{end}}</tbody></table></div></section>{{end}}
+  </div>{{end}}
+  {{end}}
+</div>
+{{end}}
+
+{{define "ts-head"}}{{if .ByKind}}<th data-split-title>{{t "Art"}}</th>{{else}}<th data-split-title>{{t .GroupLabel}}</th><th>{{t "Art"}}</th>{{end}}{{end}}
+{{define "ts-group"}}{{if .D.ByKind}}<td class="lb-wrap" data-label="{{t "Art"}}"><b>{{.V.Kind}}</b>{{with .V.Form}} <small class="ts-sub">{{.}}</small>{{end}}</td>{{else}}<td class="lb-wrap" data-label="{{t .D.GroupLabel}}"><b>{{.V.Group}}</b></td><td class="lb-wrap" data-label="{{t "Art"}}">{{.V.Kind}}{{with .V.Form}} <small class="ts-sub">{{.}}</small>{{end}}</td>{{end}}{{end}}
+{{define "ts-cell"}}{{range .}}<div class="ts-fig"><b>{{.Text}}</b>{{with .Short}} {{.}}{{end}}{{if .Few}} <span class="badge b-gray">{{t "wenige Daten"}}</span>{{end}}{{if or .Base .Lacks .Note}}<small class="ts-sub">{{.Base}}{{if .Lacks}}{{if .Base}} · {{end}}<span class="ts-lacks">{{.Lacks}}</span>{{end}}{{if .Note}}{{if or .Base .Lacks}} · {{end}}{{.Note}}{{end}}</small>{{end}}</div>{{else}}<span class="ts-sub">–</span>{{end}}{{end}}

@@ -178,7 +178,8 @@ Bereich **„Werkzeuge“** nach „Betriebsmittel“, nur im neuen Rahmen. Die 
 | `tooling.sharpen` | Schärfauftrag, Versand, Rückkehr | view | wer `infrastructure.edit` hat |
 | `tooling.retire` | ausmustern | view | wer `infrastructure.edit` hat |
 | `tooling.edit` | Werkzeuge, Arten, Gründe, Einsatzstellen pflegen | view | wer `infrastructure.edit` hat |
-| `tooling.admin` | alles im Bereich, Ausmusterung zurücknehmen, endgültig löschen | alle | wer `infrastructure.admin` hat |
+| `tooling.cost_view` | Arbeitszeit in Euro und Kosten je Einheit in der Auswertung (Abschnitt 23) | – (eigenständig) | wer `projects.budget_view` hat |
+| `tooling.admin` | alles im Bereich, Ausmusterung zurücknehmen, endgültig löschen | alle außer `tooling.cost_view` | wer `infrastructure.admin` hat |
 - Alle gelten mit Abteilungsebene. Einzelrechte und Sperren werden bei der Migration mit derselben Abteilung übernommen.
 - **Wirksame Abteilung:** die des Werkzeugs, sonst die des Einsatzorts, sonst die des Lagerorts. Außer Haus zählt der letzte Einsatzort. Ohne Abteilung sieht es jeder mit dem Leserecht. Ein Wechsel prüft Werkzeug **und** Anlage.
 - Arten, Gründe und Einheiten gelten für alle Abteilungen und verlangen `tooling.edit` ohne Abteilungsgrenze.
@@ -350,3 +351,20 @@ Sie gehen den Abschnitten 7, 9 und 12 vor.
 - **Satz im ausgebauten Kopf** heißt „Im Kopf“, nicht „scharf im Lager“, und steht nicht unter „Wartet auf Schärfen“.
 - **Kachel „Werkzeuge nach Zustand“:** Ein Satz in einem Kopf zählt nicht als „scharf im Lager“.
 - **Messertausch zählt**, wenn Messer heraus und andere hinein kamen; nur Einsetzen oder nur Herausnehmen zählt nicht.
+
+## 23. Festlegungen aus Paket 6 (31.12.2026)
+Alle Punkte sind beim Bau festgelegt **[F]**; der Anwender kann widersprechen.
+- **Zeilen:** immer je Art und Ausführung (Werkzeug, Kopf, Satz, Kleinteile), nie eine Summe über mehrere Arten oder Einheiten. Vorgabe: letzte 12 Monate, gruppiert nach Hersteller, höchstens 5 Jahre.
+- **Nur Endstände zählen.** Ein Zwischenstand gilt als „ohne Wert“. Geschätzte Werte gibt es nicht (Abschnitt 17), deshalb auch keinen Filter dafür.
+- **Kopf und Messer:** Der Inhalt hat eigene Laufleistung, aber keinen eigenen Wechsel. Ein Messertausch zählt am Kopf, und nur, wenn Messer heraus und andere hinein kamen.
+- **Standzeit** nur zwischen zwei gebuchten Schärfungen; die Zeit vor der ersten zählt nicht. Fehlt ein Wert, entfällt der ganze Abschnitt.
+- **Anlage** einer Schärfung oder Ausmusterung ist die des letzten Einsatzes davor. Ohne einen solchen heißt die Gruppe „ohne Anlage“. Durchlaufzeit gilt für jedes Ergebnis, auch „nicht möglich“.
+- **Kosten je Einheit** nur, wenn Kaufpreis, alle Laufleistungen, Beträge und Sätze bekannt sind und es vor dem Archiv keine Schärfungen gab. Eine Schärfung im Haus ohne gebuchte Zeit kostet nach Abschnitt 13 (Zeit mal Satz) 0 € und wird mit ihrer Zahl genannt; sonst hätte jedes im Haus ohne Auftrag geschärfte Werkzeug nie einen Wert.
+- **Schärfkosten** sind nur Beträge von Ergebnissen beim Schärfen (auch „nicht möglich“ und als Ergebnis eines Schärfauftrags ausgemustert), nie der Preis neuer Messer und nie der Betrag einer Ausmusterung ohne Schärfauftrag, auch nicht auswärts (z. B. Entsorgung). Bei Kleinteilen gibt es keine Schärfaufträge: Der Betrag beim Ausmustern zählt dort nie. Dieselbe Regel (`tooling.SharpCost`, `SharpCostSQL`) gilt für die Summen in der Akte, an der Anlage und am Kleinteil; berichtigen lässt sich jeder Betrag weiter.
+- **Außerplanmäßiger Messertausch** zählt als „Messer getauscht“ am Kopf, nicht beim Anteil und nicht bei den Gründen.
+- **Kleinteile:** ein Schritt zählt als eine Position; keine Standzeit, Lebensdauer oder Kosten je Einheit, weil das einzelne Stück nicht bekannt ist. Schärfungen haben keine Anlage: Gruppe „ohne Anlage“; beim Filter nach Anlage fehlen sie mit Hinweis und Zahl. Der Filter nach Abteilung nimmt die Abteilungen der Lagerorte (wie die Rechte am Teil), nicht die der Anlage. Beim Messertausch am Kopf Ausgemustertes zählt an der Anlage des Kopfs.
+- **„wenige Daten“** unter 5 bei Durchschnitten, Summen und Anteilen, nicht bei bloßen Anzahlen.
+- **Sicht:** Einsätze, Schärfungen und Ausmusterungen an nicht sichtbaren Anlagen zählen im Zeitraum nicht (mit Hinweis), ebenso die Standzeit und Lebensdauer, die mit ihnen enden. Endet ein Werkzeug an einer sichtbaren Anlage, stecken frühere fremde Einsätze in Standzeit und Lebensdauer. Ein Filter in der Adresse, den die Person nicht wählen kann, gilt nicht: Die Seite sagt es, CSV und Druckblatt lehnen ab.
+- **Kosten** sieht, wer das Werkzeug schärfen oder pflegen darf – eingetragene Beträge und den Kaufpreis. Ohne dieses Recht steht nur „nicht sichtbar“, nie, ob ein Kaufpreis hinterlegt ist.
+- **Arbeitszeit in Euro** (Anwender 31.12.2026: „Eigenes Recht“): Arbeitszeit in Euro, die Summe Schärfkosten, „Satz fehlt“ und Kosten je Einheit gibt es nur mit `tooling.cost_view`, zusätzlich zum Recht Schärfen oder Pflegen am Werkzeug. Sonst stehen Minuten und „Eingetragene Beträge“ da, mit dem Hinweis „Arbeitszeit nicht bewertet“. Gilt für Seite, CSV, PDF, Word und Excel; das Widget zeigt keine Kosten.
+- **Rechte:** `tooling.cost_view` mit Abteilungsebene (Migration 690), eigenständig: schließt nichts ein, und `tooling.admin` schließt es nicht ein. Zum Start bekommt es, wer `projects.budget_view` wirksam hat (auch über `projects.admin`), Rollen und Einzelrechte samt Verboten in derselben Abteilung. Maßgeblich ist, was für die Person am Ende gilt: Engt ein eigener Eintrag die Rolle ein, gilt das auch hier; niemand bekommt mehr als sein Projektbudget. Bei zwei verschiedenen Abteilungen bleibt nur eine (eine Zeile je Recht). Druckblatt, Word und Excel brauchen zusätzlich „Formulare drucken“.

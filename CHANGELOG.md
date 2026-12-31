@@ -10,6 +10,24 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.527] – 2026-12-31
+
+### Neu
+
+- Werkzeuge → Werkzeugauswertung: Laufzeit, Wechsel, Standzeit je Schärfung, Schärfzeit, Durchlaufzeit, Schärfkosten, Lebensdauer und Kosten je Einheit, gruppiert nach Hersteller, Typ, Art oder Anlage und filterbar nach Zeitraum, Einsatzstelle und Abteilung.
+- Werkzeugauswertung: Ranglisten zeigen die häufigsten Gründe für außerplanmäßige Wechsel und für das Ausmustern.
+- Werkzeugauswertung: Es steht immer dabei, auf wie vielen Einsätzen ein Wert beruht, wie viele Werte fehlen und wo es nur wenige Daten gibt.
+- Werkzeugauswertung als CSV und als Druckblatt (PDF, Word, Excel); die Vorlage gibt es im Hoch- und im Querformat, und du kannst sie im Designer anpassen.
+- Startseite: neues Widget „Werkzeugauswertung“ mit den Wechseln der letzten 12 Monate und dem Anteil außerplanmäßiger.
+
+### Behoben
+
+- Werkzeuge: In der Akte (Reiter „Schärfungen“ und „Buchungen“), an der Anlage und am Kleinteil zählt ein Betrag beim Ausmustern nur noch zu den Schärfkosten, wenn das Werkzeug aus einem Schärfauftrag ausgemustert wurde; eine Entsorgung zählt nicht mehr mit. Der Betrag selbst steht weiter im Verlauf.
+
+### Sicherheit
+
+- Neues Recht „Werkzeuge: Arbeitszeit in Euro und Kosten je Einheit sehen“ für die Werkzeugauswertung, auch je Abteilung: Ohne dieses Recht stehen auf der Seite und in jeder Datei nur Minuten und eingetragene Beträge, damit niemand den Stundensatz ausrechnen kann. Beim Update bekommt es, wer das Projektbudget sehen darf; der Bereichsadministrator der Werkzeuge hat es nicht von selbst.
+
 ## [0.82.526] – 2026-12-31
 
 ### Neu

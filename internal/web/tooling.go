@@ -39,6 +39,7 @@ import (
 //	tooling_parts_page.go  Seiten „Kleinteile“ und „Kleinteil“ mit ihren Schritten
 //	tooling_settings.go  Arten, Einheiten, Gründe und Lagerorte für Kleinteile
 //	tooling_usage.go     Laufleistung, Intervalle, Zähler der Anlage (Paket 2)
+//	tooling_stats*.go    Auswertung: Laden und Sicht, Seite, CSV, Druckblatt (Paket 6)
 //	tooling_job.go       Meldungen und Aufgaben zu fälligen Wechseln
 //	tooling_widgets.go   Startseite des Bereichs, Widgets, Strg+K
 //
@@ -54,6 +55,7 @@ const (
 	permToolingRetire  = "tooling.retire"
 	permToolingEdit    = "tooling.edit"
 	permToolingAdmin   = "tooling.admin"
+	permToolingLabor   = "tooling.cost_view" // Arbeitszeit in Euro; der Bereichsadministrator hat es nicht von selbst (rbac/scope.go)
 
 	toolingURL         = "/werkzeuge"
 	toolingChangeURL   = "/werkzeuge/wechsel"
@@ -332,19 +334,24 @@ type toolingPlaces struct {
 	sight         stockScope
 	cut           bool            // toolingSome: es gibt mehr Werkzeuge als geladen
 	parts         map[string]bool // Kleinteile, die die Person sieht (tooling.view und ein Lagerrecht am Teil)
+	err           error           // Anlagen oder Kleinteile nicht ganz geladen: Wer daraus rechnet, bricht ab
 }
 
 func (h *Handler) toolingPlacesFor(r *http.Request, sight stockScope) toolingPlaces {
 	p := toolingPlaces{lang: h.requestLang(r), sight: sight}
-	p.infra, p.infraPath, p.infraHidden = h.infraPlacesFor(r.Context(), "werkzeuge", sight, h.infraTreeFor(r))
+	nodes, treeErr := h.infraTreeForErr(r)
+	var infraErr error
+	p.infra, p.infraPath, p.infraHidden, infraErr = h.infraPlacesErr(r.Context(), "werkzeuge", sight, nodes, nil)
 	p.storages, p.storagePath, p.storageHidden = h.stockVisiblePaths(r.Context(), sight)
-	if err := h.toolingGonePlaces(r, sight, &p); err != nil {
-		componentLog("werkzeuge").Error().Err(err).Msg("stillgelegte anlagen laden")
+	goneErr := h.toolingGonePlaces(r, sight, &p)
+	if goneErr != nil {
+		componentLog("werkzeuge").Error().Err(goneErr).Msg("stillgelegte anlagen laden")
 	}
 	var err error
 	if p.parts, err = h.toolingPartsSeen(r); err != nil {
 		componentLog("werkzeuge").Error().Err(err).Msg("sichtbare kleinteile laden")
 	}
+	p.err = errors.Join(treeErr, infraErr, goneErr, err)
 	return p
 }
 
@@ -939,6 +946,8 @@ func (h *Handler) toolingRoutes(r chi.Router) {
 	r.Post("/werkzeuge/stellen", h.ToolingPlaceCreateWeb)
 	r.Get("/werkzeuge/stellen/{id}", h.ToolingPlaceWeb)
 	r.Post("/werkzeuge/stellen/{id}", h.ToolingPlaceSaveWeb)
+	r.Get("/werkzeuge/auswertung", h.ToolingStatsPage)
+	h.printRoute(r, "/werkzeuge/auswertung/druck", h.ToolingStatsPrint)
 	r.Get("/werkzeuge/schaerfen", h.ToolingSharpenPage)
 	r.Post("/werkzeuge/schaerfen", h.ToolingSharpenWeb)
 	r.Get("/werkzeuge/auftraege/{id}", h.ToolingOrderPage)

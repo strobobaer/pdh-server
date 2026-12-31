@@ -74,7 +74,7 @@ var limitedAllowed = map[string]bool{
 	"shifts.admin": true, "shifts.duties": true, "shifts.edit": true, "shifts.view": true, "statistics.edit": true,
 	"statistics.persons": true, "statistics.view": true, "statistics.wall": true, "system.override": true,
 	"tasks.admin": true, "tasks.edit": true, "tasks.planned": true, "tasks.reopen": true, "tasks.view": true,
-	"tooling.admin": true, "tooling.change": true, "tooling.edit": true, "tooling.retire": true, "tooling.sharpen": true, "tooling.view": true,
+	"tooling.admin": true, "tooling.change": true, "tooling.cost_view": true, "tooling.edit": true, "tooling.retire": true, "tooling.sharpen": true, "tooling.view": true,
 	"terminal.selectable": true, "terminal.slides.edit": true, "terminal.test": true, "tickets.admin": true,
 	"tickets.edit": true, "tickets.planned": true, "tickets.reopen": true, "tickets.resolve": true,
 	"tickets.view": true, "timetracking.admin": true, "timetracking.view_all": true, "trainings.manage": true,
