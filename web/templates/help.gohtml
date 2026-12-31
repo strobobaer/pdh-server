@@ -1502,7 +1502,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     </ol></div>
   <p><b>Rechte:</b> Ableiten braucht „Formulare erstellen“ in der Abteilung. Veröffentlichen (verbindlich, abweichen, Standard der Firma) und Ausnahmen entscheiden darf nur der Formular-Administrator in allen Abteilungen; die Standardvorlage einer Abteilung setzt der Formular-Administrator dieser Abteilung, die einer Person sie selbst. Persönliche Dokumente sehen und ändern nur ihre Eigentümerin oder ihr Eigentümer. Die Formular-Administratoren in allen Abteilungen sehen und löschen sie, geben Revisionen zurück und geben sie frei, bearbeiten sie aber nicht. Eine persönliche Revision der Eigentümerin braucht eine zweite Person (Formular-Administrator) zur Freigabe. Verbindlich kann nur ein Firmendokument sein.</p>
   <h3>Scheine und Prüfprotokolle</h3>
-  <p><b>Ausgabe-/Übergabeschein, Arbeitsschein, Prüfprotokoll und Lieferschein</b> sind eigene Dokumentarten. Du druckst sie mit „Formulare drucken“ als PDF: den Ausgabeschein in der Auswertung der Betriebsmittelausgabe (Link „Beleg“, nur mit dem Ausgaberecht am Lagerort) und im Verlauf eines Messmittels, den Arbeitsschein über „Arbeitsschein“ im Menüband eines Vorgangs und in dessen Kurzansicht (nur im neuen Rahmen, nur mit Sicht auf den Vorgang; ohne „Formulare drucken“ ist die Taste grau, im klassischen Rahmen gibt es sie nicht), das Prüfprotokoll bei den Nachweisen einer Prüfpflicht, den Lieferschein in einer Sendung an den Schärfdienst (Bereich Werkzeuge). Den Lieferschein gibt es im Hoch- und im Querformat; mit <b>Zum Standard machen</b> wählst du, welche Vorlage vorausgewählt ist. Alle Scheine öffnen in der <a href="#druckvorschau">Druckvorschau</a>; gibt es mehrere freigegebene Vorlagen, die du verwenden darfst, wählst du dort eine andere. Wie jedes Dokument haben sie Revisionen und eine Freigabe; im Schein steht, welche Revision gilt. Unter <b>Formulare › Einstellungen</b> kannst du je Art auf die mitgelieferte Vorlage zurückschalten.</p>
+  <p><b>Ausgabe-/Übergabeschein, Arbeitsschein, Prüfprotokoll, Lieferschein und Werkzeugauswertung</b> sind eigene Dokumentarten. Du druckst sie mit „Formulare drucken“ als PDF: den Ausgabeschein in der Auswertung der Betriebsmittelausgabe (Link „Beleg“, nur mit dem Ausgaberecht am Lagerort) und im Verlauf eines Messmittels, den Arbeitsschein über „Arbeitsschein“ im Menüband eines Vorgangs und in dessen Kurzansicht (nur im neuen Rahmen, nur mit Sicht auf den Vorgang; ohne „Formulare drucken“ ist die Taste grau, im klassischen Rahmen gibt es sie nicht), das Prüfprotokoll bei den Nachweisen einer Prüfpflicht, den Lieferschein in einer Sendung an den Schärfdienst und die Auswertung unter „Werkzeugauswertung“ (beide im Bereich Werkzeuge). Lieferschein und Werkzeugauswertung gibt es im Hoch- und im Querformat; mit <b>Zum Standard machen</b> wählst du, welche Vorlage vorausgewählt ist. Alle Scheine öffnen in der <a href="#druckvorschau">Druckvorschau</a>; gibt es mehrere freigegebene Vorlagen, die du verwenden darfst, wählst du dort eine andere. Wie jedes Dokument haben sie Revisionen und eine Freigabe; im Schein steht, welche Revision gilt. Unter <b>Formulare › Einstellungen</b> kannst du je Art auf die mitgelieferte Vorlage zurückschalten.</p>
   <div class="hb-howto" id="hb-word-excel"><b><i class="ti ti-file-type-docx"></i> So lädst du Word oder Excel herunter (neue Oberfläche)</b>
     <p>Neben dem PDF gibt es <b>Word</b> (.docx) und <b>Excel</b> (.xlsx) für Protokolle, abgegebene Ausfüllformulare, Ausgabeschein, Arbeitsschein, Prüfprotokoll und den Schichtplan.</p>
     <ol class="hb-steps">
@@ -2391,7 +2391,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   {{template "hb-shots" (dict "Ref" (index $s "betriebsmittel") "Can" $can)}}
 </section>
 
-<section class="hb-ch" id="werkzeuge" data-title="Werkzeuge: Sägen, Bohrer, Fräser, Zerspaner" data-pages="tooling tooling-change tooling-places tooling-parts tooling-sharpen tooling-settings tooling-labels">
+<section class="hb-ch" id="werkzeuge" data-title="Werkzeuge: Sägen, Bohrer, Fräser, Zerspaner" data-pages="tooling tooling-change tooling-places tooling-parts tooling-sharpen tooling-stats tooling-settings tooling-labels">
   <h2><i class="ti ti-blade"></i> Werkzeuge: Sägen, Bohrer, Fräser, Zerspaner</h2>
   <p>Im Bereich <b>Werkzeuge</b> hat jedes Sägeband, Sägeblatt, jeder Bohrer, Fräser und Zerspaner eine eigene Akte. Sie zeigt, wo das Werkzeug war, wie oft es geschärft wurde und warum es gewechselt wurde. Jedes Werkzeug bekommt automatisch eine Nummer.</p>
   <div class="hb-howto"><b><i class="ti ti-list-numbers"></i> So fängst du an</b>
@@ -2560,6 +2560,24 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     </ol>
     Die Warnung steht in der Liste der Kleinteile (Filter <b>Zustand</b> → „zu wenig einsatzbereit“), am Kleinteil, am Ersatzteil im Lager und im Widget „Kleinteile nach Zustand“. Dazu bekommen die Zuständigen der Art eine Nachricht, ohne Zuständige der Einkäufer des Teils. Sie kommt einmal je Unterschreiten, nicht bei jeder Buchung. Reservierte Teile zählen nicht als einsatzbereit.<br>
     Der <b>Mindestbestand</b> am Ersatzteil ist etwas anderes: Er zählt alle Teile, die dir gehören, auch eingebaute, stumpfe und versendete.</div>
+  <div class="hb-howto" id="werkzeugauswertung"><b><i class="ti ti-chart-bar"></i> So wertest du Werkzeuge aus</b>
+    <ol class="hb-steps">
+      <li>Im Bereich <b>Werkzeuge</b> auf <b>Werkzeugauswertung</b> gehen. Vorgewählt sind die letzten 12 Monate, gruppiert nach Hersteller.</li>
+      <li>Zeitraum, Art, Hersteller, Typ, Anlage und Abteilung wählen und <b>Anwenden</b>. Ist eine Anlage gewählt, kannst du auch eine Einsatzstelle wählen. Unter „Gruppieren nach“ stellst du auf Typ, Art oder Anlage um.</li>
+      <li>Im Menüband <b>Druckblatt</b> für das PDF, <b>Word</b> oder <b>Excel</b> zum Weiterbearbeiten oder <b>CSV</b> für die reinen Zahlen wählen. Für Druckblatt, Word und Excel brauchst du zusätzlich „Formulare drucken“.</li>
+    </ol>
+    <p><b>So liest du die Zahlen:</b></p>
+    <ul>
+      <li><b>Einsätze</b> zählen in dem Zeitraum, in dem sie endeten. Laufende und zurückgenommene zählen nicht. „2 ohne Wert“ heißt: Bei zwei Einsätzen hat niemand eine Laufleistung eingetragen. Das PDH schätzt nie.</li>
+      <li><b>Standzeit je Schärfung</b> ist die Laufleistung zwischen zwei gebuchten Schärfungen. Fehlt dazwischen ein Wert, zählt dieser Abschnitt nicht. Der Median ist der mittlere Wert; ein einzelner Ausreißer verschiebt ihn kaum.</li>
+      <li><b>Durchlaufzeit</b> zählt die Kalendertage vom Schärfauftrag oder Versand bis zum Ergebnis, im Haus und außer Haus getrennt.</li>
+      <li><b>Schärfkosten</b> sind die eingetragenen Beträge und die auf Schärfaufträge gebuchte Zeit mal dem Stundensatz der Kostenstelle. „Satz fehlt“ heißt: Für die Kostenstelle ist kein Stundensatz hinterlegt.</li>
+      <li><b>Lebensdauer</b> und <b>Kosten je Einheit</b> gibt es nur für ausgemusterte Werkzeuge. Für die Kosten je Einheit müssen Kaufpreis, alle Schärfkosten und alle Laufleistungen bekannt sein, und es darf vor der Aufnahme ins Archiv keine Schärfungen geben.</li>
+      <li><b>Wenige Daten</b> steht dabei, wenn weniger als fünf Einsätze, Schärfungen oder Werkzeuge dahinterstehen. Solche Werte taugen nicht zum Vergleichen.</li>
+      <li><b>Kopf, Messersatz und Kleinteile</b> stehen in eigenen Zeilen. Der Satz im Kopf hat eine eigene Laufleistung; den Wechsel und den Messertausch zählt nur der Kopf.</li>
+    </ul>
+    <p>Du siehst nur Werkzeuge deiner Abteilungen. Einsätze an Anlagen, die du nicht siehst, zählen im Zeitraum nicht mit; dann steht ein Satz dabei. Kosten siehst du nur bei Werkzeugen, die du schärfen oder pflegen darfst. Eine Auswertung nach Personen gibt es nicht.</p>
+  </div>
   <div class="hb-howto"><b><i class="ti ti-package"></i> So übernimmst du ein Werkzeug aus dem Lager</b>
     <ol class="hb-steps">
       <li><b>Neues Werkzeug</b> öffnen, <b>Aus dem Lager übernehmen</b> aufklappen und das Ersatzteil suchen.</li>
@@ -2581,7 +2599,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <li><b>„Laut Zähler voraussichtlich fällig“</b> heißt: Der Zähler hat das Intervall erreicht, aber es ist noch kein Wert eingetragen. Als fällig gilt der Wechsel erst mit einem eingetragenen Wert.</li>
     <li><b>Anlage einer anderen Abteilung:</b> War dein Werkzeug an einer Anlage, die du nicht siehst, steht im Verlauf nur, dass es dort war. Zeiten, Namen, Bemerkungen und einzelne Werte fehlen. In der Gesamtleistung zählen beendete Einsätze mit.</li>
     <li><b>Stillgelegte Anlage:</b> Die Einsatzstelle und das Werkzeug bleiben sichtbar. Du kannst das Werkzeug noch ausbauen und danach ausmustern, aber keines mehr einbauen.</li>
-    <li><b>Startseite:</b> Es gibt die Widgets „Werkzeuge nach Zustand“, „Kleinteile nach Zustand“, „Köpfe und Messer“, „Werkzeuge: wartet auf Schärfen“, „Werkzeuge beim Schärfen“, „Schärfkosten fehlen“, „Letzte Werkzeugwechsel“ und „Außerplanmäßige Werkzeugwechsel“.</li>
+    <li><b>Startseite:</b> Es gibt die Widgets „Werkzeuge nach Zustand“, „Kleinteile nach Zustand“, „Köpfe und Messer“, „Werkzeuge: wartet auf Schärfen“, „Werkzeuge beim Schärfen“, „Schärfkosten fehlen“, „Letzte Werkzeugwechsel“, „Außerplanmäßige Werkzeugwechsel“ und „Werkzeugauswertung“.</li>
     <li><b>Einsatzstellen</b> werden nicht gelöscht, sondern stillgelegt. So bleiben die Einsätze erhalten. An einer stillgelegten Einsatzstelle lässt sich nichts wechseln.</li>
   </ul>
   <p><b>Wer was darf:</b> <b>ansehen</b>, <b>Wechsel buchen</b>, <b>Schärfen buchen</b>, <b>ausmustern</b> und <b>anlegen und pflegen</b> sind eigene Rechte. Der <b>Bereichsadministrator</b> löscht endgültig. Alle Rechte gelten überall oder nur in einer Abteilung. Ein Werkzeug gehört zu seiner eigenen Abteilung, sonst zu der seines Einsatzorts oder Lagerorts. Arten und Gründe gelten für alle Abteilungen; ändern kann sie nur, wer das Recht überall hat. Sitzt an deiner Anlage ein Werkzeug einer fremden Abteilung, steht dort „Werkzeug einer anderen Abteilung“.</p>

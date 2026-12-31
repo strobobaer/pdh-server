@@ -10,6 +10,16 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.527] – 2026-12-31
+
+### Neu
+
+- Werkzeuge → Werkzeugauswertung: Laufzeit, Wechsel, Standzeit je Schärfung, Schärfzeit, Durchlaufzeit, Schärfkosten, Lebensdauer und Kosten je Einheit, gruppiert nach Hersteller, Typ, Art oder Anlage und filterbar nach Zeitraum, Einsatzstelle und Abteilung.
+- Werkzeugauswertung: Ranglisten zeigen die häufigsten Gründe für außerplanmäßige Wechsel und für das Ausmustern.
+- Werkzeugauswertung: Es steht immer dabei, auf wie vielen Einsätzen ein Wert beruht, wie viele Werte fehlen und wo es nur wenige Daten gibt.
+- Werkzeugauswertung als CSV und als Druckblatt (PDF, Word, Excel); die Vorlage gibt es im Hoch- und im Querformat, und du kannst sie im Designer anpassen.
+- Startseite: neues Widget „Werkzeugauswertung“ mit den Wechseln der letzten 12 Monate und dem Anteil außerplanmäßiger.
+
 ## [0.82.525] – 2026-12-30
 
 ### Geändert

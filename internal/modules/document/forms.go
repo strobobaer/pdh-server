@@ -15,6 +15,7 @@ const (
 	KindFormWork       Kind = "form.work"
 	KindFormInspection Kind = "form.inspection"
 	KindFormDelivery   Kind = "form.delivery" // Lieferschein (Werkzeugarchiv)
+	KindFormTooling    Kind = "form.tooling"  // Werkzeugauswertung
 )
 
 // formKindOrder: feste Reihenfolge der Scheinarten (Nummern folgen den Protokollen).
@@ -22,7 +23,7 @@ var formKindOrder = []Kind{KindFormIssue, KindFormWork, KindFormInspection}
 
 // formShippedOrder: spätere Scheinarten. Ihre Vorlagen legt nur EnsureShipped an (hoch und quer, keine davon Standard);
 // ohne Standard druckt die Vorlage des Programms.
-var formShippedOrder = []Kind{KindFormDelivery}
+var formShippedOrder = []Kind{KindFormDelivery, KindFormTooling}
 
 // FormImportNote: Änderungsvermerk der mitgelieferten Revision 1.
 const FormImportNote = "Aus dem Programm übernommen"
@@ -51,6 +52,8 @@ func FormTemplateKey(k Kind) string {
 		return protocol.FormInspection
 	case KindFormDelivery:
 		return protocol.FormDelivery
+	case KindFormTooling:
+		return protocol.FormTooling
 	}
 	return ""
 }
@@ -67,6 +70,8 @@ func init() {
 		ReleaseRequired: true, ArchiveRequired: true, Catalog: inspectionCatalog(), Builtin: one(KindFormInspection), Sample: sampleInspection}
 	kinds[KindFormDelivery] = KindInfo{Label: "Lieferschein", Formats: []Format{A4Portrait, FormatA4Landscape}, Outputs: []string{"pdf"},
 		ReleaseRequired: true, ArchiveRequired: true, Catalog: deliveryCatalog(), Builtin: one(KindFormDelivery), Sample: sampleDelivery}
+	kinds[KindFormTooling] = KindInfo{Label: "Werkzeugauswertung", Formats: []Format{A4Portrait, FormatA4Landscape}, Outputs: []string{"pdf"},
+		ReleaseRequired: true, Catalog: toolingCatalog(), Builtin: one(KindFormTooling), Sample: sampleTooling}
 }
 
 func issueCatalog() Catalog {
@@ -98,6 +103,21 @@ func deliveryCatalog() Catalog {
 		"partner_address": "Anschrift des Empfängers", "customer_no": "Kundennummer beim Empfänger", "at": "Versanddatum", "expected": "Rückkehr erwartet am",
 		"tracking": "Sendungsnummer", "count": "Anzahl der Werkzeuge", "issuer": "Versendet von", "note": "Bemerkung",
 	}, map[string][]string{"items": {"nr", "name", "kind", "number", "dims", "qty"}})
+}
+
+func toolingCatalog() Catalog {
+	return catalogOf(map[string]string{
+		"form_title": "Titel des Blatts", "subject": "Überschrift", "period": "Zeitraum", "group": "Gruppiert nach", "filter": "Filter", "note": "Hinweis, was nicht mitzählt",
+	}, map[string][]string{"figures": {"label", "value", "base", "note"}, "reasons": {"place", "reason", "count", "share"}, "retired": {"place", "reason", "in", "out", "count", "share"}})
+}
+
+func sampleTooling(rows int) protocol.Data {
+	d := sampleData(map[string]string{"form_title": "Werkzeugauswertung", "subject": "Werkzeugauswertung 01.01.2027 – 31.12.2027", "period": "01.01.2027 – 31.12.2027",
+		"group": "Hersteller", "filter": "Art: Sägeband"},
+		"figures", rows, map[string]string{"label": "Laufzeit", "value": "1240,5 h", "base": "18 Einsätze", "note": "2 ohne Wert"})
+	d.Tables["reasons"] = protocol.Table{Rows: []protocol.Row{{Cells: map[string]string{"place": "1", "reason": "Riss", "count": "3", "share": "75 %"}}}}
+	d.Tables["retired"] = protocol.Table{Rows: []protocol.Row{{Cells: map[string]string{"place": "1", "reason": "Schärfgrenze erreicht", "in": "2", "out": "1", "count": "3", "share": "100 %"}}}}
+	return d
 }
 
 func sampleDelivery(rows int) protocol.Data {

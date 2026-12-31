@@ -39,6 +39,7 @@ import (
 //	tooling_parts_page.go  Seiten „Kleinteile“ und „Kleinteil“ mit ihren Schritten
 //	tooling_settings.go  Arten, Einheiten, Gründe und Lagerorte für Kleinteile
 //	tooling_usage.go     Laufleistung, Intervalle, Zähler der Anlage (Paket 2)
+//	tooling_stats*.go    Auswertung: Laden und Sicht, Seite, CSV, Druckblatt (Paket 6)
 //	tooling_job.go       Meldungen und Aufgaben zu fälligen Wechseln
 //	tooling_widgets.go   Startseite des Bereichs, Widgets, Strg+K
 //
@@ -939,6 +940,8 @@ func (h *Handler) toolingRoutes(r chi.Router) {
 	r.Post("/werkzeuge/stellen", h.ToolingPlaceCreateWeb)
 	r.Get("/werkzeuge/stellen/{id}", h.ToolingPlaceWeb)
 	r.Post("/werkzeuge/stellen/{id}", h.ToolingPlaceSaveWeb)
+	r.Get("/werkzeuge/auswertung", h.ToolingStatsPage)
+	h.printRoute(r, "/werkzeuge/auswertung/druck", h.ToolingStatsPrint)
 	r.Get("/werkzeuge/schaerfen", h.ToolingSharpenPage)
 	r.Post("/werkzeuge/schaerfen", h.ToolingSharpenWeb)
 	r.Get("/werkzeuge/auftraege/{id}", h.ToolingOrderPage)

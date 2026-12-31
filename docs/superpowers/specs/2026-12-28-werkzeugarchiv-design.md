@@ -350,3 +350,17 @@ Sie gehen den Abschnitten 7, 9 und 12 vor.
 - **Satz im ausgebauten Kopf** heißt „Im Kopf“, nicht „scharf im Lager“, und steht nicht unter „Wartet auf Schärfen“.
 - **Kachel „Werkzeuge nach Zustand“:** Ein Satz in einem Kopf zählt nicht als „scharf im Lager“.
 - **Messertausch zählt**, wenn Messer heraus und andere hinein kamen; nur Einsetzen oder nur Herausnehmen zählt nicht.
+
+## 23. Festlegungen aus Paket 6 (31.12.2026)
+Alle Punkte sind beim Bau festgelegt **[F]**; der Anwender kann widersprechen.
+- **Zeilen:** immer je Art und Ausführung (Werkzeug, Kopf, Satz, Kleinteile), nie eine Summe über mehrere Arten oder Einheiten. Vorgabe: letzte 12 Monate, gruppiert nach Hersteller, höchstens 5 Jahre.
+- **Nur Endstände zählen.** Ein Zwischenstand gilt als „ohne Wert“. Geschätzte Werte gibt es nicht (Abschnitt 17), deshalb auch keinen Filter dafür.
+- **Kopf und Messer:** Der Inhalt hat eigene Laufleistung, aber keinen eigenen Wechsel. Ein Messertausch zählt am Kopf, und nur, wenn Messer heraus und andere hinein kamen.
+- **Standzeit** nur zwischen zwei gebuchten Schärfungen; die Zeit vor der ersten zählt nicht. Fehlt ein Wert, entfällt der ganze Abschnitt.
+- **Anlage** einer Schärfung oder Ausmusterung ist die des letzten Einsatzes davor. Durchlaufzeit gilt für jedes Ergebnis, auch „nicht möglich“.
+- **Kosten je Einheit** nur, wenn alles bekannt ist (Kaufpreis, alle Laufleistungen, Beträge, Zeiten, Sätze) und es vor dem Archiv keine Schärfungen gab.
+- **Kleinteile:** ein Schritt zählt als eine Position; keine Standzeit, Lebensdauer oder Kosten je Einheit, weil das einzelne Stück nicht bekannt ist.
+- **„wenige Daten“** unter 5 bei Durchschnitten, Summen und Anteilen, nicht bei bloßen Anzahlen.
+- **Sicht:** Einsätze an nicht sichtbaren Anlagen zählen im Zeitraum nicht (mit Hinweis). Standzeit und Lebensdauer gehören zum Werkzeug und enthalten sie.
+- **Kosten** sieht, wer das Werkzeug schärfen oder pflegen darf – auch die Arbeitszeit in Euro. Daraus lässt sich der Stundensatz ausrechnen.
+- **Rechte:** kein neues. Druckblatt, Word und Excel brauchen zusätzlich „Formulare drucken“.

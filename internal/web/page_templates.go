@@ -82,7 +82,7 @@ func pageTemplateLabel(t pageTemplate) string {
 var pageTemplateOf = map[string]pageTemplate{
 	// Cockpit
 	"dashboard": tplCockpit, "leitstand": tplCockpit, "plantwatch": tplCockpit, "chamberstats": tplCockpit, "equipment": tplBaum, "equipment-deadlines": tplListe, "equipment-capture": tplAktion, "equipment-readings": tplListe, "statistics": tplCockpit,
-	"tooling": tplBaum, "tooling-change": tplAktion, "tooling-places": tplListe, "tooling-parts": tplListe, "tooling-sharpen": tplListe, "tooling-settings": tplListe,
+	"tooling": tplBaum, "tooling-change": tplAktion, "tooling-places": tplListe, "tooling-parts": tplListe, "tooling-sharpen": tplListe, "tooling-stats": tplListe, "tooling-settings": tplListe,
 	// Liste
 	"assignments": tplListe, "chat": tplListe, "tickets": tplListe, "faults": tplListe, "maintenance": tplListe,
 	"tasks": tplListe, "projects": tplListe, "kvp": tplListe, "setup": tplListe, "downtime": tplListe, "duedates": tplListe, "time": tplListe,
@@ -179,6 +179,7 @@ var pageExtraUses = []pageUse{
 	{"part-labels", "Etiketten Ersatzteile", "inventory", "/inventory/labels", "inventory", tplDruck},
 	{"label-editor", "Etikettenvorlage bearbeiten", "labels-designer", "/labels/designer/{id}", "labeldesign", tplDruck},
 	{"asset-labels", "Etiketten Anlagen", "infrastructure", "/a/labels", "infrastructure", tplDruck},
+	{"tooling-stats-print", "Druckblatt Werkzeugauswertung", "tooling-stats", "/werkzeuge/auswertung/druck", "tooling-stats", tplDruck},
 	{"tooling-labels", "Etiketten Werkzeuge", "tooling", "/werkzeuge/etiketten", "tooling", tplDruck},
 	{"kanban-print", "Kanban-Karte", "procurement", "/procurement/kanban/{id}/print", "procurement", tplDruck},
 	{"kvp-print", "KVP-Vorschlag drucken", "kvp", "/kvp/{id}/print", "kvp", tplDruck},

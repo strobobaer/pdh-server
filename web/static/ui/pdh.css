@@ -1676,6 +1676,18 @@ td>small.tl-err{display:block;margin-top:var(--sp-1)}
 /* Handy: je Werkzeug ein Block, Felder untereinander statt seitlich rollen (data-label setzt pdh-tooling.js). Im neuen Rahmen teilt pdh-tables.js. */
 @media (max-width:640px){:where(html:not(.frame-ui)) .tl-row thead:not(:has([data-tl-all])){display:none}:where(html:not(.frame-ui)) .tl-row thead tr{display:flex}:where(html:not(.frame-ui)) .tl-row thead th{display:none}:where(html:not(.frame-ui)) .tl-row thead th:has([data-tl-all]){display:flex;align-items:center;gap:var(--sp-2);width:auto;border:0}:where(html:not(.frame-ui)) .tl-row [data-tl-all-text]:not([hidden]){display:inline}:where(html:not(.frame-ui)) .tl-row,:where(html:not(.frame-ui)) .tl-row tbody,:where(html:not(.frame-ui)) .tl-row tr,:where(html:not(.frame-ui)) .tl-row td{display:block;width:auto}:where(html:not(.frame-ui)) .tl-row tr{padding:var(--sp-2) 0;border-bottom:1px solid var(--border)}:where(html:not(.frame-ui)) .tl-row td,:where(html:not(.frame-ui)) .lb-table.tl-row td.lb-wrap,:where(html:not(.frame-ui)) .lb-table.tl-row td.lb-num{display:flow-root;text-align:left;white-space:normal;min-width:0;border:0;padding:var(--sp-1) var(--sp-3)}:where(html:not(.frame-ui)) .lb-table.tl-row td[data-label]{padding-left:calc(var(--sp-3) + 9rem)}:where(html:not(.frame-ui)) .tl-row td[data-label]::before{content:attr(data-label);float:left;width:8.5rem;margin-left:-9rem;font-size:var(--fs-sm);color:var(--muted);overflow-wrap:anywhere}:where(html:not(.frame-ui)) .tl-row td>.form-input{width:100%;min-width:0}}
 
+/* Werkzeugauswertung (tooling_stats.gohtml) */
+.ts-page{display:flex;flex-direction:column;gap:var(--sp-3);max-width:1600px;min-width:0}
+.ts-note{margin:0;font-size:var(--fs-sm);color:var(--muted)}
+.ts-note a{display:inline-block;padding:var(--sp-1) var(--sp-2)}
+.ts-card{margin:0;min-width:0}
+.ts-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:var(--sp-3);align-items:start}
+.ts-table td{vertical-align:top}
+.ts-fig+.ts-fig{margin-top:var(--sp-2)}
+.ts-sub{color:var(--muted);font-size:var(--fs-sm)}
+.ts-fig .ts-sub{display:block}
+.ts-lacks{color:var(--warn-text)}
+
 .lg-pick{display:flex;gap:var(--sp-2);align-items:center}
 .lg-pick select{flex:1 1 auto;min-width:0}
 
