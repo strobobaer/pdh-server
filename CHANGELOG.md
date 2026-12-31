@@ -14,11 +14,14 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Neu
 - Cloudflare-Geräte: Anlagenterminals außerhalb des Firmennetzes können das PDH über einen zweiten eigenen Namen bei Cloudflare erreichen, ohne dass sich dort jemand anmeldet. Ab Werk aus; mit einem echten Cloudflare-Konto und an einem echten Terminal noch nicht erprobt, und die Terminal-Software muss es unterstützen.
-- Cloudflare-Geräte: Jedes Terminal bekommt einen eigenen Zugang, holt ihn selbst ab und behält ihn: Das PDH erneuert ihn rechtzeitig und warnt 30 Tage vor dem Ablauf.
+- Cloudflare-Geräte: Jedes Terminal bekommt einen eigenen Zugang, holt ihn selbst ab und behält ihn: Das PDH erneuert ihn rechtzeitig und warnt 30 Tage vor dem Ablauf. Es genügt, wenn das Terminal im Haus oder über das Tailnet da war.
 - Startseite: Neues Widget „Terminals über Cloudflare“ mit Zustand, Zahl der Terminals und Warnung vor dem Ablauf.
 
 ### Sicherheit
-- Ein Terminal kommt über Cloudflare nur mit gültigem Zugang und Kopplung desselben Terminals herein. Vertauschte Zugänge weist das PDH ab und meldet sie; Sperren und Entkoppeln wirken sofort, auch auf offene Verbindungen.
+- Ein Terminal kommt über Cloudflare nur mit gültigem Zugang und Kopplung desselben Terminals herein. Vertauschte Zugänge weist das PDH ab und meldet sie; Sperren und Entkoppeln wirken sofort, auch auf offene Verbindungen und auf ein noch nicht abgeholtes Geheimnis.
+- Einen bei Cloudflare abgeschalteten Zugang lässt das PDH nie von selbst wieder zu. Du gibst ihn nach einer Prüfung wieder frei oder ersetzt ihn.
+- Terminals: Falsche Codes oder Geheimnisse aus dem Internet sperren nicht mehr die Terminals im Haus. Gezählt wird je Terminal oder Adresse, beim Koppeln über Cloudflare zusätzlich gemeinsam.
+- Testkopie: Eine Kopie der Daten übernimmt die Zugänge „Cloudflare-Geräte“ nicht mehr und ändert dort nichts am echten Betrieb.
 - Anmeldung mit Karte: Über „Cloudflare-Geräte“ nimmt das PDH von sich aus nie eine Karte an. Neu lässt sie sich dort als zweite Stufe neben „nur Tailnet“ für gekoppelte Terminals mit eigenem Zugang erlauben; Handys, PCs und andere Terminals bleiben ausgeschlossen.
 - Das Recht „Cloudflare-Geräte“ gilt jetzt auch für die Zugänge der Terminals und heißt entsprechend; wer es hat, ändert sich nicht.
 

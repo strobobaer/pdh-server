@@ -3,10 +3,13 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // Eigener Zugang eines Terminals über Cloudflare: Prüfung der Terminal-Sitzung am Eingang und Abholen des Dienst-Tokens
@@ -128,25 +131,95 @@ func (h *Handler) warpTermsHere(ctx context.Context) ([]warpTermRow, error) {
 	return out, err
 }
 
-// warpTermInfo: Feld „cloudflare“ der Statusabfrage; nil = kein Zugang freigegeben. Nie ein Geheimnis.
+// warpTermGrant: der gültige Zugang eines Terminals, wie ihn die Schnittstelle nennt.
+type warpTermGrant struct {
+	Version         int
+	Client          string
+	Sealed          string // wartendes Geheimnis, verschlüsselt
+	Expires         time.Time
+	Fetched, Paused bool
+}
+
+const warpTermGrantSQL = `SELECT version, client_id, secret_enc, expires_at, fetched_at IS NOT NULL, cf_off FROM warp_terminals
+	WHERE device_id = $1::uuid AND blocked_at IS NULL AND token_id <> '' AND expires_at > clock_timestamp()`
+
+func (g *warpTermGrant) scan(row pgx.Row) error {
+	return row.Scan(&g.Version, &g.Client, &g.Sealed, &g.Expires, &g.Fetched, &g.Paused)
+}
+
+// info: was das Terminal erfährt. Nie ein Geheimnis. open gilt nur, wenn der Eingang genau dieses Terminal hereinlässt.
+func (g warpTermGrant) info(v warpGateView, device string) map[string]any {
+	state := "fertig"
+	switch {
+	case g.Paused:
+		state = "pausiert"
+	case g.Sealed != "":
+		state = "abholen"
+	}
+	open := v.Open && strings.EqualFold(v.Terms[g.Client], device)
+	return map[string]any{"state": state, "version": g.Version, "expires_at": g.Expires.UTC().Format(time.RFC3339), "host": v.Host, "open": open}
+}
+
+// warpTermInfo: Feld „cloudflare“ der Statusabfrage; nil = kein Zugang freigegeben.
 func (h *Handler) warpTermInfo(ctx context.Context, device string) (map[string]any, error) {
-	var version int
-	var waiting bool
-	var exp time.Time
-	err := h.db.QueryRow(ctx, `SELECT version, secret_enc <> '', expires_at FROM warp_terminals
-		WHERE device_id = $1::uuid AND blocked_at IS NULL AND token_id <> '' AND expires_at > NOW()`, device).Scan(&version, &waiting, &exp)
+	var g warpTermGrant
+	err := g.scan(h.db.QueryRow(ctx, warpTermGrantSQL, device))
 	if isNoRows(err) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	state := "fertig"
-	if waiting {
-		state = "abholen"
+	return g.info(h.warpTerm().warpGateNow(ctx), device), nil
+}
+
+var (
+	errCFTermPair = errors.New("nicht mehr gekoppelt")
+	errCFTermNone = errors.New("kein zugang")
+	errCFTermOld  = errors.New("nicht die neueste version")
+)
+
+// warpTermHand bestätigt (confirmed > 0) und holt ab. Kopplung, Zugang, Version, Sperre und Ablauf werden in einer Transaktion geprüft, die
+// Gerät und Zugang sperrt: Entkoppeln und Sperren warten darauf oder sind schon geschehen, dann gibt es nichts mehr. secret ist nur
+// gesetzt, wenn eines wartet.
+func (h *Handler) warpTermHand(ctx context.Context, device string, confirmed int) (g warpTermGrant, secret string, err error) {
+	err = pgx.BeginFunc(ctx, h.db, func(tx pgx.Tx) error {
+		var one int
+		if err := tx.QueryRow(ctx, `SELECT 1 FROM terminal_devices d JOIN users u ON u.id = d.user_id WHERE d.id = $1::uuid AND `+deviceActiveSQL+` FOR SHARE OF d, u`, device).Scan(&one); isNoRows(err) {
+			return errCFTermPair
+		} else if err != nil {
+			return err
+		}
+		if err := g.scan(tx.QueryRow(ctx, warpTermGrantSQL+` FOR UPDATE`, device)); isNoRows(err) {
+			return errCFTermNone
+		} else if err != nil {
+			return err
+		}
+		if confirmed > 0 {
+			if confirmed != g.Version || !g.Fetched {
+				return errCFTermOld
+			}
+			if _, err := tx.Exec(ctx, `UPDATE warp_terminals SET secret_enc = '', confirmed_at = COALESCE(confirmed_at, NOW()) WHERE device_id = $1::uuid AND blocked_at IS NULL AND version = $2`, device, confirmed); err != nil {
+				return err
+			}
+			g.Sealed = ""
+		}
+		if g.Sealed == "" || g.Paused {
+			return nil
+		}
+		var err error
+		if secret, err = decryptSecret(h.kioskKey(), g.Sealed); err == nil && secret == "" {
+			err = errors.New("geheimnis leer")
+		}
+		if err == nil {
+			_, err = tx.Exec(ctx, `UPDATE warp_terminals SET fetched_at = NOW() WHERE device_id = $1::uuid AND blocked_at IS NULL AND version = $2`, device, g.Version)
+		}
+		return err
+	})
+	if err != nil {
+		return g, "", err
 	}
-	v := h.warpTerm().warpGateNow(ctx)
-	return map[string]any{"state": state, "version": version, "expires_at": exp.UTC().Format(time.RFC3339), "host": v.Host, "open": v.Open}, nil
+	return g, secret, nil
 }
 
 // warpTermSafe: Das Geheimnis geht nur verschlüsselt und nie über den gewöhnlichen Cloudflare-Namen hinaus.
@@ -182,50 +255,29 @@ func (h *Handler) TerminalCloudflareAPI(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	ctx := r.Context()
-	down := func(err error) {
-		componentLog("warp").Error().Err(err).Str("terminal", dev.ID).Msg("zugang an das terminal übergeben")
-		terminalJSONErr(w, http.StatusInternalServerError, "Zugang derzeit nicht abrufbar")
-	}
-	if in.Confirmed > 0 {
-		var n int
-		err := h.db.QueryRow(ctx, `UPDATE warp_terminals SET secret_enc = '', confirmed_at = COALESCE(confirmed_at, NOW())
-			WHERE device_id = $1::uuid AND blocked_at IS NULL AND token_id <> '' AND version = $2 AND fetched_at IS NOT NULL RETURNING version`, dev.ID, in.Confirmed).Scan(&n)
-		if isNoRows(err) {
-			terminalJSONErr(w, http.StatusConflict, msgCFTermOld)
-			return
-		}
-		if err != nil {
-			down(err)
-			return
-		}
-		componentLog("warp").Info().Str("terminal", dev.ID).Int("version", n).Msg("terminal hat seinen zugang bestätigt")
-	}
-	info, err := h.warpTermInfo(ctx, dev.ID)
-	if err != nil {
-		down(err)
+	v := h.warpTerm().warpGateNow(ctx) // vor der Transaktion: braucht selbst eine Verbindung
+	g, secret, err := h.warpTermHand(ctx, dev.ID, in.Confirmed)
+	switch {
+	case errors.Is(err, errCFTermPair):
+		terminalJSONErr(w, http.StatusUnauthorized, msgDeviceInvalid)
 		return
-	}
-	if info == nil {
+	case errors.Is(err, errCFTermNone):
 		terminalJSONErr(w, http.StatusNotFound, msgCFTermNone)
 		return
+	case errors.Is(err, errCFTermOld):
+		terminalJSONErr(w, http.StatusConflict, msgCFTermOld)
+		return
+	case err != nil:
+		componentLog("warp").Error().Err(err).Str("terminal", dev.ID).Msg("zugang an das terminal übergeben")
+		terminalJSONErr(w, http.StatusInternalServerError, "Zugang derzeit nicht abrufbar")
+		return
 	}
-	if info["state"] == "abholen" {
-		var client, sealed string
-		var version int
-		err := h.db.QueryRow(ctx, `UPDATE warp_terminals SET fetched_at = NOW() WHERE device_id = $1::uuid AND blocked_at IS NULL AND secret_enc <> '' RETURNING client_id, secret_enc, version`, dev.ID).Scan(&client, &sealed, &version)
-		if isNoRows(err) { // eben gesperrt
-			terminalJSONErr(w, http.StatusNotFound, msgCFTermNone)
-			return
-		}
-		secret := ""
-		if err == nil {
-			secret, err = decryptSecret(h.kioskKey(), sealed)
-		}
-		if err != nil || secret == "" {
-			down(err)
-			return
-		}
-		info["client_id"], info["client_secret"], info["version"] = client, secret, version
+	if in.Confirmed > 0 {
+		componentLog("warp").Info().Str("terminal", dev.ID).Int("version", g.Version).Msg("terminal hat seinen zugang bestätigt")
+	}
+	info := g.info(v, dev.ID)
+	if secret != "" {
+		info["client_id"], info["client_secret"] = g.Client, secret
 	}
 	terminalJSON(w, http.StatusOK, info)
 }

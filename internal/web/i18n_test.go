@@ -204,7 +204,7 @@ func i18nKeys(t *testing.T) map[string][]string {
 		add(m, "warpNotices")
 	}
 	for _, m := range []string{warpTermNobody, warpTermChanged, warpTermNoneLeft, warpTermGone, warpTermHalf, warpTermLost, warpTermLeaked, warpTermByHand, warpTermExpired,
-		warpTermOtherAcc, warpTermRenamed, warpTermUnsure, warpTermKept, warpTermDueText, warpTermErrText, warpNoTerm, warpNoTermWay, warpNoPair, warpNoMatch, msgCardCFTerminal,
+		warpTermOtherAcc, warpTermNotOurs, warpTermFound, warpTermFarAway, warpTermSwitched, warpTermRaced, warpTermSwapped, warpTermRenamed, warpTermUnsure, warpTermKept, warpTermDueText, warpTermErrText, warpNoTerm, warpNoTermWay, warpNoPair, warpNoMatch, msgCardCFTerminal,
 		"Es ist noch niemand zugelassen. Bitte zuerst Personen hinzufügen.", "Die Personen in der Zugriffsregel wurden bei Cloudflare geändert", "Es ist niemand mehr zugelassen",
 		"In der Zugriffsregel steht niemand mehr, der zugelassen ist", "In der Zugriffsregel steht kein Terminal mehr, das zugelassen ist"} { // Terminals (warp_term.go)
 		add(m, "warp_term.go")

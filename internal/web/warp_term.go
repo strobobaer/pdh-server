@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -9,6 +10,9 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"pdh/internal/integrations/cloudflare"
 )
@@ -53,8 +57,20 @@ const (
 	warpTermRenamed  = "Der Dienst-Token heißt bei Cloudflare anders als angelegt. Das PDH löscht ihn nicht; bitte dort von Hand löschen"
 	warpTermUnsure   = "Beim Erneuern blieb unklar, ob Cloudflare ein neues Geheimnis vergeben hat. Das Terminal kommt höchstens noch 30 Tage herein. Bitte sperren und neu freigeben"
 	warpTermKept     = "Cloudflare löscht den Dienst-Token erst, wenn er in keiner Regel mehr steht. Die Regel bleibt nach dem Ausschalten als Schutz stehen; der Token geht mit „Namen freigeben“ oder nach dem nächsten Einschalten weg. Im PDH ist er schon gesperrt"
+	warpTermNotOurs  = "Der Dienst-Token heißt bei Cloudflare anders als angelegt. Das PDH erneuert ihn deshalb nicht. Bitte dort den alten Namen eintragen oder den Zugang ersetzen"
+	warpTermFound    = "Das Anlegen wurde unterbrochen. Bei Cloudflare steht ein Dienst-Token mit diesem Namen, dessen Kennung das PDH nicht kennt. Es löscht ihn nicht; bitte dort von Hand löschen"
+	warpTermFarAway  = "Der Dienst-Token gehört zu einem anderen Cloudflare-Konto als dem jetzigen. Das PDH kann ihn von hier nicht löschen; bitte dort von Hand löschen"
+	warpTermSwitched = "Cloudflare hat den Dienst-Token abgeschaltet. Er gilt hier erst wieder, wenn du ihn wieder freigibst, auch wenn er dort inzwischen wieder an ist"
+	warpTermRaced    = "Der Zugang wurde inzwischen gesperrt oder geändert"
+	warpTermSwapped  = "durch einen neuen Zugang ersetzt"
 	warpTermDueText  = "Terminals über Cloudflare: Der Zugang eines Terminals läuft bald ab."
 	warpTermErrText  = "Terminals über Cloudflare: Bei einem Terminal gibt es ein Problem mit dem Zugang."
+)
+
+// warpTermSwap: Fehler, bei denen ein neuer Zugang hilft. warpTermLeft: gesperrte Zugänge, deren Token das PDH nicht löschen kann.
+var (
+	warpTermSwap = []string{warpTermUnsure, warpTermOtherAcc, warpTermNotOurs}
+	warpTermLeft = []string{warpTermFarAway, warpTermRenamed, warpTermFound}
 )
 
 // warpTermRow: ein Terminal mit eigenem Zugang.
@@ -65,12 +81,33 @@ type warpTermRow struct {
 	TokenID, Client  string // leer, bis Cloudflare den Token angelegt hat
 	Version          int    // zählt die Geheimnisse
 	Waiting          bool   // das Geheimnis wartet auf Abholung oder Bestätigung
-	Off              bool   // bei Cloudflare abgeschaltet
+	Off              bool   // bei Cloudflare abgeschaltet gesehen; bleibt, bis jemand „Wieder freigeben“ drückt
 	Active           bool   // Terminal gekoppelt und nicht gesperrt
 
 	Given, Expires, OldUntil, Fetched, Confirmed, Renewed, Rotating, Seen, Blocked, Tried, Warned time.Time
+	Home                                                                                          time.Time // letzte Meldung am PDH, gleich auf welchem Weg
 	Why, Err                                                                                      string
 }
+
+// Here: zuletzt irgendwie da gewesen, auch im Haus oder über das Tailnet. Nur fürs Erneuern; Karten zählen allein Seen.
+func (r warpTermRow) Here() time.Time {
+	at := r.Seen
+	for _, t := range []time.Time{r.Fetched, r.Home} {
+		if t.After(at) {
+			at = t
+		}
+	}
+	return at
+}
+
+// again: abgeschaltet gesehen, sonst in Ordnung.
+func (r warpTermRow) again(now time.Time) bool {
+	r.Off = !r.Off
+	return r.OK(now)
+}
+
+// Stuck: gesperrt, und den Token bei Cloudflare kann das PDH nicht löschen.
+func (r warpTermRow) Stuck() bool { return !r.Blocked.IsZero() && slices.Contains(warpTermLeft, r.Err) }
 
 // OK: Dieses Terminal darf herein.
 func (r warpTermRow) OK(now time.Time) bool {
@@ -113,7 +150,7 @@ func (h *Handler) warpTermRows(ctx context.Context) ([]warpTermRow, error) {
 	}
 	rows, err := h.db.Query(ctx, `SELECT w.id::text, COALESCE(w.device_id::text, ''), COALESCE(d.name, w.device_name), w.account, w.token_name, w.token_id, w.client_id,
 			w.version, w.secret_enc <> '', w.cf_off, COALESCE(`+deviceActiveSQL+`, false),
-			w.given_at, w.expires_at, w.old_until, w.fetched_at, w.confirmed_at, w.renewed_at, w.rotating_at, w.seen_at, w.blocked_at, w.tried_at, w.warned_at, w.why, w.err
+			w.given_at, w.expires_at, w.old_until, w.fetched_at, w.confirmed_at, w.renewed_at, w.rotating_at, w.seen_at, w.blocked_at, w.tried_at, w.warned_at, d.last_seen_at, w.why, w.err
 		FROM warp_terminals w LEFT JOIN terminal_devices d ON d.id = w.device_id LEFT JOIN users u ON u.id = d.user_id
 		ORDER BY w.blocked_at IS NOT NULL, 3, w.id`)
 	if err != nil {
@@ -123,12 +160,12 @@ func (h *Handler) warpTermRows(ctx context.Context) ([]warpTermRow, error) {
 	var out []warpTermRow
 	for rows.Next() {
 		var r warpTermRow
-		at := [11]*time.Time{}
+		at := [12]*time.Time{}
 		if err := rows.Scan(&r.ID, &r.Device, &r.Name, &r.Account, &r.TokenName, &r.TokenID, &r.Client, &r.Version, &r.Waiting, &r.Off, &r.Active,
-			&at[0], &at[1], &at[2], &at[3], &at[4], &at[5], &at[6], &at[7], &at[8], &at[9], &at[10], &r.Why, &r.Err); err != nil {
+			&at[0], &at[1], &at[2], &at[3], &at[4], &at[5], &at[6], &at[7], &at[8], &at[9], &at[10], &at[11], &r.Why, &r.Err); err != nil {
 			return nil, err
 		}
-		for i, to := range []*time.Time{&r.Given, &r.Expires, &r.OldUntil, &r.Fetched, &r.Confirmed, &r.Renewed, &r.Rotating, &r.Seen, &r.Blocked, &r.Tried, &r.Warned} {
+		for i, to := range []*time.Time{&r.Given, &r.Expires, &r.OldUntil, &r.Fetched, &r.Confirmed, &r.Renewed, &r.Rotating, &r.Seen, &r.Blocked, &r.Tried, &r.Warned, &r.Home} {
 			if at[i] != nil {
 				*to = *at[i]
 			}
@@ -147,7 +184,7 @@ func (h *warpLane) warpTermPeople(ctx context.Context, now time.Time) ([]warpPer
 	var out []warpPerson
 	for _, r := range rows {
 		if r.TokenID != "" {
-			out = append(out, warpPerson{ID: r.ID, Name: r.Name, Email: r.TokenID, Now: r.TokenID, Active: r.OK(now), AddedAt: r.Given, Client: r.Client, Device: r.Device})
+			out = append(out, warpPerson{ID: r.ID, Name: r.Name, Email: r.TokenID, Now: r.TokenID, Active: r.OK(now), AddedAt: r.Given, Client: r.Client, Device: r.Device, Account: r.Account})
 		}
 	}
 	return out, nil
@@ -180,60 +217,177 @@ func (h *warpLane) warpTermGive(ctx context.Context, by, device string, password
 		return warpErr(ctx, "Bitte ein Terminal auswählen.")
 	}
 	return h.warpLocked(ctx, func(ctx context.Context, c *warpState) error {
+		return h.warpTermNew(ctx, c, by, device, "", passwordOK)
+	})
+}
+
+// warpTermNew (unter warpMu): old = ein Zugang desselben Terminals, der unmittelbar vorher gesperrt wird.
+func (h *warpLane) warpTermNew(ctx context.Context, c *warpState, by, device, old string, passwordOK func() error) error {
+	if c.Busy() {
+		return warpErr(ctx, errWarpBusy.Error())
+	}
+	a, err := h.warpAccess(ctx)
+	if err != nil {
+		return err
+	}
+	if a.account == "" {
+		return warpErr(ctx, "Es ist noch kein Tunnel-Token eingetragen (Server-Einstellungen › Cloudflare-Tunnel).")
+	}
+	var name string
+	if err := h.db.QueryRow(ctx, `SELECT d.name FROM terminal_devices d JOIN users u ON u.id = d.user_id WHERE d.id = $1::uuid AND `+deviceActiveSQL, device).Scan(&name); isNoRows(err) {
+		return warpErr(ctx, "Dieses Terminal ist nicht gekoppelt oder gesperrt.")
+	} else if err != nil {
+		return err
+	}
+	if err := passwordOK(); err != nil {
+		return err
+	}
+	mark := make([]byte, 6)
+	if _, err := rand.Read(mark); err != nil {
+		return err
+	}
+	if old != "" {
+		if err := h.warpTermMark(ctx, old, warpTermSwapped); err != nil {
+			return err
+		}
+	}
+	label := []rune(name)
+	tokenName := warpTokenPrefix + string(label[:min(len(label), 60)]) + " · " + hex.EncodeToString(mark)
+	// Die Zeile steht vor dem Token: Bricht es danach ab, nennt das Aufräumen, was unter dem Namen dort steht.
+	if _, err := h.db.Exec(ctx, `UPDATE warp_terminals SET blocked_at = NOW(), secret_enc = '', why = $2 WHERE device_id = $1::uuid AND blocked_at IS NULL AND expires_at <= NOW()`, device, warpTermExpired); err != nil {
+		return err
+	}
+	var id string
+	err = h.db.QueryRow(ctx, `INSERT INTO warp_terminals (device_id, device_name, account, token_name, given_by, expires_at)
+			VALUES ($1::uuid, $2, $3, $4, $5::uuid, NOW() + interval '90 days')
+			ON CONFLICT (device_id) WHERE blocked_at IS NULL DO NOTHING RETURNING id::text`, device, name, a.account, tokenName, by).Scan(&id)
+	if isNoRows(err) {
+		return warpErr(ctx, "Dieses Terminal hat schon einen Zugang. Bitte ihn zuerst sperren.")
+	}
+	if err != nil {
+		return err
+	}
+	if err = h.warpMine(ctx); err == nil {
+		err = h.warpTermCreate(ctx, a, id, tokenName)
+	}
+	if err != nil { // Mit Kennung räumt der Lauf auf, ohne nennt er nur, was unter dem Namen dort steht
+		_ = h.warpTermMark(ctx, id, warpTermHalf)
+		return err
+	}
+	h.warpGateForget()
+	componentLog("warp").Info().Str("terminal", device).Str("von", by).Msg("terminal: zugang über cloudflare angelegt")
+	if !c.Open() {
+		return nil
+	}
+	if err := h.warpWriteAll(ctx, c); err != nil {
+		return errors.New(tr(ctxLang(ctx), "Der Zugang ist angelegt, über Cloudflare kommt das Terminal aber noch nicht herein:") + " " + plainErr(err))
+	}
+	return nil
+}
+
+// warpTermFind (unter warpMu) liest eine Zeile und stellt sicher, dass ihr Konto das jetzige ist.
+func (h *warpLane) warpTermFind(ctx context.Context, id string) (warpTermRow, error) {
+	rows, err := h.warpTermRows(ctx)
+	if err != nil {
+		return warpTermRow{}, err
+	}
+	i := slices.IndexFunc(rows, func(r warpTermRow) bool { return r.ID == id })
+	if i < 0 {
+		return warpTermRow{}, warpErr(ctx, "Bitte ein Terminal auswählen.")
+	}
+	return rows[i], nil
+}
+
+// warpTermReplace sperrt den Zugang eines Terminals und gibt ihm gleich einen neuen.
+func (h *warpLane) warpTermReplace(ctx context.Context, by, id string, passwordOK func() error) error {
+	return h.warpLocked(ctx, func(ctx context.Context, c *warpState) error {
+		r, err := h.warpTermFind(ctx, id)
+		if err != nil {
+			return err
+		}
+		if !r.Blocked.IsZero() || r.Device == "" {
+			return warpErr(ctx, "Dieser Zugang ist schon gesperrt.")
+		}
+		return h.warpTermNew(ctx, c, by, r.Device, r.ID, passwordOK)
+	})
+}
+
+// warpTermAgain lässt einen Token wieder gelten, den Cloudflare abgeschaltet hatte und der dort wieder an ist. Ist der Zugang offen, erst
+// nachdem die Regel mit ihm nachgelesen und von außen geprobt ist.
+func (h *warpLane) warpTermAgain(ctx context.Context, id string, passwordOK func() error) error {
+	return h.warpLocked(ctx, func(ctx context.Context, c *warpState) error {
 		if c.Busy() {
 			return warpErr(ctx, errWarpBusy.Error())
+		}
+		r, err := h.warpTermFind(ctx, id)
+		if err != nil {
+			return err
+		}
+		if !r.again(time.Now()) {
+			return warpErr(ctx, "Dieses Terminal lässt sich so nicht wieder freigeben. Bitte den Zugang sperren und neu geben.")
 		}
 		a, err := h.warpAccess(ctx)
 		if err != nil {
 			return err
 		}
-		if a.account == "" {
-			return warpErr(ctx, "Es ist noch kein Tunnel-Token eingetragen (Server-Einstellungen › Cloudflare-Tunnel).")
-		}
-		var name string
-		if err := h.db.QueryRow(ctx, `SELECT d.name FROM terminal_devices d JOIN users u ON u.id = d.user_id WHERE d.id = $1::uuid AND `+deviceActiveSQL, device).Scan(&name); isNoRows(err) {
-			return warpErr(ctx, "Dieses Terminal ist nicht gekoppelt oder gesperrt.")
-		} else if err != nil {
-			return err
+		if why := h.warpTermCheck(ctx, a, r); why != nil {
+			return why
 		}
 		if err := passwordOK(); err != nil {
 			return err
 		}
-		mark := make([]byte, 6)
-		if _, err := rand.Read(mark); err != nil {
-			return err
+		if c.Open() {
+			if err := h.warpWriteAll(ctx, c, r.TokenID); err != nil {
+				return err
+			}
+			if err := h.warpTermCheck(ctx, a, r); err != nil { // während der Probe wieder abgeschaltet?
+				return err
+			}
 		}
-		label := []rune(name)
-		tokenName := warpTokenPrefix + string(label[:min(len(label), 60)]) + " · " + hex.EncodeToString(mark)
-		// Die Zeile steht vor dem Token: Bricht es danach ab, findet das Aufräumen ihn am Namen.
-		if _, err := h.db.Exec(ctx, `UPDATE warp_terminals SET blocked_at = NOW(), secret_enc = '', why = $2 WHERE device_id = $1::uuid AND blocked_at IS NULL AND expires_at <= NOW()`, device, warpTermExpired); err != nil {
-			return err
+		tag, err := h.db.Exec(ctx, `UPDATE warp_terminals SET cf_off = false, err = '' WHERE id = $1::uuid AND blocked_at IS NULL AND token_id = $2 AND version = $3`, r.ID, r.TokenID, r.Version)
+		h.warpGateForget()
+		if err == nil && tag.RowsAffected() != 1 {
+			err = errors.New(warpTermRaced)
 		}
-		var id string
-		err = h.db.QueryRow(ctx, `INSERT INTO warp_terminals (device_id, device_name, account, token_name, given_by, expires_at)
-			VALUES ($1::uuid, $2, $3, $4, $5::uuid, NOW() + interval '90 days')
-			ON CONFLICT (device_id) WHERE blocked_at IS NULL DO NOTHING RETURNING id::text`, device, name, a.account, tokenName, by).Scan(&id)
-		if isNoRows(err) {
-			return warpErr(ctx, "Dieses Terminal hat schon einen Zugang. Bitte ihn zuerst sperren.")
-		}
+		return err
+	})
+}
+
+// warpTermCheck: Gehört der Token bei Cloudflare eindeutig zu dieser Zeile (Konto, Kennung und Name), und ist er dort in Ordnung?
+func (h *warpLane) warpTermCheck(ctx context.Context, a *cfAccess, r warpTermRow) error {
+	if a.account != r.Account || r.TokenID == "" {
+		return errors.New(warpTermOtherAcc)
+	}
+	tokens, err := a.client.ServiceTokens(ctx, a.account)
+	if err != nil {
+		return warpRights(err, warpRightTokens)
+	}
+	i := slices.IndexFunc(tokens, func(t cloudflare.ServiceToken) bool { return t.ID == r.TokenID })
+	switch {
+	case i < 0:
+		return errors.New(warpTermLost)
+	case tokens[i].Name != r.TokenName:
+		return errors.New(warpTermNotOurs)
+	case tokens[i].Leaked():
+		return errors.New(warpTermLeaked)
+	case tokens[i].Off():
+		return errors.New("Der Dienst-Token ist bei Cloudflare noch abgeschaltet")
+	}
+	return nil
+}
+
+// warpTermUnlist nimmt einen gesperrten Zugang aus der Liste, dessen Token das PDH bei Cloudflare nicht löschen kann.
+func (h *warpLane) warpTermUnlist(ctx context.Context, id string) error {
+	return h.warpLocked(ctx, func(ctx context.Context, _ *warpState) error {
+		r, err := h.warpTermFind(ctx, id)
 		if err != nil {
 			return err
 		}
-		if err = h.warpMine(ctx); err == nil {
-			err = h.warpTermCreate(ctx, a, id, tokenName)
+		if !r.Stuck() {
+			return warpErr(ctx, "Diesen Zugang räumt das PDH selbst auf.")
 		}
-		if err != nil { // Was bei Cloudflare trotzdem entstanden ist, räumt der Lauf am Namen auf
-			_ = h.warpTermMark(ctx, id, warpTermHalf)
-			return err
-		}
-		h.warpGateForget()
-		componentLog("warp").Info().Str("terminal", device).Str("von", by).Msg("terminal: zugang über cloudflare angelegt")
-		if !c.Open() {
-			return nil
-		}
-		if err := h.warpWriteAll(ctx, c); err != nil {
-			return errors.New(tr(ctxLang(ctx), "Der Zugang ist angelegt, in der Zugriffsregel bei Cloudflare steht das Terminal aber noch nicht:") + " " + plainErr(err))
-		}
+		componentLog("warp").Warn().Str("terminal", r.Name).Str("token", r.TokenName).Str("grund", r.Err).Msg("gesperrter zugang aus der liste genommen, token bei cloudflare bleibt")
+		h.warpTermDrop(ctx, r.ID)
 		return nil
 	})
 }
@@ -245,17 +399,21 @@ func (h *warpLane) warpTermCreate(ctx context.Context, a *cfAccess, id, name str
 		return warpRights(err, warpRightTokens)
 	}
 	sealed, err := encryptSecret(h.kioskKey(), t.ClientSecret)
-	if err != nil {
-		return err
-	}
 	sctx, cancel := sshSaveCtx(ctx)
 	defer cancel()
-	tag, err := h.db.Exec(sctx, `UPDATE warp_terminals SET token_id = $2, client_id = $3, secret_enc = $4, expires_at = $5
-		WHERE id = $1::uuid AND blocked_at IS NULL AND token_id = ''`, id, t.ID, t.ClientID, sealed, warpTokenEnd(t, start))
-	if err == nil && tag.RowsAffected() != 1 {
-		err = errors.New("Der Zugang wurde inzwischen gesperrt")
+	if err == nil {
+		var tag pgconn.CommandTag
+		tag, err = h.db.Exec(sctx, `UPDATE warp_terminals SET token_id = $2, client_id = $3, secret_enc = $4, expires_at = $5
+			WHERE id = $1::uuid AND blocked_at IS NULL AND token_id = ''`, id, t.ID, t.ClientID, sealed, warpTokenEnd(t, start))
+		if err == nil && tag.RowsAffected() == 1 {
+			return nil
+		}
 	}
-	return err
+	// Inzwischen gesperrt oder nicht zu verschlüsseln: wenigstens die Kennung merken, sonst dürfte das PDH den Token nicht löschen
+	if _, serr := h.db.Exec(sctx, `UPDATE warp_terminals SET token_id = $2, client_id = $3 WHERE id = $1::uuid AND token_id = ''`, id, t.ID, t.ClientID); serr != nil {
+		componentLog("warp").Error().Err(serr).Str("token", name).Msg("kennung eines neuen dienst-tokens merken")
+	}
+	return cmp.Or(err, errors.New(warpTermRaced))
 }
 
 // warpTokenEnd: Ablauf laut Cloudflare, nie später als die Laufzeit ab dem Auftrag.
@@ -274,6 +432,32 @@ func (h *warpLane) warpTermMark(ctx context.Context, id, why string) error {
 	_, err := h.db.Exec(sctx, `UPDATE warp_terminals SET blocked_at = NOW(), secret_enc = '', why = $2, err = '', tried_at = NULL WHERE id = $1::uuid AND blocked_at IS NULL`, id, why)
 	h.warpGateForget()
 	return err
+}
+
+// warpTermRevoke sperrt den Zugang eines Geräts in der Transaktion, die auch das Gerät sperrt oder löscht. Reihenfolge der Sperren immer
+// Gerät, dann Zugang.
+func warpTermRevoke(ctx context.Context, tx pgx.Tx, device string) error {
+	_, err := tx.Exec(ctx, `UPDATE warp_terminals SET blocked_at = NOW(), secret_enc = '', why = $2, err = '', tried_at = NULL WHERE device_id = $1::uuid AND blocked_at IS NULL`, device, warpTermGone)
+	return err
+}
+
+// warpTermCurrent: Gilt der Zugang in diesem Augenblick noch? Der Stand des Eingangs darf fünf Sekunden alt sein, für ein Terminal zählt
+// die Sperre aber sofort: auch wenn sein Benutzer eben gesperrt wurde, und auch an einem Server, der die Rolle gerade abgegeben hat
+// (dessen Datenbank dann nur noch mitliest). Nicht lesbar = nein.
+func (h *warpLane) warpTermCurrent(ctx context.Context, device, client string) bool {
+	if h.Mirror().On || h.sshGiving() {
+		return false
+	}
+	if h.warpTerms.rows != nil || h.db == nil { // nur Tests
+		rows, err := h.warpTermRows(ctx)
+		return err == nil && slices.ContainsFunc(rows, func(r warpTermRow) bool { return r.Device == device && r.Client == client && r.OK(time.Now()) })
+	}
+	ctx, cancel := context.WithTimeout(ctx, warpGateWait)
+	defer cancel()
+	var ok bool
+	err := h.db.QueryRow(ctx, `SELECT NOT pg_is_in_recovery() AND EXISTS (SELECT 1 FROM warp_terminals w JOIN terminal_devices d ON d.id = w.device_id JOIN users u ON u.id = d.user_id
+		WHERE w.device_id::text = LOWER($1) AND w.client_id = $2 AND w.token_id <> '' AND w.blocked_at IS NULL AND NOT w.cf_off AND w.expires_at > NOW() AND `+deviceActiveSQL+`)`, device, client).Scan(&ok)
+	return err == nil && ok
 }
 
 // warpTermBlock sperrt ein Terminal von Hand. Im PDH gilt es sofort; Regel und Token folgen gleich oder beim nächsten Lauf.
@@ -402,14 +586,27 @@ func (h *warpLane) warpTermCloud(ctx context.Context, a *cfAccess, c warpState, 
 	}
 	for i := range rows {
 		r := &rows[i]
+		blocked := !r.Blocked.IsZero()
 		if r.Account != a.account {
-			fail(*r, warpTermOtherAcc)
+			if blocked {
+				fail(*r, warpTermFarAway)
+			} else {
+				fail(*r, warpTermOtherAcc)
+			}
 			continue
 		}
-		j := slices.IndexFunc(tokens, func(t cloudflare.ServiceToken) bool {
-			return r.TokenID != "" && t.ID == r.TokenID || r.TokenID == "" && t.Name == r.TokenName
-		})
-		if r.Blocked.IsZero() && r.TokenID != "" {
+		if r.TokenID == "" { // Ohne Kennung ist nichts belegt: nur nachsehen, nie löschen
+			switch {
+			case !blocked || now.Sub(r.Blocked) < warpTokenStuck: // Vielleicht legt ihn ein langsamer Auftrag gerade noch an
+			case slices.ContainsFunc(tokens, func(t cloudflare.ServiceToken) bool { return t.Name == r.TokenName }):
+				fail(*r, warpTermFound)
+			default:
+				h.warpTermDrop(ctx, r.ID)
+			}
+			continue
+		}
+		j := slices.IndexFunc(tokens, func(t cloudflare.ServiceToken) bool { return t.ID == r.TokenID })
+		if !blocked {
 			switch {
 			case j < 0:
 				block(r, warpTermLost)
@@ -417,15 +614,16 @@ func (h *warpLane) warpTermCloud(ctx context.Context, a *cfAccess, c warpState, 
 			case tokens[j].Leaked():
 				block(r, warpTermLeaked)
 				h.warpSay(ctx, c, "🚨 **Cloudflare-Geräte:** Das Terminal „"+r.Name+"“ ist gesperrt. "+warpTermLeaked+". Bitte das Terminal prüfen und danach neu freigeben.")
-			case tokens[j].Off() != r.Off:
-				if r.Off = tokens[j].Off(); h.warpTermSet(ctx, r.ID, `cf_off = $2`, r.Off) {
+			case tokens[j].Off() && !r.Off: // zurück geht es nur von Hand (warpTermAgain)
+				if r.Off = true; h.warpTermSet(ctx, r.ID, `cf_off = true`) {
 					h.warpGateForget()
+					h.warpSay(ctx, c, "⚠️ **Cloudflare-Geräte:** Terminal „"+r.Name+"“: "+warpTermSwitched+".")
 				}
 			}
+			blocked = !r.Blocked.IsZero()
 		}
-		if !r.Blocked.IsZero() {
+		if blocked {
 			switch {
-			case r.TokenID == "" && now.Sub(r.Blocked) < warpTokenStuck && j < 0: // Vielleicht legt ihn ein langsamer Auftrag gerade noch an
 			case j < 0:
 				h.warpTermDrop(ctx, r.ID)
 			case tokens[j].Name != r.TokenName:
@@ -447,18 +645,27 @@ func (h *warpLane) warpTermCloud(ctx context.Context, a *cfAccess, c warpState, 
 			continue
 		}
 		if !r.Rotating.IsZero() {
-			if r.Seen.After(r.Rotating.Add(warpTokenUnsure)) { // Das alte Geheimnis gilt noch: Es gab kein neues
+			switch {
+			case r.Seen.After(r.Rotating.Add(warpTokenUnsure)): // Das alte Geheimnis gilt noch: Es gab kein neues
 				h.warpTermSet(ctx, r.ID, `rotating_at = NULL, err = ''`)
+			case r.Err != warpTermUnsure && now.Sub(r.Rotating) > warpTokenStuck: // mittendrin abgebrochen, etwa durch einen Neustart
+				h.warpTermUnclear(ctx, *r, now)
 			}
 			continue
 		}
-		if r.OK(now) && r.settled() && r.Expires.Sub(now) <= warpRenewFrom && now.Sub(r.Seen) < warpRenewSeen && now.Sub(r.Tried) >= warpTokenRetry {
-			if err := h.warpTermRenew(ctx, a, *r, now); err != nil {
-				componentLog("warp").Warn().Str("terminal", r.Name).Str("fehler", plainErr(err)).Msg("dienst-token erneuern")
+		if tokens[j].Name != r.TokenName {
+			fail(*r, warpTermNotOurs)
+			continue
+		}
+		if r.OK(now) && r.settled() && r.Expires.Sub(now) <= warpRenewFrom && now.Sub(r.Here()) < warpRenewSeen {
+			if force || now.Sub(r.Tried) >= warpTokenRetry {
+				if err := h.warpTermRenew(ctx, a, *r, now); err != nil {
+					componentLog("warp").Warn().Str("terminal", r.Name).Str("fehler", plainErr(err)).Msg("dienst-token erneuern")
+				}
 			}
 			continue
 		}
-		if r.Err != "" && now.Sub(r.Tried) >= warpTokenRetry {
+		if r.Err != "" { // Die Abfrage gelingt wieder, und nichts ist offen
 			h.warpTermSet(ctx, r.ID, `err = ''`)
 		}
 	}
@@ -478,37 +685,103 @@ func (h *warpLane) warpTermRenew(ctx context.Context, a *cfAccess, r warpTermRow
 	if err := h.warpMine(ctx); err != nil {
 		return err
 	}
-	fail := func(err error) error {
-		h.warpTermSet(ctx, r.ID, `err = $2, tried_at = $3, rotating_at = NULL`, plainErr(err), now)
+	at := now.Truncate(time.Microsecond) // so genau speichert die Datenbank
+	if err := h.warpTermCheck(ctx, a, r); err != nil {
+		h.warpTermSet(ctx, r.ID, `err = $2, tried_at = $3`, plainErr(err), now)
 		return err
 	}
+	// Vormerken: genau diese Zeile, ungesperrt, mit dieser Version, und niemand sonst erneuert sie gerade
+	sctx, cancel := sshSaveCtx(ctx)
+	defer cancel()
+	tag, err := h.db.Exec(sctx, `UPDATE warp_terminals SET rotating_at = $5, err = '' WHERE id = $1::uuid AND version = $2 AND token_id = $3 AND account = $4
+		AND blocked_at IS NULL AND NOT cf_off AND rotating_at IS NULL AND secret_enc = '' AND confirmed_at IS NOT NULL`, r.ID, r.Version, r.TokenID, a.account, at)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() != 1 {
+		return errors.New(warpTermRaced)
+	}
+	// Ändert nur die eigene Vormerkung. Ist die Zeile inzwischen gesperrt, bleibt sie, wie sie ist: Der Lauf löscht den Token.
+	mine := func(set string, args ...any) error {
+		sctx, cancel := sshSaveCtx(ctx)
+		defer cancel()
+		tag, err := h.db.Exec(sctx, `UPDATE warp_terminals SET `+set+` WHERE id = $1::uuid AND version = $2 AND rotating_at = $3 AND blocked_at IS NULL`, append([]any{r.ID, r.Version, at}, args...)...)
+		switch {
+		case err != nil:
+			componentLog("warp").Error().Err(err).Msg("zugang eines terminals speichern")
+			return errWarpSave
+		case tag.RowsAffected() != 1:
+			return errors.New(warpTermRaced)
+		}
+		return nil
+	}
+	fail := func(err error) error { // sicher kein neues Geheimnis
+		_ = mine(`err = $4, tried_at = $5, rotating_at = NULL`, plainErr(err), now)
+		return err
+	}
+	still := func() error { // unmittelbar vor jedem Schritt bei Cloudflare
+		if err := h.warpMine(ctx); err != nil {
+			return err
+		}
+		var ok bool
+		err := h.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM warp_terminals w JOIN terminal_devices d ON d.id = w.device_id JOIN users u ON u.id = d.user_id
+			WHERE w.id = $1::uuid AND w.version = $2 AND w.rotating_at = $3 AND w.blocked_at IS NULL AND NOT w.cf_off AND `+deviceActiveSQL+`)`, r.ID, r.Version, at).Scan(&ok)
+		if err == nil && !ok {
+			err = errors.New(warpTermRaced)
+		}
+		return err
+	}
+	if err := still(); err != nil {
+		return fail(err)
+	}
 	t, err := a.client.RefreshServiceToken(ctx, a.account, r.TokenID)
+	if err == nil && t.ID != r.TokenID {
+		err = errors.New("Cloudflare: unerwartete Antwort (anderer Dienst-Token)")
+	}
 	if err != nil {
 		return fail(warpRights(err, warpRightTokens))
 	}
-	if !h.warpTermSet(ctx, r.ID, `expires_at = $2, rotating_at = $3, warned_at = NULL`, warpTokenEnd(t, now), now) {
-		return errWarpSave
+	if err := mine(`expires_at = $4, warned_at = NULL`, warpTokenEnd(t, now)); err != nil {
+		return fail(err)
+	}
+	if err := still(); err != nil {
+		return fail(err)
 	}
 	old := now.Add(warpRenewLap)
 	if t, err = a.client.RotateServiceToken(ctx, a.account, r.TokenID, old); err != nil {
 		if errors.Is(err, cloudflare.ErrAuth) || errors.Is(err, cloudflare.ErrNotFound) { // sicher nicht geschehen
 			return fail(warpRights(err, warpRightTokens))
 		}
-		h.warpTermSet(ctx, r.ID, `err = $2, tried_at = $3`, warpTermUnsure, now)
-		h.warpSay(ctx, warpState{Kind: h.kind}, "⚠️ **Cloudflare-Geräte:** Terminal „"+r.Name+"“: "+warpTermUnsure+".")
+		h.warpTermUnclear(ctx, r, now)
 		return errors.New(warpTermUnsure)
 	}
 	sealed, err := encryptSecret(h.kioskKey(), t.ClientSecret)
-	if err == nil && (t.ClientID != r.Client ||
-		!h.warpTermSet(ctx, r.ID, `secret_enc = $2, version = version + 1, fetched_at = NULL, confirmed_at = NULL, renewed_at = $3, old_until = $4, rotating_at = NULL, err = ''`, sealed, now, old)) {
-		err = errWarpSave
+	if err == nil && (t.ID != r.TokenID || t.ClientID != r.Client) {
+		err = errors.New("Cloudflare: unerwartete Antwort (anderer Dienst-Token)")
+	}
+	if err == nil {
+		err = mine(`secret_enc = $4, version = version + 1, fetched_at = NULL, confirmed_at = NULL, renewed_at = $5, old_until = $6, rotating_at = NULL, err = ''`, sealed, now, old)
 	}
 	if err != nil {
-		h.warpTermSet(ctx, r.ID, `err = $2, tried_at = $3`, warpTermUnsure, now)
+		h.warpTermUnclear(ctx, r, now)
 		return err
 	}
 	componentLog("warp").Info().Str("terminal", r.Name).Msg("dienst-token erneuert")
 	return nil
+}
+
+// warpTermUnclear merkt, dass ein Erneuern unklar ausging, und meldet es einmal. Eine gesperrte Zeile räumt der Lauf ohnehin auf.
+func (h *warpLane) warpTermUnclear(ctx context.Context, r warpTermRow, now time.Time) {
+	sctx, cancel := sshSaveCtx(ctx)
+	defer cancel()
+	tag, err := h.db.Exec(sctx, `UPDATE warp_terminals SET err = $2, tried_at = $3 WHERE id = $1::uuid AND blocked_at IS NULL AND rotating_at IS NOT NULL AND err <> $2`, r.ID, warpTermUnsure, now)
+	if err != nil {
+		componentLog("warp").Error().Err(err).Msg("zugang eines terminals speichern")
+		return
+	}
+	if tag.RowsAffected() == 1 {
+		h.warpSay(ctx, warpState{Kind: h.kind}, "⚠️ **Cloudflare-Geräte:** Terminal „"+r.Name+"“: "+warpTermUnsure+".")
+	}
 }
 
 // warpTermDue warnt je Terminal einmal, 30 Tage bevor der Zugang abläuft, und hält die Warnung der Statusleiste aktuell. Hat ein

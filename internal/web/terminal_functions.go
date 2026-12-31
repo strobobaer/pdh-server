@@ -516,7 +516,7 @@ func hasBearer(r *http.Request) bool {
 // ok=false: die Antwort ist schon geschrieben.
 func (h *Handler) terminalBearer(w http.ResponseWriter, r *http.Request) (terminalBearerDevice, bool) {
 	var dev terminalBearerDevice
-	key := limiterKey(clientIP(r))
+	key := terminalFailKey(r)
 	if terminalFailLimit.blocked(key, time.Now()) {
 		terminalJSONErr(w, http.StatusTooManyRequests, msgPairBlocked)
 		return dev, false

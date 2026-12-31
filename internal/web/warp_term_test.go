@@ -458,7 +458,7 @@ func TestWarpTermPage(t *testing.T) {
 		if out := warpSend(l.warpLab, l.h.WarpPage, warpPath, nil); strings.Contains(out, "Halle 1") != (deny == permCloudflare) || strings.Contains(out, "/terminalein") {
 			t.Errorf("ohne %s: Terminals oder Schalter sichtbar", deny)
 		}
-		for _, act := range []string{"terminalein", "terminalpruefen", "terminalregel", "terminalfrei", "terminalgeben", "terminalerneuern"} {
+		for _, act := range []string{"terminalein", "terminalpruefen", "terminalregel", "terminalfrei", "terminalgeben", "terminalerneuern", "terminalwieder", "terminalersetzen", "terminalzeile"} {
 			if out := warpAct(l.warpLab, act, url.Values{"password": {"richtig"}}); !strings.Contains(out, "keine berechtigung") {
 				t.Errorf("ohne %s: %s erlaubt", deny, act)
 			}
@@ -467,6 +467,192 @@ func TestWarpTermPage(t *testing.T) {
 			t.Errorf("ohne %s: terminalaus %s", deny, out)
 		}
 		l.twait()
+	}
+}
+
+// Der Eingang lässt nur herein, was in der Regel nachgelesen und danach geprobt ist, und nur aus dem Konto des Zugangs.
+func TestWarpTermProven(t *testing.T) {
+	l := newTermLab(t)
+	if err := l.topen(t); err != nil {
+		t.Fatal(err)
+	}
+	in := func() []string {
+		l.h.warpTermForget()
+		out := []string{}
+		for c := range l.h.warpTerm().warpGateNow(context.Background()).Terms {
+			out = append(out, c)
+		}
+		slices.Sort(out)
+		return out
+	}
+	if got := in(); !slices.Equal(got, []string{"c1.access", "c2.access"}) || !slices.Equal(l.tnow().Proven, []string{"tok1", "tok2"}) {
+		t.Fatalf("nach dem Einschalten: %v %+v", got, l.tnow())
+	}
+	termC := "00000000-0000-7000-8000-00000000000c"
+	l.setRows(termRow("1", termA), termRow("2", termB), termRow("3", termC))
+	if got := in(); len(got) != 2 {
+		t.Error("neues Terminal kommt vor der Prüfung herein:", got)
+	}
+	write := func() error {
+		return l.h.warpTerm().warpLocked(context.Background(), func(ctx context.Context, c *warpState) error { return l.h.warpTerm().warpWriteAll(ctx, c) })
+	}
+	l.mu.Lock()
+	l.out = func(int, warpState) warpOutside { return warpOutside{Err: "gestört"} }
+	l.mu.Unlock()
+	if err := write(); err == nil || len(in()) != 2 || len(l.ruleTokens()) != 3 {
+		t.Errorf("Probe gescheitert, trotzdem herein: %v %v", err, in())
+	}
+	l.mu.Lock()
+	l.out = nil
+	l.mu.Unlock()
+	if err := write(); err != nil || len(in()) != 3 {
+		t.Errorf("nach der Probe: %v %v", err, in())
+	}
+	// Fremdes Konto zählt nie; ein bei Cloudflare entfernter Token fällt heraus und kommt nicht von selbst zurück.
+	far := termRow("3", termC)
+	far.Account = "anderes"
+	l.setRows(termRow("1", termA), termRow("2", termB), far)
+	if got := in(); len(got) != 2 {
+		t.Error("Token aus fremdem Konto:", got)
+	}
+	l.setRows(termRow("1", termA), termRow("2", termB))
+	check := func(d time.Duration) {
+		l.h.warpTerm().warpOnce(context.Background(), time.Now().Add(d))
+		l.twait()
+		l.tmu.Lock()
+		l.tstate.RuleAt = time.Now() // für den Eingang wieder die wirkliche Zeit
+		l.tmu.Unlock()
+	}
+	check(6 * time.Minute)
+	l.f.mu.Lock()
+	all := slices.Clone(l.f.reusable[0].Include)
+	l.f.reusable[0].Include = all[:1]
+	l.f.mu.Unlock()
+	check(12 * time.Minute)
+	if got := in(); len(got) != 1 {
+		t.Errorf("nicht mehr in der Regel, kommt noch herein: %v %+v", got, l.tnow())
+	}
+	l.f.mu.Lock()
+	l.f.reusable[0].Include = all
+	l.f.mu.Unlock()
+	check(18 * time.Minute)
+	if got := in(); len(got) != 1 {
+		t.Errorf("von selbst wieder zugelassen: %v", got)
+	}
+}
+
+// Gehört der Stand zu einem anderen Tunnel (Kopie der Daten, früherer Token), ändert das Ausschalten dort nichts.
+func TestWarpDropForeignTunnel(t *testing.T) {
+	l := newWarpLab(t)
+	if err := l.open(t); err != nil {
+		t.Fatal(err)
+	}
+	l.set(func(c *warpState) { c.Tunnel = "produktion" })
+	l.f.mu.Lock()
+	for i := range l.f.records {
+		if l.f.records[i].Name == "intern.firma.de" {
+			l.f.records[i].Content = "produktion.cfargotunnel.com"
+		}
+	}
+	l.f.calls = nil
+	l.f.mu.Unlock()
+	_ = l.h.warpCloseStart(context.Background(), "")
+	l.wait()
+	l.h.warpOnce(context.Background(), time.Now().Add(time.Hour))
+	l.wait()
+	l.f.mu.Lock()
+	defer l.f.mu.Unlock()
+	if len(l.f.calls) != 0 || len(l.f.records) != 2 {
+		t.Errorf("fremder Tunnel geändert: %v %+v", l.f.calls, l.f.records)
+	}
+	if c := l.now(); c.Open() || !strings.Contains(c.CloseErr, "anderen Tunnel") {
+		t.Errorf("nicht genannt: %q", c.CloseErr)
+	}
+}
+
+func TestTerminalFailKeys(t *testing.T) {
+	old := terminalFailLimit
+	terminalFailLimit = newFailLimiter(5, 5*time.Minute)
+	t.Cleanup(func() { terminalFailLimit = old })
+	from := func(addr, cf string, v *warpVisit) *http.Request {
+		r := httptest.NewRequest("POST", "/api/terminal/v1/pair", strings.NewReader("{}"))
+		if r.RemoteAddr = addr + ":1"; cf != "" {
+			r.Header.Set("Cf-Connecting-Ip", cf)
+			r.Header.Set("X-Forwarded-For", cf)
+		}
+		if v != nil {
+			r = r.WithContext(context.WithValue(r.Context(), warpCtxKey{}, *v))
+		}
+		return r
+	}
+	a, b := from("127.0.0.1", "203.0.113.1", nil), from("127.0.0.1", "203.0.113.2", nil)
+	ta, tb := from("127.0.0.1", "203.0.113.1", &warpVisit{Device: termA}), from("127.0.0.1", "203.0.113.1", &warpVisit{Device: strings.ToUpper(termB)})
+	lan := from("192.168.1.5", "", nil)
+	now := time.Now()
+	for range 5 {
+		terminalFailLimit.fail(terminalFailKey(a), now)
+	}
+	if !terminalFailLimit.blocked(terminalFailKey(a), now) {
+		t.Error("Angreifer nicht gebremst")
+	}
+	for name, r := range map[string]*http.Request{"andere Adresse": b, "Terminal hinter derselben Adresse": ta, "zweites Terminal": tb, "Haus": lan} {
+		if terminalFailLimit.blocked(terminalFailKey(r), now) {
+			t.Errorf("%s mitgesperrt", name)
+		}
+	}
+	if terminalFailKey(ta) == terminalFailKey(tb) || terminalFailKey(from("127.0.0.1", "203.0.113.9", &warpVisit{Email: "a@firma.de"})) != "person:a@firma.de" {
+		t.Error("Schlüssel je Gerät und Person")
+	}
+	// Koppeln: viele Adressen über Cloudflare geben zusammen nicht mehr Versuche, das Haus bleibt frei.
+	h := &Handler{}
+	for i := range 5 {
+		for _, k := range terminalPairKeys(from("127.0.0.1", "198.51.100."+strconv.Itoa(i+1), nil)) {
+			terminalFailLimit.fail(k, now)
+		}
+	}
+	w := httptest.NewRecorder()
+	h.TerminalPairAPI(w, from("127.0.0.1", "198.51.100.99", nil))
+	if w.Code != http.StatusTooManyRequests {
+		t.Errorf("Koppeln mit immer neuer Adresse nicht gebremst: %d", w.Code)
+	}
+	if slices.ContainsFunc(terminalPairKeys(lan), func(k string) bool { return terminalFailLimit.blocked(k, now) }) {
+		t.Error("Koppeln im Haus mitgesperrt")
+	}
+	if got := adoptCardsNote(false, authNetConfig{TailnetOnly: true, CFTerminals: true}); !strings.Contains(got, "Tailnet") || !strings.Contains(got, "Cloudflare") {
+		t.Errorf("Text nach der Übernahme: %q", got)
+	}
+}
+
+// Was die Liste je Zustand anbietet.
+func TestWarpTermOffers(t *testing.T) {
+	now := time.Now()
+	for name, tc := range map[string]struct {
+		change                        func(*warpTermRow)
+		renew, again, replace, unlist bool
+	}{
+		"in Ordnung":          {func(*warpTermRow) {}, true, false, false, false},
+		"abgeschaltet":        {func(r *warpTermRow) { r.Off = true }, false, true, true, false},
+		"unklar":              {func(r *warpTermRow) { r.Rotating, r.Err = now, warpTermUnsure }, false, false, true, false},
+		"anderes Konto":       {func(r *warpTermRow) { r.Err = warpTermOtherAcc }, true, false, true, false},
+		"gesperrt":            {func(r *warpTermRow) { r.Blocked = now }, false, false, false, false},
+		"gesperrt, umbenannt": {func(r *warpTermRow) { r.Blocked, r.Err = now, warpTermRenamed }, false, false, false, true},
+		"gesperrt, fern":      {func(r *warpTermRow) { r.Blocked, r.Err = now, warpTermFarAway }, false, false, false, true},
+	} {
+		r := termRow("1", termA)
+		tc.change(&r)
+		if v := warpTermShow("de", r, now); v.CanRenew != tc.renew || v.CanAgain != tc.again || v.CanReplace != tc.replace || v.CanDrop != tc.unlist {
+			t.Errorf("%s: %+v", name, v)
+		}
+	}
+	l := newTermLab(t)
+	off, far := termRow("1", termA), termRow("2", termB)
+	off.Off, far.Blocked, far.Err = true, now, warpTermFarAway
+	l.setRows(off, far)
+	out := warpSend(l.warpLab, l.h.WarpPage, warpPath, nil)
+	for _, want := range []string{"/terminalwieder", "/terminalersetzen", "/terminalzeile", far.TokenName} {
+		if !strings.Contains(out, want) {
+			t.Errorf("%s fehlt auf der Seite", want)
+		}
 	}
 }
 

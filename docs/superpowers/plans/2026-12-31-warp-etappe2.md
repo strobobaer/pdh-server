@@ -38,6 +38,18 @@ zuerst aus der Regel, verlangt kein Gateway und erneuert nie, solange die letzte
 7. **Sperren:** zuerst im PDH (wirkt sofort, auch auf offene Verbindungen), dann Regel, dann Token löschen. Entkoppeln, Sperren und Löschen
    des Geräts wirken ebenso.
 8. **Recht:** `system.warp` wie im Entwurf (kein neues Recht), nur die Beschreibung nennt jetzt auch Terminals.
+   Nachgebessert nach zwei Prüfungen:
+   - **Abholen und Bestätigen** laufen in einer Transaktion, die Gerät (samt Benutzer) und Zugang sperrt; Entkoppeln und Löschen sperren den
+     Zugang in derselben Transaktion wie das Gerät, in derselben Reihenfolge.
+   - **Eingang** = zugelassene Zeilen aus dem Konto des Zugangs, deren Token nach dem Schreiben in der Regel nachgelesen und danach von außen
+     geprobt sind (`Proven`). Von selbst wird die Liste nur kürzer. Zusätzlich fragt jede Anfrage die Datenbank (`warpTermCurrent`).
+   - **Verbund:** Der passive Server bedient keine Terminals (Eingang nur bei sicherer Amtszeit). Direkt nach einem Rollentausch gilt der
+     gemerkte Stand höchstens 5 s; die Abfrage je Anfrage weist in dieser Zeit ab, weil die Datenbank dort nur noch mitliest.
+   - **Löschen, Verlängern, neues Geheimnis** nur mit Konto, gemerkter Kennung und genauem Namen. Token ohne gemerkte Kennung nennt die Seite.
+   - **Bei Cloudflare abgeschaltet** bleibt im PDH abgeschaltet, bis jemand „Wieder freigeben“ (Regel und Probe) oder „Ersetzen“ drückt.
+   - **Bremse:** je geprüftem Terminal oder je wirklicher Adresse; Koppeln über Cloudflare oder einen Proxy zählt zusätzlich gemeinsam, weil
+     Kopplungscodes kurz sind und viele Adressen sonst viele Versuche gäben.
+   - **Erneuern** zählt jede Meldung am PDH als „da“, Karten nur Besuche über Cloudflare.
 9. **Migration 730** `warp_terminals`, 731 Beschreibung des Rechts.
 
 Das Programm am Terminal ist ein eigenes Repository; die Schnittstelle dafür steht in `docs/terminal-cloudflare-api.md`.

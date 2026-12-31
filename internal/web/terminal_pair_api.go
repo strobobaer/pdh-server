@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -91,6 +92,35 @@ func limiterKey(ip string) string {
 	return p.Mask(net.CIDRMask(64, 128)).String() + "/64"
 }
 
+// terminalFailKey: Absender für die Bremse von Koppeln, Statusabfrage und Geräteanmeldung. Über den Tunnel kommt jede Anfrage von
+// 127.0.0.1: Geprüfte Cloudflare-Geräte zählen je Gerät oder Person, alle anderen je wirklicher Adresse.
+func terminalFailKey(r *http.Request) string {
+	if v, ok := warpVisitOf(r); ok {
+		if v.Device != "" {
+			return "terminal:" + strings.ToLower(v.Device)
+		}
+		return "person:" + strings.ToLower(v.Email)
+	}
+	if a, _ := originAddr(r); a.IsValid() {
+		return limiterKey(a.String())
+	}
+	return "unbekannt"
+}
+
+// terminalPairKeys: Beim Koppeln zählt zusätzlich alles gemeinsam, was über Cloudflare oder einen Proxy kommt. Kopplungscodes sind
+// kurz; wer viele Adressen hat, bekommt dadurch nicht mehr Versuche. Gekoppelte Terminals und das direkte Netz trifft das nicht.
+func terminalPairKeys(r *http.Request) []string {
+	keys := []string{terminalFailKey(r)}
+	switch _, via := originAddr(r); via {
+	case viaDirect:
+	case viaCloudflare, viaWarp:
+		keys = append(keys, "koppeln:cloudflare")
+	default:
+		keys = append(keys, "koppeln:proxy")
+	}
+	return keys
+}
+
 // validDeviceName: 1–120 Zeichen, keine Steuer-, Format- oder Trennzeichen
 // (Unicode Cc, Cf, Zl, Zp).
 func validDeviceName(s string) error {
@@ -126,8 +156,8 @@ func displayUserName(first, last, username string) string {
 
 // TerminalPairAPI: POST /api/terminal/v1/pair {"code":"…","name":"…"}.
 func (h *Handler) TerminalPairAPI(w http.ResponseWriter, r *http.Request) {
-	key := limiterKey(clientIP(r))
-	if terminalFailLimit.blocked(key, time.Now()) {
+	keys := terminalPairKeys(r)
+	if slices.ContainsFunc(keys, func(k string) bool { return terminalFailLimit.blocked(k, time.Now()) }) {
 		terminalJSONErr(w, http.StatusTooManyRequests, msgPairBlocked)
 		return
 	}
@@ -160,7 +190,9 @@ func (h *Handler) TerminalPairAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	failed := func() {
-		terminalFailLimit.fail(key, time.Now())
+		for _, k := range keys {
+			terminalFailLimit.fail(k, time.Now())
+		}
 		authLog(r, false, "terminal-kopplung", "", "", "", "Code ungültig, abgelaufen oder benutzt")
 		terminalJSONErr(w, http.StatusUnprocessableEntity, msgPairInvalid)
 	}

@@ -151,6 +151,7 @@ func (h *warpLane) warpGateRead(ctx context.Context, old warpGateView) warpGateV
 			var ps []warpPerson
 			if ps, err = h.warpPeople(ctx); err == nil {
 				if h.term() {
+					ps = slices.DeleteFunc(ps, func(p warpPerson) bool { return p.Account != c.Account || !slices.Contains(c.Proven, p.Email) })
 					ps, v.Terms = warpByClient(ps)
 				}
 				v.Open, v.Emails, v.Who = true, warpEmails(ps), warpWho(ps)
@@ -214,6 +215,9 @@ func (h *warpLane) warpServe(w http.ResponseWriter, r *http.Request, next http.H
 	c, why := h.warpAdmit(r, v)
 	if why == "" && h.term() {
 		why = h.warpTermSession(r, v.Terms[c.Service])
+		if why == "" && !h.warpTermCurrent(r.Context(), v.Terms[c.Service], c.Service) {
+			why = warpNoTerm
+		}
 	}
 	if why != "" {
 		h.warpRefuse(w, r, why)

@@ -71,6 +71,10 @@ func (h *warpLane) warpOpenStart(ctx context.Context, by, hostIn string, passwor
 	if h.term() && strings.TrimSpace(hostIn) == "" {
 		hostIn = "terminal"
 	}
+	emails := warpEmailsIn(people, a.account)
+	if len(emails) == 0 { // nur Zugänge aus einem anderen Konto
+		return warpErr(ctx, warpTermNobody)
+	}
 	host, err := warpHostIn(ctxLang(ctx), hostIn, a.zone)
 	if err != nil {
 		return err
@@ -108,7 +112,7 @@ func (h *warpLane) warpOpenStart(ctx context.Context, by, hostIn string, passwor
 	bg := context.WithoutCancel(ctx)
 	go func() {
 		defer h.warpMu.Unlock()
-		h.warpOpenRun(bg, c, warpEmails(people))
+		h.warpOpenRun(bg, c, emails)
 	}()
 	return nil
 }
@@ -327,10 +331,14 @@ func (h *warpLane) warpOpenSteps(ctx context.Context, c *warpState, emails []str
 	} else if g.Err != "" {
 		return errors.New("Zweite Probe von außen nicht bestanden: " + g.Err)
 	}
-	if g := h.warpReadRule(ctx, a, *c, true); g.err != nil {
+	g := h.warpReadRule(ctx, a, *c, true)
+	if g.err != nil {
 		return g.err
-	} else if g.bad != "" {
-		return errors.New(g.bad)
+	} else if g.bad != "" || c.term() && g.note != "" {
+		return errors.New(firstNonEmpty(g.bad, g.note))
+	}
+	if c.term() {
+		c.Proven = warpBoth(g.who, emails)
 	}
 
 	if err := step("Zweite Probe von außen"); err != nil { // Rolle und Stand noch einmal
@@ -456,6 +464,7 @@ func (h *warpLane) warpPutIngress(ctx context.Context, a *cfAccess, c warpState,
 type warpRule struct {
 	err       error
 	bad, note string
+	who       []string // wen die Regel zulässt; nur ohne err und bad
 }
 
 // warpReadRule liest alles, wovon der Schutz bei Cloudflare abhängt. target: auch das Ziel im Tunnel.
@@ -520,12 +529,12 @@ func (h *warpLane) warpReadRule(ctx context.Context, a *cfAccess, c warpState, t
 		return warpRule{err: warpRights(err, warpRightApps)}
 	}
 	if c.warpShared(apps, all) {
-		return warpRule{note: errWarpShared.Error()}
+		return warpRule{note: errWarpShared.Error(), who: emails}
 	}
 	if !slices.Equal(emails, c.Emails) {
-		return warpRule{note: warpText(c.term(), "Die Personen in der Zugriffsregel wurden bei Cloudflare geändert", warpTermChanged)}
+		return warpRule{note: warpText(c.term(), "Die Personen in der Zugriffsregel wurden bei Cloudflare geändert", warpTermChanged), who: emails}
 	}
-	return warpRule{}
+	return warpRule{who: emails}
 }
 
 var errWarpShared = errors.New("Die Zugriffsregel wird bei Cloudflare auch von einer anderen Anwendung benutzt. Das PDH ändert sie deshalb nicht")
@@ -653,11 +662,28 @@ func (h *warpLane) warpDrop(ctx context.Context, a *cfAccess, c *warpState, add 
 		return
 	}
 	if c.DNS {
-		err := cfDropDNS(ctx, a, c.Zone, c.ownRecord)
+		drop := cfDropDNS
+		if a.tunnel != c.Tunnel { // etwa eine Kopie der Daten mit eigenem Tunnel: Der Eintrag gehört dem anderen PDH
+			drop = warpDNSGone
+		}
+		err := drop(ctx, a, c.Zone, c.ownRecord)
 		if add("DNS-Name", err); err == nil {
 			c.DNS = false
 		}
 	}
+}
+
+// warpDNSGone sieht nur nach, ob der Eintrag weg ist, und ändert nichts.
+func warpDNSGone(ctx context.Context, a *cfAccess, zoneName string, ours func(cloudflare.Record) bool) error {
+	zone, err := a.client.ZoneByName(ctx, zoneName)
+	if err != nil {
+		return err
+	}
+	recs, err := a.client.Records(ctx, zone.ID)
+	if err == nil && slices.ContainsFunc(recs, ours) {
+		err = errors.New("Der Eintrag gehört zu einem anderen Tunnel als dem jetzigen. Das PDH löscht ihn nicht; bitte den früheren Tunnel-Token eintragen oder den Eintrag bei Cloudflare von Hand entfernen")
+	}
+	return err
 }
 
 // warpGuards: was von ausgeschalteten Zugängen bei Cloudflare steht.
@@ -996,7 +1022,7 @@ func (h *warpLane) warpNarrow(ctx context.Context, c warpState) bool {
 	if err != nil {
 		return true // beim nächsten Mal; der Eingang im PDH lässt ohne lesbare Liste niemanden herein
 	}
-	ok := warpEmails(ps)
+	ok := warpEmailsIn(ps, c.Account)
 	return !slices.ContainsFunc(c.Emails, func(e string) bool { return !slices.Contains(ok, e) })
 }
 
@@ -1006,7 +1032,7 @@ func (h *warpLane) warpRuleCheck(ctx context.Context, c *warpState, now time.Tim
 	if err != nil {
 		return
 	}
-	ok := warpEmails(ps)
+	ok := warpEmailsIn(ps, c.Account)
 	if len(ok) == 0 {
 		_ = h.warpClose(ctx, c, warpText(c.term(), "Es ist niemand mehr zugelassen", warpTermNoneLeft))
 		return
@@ -1025,6 +1051,7 @@ func (h *warpLane) warpRuleCheck(ctx context.Context, c *warpState, now time.Tim
 		return
 	default:
 		c.RuleAt, c.RuleErr, c.RuleNote = now, "", g.note
+		c.Proven = warpBoth(warpBoth(c.Proven, g.who), ok)
 		if g.note == "" {
 			c.RuleTold = false
 			less := slices.DeleteFunc(slices.Clone(c.Emails), func(e string) bool { return !slices.Contains(ok, e) })

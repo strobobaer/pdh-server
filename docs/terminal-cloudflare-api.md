@@ -18,10 +18,10 @@ Raspberry Pi ist der Weg noch nicht geprüft.
 | Feld | Bedeutung |
 |---|---|
 | fehlt oder `null` | Zurzeit ist kein Zugang bekannt (auch bei einer Störung am Server). Hat das Terminal ein Geheimnis gespeichert, mit Schritt 2 nachfragen; **gelöscht wird es nur nach der Antwort 404**. |
-| `state` | `abholen` = ein Geheimnis wartet; `fertig` = das Terminal hat das neueste bestätigt |
+| `state` | `abholen` = ein Geheimnis wartet; `fertig` = das Terminal hat das neueste bestätigt; `pausiert` = der Token war bei Cloudflare abgeschaltet und gilt erst nach einer Freigabe im PDH wieder (gespeichertes Geheimnis behalten, es gibt keines zum Abholen) |
 | `version` | steigt bei jedem neuen Geheimnis |
 | `host` | Name bei Cloudflare; nur an diesen Namen gehen die Kopfzeilen |
-| `open` | `false` = der Zugang ist ausgeschaltet oder ruht |
+| `open` | `false` = der Zugang ist ausgeschaltet oder ruht, oder dieses Terminal lässt der Eingang noch nicht herein |
 
 ## 2. Abholen und bestätigen
 
@@ -38,9 +38,10 @@ bestätigen, dann das alte verwerfen.
 |---|---|---|
 | 200 | in Ordnung | siehe oben |
 | 400 | Inhalt nicht lesbar | Fehler im Programm |
-| 401 | Geräte-Geheimnis ungültig | neu koppeln |
+| 401 | Geräte-Geheimnis ungültig oder inzwischen entkoppelt | neu koppeln |
 | 403 | nicht über einen sicheren Weg | im Haus über `https`, über das Tailnet oder über den eigenen Terminal-Namen abrufen |
 | 404 | kein Zugang freigegeben | gespeichertes Geheimnis löschen |
+| 429 | zu viele Fehlversuche | einige Minuten warten |
 | 409 | bestätigte Version ist nicht mehr die neueste | noch einmal abholen |
 | 5xx | Server gerade nicht bereit (auch Spiegelserver, Wartung) | später erneut, höchstens einmal je Minute |
 

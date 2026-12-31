@@ -71,6 +71,9 @@ type warpState struct {
 	Ingress bool `json:"ingress,omitempty"`
 
 	Emails []string `json:"emails,omitempty"` // so zuletzt in die Regel geschrieben; bei Terminals die Kennungen ihrer Dienst-Token
+	// Nur Terminals: Dienst-Token, die nach dem Schreiben in der Regel nachgelesen und danach von außen geprobt sind. Nur sie lässt der
+	// Eingang herein. Von selbst wird die Liste nur kürzer.
+	Proven []string `json:"proven,omitempty"`
 
 	Binding string    `json:"binding,omitempty"` // „Server:Amtszeit“ des Einschaltens, im Verbund
 	By      string    `json:"by,omitempty"`
@@ -309,8 +312,9 @@ type warpPerson struct {
 	Active   bool
 	AddedAt  time.Time
 	// Terminals: Email und Now sind die Kennung des Dienst-Tokens
-	Client string // Client-ID, so nennt sie der Nachweis
-	Device string // terminal_devices.id
+	Client  string // Client-ID, so nennt sie der Nachweis
+	Device  string // terminal_devices.id
+	Account string // Cloudflare-Konto des Dienst-Tokens
 }
 
 // OK: aktives Konto mit unveränderter Adresse.
@@ -354,6 +358,16 @@ func warpEmails(ps []warpPerson) []string {
 	}
 	slices.Sort(out)
 	return slices.Compact(out)
+}
+
+// warpEmailsIn: wie warpEmails, bei Terminals nur Dienst-Token aus diesem Konto.
+func warpEmailsIn(ps []warpPerson, account string) []string {
+	return warpEmails(slices.DeleteFunc(slices.Clone(ps), func(p warpPerson) bool { return p.Client != "" && p.Account != account }))
+}
+
+// warpBoth: was in beiden Listen steht.
+func warpBoth(a, b []string) []string {
+	return slices.DeleteFunc(slices.Clone(a), func(s string) bool { return !slices.Contains(b, s) })
 }
 
 // warpWho: je wirksamer Adresse, auf welcher Zulassung sie beruht (Konto und Zeitpunkt).

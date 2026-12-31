@@ -114,6 +114,9 @@ var warpNotices = map[string]string{
 	"frei":     "Die Namen sind freigegeben. Das PDH achtet nicht mehr auf sie.",
 	"gegeben":  "Das Terminal hat einen Zugang. Es holt ihn bei seiner nächsten Meldung selbst ab.",
 	"gesperrt": "Das Terminal ist gesperrt. Es kommt über Cloudflare nicht mehr herein.",
+	"wieder":   "Das Terminal ist wieder freigegeben.",
+	"ersetzt":  "Der alte Zugang ist gesperrt, das Terminal hat einen neuen. Es holt ihn bei seiner nächsten Meldung selbst ab.",
+	"zeile":    "Der gesperrte Zugang steht nicht mehr in der Liste. Bei Cloudflare gibt es den Dienst-Token vielleicht noch; bitte dort von Hand löschen.",
 	"erneuert": "Der Zugang ist erneuert. Das Terminal holt das neue Geheimnis selbst ab.",
 }
 
@@ -228,7 +231,8 @@ func (h *Handler) warpConfirm(r *http.Request) error {
 }
 
 // WarpActWeb: POST /admin/network/cloudflare-geraete/{einschalten|ausschalten|pruefen|regel|person|entfernen|plaetze} und für die
-// Terminals {terminalein|terminalaus|terminalpruefen|terminalregel|terminalfrei|terminalgeben|terminalsperren|terminalerneuern}.
+// Terminals {terminalein|terminalaus|terminalpruefen|terminalregel|terminalfrei|terminalgeben|terminalsperren|terminalerneuern|
+// terminalwieder|terminalersetzen|terminalzeile}.
 // Ausschalten und Sperren gehen mit system.warp allein.
 func (h *Handler) WarpActWeb(w http.ResponseWriter, r *http.Request) {
 	act := strings.TrimPrefix(r.URL.Path, warpPath+"/")
@@ -280,6 +284,12 @@ func (h *Handler) WarpActWeb(w http.ResponseWriter, r *http.Request) {
 		notice, err = "gesperrt", h.warpTerm().warpTermBlock(ctx, r.PostFormValue("zugang"))
 	case "terminalerneuern":
 		notice, err = "erneuert", h.warpTerm().warpTermRenewNow(ctx, r.PostFormValue("zugang"))
+	case "terminalwieder":
+		notice, err = "wieder", h.warpTerm().warpTermAgain(ctx, r.PostFormValue("zugang"), func() error { return h.warpConfirm(r) })
+	case "terminalersetzen":
+		notice, err = "ersetzt", h.warpTerm().warpTermReplace(ctx, getUser(r).ID, r.PostFormValue("zugang"), func() error { return h.warpConfirm(r) })
+	case "terminalzeile":
+		notice, err = "zeile", h.warpTerm().warpTermUnlist(ctx, r.PostFormValue("zugang"))
 	case "plaetze":
 		n, cerr := strconv.Atoi(strings.TrimSpace(r.PostFormValue("seats")))
 		if notice = "plaetze"; cerr != nil || n < 1 || n > 100000 {
@@ -349,8 +359,9 @@ func (h *warpLane) warpCheckNow(ctx context.Context) error {
 	})
 }
 
-// warpWriteAll (unter warpMu) schreibt die ganze Personenliste des PDH in die Zugriffsregel.
-func (h *warpLane) warpWriteAll(ctx context.Context, c *warpState) error {
+// warpWriteAll (unter warpMu) schreibt die ganze Personenliste des PDH in die Zugriffsregel. Bei Terminals lässt der Eingang neue erst
+// herein, wenn die Regel nachgelesen und danach von außen geprobt ist. extra: ein Token, der erst danach wieder gelten soll.
+func (h *warpLane) warpWriteAll(ctx context.Context, c *warpState, extra ...string) error {
 	ps, err := h.warpPeople(ctx)
 	if err != nil {
 		return warpErr(ctx, "Die Liste der Zugelassenen ist gerade nicht lesbar.")
@@ -365,7 +376,52 @@ func (h *warpLane) warpWriteAll(ctx context.Context, c *warpState) error {
 		_ = h.warpClose(ctx, c, "Der Schutz bei Cloudflare ist verändert worden. "+g.bad)
 		return warpErr(ctx, "Der Schutz stimmte nicht mehr. Der Zugang wurde deshalb geschlossen.")
 	}
-	return h.warpWriteRule(ctx, a, c, warpEmails(ps))
+	want := append(warpEmailsIn(ps, c.Account), extra...)
+	slices.Sort(want)
+	want = slices.Compact(want)
+	if err := h.warpWriteRule(ctx, a, c, want); err != nil || !h.term() {
+		return err
+	}
+	return h.warpProve(ctx, a, c, want)
+}
+
+// warpProve (unter warpMu) liest die eben geschriebene Regel nach, probt von außen und lässt erst dann die Terminals daraus herein.
+func (h *warpLane) warpProve(ctx context.Context, a *cfAccess, c *warpState, want []string) error {
+	var g warpRule
+	for n := range 3 { // Cloudflare kann kurz noch die alte Regel nennen
+		if n > 0 {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(warpEvery):
+			}
+		}
+		if g = h.warpReadRule(ctx, a, *c, true); g.err == nil && g.bad == "" && g.note == "" {
+			break
+		}
+	}
+	closed := func() error {
+		return warpErr(ctx, "Der Schutz stimmte nicht mehr. Der Zugang wurde deshalb geschlossen.")
+	}
+	switch {
+	case g.err != nil:
+		return g.err
+	case g.bad != "":
+		_ = h.warpClose(ctx, c, "Der Schutz bei Cloudflare ist verändert worden. "+g.bad)
+		return closed()
+	case g.note != "":
+		return errors.New(g.note)
+	}
+	now := time.Now()
+	c.RuleAt, c.RuleErr = now, ""
+	if h.warpProbeNote(ctx, c, now); !c.Open() {
+		return closed()
+	}
+	if c.CheckErr != "" {
+		return errors.New(tr(ctxLang(ctx), "Die Probe von außen gelingt nicht:") + " " + tr(ctxLang(ctx), c.CheckErr) + ". " + tr(ctxLang(ctx), "Bitte später „Regel neu schreiben“ drücken."))
+	}
+	c.Proven = warpBoth(g.who, want)
+	return h.warpSave(ctx, c)
 }
 
 // warpRelease gibt die reservierten Namen eines ausgeschalteten Zugangs frei und entfernt bei Cloudflare die Anwendungen und Regeln,
@@ -565,19 +621,23 @@ func warpTermStat(lang string, c warpState, rows []warpTermRow, now time.Time) s
 // warpTermView: ein Terminal in der Liste.
 type warpTermView struct {
 	warpTermRow
-	State, Icon, Text string
-	CanRenew          bool
+	State, Icon, Text                       string
+	CanRenew, CanAgain, CanReplace, CanDrop bool
 }
 
 func (r warpTermRow) ExpiresText() string { return warpTimeText(r.Expires) }
 func (r warpTermRow) SeenText() string    { return warpTimeText(r.Seen) }
 
 func warpTermShow(lang string, r warpTermRow, now time.Time) warpTermView {
-	v := warpTermView{warpTermRow: r, CanRenew: r.OK(now) && r.settled()}
+	v := warpTermView{warpTermRow: r, CanRenew: r.OK(now) && r.settled(), CanAgain: r.again(now), CanDrop: r.Stuck(),
+		CanReplace: r.Blocked.IsZero() && r.Active && r.TokenID != "" && (r.Off || slices.Contains(warpTermSwap, r.Err))}
 	set := func(state, icon, text string) { v.State, v.Icon, v.Text = state, icon, tr(lang, text) }
 	switch {
 	case !r.Blocked.IsZero():
 		set("err", "ti-ban", "gesperrt, wird bei Cloudflare noch gelöscht")
+		if v.CanDrop {
+			set("err", "ti-ban", "gesperrt, bei Cloudflare löscht das PDH ihn nicht")
+		}
 		if r.Why != "" {
 			v.Text += " (" + tr(lang, r.Why) + ")"
 		}
@@ -629,7 +689,7 @@ func (h *Handler) warpTermRender(ctx context.Context, d *warpPageData, hostIn st
 	ps, _ := l.warpTermPeople(ctx, now)
 	ok := warpEmails(ps)
 	v.Count = len(ok)
-	v.Stale = v.C.Open() && slices.ContainsFunc(ok, func(e string) bool { return !slices.Contains(v.C.Emails, e) })
+	v.Stale = v.C.Open() && len(warpBoth(ok, v.C.Proven)) != len(ok)
 	if v.Can {
 		if !v.C.Active() {
 			v.Block = l.warpBlock(ctx, ps)
@@ -641,7 +701,8 @@ func (h *Handler) warpTermRender(ctx context.Context, d *warpPageData, hostIn st
 	if d.CanOff { // sperren darf auch, wer nur ausschalten darf
 		for _, r := range rows {
 			t := warpTermShow(lang, r, now)
-			t.CanRenew = t.CanRenew && v.Can
+			ask := v.Can && !v.C.Busy()
+			t.CanRenew, t.CanAgain, t.CanReplace, t.CanDrop = t.CanRenew && v.Can, t.CanAgain && ask, t.CanReplace && ask, t.CanDrop && v.Can
 			d.Terms = append(d.Terms, t)
 		}
 	}
