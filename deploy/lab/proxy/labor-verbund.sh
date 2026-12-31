@@ -190,13 +190,13 @@ echo " a) in Schritt 2, während der aktive anwendet"
 is "angenommen" "$(add "$Y")" '"ok":true'; for i in $(seq 400); do [[ $(st "$A" phase) == applying ]] && break; sleep .2; done; is "läuft hier" "$(st "$A" phase)" applying
 crash; expire "$A"; back; is "beide nehmen zurück" "$(phases "restored restored")" "restored restored"; is "gleich, wie vorher" "$(same 120)$(v "$A" self.key)" "gleich$KEEP"; is "bereit" "$(mirror)" bereit
 echo " b) kurz vor dem Ende der Frist"
-add "$Y" >/dev/null; until_v "$A" job.phase wait >/dev/null; expire "$A" 15; sleep 3
+is "angenommen" "$(add "$Y")" '"ok":true'; until_v "$A" job.phase wait >/dev/null; expire "$A" 15; sleep 3
 crash; expire "$A"; back; is "beide nehmen zurück" "$(phases "restored restored")" "restored restored"; is "gleich, wie vorher" "$(same 120)$(v "$A" self.key)" "gleich$KEEP"; is "bereit" "$(mirror)" bereit
 echo " c) nach der Bestätigung hier, der andere weiß nichts davon und wartet noch"
-add "$Y" >/dev/null; until_v "$A" job.phase wait >/dev/null; ready; link I; is "hier bestätigt" "$(confirm)$(st "$A" phase)" confirmed; is "dort offen" "$(st "$B" phase)" wait
+is "angenommen" "$(add "$Y")" '"ok":true'; until_v "$A" job.phase wait >/dev/null; ready; link I; is "hier bestätigt" "$(confirm)$(st "$A" phase)" confirmed; is "dort offen" "$(st "$B" phase)" wait
 crash; back; is "wird dort bestätigt" "$(phases "confirmed confirmed")" "confirmed confirmed"; is "gleich" "$(same 120)" gleich; is "die Änderung gilt" "$([[ $(v "$A" self.key) != "$KEEP" ]] && echo ja)" ja; is "bereit" "$(mirror)" bereit
 echo " d) ebenso, aber der andere hat schon zurückgenommen"
-KEEP=$(v "$A" self.key); add "$Z" >/dev/null; until_v "$A" job.phase wait >/dev/null; ready; link I; confirm >/dev/null; is "hier bestätigt" "$(st "$A" phase)" confirmed
+KEEP=$(v "$A" self.key); is "angenommen" "$(add "$(mk "Vierte CA")")" '"ok":true'; until_v "$A" job.phase wait >/dev/null; ready; link I; confirm >/dev/null; is "hier bestätigt" "$(st "$A" phase)" confirmed
 crash; expire "$A"; for i in $(seq 90); do [[ $(st "$A" phase) == restored ]] && break; sleep 1; done; is "dort zurückgenommen" "$(st "$A" phase)" restored; back
 is "von selbst angeglichen" "$(same 180)$(v "$A" self.key)" "gleich$KEEP"; is "Seite sagt es" "$(until_v "$A" job.phase "done" 60)$(v "$A" job.msg)" "Der aktive Server ist während der Änderung ausgefallen"; is "bereit" "$(mirror)" bereit
 
