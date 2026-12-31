@@ -171,7 +171,7 @@ func (h *Handler) sshViewFor(ctx context.Context, r *http.Request, check bool) *
 	v.ha = h.sshHAState(ctx)
 	cluster, unread := v.ha.Cluster, v.ha.Unread
 	v.HAUnread = unread
-	v.Closing = !v.Mirror && (sv.Closing != "" || (v.Active && h.sshSwapDue(ctx, v.ha, sv)))
+	v.Closing = !v.Mirror && (sv.Closing != "" || (v.Active && sshSwapDue(v.ha, sv)))
 	if v.Closing {
 		v.ClosingWhy = sshWhyText(lang, sshCloseWhy(sv, false))
 	}
@@ -206,7 +206,7 @@ func (h *Handler) sshViewFor(ctx context.Context, r *http.Request, check bool) *
 		if bad, _ := h.sshScanBad.Load().(string); bad != "" && !v.Active && !v.Mirror {
 			v.Lines = append(v.Lines, sshLine{"warn", "ti-cloud-off", tr(lang, "Ob bei Cloudflare ein unbekannter SSH-Zugang offen ist, ließ sich zuletzt nicht prüfen: %s. Das PDH versucht es jede Minute.", strings.TrimSuffix(bad, "."))})
 		}
-		if !v.Mirror && !v.Closing && v.ha.Sure() && h.sshGet(ctx, sshKeySwept) != v.ha.Key() {
+		if !v.Mirror && !v.Closing && v.ha.Sure() && sv.Swept != v.ha.Key() {
 			v.Lines = append(v.Lines, sshLine{"warn", "ti-clock", tr(lang, "Seit dem Rollentausch hat das PDH bei Cloudflare noch nicht nachgesehen, ob ein früherer SSH-Zugang offen ist. Es versucht es jede Minute.")})
 		}
 		if unread == "" {
@@ -328,6 +328,11 @@ func (h *Handler) sshViewFor(ctx context.Context, r *http.Request, check bool) *
 						lock(msg)
 					}
 				}
+			}
+		}
+		if cluster && !v.Active && cerr == nil {
+			if msg := sshTargetBad(lang, cfg.Ingress); msg != "" {
+				lock(msg)
 			}
 		}
 		if cluster {

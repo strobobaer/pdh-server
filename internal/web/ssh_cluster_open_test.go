@@ -78,12 +78,14 @@ func TestSSHClusterOpenNeedsCloudflare(t *testing.T) {
 		mod  func(f *sshFakeCF)
 		want string
 	}{
-		"unbekannter Zugang":     {func(f *sshFakeCF) { sshPlant(f, "alt.firma.de") }, "nicht als offen vermerkt"},
-		"zwei Rechner":           {func(f *sshFakeCF) { f.twins = 1 }, "2 Rechner"},
-		"kein Rechner":           {func(f *sshFakeCF) { f.noConn = true }, "keinen Rechner"},
-		"nicht lesbar":           {func(f *sshFakeCF) { f.fail["GET conns"] = true }, "ließ sich bei Cloudflare nicht lesen"},
-		"Team-Name fehlt":        {func(f *sshFakeCF) { f.authOrg = true }, "Pflicht"},
-		"Anwendung ohne Kennung": {func(f *sshFakeCF) { f.noAUD = true }, "Pflicht"},
+		"unbekannter Zugang":       {func(f *sshFakeCF) { sshPlant(f, "alt.firma.de") }, "schon ein SSH-Ziel"},
+		"Eintrag ohne Kennung":     {func(f *sshFakeCF) { f.anon = true }, "keine Kennung"},
+		"nur Eintrag ohne Kennung": {func(f *sshFakeCF) { f.anon, f.noConn = true, true }, "keine Kennung"},
+		"zwei Rechner":             {func(f *sshFakeCF) { f.twins = 1 }, "2 Rechner"},
+		"kein Rechner":             {func(f *sshFakeCF) { f.noConn = true }, "keinen Rechner"},
+		"nicht lesbar":             {func(f *sshFakeCF) { f.fail["GET conns"] = true }, "ließ sich bei Cloudflare nicht lesen"},
+		"Team-Name fehlt":          {func(f *sshFakeCF) { f.authOrg = true }, "Pflicht"},
+		"Anwendung ohne Kennung":   {func(f *sshFakeCF) { f.noAUD = true }, "Pflicht"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h, f, _, _, _ := sshDuo(t)
@@ -206,6 +208,7 @@ func TestSSHClusterOpenWatch(t *testing.T) {
 	// Unklares wird wenige Läufe geduldet, jede Minute einer.
 	for name, mod := range map[string]func(h *Handler, f *sshFakeCF){
 		"Verbindungen nicht lesbar": func(_ *Handler, f *sshFakeCF) { f.fail["GET conns"] = true },
+		"Eintrag ohne Kennung":      func(_ *Handler, f *sshFakeCF) { f.anon = true },
 		"niemand am Tunnel":         func(_ *Handler, f *sshFakeCF) { f.noConn = true },
 		"eigene Kennung fehlt": func(h *Handler, _ *sshFakeCF) {
 			h.sshConnectorHook = func(context.Context) (string, error) { return "", errors.New("Agent weg") }
@@ -431,6 +434,109 @@ func TestSSHEnableUndoOwnDeadline(t *testing.T) {
 	sshWantGone(t, f, "Zeit um")
 	if h.sshLoad(context.Background()).Active() {
 		t.Fatal("Stand bleibt")
+	}
+}
+
+// Ein unklares SSH-Ziel sperrt, bis es von Hand gelöscht ist; Reste ohne Ziel sperren nicht.
+func TestSSHClusterUnclearTargetBlocks(t *testing.T) {
+	ctx := context.Background()
+	h, f, _, _, _ := sshDuo(t)
+	f.mu.Lock()
+	f.ingress = append([]cloudflare.Ingress{{Hostname: "hand.firma.de", Service: "ssh://127.0.0.1:22"}}, f.ingress...)
+	f.mu.Unlock()
+	for range 2 {
+		wantIn(t, sshCard(h), `data-ssh-state="gesperrt"`, "hand.firma.de", "von Hand löschen")
+		if _, err := h.sshEnable(ctx, "a1", "x", sshClusterIn()); err == nil || !strings.Contains(err.Error(), "hand.firma.de") || !strings.Contains(err.Error(), "von Hand löschen") || f.count("P") != 0 {
+			t.Fatal(err)
+		}
+		h.sshWatchOnce(ctx) // löscht Fremdes nie
+	}
+	f.mu.Lock()
+	f.ingress = f.ingress[1:]
+	f.records = append(f.records, cloudflare.Record{ID: "r9", Type: "CNAME", Name: "hand.firma.de", Content: "tun1.cfargotunnel.com"})
+	f.apps = append(f.apps, cloudflare.AccessApp{ID: "x9", AUD: "a9", Name: sshAppName("hand.firma.de"), Domain: "hand.firma.de", Type: "self_hosted"})
+	f.mu.Unlock()
+	if _, err := h.sshEnable(ctx, "a1", "x", sshClusterIn()); err != nil {
+		t.Fatalf("Reste ohne Ziel sperren: %v", err)
+	}
+}
+
+// Frist um, Datenbank nicht lesbar: Ziel und Name gehen weg, wenn Cloudflare das Eigentum belegt – sonst nichts.
+func TestSSHExpiredWithoutDatabase(t *testing.T) {
+	ctx := context.Background()
+	for name, mod := range map[string]func(h *Handler, f *sshFakeCF, now *time.Time){
+		"belegt":           func(*Handler, *sshFakeCF, *time.Time) {},
+		"Frist läuft noch": func(_ *Handler, _ *sshFakeCF, now *time.Time) { *now = now.Add(-30 * time.Minute) },
+		"andere Anwendung": func(_ *Handler, f *sshFakeCF, _ *time.Time) {
+			f.records, f.apps, f.ingress = nil, nil, nil
+			sshPlant(f, "ssh.firma.de")
+		},
+		"Ziel von Hand": func(_ *Handler, f *sshFakeCF, _ *time.Time) {
+			f.ingress[0].OriginRequest = nil
+		},
+	} {
+		h, f, _, now := sshTestHandler(t)
+		sshOn(t, h, url.Values{"duration": {"1h"}})
+		*now = now.Add(time.Hour)
+		mod(h, f, now)
+		down := func(string) error { return errors.New("Datenbank weg") }
+		h.sshGetHook, h.sshSetHook = down, down
+		h.sshWatchOnce(ctx)
+		a, r, i := f.state()
+		if name != "belegt" {
+			if a == 0 || r == 0 || i == 0 || f.count("DELETE") != 0 {
+				t.Fatalf("%s: gelöscht (%d %d %d)", name, a, r, i)
+			}
+			continue
+		}
+		if a != 1 || r+i != 0 || h.sshWatchWait() != time.Minute {
+			t.Fatalf("Access %d, DNS %d, Tunnel %d", a, r, i)
+		}
+		h.sshGetHook, h.sshSetHook = nil, nil
+		h.sshWatchOnce(ctx)
+		sshWantGone(t, f, "wieder lesbar")
+		if h.sshLoad(ctx).Active() {
+			t.Fatal("Stand bleibt")
+		}
+	}
+}
+
+// Nur der Merker „nachgesehen“ ist nicht lesbar: kein Befund, der Zugang bleibt offen.
+func TestSSHSweptReadError(t *testing.T) {
+	ctx := context.Background()
+	h, f, _, _, _ := sshDuo(t)
+	sshOn(t, h, nil)
+	h.sshGetHook = func(key string) error {
+		if key == sshKeySwept {
+			return errors.New("Zeitüberschreitung")
+		}
+		return nil
+	}
+	h.sshWatchOnce(ctx)
+	if f.count("DELETE") != 0 || !h.sshLoad(ctx).Open() || h.sshWatchWait() != time.Minute {
+		t.Fatal("Lesefehler als Rollentausch gewertet")
+	}
+}
+
+// Nach gelungenem Schließen ist die gescheiterte Suche erledigt.
+func TestSSHScanBadClearedByClose(t *testing.T) {
+	h, _, _, _, at := sshDuo(t)
+	h.sshScanBad.Store("Zeitüberschreitung")
+	*at = haAt{node: "b", term: 6, role: "aktiv"}
+	h.sshWatchOnce(context.Background())
+	if s, _ := h.sshScanBad.Load().(string); s != "" {
+		t.Fatal(s)
+	}
+}
+
+// Gleiche Version, anderer Bau: Die Meldung sagt es.
+func TestSSHClusterCommitText(t *testing.T) {
+	for _, commit := range []string{"c2", ""} {
+		h, _, _, _, _ := sshDuo(t)
+		sshPeerMod(h, func(_ *haStatus, p *haNode) { p.Commit = commit })
+		if _, err := h.sshEnable(context.Background(), "a1", "x", sshClusterIn()); err == nil || !strings.Contains(err.Error(), "anderen oder unbekannten Bau") {
+			t.Fatal(err)
+		}
 	}
 }
 

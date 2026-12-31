@@ -60,3 +60,41 @@ func TestSSHConnector(t *testing.T) {
 		t.Errorf("%+v", got)
 	}
 }
+
+// Zwischen Nachsehen und Antwort wechselt der Prozess oder verliert den Anschluss: keine Kennung.
+func TestSSHConnectorChangesMeanwhile(t *testing.T) {
+	for _, c := range []struct{ name, show, want string }{
+		{"unverändert", "ActiveState=active\nMainPID=812\n", ""},
+		{"neuer Prozess", "ActiveState=active\nMainPID=900\n", "unklar"},
+		{"Dienst endet", "ActiveState=inactive\nMainPID=0\n", "unklar"},
+		{"Anschluss weg", "ActiveState=active\nMainPID=812\n", "unklar"},
+		{"Anschlüsse nicht mehr lesbar", "ActiveState=active\nMainPID=812\n", "unklar"},
+	} {
+		asked := false
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			asked = true
+			_, _ = w.Write([]byte(`{"connectorId":"11111111-2222-4333-8444-555555555555"}`))
+		}))
+		port := srv.Listener.Addr().(*net.TCPAddr).Port
+		a := &updateAgent{mode: "systemd", cfdHost: "127.0.0.1",
+			cfdPortsOf: func(int) ([]int, error) {
+				switch {
+				case asked && c.name == "Anschluss weg":
+					return nil, nil
+				case asked && c.name == "Anschlüsse nicht mehr lesbar":
+					return nil, errors.New("kein /proc")
+				}
+				return []int{port}, nil
+			},
+			cfdCmd: func(context.Context, string, ...string) ([]byte, error) {
+				if asked {
+					return []byte("LoadState=loaded\n" + c.show), nil
+				}
+				return []byte("LoadState=loaded\nActiveState=active\nMainPID=812\n"), nil
+			}}
+		if got := a.sshConnector(t.Context()); got.Reason != c.want || (got.Connector == "") != (c.want != "") {
+			t.Errorf("%s: %+v", c.name, got)
+		}
+		srv.Close()
+	}
+}

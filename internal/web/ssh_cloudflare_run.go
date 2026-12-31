@@ -163,6 +163,13 @@ func (h *Handler) sshEnable(ctx context.Context, byID, byName string, in sshEnab
 	if err != nil {
 		return "", err
 	}
+	if st0.Cluster {
+		if msg := sshTargetBad(lang, cfg.Ingress); msg != "" {
+			h.sshSoon.Store(true)
+			h.sshKick() // ein eigenes räumt der Lauf weg
+			return fail(msg)
+		}
+	}
 	if msg := sshIngressTaken(lang, cfg.Ingress, host); msg != "" {
 		return fail(msg)
 	}
@@ -201,9 +208,6 @@ func (h *Handler) sshEnable(ctx context.Context, byID, byName string, in sshEnab
 
 	if st0.Cluster {
 		if msg := firstNonEmpty(sshOwnAppBad(lang, own, host, pre.App), sshOriginCheckBad(lang, terr, nil), h.sshConnectorsBad(ctx, a)); msg != "" {
-			return fail(msg)
-		}
-		if msg := h.sshUnknownBad(ctx); msg != "" {
 			return fail(msg)
 		}
 	}
@@ -630,7 +634,7 @@ func (h *Handler) sshDisable(ctx context.Context, byName string) (string, error)
 	defer cancel()
 	if !h.Mirror().On {
 		st := h.sshHAState(ctx)
-		if sv := h.sshLoad(ctx); sv.Closing != "" && h.sshSwapDue(ctx, st, sv) { // Schließen nach einem Rollentausch jetzt wiederholen
+		if sv := h.sshLoad(ctx); sv.Closing != "" && sshSwapDue(st, sv) { // Schließen nach einem Rollentausch jetzt wiederholen
 			if err := h.sshCloseForSwap(ctx, st.Key()); err != nil {
 				return "", errors.New(tr(ctxLang(ctx), "Der Zugang ließ sich nicht ganz beenden: %s", err.Error()))
 			}
@@ -849,15 +853,16 @@ func (h *Handler) sshWatchOnce(ctx context.Context) {
 		h.sshSoon.Store(true) // nach einer Übernahme nicht erst nach fünf Minuten nachsehen
 		return
 	}
+	ctx, cancel := context.WithTimeout(ctx, 3*sshStepTimeout)
+	defer cancel()
 	if lerr != nil { // nicht lesbar heißt nicht „nichts offen“: letzten Stand behalten, bald wieder
 		h.sshSoon.Store(true)
 		if h.sshReportDue("stand", lerr.Error()) {
 			componentLog("ssh").Warn().Err(lerr).Msg("gespeicherter stand des ssh-zugangs nicht lesbar")
 		}
+		h.sshCloseBlind(ctx)
 		return
 	}
-	ctx, cancel := context.WithTimeout(ctx, 3*sshStepTimeout)
-	defer cancel()
 	why := ""
 	st := h.sshHAState(ctx)
 	cluster, unread := st.Cluster, st.Unread
@@ -869,7 +874,7 @@ func (h *Handler) sshWatchOnce(ctx context.Context) {
 	}
 	// Verbund: solange die Rolle nicht sicher bekannt oder noch etwas zu schließen ist, bald wieder nachsehen.
 	h.sshSoon.Store(cluster && !st.Sure())
-	if h.sshSwapDue(ctx, st, sv) {
+	if sshSwapDue(st, sv) {
 		err := h.sshCloseForSwap(ctx, st.Key())
 		if err != nil {
 			if h.sshReportDue("lauf", err.Error()) {
@@ -1001,5 +1006,5 @@ func (h *Handler) sshScanForeign(ctx context.Context) (here bool, err error) {
 		componentLog("ssh").Warn().Msg(msg)
 		h.sshSend(ctx, "**Achtung:** "+msg+". Bitte in den Server-Einstellungen › Cloudflare-Tunnel entfernen.")
 	}
-	return sshHereRule(cfg.Ingress), nil
+	return len(sshHereRules(cfg.Ingress)) > 0, nil
 }

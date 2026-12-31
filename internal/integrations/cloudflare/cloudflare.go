@@ -4,7 +4,6 @@ package cloudflare
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -384,10 +383,10 @@ func TunnelIDs(token string) (account, tunnel string, err error) {
 }
 
 // TunnelConnectors nennt die Kennungen der Rechner (cloudflared), die gerade mit diesem Tunnel verbunden sind. Cloudflare
-// verteilt Anfragen auf alle. Eine Verbindung ohne Kennung zählt als eigener, unbekannter Rechner ("").
+// verteilt Anfragen auf alle. Fehlen client_id oder die Verbindungen (nach der API-Beschreibung darf beides fehlen), steht
+// "" in der Liste: Dort hängt etwas, aber niemand weiß wer. Die id des Eintrags ist laut Beschreibung die der Verbindung.
 func (c *Client) TunnelConnectors(ctx context.Context, account, tunnel string) ([]string, error) {
 	var list []struct {
-		ID    string `json:"id"`
 		Conns []struct {
 			Client  string `json:"client_id"`
 			Pending bool   `json:"is_pending_reconnect"` // getrennt, wird nur noch einige Minuten geführt
@@ -403,12 +402,12 @@ func (c *Client) TunnelConnectors(ctx context.Context, account, tunnel string) (
 		}
 	}
 	for _, x := range list {
-		if len(x.Conns) == 0 { // ohne Einzelheiten zählt der Rechner mit
-			add(x.ID)
+		if len(x.Conns) == 0 {
+			add("")
 		}
 		for _, k := range x.Conns {
 			if !k.Pending {
-				add(cmp.Or(k.Client, x.ID))
+				add(k.Client)
 			}
 		}
 	}

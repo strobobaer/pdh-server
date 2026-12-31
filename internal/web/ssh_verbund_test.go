@@ -738,9 +738,11 @@ func TestSSHRestBecomesOwn(t *testing.T) {
 	h.sshWatchOnce(context.Background())
 	sshWantGone(t, f, "Wiederholung")
 	// Ein anderer Zugang ist gerade offen: Er bleibt offen, der Rest bleibt gemeldet, bis Platz ist.
-	h, f, _, _ = rest(t)
+	// (Mit dem unklaren Ziel ließe er sich nicht mehr öffnen, deshalb entsteht der Rest hier danach.)
+	h, f, _, _, _ = sshDuo(t)
 	sshOn(t, h, nil)
-	clean(f)
+	sshPlant(f, "alt.firma.de")
+	_ = h.sshSet(context.Background(), sshKeyRest, "alt.firma.de")
 	h.sshWatchOnce(context.Background())
 	if sv := h.sshLoad(context.Background()); !sv.Open() || sv.MadeHost != "ssh.firma.de" || sv.Rest != "alt.firma.de" {
 		t.Fatalf("%+v", sv)

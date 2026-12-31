@@ -27,6 +27,7 @@ im Kapitel „Versionen & Updates“ an.
 - SSH im Verbund: Die Access-Anwendung legt immer das PDH an; selbst angelegte gehen nur am Einzelserver.
 - SSH über Cloudflare: Gelingt das Schließen nicht, versucht es das PDH jede Minute wieder, auch wenn die Datenbank kurz nicht lesbar ist.
 - SSH im Verbund: Findet das PDH bei Cloudflare einen eigenen SSH-Zugang, den es nicht als offen kennt, entfernt es ihn und meldet das. Bleibt etwas stehen, das nicht sicher vom PDH stammt, warnt es, dass der Zugang darüber noch offen sein kann.
+- SSH über Cloudflare: Führt im Tunnel schon ein anderes SSH-Ziel zu einem Server des PDH, lässt sich der Zugang nicht freischalten. Die Meldung nennt den Namen und was du bei Cloudflare entfernen musst.
 - SSH über Cloudflare: Ein Name, der zu den Cloudflare-Geräten oder zum Kennwort-Tresor gehört, lässt sich nicht für den SSH-Zugang verwenden.
 
 ## [0.82.530] – 2026-12-31

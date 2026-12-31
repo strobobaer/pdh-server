@@ -38,7 +38,7 @@ func (a *updateAgent) sshConnector(ctx context.Context) sshConnectorResp {
 		return sshConnectorResp{Reason: "unklar"}
 	}
 	slices.Sort(ports)
-	found := ""
+	found, from := "", 0
 	for _, p := range slices.Compact(ports) {
 		id := a.sshConnectorAt(ctx, p)
 		if id == "" {
@@ -47,9 +47,18 @@ func (a *updateAgent) sshConnector(ctx context.Context) sshConnectorResp {
 		if found != "" {
 			return sshConnectorResp{Reason: "unklar"}
 		}
-		found = id
+		found, from = id, p
 	}
 	if found == "" {
+		return sshConnectorResp{Reason: "unklar"}
+	}
+	// Endete der Dienst inzwischen, kann ein anderes cloudflared den Anschluss übernommen und geantwortet haben. Nur wenn
+	// danach derselbe Prozess noch auf demselben Anschluss lauscht, stammt die Antwort von ihm.
+	again, err := a.cfdServiceState(ctx)
+	if err != nil || !again.Active || again.MainPID != svc.MainPID {
+		return sshConnectorResp{Reason: "unklar"}
+	}
+	if ports, err = a.cfdPortsOfPID(svc.MainPID); err != nil || !slices.Contains(ports, from) {
 		return sshConnectorResp{Reason: "unklar"}
 	}
 	return sshConnectorResp{Connector: found}

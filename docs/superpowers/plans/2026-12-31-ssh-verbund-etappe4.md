@@ -20,7 +20,10 @@ trotzdem jetzt gebaut haben (31.12.2026). Deshalb strengere Regeln beim Öffnen,
     Quelle: https://github.com/cloudflare/cloudflared, gelesen 31.12.2026.
   - Die Schnittstelle `GET /accounts/{account_id}/cfd_tunnel/{tunnel_id}/connections` liefert sie als `client_id` („UUID of the Cloudflare
     Tunnel connector“). Quelle: https://developers.cloudflare.com/api/, gelesen 31.12.2026.
-  - Der Agent fragt nur Anschlüsse, die dem Hauptprozess des Dienstes `cloudflared` gehören. Nicht ermittelbar = zu.
+  - Der Agent fragt nur Anschlüsse, die dem Hauptprozess des Dienstes `cloudflared` gehören. Nicht ermittelbar = zu. Nach der
+    Antwort prüft er Prozess und Anschluss noch einmal.
+  - Die API-Beschreibung kennzeichnet `client_id` und `conns` als optional; eine Zusage, dass ein gesunder Eintrag sie immer trägt, gibt
+    es nicht. Fehlt sie, gilt der Eintrag als unklar, auch neben einem passenden: Der Zugang bleibt zu.
 - Der im PDH gespeicherte Tunnel-Token muss der sein, mit dem pdh-ha den Tunnel betreibt (Prüfsumme).
 - Selbst angelegte Access-Anwendungen gehen im Verbund nicht: Ohne Datenbankstand ließe sich ihr Ziel nicht als eigenes belegen; es bliebe
   ohne Frist stehen, über einen DNS-Platzhalter auch ohne eigenen DNS-Eintrag erreichbar.

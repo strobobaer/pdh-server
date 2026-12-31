@@ -34,13 +34,14 @@ type sshFakeCF struct {
 	authDom  string          // auth_domain der Organisation (leer = firma.cloudflareaccess.com)
 	noAUD    bool            // neue Anwendungen ohne AUD
 	nextID   int
-	hook     func(key string)                // bei jedem schreibenden Aufruf und „GET apps“
-	rules    []cloudflare.CustomRule         // eigene Sperrregeln der Zone
-	afterPut func()                          // nach dem Speichern der Tunnel-Ziele
-	authRule bool                            // dem Token fehlt das Recht dafür
-	tunnels  map[string][]cloudflare.Ingress // weitere Tunnel; alle anderen gibt es nicht (404)
-	twins    int                             // weitere Rechner am Tunnel neben dem einen
-	noConn   bool                            // kein Rechner am Tunnel
+	hook     func(key string)                                                                                     // bei jedem schreibenden Aufruf und „GET apps“
+	rules    []cloudflare.CustomRule                                                                              // eigene Sperrregeln der Zone
+	afterPut func()                                                                                               // nach dem Speichern der Tunnel-Ziele
+	authRule bool                                                                                                 // dem Token fehlt das Recht dafür
+	tunnels  map[string][]cloudflare.Ingress                                                                      // weitere Tunnel; alle anderen gibt es nicht (404)
+	twins    int                                                                                                  // weitere Rechner am Tunnel neben dem einen
+	anon     bool                                                                                                 // zusätzlich ein Eintrag ohne client_id
+	noConn   bool                                                                                                 // kein Rechner am Tunnel
 	extra    func(w http.ResponseWriter, r *http.Request, body []byte, ok func(any), deny func(int, string)) bool // eigene Wege anderer Tests, unter mu
 }
 
@@ -175,6 +176,9 @@ func (f *sshFakeCF) handler(t *testing.T) http.Handler {
 			list := []map[string]any{{"id": "alt", "conns": []any{map[string]any{"is_pending_reconnect": true}}}}
 			for i := 0; !f.noConn && i <= f.twins; i++ {
 				list = append(list, map[string]any{"id": "c" + strconv.Itoa(i), "conns": []any{map[string]any{"client_id": "c" + strconv.Itoa(i), "is_pending_reconnect": false}}})
+			}
+			if f.anon {
+				list = append(list, map[string]any{"id": "c0", "conns": []any{map[string]any{"is_pending_reconnect": false}}})
 			}
 			ok(w, list)
 		case strings.HasPrefix(p, "/accounts/acc1/cfd_tunnel/"):

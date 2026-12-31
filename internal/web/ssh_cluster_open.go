@@ -34,8 +34,10 @@ func sshClusterBlock(lang string, st haStatus) string {
 		return tr(lang, "Der Server %s ist gerade nicht erreichbar. Ob er den Zugang nach einem Rollentausch schließen könnte, ist nicht sicher; deshalb wird nichts freigeschaltet.", p.ID)
 	case ha.Role(p.Role) != ha.Passive || p.Term > st.Self.Term:
 		return tr(lang, "Der Server %s meldet sich nicht eindeutig als passiv, deshalb wird nichts freigeschaltet.", p.ID)
-	case st.Self.Version == "" || p.Version != st.Self.Version || p.Commit != st.Self.Commit:
+	case st.Self.Version == "" || p.Version != st.Self.Version:
 		return tr(lang, "Die beiden Server laufen nicht mit derselben Version (hier %s, %s: %s). Bitte zuerst das Update im Verbund abschließen.", firstNonEmpty(st.Self.Version, "?"), p.ID, firstNonEmpty(p.Version, "?"))
+	case p.Commit != st.Self.Commit:
+		return tr(lang, "Die beiden Server haben die gleiche Version (%s), aber einen anderen oder unbekannten Bau. Bitte zuerst das Update im Verbund abschließen.", st.Self.Version)
 	case st.Self.KeyFP == "" || p.KeyFP != st.Self.KeyFP:
 		return tr(lang, "Der Server %s hat nicht nachweislich denselben Datenschlüssel (PDH_SETTINGS_KEY). Er könnte die Zugangsdaten zu Cloudflare nicht lesen und den Zugang nach einem Rollentausch nicht schließen.", p.ID)
 	case st.Access.Tunnel.Sum == "" || p.TunnelSum != st.Access.Tunnel.Sum:
@@ -127,6 +129,10 @@ const (
 func (h *Handler) sshConnectors(ctx context.Context, a *cfAccess, account, tunnel string) (sshConnState, string) {
 	lang := ctxLang(ctx)
 	ids, err := a.client.TunnelConnectors(ctx, account, tunnel)
+	known := len(ids)
+	if slices.Contains(ids, "") {
+		known--
+	}
 	switch {
 	case errors.Is(err, cloudflare.ErrAuth):
 		return sshConnUnclear, tr(lang, "Dem API-Token fehlt das Recht, die Verbindungen des Tunnels zu lesen (Konto › Cloudflare Tunnel › Lesen).")
@@ -134,10 +140,11 @@ func (h *Handler) sshConnectors(ctx context.Context, a *cfAccess, account, tunne
 		return sshConnUnclear, tr(lang, "Welche Rechner am Tunnel hängen, ließ sich bei Cloudflare nicht lesen: %s", err.Error())
 	case len(ids) == 0:
 		return sshConnUnclear, tr(lang, "Cloudflare sieht gerade keinen Rechner am Tunnel.")
-	case len(ids) > 1:
-		return sshConnLost, tr(lang, "Cloudflare sieht %d Rechner am selben Tunnel. Eine SSH-Verbindung könnte beim falschen Server landen. Nach einem Rollentausch verschwindet der alte Eintrag nach kurzer Zeit; sonst läuft cloudflared mit diesem Token noch auf einem anderen Rechner.", len(ids))
+	case known > 1:
+		return sshConnLost, tr(lang, "Cloudflare sieht %d Rechner am selben Tunnel. Eine SSH-Verbindung könnte beim falschen Server landen. Nach einem Rollentausch verschwindet der alte Eintrag nach kurzer Zeit; sonst läuft cloudflared mit diesem Token noch auf einem anderen Rechner.", known)
 	}
 	local, err := h.sshLocalConnector(ctx)
+	other := func(id string) bool { return id != "" && id != local }
 	switch {
 	case err != nil || local == "":
 		why := "?"
@@ -145,8 +152,11 @@ func (h *Handler) sshConnectors(ctx context.Context, a *cfAccess, account, tunne
 			why = err.Error()
 		}
 		return sshConnUnclear, tr(lang, "Ob der Rechner am Tunnel dieser Server ist, ließ sich nicht prüfen. Die Kennung des eigenen Tunnels fehlt: %s", why)
-	case local != ids[0]:
+	case slices.ContainsFunc(ids, other):
 		return sshConnLost, tr(lang, "Am Tunnel hängt ein anderer Rechner als dieser Server. Eine SSH-Verbindung würde dort landen. Wurde cloudflared hier gerade neu gestartet, bitte kurz warten; sonst läuft es mit diesem Token auf einem anderen Rechner.")
+	}
+	if known != len(ids) { // auch neben dem eigenen
+		return sshConnUnclear, tr(lang, "Cloudflare nennt zu einem Rechner am Tunnel keine Kennung. Ob es dieser Server ist, lässt sich nicht prüfen.")
 	}
 	return sshConnMine, ""
 }
@@ -209,24 +219,44 @@ func (h *Handler) sshScanFailed(err error) bool {
 	return true
 }
 
-// sshUnknownBad (vor dem Freischalten): Steht bei Cloudflare schon ein Zugang des PDH, den die Datenbank nicht kennt, räumt
-// ihn erst der Lauf weg. Nur ein Ziel im Tunnel zählt; ein übrig gebliebener DNS-Name allein führt nirgends hin.
-func (h *Handler) sshUnknownBad(ctx context.Context) string {
-	own, _, err := h.sshScan(ctx)
-	if err != nil {
-		return tr(ctxLang(ctx), "Ob bei Cloudflare noch ein früherer SSH-Zugang steht, ließ sich nicht prüfen: %s", database.UserError(err).Error())
-	}
-	for _, x := range own {
-		if x.IngressAdded {
-			h.sshSoon.Store(true)
-			h.sshKick()
-			return tr(ctxLang(ctx), "Bei Cloudflare steht noch ein SSH-Zugang des PDH für %s, der hier nicht als offen vermerkt ist. Das PDH entfernt ihn jetzt; danach bitte neu freischalten.", x.MadeHost)
+// sshHereRules: Namen mit einem Ziel im Tunnel, das zum SSH-Dienst dieses Rechners führt ("*" = Auffangregel).
+func sshHereRules(list []cloudflare.Ingress) []string {
+	var out []string
+	for _, x := range list {
+		if strings.HasPrefix(x.Service, "ssh://127.0.0.1:") {
+			out = append(out, firstNonEmpty(strings.ToLower(x.Hostname), "*"))
 		}
 	}
-	return ""
+	return out
 }
 
-// sshHereRule: ein Ziel im Tunnel, das zum SSH-Dienst dieses Rechners führt.
-func sshHereRule(list []cloudflare.Ingress) bool {
-	return slices.ContainsFunc(list, func(x cloudflare.Ingress) bool { return strings.HasPrefix(x.Service, "ssh://127.0.0.1:") })
+// sshTargetBad (vor dem Freischalten, nichts ist als offen vermerkt): Steht schon ein SSH-Ziel im Tunnel, eigenes oder
+// unklares, bleibt es zu. Reste ohne Ziel (DNS-Name, Access-Anwendung) führen nirgends hin und sperren nicht.
+func sshTargetBad(lang string, list []cloudflare.Ingress) string {
+	names := sshHereRules(list)
+	if len(names) == 0 {
+		return ""
+	}
+	return tr(lang, "Im Tunnel steht für %s schon ein SSH-Ziel zu diesem Server, deshalb wird nichts freigeschaltet. Stammt es sicher vom PDH, entfernt das PDH es beim nächsten Lauf. Sonst bitte von Hand löschen: im Cloudflare-Konto unter Zero Trust › Networks › Tunnels beim Tunnel das Ziel mit ssh://127.0.0.1 für diesen Namen. Danach neu freischalten.", strings.Join(names, ", "))
+}
+
+// sshCloseBlind (unter sshMu): Die im Speicher bekannte Frist ist um, aber der gespeicherte Stand ist nicht lesbar. Der
+// Speicher allein belegt kein Eigentum. Gelöscht wird nur, was sshScan bei Cloudflare als Zugang des PDH belegt und was
+// zugleich dieselbe Access-Anwendung trägt wie die bekannte Freischaltung. Gespeicherte Merker, die sich nicht leeren
+// lassen, bleiben stehen (und mit ihnen die Access-Anwendung als Schutz); der nächste Lauf mit lesbarem Stand schließt ab.
+func (h *Handler) sshCloseBlind(ctx context.Context) {
+	sv, _ := h.sshWarn.Load().(sshSaved)
+	if !sv.Expired(h.sshNow()) || !sv.AppMade || sv.AppID == "" {
+		return
+	}
+	own, _, err := h.sshScan(ctx)
+	if h.sshScanFailed(err) {
+		return
+	}
+	for _, x := range own {
+		if x.IngressAdded && x.AppID == sv.AppID && cfSameHost(x.MadeHost, sv.MadeHost) && x.MadeAccount == sv.MadeAccount && x.MadeTunnel == sv.MadeTunnel {
+			errs := h.sshTeardown(ctx, &x)
+			componentLog("ssh").Warn().Str("name", x.MadeHost).Errs("offen", errs).Msg("frist um, gespeicherter stand nicht lesbar: ssh-zugang bei cloudflare entfernt")
+		}
+	}
 }

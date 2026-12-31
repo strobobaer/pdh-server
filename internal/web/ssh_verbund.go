@@ -148,7 +148,7 @@ func (h *Handler) sshEnableCluster(ctx context.Context, st sshHA, sv sshSaved, d
 		return tr(lang, "Dieser Server ist nicht sicher der aktive im Verbund, deshalb wird nichts freigeschaltet.")
 	case sv.Closing != "":
 		return tr(lang, "Ein früherer SSH-Zugang wird noch geschlossen. Freischalten geht erst danach wieder.")
-	case h.sshGet(ctx, sshKeySwept) != st.Key():
+	case sv.Swept != st.Key():
 		return tr(lang, "Seit dem Rollentausch hat das PDH bei Cloudflare noch nicht nachgesehen. Freischalten geht erst danach wieder.")
 	case h.sshGiving():
 		return tr(lang, "Der Server gibt gerade die Rolle ab, deshalb wird nichts freigeschaltet.")
@@ -165,11 +165,11 @@ func (h *Handler) sshGiving() bool { return h.sshNow().UnixNano() < h.sshGiveUnt
 
 // sshSwapDue (aktiver Server im Verbund): Für diese Amtszeit ist noch nicht geschlossen bzw. nachgesehen, oder die
 // Freischaltung gehört zu einem anderen Server oder einer anderen Amtszeit.
-func (h *Handler) sshSwapDue(ctx context.Context, st sshHA, sv sshSaved) bool {
+func sshSwapDue(st sshHA, sv sshSaved) bool {
 	if !st.Cluster { // Verbund inzwischen aufgelöst: Ausstehendes trotzdem zu Ende bringen
 		return sv.Closing != ""
 	}
-	return st.Sure() && (sv.Closing != "" || h.sshGet(ctx, sshKeySwept) != st.Key() || (sv.Active() && sv.Binding() != st.Key()))
+	return st.Sure() && (sv.Closing != "" || sv.Swept != st.Key() || (sv.Active() && sv.Binding() != st.Key()))
 }
 
 // sshSaveWait: Frist je Speichern (Variable für Tests).
@@ -214,7 +214,7 @@ func (h *Handler) sshCloseForSwap(ctx context.Context, key string) error {
 			err = h.sshClearState(sctx)
 		}
 		if err == nil {
-			err = h.sshSetAll(sctx, sshKeyClosing, "", sshKeyClosingWhy, "", sshKeySwept, firstNonEmpty(key, h.sshGet(sctx, sshKeySwept)))
+			err = h.sshSetAll(sctx, sshKeyClosing, "", sshKeyClosingWhy, "", sshKeySwept, firstNonEmpty(key, sv.Swept))
 		}
 		if err == nil && (open || found && left == "") {
 			err = h.sshSetAll(sctx, sshKeyClosedWhy, code, sshKeyClosedAt, now)
@@ -238,6 +238,7 @@ func (h *Handler) sshCloseForSwap(ctx context.Context, key string) error {
 	}
 	delete(h.sshRep, "tausch")
 	h.sshUnread = 0
+	h.sshScanBad.Store("") // die Suche gehört zum Schließen und ist gelungen
 	h.sshRefreshWarn(sctx)
 	if open || found {
 		what := "SSH-Zugang über Cloudflare automatisch beendet (" + why + ")"
@@ -550,7 +551,7 @@ func (h *Handler) SSHCloseHA(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "dieser Server ist noch nicht als aktiv gemeldet", http.StatusServiceUnavailable)
 			return
 		}
-		if h.sshSwapDue(ctx, st, sv) {
+		if sshSwapDue(st, sv) {
 			err = h.sshCloseForSwap(ctx, st.Key())
 		}
 	}

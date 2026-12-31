@@ -16,9 +16,9 @@ func TestTunnelConnectors(t *testing.T) {
 		"einer mit vier Verbindungen": {`[{"id":"A","conns":[{"client_id":"A"},{"client_id":"A"},{"client_id":"a"},{"client_id":"A"}]}]`, []string{"a"}},
 		"alter Eintrag getrennt":      {`[{"id":"a","conns":[{"client_id":"a"}]},{"id":"b","conns":[{"client_id":"b","is_pending_reconnect":true}]}]`, []string{"a"}},
 		"zwei":                        {`[{"id":"a","conns":[{"client_id":"a"}]},{"id":"b","conns":[{"client_id":"b"}]}]`, []string{"a", "b"}},
-		"ohne client_id":              {`[{"id":"a","conns":[{}]}]`, []string{"a"}},
-		"ohne Einzelheiten":           {`[{"id":"a"}]`, []string{"a"}},
-		"ganz ohne Kennung":           {`[{"conns":[{}]},{"id":"b"}]`, []string{"", "b"}},
+		"ohne client_id":              {`[{"id":"a","conns":[{}]}]`, []string{""}},
+		"ohne Einzelheiten":           {`[{"id":"a"}]`, []string{""}},
+		"ganz ohne Kennung":           {`[{"conns":[{}]},{"id":"b","conns":[{"client_id":"b"}]}]`, []string{"", "b"}},
 	} {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			_, _ = w.Write([]byte(`{"success":true,"result":` + c.body + `}`))
