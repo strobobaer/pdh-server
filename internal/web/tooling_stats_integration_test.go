@@ -277,6 +277,35 @@ func TestToolingStatsLooseKnivesRetired(t *testing.T) {
 }
 
 // Kleinteile zählen als Menge in einer eigenen Zeile.
+// Schärfkosten heißen in Akte, Anlage und Auswertung dasselbe: Ein Betrag beim Ausmustern zählt nur als Ergebnis eines Schärfauftrags.
+func TestToolingSharpCostSameEverywhere(t *testing.T) {
+	e := newTLEnv(t)
+	unit := e.hours(100)
+	infra := e.site("SK-A", e.dA)
+	place := e.place(infra, "Band SK ")
+	scrap, inOrder := e.tool("Entsorgt ", e.dA, ""), e.tool("Beim Dienst ", e.dA, "")
+	gone := e.retireReason()
+	order := e.id(`INSERT INTO tooling_orders (external, partner_id, sent_at) VALUES (true, $1::uuid, now() - interval '9 days') RETURNING id::text`, e.service("Dienst SK "))
+	for _, it := range []string{scrap, inOrder} {
+		e.statUse(it, place, unit, "10", 30, "")
+		e.statEvent(it, "sharpened", 20, true, "10", "")
+		e.statEvent(it, "back_blunt", 15, true, "5", "")
+	}
+	e.statEvent(scrap, "retire", 8, true, "80", gone)
+	end := e.statEvent(inOrder, "retire", 8, true, "7", gone)
+	e.exec(`INSERT INTO tooling_order_items (order_id, item_id, start_event_id, end_event_id, result) VALUES ($1::uuid, $2::uuid, $3::uuid, $3::uuid, 'retired')`, order, inOrder, end)
+	uid := e.newFrameUser("skvoll", "tooling.view", "tooling.sharpen", "tooling.cost_view", "infrastructure.view")
+
+	wantBody(t, "Akte entsorgt", e.get(uid, toolingURL+"/"+scrap+"?tab=sharpen"), []string{"Kosten gesamt: <b>15,00 €</b>"}, nil)
+	wantBody(t, "Akte Schärfauftrag", e.get(uid, toolingURL+"/"+inOrder+"?tab=sharpen"), []string{"Kosten gesamt: <b>22,00 €</b>"}, nil)
+	got, err := e.h.toolingInfraCost(e.req("GET", "/", uid, nil), []string{infra})
+	e.must(err)
+	if got != "37,00" {
+		t.Errorf("Anlage: %q, erwartet 37,00", got)
+	}
+	wantStats(t, "Auswertung", e.statCSV(uid, "gruppe=art"), map[string]string{"Sägeband " + e.sfx + "||Schärfkosten": "37,00 € (5/0)"})
+}
+
 func TestToolingStatsParts(t *testing.T) {
 	e := newTLParts(t)
 	unit := e.hours(100)
@@ -309,4 +338,7 @@ func TestToolingStatsParts(t *testing.T) {
 			t.Errorf("fremde Abteilung sieht %s", k)
 		}
 	}
+	// Ein Betrag beim Ausmustern ist auch hier keine Schärfung
+	e.exec(`INSERT INTO tooling_part_events (part_id, action, qty, cost, happened_at, before) VALUES ($1::uuid, 'retire', 1, 30, now(), '{"from_role":"away"}')`, e.partA)
+	wantBody(t, "Kleinteil", e.get(e.full, "/werkzeuge/kleinteile/"+e.partA), []string{"Schärfkosten: <b>8,00 €</b>"}, nil)
 }

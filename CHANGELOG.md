@@ -20,6 +20,10 @@ im Kapitel „Versionen & Updates“ an.
 - Werkzeugauswertung als CSV und als Druckblatt (PDF, Word, Excel); die Vorlage gibt es im Hoch- und im Querformat, und du kannst sie im Designer anpassen.
 - Startseite: neues Widget „Werkzeugauswertung“ mit den Wechseln der letzten 12 Monate und dem Anteil außerplanmäßiger.
 
+### Behoben
+
+- Werkzeuge: In der Akte (Reiter „Schärfungen“ und „Buchungen“), an der Anlage und am Kleinteil zählt ein Betrag beim Ausmustern nur noch zu den Schärfkosten, wenn das Werkzeug aus einem Schärfauftrag ausgemustert wurde; eine Entsorgung zählt nicht mehr mit. Der Betrag selbst steht weiter im Verlauf.
+
 ### Sicherheit
 
 - Neues Recht „Werkzeuge: Arbeitszeit in Euro und Kosten je Einheit sehen“ für die Werkzeugauswertung, auch je Abteilung: Ohne dieses Recht stehen auf der Seite und in jeder Datei nur Minuten und eingetragene Beträge, damit niemand den Stundensatz ausrechnen kann. Beim Update bekommt es, wer das Projektbudget sehen darf; der Bereichsadministrator der Werkzeuge hat es nicht von selbst.

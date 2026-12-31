@@ -338,7 +338,7 @@ func (e StatEvent) missingAmount() bool { return e.External && e.Cost == nil && 
 // result: Ergebnis beim Schärfen. Nur dessen Beträge sind Schärfkosten, der Preis neuer Messer oder einer Entsorgung nicht. Ein Ausmustern
 // zählt deshalb nur als Ergebnis eines Schärfauftrags; „auswärts“ allein sagt nicht, wofür der Betrag war.
 func (e StatEvent) result() bool {
-	return CostAction(e.Action, e.Order)
+	return SharpCost(e.Action, e.Order)
 }
 
 func (s *statsRun) eventRows(it StatItem) {
