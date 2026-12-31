@@ -6,6 +6,7 @@ package calc
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -234,35 +235,49 @@ func TestPassVersionSwitch(t *testing.T) {
 	e.wantValue(t, in.ID, "8")
 }
 
-// Ein angehaltener Wert liefert nichts und nennt den Grund; gehalten wird nur die genannte Formel, Speichern gibt frei.
-func TestPassHold(t *testing.T) {
+// Der Wächter gilt bei jedem Lauf neu: Er hält einen Wert an, ersetzt oder sperrt einen Eingangswert, und ein Fehler schreibt nichts.
+func TestPassGuard(t *testing.T) {
 	e := calcEnv(t)
-	eng, ctx := NewEngine(e.s, nil), context.Background()
+	eng := NewEngine(e.s, nil)
 	a := e.src(t, e.assetA, "A", "4", e.now)
-	in := SaveInput{Name: "Halten " + e.sfx, InfraID: e.assetA, Formula: "A * 3", Inputs: []InputRef{{Short: "A", MappingID: a}}}
-	in.ID = e.save(t, in).ID
-	hold := func(f, why string, want bool) {
+	id := e.one(t, "Wächter", "A * 3", nil, InputRef{Short: "A", MappingID: a})
+	next := e.one(t, "Folge", "B + 1", nil, InputRef{Short: "B", MappingID: id})
+	var g Guard
+	var fail error
+	eng.Guard = func(context.Context) (Guard, error) { return g, fail }
+	e.pass(t, eng)
+	e.wantValue(t, id, "12.00")
+	e.wantValue(t, next, "13.00")
+	empty := func(why string) {
 		t.Helper()
-		if ch, err := e.s.SetHold(ctx, e.pool, in.ID, f, why); err != nil || ch != want {
-			t.Fatalf("anhalten %q %q: %v %v", f, why, ch, err)
+		e.pass(t, eng)
+		if _, at, reason := e.state(t, id); at == nil || !strings.HasSuffix(reason, why) {
+			t.Errorf("Grund %q statt %q", reason, why)
+		}
+		for _, m := range []string{id, next} {
+			if v, _, _ := e.state(t, m); v != nil {
+				t.Errorf("%s: Wert %q trotz Sperre", why, *v)
+			}
 		}
 	}
-	hold("A * 4", "andere Formel", false)
-	hold("A * 3", "Bitte kalibrieren.", true)
-	hold("A * 3", "Bitte kalibrieren.", false)
+	g.Values = map[string]func(string) string{id: func(f string) string {
+		if f == "A * 3" {
+			return "Bitte kalibrieren."
+		}
+		return ""
+	}}
+	empty("Bitte kalibrieren.")
+	g = Guard{Inputs: map[string]GuardInput{a: {Why: "Firmware veraltet.", Value: "4", At: e.now}}}
+	empty("Firmware veraltet.")
+	g.Inputs[a] = GuardInput{Value: "5", At: e.now} // gerechnet wird mit dem geprüften Wert
 	e.pass(t, eng)
-	e.wantReason(t, in.ID, "Bitte kalibrieren.")
-	if v, _, _ := e.state(t, in.ID); v != nil && *v != "" {
-		t.Errorf("angehalten, aber Wert %q", *v)
+	e.wantValue(t, id, "15.00")
+	e.wantValue(t, next, "16.00")
+	g, fail = Guard{}, errors.New("nicht prüfbar")
+	if _, err := eng.Pass(context.Background()); err == nil {
+		t.Error("Fehler des Wächters übergangen")
 	}
-	hold("A * 3", "", true)
-	e.pass(t, eng)
-	e.wantValue(t, in.ID, "12")
-	hold("A * 3", "Bitte kalibrieren.", true)
-	in.Formula = "A * 5"
-	e.save(t, in)
-	e.pass(t, eng)
-	e.wantValue(t, in.ID, "20")
+	e.wantValue(t, id, "15.00")
 }
 
 func TestPassSkip(t *testing.T) {

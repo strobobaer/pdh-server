@@ -14,6 +14,7 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	mqtt "github.com/mochi-mqtt/server/v2"
@@ -82,6 +83,9 @@ type runningBroker struct {
 	kicking sync.Map // *mqtt.Client → struct{}: Geräte, die gerade getrennt werden (devices.go)
 
 	cache *topicCache // letzte Nachrichten unter CachePrefix (topiccache.go)
+
+	sessions    sync.Map // *mqtt.Client → uint64: Nummer der Verbindung (TopicValue.Session)
+	lastSession atomic.Uint64
 }
 
 func (rb *runningBroker) publish(event ActivityEvent) {
@@ -463,7 +467,7 @@ func (h *activityHook) ID() string { return "pdh-activity" }
 
 func (h *activityHook) Provides(b byte) bool {
 	switch b {
-	case mqtt.OnConnect, mqtt.OnDisconnect, mqtt.OnSubscribed, mqtt.OnPublished:
+	case mqtt.OnConnect, mqtt.OnSessionEstablished, mqtt.OnDisconnect, mqtt.OnSubscribed, mqtt.OnPublished:
 		return true
 	default:
 		return false
@@ -475,7 +479,13 @@ func (h *activityHook) OnConnect(cl *mqtt.Client, pk packets.Packet) error {
 	return nil
 }
 
+// OnSessionEstablished läuft, bevor der Broker die erste Nachricht der Verbindung liest.
+func (h *activityHook) OnSessionEstablished(cl *mqtt.Client, pk packets.Packet) {
+	h.rb.sessions.Store(cl, h.rb.lastSession.Add(1))
+}
+
 func (h *activityHook) OnDisconnect(cl *mqtt.Client, err error, expire bool) {
+	h.rb.sessions.Delete(cl)
 	detail := ""
 	if err != nil {
 		detail = err.Error()
@@ -491,7 +501,9 @@ func (h *activityHook) OnSubscribed(cl *mqtt.Client, pk packets.Packet, reasonCo
 
 func (h *activityHook) OnPublished(cl *mqtt.Client, pk packets.Packet) {
 	if strings.HasPrefix(pk.TopicName, CachePrefix) {
-		h.rb.cache.put(pk.TopicName, string(pk.Payload), time.Now())
+		session, _ := h.rb.sessions.Load(cl)
+		nr, _ := session.(uint64)
+		h.rb.cache.put(pk.TopicName, string(pk.Payload), time.Now(), nr)
 	}
 	h.rb.publish(ActivityEvent{Time: time.Now().Format("15:04:05"), Kind: "publish", ClientID: cl.ID, Topic: pk.TopicName})
 }

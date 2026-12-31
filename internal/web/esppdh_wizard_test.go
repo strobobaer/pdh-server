@@ -45,8 +45,9 @@ func TestESPPDHWizardGate(t *testing.T) {
 func TestESPPDHLight(t *testing.T) {
 	now := time.Date(2026, 12, 28, 12, 0, 0, 0, time.UTC)
 	fresh := func(v string) esppdhReading {
-		return esppdhReading{Broker: true, Has: true, Text: v, At: now.Add(-5 * time.Second), Stale: time.Minute}
+		return esppdhReading{Broker: true, Has: true, Text: v, At: now.Add(-5 * time.Second), Stale: time.Minute, FW: esppdhFWFits}
 	}
+	with := func(v string, fw esppdhFW) esppdhReading { r := fresh(v); r.FW = fw; return r }
 	for _, c := range []struct {
 		name, tpl string
 		tplData   esppdhTpl
@@ -73,6 +74,13 @@ func TestESPPDHLight(t *testing.T) {
 		{"Stückzahl zu wenig", "stueckzahl", esppdhTpl{Min: f64(50)}, false, func() esppdhReading { r := fresh("3"); r.Hour = f64(20); return r }(), "out", "außerhalb", true},
 		// der Rohstand ist nach einem Neustart klein – geprüft wird die Stunde
 		{"Stückzahl nach Neustart", "stueckzahl", esppdhTpl{Min: f64(50)}, false, func() esppdhReading { r := fresh("2"); r.Hour = f64(80); return r }(), "ok", "in Toleranz", true},
+		// ohne sicher passende Firmware nie „in Toleranz“, „in Ordnung“ oder „läuft“; „außerhalb“ meldet das PDH weiter
+		{"Firmware unbekannt", "energie", esppdhTpl{Max: f64(200)}, false, with("120.5", esppdhFWUnknown), "unchecked", "Firmware unbekannt", false},
+		{"unbekannt ohne Grenzen", "energie", esppdhTpl{}, false, with("120.5", esppdhFWUnknown), "unchecked", "Firmware unbekannt", false},
+		{"unbekannt, läuft", "maschine", esppdhTpl{Params: map[string]string{"threshold": "1,5"}}, false, with("6", esppdhFWUnknown), "unchecked", "Firmware unbekannt", false},
+		{"unbekannt, zu hoch", "energie", esppdhTpl{Max: f64(100)}, false, with("120.5", esppdhFWUnknown), "out", "außerhalb", true},
+		{"alte Firmware", "energie", esppdhTpl{Max: f64(100)}, false, with("120.5", esppdhFWOld), "unchecked", "Firmware veraltet", false},
+		{"neu verbunden", "energie", esppdhTpl{Max: f64(100)}, false, with("120.5", esppdhFWWait), "unchecked", "wird geprüft", false},
 	} {
 		tpl, ok := esppdh.TemplateByKey(c.tpl)
 		if !ok {
@@ -332,7 +340,7 @@ func TestESPPDHLimitTick(t *testing.T) {
 	tick := func(val string) {
 		var vals []mqttbroker.TopicValue
 		if val != "" {
-			vals = []mqttbroker.TopicValue{{Topic: "esppdh/" + slug + "/sct013-1/strom", Payload: val, At: now}}
+			vals = []mqttbroker.TopicValue{{Topic: "esppdh/" + slug + "/sct013-1/strom", Payload: val, At: now, Session: 1}, e.fwTopic(t, id, slug)}
 		}
 		e.h.topicSrc = fakeTopics{running: true, vals: vals}
 		e.h.esppdhLimitTick(ctx, now)
@@ -467,7 +475,7 @@ func (e *esppdhEnvT) newTick(t *testing.T, name string) *espTick {
 }
 
 func (f *espTick) source(val string, at time.Time) fakeTopics {
-	return fakeTopics{running: true, vals: []mqttbroker.TopicValue{{Topic: "esppdh/" + f.slug + "/" + f.topic, Payload: val, At: at}}}
+	return fakeTopics{running: true, vals: []mqttbroker.TopicValue{{Topic: "esppdh/" + f.slug + "/" + f.topic, Payload: val, At: at, Session: 1}, f.e.fwTopic(f.t, f.id, f.slug)}}
 }
 
 func (f *espTick) run(val string, at, now time.Time) {
@@ -771,7 +779,7 @@ func TestESPPDHLightNeedsValuesRight(t *testing.T) {
 	}
 	now := time.Now()
 	src := f.source("77.125", now)
-	src.vals = append(src.vals, mqttbroker.TopicValue{Topic: "esppdh/sichtok-" + e.sfx + "/" + f.topic, Payload: "66.5", At: now})
+	src.vals = append(src.vals, mqttbroker.TopicValue{Topic: "esppdh/sichtok-" + e.sfx + "/" + f.topic, Payload: "66.5", At: now, Session: 1}, e.fwTopic(t, other, "sichtok-"+e.sfx))
 	e.h.topicSrc = src
 	page := func() string { // ungültige Grenzen: die Seite kommt mit Meldung zurück, auch ohne „ansehen“
 		w := esppdhDo(e.h.EsppdhLimitsWeb, "POST", "/x", f.id, u, url.Values{"limit_max": {"quatsch"}})

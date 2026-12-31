@@ -51,7 +51,7 @@ func (d esppdhDevice) corr(t esppdh.Template) float64 {
 }
 
 // storedCorr: Korrektur, die in der Formel des berechneten Werts steht. Sie gilt für das Grundmaß, mit dem kalibriert wurde;
-// solange andere Einstellungen nicht passen, hält das PDH den Wert an (esppdhCalcHold), die Formel bleibt.
+// solange andere Einstellungen nicht passen, liefert der Wert nichts (esppdhCalcGuard), die Formel bleibt.
 func (d esppdhDevice) storedCorr(t esppdh.Template) float64 {
 	if d.Tpl.Cal == nil || !t.Calibrates() {
 		return 0
@@ -77,21 +77,6 @@ func esppdhHoldWhy(d esppdhDevice, t esppdh.Template) string {
 		return why
 	}
 	return esppdhCalWhy(d, t)
-}
-
-// esppdhCalcHold hält den berechneten Wert an oder gibt ihn frei: Ohne gültige Kalibrierung und mit falscher Einheit entstünden
-// in der Messstelle Werte, denen später niemand ansieht, dass sie nicht stimmen. Eine Formel von Hand bleibt unberührt.
-func (h *Handler) esppdhCalcHold(ctx context.Context, q esppdhQuerier, d esppdhDevice, t esppdh.Template) error {
-	if t.Derived == nil {
-		return nil
-	}
-	id, _, err := esppdhStateValue(ctx, q, d.ID)
-	if err != nil || id == "" {
-		return err
-	}
-	base, _ := esppdhBase(d, t)
-	_, err = h.calcStore().SetHold(ctx, q, id, t.Derived.Formula(base, d.storedCorr(t)), esppdhHoldWhy(d, t))
-	return err
 }
 
 // Diff: Abweichung vor dem Kalibrieren.
@@ -282,8 +267,7 @@ func esppdhReload(ctx context.Context, q esppdhQuerier, id string) (d esppdhDevi
 	return d, err
 }
 
-// esppdhNewFormula: Der berechnete Wert (falls es einen gibt) bekommt die Formel zu next statt zu d und wird freigegeben oder
-// angehalten. Ohne Recht am berechneten Wert errEsppdhCalRight.
+// esppdhNewFormula: Der berechnete Wert (falls es einen gibt) bekommt die Formel zu next statt zu d. Ohne Recht am berechneten Wert errEsppdhCalRight.
 func (h *Handler) esppdhNewFormula(ctx context.Context, tx pgx.Tx, d, next esppdhDevice, t esppdh.Template, g esppdhGrants, uid string) error {
 	id, _, err := esppdhStateValue(ctx, tx, d.ID)
 	if err != nil || id == "" {
@@ -294,10 +278,7 @@ func (h *Handler) esppdhNewFormula(ctx context.Context, tx pgx.Tx, d, next esppd
 	}
 	old, _ := esppdhBase(d, t)
 	base, _ := esppdhBase(next, t)
-	if err := h.esppdhSaveFormula(ctx, tx, d, t, id, t.Derived.Input, t.Derived.Formula(old, d.storedCorr(t)), t.Derived.Formula(base, next.storedCorr(t)), uid); err != nil {
-		return err
-	}
-	return h.esppdhCalcHold(ctx, tx, next, t)
+	return h.esppdhSaveFormula(ctx, tx, d, t, id, t.Derived.Input, t.Derived.Formula(old, d.storedCorr(t)), t.Derived.Formula(base, next.storedCorr(t)), uid)
 }
 
 // ── Grundmaß ─────────────────────────────────────────────────

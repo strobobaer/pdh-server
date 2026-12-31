@@ -1,5 +1,5 @@
--- ESPPDH-Vorlagen: Stand der Firmware an Bau und Kalibrierung, berechnete Werte ohne gültige Kalibrierung halten an,
--- Kalibrierungen und freigegebene Vorlagen lassen sich auch nicht mehr einzeln löschen.
+-- ESPPDH-Vorlagen: Stand der Firmware an Bau und Kalibrierung. Kalibrierungen und freigegebene Vorlagen
+-- lassen sich auch nicht mehr einzeln löschen.
 
 -- Bausteine, mit denen gebaut wurde: nur so ist zu sehen, ob die Firmware auf dem Gerät zu den gespeicherten Angaben passt.
 -- NULL = Bau vor dieser Migration, unbekannt.
@@ -7,9 +7,6 @@ ALTER TABLE esppdh_builds ADD COLUMN IF NOT EXISTS blocks JSONB;
 
 -- Bau, den das Gerät beim Kalibrieren gemeldet hat. Kein Fremdschlüssel: alte Bauten werden aufgeräumt.
 ALTER TABLE esppdh_calibrations ADD COLUMN IF NOT EXISTS build_id UUID;
-
--- Grund, warum diese Fassung zurzeit keinen Wert liefern soll ('' = rechnet). Eine neue Fassung beginnt ohne.
-ALTER TABLE calc_versions ADD COLUMN IF NOT EXISTS hold TEXT NOT NULL DEFAULT '';
 
 CREATE OR REPLACE FUNCTION esppdh_calibrations_frozen() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN

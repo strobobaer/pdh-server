@@ -123,7 +123,7 @@ func (s *Store) load(ctx context.Context, q querier, id string) ([]Value, error)
 	}
 
 	rows, err = q.Query(ctx, `
-		SELECT v.id::text, v.mapping_id::text, v.valid_from, v.formula, v.created_by_name, v.created_at, v.hold
+		SELECT v.id::text, v.mapping_id::text, v.valid_from, v.formula, v.created_by_name, v.created_at
 		FROM calc_versions v
 		WHERE $1::text = '' OR v.mapping_id = NULLIF($1::text, '')::uuid
 		ORDER BY v.valid_from DESC, v.created_at DESC, v.id DESC`, id)
@@ -135,7 +135,7 @@ func (s *Store) load(ctx context.Context, q querier, id string) ([]Value, error)
 	for rows.Next() {
 		var ver Version
 		var owner string
-		if err := rows.Scan(&ver.ID, &owner, &ver.ValidFrom, &ver.Formula, &ver.CreatedBy, &ver.CreatedAt, &ver.Hold); err != nil {
+		if err := rows.Scan(&ver.ID, &owner, &ver.ValidFrom, &ver.Formula, &ver.CreatedBy, &ver.CreatedAt); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -521,7 +521,7 @@ func (s *Store) save(ctx context.Context, in *SaveInput, userID string, dry bool
 			}
 		} else {
 			if _, err := tx.Exec(ctx, `
-				UPDATE calc_versions SET valid_from = $2::date, formula = $3, created_by = NULLIF($4, '')::uuid, created_by_name = $5, created_at = $6, hold = ''
+				UPDATE calc_versions SET valid_from = $2::date, formula = $3, created_by = NULLIF($4, '')::uuid, created_by_name = $5, created_at = $6
 				WHERE id = $1::uuid`, res.VersionID, in.ValidFrom, in.Formula, validUUID(userID), byName, s.now()); err != nil {
 				return res, err
 			}
@@ -543,16 +543,6 @@ func (s *Store) save(ctx context.Context, in *SaveInput, userID string, dry bool
 		return res, nil // die Transaktion wird verworfen
 	}
 	return res, tx.Commit(ctx)
-}
-
-// SetHold hält die Fassungen des Werts id mit genau dieser Formel an: Sie liefern keinen Wert, sondern den Grund why. Leer
-// = wieder rechnen. Eine geänderte Fassung (Save) beginnt immer ohne. changed: ob sich etwas geändert hat.
-func (s *Store) SetHold(ctx context.Context, q interface {
-	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
-}, id, formulaSrc, why string) (changed bool, err error) {
-	tag, err := q.Exec(ctx, `UPDATE calc_versions SET hold = CASE WHEN formula = $2 THEN $3 ELSE '' END
-		WHERE mapping_id = $1::uuid AND hold <> CASE WHEN formula = $2 THEN $3 ELSE '' END`, id, formulaSrc, why)
-	return tag.RowsAffected() > 0, err
 }
 
 func validUUID(s string) string {

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"math"
 	"net/http"
 	"net/url"
@@ -16,7 +15,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"pdh/internal/core/mqttbroker"
 	"pdh/internal/modules/calc"
 	"pdh/internal/modules/esppdh"
 )
@@ -57,13 +55,28 @@ type esppdhFW int
 const (
 	esppdhFWUnknown esppdhFW = iota // meldet keinen Bau oder einen, den das PDH nicht mehr kennt
 	esppdhFWFits
-	esppdhFWOld // mit anderen Angaben gebaut
+	esppdhFWOld  // mit anderen Angaben gebaut
+	esppdhFWWait // Firmware und Wert stammen nicht aus derselben Verbindung, z. B. gleich nach einem Neustart
 )
 
 const (
 	esppdhFWOldText     = "Das Gerät misst noch mit den alten Einstellungen. Erst Firmware bauen und aufspielen."
-	esppdhFWUnknownText = "Das PDH kennt die Firmware auf dem Gerät nicht. Erst Firmware bauen und aufspielen, dann kalibrieren."
+	esppdhFWUnknownText = "Das PDH kennt die Firmware auf dem Gerät nicht. Bitte Firmware bauen und aufspielen."
+	esppdhFWWaitText    = "Das Gerät hat sich neu verbunden. Das PDH wartet, bis Firmware und Messwert zusammen gemeldet sind – das dauert höchstens etwa eine Minute."
 )
+
+// Why: warum ein Wert dieser Firmware nicht gelten darf ("" = darf).
+func (f esppdhFW) Why() string {
+	switch f {
+	case esppdhFWFits:
+		return ""
+	case esppdhFWOld:
+		return esppdhFWOldText
+	case esppdhFWWait:
+		return esppdhFWWaitText
+	}
+	return esppdhFWUnknownText
+}
 
 // esppdhReading: der letzte Hauptwert eines Geräts.
 type esppdhReading struct {
@@ -133,6 +146,10 @@ func esppdhLightOf(d esppdhDevice, t esppdh.Template, r esppdhReading, now time.
 		l.NoCal = esppdhFWOldText
 		return unchecked("Firmware veraltet", "ti-alert-triangle", esppdhFWOldText)
 	}
+	if r.FW == esppdhFWWait { // der Wert kann noch von der vorigen Firmware sein
+		l.NoCal = esppdhFWWaitText
+		return unchecked("wird geprüft", "ti-refresh", esppdhFWWaitText)
+	}
 	if why := esppdhUnitWhy(d, t); why != "" {
 		return unchecked("Einheit geändert", "ti-alert-triangle", why)
 	}
@@ -154,14 +171,21 @@ func esppdhLightOf(d esppdhDevice, t esppdh.Template, r esppdhReading, now time.
 			}
 		}
 	}
-	if t.Calibrates() && r.FW != esppdhFWFits {
-		l.NoCal = esppdhFWUnknownText
+	known := r.FW == esppdhFWFits
+	unknown := func() esppdhLight {
+		l.Checked, l.NoCal = false, esppdhFWUnknownText
 		return unchecked("Firmware unbekannt", "ti-alert-triangle", esppdhFWUnknownText)
+	}
+	if !known && t.Calibrates() {
+		return unknown()
 	}
 	if why := esppdhCalWhy(d, t); why != "" { // ohne gültige Kalibrierung nie „in Toleranz“ und nie eine Meldung
 		return unchecked("nicht kalibriert", "ti-ruler-measure", why)
 	}
 	if d.Tpl.Min == nil && d.Tpl.Max == nil {
+		if !known {
+			return unknown()
+		}
 		return l
 	}
 	check, at := val, r.At
@@ -178,6 +202,9 @@ func esppdhLightOf(d esppdhDevice, t esppdh.Template, r esppdhReading, now time.
 		l.Out = true
 		l.Key, l.Label, l.Badge, l.Icon = "out", "außerhalb", "b-red", "ti-alert-triangle"
 		return l
+	}
+	if !known { // „außerhalb“ wird trotzdem gemeldet, „in Toleranz“ behauptet das PDH nicht
+		return unknown()
 	}
 	if t.Threshold == "" {
 		l.Label = "in Toleranz"
@@ -222,110 +249,6 @@ func esppdhLightBroken() esppdhLight {
 }
 
 const esppdhBrokenText = "Die Vorlage dieses Geräts passt nicht mehr zu dieser Version des PDH. Ampel, Grenzen und Meldung ruhen. Bitte die Vorlage prüfen und das Gerät aus einer gültigen Vorlage neu anlegen."
-
-// esppdhFirmwareOf: Angaben der Bausteine je gemeldetem Bau (Schlüssel: Bau), nur die eigenen des Geräts. builds: Gerät → Bau.
-func (h *Handler) esppdhFirmwareOf(ctx context.Context, builds map[string]string) map[string][]esppdh.Block {
-	out := map[string][]esppdh.Block{}
-	var ids []string
-	for _, b := range builds {
-		if meterUUIDRe.MatchString(b) {
-			ids = append(ids, b)
-		}
-	}
-	if h.db == nil || len(ids) == 0 {
-		return out
-	}
-	rows, err := h.db.Query(ctx, `SELECT id::text, device_id::text, blocks FROM esppdh_builds WHERE id = ANY($1::uuid[]) AND blocks IS NOT NULL`, ids)
-	if err == nil {
-		defer rows.Close()
-		for rows.Next() {
-			var id, dev string
-			var blocks []esppdh.Block
-			if err = rows.Scan(&id, &dev, &blocks); err != nil {
-				break
-			}
-			if strings.EqualFold(builds[dev], id) {
-				out[strings.ToLower(id)] = blocks
-			}
-		}
-		if err == nil {
-			err = rows.Err()
-		}
-	}
-	if err != nil {
-		componentLog("esppdh").Error().Err(err).Msg("stand der firmware lesen")
-	}
-	return out
-}
-
-// esppdhFWState vergleicht die Angaben des Bausteins im gemeldeten Bau (built, nil = unbekannt) mit den gespeicherten.
-func esppdhFWState(d esppdhDevice, t esppdh.Template, build string, built []esppdh.Block) esppdhFW {
-	if built != nil {
-		for _, b := range built {
-			if b.Kind == t.Kind && b.Nr == 1 && maps.Equal(t.Settings(b.Params, nil), t.Settings(d.tplParams(t), nil)) {
-				return esppdhFWFits
-			}
-		}
-		return esppdhFWOld
-	}
-	// der Bau ist schon aufgeräumt, aber mit ihm wurde bei genau diesen Einstellungen kalibriert
-	if c := d.Tpl.Cal; build != "" && c != nil && strings.EqualFold(c.Build, build) && esppdhCalWhy(d, t) == "" {
-		return esppdhFWFits
-	}
-	return esppdhFWUnknown
-}
-
-// esppdhLights: Ampel je Gerät aus einer Vorlage (Schlüssel: ID; Geräte ohne Vorlage fehlen). Die Geräte
-// brauchen ihre Bausteine. Je Broker ein Abruf.
-func (h *Handler) esppdhLights(ctx context.Context, devs []esppdhDevice, now time.Time) map[string]esppdhLight {
-	out := map[string]esppdhLight{}
-	src := h.topics()
-	type broker struct {
-		ok   bool
-		vals map[string]mqttbroker.TopicValue
-	}
-	cache := map[string]broker{}
-	tpls, builds := make([]esppdh.Template, len(devs)), map[string]string{}
-	for i, d := range devs {
-		t, ok := d.template()
-		if !ok {
-			if d.Tpl.Key != "" {
-				out[d.ID] = esppdhLightBroken()
-			}
-			continue
-		}
-		tpls[i] = t
-		b, seen := cache[d.ConnID]
-		if !seen && src != nil {
-			var list []mqttbroker.TopicValue
-			list, b.ok = src.TopicValues(d.ConnID, mqttbroker.CachePrefix)
-			b.vals = make(map[string]mqttbroker.TopicValue, len(list))
-			for _, v := range list {
-				b.vals[v.Topic] = v
-			}
-			cache[d.ConnID] = b
-		}
-		if v, ok := b.vals[esppdhTopicPrefix(d.Slug)+"info/firmware"]; ok {
-			builds[d.ID] = strings.TrimSpace(v.Payload)
-		}
-	}
-	built := h.esppdhFirmwareOf(ctx, builds)
-	for i, d := range devs {
-		t, b := tpls[i], cache[d.ConnID]
-		if t.Key == "" {
-			continue
-		}
-		topic, stale := esppdhMainTopic(d, t)
-		v, has := b.vals[topic]
-		id := builds[d.ID]
-		r := esppdhReading{Broker: b.ok, Has: has, Text: v.Payload, At: v.At, Stale: stale, Build: id, FW: esppdhFWState(d, t, id, built[strings.ToLower(id)])}
-		if t.Hourly && (d.Tpl.Min != nil || d.Tpl.Max != nil) {
-			r.Hour, r.HourAt, r.HourNote = h.esppdhHour(ctx, d, topic, now)
-		}
-		out[d.ID] = esppdhLightOf(d, t, r, now)
-	}
-	return out
-}
 
 // esppdhHour: Zuwachs der letzten 60 Minuten der berechneten Zähler-Messstelle über dem Rohstand des Themas – nur,
 // wenn Zuordnung und Messstellen zu diesem Gerät gehören und an seiner Anlage liegen: Nach einem Umzug zählen sie

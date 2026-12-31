@@ -128,7 +128,7 @@ func TestESPPDHTemplateDepartments(t *testing.T) {
 
 	now := time.Now()
 	e.h.topicSrc = fakeTopics{running: true, vals: []mqttbroker.TopicValue{
-		{Topic: "esppdh/" + slugA + "/sct013-1/strom", Payload: "77.5", At: now}, {Topic: "esppdh/" + slugB + "/sct013-1/strom", Payload: "88.5", At: now}}}
+		{Topic: "esppdh/" + slugA + "/sct013-1/strom", Payload: "77.5", At: now, Session: 1}, {Topic: "esppdh/" + slugB + "/sct013-1/strom", Payload: "88.5", At: now}}}
 
 	// Reiter der Anlage
 	tab := func(uid, id string) (int, string) {

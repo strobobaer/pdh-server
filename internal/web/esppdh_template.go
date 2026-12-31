@@ -433,11 +433,6 @@ func (h *Handler) esppdhProvision(ctx context.Context, tx pgx.Tx, d esppdhDevice
 			}
 		}
 	}
-	if tx != nil {
-		if err := h.esppdhCalcHold(ctx, tx, d, t); err != nil {
-			return nil, made, err
-		}
-	}
 	return parts, made, nil
 }
 

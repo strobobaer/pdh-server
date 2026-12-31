@@ -288,7 +288,7 @@ func TestESPPDHOwnLight(t *testing.T) {
 	now := time.Now()
 	d := esppdhDevice{Slug: "k", BoardKey: "esp32dev", Tpl: esppdhTpl{Key: tpl.Key, Version: 1, Own: &o, Params: tpl.Defaults(), Min: f64(4)}}
 	light := func(raw string) esppdhLight {
-		return esppdhLightOf(d, tpl.For(d.tplParams(tpl)), esppdhReading{Broker: true, Has: true, Text: raw, At: now, Stale: time.Minute}, now)
+		return esppdhLightOf(d, tpl.For(d.tplParams(tpl)), esppdhReading{Broker: true, Has: true, Text: raw, At: now, Stale: time.Minute, FW: esppdhFWFits}, now)
 	}
 	if l := light("20"); l.Key != "ok" || l.Label != "in Toleranz" || l.Value != "5" || l.Name != "Kehrwert" || !l.Checked {
 		t.Errorf("20: %+v", l)
