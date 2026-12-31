@@ -8,8 +8,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/csv"
+	"html"
 	"io"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -216,6 +218,23 @@ func TestToolingStatsNumbersAndSight(t *testing.T) {
 	for _, x := range []string{"typ=%00", "typ=%ff%fe", "typ=a%00b"} {
 		wantCode(t, x, e.do("GET", toolingStatsURL+"?"+x, full, nil), 200)
 	}
+
+	// ein unbrauchbarer Wert in der Adresse wird genannt, nie still ersetzt; eine Datei gibt es daraus nicht
+	for x, want := range map[string]string{"von=quatsch": "Ungültige Angabe in der Adresse: Von.", "bis=2026-13-40": "Ungültige Angabe in der Adresse: Bis.", "gruppe=xx&monate=99": "Ungültige Angabe in der Adresse: Monate, Gruppieren nach.",
+		"typ=" + strings.Repeat("x", 201): "Ungültige Angabe in der Adresse: Typ.", "typ=%00": "Ungültige Angabe in der Adresse: Typ.", "typ=%ff%fe": "Ungültige Angabe in der Adresse: Typ.", "typ=a%00b": "Ungültige Angabe in der Adresse: Typ.", "von=" + day(5) + "&bis=" + day(30): "„Von“ lag nach „Bis“", "von=2001-01-01": "höchstens fünf Jahre"} {
+		body := e.get(full, toolingStatsURL+"?"+x)
+		wantBody(t, x, body, []string{want}, nil)
+		wantCode(t, "CSV "+x, e.do("GET", toolingStatsURL+"?export=csv&"+x, full, nil), 400)
+		wantCode(t, "Druckblatt "+x, e.do("GET", toolingStatsPrintURL+"?"+x, full, nil), 400)
+		links := regexp.MustCompile(`href="(`+toolingStatsURL+`\?[^"]*export=csv[^"]*)"`).FindAllStringSubmatch(body, -1)
+		for _, l := range links { // der Verweis der Seite meint die gezeigten Zahlen
+			wantCode(t, "Verweis "+x, e.do("GET", html.UnescapeString(l[1]), full, nil), 200)
+		}
+		if len(links) == 0 {
+			t.Errorf("%s: Seite ohne CSV-Verweis", x)
+		}
+	}
+	wantBody(t, "leere Felder", e.get(full, toolingStatsURL+"?von=&bis=&gruppe=&typ="), nil, []string{"Ungültige Angabe"})
 
 	// das eigene Werkzeug an einer fremden Anlage: zählt im Zeitraum nicht, der Hinweis sagt es, der Name steht nie da
 	e.statUse(t2, sB, unit, "5", 3, "")

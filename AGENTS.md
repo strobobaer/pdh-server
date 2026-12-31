@@ -668,6 +668,8 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     **Browserprüfung 0.82.530** (31.12.2026): Funde mit 0.82.531 behoben, keine Migration; offen Browserprüfung am Testverbund. Dauerregeln: Mengen je Angabe rechnet nur `BuyParts`
     (`Part.Per`), nie „je Sensor“ im Text; Rechenbeispiele nur über `Template.Example`. Arbeitszeit in Euro rundet die Auswertung erst bei der Anzeige. Ohne Firmenstandard bietet die Druckvorschau
     die freigegebenen Firmenvorlagen an (`Choices`). Nachgeladene Kacheln bringen kein `<script>` mit, sondern `data-dw-run` (Liste der erlaubten Namen in `pdh-app.js`).
+    **Browserprüfung 0.82.534** (31.12.2026): sechs kleine Funde mit 0.82.535 behoben, keine Migration; offen Browserprüfung am Testverbund. Dauerregeln: Gehört ein Kapitel oder eine Anleitung zu einem Reiter
+    (`?tab=`), trägt es `data-tabs` (Auswahl nur in `pdhHelpChapter`, `pdh-viewer.js`); farbige Schrift nur mit `--ok-text`/`--warn-text`/`--err-text`. Unbrauchbare Angaben in der Adresse der Werkzeugauswertung stehen in `Report.Invalid`.
     **Browserprüfung 0.82.524** (30.12.2026): Funde mit 0.82.525 behoben, keine Migration; offen Browserprüfung am Testverbund. Dauerregeln: Größe und Lage des QR-Codes auf einem Bild
     kommen immer aus der ersten bekannten Lage (`followImage` mit Merker, `pdh-designer-label.js`), nie aus dem letzten Zwischenstand; mehrere Objekte auf einmal ändert `updateEach` in einem Rückgängig-Schritt.
     Geteilte Tabellen nennen ihre Titelspalte mit `data-split-title`. „Messer getauscht“ heißt überall alte heraus und neue hinein (`toolingKnifeStep`).

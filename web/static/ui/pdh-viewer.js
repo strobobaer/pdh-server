@@ -80,7 +80,13 @@ document.addEventListener('DOMContentLoaded', function(){
 // ── Kontexthilfe: Handbuchkapitel zur aktuellen Seite ────
 // Kapitel in /help tragen data-pages="<BaseData.Page …>"; ohne Treffer
 // wird das allgemeine Kapitel "Arbeiten mit Datensaetzen" gezeigt.
+// Hat die Seite Reiter (?tab=), geht ein Kapitel mit data-tabs="<Reiter …>" vor.
 let pdhHelpLoaded = false;
+function pdhHelpChapter(sections, page, tab){
+  const has = (list, v) => !!v && (list || '').split(/\s+/).includes(v);
+  const mine = sections.filter(s => has(s.dataset.pages, page));
+  return mine.find(s => has(s.dataset.tabs, tab)) || mine.find(s => !s.dataset.tabs) || mine[0];
+}
 async function pdhLoadContextHelp(){
   const box = document.getElementById('ctx-help');
   if(!box || pdhHelpLoaded) return;
@@ -91,14 +97,19 @@ async function pdhLoadContextHelp(){
     const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
     const page = box.dataset.page;
     const sections = [...doc.querySelectorAll('section[data-pages]')];
-    const sec = sections.find(s => (s.dataset.pages || '').split(/\s+/).includes(page)) || doc.getElementById('records') || sections[0];
+    const tab = new URL(location.href).searchParams.get('tab') || '';
+    const sec = pdhHelpChapter(sections, page, tab) || doc.getElementById('records') || sections[0];
     if(!sec) throw new Error('kein Kapitel');
+    // Anleitungen zum offenen Reiter stehen vor dem übrigen Kapitel
+    const own = tab ? [...sec.querySelectorAll('[data-tabs]')].filter(e => e.dataset.tabs.split(/\s+/).includes(tab)) : [];
+    const head = sec.querySelector('h2');
+    if(head) head.after(...own);
     // Styles und SVG-Definitionen der Illustrationen mitnehmen
     const extras = [...doc.querySelectorAll('style'), ...doc.querySelectorAll('body > svg')].map(e => e.outerHTML).join('');
     box.innerHTML = extras + sec.innerHTML;
     if(typeof initAttachmentGalleries === 'function') initAttachmentGalleries();
     const link = document.getElementById('ctx-help-chapter');
-    if(link) link.href = '/help#' + sec.id;
+    if(link) link.href = '/help#' + ((own.find(e => e.id) || sec).id);
     // Kapitel-interne Links (#…) ins Handbuch umleiten
     box.querySelectorAll('a[href^="#"]').forEach(a => a.href = '/help' + a.getAttribute('href'));
   } catch(e){ pdhHelpLoaded = false; box.textContent = 'Hilfe konnte nicht geladen werden (' + e.message + ').'; }

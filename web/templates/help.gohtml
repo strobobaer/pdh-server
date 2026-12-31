@@ -432,7 +432,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Kommentar:</b> kurz, was gemacht wurde – erscheint als Maßnahme im Verlauf. Bei Tickets, Störungen und Aufgaben optional die <b>Ursache</b>.</li>
       <li><b>Fertig</b> macht die Reservierungen zum Verbrauch und schließt ab. <b>Geht noch weiter</b> speichert Zeit, Reservierung und Kommentar – der Vorgang bleibt <i>in Bearbeitung</i>, z. B. bei Schichtende. Fehlen Teile oder eine Antwort, tippe <b>Warten</b>: Wähle unter <b>Wiedervorlage am</b> ein Datum (Schnellwahl <b>Morgen</b>, <b>1 Woche</b>, <b>2 Wochen</b>), trage auf Wunsch ein, worauf du wartest, und tippe <b>Warten speichern</b>. Gespeichert wird dasselbe wie bei „Geht noch weiter“ (Zeit, wer dabei war, Kommentar, Ursache; Messwerte und Material bleiben), nichts wird abgeschlossen, und der Vorgang steht auf <a href="#wiedervorlage">Wartet mit Wiedervorlage</a>. Wartet er schon, heißt die Taste <b>Weiter warten</b>. Du siehst sie, wenn du den Vorgang bearbeiten darfst oder an ihm beteiligt bist.</li>
     </ol>
-    Die Ausgewählten bekommen denselben Zeitraum als <b style="color:var(--amber)">gelben Eintrag</b> in ihre Zeiterfassung und einen Chat-Hinweis von „Service“. Erst wenn sie ihn mit dem <b style="color:var(--green)">grünen Haken</b> bestätigen, zählt die Zeit (<a href="#time">mehr</a>).</div>
+    Die Ausgewählten bekommen denselben Zeitraum als <b style="color:var(--warn-text)">gelben Eintrag</b> in ihre Zeiterfassung und einen Chat-Hinweis von „Service“. Erst wenn sie ihn mit dem <b style="color:var(--ok-text)">grünen Haken</b> bestätigen, zählt die Zeit (<a href="#time">mehr</a>).</div>
   <ul>
     <li>Bei <b>Wartungen</b> mit Checkliste ist die <b>Checkliste der erste Schritt</b> des Assistenten – Punkt für Punkt mit Foto je Punkt, auch am Leitstand. Beim Abschluss entsteht das Wartungsprotokoll als PDF an Auftrag und Anlage (<a href="#maintenance">mehr</a>).</li>
     <li id="completion-downtime"><b>Stillstandszeit bei Störungen:</b> Im letzten Schritt fragt der Assistent bei einer Störung mit Anlage: <b>Wie lange stand die Anlage wegen dieser Störung?</b> Trage die Dauer in Minuten ein (Schnellwahl <b>30 min</b> bis <b>8 h</b>) und wähle auf Wunsch einen <b>Grund</b>. Mit <b>Fertig</b> entsteht an der Anlage ein Stillstand: Das Ende ist der Zeitpunkt des Fertigmeldens, der Beginn liegt die eingetragene Dauer davor. Er erscheint unter <b>Stillstände</b> und zählt in der Auswertung. <b>Leer lassen oder 0</b> heißt: kein Stillstand – die Störung bleibt eine Störung ohne Stillstandszeit. Gibt es zur Störung schon einen Stillstand (aus dem Abgleich oder vom Terminal), zeigt der Assistent dessen Dauer und legt <b>keinen zweiten</b> an; dasselbe gilt, wenn sich an der Anlage schon ein anderer Stillstand mit dem Zeitraum überschneidet. Das Feld siehst du nur mit dem Recht <b>Stillstände bearbeiten</b> (<code>downtime.edit</code>) für die Anlage. Es gilt am Rechner, auf der Tafel und am Terminal; das Fertigmelden selbst scheitert nie daran – lässt sich der Stillstand nicht anlegen, steht ein Hinweis da, und du trägst ihn unter <b>Stillstände</b> nach. Ein Stillstand entsteht aus dem Abgleich nur, wenn in der Beschreibung oder in einem Kommentar das Wort „Stillstand“ (oder ein ähnliches) steht.</li>
@@ -2577,7 +2577,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Kopf, Messersatz und Kleinteile</b> stehen in eigenen Zeilen. Der Satz im Kopf hat eine eigene Laufleistung; den Wechsel und den Messertausch zählt nur der Kopf. Ein außerplanmäßiger Messertausch steht als „Messer getauscht“ da. Beim Anteil außerplanmäßiger Wechsel und bei den Gründen zählt er nicht mit; dort geht es nur um den Wechsel an der Einsatzstelle.</li>
       <li><b>Anlage:</b> Eine Schärfung oder Ausmusterung zählt bei der Anlage, an der das Werkzeug zuletzt war. Schärfungen von Kleinteilen gehören zu keiner Anlage und stehen unter „ohne Anlage“. Filterst du nach einer Anlage, fehlen sie samt ihren Kosten; ein Satz über den Tabellen nennt die Zahl.</li>
     </ul>
-    <p>Du siehst nur Werkzeuge deiner Abteilungen. Einsätze, Schärfungen und Ausmusterungen an Anlagen, die du nicht siehst, zählen im Zeitraum nicht mit; dann steht ein Satz dabei. Gilt ein Filter aus einem gespeicherten Link nicht mehr, steht auch das dabei; eine Datei gibt es dann nicht. Kosten siehst du nur bei Werkzeugen, die du schärfen oder pflegen darfst. Für alles, was Arbeitszeit in Euro enthält, brauchst du zusätzlich das eigene Recht dafür; ohne es fehlen die Summe der Schärfkosten und die Kosten je Einheit auf der Seite und in jeder Datei. Eine Auswertung nach Personen gibt es nicht.</p>
+    <p>Du siehst nur Werkzeuge deiner Abteilungen. Einsätze, Schärfungen und Ausmusterungen an Anlagen, die du nicht siehst, zählen im Zeitraum nicht mit; dann steht ein Satz dabei. Gilt ein Filter aus einem gespeicherten Link nicht mehr oder ist eine Angabe darin ungültig (zum Beispiel ein falsches Datum), steht auch das dabei; eine Datei gibt es aus so einem Link nicht. Liegt „Von“ nach „Bis“, tauscht das PDH die beiden Tage und sagt es. Ein Zeitraum umfasst höchstens fünf Jahre. Kosten siehst du nur bei Werkzeugen, die du schärfen oder pflegen darfst. Für alles, was Arbeitszeit in Euro enthält, brauchst du zusätzlich das eigene Recht dafür; ohne es fehlen die Summe der Schärfkosten und die Kosten je Einheit auf der Seite und in jeder Datei. Eine Auswertung nach Personen gibt es nicht.</p>
   </div>
   <div class="hb-howto"><b><i class="ti ti-package"></i> So übernimmst du ein Werkzeug aus dem Lager</b>
     <ol class="hb-steps">
@@ -4049,7 +4049,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Wurde ein <a href="#it-loeschen">IT-Asset gelöscht</a>, bleiben seine Zeiten in Liste, Summen und Export. An der Buchung steht „gelöschtes IT-Asset“; den Namen sieht, wer IT-Assets ansehen darf.</li>
     </ol>
     In die Summe zählen nur beendete, bestätigte Buchungen; laufende und unbestätigte stehen als Hinweis darunter. Die <b>Summe</b> sieht jeder, der den Datensatz sehen darf. <b>Einzelbuchungen anderer</b> und die Aufteilung <b>je Person</b> siehst du nur mit „Zeiten aller sehen“ (überall oder in der Abteilung), als Vorgesetzte oder als Zeiterfassungs-Administrator – eigene Buchungen immer. Ohne dieses Recht siehst du nur die <b>Summe</b>, den Verlauf je Monat und die Aufteilung nach Ziel – keine Zahl der Buchungen, keine Personenzahl, keine Daten und keine Zähler fremder laufender oder unbestätigter Buchungen. Das gilt auch, wenn die Summe gerade nur aus deinen eigenen Buchungen besteht. Mit dem Recht nur in einer Abteilung zählen Buchungszahl, Personenzahl, Datumsbereich und die Zahl am Reiter nur Buchungen, die du auch in der Liste siehst. In der CSV bleibt die Anlage leer („–“), wenn du ihren Pfad nicht sehen darfst.</div>
-  <div class="hb-howto"><b><i class="ti ti-clock-exclamation" style="color:var(--amber)"></i> So bestätigst du Zeiten, die Kollegen für dich eingetragen haben</b>
+  <div class="hb-howto"><b><i class="ti ti-clock-exclamation" style="color:var(--warn-text)"></i> So bestätigst du Zeiten, die Kollegen für dich eingetragen haben</b>
     <ol class="hb-steps">
       <li>Hat dich jemand beim Abschluss eines Vorgangs als „dabei“ eingetragen, bekommst du einen Chat-Hinweis von „Service“.</li>
       <li>Unter <b>Zeitbuchungen</b> steht oben die gelbe Karte <b>Zu bestätigen</b>; in der Liste ist der Eintrag gelb hinterlegt.</li>
@@ -4141,7 +4141,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     Gezählt werden Arbeitstage Mo–Fr ohne Feiertage und Betriebsruhe. Krankmeldungen gelten sofort. Beantragte Einträge kannst du selbst stornieren.</div>
   <p>Wer genehmigt, sieht <b>Offene Anträge</b> mit Hinweisen: eingeteilte Schichten im Zeitraum und Kollegen der Abteilung, die gleichzeitig fehlen. Beim Genehmigen können die Schichten im Zeitraum gleich entfernt werden. Darunter: Teamkalender je Monat und die <b>Urlaubsansprüche</b> je Person (Anspruch und Übertrag). Ohne das Recht „Abwesenheitsgrund aller sehen“ zeigt PDH bei Kollegen nur „abwesend“. In der Zeile <b>Abwesend</b> und im Schichtplan-PDF steht für alle nur „Urlaub“ oder „abwesend“.</p>
   <h3><i class="ti ti-tool"></i> Wartungsplanung</h3>
-  <p>Monatskalender mit offenen Wartungen, <b>geplanten Wartungsterminen</b> aus dem Jahresplan (gestrichelt, „geplant“) und Prüfpflichten. Geplante Termine zählen bei den Stunden und Warnungen mit – so siehst du früh, ob genug Leute da sind. Je Tag steht, wie viele Leute im Dienst sind (<i class="ti ti-users"></i>) und wie viele Stunden Wartung geplant sind. <span style="color:var(--red)">Rot</span>: Eine zuständige Person ist abwesend; den Grund liest nur, wer die Abwesenheiten sehen darf. <span style="color:var(--amber)">Gelb</span>: Eine zuständige Person hat an dem Tag keine Schicht oder niemand ist zugewiesen. Ein Klick öffnet den Dialog zum <b>Verschieben</b> und <b>Zuweisen</b> – oben in der Auswahl stehen die Leute, die an dem Tag Dienst haben. Bei mehreren Zuständigen steht „Anna +2“; wechselst du die Person, bleiben die weiteren.</p>
+  <p>Monatskalender mit offenen Wartungen, <b>geplanten Wartungsterminen</b> aus dem Jahresplan (gestrichelt, „geplant“) und Prüfpflichten. Geplante Termine zählen bei den Stunden und Warnungen mit – so siehst du früh, ob genug Leute da sind. Je Tag steht, wie viele Leute im Dienst sind (<i class="ti ti-users"></i>) und wie viele Stunden Wartung geplant sind. <span style="color:var(--err-text)">Rot</span>: Eine zuständige Person ist abwesend; den Grund liest nur, wer die Abwesenheiten sehen darf. <span style="color:var(--warn-text)">Gelb</span>: Eine zuständige Person hat an dem Tag keine Schicht oder niemand ist zugewiesen. Ein Klick öffnet den Dialog zum <b>Verschieben</b> und <b>Zuweisen</b> – oben in der Auswahl stehen die Leute, die an dem Tag Dienst haben. Bei mehreren Zuständigen steht „Anna +2“; wechselst du die Person, bleiben die weiteren.</p>
   <h3 id="planer-projekteinsaetze"><i class="ti ti-users-group"></i> Projekteinsätze (neue Oberfläche)</h3>
   <p>Der Reiter zeigt acht Wochen: wer für welches <a href="#projektressourcen">Projekt geplant</a> ist, mit Zeitraum, Stunden und den Hinweisen <b>Doppelbelegung</b> und <b>Abwesenheit</b>. Mit den Pfeilen blätterst du. Du brauchst <b>Projekte ansehen</b> und siehst nur Projekte und Personen, die du sehen darfst. Personen und Abteilungen erscheinen nur mit <b>Planer ansehen</b> für ihre Abteilung. Geplant wird am Projekt; hier wird nichts gesperrt.</p>
   <h3><i class="ti ti-template"></i> Schichtmodelle &amp; Vorlagen</h3>
@@ -4723,7 +4723,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
 
 <section class="hb-ch" id="trainings" data-title="Schulungen &amp; Qualifikationen" data-pages="trainings">
   <h2><i class="ti ti-school"></i> Schulungen &amp; Qualifikationen</h2>
-  <p>Die <b>Schulungsmatrix</b> zeigt je Person, welche Schulungen und Qualifikationen sie braucht und ob ein gültiger, unterschriebener Nachweis vorliegt: <span style="color:var(--green)">gültig</span>, <span style="color:var(--amber)">läuft bald ab</span>, <span style="color:var(--red)">abgelaufen</span> bzw. <span style="color:var(--red)">fehlt</span>, oder <b>Termin geplant</b>. Pflichtfelder sind umrandet; in der Zelle steht, bis wann der Nachweis gilt. Jede Person sieht ihren eigenen Stand unter <b>Meine Schulungen</b> und im Benutzerstamm im Reiter <b>Schulungen</b>.</p>
+  <p>Die <b>Schulungsmatrix</b> zeigt je Person, welche Schulungen und Qualifikationen sie braucht und ob ein gültiger, unterschriebener Nachweis vorliegt: <span style="color:var(--ok-text)">gültig</span>, <span style="color:var(--warn-text)">läuft bald ab</span>, <span style="color:var(--err-text)">abgelaufen</span> bzw. <span style="color:var(--err-text)">fehlt</span>, oder <b>Termin geplant</b>. Pflichtfelder sind umrandet; in der Zelle steht, bis wann der Nachweis gilt. Jede Person sieht ihren eigenen Stand unter <b>Meine Schulungen</b> und im Benutzerstamm im Reiter <b>Schulungen</b>.</p>
   <div class="hb-howto"><b><i class="ti ti-books"></i> Katalog einrichten</b> (Recht „Schulungen &amp; Qualifikationen verwalten“)
     <ol class="hb-steps">
       <li><b>Schulungen</b> → Reiter <b>Katalog</b> → <b>Neu im Katalog</b>: Bezeichnung, Art (Schulung/Unterweisung oder Qualifikation), <b>Verantwortlich</b>, Wiederholung in Monaten (0 = einmalig) und wie viele Tage vor Ablauf sie fällig wird.</li>
@@ -5047,7 +5047,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <p>Eingeschaltet gilt: Karten nimmt das PDH nur von gekoppelten Terminals an, die über das Tailnet kommen.</p></div>
   <div class="hb-howto" id="hb-card-cf"><b><i class="ti ti-cloud-lock"></i> So lässt du Karten auch an Terminals über Cloudflare zu</b>
     <ol class="hb-steps">
-      <li>Voraussetzung: Mindestens ein gekoppeltes Terminal hat sich in den letzten 10 Minuten mit <b>eigenem Zugang</b> über Cloudflare gemeldet (<a href="#hb-warp-terminals">mehr</a>).</li>
+      <li>Voraussetzung: Mindestens ein gekoppeltes Terminal hat sich in den letzten 10 Minuten mit <b>eigenem Zugang</b> über Cloudflare gemeldet (<a href="#hb-warp-terminals">mehr</a>). Vorher steht statt des Knopfs nur ein Hinweis. Schalte das Terminal außerhalb des Firmennetzes ein, warte kurz und lade die Seite neu.</li>
       <li>Drücke in der Karte <b>Anmeldung mit Karte</b> auf <b>Auch an Terminals über Cloudflare</b> und bestätige.</li>
       <li>Zurück geht es mit <b>Karten wieder nur über das Tailnet</b>.</li>
     </ol>
@@ -5136,7 +5136,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <ol class="hb-steps">
       <li>Dem API-Token bei Cloudflare zusätzlich das Recht <b>Zugriff: Dienst-Token → Bearbeiten</b> (Access: Service Tokens, beim <b>Konto</b>) geben.</li>
       <li>Das Terminal wie gewohnt <b>koppeln</b> – im Haus oder über das Tailnet, nicht über Cloudflare.</li>
-      <li>In der Karte <b>Terminals mit eigenem Zugang</b> das Terminal wählen, Kennwort eingeben und <b>Zugang geben</b> drücken.</li>
+      <li>In der Karte <b>Terminals mit eigenem Zugang</b> das Terminal wählen, Kennwort eingeben und <b>Zugang geben</b> drücken. Steht dort „Noch kein Terminal gekoppelt“, fehlt der Schritt davor.</li>
       <li>In der Karte <b>Zugang für Terminals</b> den Namen prüfen und <b>Einschalten</b> drücken. Das PDH prüft auch hier zuerst von außen.</li>
       <li>Das Terminal holt sein Geheimnis <b>selbst</b> ab, solange es im Haus über <b>https</b> oder über das Tailnet verbunden ist. In der Liste wechselt es von „wartet darauf, dass das Terminal den Zugang abholt“ auf „eingerichtet“. Kommt es über Cloudflare, steht dort der Zeitpunkt.</li>
     </ol>
@@ -5169,7 +5169,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   {{template "hb-shots" (dict "Ref" (index $s "cloudflare-geraete") "Can" $can)}}
 </section>
 
-<section class="hb-ch" id="internetzugang" data-title="Internetzugang (Firewall, Proxy &amp; Stammzertifikat)" data-pages="server-config">
+<section class="hb-ch" id="internetzugang" data-title="Internetzugang (Firewall, Proxy &amp; Stammzertifikat)" data-pages="server-config" data-tabs="internet">
   <h2><i class="ti ti-world-check"></i> Internetzugang (Firewall, Proxy &amp; Stammzertifikat)</h2>
   <p>Updates, E-Mail über Microsoft 365, Copilot, Push und andere Dienste brauchen das Internet. Steht eine Firewall davor, siehst du unter <b>Verwaltung → Einstellbaum → Netzwerk &amp; Fernzugang → Internetzugang</b>, was durchkommt und was nicht. Die Seite gibt es nur in der neuen Oberfläche und nur für <b>Administratoren</b> mit dem Recht „Server-Einstellungen“ ohne Abteilungsgrenze. Ab Werk ist nichts eingetragen; ohne Firewall brauchst du hier nichts zu tun.</p>
   <h3>Was die Firewall tun kann</h3>
@@ -5445,7 +5445,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <ol class="hb-steps">
       <li><b>Server-Einstellungen</b> öffnen. Stehen noch sicherheitsrelevante Werte in <code>.env.docker</code>, erscheint oben ein gelber Hinweis; die betroffenen Reiter haben einen gelben Punkt.</li>
       <li><b>Alle in die Datenbank übernehmen</b> – oder im Reiter (z. B. <b>Microsoft 365</b>) <b>In die Datenbank übernehmen</b>. Die Werte werden verschlüsselt gespeichert und gelten ab sofort aus der Datenbank; die Felder sind jetzt bearbeitbar.</li>
-      <li>Im Reiter <b>Verbindung testen</b> (Microsoft 365, Nextcloud, Übersetzung, E-Mail, Datenbank, Copilot). Der Punkt am Reiter wird <span style="color:var(--green)">grün</span>.</li>
+      <li>Im Reiter <b>Verbindung testen</b> (Microsoft 365, Nextcloud, Übersetzung, E-Mail, Datenbank, Copilot). Der Punkt am Reiter wird <span style="color:var(--ok-text)">grün</span>.</li>
       <li>Bei Grün erscheint <b>Aus .env.docker entfernen</b>: Der Update-Agent kommentiert die Zeilen in <code>.env.docker</code> aus – ohne den Wert. Ohne Update-Agent die Zeilen von Hand löschen.</li>
     </ol>
     In <code>.env.docker</code> bleiben nur Werte, die Docker selbst braucht: Datenbank-Zugang, Update-Agent-Token, Grafana-Passwörter, Port und Projektname. Den Schlüssel <code>PDH_SETTINGS_KEY</code> (in <code>pdh.env</code> bzw. <code>.env</code>) unbedingt mitsichern – ohne ihn sind die verschlüsselten Werte nach einer Wiederherstellung nicht lesbar.</div>
@@ -5561,7 +5561,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Speichern</b> – wirkt sofort.</li>
     </ol>
     Bei „auto“ übersetzt DeepL alle Sprachen, die es kann; Mazedonisch, Kroatisch, Serbisch, Bosnisch, Albanisch, Persisch und Vietnamesisch übernimmt der Copilot. Fällt DeepL aus, springt der Copilot ein. Jeder Text wird je Sprache nur einmal übersetzt und für alle Benutzer zwischengespeichert; ein halbes Jahr nicht mehr gebrauchte Übersetzungen werden gelöscht.</div>
-  <div class="hb-howto" id="hb-cloudflare-api"><b><i class="ti ti-world-cog"></i> So pflegst du DNS, Proxy und Tunnel-Ziele bei Cloudflare im PDH</b>
+  <div class="hb-howto" id="hb-cloudflare-api" data-tabs="cloudflare"><b><i class="ti ti-world-cog"></i> So pflegst du DNS, Proxy und Tunnel-Ziele bei Cloudflare im PDH</b>
     <ol class="hb-steps">
       <li>Im Cloudflare-Dashboard oben rechts <b>Mein Profil → API-Tokens → Token erstellen</b>. Rechte: <b>Zone lesen</b>, <b>DNS bearbeiten</b>, <b>Zonen-Einstellungen bearbeiten</b> (Zone) und <b>Cloudflare Tunnel bearbeiten</b> (Konto). Auf die eigene Domain beschränken. Den Wert einmal kopieren.</li>
       <li>Server-Einstellungen → Reiter <b>Cloudflare-Tunnel</b>: <b>API-Token</b> und <b>Domain</b> (z. B. <code>firma.de</code>) eintragen und speichern. Der Token wird verschlüsselt gespeichert.</li>
@@ -5572,7 +5572,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>DNS-Einträge:</b> Einträge der Arten A, AAAA, CNAME und TXT anlegen und löschen. Ein Klick auf <b>an</b>/<b>aus</b> in der Spalte Proxy schaltet um, ob der Name über Cloudflare läuft oder direkt auf den Server zeigt. Namen, die auf den Tunnel zeigen, laufen immer über den Proxy.</li>
     </ol>
     Das PDH ändert bei Cloudflare nichts von selbst – mit einer Ausnahme: Wird ein MQTT-Name scharf oder ändert sich sein WebSocket-Port, schreibt es dessen Tunnel-Zeile selbst (einen fremden DNS-Eintrag ersetzt es nie). Die Ziele im Tunnel heißen <code>127.0.0.1</code> statt <code>localhost</code>, weil <code>localhost</code> am Server oft zuerst die IPv6-Adresse ist. Jede Änderung geht als Nachricht an alle Administratoren und steht im Protokoll. Auch die Meldungen der Karte selbst (z. B. ein fehlendes Recht am Token) stehen im Protokoll, Bereich <b>cloudflare</b>. Die Karte sieht, wer das Recht <b>Cloudflare verwalten (DNS, Proxy, Tunnel)</b> hat. Meldet die Karte „lehnt den API-Token ab“, fehlt dem Token ein Recht oder die Domain. Die Ziele im Tunnel brauchen zusätzlich den Tunnel-Token. Zertifikate von Let's Encrypt holt das PDH ebenfalls über diese Anbindung – siehe <a href="#hb-zertifikate">Zertifikate, Namen im Haus und Full (strict)</a>.</div>
-  <div class="hb-howto" id="hb-ssh-cloudflare"><b><i class="ti ti-terminal-2"></i> So schaltest du den SSH-Zugang über Cloudflare frei</b>
+  <div class="hb-howto" id="hb-ssh-cloudflare" data-tabs="cloudflare"><b><i class="ti ti-terminal-2"></i> So schaltest du den SSH-Zugang über Cloudflare frei</b>
     Mit dieser Karte erreichst du den Server per SSH von außen, ohne einen Port im Router zu öffnen – nur für kurze Zeit und nur hinter einer Anmeldung bei Cloudflare Access. Sie steht in den Server-Einstellungen im Reiter <b>Cloudflare-Tunnel</b>. Voraussetzungen: ein laufender sshd (im Verbund mit zwei Servern gilt zusätzlich <a href="#hb-ssh-verbund-frei">dieser Abschnitt</a>), ein Cloudflare-Tunnel, den das PDH verwaltet, und die Rechte „SSH-Zugang über Cloudflare freischalten und beenden“ und „Cloudflare verwalten“ (beide überall).
     <ol class="hb-steps">
       <li>Im Cloudflare-Dashboard dem API-Token zusätzlich das Recht <b>Konto → Zero Trust → Zugriff: Apps und Richtlinien → Bearbeiten</b> geben. Fehlt es, nennt die Karte das fehlende Recht. Alternativ legst du die Access-Anwendung selbst an und trägst ihren Namen unter <b>Eigene Access-Anwendung</b> ein; das PDH prüft sie dann nur (nicht im Verbund, dort legt immer das PDH sie an). Die Anwendung muss vom Typ <b>Self-hosted</b> sein, ihre <b>Allow</b>-Richtlinien dürfen nur <b>Emails</b> nennen (keine IP-Adressen, Länder, Domains, Gruppen, „Everyone“ oder Service-Tokens; „Bypass“ ist nicht erlaubt), und keine weitere Access-Anwendung darf denselben Namen lockerer schützen (z. B. mit einem Pfad oder einem Platzhalter).</li>
@@ -5587,7 +5587,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <p><b>Was der sshd sieht:</b> Über den Tunnel kommt jede Verbindung von <code>127.0.0.1</code>. <b>fail2ban</b> nützt hier nichts (oder sperrt den Tunnel als Ganzes), das Protokoll des Servers zeigt keine echte Herkunft, und <code>Match</code>-Regeln für 127.0.0.1 gälten für alle aus dem Internet. Wer sich angemeldet hat, zeigt Cloudflare unter <b>Zero Trust → Logs → Access</b>.</p>
     <p><b>Schlüssel für den SSH-Zugang:</b> Die Karte hat den Abschnitt „Schlüssel für den SSH-Zugang“ (sichtbar und bedienbar nur mit den Rechten für SSH-Zugang und Cloudflare überall). Er zeigt <b>kein Schlüssel</b>, <b>Schlüssel übernommen</b> oder <b>abweichend</b> (der Eintrag in <code>authorized_keys</code> passt nicht zur Merkliste des PDH). Mit <b>Schlüssel erzeugen</b> legt der Update-Agent ein ed25519-Paar an und trägt nur den öffentlichen Teil in die <code>authorized_keys</code> des Dienstkontos ein (nie root). Den <b>privaten Schlüssel zeigt die Karte genau einmal</b> mit Warnung und Download; das PDH speichert und protokolliert ihn nicht, und er verschwindet nach 5 Minuten oder beim Verlassen der Seite. Besser ist <b>Eigenen Schlüssel übernehmen</b>: Füge deinen öffentlichen Schlüssel ein, dann sieht der Server nie einen privaten. Es werden nur sichere Arten und eine einzelne Zeile ohne Optionen oder Befehle angenommen. Übernehmen ist wiederholbar, es gibt vorher eine Sicherung der Datei, und vorhandene Schlüssel werden nie gelöscht. <b>Entfernen</b> löscht nur Schlüssel, die das PDH selbst eingetragen hat. Der Agent setzt beim Eintragen selbst die Option <code>from="127.0.0.1,::1"</code>: Der Schlüssel gilt dann nur für Verbindungen, die vom Server selbst kommen (Loopback) – so kommt der Cloudflare-Tunnel an (Anmeldung mit <code>cloudflared access ssh</code>); das gilt allerdings für jeden Prozess auf diesem Server. Zusätzlich sperrt der Agent immer die Weiterleitung von Agent und X11 (<code>no-agent-forwarding</code>, <code>no-X11-forwarding</code>). Setzt du den Haken „Auch direkt im Firmennetz erlauben“, bleibt die Option weg und der Schlüssel gilt auch für ein normales <code>ssh</code> im Firmennetz. Erzeugen, Übernehmen und Entfernen fragen nach deinem Kennwort und verlangen zusätzlich das Recht <b>Terminal zum Linux-Host (services.terminal) überall</b>, weil ein Schlüssel dem Zugang zum Server entspricht; wer nur „SSH-Zugang über Cloudflare“ und „Cloudflare verwalten“ hat, sieht den öffentlichen Schlüssel und den Fingerabdruck, ändert aber nichts. Ohne diese Rechte zeigt die Karte nur, ob ein Schlüssel eingerichtet ist. Das Recht „SSH-Zugang über Cloudflare“ selbst bleibt unverändert; der Hinweis zum zusätzlichen Recht steht nur hier und in der Karte. Sind mehrere Zeilen mit eigener Kennzeichnung oder fremden Optionen in der Datei, entfernt das PDH nur Zeilen ohne fremde Optionen. Am Spiegel und in der Wartung ist alles gesperrt. Im Verbund gelten Eintragen und Entfernen für <a href="#hb-ssh-verbund">beide Server</a>. Am Spiegel lässt sich nichts ändern: Rollen tauschen oder am Server direkt in <code>~/.ssh/authorized_keys</code> löschen. Der private Schlüssel steht nach dem Erzeugen versteckt in der Seite und erscheint erst mit „Anzeigen“; nach dem Download wird er wieder verborgen. Der Update-Agent muss dafür aktuell sein.</p>
     <p><b>Nur über diese Karte:</b> Unter „DNS, Proxy und Tunnel-Ziele“ lässt sich kein Ziel zum SSH-Dienst anlegen und das Ziel dieser Karte nicht ändern. Gibt es im Tunnel ein SSH-Ziel ohne Access, warnt das PDH.</p></div>
-  <div class="hb-howto" id="hb-ssh-verbund"><b><i class="ti ti-server-2"></i> SSH im Verbund: zwei Server, ein Schlüssel</b>
+  <div class="hb-howto" id="hb-ssh-verbund" data-tabs="cloudflare"><b><i class="ti ti-server-2"></i> SSH im Verbund: zwei Server, ein Schlüssel</b>
     Laufen zwei Server im Ausfallschutz, zeigt die Karte <b>SSH-Zugang über Cloudflare</b> unter <b>Server im Verbund</b> beide Server: Rolle, SSH-Dienst, Schlüssel und den Fingerabdruck des Host-Schlüssels. „Unbekannt“ heißt: Der Server ist nicht erreichbar oder läuft noch mit einer älteren Version.
     <ol class="hb-steps">
       <li><b>Schlüssel eintragen:</b> Schlüssel erzeugen oder übernehmen wie am Einzelserver. Das PDH trägt ihn an beiden Servern ein. Ist der andere aus, sagt es die Karte, und das PDH holt es nach. Kommt vorher ein Rollentausch, trägst du ihn noch einmal ein.</li>
@@ -5612,7 +5612,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <p><b>„Lässt sich nicht eindeutig dem PDH zuordnen“:</b> Beim Nachsehen löscht das PDH bei Cloudflare nur, was sicher von ihm stammt: den DNS-Namen mit dem Vermerk <code>PDH: SSH</code> auf den eigenen Tunnel, wenn es zum selben Namen keinen weiteren Eintrag gibt, und das SSH-Ziel samt Access-Anwendung, wenn beide zusammengehören. Alles andere bleibt stehen – auch ein SSH-Ziel, das du selbst im Tunnel angelegt hast –, und die Karte warnt rot mit dem Namen. <b>Der Zugang kann darüber noch offen sein:</b> Gibt es in der Domain einen DNS-Platzhalter (<code>*.firma.de</code>), führt er auch ohne eigenen DNS-Eintrag zum Ziel im Tunnel. Prüfe ihn im Cloudflare-Konto und entferne ihn dort von Hand. Beim nächsten Lauf (alle 5 Minuten) verschwindet die Warnung.</p>
     <p><b>Lange Arbeiten:</b> Ein Rollentausch trennt SSH und das Terminal im Browser. Starte lange Befehle deshalb in <code>tmux</code>: <code>tmux new -s arbeit</code> öffnen, darin arbeiten, und nach einer Trennung auf demselben Server mit <code>tmux attach -t arbeit</code> weitermachen. Startet der Server selbst neu, ist auch die Sitzung weg.</p>
     <p><b>Widget „Server-Zugänge“:</b> Es zeigt auf der Startseite, ob SSH über Cloudflare zu ist, den SSH-Dienst und die Schlüssel je Server und offene Terminals. Es sieht nur, wer auch die Karte sieht.</p></div>
-  <div class="hb-howto" id="hb-cloudflare-mtls"><b><i class="ti ti-shield-lock"></i> So behebst du: Nextcloud-App fragt über das Internet nach einem Zertifikat</b>
+  <div class="hb-howto" id="hb-cloudflare-mtls" data-tabs="cloudflare"><b><i class="ti ti-shield-lock"></i> So behebst du: Nextcloud-App fragt über das Internet nach einem Zertifikat</b>
     <b>Ursache:</b> Bei Cloudflare ist für den Namen der Nextcloud „mTLS“ (Client-Zertifikate) eingeschaltet. Dann verlangt Cloudflare von jedem Gerät ein Zertifikat, das Cloudflare selbst ausgestellt hat. Die Zertifikate des PDH kennt Cloudflare nicht – die App fragt nach einem Zertifikat, das es nicht gibt. Ohne mTLS schützt von außen die Anmeldung; im Firmennetz gilt weiter die Zertifikatspflicht von nginx.
     <ol class="hb-steps">
       <li><b>Server-Einstellungen → Reiter Cloudflare-Tunnel</b> öffnen. Das Cloudflare-Token muss eingetragen sein.</li>
@@ -5680,7 +5680,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Einen Eintrag, den jemand von Hand unter einem verwalteten Namen angelegt hat, überschreibt das PDH erst nach Rückfrage und löscht ihn beim Entfernen des Namens nicht. Gelöscht werden nur Einträge, die das PDH selbst angelegt hat.</li>
       <li>Ist die UDM Pro nicht erreichbar oder fehlt dem Schlüssel das Recht, nennt die Karte den Grund. Zertifikate und nginx bleiben davon unberührt.</li>
     </ul></div>
-  <div class="hb-howto" id="hb-omada"><b><i class="ti ti-access-point"></i> So bindest du einen Omada-Controller an</b>
+  <div class="hb-howto" id="hb-omada" data-tabs="omada"><b><i class="ti ti-access-point"></i> So bindest du einen Omada-Controller an</b>
     Habt ihr Netzgeräte von TP-Link mit einem Omada-Controller im Haus, kann das PDH sie für den <a href="#it-net">Netz-Abgleich der IT-Assets</a> lesen. Die Zugangsdaten trägst du in den Server-Einstellungen im Reiter <b>Omada</b> ein. Den Reiter sieht, wer das Recht „Omada-Controller anbinden“ hat. Die Anbindung ist ein Zusatz – ohne sie läuft alles wie bisher.
     <ol class="hb-steps">
       <li>Am Omada-Controller unter <b>Einstellungen → Platform Integration → Open API</b> eine Anwendung im Modus <b>Client</b> anlegen. Die Rolle <b>Viewer</b> genügt, denn das PDH liest nur. Dort stehen danach <b>Omada-ID</b>, <b>Client-ID</b> und <b>Client-Secret</b>.</li>
@@ -5697,7 +5697,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Am Spiegelserver und während einer Wartungssperre lässt sich die Anbindung nicht ändern.</li>
       <li>Speichern und Bestätigen stehen im Server-Protokoll und gehen als Meldung an die Administratoren – ohne das Secret.</li>
     </ul></div>
-  <div class="hb-howto" id="hb-snmp"><b><i class="ti ti-network"></i> So legst du ein SNMP-Zugangsprofil an</b>
+  <div class="hb-howto" id="hb-snmp" data-tabs="snmp"><b><i class="ti ti-network"></i> So legst du ein SNMP-Zugangsprofil an</b>
     Mit SNMP fragt das PDH Geräte ohne Controller für den <a href="#it-net">Netz-Abgleich der IT-Assets</a>. Ein <b>Zugangsprofil</b> legt fest, womit das Gerät arbeitet, und enthält die Zugangsdaten dazu; es gilt für beliebig viele Geräte. Die Profile stehen in den Server-Einstellungen im Reiter <b>SNMP</b>. Den Reiter sieht, wer das Recht „SNMP-Zugangsprofile verwalten“ hat. SNMP ist ein Zusatz – ohne läuft alles wie bisher.
     <ol class="hb-steps">
       <li><b>Server-Einstellungen → Reiter SNMP</b> öffnen. Unter <b>Neues Zugangsprofil</b> einen <b>Namen</b> (z. B. „Switches“) eintragen.</li>
@@ -5763,7 +5763,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Alarm „Quelle ssl-pdh: Der Ordner ist neu dazugekommen, seit dieser Server aktiv wurde …“ oder „Der Partner hat dort schon Dateien ohne Beleg“:</b> Das ist beim ersten Zertifikat im Verbund erwartet und kein Fehler. Auf dem aktiven Server <code>sudo pdh-ha mirror confirm</code> ausführen; der Befehl löst beide Alarme. Bis dahin werden Zertifikate kopiert, Löschungen aber nicht.</li>
       <li><b>Fingerabdruck der UDM Pro geändert:</b> Es gibt keine Verbindung, bis du den neuen Fingerabdruck bestätigst.</li>
     </ul></div>
-  <div class="hb-howto"><b><i class="ti ti-cloud-lock"></i> So machst du das PDH über einen Cloudflare-Tunnel erreichbar</b>
+  <div class="hb-howto" data-tabs="cloudflare"><b><i class="ti ti-cloud-lock"></i> So machst du das PDH über einen Cloudflare-Tunnel erreichbar</b>
     Der Tunnel macht das PDH aus dem Internet erreichbar, ohne dass in der Firewall ein Port geöffnet wird. Du brauchst ein Cloudflare-Konto mit eurer Domain.
     <ol class="hb-steps">
       <li>Im Cloudflare-Zero-Trust-Dashboard <b>Networks → Tunnels → Create a tunnel → Cloudflared</b>, Name z. B. „PDH“.</li>
@@ -5773,7 +5773,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Im Reiter <b>Server</b> die <b>Öffentliche Adresse</b> auf <code>https://pdh.firma.de</code> setzen und im Reiter Cloudflare-Tunnel <b>Tunnel prüfen</b>.</li>
     </ol>
     Das Skript installiert <code>cloudflared</code>, richtet es als Dienst ein (startet mit dem Server) und ersetzt einen vorhandenen Tunnel-Dienst. Es enthält den Token – nach der Einrichtung löschen. Ein neuer Token (z. B. nach „Refresh token“ im Dashboard): eintragen, Skript neu herunterladen und erneut ausführen.</div>
-  <div class="hb-howto"><b><i class="ti ti-cloud-download"></i> So hältst du cloudflared aktuell</b>
+  <div class="hb-howto" data-tabs="cloudflare"><b><i class="ti ti-cloud-download"></i> So hältst du cloudflared aktuell</b>
     Cloudflare unterstützt nur Versionen, die höchstens ein Jahr alt sind. Ist <code>cloudflared</code> zu alt, kann der Tunnel ausfallen – und das PDH ist von außen nicht mehr erreichbar. Die Karte <b>cloudflared auf diesem Server</b> zeigt dir den Stand und spielt neue Versionen ein.
     <ol class="hb-steps">
       <li>Den Reiter <b>Cloudflare-Tunnel</b> öffnen. Die Karte zeigt die installierte und die laufende Version, die neueste bei GitHub und den letzten Lauf.</li>
@@ -7022,7 +7022,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   {{template "hb-shots" (dict "Ref" (index $s "tiabaustein") "Can" $can)}}
 </section>
 
-<section class="hb-ch" id="esppdh" data-title="ESPPDH – eigene Mess- und Zählgeräte" data-pages="esppdh server-config">
+<section class="hb-ch" id="esppdh" data-title="ESPPDH – eigene Mess- und Zählgeräte" data-pages="esppdh server-config" data-tabs="esppdh">
   <h2><i class="ti ti-cpu"></i> ESPPDH – eigene Mess- und Zählgeräte</h2>
   <p>Mit <b>ESPPDH</b> baust du kleine Messgeräte selbst: eine ESP-Platine (ESP32 oder ESP8266), daran ein Stromzähler, eine Stromzange, ein Energiemesser, eine Lichtschranke, ein Fühler für Temperatur oder Raumklima, ein Geber für Druck und Füllstand oder Laser-Abstandssensoren für die Stärke einer Platte. Das PDH erstellt die Firmware für das Gerät; danach sendet das Gerät seine Werte an den eingebauten MQTT-Broker des PDH, die meisten alle 10 Sekunden.</p>
   <p>ESPPDH <b>misst für die Betriebsführung, nicht für die Abrechnung</b>. Die Geräte sind nicht geeicht – für Rechnungen gilt weiter der geeichte Zähler. ESPPDH ist ein Zusatz: Ohne es läuft das PDH wie bisher. Im Docker-Betrieb gibt es ESPPDH nicht. ESPPDH baut auf <b>ESPHome</b> auf (Lizenz GPLv3 bzw. MIT).</p>
@@ -7895,7 +7895,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   {{template "hb-shots" (dict "Ref" (index $s "abgleich") "Can" $can)}}
 </section>
 
-<section class="hb-ch" id="vpn" data-title="VPN ins Maschinennetz" data-pages="vpn">
+<section class="hb-ch" id="vpn" data-title="VPN ins Maschinennetz" data-pages="vpn server-config" data-tabs="vpn">
   <h2><i class="ti ti-shield-lock"></i> VPN ins Maschinennetz</h2>
   <p>Über <b>VPN Maschinennetz</b> (Navigation → Material &amp; Anlagen) kommst du mit Laptop oder Handy von unterwegs ins Maschinennetz – z. B. um mit dem TIA-Portal auf eine Steuerung zu schauen. PDH nutzt dafür <b>WireGuard</b>, das direkt auf dem Server läuft. PDH kann dabei beides sein:</p>
   <ul>
@@ -7906,10 +7906,10 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <div class="hb-howto" id="hb-vpn-status"><b><i class="ti ti-activity"></i> Steht die Verbindung?</b>
     Jedes Gerät, jedes Gateway und jeder Tunnel zeigt seinen Zustand – die Anzeige aktualisiert sich alle 10 Sekunden von selbst:
     <ul>
-      <li><b style="color:var(--green)">verbunden</b> – in den letzten 3 Minuten Kontakt, dazu Absender-Adresse und Datenmenge.</li>
-      <li><b style="color:var(--amber)">getrennt – letzter Kontakt vor …</b> – war verbunden, meldet sich aber nicht mehr (Gerät aus, Tunnel in der App beendet, Router nicht erreichbar).</li>
-      <li><b style="color:var(--amber)">keine Antwort vom Server</b> – ein Tunnel zum Maschinennetz kommt nicht zustande: Endpunkt, Schlüssel und Freigabe am entfernten Server prüfen.</li>
-      <li><b>noch nie verbunden</b> · <b>deaktiviert</b> · <b style="color:var(--red)">gesperrt</b>.</li>
+      <li><b style="color:var(--ok-text)">verbunden</b> – in den letzten 3 Minuten Kontakt, dazu Absender-Adresse und Datenmenge.</li>
+      <li><b style="color:var(--warn-text)">getrennt – letzter Kontakt vor …</b> – war verbunden, meldet sich aber nicht mehr (Gerät aus, Tunnel in der App beendet, Router nicht erreichbar).</li>
+      <li><b style="color:var(--warn-text)">keine Antwort vom Server</b> – ein Tunnel zum Maschinennetz kommt nicht zustande: Endpunkt, Schlüssel und Freigabe am entfernten Server prüfen.</li>
+      <li><b>noch nie verbunden</b> · <b>deaktiviert</b> · <b style="color:var(--err-text)">gesperrt</b>.</li>
     </ul>
     Oben steht die Zusammenfassung, z. B. „Tunnel 1/1 verbunden · Geräte 3/12 verbunden“. WireGuard meldet einen Abbruch nicht sofort: Erst nach etwa 3 Minuten ohne Kontakt gilt eine Verbindung als getrennt.</div>
   <div class="hb-howto" id="hb-vpn-toggle"><b><i class="ti ti-player-pause"></i> So aktivierst bzw. deaktivierst du eine Verbindung</b>
@@ -8054,7 +8054,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   {{template "hb-shots" (dict "Ref" (index $s "datennetz") "Can" $can)}}
 </section>
 
-<section class="hb-ch" id="ausfallschutz" data-title="Ausfallschutz &amp; Wiederaufbau" data-pages="server-config">
+<section class="hb-ch" id="ausfallschutz" data-title="Ausfallschutz &amp; Wiederaufbau" data-pages="server-config" data-tabs="dr">
   <h2><i class="ti ti-shield-check"></i> Ausfallschutz &amp; Wiederaufbau</h2>
   <p>Fällt der Server aus, brennt ab oder wird versehentlich etwas gelöscht, lässt sich alles wiederherstellen. Der Server sichert dafür laufend auf ein <b>Netzlaufwerk</b>: die <b>Datenbank</b> (PDH und Nextcloud), alle <b>Dateien und Einstellungen</b> von PDH, Nextcloud und n8n. Das läuft im Hintergrund über den Update-Agenten – auch wenn das PDH selbst gerade nicht läuft.</p>
   {{template "hb-fig-ausfallschutz"}}
@@ -8184,7 +8184,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   {{template "hb-shots" (dict "Ref" (index $s "ausfallschutz") "Can" $can)}}
 </section>
 
-<section class="hb-ch" id="zwischenspeicher" data-title="Zwischenspeicher (Valkey)" data-pages="server-config">
+<section class="hb-ch" id="zwischenspeicher" data-title="Zwischenspeicher (Valkey)" data-pages="server-config" data-tabs="cache">
   <h2><i class="ti ti-bolt"></i> Zwischenspeicher (Valkey)</h2>
   <p>Der <b>Zwischenspeicher</b> ist eine <b>Grundlage</b>: Mit ihm kann das PDH später unkritische Daten kurz merken, statt sie bei jeder Anfrage aus der Datenbank zu lesen. Er ist ein <b>Zusatz</b>: Ohne ihn läuft das PDH genauso.</p>
   <p><b>Wichtig:</b> Sicherheitsentscheidungen laufen <b>bewusst nicht</b> über den Zwischenspeicher – also nicht die Freigaben der Abteilungsgrenze, nicht die Sicht auf Dateien, nicht die Einstellung „Netze innen/außen“ und keine Rechte. Das PDH kann die Antworten eines solchen Dienstes nicht unabhängig prüfen; deshalb kommen diese Entscheidungen weiter aus der Datenbank bzw. dem Speicher des jeweiligen Servers. Die Einrichtung ist fertig; das PDH legt dort aber bisher bewusst noch nichts ab. Jede Abschrift hält nur wenige Sekunden, jeder Server hat seinen eigenen Zwischenspeicher – für die heutigen Zwischenspeicher im PDH (Entwürfe, Eingaben, Prüfergebnisse) bringt er deshalb noch keinen Gewinn. Er wird erst genutzt, wo das nachweislich nützt und ungefährlich ist.</p>
@@ -8220,7 +8220,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   {{template "hb-shots" (dict "Ref" (index $s "zwischenspeicher") "Can" $can)}}
 </section>
 
-<section class="hb-ch" id="kennwort-tresor" data-title="Kennwort-Tresor" data-pages="server-config">
+<section class="hb-ch" id="kennwort-tresor" data-title="Kennwort-Tresor" data-pages="server-config" data-tabs="vault">
   <h2><i class="ti ti-lock-password"></i> Kennwort-Tresor</h2>
   <p>Der <b>Kennwort-Tresor</b> ist ein eigener Dienst auf deinem Server. Personen legen dort ihre Kennwörter verschlüsselt ab und nutzen sie mit App oder Browser-Erweiterung. Er ist ein <b>Zusatz</b> und ab Werk aus: Ohne ihn läuft das PDH genauso.</p>
   <p><b>Das PDH kann die Kennwörter nie lesen.</b> Jede Person hat ein eigenes Master-Kennwort, das nur sie kennt. Der Dienst heißt Vaultwarden, ist freie Software (Lizenz AGPL-3.0) und arbeitet mit den Bitwarden-Apps zusammen; er gehört nicht zu Bitwarden Inc.</p>

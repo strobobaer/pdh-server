@@ -40,9 +40,7 @@ func (h *Handler) ToolingStatsPrint(w http.ResponseWriter, r *http.Request) {
 
 // toolingStatNotes: was nicht mitzählt.
 func toolingStatNotes(p toolingStatReport, lang string) (out []string) {
-	if len(p.Dropped) > 0 {
-		out = append(out, toolingStatDropped(p.Dropped, lang))
-	}
+	out = toolingStatWrong(p, lang)
 	if p.Hidden {
 		out = append(out, tr(lang, "Einsätze, Schärfungen und Ausmusterungen an Anlagen, die du nicht siehst, zählen im Zeitraum nicht mit."))
 	}

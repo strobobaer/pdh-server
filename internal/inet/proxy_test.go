@@ -30,8 +30,8 @@ func TestParseProxyURL(t *testing.T) {
 			t.Errorf("%q: %q %v", in, got, err)
 		}
 	}
-	for in, want := range map[string]string{"": "Bitte", "http://u:p@proxy:1": "eigenen Felder", "socks5://p:1080": "SOCKS", "http://proxy": "fehlt der Port",
-		"http://proxy:0": "Port", "http://proxy:99999": "Port", "http://pro xy:1": "unbrauchbar", "http://proxy:1/x": "unbrauchbar", "http://a\"b:1": "unbrauchbar", "http://$(id):1": "unbrauchbar", "http://proxy:1?x=1": "unbrauchbar"} {
+	for in, want := range map[string]string{"": "Bitte", "http://u:p@proxy:1": "eigenen Felder", "socks5://p:1080": "SOCKS", "http://proxy": "fehlt der Port", "http://proxy:": "fehlt der Port", "proxy:65536": "Port in der Proxy-Adresse ist ungültig",
+		"http://proxy:0": "ungültig", "http://proxy:99999": "ungültig", "http://proxy:99999999999999999999": "ungültig", "http://pro xy:1": "unbrauchbar", "http://proxy:1/x": "unbrauchbar", "http://a\"b:1": "unbrauchbar", "http://$(id):1": "unbrauchbar", "http://proxy:1?x=1": "unbrauchbar"} {
 		if got, err := ParseProxyURL(in); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%q: %q %v", in, got, err)
 		}

@@ -11043,7 +11043,6 @@
  "Gekoppeltes Terminal": "Спарен терминал",
  "In der Zugriffsregel bei Cloudflare fehlt noch ein Terminal, das hier freigegeben ist.": "Во правилото за пристап кај Cloudflare сè уште недостига терминал што тука има дозвола.",
  "In der Zugriffsregel steht kein Terminal mehr, das zugelassen ist": "Во правилото за пристап нема повеќе терминал со дозвола",
- "Karten an Terminals über Cloudflare lassen sich freigeben, sobald ein Terminal mit eigenem Zugang von dort kommt (Netzwerk › Cloudflare-Geräte).": "Картички на терминали преку Cloudflare може да се дозволат штом оттаму дојде терминал со сопствен пристап (Мрежа › Уреди со Cloudflare).",
  "Karten gehen jetzt über das Tailnet und an gekoppelten Terminals über Cloudflare.": "Картичките сега работат преку Tailnet и на спарени терминали преку Cloudflare.",
  "Karten gehen nur über das Tailnet und an gekoppelten Terminals mit eigenem Zugang über Cloudflare.": "Картичките работат само преку Tailnet и на спарени терминали со сопствен пристап преку Cloudflare.",
  "Karten nur noch über das Tailnet und an gekoppelten Terminals mit eigenem Zugang über Cloudflare zulassen? Alle anderen Stellen können sich dann nicht mehr mit Karte anmelden.": "Да се дозволат картички само преку Tailnet и на спарени терминали со сопствен пристап преку Cloudflare? На сите други места тогаш нема најава со картичка.",
@@ -11111,5 +11110,14 @@
  "Wieder freigeben": "Повторно одобри",
  "Ersetzen": "Замени",
  "Name bei Cloudflare:": "Име кај Cloudflare:",
- "Der Zugang gilt erst wieder, wenn du ihn wieder freigibst oder ersetzt.": "Пристапот повторно важи дури кога повторно ќе го одобрите или замените."
+ "Der Zugang gilt erst wieder, wenn du ihn wieder freigibst oder ersetzt.": "Пристапот повторно важи дури кога повторно ќе го одобрите или замените.",
+ "Der Port in der Proxy-Adresse ist ungültig. Erlaubt sind 1 bis 65535, zum Beispiel :3128.": "Портата во адресата на проксито е неважечка. Дозволено е од 1 до 65535, на пример :3128.",
+ "Jedes gekoppelte Terminal hat schon einen eigenen Zugang.": "Секој спарен терминал веќе има сопствен пристап.",
+ "Noch kein Terminal gekoppelt. Kopple es zuerst im Haus oder über das Tailnet, dann gibst du ihm hier den Zugang.": "Сè уште нема спарен терминал. Прво спари го во куќата или преку Tailnet, потоа дај му пристап тука.",
+ "So koppelst du ein Terminal": "Како да спариш терминал",
+ "Den Schalter gibt es dort erst, wenn sich ein Terminal mit eigenem Zugang in den letzten 10 Minuten über Cloudflare gemeldet hat. Bis dahin steht dort nur ein Hinweis.": "Прекинувачот се појавува таму дури кога терминал со сопствен пристап се јавил преку Cloudflare во последните 10 минути. Дотогаш таму стои само напомена.",
+ "Karten an Terminals über Cloudflare: Der Schalter dafür erscheint hier, sobald sich ein gekoppeltes Terminal mit eigenem Zugang in den letzten 10 Minuten über Cloudflare gemeldet hat. Den Zugang gibst du ihm auf der Seite": "Картички на терминали преку Cloudflare: Прекинувачот за тоа се појавува тука штом спарен терминал со сопствен пристап се јавил преку Cloudflare во последните 10 минути. Пристапот му го даваш на страницата",
+ "Ungültige Angabe in der Adresse: %s. Dafür gilt die Vorgabe.": "Неважечка вредност во адресата: %s. Наместо тоа важи стандардната.",
+ "„Von“ lag nach „Bis“. Die beiden Tage sind getauscht.": "„Од“ беше по „До“. Двата дена се заменети.",
+ "Der Zeitraum umfasst höchstens fünf Jahre und beginnt deshalb am %s.": "Периодот опфаќа најмногу пет години и затоа почнува на %s."
 }
