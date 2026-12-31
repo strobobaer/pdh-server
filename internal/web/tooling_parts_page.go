@@ -558,7 +558,7 @@ func (h *Handler) toolingPartEvents(r *http.Request, places toolingPlaces, d *to
 	}
 	if d.SeeCost {
 		var sum *float64
-		if err := h.db.QueryRow(r.Context(), `SELECT SUM(cost)::float8 FROM tooling_part_events WHERE part_id = $1::uuid AND undone_at IS NULL`, d.P.ID).Scan(&sum); err != nil {
+		if err := h.db.QueryRow(r.Context(), `SELECT SUM(e.cost)::float8 FROM tooling_part_events e WHERE e.part_id = $1::uuid AND e.undone_at IS NULL AND `+tooling.SharpCostPartSQL("e"), d.P.ID).Scan(&sum); err != nil {
 			return err
 		}
 		if sum != nil {

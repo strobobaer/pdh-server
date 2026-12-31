@@ -1733,6 +1733,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/admin/server-config/internet/proxy-check", h.InternetProxyCheckWeb)
 	r.Post("/admin/server-config/internet/proxy-apply", h.InternetProxyApplyWeb)
 	r.Post("/admin/server-config/internet/proxy-remove", h.InternetProxyRemoveWeb)
+	r.Post("/admin/server-config/internet/sync", h.InternetSyncWeb)
 	r.Get("/admin/server-config/cache", h.CachePanelWeb)
 	// Kennwort-Tresor (vault.go): Karte, Angaben, Einrichten, Testmail, Zertifikat, Ein/Aus, Update, Sicherung, Entfernen
 	r.Get("/admin/server-config/vault", h.VaultPanelWeb)
@@ -2292,7 +2293,17 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/import/esppdh", h.EsppdhCreateWeb)
 	r.Get("/import/esppdh/vorlage", h.EsppdhWizardPage) // „Aus Vorlage“: Assistent in fünf Schritten (esppdh_wizard.go)
 	r.Post("/import/esppdh/vorlage", h.EsppdhWizardPage)
+	r.Get("/import/esppdh/vorlagen", h.EsppdhOwnPage) // eigene Vorlagen (esppdh_own.go)
+	r.Post("/import/esppdh/vorlagen", h.EsppdhOwnCreateWeb)
+	r.Get("/import/esppdh/vorlagen/{id}", h.EsppdhOwnPage)
+	r.Post("/import/esppdh/vorlagen/{id}", h.EsppdhOwnSaveWeb)
+	r.Post("/import/esppdh/vorlagen/{id}/freigeben", h.EsppdhOwnReleaseWeb)
+	r.Post("/import/esppdh/vorlagen/{id}/verwerfen", h.EsppdhOwnDropWeb)
+	r.Post("/import/esppdh/vorlagen/{id}/anbieten", h.EsppdhOwnOfferWeb)
+	r.Post("/import/esppdh/vorlagen/{id}/delete", h.EsppdhOwnDeleteWeb)
 	r.Post("/import/esppdh/{id}/grenzen", h.EsppdhLimitsWeb)     // Ampel und Meldung (esppdh_limits.go)
+	r.Post("/import/esppdh/{id}/kalibrieren", h.EsppdhCalibrateWeb)
+	r.Post("/import/esppdh/{id}/grundmass", h.EsppdhBaseWeb)
 	r.Post("/import/esppdh/{id}/geprueft", h.EsppdhCheckedWeb)   // Inbetriebnahme: Wert ist plausibel
 	r.Post("/import/esppdh/{id}/ergaenzen", h.EsppdhCompleteWeb) // fehlende Zuordnungen und Messstellen
 	r.Get("/import/esppdh/{id}", h.EsppdhDevicePage)
@@ -3441,7 +3452,13 @@ func (h *Handler) CopilotAskWeb(w http.ResponseWriter, r *http.Request) {
 	// Frage von einer Verbindungsseite: Format und Leserecht zuerst
 	var conn *copilotConn
 	var energy *copilotEnergy // Frage von der Seite „Messstellen“ (energy_copilot.go)
-	if ref := strings.TrimSpace(r.FormValue("conn")); ref == proposalEnergy {
+	var espTpl *copilotESPPDH // Frage von der Seite „Eigene Vorlagen“ (esppdh_copilot.go)
+	if ref := strings.TrimSpace(r.FormValue("conn")); ref == proposalESPPDH {
+		if espTpl = h.buildESPPDHCopilot(r); espTpl == nil {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "Kein Zugriff auf die ESPPDH-Vorlagen."})
+			return
+		}
+	} else if ref == proposalEnergy {
 		if energy = h.buildEnergyCopilot(r); energy == nil {
 			writeJSON(w, http.StatusForbidden, map[string]string{"error": "Kein Zugriff auf die Messstellen."})
 			return
@@ -3472,7 +3489,7 @@ func (h *Handler) CopilotAskWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Copilot mit PDH-Daten (copilot_data.go): liest mit den Rechten der fragenden Person
-	d := &copilotData{h: h, userID: u.ID, scope: scope, conn: conn, energy: energy, can: func(p string) bool { return h.viewCan(r, p) }}
+	d := &copilotData{h: h, userID: u.ID, scope: scope, conn: conn, energy: energy, esppdh: espTpl, can: func(p string) bool { return h.viewCan(r, p) }}
 	d.web = conn != nil && conn.Kind != calc.Kind && r.FormValue("web") == "1" // Vorlage aus dem Internet nur auf Wunsch, nie auf „Berechnete Werte“
 	d.limitProjects(r)                                                         // Projekte nur mit Ansichtsrecht oder als Beteiligte
 	d.limitStock(r)                                                            // Lager nur in den Abteilungen der Person
@@ -3493,6 +3510,9 @@ func (h *Handler) CopilotAskWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	if energy != nil && energy.Proposal != nil {
 		out["proposal"] = proposalView(energy.Proposal)
+	}
+	if espTpl != nil && espTpl.Proposal != nil {
+		out["proposal"] = proposalView(espTpl.Proposal)
 	}
 	writeJSON(w, http.StatusOK, out)
 }

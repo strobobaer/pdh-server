@@ -697,7 +697,7 @@ var gateRules = []gateRule{
 	gr(wPost, permVaultUse, "", false, `^/kennwoerter/aufklaerung$`),
 	gr(wPost, permVaultManage, "", false, `^/kennwoerter/verwalten/[a-z0-9-]+/[a-z-]+$`),
 	// Internetzugang: Stammzertifikat und Proxy treffen den ganzen Server – nur ohne Abteilungsgrenze, zusätzlich Kennwort (internet_access.go)
-	gr(wPost, permServerConfig, gateEverywhere, false, `^/admin/server-config/internet/(?:check|apply|remove|confirm|revert|probe|proxy-check|proxy-apply|proxy-remove)$`),
+	gr(wPost, permServerConfig, gateEverywhere, false, `^/admin/server-config/internet/(?:check|apply|remove|confirm|revert|probe|proxy-check|proxy-apply|proxy-remove|sync)$`),
 	// pgAdmin-Anmeldung über das PDH (pgadmin_sso.go): Schalter nur überall; zusätzlich verlangt der Handler system.server_config
 	gr(wPost, permPgadminSSO, gateEverywhere, false, `^/admin/server-config/pgadmin-sso$`),
 	gr(wPost, permCerts, "", false, `^/admin/server-config/certs/(?:settings|add|issue)$`),
@@ -770,9 +770,12 @@ var gateRules = []gateRule{
 	// ESPPDH: Gerät löschen nur Bereichsadministrator; anlegen, ändern, sperren, neues Kennwort,
 	// Firmware bauen und Bau abbrechen mit esppdh.edit (für ein Gerät in der Abteilung seiner Anlage)
 	gr(wPost, permESPAdmin, esppdhRef, false, `^/import/esppdh`+gID+`/delete$`),
-	gr(wPost, permESPEdit, esppdhRef, false, `^/import/esppdh`+gID+`(?:/lock|/password|/web-password(?:/new)?|/build(?:`+gID+`/cancel)?|/grenzen|/geprueft|/ergaenzen)?$`),
+	gr(wPost, permESPEdit, esppdhRef, false, `^/import/esppdh`+gID+`(?:/lock|/password|/web-password(?:/new)?|/build(?:`+gID+`/cancel)?|/grenzen|/geprueft|/ergaenzen|/kalibrieren|/grundmass)?$`),
 	gr(wPost, permESPEdit, "", false, `^/import/esppdh/?$`),
 	gr(wPost, permESPEdit, "", false, `^/import/esppdh/vorlage$`), // Assistent „Aus Vorlage“ (esppdh_wizard.go)
+	// Eigene Vorlagen gelten für alle Abteilungen: die Handler prüfen zusätzlich „überall“ (esppdh_own.go)
+	gr(wPost, permESPAdmin, "", false, `^/import/esppdh/vorlagen`+gID+`/delete$`),
+	gr(wPost, permESPTemplates, "", false, `^/import/esppdh/vorlagen(?:`+gID+`(?:/freigeben|/verwerfen|/anbieten)?)?$`),
 	// Firmware übers Netz aufspielen mit esppdh.ota am Gerät (esppdh_ota.go)
 	gr(wPost, permESPOTA, esppdhRef, false, `^/import/esppdh`+gID+`/ota$`),
 	// Sammelaktion: esppdh.ota (der Knopf prüft zusätzlich „überall“)

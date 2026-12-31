@@ -327,22 +327,23 @@ func TestRunnerNoFirmware(t *testing.T) {
 // Ein hängender Bau endet nach dem Zeitlimit: Prozessgruppe beendet, Ordner weg.
 func TestRunnerTimeoutKillsChildren(t *testing.T) {
 	r, work, out, _ := fakeRunner(t, "hang")
-	r.Timeout = 300 * time.Millisecond
-	start := time.Now()
-	res := r.Build(context.Background(), testJob(), nil)
-	if took := time.Since(start); took > 20*time.Second {
-		t.Fatalf("Zeitlimit wirkt nicht: %s", took)
+	// Unter Last braucht schon der Start der Prozesse länger als ein kurzes Zeitlimit: so lange verdoppeln, bis das Kind lief.
+	pid := 0
+	for r.Timeout = 300 * time.Millisecond; pid == 0; r.Timeout *= 2 {
+		if r.Timeout > 40*time.Second { // der Bau hängt eine Minute
+			t.Fatal("Kindprozess wurde nicht gestartet")
+		}
+		start := time.Now()
+		res := r.Build(context.Background(), testJob(), nil)
+		if took := time.Since(start); took > r.Timeout+20*time.Second {
+			t.Fatalf("Zeitlimit %s wirkt nicht: %s", r.Timeout, took)
+		}
+		if res.OK || !strings.Contains(res.Log, "Zeitlimit") {
+			t.Fatalf("Ergebnis: ok=%v\n%s", res.OK, res.Log)
+		}
+		assertGone(t, work)
+		pid = childPID(out)
 	}
-	if res.OK || !strings.Contains(res.Log, "Zeitlimit") {
-		t.Fatalf("Ergebnis: ok=%v\n%s", res.OK, res.Log)
-	}
-	assertGone(t, work)
-
-	b, err := os.ReadFile(filepath.Join(out, "child.pid"))
-	if err != nil {
-		t.Fatalf("Kindprozess wurde nicht gestartet: %v", err)
-	}
-	pid, _ := strconv.Atoi(strings.TrimSpace(string(b)))
 	if runtime.GOOS == "windows" {
 		// Unter Windows gibt es keine Prozessgruppe: Beendet wird nur der Prozess selbst
 		// (build_other.go). Das Zielsystem ist Linux; dort prüft dieser Test das Kind mit.
@@ -360,21 +361,36 @@ func TestRunnerTimeoutKillsChildren(t *testing.T) {
 	}
 }
 
+// childPID: Prozess, den „hang“ gestartet hat (0 = noch keiner).
+func childPID(out string) int {
+	b, _ := os.ReadFile(filepath.Join(out, "child.pid"))
+	pid, _ := strconv.Atoi(strings.TrimSpace(string(b)))
+	return pid
+}
+
 // Abbruch von außen (Knopf „Abbrechen“, Herunterfahren): Bau endet, Ordner weg.
 func TestRunnerCanceled(t *testing.T) {
 	r, work, out, _ := fakeRunner(t, "hang")
 	ctx, cancel := context.WithCancel(context.Background())
-	time.AfterFunc(300*time.Millisecond, cancel)
+	defer cancel()
+	go func() { // sobald der Bau wirklich läuft
+		for end := time.Now().Add(40 * time.Second); childPID(out) == 0 && time.Now().Before(end); {
+			time.Sleep(20 * time.Millisecond)
+		}
+		cancel()
+	}()
 	res := r.Build(ctx, testJob(), nil)
 	if res.OK || !strings.Contains(res.Log, "abgebrochen") || strings.Contains(res.Log, "Zeitlimit") {
 		t.Fatalf("Ergebnis: ok=%v\n%s", res.OK, res.Log)
 	}
 	assertGone(t, work)
-	if b, err := os.ReadFile(filepath.Join(out, "child.pid")); err == nil && runtime.GOOS == "windows" {
-		if pid, _ := strconv.Atoi(strings.TrimSpace(string(b))); pid > 0 {
-			if p, err := os.FindProcess(pid); err == nil {
-				_ = p.Kill() // unter Windows bleibt das Kind sonst bis zu 30 s stehen
-			}
+	pid := childPID(out)
+	if pid == 0 {
+		t.Fatal("Kindprozess wurde nicht gestartet")
+	}
+	if runtime.GOOS == "windows" {
+		if p, err := os.FindProcess(pid); err == nil {
+			_ = p.Kill() // unter Windows bleibt das Kind sonst bis zu 30 s stehen
 		}
 	}
 }

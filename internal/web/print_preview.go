@@ -38,7 +38,7 @@ func (h *Handler) printRoute(r chi.Router, pattern string, inner http.HandlerFun
 // printConfirmRe: die mit printRoute eingehängten Wege samt „/drucken“ (Wächter TestPrintRoutesKnown).
 var printConfirmRe = regexp.MustCompile(strings.ReplaceAll(`(?i)^/(?:protocols/(?:druck|U/pdf)|forms/(?:instances/U/pdf|ausgabeschein/(?:bm|messmittel)/U|arbeitsschein/[^/]+/U|`+
 	`pruefprotokoll/U/U/U)|documents/U/revisions/\d+/preview\.pdf|planner/pdf|inventory/stocktake/U/(?:countlist|protocol|documents/U)|lab/U/protocol|`+
-	`maintenance/tasks/U/protokoll|werkzeuge/auftraege/U/lieferschein|admin/support/pdf/[^/]+)/drucken$`, "U", `[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}`))
+	`maintenance/tasks/U/protokoll|werkzeuge/(?:auftraege/U/lieferschein|auswertung/druck)|admin/support/pdf/[^/]+)/drucken$`, "U", `[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}`))
 
 // isPrintConfirm: Die Bestätigung ändert keinen Datensatz. Sie braucht dieselben Rechte wie die Vorschau (GET), die der
 // Handler prüft; Regeln für schreibende Wege gelten für sie nicht.

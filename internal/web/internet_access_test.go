@@ -83,7 +83,7 @@ func TestInternetOnlyServerAdmins(t *testing.T) {
 	f := inetWebEnv(t)
 	f.pwOK = true
 	all := map[string]http.HandlerFunc{"panel": f.h.InternetPanelWeb, "check": f.h.InternetCheckWeb, "apply": f.h.InternetApplyWeb, "remove": f.h.InternetRemoveWeb,
-		"confirm": f.h.InternetConfirmWeb, "revert": f.h.InternetRevertWeb, "probe": f.h.InternetProbeWeb, "blatt": f.h.InternetSheetPage}
+		"confirm": f.h.InternetConfirmWeb, "revert": f.h.InternetRevertWeb, "sync": f.h.InternetSyncWeb, "probe": f.h.InternetProbeWeb, "blatt": f.h.InternetSheetPage}
 	for name, fn := range all {
 		if w := f.do(fn, http.MethodPost, users.RoleTechnician, url.Values{}); w.Code != http.StatusForbidden {
 			t.Errorf("%s ohne Verwaltungsrolle: %d", name, w.Code)
@@ -98,7 +98,7 @@ func TestInternetOnlyServerAdmins(t *testing.T) {
 	if len(f.calls) != 0 {
 		t.Errorf("Agent trotz fehlendem Recht gefragt: %v", f.calls)
 	}
-	for _, p := range []string{"check", "apply", "remove", "confirm", "revert", "probe"} {
+	for _, p := range []string{"check", "apply", "remove", "confirm", "revert", "probe", "sync"} {
 		if !slices.ContainsFunc(gateRules, func(g gateRule) bool { return g.perm == permServerConfig && g.re.MatchString(inetURL+"/"+p) }) {
 			t.Errorf("keine Torregel für %s", p)
 		}
@@ -202,7 +202,7 @@ func TestInternetApplyNeedsEverything(t *testing.T) {
 		}
 	}
 	f.pwOK = true
-	for name, st := range map[string]inetAgentStatus{"Verbund": {Cluster: true}, "Docker-Testsystem": {Docker: true}} {
+	for name, st := range map[string]inetAgentStatus{"Verbund": {Cluster: true, HA: &inet.ClusterView{Active: true, PeerID: "b"}}, "Docker-Testsystem": {Docker: true}} {
 		f.st = st
 		for _, fn := range []http.HandlerFunc{f.h.InternetApplyWeb, f.h.InternetRemoveWeb, f.h.InternetCheckWeb} {
 			if b := f.post(fn, form("ok", "1")).Body.String(); f.called(apply) || !strings.Contains(b, `data-answer="err"`) || !strings.Contains(b, "Freigabeliste") {
@@ -380,7 +380,15 @@ func TestInetAgentTextsKnown(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	src = append(src, proxy...)
+	node, err := os.ReadFile(filepath.Join(dir, "internet_node.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	src = append(append(src, proxy...), node...)
+	job, err := os.ReadFile(filepath.Join("..", "..", "cmd", "pdh-ha", "inet_job.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	var texts []string
 	for _, m := range regexp.MustCompile(`(?:\b(?:reject|restore|msg)|(?:(?:NC_)?WARN|MSG)\+?=|fail_restore "\$1") ?"(?:\$1)? ?([^"$]*)`).FindAllStringSubmatch(string(sh), -1) {
 		texts = append(texts, m[1])
@@ -391,6 +399,13 @@ func TestInetAgentTextsKnown(t *testing.T) {
 	}
 	for _, m := range regexp.MustCompile(`(?:errors\.New\(|inetFail\([^"]*, |Msg +(?:string )?= |ncWarn \+= |return )"([^"/]*[ ][^"]*)"`).FindAllStringSubmatch(string(src), -1) {
 		texts = append(texts, m[1])
+	}
+	jobs := regexp.MustCompile(`(?m)^\tinetMsg\w+ += "([^"]+)"`).FindAllStringSubmatch(string(job), -1)
+	for _, m := range jobs {
+		texts = append(texts, m[1])
+	}
+	if len(jobs) < 15 {
+		t.Errorf("nur %d Meldungen des Verbunds gefunden", len(jobs))
 	}
 	n := 0
 	for _, s := range texts {

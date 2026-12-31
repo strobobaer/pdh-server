@@ -121,9 +121,9 @@ printf '%s\n' "$Z" | x "cat >/usr/local/share/ca-certificates/pdh-internet-$(fp 
 add "$Z" >/dev/null; is "fremde Datei mit unserem Namen: nicht überschrieben" "$(until_phase restored)" restored
 x "mv /usr/local/share/ca-certificates/pdh-internet-$(fp <<<"$Z").crt /tmp/"; ready
 
-echo "10. Verbund"
+echo "10. Verbund, dessen Ausfallschutz nicht antwortet (beide Server: labor-verbund.sh)"
 x 'mkdir -p /etc/pdh/ha && echo "{}" >/etc/pdh/ha/node.json'
-is "Eintragen abgelehnt" "$(add "$Z")" "Verbund"
+is "Eintragen abgelehnt" "$(add "$Z")" "Ausfallschutz antwortet nicht"
 is "Prüfen geht" "$(probe)" '"state":"broken_ok"'
 x 'mv /etc/pdh/ha/node.json /tmp/ && rmdir /etc/pdh/ha'
 

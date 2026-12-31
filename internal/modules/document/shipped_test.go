@@ -18,7 +18,7 @@ func TestShippedTemplates(t *testing.T) {
 		}
 	}
 	n := 0
-	for _, k := range []Kind{KindProtocolMaintenance, KindProtocolTime, KindScheduleShift, KindFormIssue, KindFormWork, KindFormInspection, KindFormDelivery, KindFormFill} {
+	for _, k := range []Kind{KindProtocolMaintenance, KindProtocolTime, KindScheduleShift, KindFormIssue, KindFormWork, KindFormInspection, KindFormDelivery, KindFormTooling, KindFormFill} {
 		for _, o := range []string{"P", "L"} {
 			if n++; !seen["forms.shipped."+string(k)+"."+o] {
 				t.Errorf("%s %s fehlt", k, o)

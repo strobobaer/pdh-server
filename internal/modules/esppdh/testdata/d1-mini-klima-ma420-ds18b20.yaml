@@ -1,0 +1,139 @@
+# ESPPDH: vom PDH erzeugt – Änderungen gehen beim nächsten Bau verloren.
+# Kennwörter stehen nicht hier, sondern als !secret in der Geheimnis-Datei.
+
+esphome:
+  name: esppdh-lager-klima
+  friendly_name: !literal "Lager Klima"
+
+esp8266:
+  board: d1_mini
+
+logger:
+
+wifi:
+  networks:
+    - ssid: !literal "Werk-Produktion"
+      password: !secret wifi_password
+  ap:
+    ssid: esppdh-lager-klima
+    password: !secret ap_password
+
+captive_portal:
+
+web_server:
+  port: 80
+  version: 3
+  ota: false
+  auth:
+    username: pdh
+    password: !secret web_password
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+safe_mode:
+
+mqtt:
+  broker: !literal "mqtt.werk.example"
+  port: 1883
+  username: esppdh-lager-klima
+  password: !secret mqtt_password
+  client_id: esppdh-lager-klima
+  topic_prefix: esppdh/lager-klima
+  discovery: false
+  discover_ip: false
+  log_topic: null
+  reboot_timeout: 0s
+  birth_message:
+    topic: esppdh/lager-klima/status
+    payload: online
+    retain: true
+  will_message:
+    topic: esppdh/lager-klima/status
+    payload: offline
+    retain: true
+  shutdown_message:
+    topic: esppdh/lager-klima/status
+    payload: offline
+    retain: true
+
+one_wire:
+  - platform: gpio
+    id: ds18b20_1_bus
+    pin: D5
+
+i2c:
+  - id: i2c_d2_d1
+    sda: D2
+    scl: D1
+
+ads1115:
+  - id: ads1115_d2_d1_0x48
+    i2c_id: i2c_d2_d1
+    address: 0x48
+
+sensor:
+  - platform: bme280_i2c
+    i2c_id: i2c_d2_d1
+    address: 0x76
+    update_interval: 10s
+    temperature:
+      name: Raumklima-Sensor 1 Temperatur
+      state_topic: esppdh/lager-klima/klima-1/temperatur
+    humidity:
+      name: Raumklima-Sensor 1 Luftfeuchte
+      state_topic: esppdh/lager-klima/klima-1/feuchte
+    pressure:
+      name: Raumklima-Sensor 1 Luftdruck
+      state_topic: esppdh/lager-klima/klima-1/luftdruck
+  - platform: ads1115
+    id: ma420_1_strom
+    ads1115_id: ads1115_d2_d1_0x48
+    multiplexer: A0_GND
+    gain: 4.096
+    sample_rate: 8
+    name: Analogeingang 4–20 mA 1 Strom
+    unit_of_measurement: mA
+    device_class: current
+    accuracy_decimals: 2
+    update_interval: 10s
+    filters:
+      - multiply: 10
+    state_topic: esppdh/lager-klima/ma420-1/strom
+  - platform: copy
+    source_id: ma420_1_strom
+    name: Analogeingang 4–20 mA 1 Messwert
+    unit_of_measurement: '%'
+    device_class: ""
+    state_class: measurement
+    accuracy_decimals: 1
+    filters:
+      - lambda: 'return x < 3.6f || x >= 21.0f ? NAN : x;'
+      - calibrate_linear:
+          datapoints:
+            - 4 -> 0
+            - 20 -> 100
+    state_topic: esppdh/lager-klima/ma420-1/messwert
+  - platform: dallas_temp
+    one_wire_id: ds18b20_1_bus
+    name: Temperaturfühler DS18B20 1 Temperatur
+    update_interval: 10s
+    state_topic: esppdh/lager-klima/ds18b20-1/temperatur
+  - platform: uptime
+    name: Laufzeit
+    update_interval: 10s
+    state_topic: esppdh/lager-klima/info/laufzeit
+    retain: false
+
+text_sensor:
+  - platform: wifi_info
+    ip_address:
+      name: Adresse
+      state_topic: esppdh/lager-klima/info/adresse
+  - platform: template
+    name: Firmware
+    lambda: return {""};
+    update_interval: 60s
+    state_topic: esppdh/lager-klima/info/firmware
+    retain: true

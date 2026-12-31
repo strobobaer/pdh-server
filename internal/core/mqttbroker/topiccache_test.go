@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unsafe"
 )
 
 // waitValue wartet bis zu 3 s, bis TopicValues für topic den Wert want liefert.
@@ -59,6 +60,31 @@ func TestTopicCacheKeepsLastValue(t *testing.T) {
 	}
 }
 
+// Inhalte derselben Verbindung tragen dieselbe Kennung, nach einer Neuverbindung eine andere: Nur so ist zu sehen, ob ein
+// Messwert von der Firmware kommt, die das Gerät meldet.
+func TestTopicCacheSession(t *testing.T) {
+	m, addr := startDeviceBroker(t, false)
+	send := func(kv ...string) {
+		t.Helper()
+		dev, _ := mustDial(t, addr, "esppdh-a", "esppdh-a", "pw") // gleiche Kennung: löst die vorige Verbindung ab
+		for i := 0; i < len(kv); i += 2 {
+			if tok := dev.Publish(kv[i], 0, false, kv[i+1]); !tok.WaitTimeout(3*time.Second) || tok.Error() != nil {
+				t.Fatal(tok.Error())
+			}
+		}
+	}
+	send("esppdh/a/info/firmware", "f1", "esppdh/a/s0-1/leistung", "1")
+	fw, val := waitValue(t, m, "esppdh/a/info/firmware", "f1"), waitValue(t, m, "esppdh/a/s0-1/leistung", "1")
+	if fw.Session == 0 || fw.Session != val.Session {
+		t.Fatalf("eine Verbindung: %d und %d", fw.Session, val.Session)
+	}
+	send("esppdh/a/info/firmware", "f2")
+	fw2, val := waitValue(t, m, "esppdh/a/info/firmware", "f2"), waitValue(t, m, "esppdh/a/s0-1/leistung", "1")
+	if fw2.Session == 0 || fw2.Session == fw.Session || val.Session != fw.Session {
+		t.Errorf("neue Verbindung: Firmware %d, alter Wert %d, vorher %d", fw2.Session, val.Session, fw.Session)
+	}
+}
+
 func TestTopicCacheIgnoresOtherPrefixes(t *testing.T) {
 	m, addr := startDeviceBroker(t, false)
 	haupt, _ := mustDial(t, addr, "haupt", "pdh", "geheim")
@@ -79,7 +105,7 @@ func TestTopicCacheBounded(t *testing.T) {
 	c := newTopicCache()
 	now := time.Now()
 	for i := 0; i < topicCacheMax+5; i++ {
-		c.put(fmt.Sprintf("esppdh/x/%d", i), "v", now.Add(time.Duration(i)*time.Millisecond))
+		c.put(fmt.Sprintf("esppdh/x/%d", i), "v", now.Add(time.Duration(i)*time.Millisecond), 1)
 	}
 	vals := c.values("")
 	if len(vals) != topicCacheMax {
@@ -90,11 +116,58 @@ func TestTopicCacheBounded(t *testing.T) {
 			t.Error("ältester Eintrag wurde nicht verdrängt")
 		}
 	}
-	c.put("esppdh/x/lang", strings.Repeat("a", 1000), now)
+	c.put("esppdh/x/lang", strings.Repeat("a", 1000), now, 1)
 	for _, v := range c.values("esppdh/x/lang") {
 		if len(v.Payload) != topicPayloadMax {
 			t.Errorf("Inhalt %d Byte, erwartet gekürzt auf %d", len(v.Payload), topicPayloadMax)
 		}
+		if s, ok := v.Content(); !ok || len(s) != 1000 {
+			t.Errorf("ganzer Inhalt %d Byte, %v", len(s), ok)
+		}
+	}
+	// ein zu langer Inhalt gilt als fehlend, ein kurzer danach wieder; der Platz wird frei
+	c.put("esppdh/x/lang", strings.Repeat("a", topicFullMax+1), now, 1)
+	if s, ok := c.values("esppdh/x/lang")[0].Content(); ok || s != "" || c.full != 0 {
+		t.Errorf("zu langer Inhalt: %d Byte, %v, belegt %d", len(s), ok, c.full)
+	}
+	for i := 0; i <= topicFullRoom/topicFullMax; i++ {
+		c.put(fmt.Sprintf("esppdh/y/%d", i), strings.Repeat("a", topicFullMax), now, 1)
+	}
+	if c.full != topicFullRoom {
+		t.Errorf("belegt %d statt höchstens %d", c.full, topicFullRoom)
+	}
+	for i := 0; i <= topicFullRoom/topicFullMax; i++ {
+		c.put(fmt.Sprintf("esppdh/y/%d", i), "1", now, 1)
+	}
+	if s, ok := c.values("esppdh/y/0")[0].Content(); !ok || s != "1" || c.full != 0 {
+		t.Errorf("kurzer Inhalt: %q, %v, belegt %d", s, ok, c.full)
+	}
+}
+
+// Die gekürzte Vorschau hält die lange Nachricht nicht im Speicher fest.
+func TestTopicCachePreviewCopied(t *testing.T) {
+	c := newTopicCache()
+	long := strings.Repeat("a", topicFullMax+1)
+	c.put("esppdh/x/lang", long, time.Now(), 1)
+	if v := c.values("")[0]; v.Payload != long[:topicPayloadMax] || unsafe.StringData(v.Payload) == unsafe.StringData(long) {
+		t.Error("Vorschau zeigt in die ganze Nachricht")
+	}
+}
+
+// Voller Speicher: Der Platz des verdrängten ältesten Eintrags zählt schon für die neue Nachricht.
+func TestTopicCacheEvictsBeforeBudget(t *testing.T) {
+	c := newTopicCache()
+	long := strings.Repeat("a", topicFullMax)
+	for i := 0; i < topicCacheMax; i++ {
+		s := "1"
+		if i < topicFullRoom/topicFullMax {
+			s = long
+		}
+		c.put(fmt.Sprintf("esppdh/x/%d", i), s, time.Now(), 1)
+	}
+	c.put("esppdh/neu", long, time.Now(), 1)
+	if s, ok := c.values("esppdh/neu")[0].Content(); !ok || s != long || c.full != topicFullRoom {
+		t.Errorf("neue Nachricht: %d Byte, %v, belegt %d", len(s), ok, c.full)
 	}
 }
 

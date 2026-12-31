@@ -608,7 +608,7 @@ func (h *Handler) toolingInfraCost(r *http.Request, ids []string) (string, error
 	}
 	var sum *float64
 	err = h.db.QueryRow(r.Context(), `SELECT SUM(e.cost)::float8 FROM tooling_events e JOIN tooling_items i ON i.id = e.item_id
-		WHERE e.cost IS NOT NULL AND e.action <> 'cost' AND e.undone_at IS NULL AND (SELECT u.infrastructure_id FROM tooling_uses u WHERE u.item_id = e.item_id AND u.voided_at IS NULL
+		WHERE e.cost IS NOT NULL AND `+tooling.SharpCostSQL("e")+` AND e.undone_at IS NULL AND (SELECT u.infrastructure_id FROM tooling_uses u WHERE u.item_id = e.item_id AND u.voided_at IS NULL
 			AND u.started_at <= e.happened_at ORDER BY u.started_at DESC, u.id DESC LIMIT 1) = ANY($1::uuid[]) AND `+cond, args...).Scan(&sum)
 	if err != nil || sum == nil {
 		return "", err

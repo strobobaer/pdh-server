@@ -282,7 +282,12 @@ func (h *Handler) ToolingOrderCostWeb(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, o.URL()+"?msg="+url.QueryEscape(tr(lang, "Kosten gespeichert.")), http.StatusSeeOther)
 }
 
-// toolingResultEvents: gültige Ergebnisse beim Schärfen – Reiter „Schärfungen“ und Kosten.
+// toolingSharpEvents: gültige Ergebnisse beim Schärfen – Reiter „Schärfungen“ samt Summe.
+func toolingSharpEvents(list []toolingEventRow) []toolingEventRow {
+	return slices.DeleteFunc(slices.Clone(list), func(e toolingEventRow) bool { return e.Undone != "" || !tooling.SharpCost(e.Action, e.Ordered) })
+}
+
+// toolingResultEvents: gültige Schritte, an denen ein Betrag stehen darf – „Kosten nachtragen“.
 func toolingResultEvents(list []toolingEventRow) []toolingEventRow {
 	var out []toolingEventRow
 	for _, e := range list {

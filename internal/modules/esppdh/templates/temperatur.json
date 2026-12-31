@@ -1,0 +1,38 @@
+{
+  "key": "temperatur", "version": 1, "order": 5,
+  "name": "Temperatur",
+  "icon": "ti-temperature",
+  "measures": "Die Temperatur an einer Stelle, z. B. im Lager, im Kühlraum oder im Schaltschrank, von −55 bis +125 °C.",
+  "needs": "Temperaturfühler DS18B20 mit Kabel und einen Widerstand 4,7 kΩ. Im Schaltschrank eine Elektrofachkraft.",
+  "danger": [
+    "Den Schaltschrank öffnen und darin arbeiten darf nur eine Elektrofachkraft: spannungsfrei schalten und gegen Wiedereinschalten sichern.",
+    "Den Fühler und sein Kabel nie an blanke Teile legen, die Spannung führen – nur auf isolierte Flächen oder in die Luft.",
+    "Die Anzeige ersetzt keinen Temperaturbegrenzer und keine Brandmeldung. Beides muss ohne das PDH funktionieren."
+  ],
+  "kind": "ds18b20",
+  "fixed": {},
+  "pins": {
+    "esp32dev": {"pin": "GPIO4"},
+    "esp32-s3": {"pin": "GPIO4"},
+    "esp32-c3": {"pin": "GPIO4"},
+    "d1-mini": {"pin": "D5"},
+    "wt32-eth01": {"pin": "GPIO4"},
+    "olimex-poe": {"pin": "GPIO4"}
+  },
+  "unsuitable": {},
+  "questions": [],
+  "values": [{"key": "temperatur", "meter": "instant"}],
+  "main": "temperatur",
+  "limit_label": "Temperatur", "limit_unit": "°C",
+  "parts": [
+    {"qty": "1", "name": "Temperaturfühler DS18B20 mit Kabel", "note": "für feuchte Räume die wasserdichte Ausführung"},
+    {"qty": "1", "name": "Widerstand 4,7 kΩ", "note": "zwischen Datenleitung und 3,3 V"},
+    {"qty": "1", "name": "Gehäuse, für den Schaltschrank mit Hutschienenhalter"}
+  ],
+  "wiring": [
+    "Drei Leitungen: Versorgung (VDD) an 3,3 V, Masse (GND) an GND, Daten (DQ) an den Pin. Welche Farbe was ist, steht im Datenblatt des Fühlers.",
+    "Den Widerstand 4,7 kΩ zwischen Datenleitung und 3,3 V setzen – ohne ihn meldet sich der Fühler nicht.",
+    "Nur einen Fühler an diesen Pin anschließen. Für einen zweiten am Gerät einen weiteren Baustein mit eigenem Pin anlegen."
+  ],
+  "check": "Den Fühler kurz in der Hand halten: Die Temperatur muss steigen. Danach mit einem Thermometer daneben vergleichen, höchstens etwa 0,5 °C Unterschied sind normal. „kein Wert“ heißt: Leitung oder Widerstand prüfen."
+}

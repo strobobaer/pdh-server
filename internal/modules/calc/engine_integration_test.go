@@ -6,9 +6,14 @@ package calc
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 func str(s string) *string { return &s }
@@ -232,6 +237,103 @@ func TestPassVersionSwitch(t *testing.T) {
 		t.Errorf("am Stichtag: %d geändert", n)
 	}
 	e.wantValue(t, in.ID, "8")
+}
+
+// Der Wächter gilt bei jedem Lauf neu: Er hält einen Wert an, ersetzt oder sperrt einen Eingangswert, und ein Fehler schreibt nichts.
+func TestPassGuard(t *testing.T) {
+	e := calcEnv(t)
+	eng := NewEngine(e.s, nil)
+	a := e.src(t, e.assetA, "A", "4", e.now)
+	id := e.one(t, "Wächter", "A * 3", nil, InputRef{Short: "A", MappingID: a})
+	next := e.one(t, "Folge", "B + 1", nil, InputRef{Short: "B", MappingID: id})
+	var g Guard
+	var fail error
+	eng.Guard = func(context.Context) (Guard, error) { return g, fail }
+	e.pass(t, eng)
+	e.wantValue(t, id, "12.00")
+	e.wantValue(t, next, "13.00")
+	empty := func(why string) {
+		t.Helper()
+		e.pass(t, eng)
+		if _, at, reason := e.state(t, id); at == nil || !strings.HasSuffix(reason, why) {
+			t.Errorf("Grund %q statt %q", reason, why)
+		}
+		for _, m := range []string{id, next} {
+			if v, _, _ := e.state(t, m); v != nil {
+				t.Errorf("%s: Wert %q trotz Sperre", why, *v)
+			}
+		}
+	}
+	g.Values = map[string]func(string) string{id: func(f string) string {
+		if f == "A * 3" {
+			return "Bitte kalibrieren."
+		}
+		return ""
+	}}
+	empty("Bitte kalibrieren.")
+	g = Guard{Inputs: map[string]GuardInput{a: {Why: "Firmware veraltet.", Value: "4", At: e.now}}}
+	empty("Firmware veraltet.")
+	g.Inputs[a] = GuardInput{Value: "5", At: e.now} // gerechnet wird mit dem geprüften Wert
+	e.pass(t, eng)
+	e.wantValue(t, id, "15.00")
+	e.wantValue(t, next, "16.00")
+	g, fail = Guard{}, errors.New("nicht prüfbar")
+	if _, err := eng.Pass(context.Background()); err == nil {
+		t.Error("Fehler des Wächters übergangen")
+	}
+	e.wantValue(t, id, "15.00")
+}
+
+// Eine Quelle ändert sich während der Rechnung: Ihre Werte bleiben leer, auch die daraus berechneten; andere rechnen weiter.
+func TestPassGuardStill(t *testing.T) {
+	e := calcEnv(t)
+	eng := NewEngine(e.s, nil)
+	a, b := e.src(t, e.assetA, "A", "4", e.now), e.src(t, e.assetA, "B", "5", e.now)
+	id := e.one(t, "Geprüft", "A * 3", nil, InputRef{Short: "A", MappingID: a})
+	next := e.one(t, "Folge", "B + 1", nil, InputRef{Short: "B", MappingID: id})
+	other := e.one(t, "Andere Quelle", "B * 2", nil, InputRef{Short: "B", MappingID: b})
+	changed := ""
+	eng.Guard = func(context.Context) (Guard, error) {
+		return Guard{Inputs: map[string]GuardInput{a: {Value: "4", At: e.now}, b: {Value: "5", At: e.now}}, Keys: map[string]string{a: "eins", b: "zwei"},
+			Still: func(_ context.Context, tx pgx.Tx, keys []string) (bool, error) { return tx != nil && !slices.Contains(keys, changed), nil }}, nil
+	}
+	e.pass(t, eng)
+	e.wantValue(t, id, "12.00")
+	e.wantValue(t, next, "13.00")
+	changed = "eins"
+	e.pass(t, eng)
+	for _, m := range []string{id, next} {
+		if v, _, why := e.state(t, m); v != nil || why == "" {
+			t.Errorf("Wert %v (%s) trotz geänderter Quelle", v, why)
+		}
+	}
+	e.wantValue(t, other, "10.00")
+	changed = ""
+	e.pass(t, eng)
+	e.wantValue(t, next, "13.00")
+}
+
+// Verzweigen sich Werte und laufen wieder zusammen, steht jede Quelle trotzdem nur einmal in der Liste.
+func TestPassGuardKeysOnce(t *testing.T) {
+	e := calcEnv(t)
+	eng := NewEngine(e.s, nil)
+	a := e.src(t, e.assetA, "A", "1", e.now)
+	last := e.one(t, "Stufe 0", "A", nil, InputRef{Short: "A", MappingID: a})
+	for i := 1; i <= 5; i++ {
+		l := e.one(t, fmt.Sprintf("Links %d", i), "A", nil, InputRef{Short: "A", MappingID: last})
+		r := e.one(t, fmt.Sprintf("Rechts %d", i), "A", nil, InputRef{Short: "A", MappingID: last})
+		last = e.one(t, fmt.Sprintf("Stufe %d", i), "A + B", nil, InputRef{Short: "A", MappingID: l}, InputRef{Short: "B", MappingID: r})
+	}
+	most := 0
+	eng.Guard = func(context.Context) (Guard, error) {
+		return Guard{Inputs: map[string]GuardInput{a: {Value: "1", At: e.now}}, Keys: map[string]string{a: "eins"},
+			Still: func(_ context.Context, _ pgx.Tx, keys []string) (bool, error) { most = max(most, len(keys)); return true, nil }}, nil
+	}
+	e.pass(t, eng)
+	e.wantValue(t, last, "32.00")
+	if most != 1 {
+		t.Errorf("Quelle %d-mal in der Liste", most)
+	}
 }
 
 func TestPassSkip(t *testing.T) {

@@ -10,6 +10,77 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.530] – 2026-12-31
+
+### Neu
+- ESPPDH: Eigene Vorlagen für Messgeräte – auf einer mitgelieferten Vorlage aufbauen, Angaben fest vorgeben, aus dem Messwert eine andere Größe rechnen (z. B. Liter aus der Füllhöhe), Grenzen und Hinweise zum Einbau ergänzen. Sie stehen nach dem Freigeben unter „Aus Vorlage“.
+- ESPPDH: Freigegebene Vorlagen haben Fassungen. Vorhandene Geräte behalten ihre Fassung; Vorlagen lassen sich zurückziehen und wieder anbieten. Passt eine nach einem Update nicht mehr, sagen das Gerät, Ampel und Vorlage.
+- Copilot: Auf der Seite „Eigene Vorlagen“ schlägt der Copilot eine Vorlage vor. „Übernehmen“ macht daraus nur einen Entwurf, prüfen und freigeben musst du ihn selbst.
+
+### Sicherheit
+- Neues Recht „ESPPDH: Vorlagen anlegen und freigeben“. Es haben alle Rollen und Personen, die bisher Bereichsadministrator von ESPPDH sind; wirksam ist es nur, wenn es in allen Abteilungen gilt.
+- ESPPDH: Sensor, Pins, elektrischer Anschluss und Gefahrenhinweise einer eigenen Vorlage kommen immer aus der mitgelieferten Grundlage und lassen sich nicht ändern oder weglassen. Eigene Texte stehen immer getrennt mit dem Hinweis, dass das PDH sie nicht prüft und die Grundlage gilt.
+
+## [0.82.529] – 2026-12-31
+
+### Neu
+- ESPPDH: Neue Vorlage „Plattenstärke“ – ein oder zwei Laser-Abstandssensoren mit 4–20 mA messen berührungslos, das PDH rechnet daraus die Stärke in mm. Wie genau das ist, wurde noch nicht an echten Platten geprüft; Vorlage und Handbuch nennen dazu die Angaben des Herstellers.
+- ESPPDH: Geräte aus dieser Vorlage lassen sich mit einer Platte bekannter Stärke kalibrieren, ohne neue Firmware. Datum, Person und Abweichung jeder Kalibrierung bleiben stehen; ohne Kalibrierung zeigt die Ampel „nicht kalibriert“ statt „in Toleranz“, und berechneter Wert und Messstelle liefern nichts.
+- ESPPDH: Kalibrieren geht erst, wenn die Firmware auf dem Gerät zu den gespeicherten Angaben passt. Das Grundmaß lässt sich später ohne neue Firmware ändern, danach ist neu zu kalibrieren.
+- ESPPDH: Den Laser-Abstandssensor gibt es auch als einzelnen Baustein.
+
+## [0.82.528] – 2026-12-31
+
+### Neu
+- ESPPDH: Drei neue Vorlagen für Messgeräte – „Temperatur“ (Fühler DS18B20), „Raumklima“ (Temperatur und Luftfeuchte mit SHT3x oder BME280, beim BME280 auch der Luftdruck) und „Druck oder Füllstand“ (Geber mit 4–20 mA). Jede bringt Einkaufsliste, Anschlussbild, Zuordnungen, Messstellen und Ampel mit.
+- ESPPDH: Die drei Sensoren gibt es auch als einzelne Bausteine. Mehrere Raumklima-Sensoren und bis zu vier Geber je Wandler dürfen sich zwei Leitungen teilen; doppelte Adressen meldet das PDH beim Speichern.
+- ESPPDH: Bei „Druck oder Füllstand“ wählst du Einheit und Messbereich selbst. Bei Drahtbruch zeigt das PDH „kein Wert“ statt einer falschen Zahl.
+- ESPPDH: Hast du Messbereich oder Einheit geändert, zeigt die Ampel „Firmware veraltet“, bis die neue Firmware auf dem Gerät ist. So lange liefern berechnete Werte aus diesem Messwert nichts.
+
+### Geändert
+- ESPPDH: „In Toleranz“, „läuft“ und berechnete Werte gibt es bei Geräten aus einer Vorlage nur noch, wenn die Firmware auf dem Gerät sicher zu den gespeicherten Angaben passt. Kann das PDH das nicht feststellen, steht dort „Firmware unbekannt“: einmal neu bauen und aufspielen. „Außerhalb“ wird weiter gemeldet.
+- ESPPDH: Nach einem Neustart von Gerät oder Server steht bis zu etwa einer Minute „wird geprüft“, bis Firmware und Messwert zusammen gemeldet sind.
+
+### Sicherheit
+- ESPPDH: Geber mit 4–20 mA gehen nur über einen Wandler mit Schutzbeschaltung, nie direkt an die ESP-Platine. Das Handbuch nennt dazu die Grenzen der Olimex ESP32-POE ohne galvanische Trennung.
+
+## [0.82.527] – 2026-12-31
+
+### Neu
+
+- Werkzeuge → Werkzeugauswertung: Laufzeit, Wechsel, Standzeit je Schärfung, Schärfzeit, Durchlaufzeit, Schärfkosten, Lebensdauer und Kosten je Einheit, gruppiert nach Hersteller, Typ, Art oder Anlage und filterbar nach Zeitraum, Einsatzstelle und Abteilung.
+- Werkzeugauswertung: Ranglisten zeigen die häufigsten Gründe für außerplanmäßige Wechsel und für das Ausmustern.
+- Werkzeugauswertung: Es steht immer dabei, auf wie vielen Einsätzen ein Wert beruht, wie viele Werte fehlen und wo es nur wenige Daten gibt.
+- Werkzeugauswertung als CSV und als Druckblatt (PDF, Word, Excel); die Vorlage gibt es im Hoch- und im Querformat, und du kannst sie im Designer anpassen.
+- Startseite: neues Widget „Werkzeugauswertung“ mit den Wechseln der letzten 12 Monate und dem Anteil außerplanmäßiger.
+
+### Behoben
+
+- Werkzeuge: In der Akte (Reiter „Schärfungen“ und „Buchungen“), an der Anlage und am Kleinteil zählt ein Betrag beim Ausmustern nur noch zu den Schärfkosten, wenn das Werkzeug aus einem Schärfauftrag ausgemustert wurde; eine Entsorgung zählt nicht mehr mit. Der Betrag selbst steht weiter im Verlauf.
+
+### Sicherheit
+
+- Neues Recht „Werkzeuge: Arbeitszeit in Euro und Kosten je Einheit sehen“ für die Werkzeugauswertung, auch je Abteilung: Ohne dieses Recht stehen auf der Seite und in jeder Datei nur Minuten und eingetragene Beträge, damit niemand den Stundensatz ausrechnen kann. Beim Update bekommt es, wer das Projektbudget sehen darf; der Bereichsadministrator der Werkzeuge hat es nicht von selbst.
+
+## [0.82.526] – 2026-12-31
+
+### Neu
+
+- Internetzugang im Verbund: Stammzertifikat und Proxy samt Anmeldung und Ausnahmen trägst du jetzt auch mit zwei Servern ein. Zuerst übernimmt der andere Server, danach der aktive; klappt es an einem nicht, behalten beide den alten Stand.
+- Internetzugang, Karte „Server im Verbund“: Sie zeigt, was an welchem Server eingetragen ist, und meldet „Partner abweichend“. „Angleichen“ überträgt den Stand des aktiven Servers auf den anderen.
+- „Verbindung prüfen“ prüft im Verbund beide Server und zeigt die Ergebnisse getrennt.
+- Widget „Internetzugang“: Es zeigt im Verbund, ob beide Server denselben Stand haben und ob der andere alle Ziele erreicht.
+- Internetzugang: Für den Zeugen steht auf der Seite, welche Ziele er braucht und was dort von Hand zu tun ist.
+
+### Geändert
+
+- Ausfallschutz: Solange eine Änderung am Internetzugang auf Bestätigung wartet, startet kein Update des Verbunds.
+
+### Sicherheit
+
+- Das Kennwort des Proxys geht nur verschlüsselt und nur vom aktiven zum anderen Server. Es steht in keinem Protokoll und nicht in der Datenbank.
+- Internetzugang: „Angleichen“ braucht das Recht „Server-Einstellungen“ ohne Abteilungsgrenze und das eigene Kennwort; alle Administratoren bekommen eine Nachricht.
+
 ## [0.82.525] – 2026-12-30
 
 ### Geändert

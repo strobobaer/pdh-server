@@ -21,7 +21,7 @@ const BoardOther = "other"
 //   - Platform: "esp32" oder "esp8266"; bei BoardOther leer (folgt aus der Platinen-Kennung).
 //   - ESPHomeBoard: Platinen-Kennung für ESPHome (board:); bei BoardOther leer.
 //   - ADCPins: Pins, die analog messen können (SCT-013).
-//   - InputPins: Pins für digitale Bausteine (S0, Stückzähler, PZEM RX/TX): mit internem
+//   - InputPins: Pins für digitale Bausteine (S0, Stückzähler, PZEM RX/TX, DS18B20, I²C): mit internem
 //     Pull-up, auch als Ausgang nutzbar, von der Platine nicht belegt.
 type Board struct {
 	Key, Label, Platform, ESPHomeBoard string
@@ -32,6 +32,7 @@ type Board struct {
 	eth      *ethernetPHY // Ethernet-Anschluss, nur bei Ethernet
 	adcScale float64      // Spannungsteiler vor dem Analog-Pin (D1 mini: 3,2); 0 = keiner
 	maxUARTs int          // freie serielle Anschlüsse für PZEM-004T; 0 = keine Grenze
+	maxI2C   int          // I²C-Anschlüsse nach ESPHome (components/i2c); 0 = keine Grenze
 }
 
 // ethernetPHY: Ethernet-Baustein einer Platine (RMII, Abschnitt ethernet: von ESPHome).
@@ -59,7 +60,7 @@ var boards = []Board{
 		ADCPins: []string{"GPIO32", "GPIO33", "GPIO34", "GPIO35", "GPIO36", "GPIO39"},
 		InputPins: []string{"GPIO4", "GPIO5", "GPIO13", "GPIO14", "GPIO16", "GPIO17", "GPIO18", "GPIO19",
 			"GPIO21", "GPIO22", "GPIO23", "GPIO25", "GPIO26", "GPIO27", "GPIO32", "GPIO33"},
-		maxUARTs: 2,
+		maxUARTs: 2, maxI2C: 2,
 	},
 	{
 		// Espressif ESP32-S3-DevKitC-1. Ausgelassen: GPIO0/3/45/46 (Strapping), 19/20 (USB),
@@ -70,7 +71,7 @@ var boards = []Board{
 		InputPins: []string{"GPIO1", "GPIO2", "GPIO4", "GPIO5", "GPIO6", "GPIO7", "GPIO8", "GPIO9", "GPIO10",
 			"GPIO11", "GPIO12", "GPIO13", "GPIO14", "GPIO15", "GPIO16", "GPIO17", "GPIO18", "GPIO21",
 			"GPIO39", "GPIO40", "GPIO41", "GPIO42"},
-		maxUARTs: 3,
+		maxUARTs: 3, maxI2C: 2,
 	},
 	{
 		// Espressif ESP32-C3-DevKitM-1. Ausgelassen: GPIO2/8/9 (Strapping, GPIO8 Leuchtdiode),
@@ -78,7 +79,7 @@ var boards = []Board{
 		Key: "esp32-c3", Label: "ESP32-C3 DevKitM", Platform: "esp32", Chip: "esp32c3", ESPHomeBoard: "esp32-c3-devkitm-1",
 		ADCPins:   []string{"GPIO0", "GPIO1", "GPIO3", "GPIO4"},
 		InputPins: []string{"GPIO0", "GPIO1", "GPIO3", "GPIO4", "GPIO5", "GPIO6", "GPIO7", "GPIO10"},
-		maxUARTs:  2,
+		maxUARTs:  2, maxI2C: 1,
 	},
 	{
 		// WeMos D1 mini (ESP8266), Pins mit der Beschriftung der Platine. Ausgelassen: D0
@@ -87,7 +88,7 @@ var boards = []Board{
 		Key: "d1-mini", Label: "ESP8266 D1 mini", Platform: "esp8266", Chip: "esp8266", ESPHomeBoard: "d1_mini",
 		ADCPins:   []string{"A0"},
 		InputPins: []string{"D1", "D2", "D5", "D6", "D7"},
-		adcScale:  3.2,
+		adcScale:  3.2, maxI2C: 1,
 	},
 	{
 		// WT32-ETH01: Ethernet LAN8720 (MDC 23, MDIO 18, Takt von außen an GPIO0, Versorgung
@@ -97,7 +98,7 @@ var boards = []Board{
 		ADCPins:   []string{"GPIO32", "GPIO33", "GPIO35", "GPIO36", "GPIO39"},
 		InputPins: []string{"GPIO4", "GPIO5", "GPIO14", "GPIO17", "GPIO32", "GPIO33"},
 		eth:       &ethernetPHY{typ: "LAN8720", mdc: "GPIO23", mdio: "GPIO18", clkMode: "CLK_EXT_IN", clkPin: "GPIO0", phyAddr: 1, powerPin: "GPIO16"},
-		maxUARTs:  2,
+		maxUARTs:  2, maxI2C: 2,
 	},
 	{
 		// Olimex ESP32-POE: Ethernet LAN8720 (MDC 23, MDIO 18, Takt aus GPIO17, Versorgung
@@ -107,7 +108,7 @@ var boards = []Board{
 		ADCPins:   []string{"GPIO32", "GPIO33", "GPIO35", "GPIO36"},
 		InputPins: []string{"GPIO4", "GPIO5", "GPIO13", "GPIO16", "GPIO32", "GPIO33"},
 		eth:       &ethernetPHY{typ: "LAN8720", mdc: "GPIO23", mdio: "GPIO18", clkMode: "CLK_OUT", clkPin: "GPIO17", phyAddr: 0, powerPin: "GPIO12"},
-		maxUARTs:  2,
+		maxUARTs:  2, maxI2C: 2,
 	},
 	{Key: BoardOther, Label: "Andere Platine"},
 }

@@ -1,0 +1,205 @@
+# ESPPDH: vom PDH erzeugt – Änderungen gehen beim nächsten Bau verloren.
+# Kennwörter stehen nicht hier, sondern als !secret in der Geheimnis-Datei.
+
+esphome:
+  name: esppdh-vorlage-plattenstaerke
+  friendly_name: !literal "Vorlage Plattenstärke"
+
+esp32:
+  board: esp32-poe
+
+logger:
+
+ethernet:
+  type: LAN8720
+  mdc_pin: GPIO23
+  mdio_pin: GPIO18
+  clk:
+    mode: CLK_OUT
+    pin: GPIO17
+  phy_addr: 0
+  power_pin: GPIO12
+
+web_server:
+  port: 80
+  version: 3
+  ota: false
+  local: true
+  auth:
+    username: pdh
+    password: !secret web_password
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+safe_mode:
+
+mqtt:
+  broker: !literal "mqtt.werk.example"
+  port: 8883
+  username: esppdh-vorlage-plattenstaerke
+  password: !secret mqtt_password
+  client_id: esppdh-vorlage-plattenstaerke
+  topic_prefix: esppdh/vorlage-plattenstaerke
+  discovery: false
+  discover_ip: false
+  log_topic: null
+  reboot_timeout: 0s
+  birth_message:
+    topic: esppdh/vorlage-plattenstaerke/status
+    payload: online
+    retain: true
+  will_message:
+    topic: esppdh/vorlage-plattenstaerke/status
+    payload: offline
+    retain: true
+  shutdown_message:
+    topic: esppdh/vorlage-plattenstaerke/status
+    payload: offline
+    retain: true
+  certificate_authority: |
+    -----BEGIN CERTIFICATE-----
+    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
+    -----END CERTIFICATE-----
+    -----BEGIN CERTIFICATE-----
+    MIICGzCCAaGgAwIBAgIQQdKd0XLq7qeAwSxs6S+HUjAKBggqhkjOPQQDAzBPMQsw
+    CQYDVQQGEwJVUzEpMCcGA1UEChMgSW50ZXJuZXQgU2VjdXJpdHkgUmVzZWFyY2gg
+    R3JvdXAxFTATBgNVBAMTDElTUkcgUm9vdCBYMjAeFw0yMDA5MDQwMDAwMDBaFw00
+    MDA5MTcxNjAwMDBaME8xCzAJBgNVBAYTAlVTMSkwJwYDVQQKEyBJbnRlcm5ldCBT
+    ZWN1cml0eSBSZXNlYXJjaCBHcm91cDEVMBMGA1UEAxMMSVNSRyBSb290IFgyMHYw
+    EAYHKoZIzj0CAQYFK4EEACIDYgAEzZvVn4CDCuwJSvMWSj5cz3es3mcFDR0HttwW
+    +1qLFNvicWDEukWVEYmO6gbf9yoWHKS5xcUy4APgHoIYOIvXRdgKam7mAHf7AlF9
+    ItgKbppbd9/w+kHsOdx1ymgHDB/qo0IwQDAOBgNVHQ8BAf8EBAMCAQYwDwYDVR0T
+    AQH/BAUwAwEB/zAdBgNVHQ4EFgQUfEKWrt5LSDv6kviejM9ti6lyN5UwCgYIKoZI
+    zj0EAwMDaAAwZQIwe3lORlCEwkSHRhtFcP9Ymd70/aTSVaYgLXTWNLxBo1BfASdW
+    tL4ndQavEi51mI38AjEAi/V3bNTIZargCyzuFJ0nN6T5U6VR5CmD1/iQMVtCnwr1
+    /q4AaOeMSQ+2b1tbFfLn
+    -----END CERTIFICATE-----
+
+i2c:
+  - id: i2c_gpio13_gpio16
+    sda: GPIO13
+    scl: GPIO16
+
+ads1115:
+  - id: ads1115_gpio13_gpio16_0x48
+    i2c_id: i2c_gpio13_gpio16
+    address: 0x48
+
+sensor:
+  - platform: ads1115
+    id: abstand_1_oben_v
+    ads1115_id: ads1115_gpio13_gpio16_0x48
+    multiplexer: A0_GND
+    gain: 4.096
+    sample_rate: 860
+    internal: true
+    update_interval: never
+  - platform: ads1115
+    id: abstand_1_unten_v
+    ads1115_id: ads1115_gpio13_gpio16_0x48
+    multiplexer: A1_GND
+    gain: 4.096
+    sample_rate: 860
+    internal: true
+    update_interval: never
+  - platform: template
+    id: abstand_1_unten
+    name: Abstandssensor 1 Abstand unten
+    unit_of_measurement: mm
+    device_class: distance
+    state_class: measurement
+    accuracy_decimals: 3
+    update_interval: never
+    filters:
+      - calibrate_linear:
+          datapoints:
+            - 4 -> 20
+            - 20 -> 50
+    state_topic: esppdh/vorlage-plattenstaerke/abstand-1/unten
+  - platform: template
+    id: abstand_1_oben
+    name: Abstandssensor 1 Abstand oben
+    unit_of_measurement: mm
+    device_class: distance
+    state_class: measurement
+    accuracy_decimals: 3
+    update_interval: 10s
+    lambda: |-
+      auto ma = [](float v) -> float { return v >= 0.405000f && v < 1.995000f ? v * 10 : NAN; };
+      float a = 0, b = 0;
+      int n = 0;
+      const uint32_t start = millis();
+      do {
+        a += ma(id(abstand_1_oben_v).sample());
+        b += ma(id(abstand_1_unten_v).sample());
+        b += ma(id(abstand_1_unten_v).sample());
+        a += ma(id(abstand_1_oben_v).sample());
+        n += 2;
+      } while (millis() - start < 120);
+      id(abstand_1_unten).publish_state(b / n);
+      return a / n;
+    filters:
+      - calibrate_linear:
+          datapoints:
+            - 4 -> 20
+            - 20 -> 50
+    on_value:
+      - component.update: abstand_1_summe
+    state_topic: esppdh/vorlage-plattenstaerke/abstand-1/oben
+  - platform: template
+    id: abstand_1_summe
+    name: Abstandssensor 1 Summe der Abstände
+    unit_of_measurement: mm
+    device_class: distance
+    state_class: measurement
+    accuracy_decimals: 3
+    update_interval: never
+    lambda: return id(abstand_1_oben).state + id(abstand_1_unten).state;
+    state_topic: esppdh/vorlage-plattenstaerke/abstand-1/summe
+  - platform: uptime
+    name: Laufzeit
+    update_interval: 10s
+    state_topic: esppdh/vorlage-plattenstaerke/info/laufzeit
+    retain: false
+
+text_sensor:
+  - platform: ethernet_info
+    ip_address:
+      name: Adresse
+      state_topic: esppdh/vorlage-plattenstaerke/info/adresse
+  - platform: template
+    name: Firmware
+    lambda: return {""};
+    update_interval: 60s
+    state_topic: esppdh/vorlage-plattenstaerke/info/firmware
+    retain: true

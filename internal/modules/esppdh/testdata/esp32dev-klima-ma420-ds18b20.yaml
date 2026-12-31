@@ -1,0 +1,189 @@
+# ESPPDH: vom PDH erzeugt – Änderungen gehen beim nächsten Bau verloren.
+# Kennwörter stehen nicht hier, sondern als !secret in der Geheimnis-Datei.
+
+esphome:
+  name: esppdh-technik-h1
+  friendly_name: !literal "Technikraum Halle 1"
+
+esp32:
+  board: esp32dev
+
+logger:
+
+wifi:
+  networks:
+    - ssid: !literal "Werk-Produktion"
+      password: !secret wifi_password
+  ap:
+    ssid: esppdh-technik-h1
+    password: !secret ap_password
+
+captive_portal:
+
+web_server:
+  port: 80
+  version: 3
+  ota: false
+  local: true
+  auth:
+    username: pdh
+    password: !secret web_password
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+safe_mode:
+
+mqtt:
+  broker: !literal "mqtt.werk.example"
+  port: 1883
+  username: esppdh-technik-h1
+  password: !secret mqtt_password
+  client_id: esppdh-technik-h1
+  topic_prefix: esppdh/technik-h1
+  discovery: false
+  discover_ip: false
+  log_topic: null
+  reboot_timeout: 0s
+  birth_message:
+    topic: esppdh/technik-h1/status
+    payload: online
+    retain: true
+  will_message:
+    topic: esppdh/technik-h1/status
+    payload: offline
+    retain: true
+  shutdown_message:
+    topic: esppdh/technik-h1/status
+    payload: offline
+    retain: true
+
+one_wire:
+  - platform: gpio
+    id: ds18b20_1_bus
+    pin: GPIO4
+  - platform: gpio
+    id: ds18b20_2_bus
+    pin: GPIO5
+
+i2c:
+  - id: i2c_gpio21_gpio22
+    sda: GPIO21
+    scl: GPIO22
+  - id: i2c_gpio18_gpio19
+    sda: GPIO18
+    scl: GPIO19
+
+ads1115:
+  - id: ads1115_gpio21_gpio22_0x48
+    i2c_id: i2c_gpio21_gpio22
+    address: 0x48
+
+sensor:
+  - platform: bme280_i2c
+    i2c_id: i2c_gpio21_gpio22
+    address: 0x77
+    update_interval: 10s
+    temperature:
+      name: Raumklima-Sensor 1 Temperatur
+      state_topic: esppdh/technik-h1/klima-1/temperatur
+    humidity:
+      name: Raumklima-Sensor 1 Luftfeuchte
+      state_topic: esppdh/technik-h1/klima-1/feuchte
+    pressure:
+      name: Raumklima-Sensor 1 Luftdruck
+      state_topic: esppdh/technik-h1/klima-1/luftdruck
+  - platform: ads1115
+    id: ma420_1_strom
+    ads1115_id: ads1115_gpio21_gpio22_0x48
+    multiplexer: A0_GND
+    gain: 4.096
+    sample_rate: 8
+    name: Analogeingang 4–20 mA 1 Strom
+    unit_of_measurement: mA
+    device_class: current
+    accuracy_decimals: 2
+    update_interval: 10s
+    filters:
+      - multiply: 10
+    state_topic: esppdh/technik-h1/ma420-1/strom
+  - platform: copy
+    source_id: ma420_1_strom
+    name: Analogeingang 4–20 mA 1 Messwert
+    unit_of_measurement: bar
+    device_class: ""
+    state_class: measurement
+    accuracy_decimals: 2
+    filters:
+      - lambda: 'return x < 3.6f || x >= 21.0f ? NAN : x;'
+      - calibrate_linear:
+          datapoints:
+            - 4 -> -1
+            - 20 -> 9
+    state_topic: esppdh/technik-h1/ma420-1/messwert
+  - platform: ads1115
+    id: ma420_2_strom
+    ads1115_id: ads1115_gpio21_gpio22_0x48
+    multiplexer: A1_GND
+    gain: 4.096
+    sample_rate: 8
+    name: Analogeingang 4–20 mA 2 Strom
+    unit_of_measurement: mA
+    device_class: current
+    accuracy_decimals: 2
+    update_interval: 10s
+    filters:
+      - multiply: 6.666666667
+    state_topic: esppdh/technik-h1/ma420-2/strom
+  - platform: copy
+    source_id: ma420_2_strom
+    name: Analogeingang 4–20 mA 2 Messwert
+    unit_of_measurement: m³
+    device_class: ""
+    state_class: measurement
+    accuracy_decimals: 3
+    filters:
+      - lambda: 'return x < 3.6f || x >= 21.0f ? NAN : x;'
+      - calibrate_linear:
+          datapoints:
+            - 4 -> 0
+            - 20 -> 2.5
+    state_topic: esppdh/technik-h1/ma420-2/messwert
+  - platform: sht3xd
+    i2c_id: i2c_gpio18_gpio19
+    address: 0x44
+    update_interval: 10s
+    temperature:
+      name: Raumklima-Sensor 2 Temperatur
+      state_topic: esppdh/technik-h1/klima-2/temperatur
+    humidity:
+      name: Raumklima-Sensor 2 Luftfeuchte
+      state_topic: esppdh/technik-h1/klima-2/feuchte
+  - platform: dallas_temp
+    one_wire_id: ds18b20_1_bus
+    name: Temperaturfühler DS18B20 1 Temperatur
+    update_interval: 10s
+    state_topic: esppdh/technik-h1/ds18b20-1/temperatur
+  - platform: dallas_temp
+    one_wire_id: ds18b20_2_bus
+    name: Temperaturfühler DS18B20 2 Temperatur
+    update_interval: 10s
+    state_topic: esppdh/technik-h1/ds18b20-2/temperatur
+  - platform: uptime
+    name: Laufzeit
+    update_interval: 10s
+    state_topic: esppdh/technik-h1/info/laufzeit
+    retain: false
+
+text_sensor:
+  - platform: wifi_info
+    ip_address:
+      name: Adresse
+      state_topic: esppdh/technik-h1/info/adresse
+  - platform: template
+    name: Firmware
+    lambda: return {""};
+    update_interval: 60s
+    state_topic: esppdh/technik-h1/info/firmware
+    retain: true

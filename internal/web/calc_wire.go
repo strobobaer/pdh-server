@@ -39,6 +39,7 @@ func (h *Handler) StartCalcEngine(ctx context.Context) {
 		return
 	}
 	eng := calc.NewEngine(st, h.MaintLocked)
+	eng.Guard = h.esppdhCalcGuard
 	h.calcEngine.Store(eng) // Konnektoren stoßen schon an, während die Dienste starten
 	go eng.Start(ctx)
 }

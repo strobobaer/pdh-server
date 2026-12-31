@@ -40,6 +40,8 @@ type inetProxyDraft struct {
 	ID      string         `json:"id"`
 	Proxy   inetProxyState `json:"proxy"`
 	Results []inet.Result  `json:"results"`
+
+	Peer *inet.PeerProbe `json:"peer"` // Prüfung am anderen Server
 }
 
 type inetProxyCard struct {
@@ -79,6 +81,7 @@ func (p *inetPanel) proxyDraft(d *inetProxyDraft, targets []inet.Target) {
 	p.Proxy.Draft = d
 	p.Proxy.Trial = inetRows(p.Lang, targets, d.Results)
 	p.Proxy.NoneOK = len(p.Proxy.Trial) > 0 && !slices.ContainsFunc(p.Proxy.Trial, func(r inetRow) bool { return r.Kind != "err" })
+	p.HA.trial(p.Lang, targets, d.Peer)
 	p.Proxy.PlainLogin = d.Proxy.User != "" && strings.HasPrefix(d.Proxy.URL, "http://")
 }
 

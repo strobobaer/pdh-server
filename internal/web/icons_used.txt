@@ -480,9 +480,11 @@ ti-target-arrow
 ti-telescope
 ti-temperature
 ti-template
+ti-template-off
 ti-terminal
 ti-terminal-2
 ti-test-pipe
+ti-text-caption
 ti-text-plus
 ti-text-size
 ti-thumb-down

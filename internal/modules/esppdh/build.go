@@ -84,6 +84,7 @@ type BuildJob struct {
 	ID, Slug        string
 	Config, Secrets []byte
 	SecretValues    []string
+	Blocks          []Block // Bausteine, mit denen gebaut wird
 }
 
 // BuildResult: Ergebnis eines Laufs. Log ist geschwärzt und höchstens MaxLog groß. Factory ist

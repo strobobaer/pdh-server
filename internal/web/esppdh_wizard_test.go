@@ -45,8 +45,9 @@ func TestESPPDHWizardGate(t *testing.T) {
 func TestESPPDHLight(t *testing.T) {
 	now := time.Date(2026, 12, 28, 12, 0, 0, 0, time.UTC)
 	fresh := func(v string) esppdhReading {
-		return esppdhReading{Broker: true, Has: true, Text: v, At: now.Add(-5 * time.Second), Stale: time.Minute}
+		return esppdhReading{Broker: true, Has: true, Text: v, At: now.Add(-5 * time.Second), Stale: time.Minute, FW: esppdhFWFits}
 	}
+	with := func(v string, fw esppdhFW) esppdhReading { r := fresh(v); r.FW = fw; return r }
 	for _, c := range []struct {
 		name, tpl string
 		tplData   esppdhTpl
@@ -73,6 +74,13 @@ func TestESPPDHLight(t *testing.T) {
 		{"Stückzahl zu wenig", "stueckzahl", esppdhTpl{Min: f64(50)}, false, func() esppdhReading { r := fresh("3"); r.Hour = f64(20); return r }(), "out", "außerhalb", true},
 		// der Rohstand ist nach einem Neustart klein – geprüft wird die Stunde
 		{"Stückzahl nach Neustart", "stueckzahl", esppdhTpl{Min: f64(50)}, false, func() esppdhReading { r := fresh("2"); r.Hour = f64(80); return r }(), "ok", "in Toleranz", true},
+		// ohne sicher passende Firmware nie „in Toleranz“, „in Ordnung“ oder „läuft“; „außerhalb“ meldet das PDH weiter
+		{"Firmware unbekannt", "energie", esppdhTpl{Max: f64(200)}, false, with("120.5", esppdhFWUnknown), "unchecked", "Firmware unbekannt", false},
+		{"unbekannt ohne Grenzen", "energie", esppdhTpl{}, false, with("120.5", esppdhFWUnknown), "unchecked", "Firmware unbekannt", false},
+		{"unbekannt, läuft", "maschine", esppdhTpl{Params: map[string]string{"threshold": "1,5"}}, false, with("6", esppdhFWUnknown), "unchecked", "Firmware unbekannt", false},
+		{"unbekannt, zu hoch", "energie", esppdhTpl{Max: f64(100)}, false, with("120.5", esppdhFWUnknown), "out", "außerhalb", true},
+		{"alte Firmware", "energie", esppdhTpl{Max: f64(100)}, false, with("120.5", esppdhFWOld), "unchecked", "Firmware veraltet", false},
+		{"neu verbunden", "energie", esppdhTpl{Max: f64(100)}, false, with("120.5", esppdhFWWait), "unchecked", "wird geprüft", false},
 	} {
 		tpl, ok := esppdh.TemplateByKey(c.tpl)
 		if !ok {
@@ -152,7 +160,7 @@ func TestESPPDHWizardFlow(t *testing.T) {
 	}
 	w := esppdhDo(e.h.EsppdhWizardPage, "GET", esppdhWizardURL, "", u, nil)
 	one := w.Body.String()
-	if w.Code != 200 || !strings.Contains(one, "Was möchtest du messen?") || strings.Count(one, `class="espt-tile"`) != 4 {
+	if w.Code != 200 || !strings.Contains(one, "Was möchtest du messen?") || strings.Count(one, `class="espt-tile"`) != 8 {
 		t.Fatalf("Schritt 1: %d", w.Code)
 	}
 	v := hidden(one)
@@ -332,7 +340,7 @@ func TestESPPDHLimitTick(t *testing.T) {
 	tick := func(val string) {
 		var vals []mqttbroker.TopicValue
 		if val != "" {
-			vals = []mqttbroker.TopicValue{{Topic: "esppdh/" + slug + "/sct013-1/strom", Payload: val, At: now}}
+			vals = []mqttbroker.TopicValue{{Topic: "esppdh/" + slug + "/sct013-1/strom", Payload: val, At: now, Session: 1}, e.fwTopic(t, id, slug)}
 		}
 		e.h.topicSrc = fakeTopics{running: true, vals: vals}
 		e.h.esppdhLimitTick(ctx, now)
@@ -467,7 +475,7 @@ func (e *esppdhEnvT) newTick(t *testing.T, name string) *espTick {
 }
 
 func (f *espTick) source(val string, at time.Time) fakeTopics {
-	return fakeTopics{running: true, vals: []mqttbroker.TopicValue{{Topic: "esppdh/" + f.slug + "/" + f.topic, Payload: val, At: at}}}
+	return fakeTopics{running: true, vals: []mqttbroker.TopicValue{{Topic: "esppdh/" + f.slug + "/" + f.topic, Payload: val, At: at, Session: 1}, f.e.fwTopic(f.t, f.id, f.slug)}}
 }
 
 func (f *espTick) run(val string, at, now time.Time) {
@@ -771,7 +779,7 @@ func TestESPPDHLightNeedsValuesRight(t *testing.T) {
 	}
 	now := time.Now()
 	src := f.source("77.125", now)
-	src.vals = append(src.vals, mqttbroker.TopicValue{Topic: "esppdh/sichtok-" + e.sfx + "/" + f.topic, Payload: "66.5", At: now})
+	src.vals = append(src.vals, mqttbroker.TopicValue{Topic: "esppdh/sichtok-" + e.sfx + "/" + f.topic, Payload: "66.5", At: now, Session: 1}, e.fwTopic(t, other, "sichtok-"+e.sfx))
 	e.h.topicSrc = src
 	page := func() string { // ungültige Grenzen: die Seite kommt mit Meldung zurück, auch ohne „ansehen“
 		w := esppdhDo(e.h.EsppdhLimitsWeb, "POST", "/x", f.id, u, url.Values{"limit_max": {"quatsch"}})
@@ -973,5 +981,35 @@ func TestESPPDHWizardBurdenHint(t *testing.T) {
 		if w.Code != http.StatusOK || !strings.Contains(b, "Das wird angelegt") || strings.Contains(b, "espt-hint") != (want != "") || !strings.Contains(b, want) {
 			t.Errorf("Bürde %s: %d, Hinweis %v", burden, w.Code, strings.Contains(b, "espt-hint"))
 		}
+	}
+}
+
+// Neue Vorlagen: Einheit der Grenzen folgt der Angabe, das passende Anschlussbild kommt nach der Bestätigung.
+func TestESPPDHWizardSensors(t *testing.T) {
+	e := tplEnv(t)
+	u := e.wizUser(t)
+	page := func(key string, extra url.Values) string {
+		return esppdhDo(e.h.EsppdhWizardPage, "POST", esppdhWizardURL, "", u, e.wizForm(key, "4", extra)).Body.String()
+	}
+	b := page("druck", url.Values{"danger": {"druck-1"}, "a_unit": {"m³"}, "a_low": {"-1"}, "a_high": {"9"}, "limit_max": {"8"}})
+	for _, want := range []string{"höchstens 8 m³", "Schottky-Diode", "GPIO22", "Messwiderstand", "Geber 4 bis 20 Milliampere anschließen"} {
+		if !strings.Contains(b, want) {
+			t.Errorf("Druck ohne %q", want)
+		}
+	}
+	if b := page("druck", url.Values{"a_unit": {"bar"}, "a_low": {"5"}, "a_high": {"5"}}); !strings.Contains(b, "müssen verschieden sein") || strings.Contains(b, `id="espt-danger"`) {
+		t.Error("Messbereich ohne Breite angenommen")
+	}
+	b = page("raumklima", url.Values{"danger": {"raumklima-1"}, "a_sensor": {"BME280"}, "a_address_bme": {"0x77"}, "a_address_sht": {"0x45"}})
+	for _, want := range []string{"Luftdruck", "Sensorplatine BME280", "<dt>Adresse BME280</dt><dd>0x77</dd>"} {
+		if !strings.Contains(b, want) {
+			t.Errorf("Raumklima ohne %q", want)
+		}
+	}
+	if strings.Contains(b, "<dt>Adresse SHT3x</dt>") || strings.Contains(b, "Sensorplatine SHT3x (") {
+		t.Error("Angaben des anderen Sensortyps stehen in der Übersicht")
+	}
+	if b := page("temperatur", url.Values{"danger": {"temperatur-1"}}); !strings.Contains(b, "Temperaturfühler DS18B20 anschließen") {
+		t.Error("Temperatur ohne Anschlussbild")
 	}
 }

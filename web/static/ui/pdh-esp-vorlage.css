@@ -58,3 +58,10 @@
   html.espt-print :is(.app,.frame-app,.frame-body,.main-wrap,.frame-main,.main){display:block!important;position:static!important;height:auto!important;max-height:none!important;overflow:visible!important}
   html.espt-print .espt-noprint,html.espt-print .espt>:not(form),html.espt-print .espt-form>:not(.espt-buy){display:none!important}
 }
+
+/* Eigene Vorlagen (esppdh_own.gohtml) */
+.espo-set{border:0;margin:0;padding:0;min-width:0}
+.espo textarea.form-input{width:100%;resize:vertical}
+.espo-acts{flex-direction:row;justify-content:flex-start}
+.espo .espt-okline{font-size:var(--fs-md)}
+.espo .espt-danger details{margin-top:var(--sp-2)}

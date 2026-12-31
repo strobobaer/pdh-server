@@ -53,8 +53,17 @@ type Template struct {
 	Main   string          `json:"main"`   // Hauptwert (Ampel, Widget)
 	Hourly bool            `json:"hourly"` // die Grenzen gelten der Menge je Stunde, nicht dem Wert
 
+	Derived *Derived `json:"derived"` // nil = der Hauptwert gilt, wie das Gerät ihn sendet
+
 	LimitLabel string `json:"limit_label"`
-	LimitUnit  string `json:"limit_unit"`
+	LimitUnit  string `json:"limit_unit"` // leer = Einheit des Hauptwerts, siehe For
+	UnitFrom   string `json:"-"`          // Angabe, die die Einheit des Hauptwerts bestimmt
+
+	// nur eigene Vorlagen (own.go)
+	OwnBase            string   `json:"-"` // Name der Grundlage, leer = mitgeliefert
+	BaseVersion        int      `json:"-"` // Fassung der Grundlage
+	LimitMin, LimitMax string   `json:"-"` // Vorgabe der Grenzen
+	Extra              OwnExtra `json:"-"`
 
 	Threshold string `json:"threshold"` // Angabe, ab der StateOn gilt ("" = keine)
 	StateOn   string `json:"state_on"`
@@ -93,6 +102,67 @@ func (q Question) Name() string {
 	return q.Key
 }
 
+// Derived: Größe, die das PDH aus dem Hauptwert rechnet (berechneter Wert): Angabe Base − Hauptwert + Korrektur. Die
+// Korrektur kommt aus der letzten Kalibrierung. Ampel, Grenzen und Messstelle gelten dieser Größe.
+type Derived struct {
+	Key      string `json:"key"`
+	Label    string `json:"label"`
+	Unit     string `json:"unit"`
+	Base     string `json:"base"` // eigene Angabe der Vorlage
+	Decimals int    `json:"decimals"`
+	Input    string `json:"input"`    // Kurzname des Hauptwerts in der Formel
+	Accuracy string `json:"accuracy"` // was über die Genauigkeit bekannt ist, samt Quelle
+
+	// Calc: eigene Formel über Input (eigene Vorlagen, own.go) – ohne Angabe, Korrektur und Kalibrierung
+	Calc string `json:"-"`
+	// CalcUnit: feste Einheit, in der die Formel den Hauptwert erwartet (Feld des Bausteins und Wert, leer = keine)
+	CalcUnitField, CalcUnit string `json:"-"`
+}
+
+// UnitMoved: Am Baustein steht eine andere Einheit als die, für die die eigene Formel gemacht ist.
+func (d Derived) UnitMoved(block map[string]string) bool {
+	return d.CalcUnitField != "" && strings.TrimSpace(block[d.CalcUnitField]) != d.CalcUnit
+}
+
+// Calibrates: ob die Vorlage eine Kalibrierung kennt.
+func (t Template) Calibrates() bool { return t.Derived != nil && t.Derived.Calc == "" }
+
+// With: Angaben samt den fest vorgegebenen Feldern; eine nicht leere Angabe geht vor.
+func (t Template) With(answers map[string]string) map[string]string {
+	out := map[string]string{}
+	for k, v := range t.Fixed {
+		out[k] = v
+	}
+	for k, v := range answers {
+		if _, fixed := out[k]; v != "" || !fixed {
+			out[k] = v
+		}
+	}
+	return out
+}
+
+// round rundet auf die Stellen des berechneten Werts.
+func (d Derived) round(x float64) float64 {
+	p := math.Pow10(d.Decimals)
+	return math.Round(x*p) / p
+}
+
+// Value: Größe zum Hauptwert raw; NaN = eine eigene Formel hat dafür kein Ergebnis.
+func (d Derived) Value(base, corr, raw float64) float64 {
+	if d.Calc != "" {
+		return d.calcValue(raw)
+	}
+	return d.round(base + corr - raw)
+}
+
+// Formula: dieselbe Rechnung als Formel eines berechneten Werts. Die Konstante hat höchstens vier Stellen.
+func (d Derived) Formula(base, corr float64) string {
+	if d.Calc != "" {
+		return d.Calc
+	}
+	return ExactNumber(math.Round((base+corr)*1e4)/1e4) + " - " + d.Input
+}
+
 // TemplateValue: ein Wert des Bausteins, den die Vorlage zuordnet, und die Art der Messstelle dazu.
 type TemplateValue struct {
 	Key   string `json:"key"`
@@ -111,9 +181,33 @@ type Part struct {
 	When map[string]string `json:"when"`
 }
 
+// For: die Vorlage zu den Feldern params eines Geräts – Werte, die es mit diesen Feldern nicht gibt (Luftdruck
+// ohne BME280), fallen weg, die Einheiten stimmen. Wer Werte oder Einheiten eines Geräts zeigt, nimmt diese Fassung.
+func (t Template) For(params map[string]string) Template {
+	units := map[string]blockValue{}
+	for _, v := range valuesOf(t.Kind, t.With(params)) {
+		units[v.key] = v
+	}
+	var list []TemplateValue
+	for _, v := range t.Values {
+		bv, ok := units[v.Key]
+		if !ok {
+			continue
+		}
+		v.Unit = bv.unit
+		if v.Key == t.Main && bv.unitField != "" && t.Derived == nil {
+			t.LimitUnit = bv.unit
+		}
+		list = append(list, v)
+	}
+	t.Values = list
+	return t
+}
+
 // BuyParts: Einkaufsliste zu den Antworten params. Eine noch offene Frage lässt das Teil stehen.
 func (t Template) BuyParts(params map[string]string) []Part {
 	var out []Part
+	params = t.With(params)
 next:
 	for _, p := range t.Parts {
 		for k, want := range p.When {
@@ -172,16 +266,22 @@ func parseTemplate(raw []byte) (Template, error) {
 	if err := dec.Decode(&t); err != nil {
 		return t, err
 	}
+	err := t.check()
+	return t, err
+}
+
+// check prüft die Vorlage gegen Bausteine, Platinen und Werte und ergänzt, was aus dem Baustein kommt.
+func (t *Template) check() error {
 	def, ok := blockDef(t.Kind)
 	switch {
 	case t.Key == "" || t.Version < 1 || t.Name == "" || t.Measures == "" || t.Needs == "" || t.Check == "":
-		return t, fmt.Errorf("Schlüssel, Fassung, Name oder Beschreibung fehlt")
+		return fmt.Errorf("Schlüssel, Fassung, Name oder Beschreibung fehlt")
 	case !ok:
-		return t, fmt.Errorf("Baustein %q gibt es nicht", t.Kind)
+		return fmt.Errorf("Baustein %q gibt es nicht", t.Kind)
 	case len(t.Danger) == 0:
-		return t, fmt.Errorf("der Hinweis auf elektrische Gefahr fehlt")
+		return fmt.Errorf("der Hinweis auf elektrische Gefahr fehlt")
 	case len(t.Parts) == 0 || len(t.Wiring) == 0:
-		return t, fmt.Errorf("Einkaufsliste oder Anschluss fehlt")
+		return fmt.Errorf("Einkaufsliste oder Anschluss fehlt")
 	}
 	fields := map[string]Field{}
 	for _, f := range def.Fields {
@@ -189,21 +289,21 @@ func parseTemplate(raw []byte) (Template, error) {
 	}
 	for k := range t.Fixed {
 		if _, ok := fields[k]; !ok {
-			return t, fmt.Errorf("festes Feld %q gibt es am Baustein nicht", k)
+			return fmt.Errorf("festes Feld %q gibt es am Baustein nicht", k)
 		}
 	}
 	for i := range t.Questions {
 		q := &t.Questions[i]
 		if q.Field == "" {
 			if q.Key == "" || q.Label == "" || q.Max <= q.Min || fields[q.Key].Key != "" {
-				return t, fmt.Errorf("Angabe %d unvollständig", i+1)
+				return fmt.Errorf("Angabe %d unvollständig", i+1)
 			}
 			q.Type, q.Required = "number", true
 			continue
 		}
 		f, ok := fields[q.Field]
 		if !ok || f.Type == "pin" {
-			return t, fmt.Errorf("Angabe %q ist kein Feld des Bausteins", q.Field)
+			return fmt.Errorf("Angabe %q ist kein Feld des Bausteins", q.Field)
 		}
 		q.Label, q.Help, q.Type, q.Options, q.Required = f.Label, f.Help, f.Type, f.Options, f.Required
 		q.Min, q.Max, q.OnlyKey, q.OnlyVal = f.min, f.max, f.onlyIfKey, f.onlyIfValue
@@ -220,19 +320,33 @@ func parseTemplate(raw []byte) (Template, error) {
 		v := &t.Values[i]
 		bv, ok := units[v.Key]
 		if !ok || (v.Meter != MeterNone && v.Meter != MeterInstant && v.Meter != MeterCounter) {
-			return t, fmt.Errorf("Wert %q oder seine Messstelle gibt es nicht", v.Key)
+			return fmt.Errorf("Wert %q oder seine Messstelle gibt es nicht", v.Key)
 		}
 		v.Label, v.Unit = bv.label, bv.unit
-		main = main || v.Key == t.Main
+		if v.Key == t.Main {
+			main = true
+			t.UnitFrom = bv.unitField
+			if t.Derived != nil && t.Derived.Calc != "" { // die Einheit der Grenzen kommt aus der eigenen Rechnung
+				t.UnitFrom = ""
+			} else if bv.onlyKey != "" || (t.LimitUnit == "") != (bv.unitField != "") {
+				return fmt.Errorf("Hauptwert %q: Einheit der Grenzen passt nicht oder den Wert gibt es nicht immer", v.Key)
+			}
+		}
 		if v.Key == t.Main && t.Hourly && v.Meter != MeterCounter {
-			return t, fmt.Errorf("eine Menge je Stunde braucht eine Zähler-Messstelle")
+			return fmt.Errorf("eine Menge je Stunde braucht eine Zähler-Messstelle")
 		}
 	}
 	if !main {
-		return t, fmt.Errorf("Hauptwert %q ist nicht unter den Werten", t.Main)
+		return fmt.Errorf("Hauptwert %q ist nicht unter den Werten", t.Main)
 	}
 	if t.Threshold != "" && (t.StateOn == "" || t.StateOff == "" || !slices.ContainsFunc(t.Questions, func(q Question) bool { return q.Key == t.Threshold })) {
-		return t, fmt.Errorf("Schwelle %q ohne Angabe oder Zustände", t.Threshold)
+		return fmt.Errorf("Schwelle %q ohne Angabe oder Zustände", t.Threshold)
+	}
+	if d := t.Derived; d != nil {
+		own := d.Calc != "" || slices.ContainsFunc(t.Questions, func(q Question) bool { return q.Key != "" && q.Key == d.Base && q.Min > 0 })
+		if d.Key == "" || d.Label == "" || d.Input == "" || (d.Accuracy == "" && d.Calc == "") || d.Unit != t.LimitUnit || d.Decimals < 0 || d.Decimals > 6 || !own || t.Hourly || t.Threshold != "" {
+			return fmt.Errorf("abgeleitete Größe unvollständig oder mit Schwelle bzw. Stundenmenge kombiniert")
+		}
 	}
 	for _, b := range boards {
 		if b.Key == BoardOther {
@@ -240,22 +354,24 @@ func parseTemplate(raw []byte) (Template, error) {
 		}
 		pins, has := t.Pins[b.Key]
 		if why := t.Unsuitable[b.Key]; (why != "") == has {
-			return t, fmt.Errorf("Platine %s: genau eins von Pins und Grund ist nötig", b.Key)
+			return fmt.Errorf("Platine %s: genau eins von Pins und Grund ist nötig", b.Key)
 		}
 		if !has {
 			continue
 		}
 		for _, f := range def.Fields {
 			if f.Type == "pin" && !slices.Contains(b.PinsFor(f), pins[f.Key]) {
-				return t, fmt.Errorf("Platine %s: %s = %q geht nicht", b.Key, f.Key, pins[f.Key])
+				return fmt.Errorf("Platine %s: %s = %q geht nicht", b.Key, f.Key, pins[f.Key])
 			}
 		}
-		blk, msgs := t.Block(b.Key, t.Defaults())
-		if msgs = append(msgs, ValidateBlocks(b, []Block{blk})...); len(msgs) > 0 {
-			return t, fmt.Errorf("Platine %s: %s", b.Key, strings.Join(msgs, " "))
+		for _, answers := range t.choices() {
+			blk, msgs := t.Block(b.Key, answers)
+			if msgs = append(msgs, ValidateBlocks(b, []Block{blk})...); len(msgs) > 0 {
+				return fmt.Errorf("Platine %s: %s", b.Key, strings.Join(msgs, " "))
+			}
 		}
 	}
-	return t, nil
+	return nil
 }
 
 // Defaults: die Vorgaben aller Angaben.
@@ -265,6 +381,33 @@ func (t Template) Defaults() map[string]string {
 		if q.OnlyKey == "" && q.Default != "" {
 			out[q.Name()] = q.Default
 		}
+	}
+	return out
+}
+
+// choices: die Vorgaben, dazu je Feld, das nur bei einer bestimmten Wahl zählt, die Vorgaben mit dieser Wahl – sonst fiele eine
+// falsche Vorgabe erst beim Anlegen eines Geräts auf. Felder ohne Vorgabe (dort muss die Person etwas eintragen) bleiben weg.
+func (t Template) choices() []map[string]string {
+	out := []map[string]string{t.Defaults()}
+	def, _ := blockDef(t.Kind)
+	for _, f := range def.Fields {
+		if f.onlyIfKey == "" {
+			continue
+		}
+		v := t.Fixed[f.Key]
+		q := t.question(f.Key)
+		if v == "" {
+			v = q.Default
+		}
+		if w, fixed := t.Fixed[f.onlyIfKey]; v == "" || (fixed && w != f.onlyIfValue) {
+			continue
+		}
+		a := t.Defaults()
+		a[f.onlyIfKey] = f.onlyIfValue
+		if q.Field != "" {
+			a[f.Key] = v
+		}
+		out = append(out, a)
 	}
 	return out
 }
@@ -304,10 +447,11 @@ func (t Template) Block(boardKey string, answers map[string]string) (Block, []st
 		p[k] = v
 	}
 	var msgs []string
+	all := t.With(answers)
 	for _, q := range t.Questions {
 		v := strings.TrimSpace(answers[q.Name()])
 		if q.Field != "" {
-			if v != "" && (q.OnlyKey == "" || answers[q.OnlyKey] == q.OnlyVal) {
+			if v != "" && (q.OnlyKey == "" || all[q.OnlyKey] == q.OnlyVal) {
 				p[q.Field] = v
 			}
 			continue
@@ -316,11 +460,32 @@ func (t Template) Block(boardKey string, answers map[string]string) (Block, []st
 			msgs = append(msgs, err.Error())
 		}
 	}
+	if _, hi, ok := t.DerivedRange(all); ok && hi <= 0 {
+		msgs = append(msgs, fmt.Sprintf("Mit diesen Angaben lässt sich keine %s messen: „%s“ muss größer sein als der kleinste Abstand aller Sensoren zusammen.", t.Derived.Label, t.question(t.Derived.Base).Label))
+	}
 	return Block{Kind: t.Kind, Nr: 1, Params: p}, msgs
+}
+
+// question: Angabe mit diesem Formularnamen.
+func (t Template) question(name string) Question {
+	for _, q := range t.Questions {
+		if q.Name() == name {
+			return q
+		}
+	}
+	return Question{}
 }
 
 // Hints: Hinweise zu Angaben, die gehen, aber selten gemeint sind. Bürde: Bemessung siehe Feld „burden“ (blocks.go).
 func (t Template) Hints(answers map[string]string) []string {
+	answers = t.With(answers)
+	if t.Kind == KindDistance && t.Derived != nil {
+		lo, hi, ok := t.DerivedRange(answers)
+		if !ok {
+			return nil
+		}
+		return []string{fmt.Sprintf("Mit diesen Angaben misst die Anordnung %s von %s bis %s %s.", t.Derived.Label, GermanNumber(max(lo, 0)), GermanNumber(hi), t.Derived.Unit)}
+	}
 	if t.Kind != KindSCT013 || answers["clamp"] != clampCurrentOut {
 		return nil
 	}
@@ -333,6 +498,54 @@ func (t Template) Hints(answers map[string]string) []string {
 		return []string{fmt.Sprintf("Bürde %s Ω: Das Signal ist sehr klein, kleine Ströme misst die Zange damit ungenau. Üblich sind 10 bis 20 Ω.", ExactNumber(b))}
 	}
 	return nil
+}
+
+// DerivedRange: was die Anordnung mit den Angaben messen kann (Abstandssensoren). ok falsch: Angaben fehlen.
+func (t Template) DerivedRange(answers map[string]string) (lo, hi float64, ok bool) {
+	if !t.Calibrates() || t.Kind != KindDistance {
+		return 0, 0, false
+	}
+	num := func(k string) float64 {
+		f, err := ParseLimit(answers[k])
+		if err != nil || f == nil {
+			ok = false
+			return 0
+		}
+		return *f
+	}
+	ok = true
+	base, a, b, n := num(t.Derived.Base), num("low"), num("high"), 2.0
+	if answers["sensors"] == "1" {
+		n = 1
+	}
+	return base - n*max(a, b), base - n*min(a, b), ok
+}
+
+// Settings: Einstellungen des Bausteins und das Grundmaß in einheitlicher Schreibweise – ändert sich davon etwas, gilt eine
+// Kalibrierung nicht mehr. Pins zählen nicht dazu.
+func (t Template) Settings(block, answers map[string]string) map[string]string {
+	out := map[string]string{}
+	norm := func(v string) string {
+		if f, err := ParseLimit(v); err == nil && f != nil {
+			return ExactNumber(*f)
+		}
+		return strings.TrimSpace(v)
+	}
+	def, _ := blockDef(t.Kind)
+	for _, f := range def.Fields {
+		if f.Type == "pin" || (f.onlyIfKey != "" && out[f.onlyIfKey] != f.onlyIfValue) {
+			continue
+		}
+		v := strings.TrimSpace(block[f.Key])
+		if v == "" {
+			v = f.Default
+		}
+		out[f.Key] = norm(v)
+	}
+	if t.Calibrates() {
+		out["_"+t.Derived.Base] = norm(answers[t.Derived.Base])
+	}
+	return out
 }
 
 // Number liest den Wert einer eigenen Angabe.
@@ -351,8 +564,7 @@ func ParseLimit(v string) (*float64, error) {
 	if v == "" {
 		return nil, nil
 	}
-	neg := strings.HasPrefix(v, "-")
-	v = strings.TrimPrefix(v, "-")
+	v, neg := cutMinus(v)
 	if ambiguousDecimal(v) {
 		return nil, fmt.Errorf("„%s“ ist nicht eindeutig – bitte ohne Tausenderpunkt, Dezimalstellen mit Komma.", short(v))
 	}

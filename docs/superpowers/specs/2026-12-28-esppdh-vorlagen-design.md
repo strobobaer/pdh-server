@@ -1,7 +1,7 @@
 # ESPPDH-Vorlagen für Messaufgaben (Kurzentwurf, 28.12.2026)
 
-**Status: bestätigt 28.12.2026**, noch nichts gebaut. Stand: `main` 0.82.482. Versions- und
-Migrationsnummern werden beim Bau vergeben. Baut auf `2026-11-18-esppdh-design.md` und
+**Status: bestätigt 28.12.2026.** Gebaut: Etappe 1 (0.82.491), Etappe 2 (0.82.528), Etappe 3 (0.82.529), Etappe 4 (0.82.530). Der Text
+unten beschreibt den Stand vor dem Bau (`main` 0.82.482). Baut auf `2026-11-18-esppdh-design.md` und
 `2026-11-21-esppdh-sensoren-webserver-design.md` auf.
 
 ## 1. Was schon da ist
@@ -90,7 +90,8 @@ meldet sich nicht). Sicht und Abteilungsgrenze wie auf der Seite; ohne `esppdh.v
 
 - Mitgelieferte Vorlagen liegen als geprüfte Dateien im Programm, mit Schlüssel und Fassung.
 - `esppdh_devices`: Vorlagenschlüssel, Fassung, die Angaben aus Schritt 3 und „Meldung bei Grenzwert“ (aus).
-- `esppdh_calibrations` neu: Gerät, Baustein, Sollmaß, Anzeige, Korrektur, Person, Zeit; nur anhängen.
+- `esppdh_calibrations` neu: Gerät, Baustein, Sollmaß, Anzeige, Korrektur, Person, Zeit, Bau der Firmware; nur anhängen.
+- Ohne gültige Kalibrierung liefert der berechnete Wert nichts (Wächter `esppdhCalcGuard`).
 - `esppdh_templates` erst in Etappe 4: eigene Vorlagen als Daten, geprüft gegen die Bausteinliste.
 - Zuordnungen, Formeln und Messstellen liegen in den vorhandenen Tabellen, mit Verweis auf das Gerät.
 
@@ -113,6 +114,9 @@ Mustergeräte in `samples.go`, damit neue ESPHome-Versionen auch die Vorlagen pr
   rechnen, sonst springt die Auswertung. Vor Etappe 1 am Rechenweg prüfen.
 - **Scheingenauigkeit:** Günstige Abstandssensoren liegen oft im Millimeterbereich und hängen von Oberfläche und
   Staub ab. Vor Etappe 3 an echten Platten messen; ohne brauchbares Ergebnis keine Vorlage.
+  **Geändert am 31.12.2026:** Der Anwender lässt Etappe 3 vor dieser Messung bauen. Die Messung fehlt weiter. Deshalb sagen
+  Vorlage und Handbuch, dass die Genauigkeit nicht geprüft ist, und nennen nur Angaben des Herstellers. Günstige
+  Laufzeit-Sensoren gibt es nicht; vorgesehen sind Laser-Abstandssensoren mit 4–20 mA (Plan `plans/2026-12-31-esppdh-vorlagen-3.md`).
 - **Fremdeinfluss im Netz:** weiter ein eigener Broker-Zugang je Gerät; Vorlagen enthalten nie Kennwörter.
 
 ## 10. Antworten des Anwenders (28.12.2026)

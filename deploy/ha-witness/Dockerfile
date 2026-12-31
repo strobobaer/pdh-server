@@ -7,6 +7,7 @@ COPY go.mod go.sum ./
 # alle eigenen Pakete von pdh-ha (go list -deps ./cmd/pdh-ha; TestDockerfileCopiesAllPdhHaPackages)
 COPY internal/ha ./internal/ha
 COPY internal/hostnet ./internal/hostnet
+COPY internal/inet ./internal/inet
 COPY internal/core/sysload ./internal/core/sysload
 COPY internal/core/listenport ./internal/core/listenport
 COPY internal/core/sshnode ./internal/core/sshnode

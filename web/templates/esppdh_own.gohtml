@@ -1,0 +1,136 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Eigene ESPPDH-Vorlagen (esppdh_own.go), nur neuer Rahmen: Liste oder eine Vorlage. Was aus der Grundlage kommt, steht
+     hier nur zum Lesen. */}}
+{{template "esppdh-style"}}
+<link rel="stylesheet" href="{{uiURL "pdh-esp-vorlage.css"}}">
+<div class="espt espo">
+<p class="rec-sub">{{if .One}}<a href="/import/esppdh/vorlagen"><i class="ti ti-arrow-left" aria-hidden="true"></i> Eigene Vorlagen</a>{{else}}<a href="/import/esppdh"><i class="ti ti-arrow-left" aria-hidden="true"></i> ESPPDH</a>{{end}}</p>
+{{with .Notice}}<div data-answer="ok" class="card esp-msg esp-ok" role="status"><i class="ti ti-circle-check" aria-hidden="true"></i> {{.}}</div>{{end}}
+{{if .Errs}}<div data-answer="err" class="card esp-msg esp-bad" role="alert"><b><i class="ti ti-alert-circle" aria-hidden="true"></i> Bitte prüfen:</b><ul>{{range .Errs}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
+
+{{if not .One}}
+<div class="card esp-card">
+  <div class="card-title"><span><i class="ti ti-template" aria-hidden="true"></i> Eigene Vorlagen</span></div>
+  <p class="esp-note">Eine eigene Vorlage baut auf einer mitgelieferten auf, der Grundlage. Du gibst Angaben vor, rechnest aus dem Messwert eine andere Größe und ergänzt Hinweise zum Einbau. Sensor, Pins, Anschluss und Gefahrenhinweise kommen immer aus der Grundlage.</p>
+  {{if .Rows}}<table class="data-table"><thead><tr><th>Name</th><th>Grundlage</th><th>Stand</th><th title="Geräte an Anlagen, die du siehst">Geräte, die du siehst</th><th>Zuletzt geändert</th></tr></thead><tbody>
+  {{range .Rows}}{{$o := .Shown}}<tr><td><a href="/import/esppdh/vorlagen/{{.ID}}">{{$o.Name}}</a></td>
+    <td>{{range $.Bases}}{{if eq .Key $o.Base}}{{.Name}}{{end}}{{end}}</td>
+    <td>{{template "esppdh-own-state" .}}{{if .Broken}} <span class="badge b-red" title="{{.Broken}}"><i class="ti ti-alert-triangle" aria-hidden="true"></i>&nbsp;passt nicht mehr</span>{{end}}</td><td>{{.Devices}}</td>
+    <td>{{.UpdatedAt.Local.Format "02.01.2006 15:04"}}{{with .UpdatedBy}} · {{.}}{{end}}</td></tr>{{end}}</tbody></table>
+  {{else}}<p class="esp-note">Es gibt noch keine eigene Vorlage.</p>{{end}}
+</div>
+{{if .CanWrite}}
+<div class="card esp-card">
+  <div class="card-title"><span><i class="ti ti-plus" aria-hidden="true"></i> Neue Vorlage</span></div>
+  <form method="POST" action="/import/esppdh/vorlagen" autocomplete="off" data-band-action>
+    <div class="esp-grid">
+      <div class="form-group"><label class="form-label" for="espo-base">Grundlage *</label>
+        <select id="espo-base" name="base" class="form-input" required><option value="">– wählen –</option>{{range .Bases}}<option value="{{.Key}}"{{if eq .Key $.NewBase}} selected{{end}}>{{.Name}}</option>{{end}}</select>
+        <div class="esp-help">Sie bestimmt Sensor und Anschluss und lässt sich später nicht wechseln.</div></div>
+      <div class="form-group"><label class="form-label" for="espo-name">Name *</label>
+        <input id="espo-name" name="name" class="form-input" required minlength="3" maxlength="60" value="{{.NewName}}" placeholder="z. B. Füllmenge Leimtank"></div>
+    </div>
+    <button type="submit" class="btn btn-primary"><i class="ti ti-plus" aria-hidden="true"></i> Entwurf anlegen</button>
+  </form>
+</div>
+{{else}}{{template "esppdh-own-noright" .}}{{end}}
+
+{{else}}{{/* eine Vorlage */}}
+{{$edit := .CanWrite}}
+<div class="card esp-card">
+  <div class="card-title"><span><i class="ti {{.Base.Icon}}" aria-hidden="true"></i> {{.F.Name}}</span></div>
+  <dl class="espt-dl"><dt>Stand</dt><dd>{{template "esppdh-own-state" .O}}</dd><dt>Grundlage</dt><dd>{{.Base.Name}} – {{.Base.Measures}}</dd>
+    {{if .O.Version}}<dt>Freigegeben</dt><dd>Fassung {{.O.Version}}{{with .O.ReleasedAt}} am {{.Local.Format "02.01.2006 15:04"}}{{end}}{{with .O.ReleasedBy}} von {{.}}{{end}}</dd>{{end}}
+    <dt>Geräte, die du siehst</dt><dd>{{.O.Devices}}{{if .O.Devices}} – sie behalten die Fassung, mit der sie angelegt wurden{{end}}</dd></dl>
+  {{if and .O.Draft .O.ByCopilot}}<p class="esp-note espt-hint"><i class="ti ti-robot" aria-hidden="true"></i> Dieser Entwurf stammt vom Copiloten. Bitte jede Angabe und vor allem die Rechnung selbst prüfen.</p>{{end}}
+  {{with .O.Broken}}<div class="esp-msg esp-hint-bad" role="alert"><b>Die freigegebene Fassung passt nicht mehr zu dieser Version des PDH.</b> {{.}} An ihren Geräten ruhen Ampel, Grenzen und Meldung, und im Assistenten fehlt sie. Bitte eine neue Fassung freigeben und die Geräte daraus neu anlegen.</div>{{end}}
+  {{if .Problems}}<div class="espt-inner"><b>Vor dem Freigeben fehlt noch:</b><ul>{{range .Problems}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
+</div>
+{{if not $edit}}{{template "esppdh-own-noright" .}}{{end}}
+
+<form method="POST" action="/import/esppdh/vorlagen/{{.O.ID}}" autocomplete="off" data-band-action>
+<input type="hidden" name="rev" value="{{.O.Rev}}">
+<fieldset class="espo-set"{{if not $edit}} disabled{{end}}>
+  <div class="card esp-card">
+    <div class="card-title"><span><i class="ti ti-text-caption" aria-hidden="true"></i> Beschreibung</span></div>
+    <div class="esp-grid">
+      <div class="form-group"><label class="form-label" for="espo-n">Name *</label><input id="espo-n" name="name" class="form-input" required minlength="3" maxlength="60" value="{{.F.Name}}"></div>
+      <div class="form-group"><label class="form-label" for="espo-m">Gemessen wird *</label><input id="espo-m" name="measures" class="form-input" maxlength="300" value="{{.F.Measures}}"></div>
+      <div class="form-group"><label class="form-label" for="espo-b">Zusätzlich nötig <span class="rec-sub">(optional)</span></label><input id="espo-b" name="needs" class="form-input" maxlength="300" value="{{.F.Needs}}"><div class="esp-help">Kommt zur Grundlage dazu: {{.Base.Needs}}</div></div>
+      <div class="form-group"><label class="form-label" for="espo-c">Zusätzlich prüfen <span class="rec-sub">(optional)</span></label><input id="espo-c" name="check" class="form-input" maxlength="400" value="{{.F.Check}}"><div class="esp-help">Kommt zur Grundlage dazu: {{.Base.Check}}</div></div>
+    </div>
+  </div>
+  <div class="card esp-card">
+    <div class="card-title"><span><i class="ti ti-forms" aria-hidden="true"></i> Angaben beim Anlegen</span></div>
+    <p class="esp-note">Der Wert ist die Vorgabe. „Fest“ heißt: Beim Anlegen wird nicht gefragt.</p>
+    <div class="esp-grid">
+    {{range .Questions}}{{$v := .Value}}<div class="form-group"><label class="form-label" for="espo-a-{{.Name}}">{{.Label}}</label>
+      {{if eq .Type "select"}}<select id="espo-a-{{.Name}}" name="a_{{.Name}}" class="form-input">{{range .Options}}<option value="{{.}}"{{if eq . $v}} selected{{end}}>{{.}}</option>{{end}}</select>
+      {{else}}<input id="espo-a-{{.Name}}" name="a_{{.Name}}" class="form-input" inputmode="decimal" maxlength="20" value="{{.Value}}">{{end}}
+      {{if .CanFix}}<label class="esp-check"><input type="checkbox" name="f_{{.Name}}"{{if .Fixed}} checked{{end}}> <span>Fest</span></label>{{else}}<div class="esp-help">Wird immer gefragt, gehört zum einzelnen Gerät.</div>{{end}}
+      {{with .Help}}<div class="esp-help">{{.}}</div>{{end}}</div>{{end}}
+    </div>
+  </div>
+  <div class="card esp-card">
+    <div class="card-title"><span><i class="ti ti-math-function" aria-hidden="true"></i> Rechnung <span class="rec-sub">(optional)</span></span></div>
+    {{if .NoCalc}}<p class="esp-note"><i class="ti ti-info-circle" aria-hidden="true"></i> {{.NoCalc}}</p>
+    {{else}}<p class="esp-note">Aus dem Messwert eine andere Größe machen. <code class="esp-mono">WERT</code> ist „{{.Main.Label}}“{{with .Main.Unit}} in {{.}}{{end}}{{if .Base.UnitFrom}} in der oben gewählten Einheit – sie muss dafür „Fest“ sein{{end}}. Beispiel: <code class="esp-mono">WERT * 1,5</code>. Ampel und Grenzen gelten dann für die gerechnete Größe.</p>
+    <div class="esp-grid">
+      <div class="form-group"><label class="form-label" for="espo-cl">Name der Größe</label><input id="espo-cl" name="calc_label" class="form-input" maxlength="60" value="{{.Calc.Label}}" placeholder="z. B. Füllmenge"></div>
+      <div class="form-group"><label class="form-label" for="espo-cf">Formel</label><input id="espo-cf" name="calc_formula" class="form-input esp-mono" maxlength="500" value="{{.Calc.Formula}}"></div>
+      <div class="form-group"><label class="form-label" for="espo-cu">Einheit</label><input id="espo-cu" name="calc_unit" class="form-input" maxlength="20" value="{{.Calc.Unit}}"></div>
+      <div class="form-group"><label class="form-label" for="espo-cd">Nachkommastellen</label><input id="espo-cd" name="calc_decimals" class="form-input" inputmode="numeric" maxlength="1" value="{{.Calc.Decimals}}"></div>
+    </div>
+    {{with .T.Derived}}{{with .Example}}<p class="esp-note"><i class="ti ti-calculator" aria-hidden="true"></i> Gespeicherter Stand: {{.}}. Bitte nachrechnen.</p>{{end}}{{end}}{{end}}
+  </div>
+  <div class="card esp-card">
+    <div class="card-title"><span><i class="ti ti-traffic-lights" aria-hidden="true"></i> Vorgabe der Grenzen <span class="rec-sub">(optional)</span></span></div>
+    <div class="esp-grid">
+      <div class="form-group"><label class="form-label" for="espo-lo">Mindestens{{with .T.LimitUnit}} ({{.}}){{end}}</label><input id="espo-lo" name="limit_min" class="form-input" inputmode="decimal" maxlength="20" value="{{.F.Min}}"></div>
+      <div class="form-group"><label class="form-label" for="espo-hi">Höchstens{{with .T.LimitUnit}} ({{.}}){{end}}</label><input id="espo-hi" name="limit_max" class="form-input" inputmode="decimal" maxlength="20" value="{{.F.Max}}"></div>
+    </div>
+  </div>
+  <div class="card esp-card">
+    <div class="card-title"><span><i class="ti ti-list-check" aria-hidden="true"></i> Einbau und Hinweise</span></div>
+    <p class="esp-note">Hier steht nur, was dazukommt: Einbauort, Halterung, Gefahren an der Stelle. Den elektrischen Anschluss beschreibt die Grundlage – bitte keine eigene Schaltung eintragen. Das PDH prüft diese Texte nicht und zeigt sie überall getrennt mit dem Hinweis, dass die Grundlage gilt.</p>
+    <div class="form-group"><label class="form-label" for="espo-d">Weitere Gefahrenhinweise <span class="rec-sub">(je Zeile einer)</span></label><textarea id="espo-d" name="danger" class="form-input" rows="3">{{.DangerTxt}}</textarea></div>
+    <div class="form-group"><label class="form-label" for="espo-s">Weitere Schritte <span class="rec-sub">(je Zeile einer)</span></label><textarea id="espo-s" name="steps" class="form-input" rows="4">{{.StepsTxt}}</textarea></div>
+    <div class="form-group"><label class="form-label" for="espo-p">Weitere Teile <span class="rec-sub">(je Zeile: Menge | Teil | Hinweis)</span></label><textarea id="espo-p" name="parts" class="form-input" rows="3" placeholder="1 | Halter für Rohr 1/2 Zoll | Edelstahl">{{.PartsTxt}}</textarea></div>
+  </div>
+</fieldset>
+{{if $edit}}<div class="espt-nav"><button type="submit" class="btn btn-primary"><i class="ti ti-device-floppy" aria-hidden="true"></i> Entwurf speichern</button></div>{{end}}
+</form>
+
+<div class="card esp-card espt-danger">
+  <div class="card-title"><span><i class="ti ti-lock" aria-hidden="true"></i> Kommt immer aus der Grundlage</span></div>
+  <p class="espt-okline">Gefahrenhinweise</p><ul>{{range .Base.Danger}}<li>{{.}}</li>{{end}}</ul>
+  <details class="espt-more"><summary>Anschluss</summary><ol class="espt-wire">{{range .Base.Wiring}}<li>{{.}}</li>{{end}}</ol></details>
+  <details class="espt-more"><summary>Einkaufsliste</summary><ul class="espt-list">{{range .Base.Parts}}<li><span class="espt-qty">{{.Qty}} ×</span> <span>{{.Name}}{{with .Note}} <span class="rec-sub">– {{.}}</span>{{end}}</span></li>{{end}}</ul></details>
+</div>
+
+{{if $edit}}
+<div class="card esp-card" id="espo-release">
+  <div class="card-title"><span><i class="ti ti-checks" aria-hidden="true"></i> Freigeben</span></div>
+  {{if .O.Draft}}
+  <p class="esp-note">Erst speichern, dann freigeben: Freigegeben wird der gespeicherte Entwurf. Eine freigegebene Fassung ändert sich nie mehr; eine spätere Änderung wird eine neue Fassung.</p>
+  {{if not (or .Problems .Unsaved)}}<form method="POST" action="/import/esppdh/vorlagen/{{.O.ID}}/freigeben" data-band-action>
+    <input type="hidden" name="rev" value="{{.O.Rev}}">
+    <label class="esp-check"><input type="checkbox" name="checked" required> <span><b>Ich habe die Vorlage geprüft</b> – Angaben, Rechnung und Hinweise stimmen.</span></label>
+    <button type="submit" class="btn btn-primary"><i class="ti ti-checks" aria-hidden="true"></i> Als Fassung {{.T.Version}} freigeben</button></form>{{end}}
+  {{else}}<p class="esp-note">Kein offener Entwurf. „Entwurf speichern“ beginnt die nächste Fassung.</p>{{end}}
+  <div class="espt-nav espo-acts">
+  {{if and .O.Draft .O.Version}}<form method="POST" action="/import/esppdh/vorlagen/{{.O.ID}}/verwerfen" data-pdh-confirm="Entwurf verwerfen? Es bleibt die freigegebene Fassung."><input type="hidden" name="rev" value="{{.O.Rev}}"><button type="submit" class="btn">Entwurf verwerfen</button></form>{{end}}
+  {{if .O.Offered}}<form method="POST" action="/import/esppdh/vorlagen/{{.O.ID}}/anbieten" data-pdh-confirm="Vorlage zurückziehen? Neue Geräte lassen sich damit nicht mehr anlegen, vorhandene bleiben."><input type="hidden" name="rev" value="{{.O.Rev}}"><input type="hidden" name="on" value="0"><button type="submit" class="btn"><i class="ti ti-archive" aria-hidden="true"></i> Zurückziehen</button></form>
+  {{else if .O.Version}}<form method="POST" action="/import/esppdh/vorlagen/{{.O.ID}}/anbieten"><input type="hidden" name="rev" value="{{.O.Rev}}"><input type="hidden" name="on" value="1"><button type="submit" class="btn">Wieder anbieten</button></form>{{end}}
+  {{if and .CanDel (not .O.Version)}}<form method="POST" action="/import/esppdh/vorlagen/{{.O.ID}}/delete" data-pdh-confirm="Vorlage „{{.F.Name}}“ endgültig löschen?"><input type="hidden" name="rev" value="{{.O.Rev}}"><button type="submit" class="btn btn-danger"><i class="ti ti-trash" aria-hidden="true"></i> Endgültig löschen</button></form>{{end}}
+  </div>
+</div>
+{{end}}
+{{end}}
+</div>
+{{end}}
+
+{{define "esppdh-own-state"}}{{if .Offered}}<span class="badge b-green">freigegeben, Fassung {{.Version}}</span>{{else if .Version}}<span class="badge b-gray">zurückgezogen</span>{{end}}{{if .Draft}} <span class="badge b-amber">Entwurf{{if .ByCopilot}} vom Copiloten{{end}}</span>{{end}}{{end}}
+
+{{define "esppdh-own-noright"}}<p class="esp-note"><i class="ti ti-lock" aria-hidden="true"></i> {{if .PartOnly}}Dein Recht „ESPPDH: Vorlagen anlegen und freigeben“ gilt nur in einer Abteilung. Eigene Vorlagen gelten für den ganzen Betrieb; dafür muss es überall gelten.{{else}}Anlegen und ändern darf, wer das Recht „ESPPDH: Vorlagen anlegen und freigeben“ hat.{{end}}</p>{{end}}

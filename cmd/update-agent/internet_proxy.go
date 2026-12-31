@@ -6,8 +6,6 @@ package main
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"log"
@@ -79,6 +77,7 @@ type inetDraft struct {
 	conf inet.Proxy
 	pass string
 	res  []inet.Result
+	peer *inet.PeerProbe
 	at   time.Time
 }
 
@@ -87,6 +86,8 @@ type inetDraftView struct {
 	ID      string        `json:"id"`
 	Proxy   inetProxyView `json:"proxy"`
 	Results []inet.Result `json:"results"`
+
+	Peer *inet.PeerProbe `json:"peer,omitempty"` // anderer Server im Verbund
 }
 
 func inetView(p inet.Proxy) inetProxyView {
@@ -152,16 +153,16 @@ func inetFoundBlocks(l []inetFoundProxy) bool {
 	return slices.ContainsFunc(l, func(f inetFoundProxy) bool { return !f.Info })
 }
 
-func inetFixedDirect() []string {
+func (a *updateAgent) inetFixedDirect() []string {
 	host, _ := os.Hostname()
 	var own []string
 	addrs, _ := net.InterfaceAddrs()
-	for _, a := range addrs {
-		if n, ok := a.(*net.IPNet); ok && n.IP.IsGlobalUnicast() && len(own) < 20 {
+	for _, ad := range addrs {
+		if n, ok := ad.(*net.IPNet); ok && n.IP.IsGlobalUnicast() && len(own) < 20 {
 			own = append(own, n.IP.String())
 		}
 	}
-	return inet.FixedDirect(host, own)
+	return inet.FixedDirect(host, append(own, a.inetClusterAddrs()...))
 }
 
 // inetProxyInput prüft die Angaben und ergänzt ein nicht neu eingegebenes Kennwort.
@@ -211,9 +212,6 @@ func (a *updateAgent) inetProxyCheckHandler(w http.ResponseWriter, r *http.Reque
 	case a.mode != "systemd":
 		inetFail(w, http.StatusConflict, inetDockerMsg)
 		return
-	case a.inetCluster():
-		inetFail(w, http.StatusConflict, inetClusterMsg)
-		return
 	case inetFoundBlocks(a.inetFound()):
 		inetFail(w, http.StatusConflict, inetFoundMsg)
 		return
@@ -226,27 +224,20 @@ func (a *updateAgent) inetProxyCheckHandler(w http.ResponseWriter, r *http.Reque
 		inetFail(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
-	defer cancel()
-	run := a.inetProbe
-	if run == nil {
-		run = inetProbeProcess
-	}
-	res, err := run(ctx, inetProbeReq{Keys: req.Keys, Proxy: &inetProbeProxy{URL: p.URL, User: p.User, Pass: pass, Direct: p.Direct, Fixed: inetFixedDirect()}})
+	res, peer, err := a.inetProbeBoth(r.Context(), inetProbeReq{Keys: req.Keys, Proxy: &inetProbeProxy{URL: p.URL, User: p.User, Pass: pass, Direct: p.Direct, Fixed: a.inetFixedDirect()}},
+		&inet.ProbeAsk{Keys: req.Keys, Proxy: &p, Pass: pass})
 	if err != nil {
 		log.Printf("internetzugang: Prüfung gescheitert: %v", err)
 		inetFail(w, http.StatusOK, "Die Prüfung ist am Server gescheitert – bitte noch einmal versuchen")
 		return
 	}
-	id := make([]byte, 16)
-	_, _ = rand.Read(id)
 	d := &a.inetDraft
 	d.mu.Lock()
-	d.id, d.conf, d.pass, d.res, d.at = hex.EncodeToString(id), p, pass, res, a.now()
+	d.id, d.conf, d.pass, d.res, d.peer, d.at = inetNewID(), p, pass, res, peer, a.now()
 	draft := d.id
 	d.mu.Unlock()
 	time.AfterFunc(inetDraftKeep, func() { d.drop(draft) })
-	writeMountJSON(w, http.StatusOK, map[string]any{"ok": true, "draft": inetDraftView{draft, inetView(p), res}})
+	writeMountJSON(w, http.StatusOK, map[string]any{"ok": true, "draft": inetDraftView{draft, inetView(p), res, peer}})
 }
 
 func (d *inetDraft) view(now time.Time) *inetDraftView {
@@ -255,14 +246,14 @@ func (d *inetDraft) view(now time.Time) *inetDraftView {
 	if d.id == "" || now.Sub(d.at) > inetDraftKeep {
 		return nil
 	}
-	return &inetDraftView{d.id, inetView(d.conf), d.res}
+	return &inetDraftView{d.id, inetView(d.conf), d.res, d.peer}
 }
 
 func (d *inetDraft) drop(id string) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.id == id {
-		d.id, d.pass, d.conf, d.res = "", "", inet.Proxy{}, nil
+		d.id, d.pass, d.conf, d.res, d.peer = "", "", inet.Proxy{}, nil, nil
 	}
 }
 
@@ -293,16 +284,7 @@ func (a *updateAgent) inetProxyFiles(req inetApplyReq, id string) (map[string]st
 			return nil, errors.New(inetDraftMsg)
 		}
 		p.ID = id
-		if p.NeedsRelay() {
-			if p.Port = inetRelayPort(cur); p.Port == 0 {
-				return nil, errors.New("Für die Verbindung zum Proxy ist kein Port frei (3129 bis 3148).")
-			}
-		}
-		var apt []string
-		for _, t := range inetAptTargets(a.inetFsRoot()) {
-			apt = append(apt, t.Host)
-		}
-		return inet.ProxyRender{Proxy: p, Pass: pass, Fixed: inetFixedDirect(), Apt: apt, Mark: inetMark}.Files(), nil
+		return a.inetRender(p, pass, cur)
 	}
 	if !have {
 		return nil, nil
@@ -319,6 +301,20 @@ func (a *updateAgent) inetProxyFiles(req inetApplyReq, id string) (map[string]st
 		out[n] = string(raw)
 	}
 	return out, nil
+}
+
+// inetRender: die Dateien dieses Servers zu geprüften Angaben.
+func (a *updateAgent) inetRender(p inet.Proxy, pass string, cur inet.Proxy) (map[string]string, error) {
+	if p.NeedsRelay() {
+		if p.Port = inetRelayPort(cur); p.Port == 0 {
+			return nil, errors.New("Für die Verbindung zum Proxy ist kein Port frei (3129 bis 3148).")
+		}
+	}
+	var apt []string
+	for _, t := range inetAptTargets(a.inetFsRoot()) {
+		apt = append(apt, t.Host)
+	}
+	return inet.ProxyRender{Proxy: p, Pass: pass, Fixed: a.inetFixedDirect(), Apt: apt, Mark: inetMark}.Files(), nil
 }
 
 // inetRelayPort: Der Vermittler behält seinen Port – Docker und offene Programme kennen ihn noch.

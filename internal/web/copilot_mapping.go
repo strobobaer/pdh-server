@@ -687,6 +687,9 @@ func proposalView(p *mappingProposal) map[string]any {
 		if p.Direction == proposalEnergy {
 			energyRowView(row, r)
 		}
+		if p.Direction == proposalESPPDH {
+			esppdhRowView(row, r)
+		}
 		rows = append(rows, row)
 	}
 	return map[string]any{"id": p.ID, "direction": p.Direction, "summary": p.Summary, "rows": rows}

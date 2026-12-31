@@ -53,7 +53,7 @@ type esppdhValuesView struct {
 	Firmware                        string // vom Gerät gemeldete Kennung seines Baus ("" = keine, vor 0.82.24)
 	Groups                          []esppdhGroupView
 	Light                           *esppdhLight // Ampel (nur Geräte aus einer Vorlage)
-	infra                           string // Anlage des Geräts (Verteilung auf Karten)
+	infra                           string       // Anlage des Geräts (Verteilung auf Karten)
 }
 
 // esppdhAddressOK: Darf die vom Gerät gemeldete Adresse verlinkt werden? Nur eine IPv4-Adresse,
@@ -206,5 +206,13 @@ func (h *Handler) EsppdhValuesWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	v := h.esppdhValues(r.Context(), []esppdhDevice{d}, time.Now())[0]
+	if r.URL.Query().Get("teil") == "kal" { // nur die Anzeige im Formular „Kalibrieren“
+		var now esppdhCalNow
+		if v.Light != nil && h.esppdhCanSeeValues(r, d.InfraID) {
+			now = esppdhCalNowOf(*v.Light)
+		}
+		h.renderFragment(w, "esppdh-kal-now", now)
+		return
+	}
 	h.renderFragment(w, "esppdh-values", map[string]any{"V": v, "Link": false, "Light": h.newFrameFor(r)})
 }

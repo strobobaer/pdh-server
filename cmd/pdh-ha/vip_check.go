@@ -434,6 +434,20 @@ func (d *daemon) stopProbeHold() {
 // eigenen Knotenzertifikat, Gegenstelle muss auf peer.ID lauten). Die
 // Adressen werden der Reihe nach versucht, bis eine antwortet.
 func (d *daemon) peerPost(ctx context.Context, peer clusterNode, path string, in, out any) error {
+	return d.peerPostIn(ctx, 30*time.Second, peer, path, in, out)
+}
+
+// peerHTTPError: Der andere Knoten hat geantwortet, aber nicht mit 200.
+type peerHTTPError struct {
+	id   string
+	code int
+	text string
+}
+
+func (e *peerHTTPError) Error() string { return e.id + ": " + e.text }
+
+// peerPostIn: mit eigener Frist je Adresse. Der Transport nennt nie einen Proxy, auch nicht den aus der Umgebung.
+func (d *daemon) peerPostIn(ctx context.Context, limit time.Duration, peer clusterNode, path string, in, out any) error {
 	cert, pool, err := d.tlsFn()
 	if err != nil {
 		return err
@@ -447,7 +461,7 @@ func (d *daemon) peerPost(ctx context.Context, peer clusterNode, path string, in
 		NextProtos: []string{alpnJoin}, MinVersion: tls.VersionTLS13,
 	}}
 	defer tr.CloseIdleConnections()
-	client := &http.Client{Timeout: 30 * time.Second, Transport: tr}
+	client := &http.Client{Timeout: limit, Transport: tr}
 	var lastErr error = fmt.Errorf("%s hat keine Adresse", peer.ID)
 	for _, addr := range peer.Addrs {
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://"+addr+path, bytes.NewReader(body))
@@ -466,7 +480,7 @@ func (d *daemon) peerPost(ctx context.Context, peer clusterNode, path string, in
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 		resp.Body.Close()
 		if resp.StatusCode != http.StatusOK {
-			return fmt.Errorf("%s: %s", peer.ID, strings.TrimSpace(string(b)))
+			return &peerHTTPError{id: peer.ID, code: resp.StatusCode, text: strings.TrimSpace(string(b))}
 		}
 		return json.Unmarshal(b, out)
 	}

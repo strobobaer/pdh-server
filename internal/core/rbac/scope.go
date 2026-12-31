@@ -25,7 +25,10 @@ type Override struct {
 //
 // mcp.read_external (Daten gehen an den KI-Anbieter, Rechte-Hierarchie 10c): wer es bisher über mcp.admin
 // hatte, bekommt es per Migration 422 ausdrücklich.
-var notInAreaAdmin = map[string]bool{"services.terminal": true, "forms.slides": true, "mcp.read_external": true, "mcp.setup": true}
+//
+// tooling.cost_view (Arbeitszeit in Euro, Migration 690) lässt den Stundensatz erkennen: Wer Werkzeuge verwaltet, soll ihn
+// nicht nebenbei sehen.
+var notInAreaAdmin = map[string]bool{"services.terminal": true, "forms.slides": true, "mcp.read_external": true, "mcp.setup": true, "tooling.cost_view": true}
 
 // AreaAdminKey: das Bereichsadministrator-Recht, das permissionKey
 // einschließt ("" = keins, z. B. für die Admin-Rechte selbst).

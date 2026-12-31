@@ -82,7 +82,7 @@ func pageTemplateLabel(t pageTemplate) string {
 var pageTemplateOf = map[string]pageTemplate{
 	// Cockpit
 	"dashboard": tplCockpit, "leitstand": tplCockpit, "plantwatch": tplCockpit, "chamberstats": tplCockpit, "equipment": tplBaum, "equipment-deadlines": tplListe, "equipment-capture": tplAktion, "equipment-readings": tplListe, "statistics": tplCockpit,
-	"tooling": tplBaum, "tooling-change": tplAktion, "tooling-places": tplListe, "tooling-parts": tplListe, "tooling-sharpen": tplListe, "tooling-settings": tplListe,
+	"tooling": tplBaum, "tooling-change": tplAktion, "tooling-places": tplListe, "tooling-parts": tplListe, "tooling-sharpen": tplListe, "tooling-stats": tplListe, "tooling-settings": tplListe,
 	// Liste
 	"assignments": tplListe, "chat": tplListe, "tickets": tplListe, "faults": tplListe, "maintenance": tplListe,
 	"tasks": tplListe, "projects": tplListe, "kvp": tplListe, "setup": tplListe, "downtime": tplListe, "duedates": tplListe, "time": tplListe,

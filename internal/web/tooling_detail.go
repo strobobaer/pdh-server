@@ -404,9 +404,9 @@ func (h *Handler) toolingRender(w http.ResponseWriter, r *http.Request, id strin
 			}
 		}
 	}
-	d.Sharp = toolingResultEvents(d.Events)
+	d.Sharp = toolingSharpEvents(d.Events)
 	if d.SeeCost && (d.Can.Sharpen || d.Can.Edit) {
-		d.Costs = toolingCostFormFor(r, t.URL()+"/kosten", false, toolingItemCostRows(id, d.Sharp))
+		d.Costs = toolingCostFormFor(r, t.URL()+"/kosten", false, toolingItemCostRows(id, toolingResultEvents(d.Events)))
 	}
 	if !d.SeeCost { // Beträge und Nachträge sieht nur, wer Kosten sehen darf
 		d.Events = slices.DeleteFunc(d.Events, func(e toolingEventRow) bool { return e.Action == "cost" })

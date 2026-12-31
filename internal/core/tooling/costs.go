@@ -170,7 +170,20 @@ func (it *item) setCost(ctx context.Context, tx pgx.Tx, c CostEntry, note, by st
 	return err == nil, err
 }
 
-// CostAction: Hat dieser Schritt Kosten? Ein Ausmustern nur, wenn es ein Ergebnis beim Schärfen war (sharpening).
+// SharpCost: Zählt der Betrag dieses Schritts zu den Schärfkosten? Die eine Regel für Akte, Anlage, Kleinteil und Auswertung: jedes
+// Ergebnis beim Schärfen; ein Ausmustern nur als Ergebnis eines Schärfauftrags (ordered). Sonst ist es etwa eine Entsorgung.
+func SharpCost(action string, ordered bool) bool { return CostAction(action, ordered) }
+
+// SharpCostSQL: dieselbe Regel für Werkzeuge als Bedingung; e ist der Name von tooling_events in der Abfrage.
+func SharpCostSQL(e string) string {
+	return `(` + SharpCostPartSQL(e) + ` OR (` + e + `.action = 'retire' AND EXISTS (SELECT 1 FROM tooling_order_items sc WHERE sc.end_event_id = ` + e + `.id)))`
+}
+
+// SharpCostPartSQL: für Kleinteile (tooling_part_events). Sie haben keine Schärfaufträge, ein Ausmustern zählt dort nie.
+func SharpCostPartSQL(e string) string { return e + `.action IN ('sharpened', 'back_blunt')` }
+
+// CostAction: Darf an diesem Schritt ein Betrag stehen? Weiter als SharpCost, damit sich auch ein Betrag berichtigen lässt, der nicht
+// zu den Schärfkosten zählt. Ein Ausmustern nur, wenn sharpening gilt.
 func CostAction(action string, sharpening bool) bool {
 	return action == "sharpened" || action == "back_blunt" || (action == "retire" && sharpening)
 }

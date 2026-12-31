@@ -15,6 +15,7 @@ import (
 const (
 	GroupEnergy        = "Strom & Energie"
 	GroupAnalogDigital = "Analog & Digital"
+	GroupClimate       = "Temperatur & Klima"
 	GroupDevice        = "Gerät"
 )
 
@@ -38,18 +39,58 @@ type TopicInfo struct {
 }
 
 // blockValue: ein Wert eines Bausteins (Endung des Themas, Anzeigename, Einheit).
-type blockValue struct{ key, label, unit string }
+type blockValue struct {
+	key, label, unit string
+	unitField        string // Feld des Bausteins, das die Einheit bestimmt (statt unit)
+	onlyKey, onlyVal string // den Wert gibt es nur, wenn dieses Feld diesen Wert hat
+}
+
+func value(key, label, unit string) blockValue { return blockValue{key: key, label: label, unit: unit} }
 
 // blockValues: Werte je Bausteinart – dieselben Namen und Themen wie in blockSensors (yaml.go).
 var blockValues = map[string][]blockValue{
-	KindS0:      {{"leistung", "Leistung", "W"}, {"zaehlerstand", "Zählerstand", "kWh"}},
-	KindSCT013:  {{"strom", "Strom", "A"}, {"scheinleistung", "Scheinleistung", "VA"}},
-	KindPZEM:    {{"spannung", "Spannung", "V"}, {"strom", "Strom", "A"}, {"leistung", "Leistung", "W"}, {"energie", "Energie", "kWh"}},
-	KindCounter: {{"stueckzahl", "Stückzahl", "Stk"}},
+	KindS0:      {value("leistung", "Leistung", "W"), value("zaehlerstand", "Zählerstand", "kWh")},
+	KindSCT013:  {value("strom", "Strom", "A"), value("scheinleistung", "Scheinleistung", "VA")},
+	KindPZEM:    {value("spannung", "Spannung", "V"), value("strom", "Strom", "A"), value("leistung", "Leistung", "W"), value("energie", "Energie", "kWh")},
+	KindCounter: {value("stueckzahl", "Stückzahl", "Stk")},
+	KindDS18B20: {value("temperatur", "Temperatur", "°C")},
+	KindClimate: {value("temperatur", "Temperatur", "°C"), value("feuchte", "Luftfeuchte", "%"),
+		{key: "luftdruck", label: "Luftdruck", unit: "hPa", onlyKey: "sensor", onlyVal: climateBME280}},
+	KindMA420: {{key: "messwert", label: "Messwert", unitField: "unit"}, value("strom", "Strom", "mA")},
+	KindDistance: {value("oben", "Abstand oben", "mm"), {key: "unten", label: "Abstand unten", unit: "mm", onlyKey: "sensors", onlyVal: "2"},
+		value("summe", "Summe der Abstände", "mm")},
+}
+
+// valuesOf: Werte eines Bausteins mit den Feldern params (leer = Vorgabe des Felds), die Einheit eingesetzt.
+func valuesOf(kind string, params map[string]string) []blockValue {
+	def, _ := blockDef(kind)
+	get := func(key string) string {
+		if v := strings.TrimSpace(params[key]); v != "" {
+			return v
+		}
+		for _, f := range def.Fields {
+			if f.Key == key {
+				return f.Default
+			}
+		}
+		return ""
+	}
+	var out []blockValue
+	for _, v := range blockValues[kind] {
+		if v.onlyKey != "" && get(v.onlyKey) != v.onlyVal {
+			continue
+		}
+		if v.unitField != "" {
+			v.unit = get(v.unitField)
+		}
+		out = append(out, v)
+	}
+	return out
 }
 
 var blockGroup = map[string]string{
 	KindS0: GroupEnergy, KindSCT013: GroupEnergy, KindPZEM: GroupEnergy, KindCounter: GroupAnalogDigital,
+	KindDS18B20: GroupClimate, KindClimate: GroupClimate, KindMA420: GroupAnalogDigital, KindDistance: GroupAnalogDigital,
 }
 
 // Topics: alle Zustands-Themen des Geräts in der Reihenfolge der Bausteine, danach Laufzeit
@@ -71,7 +112,7 @@ func Topics(d Device) ([]TopicInfo, error) {
 	}
 	var out []TopicInfo
 	for _, r := range blocks {
-		for _, v := range blockValues[r.def.Kind] {
+		for _, v := range valuesOf(r.def.Kind, r.p) {
 			out = append(out, TopicInfo{
 				Topic:    fmt.Sprintf("esppdh/%s/%s-%d/%s", d.Slug, r.def.Kind, r.nr, v.key),
 				Name:     fmt.Sprintf("%s %d %s", r.def.Label, r.nr, v.label),
