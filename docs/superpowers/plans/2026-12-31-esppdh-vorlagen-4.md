@@ -7,16 +7,18 @@ Copiloten. Freigegeben vom Anwender am 31.12.2026.
 
 **Eine eigene Vorlage baut immer auf einer mitgelieferten auf (Grundlage) und ergänzt sie nur.** Baustein, Pins, feste
 Schutzwerte (z. B. Messwiderstand), Gefahrenhinweis, elektrischer Anschluss und Einkaufsliste kommen immer aus der Grundlage
-und lassen sich nicht ändern oder entfernen. So kann weder eine Person noch der Copilot eine Schaltung beschreiben, die einen
-Eingang überlastet. Einen freien Programmtext gibt es nicht, ebenso keine Kennwörter.
+und lassen sich nicht ändern oder entfernen. **Freie Texte kann das PDH nicht prüfen:** Eine Person oder der Copilot kann dort etwas
+schreiben, das der Schutzschaltung widerspricht. Deshalb stehen alle freien Texte getrennt (`Template.Extra`) mit dem Hinweis „vom PDH
+nicht geprüft, bei Widerspruch gilt die Grundlage“ und ersetzen nie etwas aus der Grundlage, auch nicht Bedarf und Probe. Einen freien Programmtext gibt es nicht, ebenso keine Kennwörter.
 
 | Selbst wählbar | Geprüft durch |
 |---|---|
-| Name, was gemessen wird, was man braucht, Probe | Länge |
+| Name, was gemessen wird | Länge |
+| zusätzlicher Bedarf, zusätzliche Probe | Länge, stehen getrennt und kommen zur Grundlage dazu |
 | je Angabe der Grundlage: beim Anlegen fragen (mit Vorgabe) oder fest vorgeben | `ValidateBlocks` auf jeder Platine der Grundlage |
-| Rechnung aus dem Hauptwert (`WERT`), eigene Größe und Einheit | `core/formula`, nur der Bezug `WERT` |
-| Vorgaben für die Grenzen | Zahl, Mindestens ≤ Höchstens |
-| zusätzliche Hinweise, Teile und Schritte (Montage, Einbauort) | Länge, stehen immer hinter denen der Grundlage |
+| Rechnung aus dem Hauptwert (`WERT`), eigene Größe und Einheit | `core/formula`, nur der Bezug `WERT`; eine wählbare Einheit muss dafür fest vorgegeben sein |
+| Vorgaben für die Grenzen | Zahl, Mindestens < Höchstens |
+| zusätzliche Hinweise, Teile und Schritte (Montage, Einbauort) | Länge, stehen immer getrennt von denen der Grundlage |
 
 Eine Rechnung geht nicht bei Zählern und Stückzahl (Neustart, Zuwachs), nicht bei „Maschine läuft“ (Schwelle) und nicht bei der
 Plattenstärke (rechnet schon selbst).
@@ -25,7 +27,7 @@ Plattenstärke (rechnet schon selbst).
 
 - Entwurf → **Freigeben** (mit Bestätigung „geprüft“) → Fassung 1, 2, 3 … Erst freigegebene Vorlagen stehen im Assistenten.
 - Freigegebene Fassungen sind unveränderlich. Ein Gerät merkt sich seine Fassung und behält sie; die Geräteseite sagt
-  „neuere Fassung vorhanden“.
+  „neuere Fassung vorhanden“. Passt sie nach einem Update nicht mehr zur Grundlage, zeigen Ampel, Geräteseite und Vorlage das an.
 - **Zurückziehen** nimmt die Vorlage aus dem Assistenten, vorhandene Geräte bleiben. Gelöscht werden nur Vorlagen, die nie
   freigegeben waren, und nur vom Bereichsadministrator.
 - Gespeichert wird mit dem gesehenen Stand (`rev`); wer dazwischenkommt, wird nicht überschrieben.

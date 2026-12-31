@@ -11,7 +11,7 @@ echten Platten geprüft ist, nennen die Angaben des Herstellers mit Quelle und v
 - **Nicht** der günstige Laufzeit-Sensor VL53L0X: Nach dem Datenblatt streut er innen um 3–7 % des Abstands, dazu wandert der
   Nullpunkt typisch um ±10 mm über Spannung und Temperatur. Für Platten unbrauchbar, deshalb gibt es ihn im PDH nicht.
 - **Laser-Abstandssensor mit Stromausgang 4–20 mA** über den Wandler ADS1115 aus Etappe 2. Belegtes Beispiel:
-  SICK OD Mini Prime. Andere Sensoren gehen, wenn ihr aktiver Ausgang 4–20 mA liefert und mindestens 150 Ω treibt.
+  SICK OD Mini Prime. Andere Sensoren gehen, wenn ihr aktiver Ausgang 4–20 mA liefert und mindestens 250 Ω treibt (Messwiderstand und Sicherung).
 
 ## Umfang
 
@@ -32,15 +32,22 @@ echten Platten geprüft ist, nennen die Angaben des Herstellers mit Quelle und v
 
 ## Festlegungen
 
-- Beide Abstände stammen aus derselben Messrunde: Der zweite Eingang wird direkt nach dem ersten gelesen, danach die Summe
-  gebildet. Bewegt sich die Platte zwischen den Sensoren, hebt sich das in der Summe auf. Gerechnet wird im PDH, das
-  Kalibrieren braucht deshalb keine neue Firmware.
-- **Kein falsches Maß ohne Platte:** Unter 3,9 mA und ab 20,1 mA gibt es keinen Wert. Der OD Mini Prime gibt ohne Messung ab
+- **Nicht gleichzeitig, aber abwechselnd:** Der ADS1115 hat nur einen Wandler. Eine Messrunde liest deshalb mehrmals oben – unten – unten – oben
+  mit 860 Messungen je Sekunde, zusammen etwa 0,12 s, und mittelt je Seite. Eine gleichmäßige Bewegung der Platte hebt sich dadurch auf,
+  schnelles Flattern nicht; Vorlage und Handbuch sagen das. Gerechnet wird im PDH, das Kalibrieren braucht deshalb keine neue Firmware.
+- **Kein falsches Maß ohne Platte:** Gültig ist nur, wenn jede einzelne Messung zwischen 4,05 und 19,95 mA liegt. Die Enden (je 0,3 % des Bereichs)
+  zählen nicht, damit ein Sensor, der bei 20 mA stehen bleibt, samt Messfehler nie als Maß gilt. Der OD Mini Prime gibt ohne Messung ab
   Werk 24 mA aus (`ALrM = cLMP`, `LiMt = 24.0`); stünde er auf `hold`, bliebe das alte Maß stehen – die Anleitung verlangt `cLMP`.
 - **Messwiderstand höchstens 130 Ω** (Vorgabe 100): Bei 24 mA liegen dann 3,1 V am Wandler. Die 150 Ω aus Etappe 2 wären mit
   3,6 V schon die Grenze des Eingangs. Schutzbeschaltung wie in Etappe 2.
 - Ohne Kalibrierung zeigt die Ampel „nicht kalibriert“, nie „in Toleranz“, und meldet nichts. Dasselbe gilt, wenn der Baustein oder
   das Grundmaß nach dem Kalibrieren geändert wurde.
+- **Kalibriert wird nur mit passender Firmware:** Das Gerät meldet seinen Bau, der Bau kennt seine Angaben (`esppdh_builds.blocks`); die Kalibrierung merkt
+  sich den Bau. Gerechnet wird mit dem frischen Wert, aber nur, wenn er höchstens 0,1 mm von dem abweicht, den die Person gesehen hat. Rückfrage
+  und Firmware gelten nur für den Stand, der unter der Zeilensperre noch gilt (`esppdhLockSame`).
+- **Ungültige Kalibrierung verschiebt nichts** (`corr`); der berechnete Wert steht so lange still (`calc_versions.hold`, `esppdhCalcHold`), damit in der
+  Messstelle nie ein ungeprüftes Maß steht. Die Formel behält die Korrektur (`storedCorr`), damit eine Änderung von Hand erkennbar bleibt.
+- Grundmaß am Gerät änderbar, ohne neue Firmware; die Kalibrierung gilt danach nicht mehr.
 - Kalibriert wird mit einem Punkt (Verschiebung). Eine zweite Platte anderer Stärke prüft die Steigung; das PDH rechnet sie nicht ein.
 - Jede Kalibrierung ist eine neue Zeile (Sollmaß, Anzeige, Korrektur, Person, Zeit, Einstellungen). Eine von Hand geänderte
   Formel überschreibt das PDH nie, dann lässt sich nicht kalibrieren.
@@ -57,5 +64,6 @@ echten Platten geprüft ist, nennen die Angaben des Herstellers mit Quelle und v
 | `on_value`, `component.update`, `platform: template` | <https://esphome.io/components/sensor/>, Quelltext ESPHome 2026.10.2 |
 
 Berechnet und nicht aus einer Quelle: größter Messwiderstand, Sicherungen, Anteil von Wandler und Messwiderstand am Fehler
-(0,15 % + 0,1 % von 20 mA = 0,05 mA, bei 30 mm Messbereich etwa 0,09 mm je Sensor). Dass der Ausgang gegen 0 V treibt, folgt aus
+(0,15 % + 0,1 % von 20 mA = 0,05 mA, bei 30 mm Messbereich etwa 0,09 mm je Sensor), Anteil der Dioden 1N5711 (0,2 µA · 4,7 kΩ / 100 Ω =
+0,01 mA, etwa 0,02 mm bei 25 °C). Quellen zu Dioden und Sicherung stehen im Plan zu Etappe 2. Dass der Ausgang gegen 0 V treibt, folgt aus
 der Belegung; das Anschlussbild verlangt deshalb eine Messung vor dem Anschließen des Wandlers.

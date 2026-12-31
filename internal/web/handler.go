@@ -2302,6 +2302,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/import/esppdh/vorlagen/{id}/delete", h.EsppdhOwnDeleteWeb)
 	r.Post("/import/esppdh/{id}/grenzen", h.EsppdhLimitsWeb)     // Ampel und Meldung (esppdh_limits.go)
 	r.Post("/import/esppdh/{id}/kalibrieren", h.EsppdhCalibrateWeb)
+	r.Post("/import/esppdh/{id}/grundmass", h.EsppdhBaseWeb)
 	r.Post("/import/esppdh/{id}/geprueft", h.EsppdhCheckedWeb)   // Inbetriebnahme: Wert ist plausibel
 	r.Post("/import/esppdh/{id}/ergaenzen", h.EsppdhCompleteWeb) // fehlende Zuordnungen und Messstellen
 	r.Get("/import/esppdh/{id}", h.EsppdhDevicePage)

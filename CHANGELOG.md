@@ -14,18 +14,19 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Neu
 - ESPPDH: Eigene Vorlagen für Messgeräte – auf einer mitgelieferten Vorlage aufbauen, Angaben fest vorgeben, aus dem Messwert eine andere Größe rechnen (z. B. Liter aus der Füllhöhe), Grenzen und Hinweise zum Einbau ergänzen. Sie stehen nach dem Freigeben unter „Aus Vorlage“.
-- ESPPDH: Freigegebene Vorlagen haben Fassungen. Vorhandene Geräte behalten ihre Fassung; Vorlagen lassen sich zurückziehen und wieder anbieten.
+- ESPPDH: Freigegebene Vorlagen haben Fassungen. Vorhandene Geräte behalten ihre Fassung; Vorlagen lassen sich zurückziehen und wieder anbieten. Passt eine nach einem Update nicht mehr, sagen das Gerät, Ampel und Vorlage.
 - Copilot: Auf der Seite „Eigene Vorlagen“ schlägt der Copilot eine Vorlage vor. „Übernehmen“ macht daraus nur einen Entwurf, prüfen und freigeben musst du ihn selbst.
 
 ### Sicherheit
 - Neues Recht „ESPPDH: Vorlagen anlegen und freigeben“. Es haben alle Rollen und Personen, die bisher Bereichsadministrator von ESPPDH sind; wirksam ist es nur, wenn es in allen Abteilungen gilt.
-- ESPPDH: Sensor, Pins, elektrischer Anschluss und Gefahrenhinweise einer eigenen Vorlage kommen immer aus der mitgelieferten Grundlage und lassen sich nicht ändern oder weglassen.
+- ESPPDH: Sensor, Pins, elektrischer Anschluss und Gefahrenhinweise einer eigenen Vorlage kommen immer aus der mitgelieferten Grundlage und lassen sich nicht ändern oder weglassen. Eigene Texte stehen immer getrennt mit dem Hinweis, dass das PDH sie nicht prüft und die Grundlage gilt.
 
 ## [0.82.529] – 2026-12-31
 
 ### Neu
 - ESPPDH: Neue Vorlage „Plattenstärke“ – ein oder zwei Laser-Abstandssensoren mit 4–20 mA messen berührungslos, das PDH rechnet daraus die Stärke in mm. Wie genau das ist, wurde noch nicht an echten Platten geprüft; Vorlage und Handbuch nennen dazu die Angaben des Herstellers.
-- ESPPDH: Geräte aus dieser Vorlage lassen sich mit einer Platte bekannter Stärke kalibrieren, ohne neue Firmware. Datum, Person und Abweichung jeder Kalibrierung bleiben stehen; ohne Kalibrierung zeigt die Ampel „nicht kalibriert“ statt „in Toleranz“.
+- ESPPDH: Geräte aus dieser Vorlage lassen sich mit einer Platte bekannter Stärke kalibrieren, ohne neue Firmware. Datum, Person und Abweichung jeder Kalibrierung bleiben stehen; ohne Kalibrierung zeigt die Ampel „nicht kalibriert“ statt „in Toleranz“, und berechneter Wert und Messstelle liefern nichts.
+- ESPPDH: Kalibrieren geht erst, wenn die Firmware auf dem Gerät zu den gespeicherten Angaben passt. Das Grundmaß lässt sich später ohne neue Firmware ändern, danach ist neu zu kalibrieren.
 - ESPPDH: Den Laser-Abstandssensor gibt es auch als einzelnen Baustein.
 
 ## [0.82.528] – 2026-12-31
@@ -34,6 +35,7 @@ im Kapitel „Versionen & Updates“ an.
 - ESPPDH: Drei neue Vorlagen für Messgeräte – „Temperatur“ (Fühler DS18B20), „Raumklima“ (Temperatur und Luftfeuchte mit SHT3x oder BME280, beim BME280 auch der Luftdruck) und „Druck oder Füllstand“ (Geber mit 4–20 mA). Jede bringt Einkaufsliste, Anschlussbild, Zuordnungen, Messstellen und Ampel mit.
 - ESPPDH: Die drei Sensoren gibt es auch als einzelne Bausteine. Mehrere Raumklima-Sensoren und bis zu vier Geber je Wandler dürfen sich zwei Leitungen teilen; doppelte Adressen meldet das PDH beim Speichern.
 - ESPPDH: Bei „Druck oder Füllstand“ wählst du Einheit und Messbereich selbst. Bei Drahtbruch zeigt das PDH „kein Wert“ statt einer falschen Zahl.
+- ESPPDH: Hast du Messbereich oder Einheit geändert, zeigt die Ampel „Firmware veraltet“, bis die neue Firmware auf dem Gerät ist.
 
 ### Sicherheit
 - ESPPDH: Geber mit 4–20 mA gehen nur über einen Wandler mit Schutzbeschaltung, nie direkt an die ESP-Platine. Das Handbuch nennt dazu die Grenzen der Olimex ESP32-POE ohne galvanische Trennung.

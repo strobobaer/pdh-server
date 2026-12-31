@@ -234,6 +234,37 @@ func TestPassVersionSwitch(t *testing.T) {
 	e.wantValue(t, in.ID, "8")
 }
 
+// Ein angehaltener Wert liefert nichts und nennt den Grund; gehalten wird nur die genannte Formel, Speichern gibt frei.
+func TestPassHold(t *testing.T) {
+	e := calcEnv(t)
+	eng, ctx := NewEngine(e.s, nil), context.Background()
+	a := e.src(t, e.assetA, "A", "4", e.now)
+	in := SaveInput{Name: "Halten " + e.sfx, InfraID: e.assetA, Formula: "A * 3", Inputs: []InputRef{{Short: "A", MappingID: a}}}
+	in.ID = e.save(t, in).ID
+	hold := func(f, why string, want bool) {
+		t.Helper()
+		if ch, err := e.s.SetHold(ctx, e.pool, in.ID, f, why); err != nil || ch != want {
+			t.Fatalf("anhalten %q %q: %v %v", f, why, ch, err)
+		}
+	}
+	hold("A * 4", "andere Formel", false)
+	hold("A * 3", "Bitte kalibrieren.", true)
+	hold("A * 3", "Bitte kalibrieren.", false)
+	e.pass(t, eng)
+	e.wantReason(t, in.ID, "Bitte kalibrieren.")
+	if v, _, _ := e.state(t, in.ID); v != nil && *v != "" {
+		t.Errorf("angehalten, aber Wert %q", *v)
+	}
+	hold("A * 3", "", true)
+	e.pass(t, eng)
+	e.wantValue(t, in.ID, "12")
+	hold("A * 3", "Bitte kalibrieren.", true)
+	in.Formula = "A * 5"
+	e.save(t, in)
+	e.pass(t, eng)
+	e.wantValue(t, in.ID, "20")
+}
+
 func TestPassSkip(t *testing.T) {
 	e := calcEnv(t)
 	skip := true

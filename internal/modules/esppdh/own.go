@@ -13,8 +13,9 @@ import (
 )
 
 // Eigene Vorlagen: Eine eigene Vorlage baut immer auf einer mitgelieferten auf (Grundlage) und ergänzt sie nur. Baustein,
-// Pins, feste Schutzwerte, Gefahrenhinweis, Anschluss und Einkaufsliste kommen aus der Grundlage und lassen sich nicht ändern –
-// so kann niemand eine Schaltung beschreiben, die einen Eingang überlastet. Gespeichert wird nur Own; die fertige Vorlage baut
+// Pins, feste Schutzwerte, Gefahrenhinweis, Anschluss und Einkaufsliste kommen aus der Grundlage und lassen sich nicht ändern.
+// Die freien Texte prüft das PDH nicht: Sie können der Schaltung widersprechen. Deshalb stehen sie immer getrennt (OwnExtra),
+// als „vom PDH nicht geprüft“ und mit dem Hinweis, dass die Grundlage gilt. Gespeichert wird nur Own; die fertige Vorlage baut
 // Compose jedes Mal neu, damit Änderungen an den Sicherheitshinweisen der Grundlage auch eigene Vorlagen erreichen.
 
 // OwnInput: Name des Hauptwerts in der Rechnung einer eigenen Vorlage.
@@ -33,8 +34,8 @@ type Own struct {
 	Base     string               `json:"base"`
 	Name     string               `json:"name"`
 	Measures string               `json:"measures"`
-	Needs    string               `json:"needs"`             // leer = wie die Grundlage
-	Check    string               `json:"check"`             // leer = wie die Grundlage
+	Needs    string               `json:"needs"`             // zusätzlich zur Grundlage
+	Check    string               `json:"check"`             // zusätzlich zur Grundlage
 	Answers  map[string]OwnAnswer `json:"answers,omitempty"` // Angaben der Grundlage mit eigener Vorgabe
 	Calc     *OwnCalc             `json:"calc,omitempty"`
 	Min      string               `json:"min"` // Vorgabe der Grenzen
@@ -63,6 +64,18 @@ type OwnPart struct {
 	Qty  string `json:"qty"`
 	Name string `json:"name"`
 	Note string `json:"note"`
+}
+
+// OwnExtra: freie Texte einer eigenen Vorlage, vom PDH nicht geprüft. Wer sie zeigt, nennt das dabei.
+type OwnExtra struct {
+	Needs, Check  string
+	Danger, Steps []string
+	Parts         []OwnPart
+}
+
+// Any: ob es etwas zu zeigen gibt.
+func (e OwnExtra) Any() bool {
+	return e.Needs != "" || e.Check != "" || len(e.Danger)+len(e.Steps)+len(e.Parts) > 0
 }
 
 // ownClean: einzeilig, ohne Steuerzeichen.
@@ -164,18 +177,8 @@ func (o Own) Compose(key string, version int) (Template, []string) {
 	t := base
 	t.Key, t.Version, t.Order, t.BaseVersion, t.OwnBase = key, version, ownOrder, base.Version, base.Name
 	t.Name, t.Measures = o.Name, o.Measures
-	if o.Needs != "" {
-		t.Needs = o.Needs
-	}
-	if o.Check != "" {
-		t.Check = o.Check
-	}
-	t.Danger = append(slices.Clone(base.Danger), o.Danger...)
-	t.Wiring = append(slices.Clone(base.Wiring), o.Steps...)
-	t.Parts = slices.Clone(base.Parts)
-	for _, p := range o.Parts {
-		t.Parts = append(t.Parts, Part{Qty: p.Qty, Name: p.Name, Note: p.Note})
-	}
+	// freie Texte nie unter die geprüften mischen: Sie könnten der Schutzschaltung widersprechen
+	t.Extra = OwnExtra{Needs: o.Needs, Check: o.Check, Danger: o.Danger, Steps: o.Steps, Parts: o.Parts}
 	t.Values = slices.Clone(base.Values)
 
 	// Angaben: eigene Vorgaben und fest vorgegebene
@@ -228,6 +231,12 @@ func (o Own) Compose(key string, version int) (Template, []string) {
 		} else {
 			t.Derived = &Derived{Key: "rechnung", Label: c.Label, Unit: c.Unit, Decimals: c.Decimals, Input: OwnInput, Calc: c.Formula}
 			t.LimitLabel, t.LimitUnit, t.UnitFrom = c.Label, c.Unit, ""
+			if f := base.UnitFrom; f != "" { // sonst rechnete dieselbe Formel mit bar, mbar oder kPa
+				if a := o.Answers[f]; !a.Fixed || a.Value == "" {
+					bad("Rechnung: Bitte die Angabe „%s“ fest vorgeben. Die Formel stimmt nur für eine Einheit.", base.question(f).Label)
+				}
+				t.Derived.CalcUnitField, t.Derived.CalcUnit = f, t.Fixed[f]
+			}
 		}
 	}
 
@@ -238,8 +247,8 @@ func (o Own) Compose(key string, version int) (Template, []string) {
 		bad("Mindestens: %s", err1)
 	case err2 != nil:
 		bad("Höchstens: %s", err2)
-	case lo != nil && hi != nil && *lo > *hi:
-		bad("Grenzen: „Mindestens“ darf nicht größer sein als „Höchstens“.")
+	case lo != nil && hi != nil && *lo >= *hi:
+		bad("Grenzen: „Mindestens“ muss kleiner sein als „Höchstens“.")
 	}
 	t.LimitMin, t.LimitMax = o.Min, o.Max
 

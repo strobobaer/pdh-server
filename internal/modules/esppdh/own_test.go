@@ -31,8 +31,15 @@ func TestOwnCompose(t *testing.T) {
 		!reflect.DeepEqual(x.Parts[:len(base.Parts)], base.Parts) || !reflect.DeepEqual(x.Pins, base.Pins) || x.Fixed["shunt"] != base.Fixed["shunt"] {
 		t.Error("Angaben der Grundlage geändert")
 	}
-	if len(x.Danger) != len(base.Danger)+1 || len(x.Wiring) != len(base.Wiring)+1 || len(x.Parts) != len(base.Parts)+1 {
-		t.Error("eigene Zeilen fehlen oder leere stehen da")
+	// freie Texte stehen getrennt, nie zwischen den geprüften
+	if len(x.Danger) != len(base.Danger) || len(x.Wiring) != len(base.Wiring) || len(x.Parts) != len(base.Parts) || x.Needs != base.Needs || x.Check != base.Check {
+		t.Error("eigene Texte stehen unter denen der Grundlage")
+	}
+	if e := x.Extra; !e.Any() || len(e.Danger) != 1 || len(e.Steps) != 1 || len(e.Parts) != 1 || e.Needs != "" || base.Extra.Any() {
+		t.Errorf("eigene Zeilen fehlen oder leere stehen da: %+v", e)
+	}
+	if x.Derived.UnitMoved(map[string]string{"unit": "m"}) || !x.Derived.UnitMoved(map[string]string{"unit": "bar"}) || (Derived{}).UnitMoved(nil) {
+		t.Error("andere Einheit am Baustein nicht erkannt")
 	}
 	if slices.ContainsFunc(x.Questions, func(q Question) bool { return q.Field == "unit" }) || x.Defaults()["high"] != "2,5" {
 		t.Errorf("Angaben: %+v", x.Questions)
@@ -66,7 +73,11 @@ func TestOwnComposeEveryBase(t *testing.T) {
 			t.Errorf("%s: %+v", b.Key, x)
 		}
 		// eine Rechnung geht genau dort, wo CalcProblem nichts sagt
-		_, msgs = Own{Base: b.Key, Name: "Eigene", Measures: b.Measures, Calc: &OwnCalc{Label: "Größe", Unit: "x", Decimals: 1, Formula: "WERT / 2"}}.Compose("eigene-1", 1)
+		var fixed map[string]OwnAnswer
+		if b.UnitFrom != "" {
+			fixed = map[string]OwnAnswer{b.UnitFrom: {Value: "mbar", Fixed: true}}
+		}
+		_, msgs = Own{Base: b.Key, Name: "Eigene", Measures: b.Measures, Answers: fixed, Calc: &OwnCalc{Label: "Größe", Unit: "x", Decimals: 1, Formula: "WERT / 2"}}.Compose("eigene-1", 1)
 		if (len(msgs) > 0) != (b.CalcProblem() != "") {
 			t.Errorf("%s: Rechnung %v, %q", b.Key, msgs, b.CalcProblem())
 		}
@@ -100,6 +111,30 @@ func TestOwnFixedCondition(t *testing.T) {
 	}
 }
 
+// Eine Vorgabe, die nur zu einer anderen Wahl gehört, muss schon beim Freigeben stimmen – nicht erst am ersten Gerät.
+func TestOwnChecksConditionalDefaults(t *testing.T) {
+	o := Own{Base: "maschine", Name: "Pumpe", Measures: "Ob die Pumpe läuft.", Answers: map[string]OwnAnswer{"burden": {Value: "99999"}}}
+	if _, msgs := o.Compose("eigene-1", 1); len(msgs) == 0 {
+		t.Error("ungültige Bürde freigegeben")
+	}
+	o.Answers["burden"] = OwnAnswer{Value: "20"}
+	if _, msgs := o.Compose("eigene-1", 1); len(msgs) > 0 {
+		t.Errorf("gültige Bürde: %v", msgs)
+	}
+	o.Answers = map[string]OwnAnswer{"burden": {Value: "99999"}, "clamp": {Value: "30A/1V", Fixed: true}} // zählt dann nie
+	if _, msgs := o.Compose("eigene-1", 1); len(msgs) > 0 {
+		t.Errorf("Bürde ohne Bedeutung: %v", msgs)
+	}
+}
+
+func TestParseLimitMinus(t *testing.T) {
+	for _, s := range []string{"-2,5", "−2,5", "–2,5"} {
+		if v, err := ParseLimit(s); err != nil || v == nil || *v != -2.5 {
+			t.Errorf("%q: %v %v", s, v, err)
+		}
+	}
+}
+
 func TestOwnRejects(t *testing.T) {
 	for name, c := range map[string]struct {
 		set  func(*Own)
@@ -121,7 +156,10 @@ func TestOwnRejects(t *testing.T) {
 		"Messstelle":      {func(o *Own) { o.Calc.Formula = "WERT + [HALLE-1]" }, "gibt es hier nicht"},
 		"Nachkomma":       {func(o *Own) { o.Calc.Decimals = 9 }, "Nachkommastellen"},
 		"Rechnung Name":   {func(o *Own) { o.Calc.Label = "" }, "Name der Größe"},
-		"Grenzen":         {func(o *Own) { o.Max = "100" }, "nicht größer"},
+		"Grenzen":         {func(o *Own) { o.Max = "100" }, "muss kleiner sein"},
+		"Grenzen gleich":  {func(o *Own) { o.Max = "200" }, "muss kleiner sein"},
+		"Einheit offen":   {func(o *Own) { o.Answers["unit"] = OwnAnswer{"m", false} }, "Einheit“ fest vorgeben"},
+		"Einheit fehlt":   {func(o *Own) { delete(o.Answers, "unit") }, "Einheit“ fest vorgeben"},
 		"Grenze Text":     {func(o *Own) { o.Max = "viel" }, "Höchstens: "},
 		"zu viele Zeilen": {func(o *Own) { o.Danger = slices.Repeat([]string{"x"}, 13) }, "höchstens 12 Zeilen"},
 		"Teil":            {func(o *Own) { o.Parts = []OwnPart{{"", "Rohr", ""}} }, "Menge"},

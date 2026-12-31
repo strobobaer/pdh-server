@@ -90,7 +90,8 @@ meldet sich nicht). Sicht und Abteilungsgrenze wie auf der Seite; ohne `esppdh.v
 
 - Mitgelieferte Vorlagen liegen als geprüfte Dateien im Programm, mit Schlüssel und Fassung.
 - `esppdh_devices`: Vorlagenschlüssel, Fassung, die Angaben aus Schritt 3 und „Meldung bei Grenzwert“ (aus).
-- `esppdh_calibrations` neu: Gerät, Baustein, Sollmaß, Anzeige, Korrektur, Person, Zeit; nur anhängen.
+- `esppdh_calibrations` neu: Gerät, Baustein, Sollmaß, Anzeige, Korrektur, Person, Zeit, Bau der Firmware; nur anhängen.
+- Ohne gültige Kalibrierung liefert der berechnete Wert nichts (`calc_versions.hold`).
 - `esppdh_templates` erst in Etappe 4: eigene Vorlagen als Daten, geprüft gegen die Bausteinliste.
 - Zuordnungen, Formeln und Messstellen liegen in den vorhandenen Tabellen, mit Verweis auf das Gerät.
 

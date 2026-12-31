@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -263,7 +264,10 @@ func (h *Handler) esppdhRunBuild(ctx, bctx context.Context, runner esppdhBuilder
 		h.esppdhPrune(c.DeviceID, false)
 		return
 	}
-	_, _ = h.db.Exec(bctx, `UPDATE esppdh_builds SET config_hash = $2 WHERE id = $1::uuid`, c.ID, hash)
+	blocks, _ := json.Marshal(job.Blocks) // nur Texte
+	if _, err := h.db.Exec(bctx, `UPDATE esppdh_builds SET config_hash = $2, blocks = $3 WHERE id = $1::uuid`, c.ID, hash, blocks); err != nil {
+		lg.Warn().Err(err).Str("lauf", c.ID).Msg("stand des baus merken") // die Firmware gilt dann als unbekannt, nie als passend
+	}
 	lg.Info().Str("lauf", c.ID).Str("gerät", job.Slug).Msg("bau beginnt")
 	res = runner.Build(bctx, job, func(log string) { h.esppdhSaveLog(bctx, c.ID, log) })
 
@@ -345,7 +349,7 @@ func (h *Handler) esppdhJobFor(ctx context.Context, c esppdhClaim) (esppdh.Build
 	if err != nil {
 		return esppdh.BuildJob{}, "", err
 	}
-	return esppdh.BuildJob{ID: c.ID, Slug: d.Slug, Config: cfg, Secrets: sec, SecretValues: res.Dev.SecretValues()}, esppdh.ConfigHash(res.Dev), nil
+	return esppdh.BuildJob{ID: c.ID, Slug: d.Slug, Config: cfg, Secrets: sec, SecretValues: res.Dev.SecretValues(), Blocks: res.Dev.Blocks}, esppdh.ConfigHash(res.Dev), nil
 }
 
 // esppdhSaveLog schreibt einen Zwischenstand (schon geschwärzt) in den Lauf.

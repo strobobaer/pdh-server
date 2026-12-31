@@ -11,6 +11,7 @@ import (
 
 	"pdh/internal/core/users"
 	"pdh/internal/modules/esppdh"
+	"pdh/pkg/testdb"
 )
 
 // Eigene ESPPDH-Vorlagen (Etappe 4).
@@ -40,7 +41,7 @@ func (e *esppdhEnvT) ownNew(t *testing.T, u *users.User, base, name string) stri
 func (e *esppdhEnvT) ownCleanup(t *testing.T, id string) {
 	t.Cleanup(func() {
 		c := context.Background()
-		_, _ = e.pool.Exec(c, `DELETE FROM esppdh_template_versions WHERE template_id = $1::uuid`, id)
+		_ = testdb.ExecFrozen(c, e.pool, `DELETE FROM esppdh_template_versions WHERE template_id = $1::uuid`, id)
 		_, _ = e.pool.Exec(c, `DELETE FROM esppdh_templates WHERE id = $1::uuid`, id)
 	})
 }
@@ -116,6 +117,9 @@ func TestESPPDHOwnTemplates(t *testing.T) {
 	if _, err := e.pool.Exec(ctx, `UPDATE esppdh_template_versions SET body = '{}' WHERE template_id = $1::uuid`, id); err == nil {
 		t.Error("Fassung ließ sich ändern")
 	}
+	if _, err := e.pool.Exec(ctx, `DELETE FROM esppdh_template_versions WHERE template_id = $1::uuid`, id); err == nil {
+		t.Error("Fassung ließ sich löschen")
+	}
 
 	// Assistent: Vorgabe der Grenze, Hinweise beider Vorlagen, Gerät anlegen
 	v := e.wizForm(key, "3", nil)
@@ -126,7 +130,7 @@ func TestESPPDHOwnTemplates(t *testing.T) {
 	base, _ := esppdh.TemplateByKey("temperatur")
 	v = e.wizForm(key, "4", url.Values{"limit_min": {"100"}, "limit_max": {""}})
 	four := esppdhDo(e.h.EsppdhWizardPage, "POST", esppdhWizardURL, "", u, v).Body.String()
-	for _, want := range []string{"Tank kann heiß sein", "Schelle", "Grundlage " + base.Name, "WERT * 10"} {
+	for _, want := range []string{"Tank kann heiß sein", "Schelle", "Grundlage " + base.Name, "WERT * 10", `id="espt-extra"`, "Vom PDH nicht geprüft."} {
 		if !strings.Contains(four, want) {
 			t.Errorf("Schritt 4 ohne %q", want)
 		}
@@ -163,8 +167,11 @@ func TestESPPDHOwnTemplates(t *testing.T) {
 	if w := e.ownPost(t, e.h.EsppdhOwnSaveWeb, id, "", u, ownForm("4", name, "WERT * 20")); w.Code != http.StatusSeeOther {
 		t.Fatalf("zweiter Entwurf: %d", w.Code)
 	}
-	if o := e.own(t, id); o.Draft == nil || o.Released.Calc.Formula != "WERT * 10" || o.Devices != 1 {
+	if o := e.own(t, id); o.Draft == nil || o.Released.Calc.Formula != "WERT * 10" {
 		t.Errorf("Entwurf neben der Fassung: %+v", o)
+	}
+	if b := page(); !strings.Contains(b, "<dt>Geräte, die du siehst</dt><dd>1 ") {
+		t.Error("Zahl der Geräte fehlt")
 	}
 	if w := e.ownPost(t, e.h.EsppdhOwnReleaseWeb, id, "/freigeben", u, url.Values{"rev": {"5"}, "checked": {"on"}}); w.Code != http.StatusSeeOther {
 		t.Fatalf("zweite Freigabe: %d", w.Code)
@@ -202,6 +209,32 @@ func TestESPPDHOwnTemplates(t *testing.T) {
 		t.Fatal(err)
 	} else if _, ok := d.template(); !ok {
 		t.Error("Gerät hat seine Vorlage verloren")
+	}
+}
+
+// Passt die Vorlage nach einem Update nicht mehr zu ihrer Grundlage, sagen das Gerät, Ampel und Vorlage – sie verschwinden nicht.
+func TestESPPDHOwnBroken(t *testing.T) {
+	e := tplEnv(t)
+	u := e.wizUser(t)
+	ctx := context.Background()
+	id := e.tplCreate(t, "temperatur", "kaputt-"+e.sfx, espTplAll)
+	if _, err := e.pool.Exec(ctx, `UPDATE esppdh_devices SET template_key = 'gibts-nicht', limit_notify = true, limit_max = 5 WHERE id = $1::uuid`, id); err != nil {
+		t.Fatal(err)
+	}
+	d, err := e.h.esppdhLoad(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l := e.h.esppdhLights(ctx, []esppdhDevice{d}, time.Now())[id]; l.Key != "broken" || l.Label != "Vorlage ungültig" || l.Checked || l.Hint == "" {
+		t.Errorf("Ampel: %+v", l)
+	}
+	b := esppdhDo(e.h.EsppdhDevicePage, "GET", "/import/esppdh/"+id, id, u, nil).Body.String()
+	if !strings.Contains(b, "<b>Vorlage ungültig.</b>") || !strings.Contains(b, "Ampel, Grenzen und Meldung ruhen") {
+		t.Error("Hinweis auf der Geräteseite fehlt")
+	}
+	e.h.esppdhLimitTick(ctx, time.Now())
+	if _, ok := esppdhBrokenLogged.Load(id); !ok {
+		t.Error("Lauf der Meldungen übergeht das Gerät wortlos")
 	}
 }
 

@@ -227,6 +227,8 @@ func (e *Engine) Pass(ctx context.Context) (changed int, err error) {
 			if n := len(v.Versions); n > 0 {
 				reason = "Die erste Fassung gilt ab " + v.Versions[n-1].ValidFrom.Format("02.01.2006")
 			}
+		case cur.Hold != "":
+			reason = cur.Hold
 		default:
 			f, perr := formula.Parse(cur.Formula)
 			if perr != nil {

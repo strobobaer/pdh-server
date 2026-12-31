@@ -38,6 +38,19 @@
 <ol class="espt-wire">{{range .T.Wiring}}<li>{{.}}</li>{{end}}</ol>
 {{end}}
 
+{{/* Freie Texte einer eigenen Vorlage (esppdh.OwnExtra) – immer getrennt von den geprüften der Grundlage */}}
+{{define "esppdh-tpl-extra"}}
+<p class="esp-note espt-hint"><i class="ti ti-alert-triangle" aria-hidden="true"></i> <b>Vom PDH nicht geprüft.</b> Diese Texte hat jemand aus dem Betrieb geschrieben. Widersprechen sie den Gefahrenhinweisen, der Einkaufsliste oder dem Anschluss, gilt immer die Grundlage.</p>
+{{with .Danger}}<p class="espt-okline">Weitere Gefahrenhinweise</p><ul>{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
+{{with .Needs}}<p class="esp-note"><b>Zusätzlich nötig:</b> {{.}}</p>{{end}}
+{{with .Parts}}<p class="espt-okline">Weitere Teile</p><ul class="espt-list">{{range .}}<li><span class="espt-qty">{{.Qty}} ×</span> <span>{{.Name}}{{with .Note}} <span class="rec-sub">– {{.}}</span>{{end}}</span></li>{{end}}</ul>{{end}}
+{{with .Steps}}<p class="espt-okline">Weitere Schritte</p><ol class="espt-wire">{{range .}}<li>{{.}}</li>{{end}}</ol>{{end}}
+{{with .Check}}<p class="esp-note"><b>Zusätzlich prüfen:</b> {{.}}</p>{{end}}
+{{end}}
+
+{{/* Anzeige im Formular „Kalibrieren“: esppdhCalNow. seen = der gezeigte Wert, der Server vergleicht ihn */}}
+{{define "esppdh-kal-now"}}{{with .Text}}Anzeige gerade: <b>{{.}}</b>{{else}}Gerade kommt kein Wert an.{{end}}<input type="hidden" name="seen" value="{{.Seen}}">{{end}}
+
 {{/* Ampel: esppdhLight */}}
 {{define "esppdh-light"}}<span class="badge {{.Badge}}" data-light="{{.Key}}"><i class="ti {{.Icon}}" aria-hidden="true"></i>&nbsp;{{.Label}}</span>{{end}}
 
@@ -61,16 +74,21 @@
     {{template "esppdh-tpl-wiring" (dict "Fig" .Fig "Pins" .Pins "T" .T)}}
     <p class="esp-note">Hinweis bestätigt{{with .D.Tpl.SafetyName}} von {{.}}{{end}} am {{.D.Tpl.SafetyAt.Local.Format "02.01.2006 15:04"}}. Die Pins gelten für die Vorlage – wurden die Bausteine geändert, zählen die Pins dort.</p>
   </details>{{end}}
+  {{if .T.Extra.Any}}<details class="espt-more"><summary>Ergänzungen der eigenen Vorlage</summary>{{template "esppdh-tpl-extra" .T.Extra}}</details>{{end}}
 </div>
 {{with .Cal}}<div class="card esp-card" id="esp-kal">
   <div class="card-title"><span><i class="ti ti-ruler-measure" aria-hidden="true"></i> Kalibrieren</span> {{if .Why}}<span class="badge b-amber"><i class="ti ti-alert-triangle" aria-hidden="true"></i>&nbsp;nötig</span>{{else}}<span class="badge b-green"><i class="ti ti-circle-check" aria-hidden="true"></i>&nbsp;erledigt</span>{{end}}</div>
   {{with .Why}}<p class="esp-note">{{.}}</p>{{end}}
-  {{if and $.CanEdit $.SeesValues}}<form method="POST" action="/import/esppdh/{{$.D.ID}}/kalibrieren" autocomplete="off" data-band-action>
-    <ol class="espt-wire"><li>Sensoren mindestens 5 Minuten warmlaufen lassen.</li><li>Platte mit bekannter Stärke ruhig auflegen und 30 Sekunden warten.</li><li>Sollmaß eintragen und kalibrieren.</li></ol>
-    <div class="esp-grid espt-gap"><div class="form-group"><label class="form-label" for="espt-nominal">Sollmaß ({{$.T.Derived.Unit}}) *</label><input id="espt-nominal" name="nominal" class="form-input" inputmode="decimal" maxlength="12" required value="{{.Value}}"><div class="esp-help">{{with $.Light.Value}}Anzeige gerade: {{.}}{{else}}Gerade kommt kein Wert an.{{end}}</div></div></div>
+  {{if and $.CanEdit $.SeesValues (not .NoCal)}}<form method="POST" action="/import/esppdh/{{$.D.ID}}/kalibrieren" autocomplete="off" data-band-action>
+    <ol class="espt-wire"><li>Sensoren mindestens 5 Minuten warmlaufen lassen.</li><li>Platte mit bekannter Stärke auflegen und 30 Sekunden warten, bis die Anzeige unten ruhig steht.</li><li>Sollmaß eintragen und kalibrieren.</li></ol>
+    <div class="esp-grid espt-gap"><div class="form-group"><label class="form-label" for="espt-nominal">Sollmaß ({{$.T.Derived.Unit}}) *</label><input id="espt-nominal" name="nominal" class="form-input" inputmode="decimal" maxlength="12" required value="{{.Value}}"><div class="esp-help" hx-get="/import/esppdh/{{$.D.ID}}/values?teil=kal" hx-trigger="every 10s" hx-swap="innerHTML">{{template "esppdh-kal-now" .Now}}</div></div></div>
     {{if .Big}}<label class="esp-check"><input type="checkbox" name="big"> <span><b>Abweichung ist richtig</b> – Sollmaß, Grundmaß und Messbereich sind geprüft.</span></label>{{end}}
     <button type="submit" class="btn btn-primary"><i class="ti ti-ruler-measure" aria-hidden="true"></i> Kalibrieren</button>
   </form>{{end}}
+  {{if $.CanEdit}}<details class="espt-more"{{if and .Base (ne .Base (index $.D.Tpl.Params $.T.Derived.Base))}} open{{end}}><summary>{{.BaseText}} ändern: {{index $.D.Tpl.Params $.T.Derived.Base}}</summary>
+    <form method="POST" action="/import/esppdh/{{$.D.ID}}/grundmass" autocomplete="off" data-band-action data-pdh-confirm="Grundmaß ändern? Die Kalibrierung gilt dann nicht mehr. Bis zum neuen Kalibrieren liefern berechneter Wert und Messstelle nichts.">
+    <div class="form-group"><label class="form-label" for="espt-base">{{.BaseText}} *</label><input id="espt-base" name="base" class="form-input" inputmode="decimal" maxlength="12" required value="{{.Base}}"><div class="esp-help">{{.BaseHelp}} Nach einem Umbau des Halters neu messen. Neue Firmware ist nicht nötig, danach neu kalibrieren.</div></div>
+    <button type="submit" class="btn"><i class="ti ti-device-floppy" aria-hidden="true"></i> Grundmaß speichern</button></form></details>{{end}}
   {{if .ListErr}}<p class="rec-sub">Die Kalibrierungen ließen sich gerade nicht lesen.</p>{{end}}
   {{if .List}}<details class="espt-more"><summary>Letzte Kalibrierungen</summary>
     <ul class="espt-list">{{range .List}}<li><span><b>{{.At.Local.Format "02.01.2006 15:04"}}</b>{{with .By}} · {{.}}{{end}}<span class="esp-help">Sollmaß {{.NominalText}}, Anzeige davor {{.ShownText}}, Abweichung {{.Diff}} {{$.T.Derived.Unit}}</span></span></li>{{end}}</ul></details>{{end}}

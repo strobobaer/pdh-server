@@ -388,6 +388,7 @@ var esppdhNotices = map[string]string{
 	"limits":        "Grenzen gespeichert.",
 	"checked":       "Wert als plausibel bestätigt.",
 	"calibrated":    "Kalibriert. Zur Probe eine zweite Platte mit anderer bekannter Stärke auflegen.",
+	"base":          "Grundmaß gespeichert. Jetzt neu kalibrieren.",
 	"complete":      "Fehlende Zuordnungen und Messstellen angelegt.",
 	"complete-none": "Es war nichts zu ergänzen.",
 	"build":    "Bau eingereiht. Der Verlauf steht unten bei „Firmware“.",
@@ -643,6 +644,7 @@ type ESPPDHDevicePageData struct {
 	OTA esppdhOTAView
 
 	Tpl *esppdhTplView // Gerät aus einer Vorlage (nur neuer Rahmen)
+	TplBroken string // die Vorlage des Geräts gilt nicht mehr (nur neuer Rahmen)
 }
 
 // esppdhBlockViews: Zeilen des Formulars – gespeicherte bzw. eingegebene Bausteine.
@@ -833,6 +835,9 @@ func (h *Handler) esppdhRenderDeviceWith(w http.ResponseWriter, r *http.Request,
 	pd.Live = h.esppdhLiveStates(ctx, []esppdhDevice{d})[d.ID]
 	if pd.NewFrame { // Geräte aus einer Vorlage: Inbetriebnahme und Ampel (esppdh_wizard.go)
 		pd.Tpl = h.esppdhTplCard(r, &pd, d, lf)
+		if pd.Tpl == nil && d.Tpl.Key != "" {
+			pd.TplBroken = esppdhBrokenText
+		}
 	}
 	pd.TopicFilter = esppdhTopicPrefix(d.Slug) + "#"
 	if h.esppdhCanExplore(r) && meterUUIDRe.MatchString(d.ConnID) {

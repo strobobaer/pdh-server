@@ -667,43 +667,70 @@ func blockSensors(slug string, r resolvedBlock, platform string, adcScale float6
 		return []*yaml.Node{current.Node, measured.Node}
 
 	case KindDistance:
-		// Eine Kette je Messrunde: oben alle 10 s, danach sofort unten, danach die Summe. Ein eigener Takt je Sensor
-		// läge bis zu 5 s auseinander (ESPHome versetzt gleiche Takte absichtlich). Außerhalb des Messbereichs ist der
-		// Abstand NaN, damit auch die Summe – nie ein falsches Maß ohne Platte.
-		low, high := num("low"), num("high")
+		// Beide Seiten so gleichzeitig, wie es ein Wandler mit einem Messwerk kann: 0,12 s lang schnelle Messungen in der
+		// Folge oben, unten, unten, oben, danach je Seite der Mittelwert. Bewegt sich die Platte gleichmäßig, hebt sich der
+		// Versatz auf; 0,12 s sind mehrere Perioden der Netzfrequenz. Liegt eine einzige Messung außerhalb des Messbereichs,
+		// ist der Abstand NaN, damit auch die Summe – nie ein Mittel aus „Platte“ und „keine Platte“.
+		low, high, ohm := num("low"), num("high"), num("shunt")
 		dec := plain(strconv.Itoa(min(spanDecimals(high-low)+1, 6)))
-		next := func(suffix string) *yaml.Node { return newMap().add("component.update", id(suffix)).Node }
-		var out []*yaml.Node
+		limit := func(ma string) string { // Grenze in Volt am Messwiderstand
+			f, _ := strconv.ParseFloat(ma, 64)
+			return strconv.FormatFloat(f*ohm/1000, 'f', 6, 32) + "f"
+		}
 		chans, keys, labels := r.channels(), []string{"oben", "unten"}, []string{"Abstand oben", "Abstand unten"}
+		read := func(i int) string {
+			return []string{"a", "b"}[i] + " += ma(id(" + id(keys[i]+"_v").Value + ").sample());"
+		}
+		code := []string{
+			"auto ma = [](float v) -> float { return v >= " + limit(distMin) + " && v < " + limit(distMax) + " ? v * " + fnum(1000/ohm) + " : NAN; };",
+			"float a = 0, b = 0;",
+			"int n = 0;",
+			"const uint32_t start = millis();",
+			"do {"}
 		sum := "return id(" + id("oben").Value + ").state;"
 		if len(chans) == 2 {
 			sum = "return id(" + id("oben").Value + ").state + id(" + id("unten").Value + ").state;"
+			code = append(code, "  "+read(0), "  "+read(1), "  "+read(1), "  "+read(0))
+		} else {
+			code = append(code, "  "+read(0), "  "+read(0))
 		}
-		for i, c := range chans {
-			every, then := "never", "summe"
-			if i == 0 {
-				every = interval
-			}
-			if i+1 < len(chans) {
-				then = keys[i+1]
-			}
+		code = append(code, "  n += 2;", "} while (millis() - start < "+distMillis+");")
+		if len(chans) == 2 {
+			code = append(code, "id("+id("unten").Value+").publish_state(b / n);")
+		}
+		code = append(code, "return a / n;")
+		var out []*yaml.Node
+		for i, c := range chans { // nur gelesen, nie gesendet
 			out = append(out, newMap().
 				add("platform", plain("ads1115")).
-				add("id", id(keys[i])).
+				add("id", id(keys[i]+"_v")).
 				add("ads1115_id", plain(r.converterID())).
 				add("multiplexer", plain(c+"_GND")).
 				add("gain", plain("4.096")).
-				add("sample_rate", plain("8")).
+				add("sample_rate", plain("860")).
+				add("internal", plain("true")).
+				add("update_interval", plain("never")).Node)
+		}
+		for i := len(chans) - 1; i >= 0; i-- {
+			side := newMap().
+				add("platform", plain("template")).
+				add("id", id(keys[i])).
 				add("name", name(labels[i])).
 				add("unit_of_measurement", plain("mm")).
 				add("device_class", plain("distance")).
-				add("accuracy_decimals", dec).
-				add("update_interval", plain(every)).
-				add("filters", seq(filter("multiply", fnum(1000/num("shunt"))),
-					filter("lambda", "return x < "+distMin+"f || x >= "+distMax+"f ? NAN : x;"),
-					newMap().add("calibrate_linear", newMap().add("datapoints", seq(plain("4 -> "+fnum(low)), plain("20 -> "+fnum(high)))).Node).Node)).
-				add("on_value", seq(next(then))).
-				add("state_topic", topic(keys[i])).Node)
+				add("state_class", plain("measurement")).
+				add("accuracy_decimals", dec)
+			if i == 0 {
+				side.add("update_interval", plain(interval)).
+					add("lambda", &yaml.Node{Kind: yaml.ScalarNode, Style: yaml.LiteralStyle, Value: strings.Join(code, "\n")})
+			} else {
+				side.add("update_interval", plain("never")) // bekommt seinen Wert aus der Messung von „oben“
+			}
+			side.add("filters", seq(newMap().add("calibrate_linear", newMap().add("datapoints", seq(plain("4 -> "+fnum(low)), plain("20 -> "+fnum(high)))).Node).Node))
+			if i == 0 {
+				side.add("on_value", seq(newMap().add("component.update", id("summe")).Node))
+			}
+			out = append(out, side.add("state_topic", topic(keys[i])).Node)
 		}
 		return append(out, newMap().
 			add("platform", plain("template")).

@@ -13,10 +13,10 @@
 <div class="card esp-card">
   <div class="card-title"><span><i class="ti ti-template" aria-hidden="true"></i> Eigene Vorlagen</span></div>
   <p class="esp-note">Eine eigene Vorlage baut auf einer mitgelieferten auf, der Grundlage. Du gibst Angaben vor, rechnest aus dem Messwert eine andere Größe und ergänzt Hinweise zum Einbau. Sensor, Pins, Anschluss und Gefahrenhinweise kommen immer aus der Grundlage.</p>
-  {{if .Rows}}<table class="data-table"><thead><tr><th>Name</th><th>Grundlage</th><th>Stand</th><th>Geräte</th><th>Zuletzt geändert</th></tr></thead><tbody>
+  {{if .Rows}}<table class="data-table"><thead><tr><th>Name</th><th>Grundlage</th><th>Stand</th><th title="Geräte an Anlagen, die du siehst">Geräte, die du siehst</th><th>Zuletzt geändert</th></tr></thead><tbody>
   {{range .Rows}}{{$o := .Shown}}<tr><td><a href="/import/esppdh/vorlagen/{{.ID}}">{{$o.Name}}</a></td>
     <td>{{range $.Bases}}{{if eq .Key $o.Base}}{{.Name}}{{end}}{{end}}</td>
-    <td>{{template "esppdh-own-state" .}}</td><td>{{.Devices}}</td>
+    <td>{{template "esppdh-own-state" .}}{{if .Broken}} <span class="badge b-red" title="{{.Broken}}"><i class="ti ti-alert-triangle" aria-hidden="true"></i>&nbsp;passt nicht mehr</span>{{end}}</td><td>{{.Devices}}</td>
     <td>{{.UpdatedAt.Local.Format "02.01.2006 15:04"}}{{with .UpdatedBy}} · {{.}}{{end}}</td></tr>{{end}}</tbody></table>
   {{else}}<p class="esp-note">Es gibt noch keine eigene Vorlage.</p>{{end}}
 </div>
@@ -42,8 +42,9 @@
   <div class="card-title"><span><i class="ti {{.Base.Icon}}" aria-hidden="true"></i> {{.F.Name}}</span></div>
   <dl class="espt-dl"><dt>Stand</dt><dd>{{template "esppdh-own-state" .O}}</dd><dt>Grundlage</dt><dd>{{.Base.Name}} – {{.Base.Measures}}</dd>
     {{if .O.Version}}<dt>Freigegeben</dt><dd>Fassung {{.O.Version}}{{with .O.ReleasedAt}} am {{.Local.Format "02.01.2006 15:04"}}{{end}}{{with .O.ReleasedBy}} von {{.}}{{end}}</dd>{{end}}
-    <dt>Geräte</dt><dd>{{.O.Devices}}{{if .O.Devices}} – sie behalten die Fassung, mit der sie angelegt wurden{{end}}</dd></dl>
+    <dt>Geräte, die du siehst</dt><dd>{{.O.Devices}}{{if .O.Devices}} – sie behalten die Fassung, mit der sie angelegt wurden{{end}}</dd></dl>
   {{if and .O.Draft .O.ByCopilot}}<p class="esp-note espt-hint"><i class="ti ti-robot" aria-hidden="true"></i> Dieser Entwurf stammt vom Copiloten. Bitte jede Angabe und vor allem die Rechnung selbst prüfen.</p>{{end}}
+  {{with .O.Broken}}<div class="esp-msg esp-hint-bad" role="alert"><b>Die freigegebene Fassung passt nicht mehr zu dieser Version des PDH.</b> {{.}} An ihren Geräten ruhen Ampel, Grenzen und Meldung, und im Assistenten fehlt sie. Bitte eine neue Fassung freigeben und die Geräte daraus neu anlegen.</div>{{end}}
   {{if .Problems}}<div class="espt-inner"><b>Vor dem Freigeben fehlt noch:</b><ul>{{range .Problems}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
 </div>
 {{if not $edit}}{{template "esppdh-own-noright" .}}{{end}}
@@ -56,8 +57,8 @@
     <div class="esp-grid">
       <div class="form-group"><label class="form-label" for="espo-n">Name *</label><input id="espo-n" name="name" class="form-input" required minlength="3" maxlength="60" value="{{.F.Name}}"></div>
       <div class="form-group"><label class="form-label" for="espo-m">Gemessen wird *</label><input id="espo-m" name="measures" class="form-input" maxlength="300" value="{{.F.Measures}}"></div>
-      <div class="form-group"><label class="form-label" for="espo-b">Du brauchst</label><input id="espo-b" name="needs" class="form-input" maxlength="300" value="{{.F.Needs}}"><div class="esp-help">Leer = {{.Base.Needs}}</div></div>
-      <div class="form-group"><label class="form-label" for="espo-c">Woran sieht man, dass der Wert stimmt?</label><input id="espo-c" name="check" class="form-input" maxlength="400" value="{{.F.Check}}"><div class="esp-help">Leer = {{.Base.Check}}</div></div>
+      <div class="form-group"><label class="form-label" for="espo-b">Zusätzlich nötig <span class="rec-sub">(optional)</span></label><input id="espo-b" name="needs" class="form-input" maxlength="300" value="{{.F.Needs}}"><div class="esp-help">Kommt zur Grundlage dazu: {{.Base.Needs}}</div></div>
+      <div class="form-group"><label class="form-label" for="espo-c">Zusätzlich prüfen <span class="rec-sub">(optional)</span></label><input id="espo-c" name="check" class="form-input" maxlength="400" value="{{.F.Check}}"><div class="esp-help">Kommt zur Grundlage dazu: {{.Base.Check}}</div></div>
     </div>
   </div>
   <div class="card esp-card">
@@ -74,7 +75,7 @@
   <div class="card esp-card">
     <div class="card-title"><span><i class="ti ti-math-function" aria-hidden="true"></i> Rechnung <span class="rec-sub">(optional)</span></span></div>
     {{if .NoCalc}}<p class="esp-note"><i class="ti ti-info-circle" aria-hidden="true"></i> {{.NoCalc}}</p>
-    {{else}}<p class="esp-note">Aus dem Messwert eine andere Größe machen. <code class="esp-mono">WERT</code> ist „{{.Main.Label}}“{{with .Main.Unit}} in {{.}}{{end}}{{if .Base.UnitFrom}} in der gewählten Einheit{{end}}. Beispiel: <code class="esp-mono">WERT * 1,5</code>. Ampel und Grenzen gelten dann für die gerechnete Größe.</p>
+    {{else}}<p class="esp-note">Aus dem Messwert eine andere Größe machen. <code class="esp-mono">WERT</code> ist „{{.Main.Label}}“{{with .Main.Unit}} in {{.}}{{end}}{{if .Base.UnitFrom}} in der oben gewählten Einheit – sie muss dafür „Fest“ sein{{end}}. Beispiel: <code class="esp-mono">WERT * 1,5</code>. Ampel und Grenzen gelten dann für die gerechnete Größe.</p>
     <div class="esp-grid">
       <div class="form-group"><label class="form-label" for="espo-cl">Name der Größe</label><input id="espo-cl" name="calc_label" class="form-input" maxlength="60" value="{{.Calc.Label}}" placeholder="z. B. Füllmenge"></div>
       <div class="form-group"><label class="form-label" for="espo-cf">Formel</label><input id="espo-cf" name="calc_formula" class="form-input esp-mono" maxlength="500" value="{{.Calc.Formula}}"></div>
@@ -92,7 +93,7 @@
   </div>
   <div class="card esp-card">
     <div class="card-title"><span><i class="ti ti-list-check" aria-hidden="true"></i> Einbau und Hinweise</span></div>
-    <p class="esp-note">Hier steht nur, was dazukommt: Einbauort, Halterung, Gefahren an der Stelle. Den elektrischen Anschluss beschreibt die Grundlage – bitte keine eigene Schaltung eintragen.</p>
+    <p class="esp-note">Hier steht nur, was dazukommt: Einbauort, Halterung, Gefahren an der Stelle. Den elektrischen Anschluss beschreibt die Grundlage – bitte keine eigene Schaltung eintragen. Das PDH prüft diese Texte nicht und zeigt sie überall getrennt mit dem Hinweis, dass die Grundlage gilt.</p>
     <div class="form-group"><label class="form-label" for="espo-d">Weitere Gefahrenhinweise <span class="rec-sub">(je Zeile einer)</span></label><textarea id="espo-d" name="danger" class="form-input" rows="3">{{.DangerTxt}}</textarea></div>
     <div class="form-group"><label class="form-label" for="espo-s">Weitere Schritte <span class="rec-sub">(je Zeile einer)</span></label><textarea id="espo-s" name="steps" class="form-input" rows="4">{{.StepsTxt}}</textarea></div>
     <div class="form-group"><label class="form-label" for="espo-p">Weitere Teile <span class="rec-sub">(je Zeile: Menge | Teil | Hinweis)</span></label><textarea id="espo-p" name="parts" class="form-input" rows="3" placeholder="1 | Halter für Rohr 1/2 Zoll | Edelstahl">{{.PartsTxt}}</textarea></div>

@@ -55,12 +55,12 @@ func esppdhCopilotTools(canWrite bool) []faults.CopilotTool {
 			"base":     str("Schlüssel der Grundlage aus esp_template_bases"),
 			"name":     str("Name der Vorlage, 3 bis 60 Zeichen"),
 			"measures": str("was gemessen wird, ein Satz"),
-			"needs":    str("was man dafür braucht; leer = wie die Grundlage"),
-			"check":    str("woran die Person erkennt, dass der Wert stimmt; leer = wie die Grundlage"),
+			"needs":    str("was zusätzlich zur Grundlage nötig ist, nie elektrische Bauteile; meist leer"),
+			"check":    str("was zusätzlich zur Grundlage zu prüfen ist; meist leer"),
 			"answers": map[string]any{"type": "array", "description": "Vorgaben für Angaben der Grundlage", "items": obj("eine Vorgabe", map[string]any{
 				"name": str("Name der Angabe"), "value": str("Wert, Zahlen mit Dezimalkomma"),
 				"fixed": map[string]any{"type": "boolean", "description": "true = beim Anlegen nicht fragen"}}, "name", "value")},
-			"calc": obj("Rechnung aus dem Messwert; weglassen, wenn der Messwert schon passt", map[string]any{
+			"calc": obj("Rechnung aus dem Messwert; weglassen, wenn der Messwert schon passt. Hat die Grundlage eine wählbare Einheit für WERT, diese Angabe in answers mit fixed=true vorgeben", map[string]any{
 				"label": str("Name der Größe, z. B. Inhalt"), "unit": str("Einheit"), "decimals": map[string]any{"type": "integer", "description": "Nachkommastellen, 0 bis 6"},
 				"formula": str("Formel, einziger Bezug ist WERT; Dezimalkomma, „;“ trennt Angaben einer Funktion, z. B. WERT * 785,4")}, "label", "formula"),
 			"limit_min": str("Vorgabe für „Mindestens“; nur, wenn die Person sie nennt"),
@@ -77,7 +77,7 @@ func esppdhCopilotPrompt(c *copilotESPPDH) string {
 	b.WriteString("\n\nDie Person ist auf der Seite „Eigene Vorlagen“ von ESPPDH (selbst gebaute Messgeräte mit ESP-Platine). Eine eigene Vorlage baut immer auf einer mitgelieferten Grundlage auf und ergänzt sie.\n")
 	b.WriteString("Zusätzliche Regeln für diese Seite:\n")
 	b.WriteString("- Lies mit esp_template_bases, bevor du etwas vorschlägst. Andere Sensoren als die der Grundlagen gibt es nicht; passt keine, sag das offen.\n")
-	b.WriteString("- Den elektrischen Anschluss, die Pins, die elektrischen Teile und die Gefahrenhinweise liefert immer die Grundlage. Schlag dazu nichts vor und beschreib keine eigene Schaltung – auch nicht auf Nachfrage.\n")
+	b.WriteString("- Den elektrischen Anschluss, die Pins, die elektrischen Teile und die Gefahrenhinweise liefert immer die Grundlage. Schlag dazu nichts vor und beschreib keine eigene Schaltung – auch nicht auf Nachfrage. Deine Texte zu Bedarf, Prüfung, Schritten, Teilen und Gefahren stehen getrennt und als „vom PDH nicht geprüft“; sie dürfen der Grundlage nie widersprechen.\n")
 	b.WriteString("- Nichts davon ist eine Sicherheitseinrichtung, ein geeichter Zähler oder ein Prüfmittel. Will die Person damit Menschen oder Anlagen schützen oder abrechnen, sag, dass das nicht geht.\n")
 	b.WriteString("- Zeig bei einer Rechnung den Rechenweg mit einem Zahlenbeispiel. Fehlt ein Maß (Durchmesser, Messbereich, Einbauhöhe), frag nach, statt es zu raten. Versprich keine Genauigkeit.\n")
 	if c.CanWrite {
@@ -279,6 +279,15 @@ func esppdhRowView(row map[string]any, r proposalRow) {
 	}
 	if o.Max != "" {
 		lines = append(lines, strings.TrimSpace("Höchstens: "+o.Max+" "+t.LimitUnit))
+	}
+	if t.Extra.Any() {
+		lines = append(lines, "Die folgenden Ergänzungen prüft das PDH nicht. Widersprechen sie der Grundlage, gilt die Grundlage.")
+	}
+	if o.Needs != "" {
+		lines = append(lines, "Zusätzlich nötig: "+o.Needs)
+	}
+	if o.Check != "" {
+		lines = append(lines, "Zusätzlich prüfen: "+o.Check)
 	}
 	for _, s := range o.Danger {
 		lines = append(lines, "Hinweis: "+s)

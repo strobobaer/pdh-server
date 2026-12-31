@@ -94,11 +94,13 @@ const (
 	maMax = "21"
 )
 
-// Abstandssensoren: außerhalb dieses Stroms liegt nichts im Messbereich. Enger als NE 43, weil Laser-Sensoren ohne Messung
-// oft knapp über 20 mA ausgeben (SICK OD Mini Prime: einstellbar 20,0–22,0 oder 24,0 mA).
+// Abstandssensoren: außerhalb dieses Stroms liegt nichts im Messbereich. Enger als NE 43 und enger als 4–20 mA: Ein Sensor
+// ohne Messung bleibt je nach Einstellung am Ende seines Bereichs stehen (SICK OD Mini Prime: 20,0–22,0 oder 24,0 mA), und
+// Wandler und Messwiderstand weichen bei 20 mA bis 0,05 mA ab. Die beiden Enden (je 0,3 % des Bereichs) zählen deshalb nicht.
 const (
-	distMin = "3.9"
-	distMax = "20.1"
+	distMin    = "4.05"
+	distMax    = "19.95"
+	distMillis = "120" // so lange mittelt eine Messung
 )
 
 // adsAddresses und adsChannels: Adressen und Eingänge des Wandlers ADS1115.
@@ -227,7 +229,7 @@ func BlockDefs() []BlockDef {
 			Help: "Ein oder zwei Laser-Abstandssensoren mit Ausgang 4–20 mA über den Wandler ADS1115, nie direkt am Pin des ESP. Liefert die Abstände und ihre Summe (mm). Liegt nichts im Messbereich, gibt es keinen Wert.",
 			Fields: append([]Field{
 				{Key: "sensors", Label: "Anzahl der Sensoren", Type: "select", Default: "2", Required: true, Options: []string{"1", "2"},
-					Help: "2: einer oben, einer unten – die Platte darf dazwischen flattern. 1: von oben auf eine feste Auflage."},
+					Help: "2: einer oben, einer unten – ob die Platte höher oder tiefer liegt, ist egal. 1: von oben auf eine feste Auflage."},
 				{Key: "low", Label: "Abstand bei 4 mA (mm)", Type: "number", Default: "20", Required: true,
 					Help: "Wie am Sensor eingestellt, bei beiden gleich.", min: 0, max: 10000},
 				{Key: "high", Label: "Abstand bei 20 mA (mm)", Type: "number", Default: "50", Required: true,
@@ -528,7 +530,7 @@ func normPin(v string) (string, bool) {
 
 // cutMinus trennt ein Minuszeichen ab (Bindestrich oder „−“).
 func cutMinus(v string) (string, bool) {
-	for _, m := range []string{"-", "−"} {
+	for _, m := range []string{"-", "−", "–"} {
 		if rest, ok := strings.CutPrefix(v, m); ok {
 			return rest, true
 		}

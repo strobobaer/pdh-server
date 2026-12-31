@@ -24,7 +24,13 @@ Vorlagen laufen über den Assistenten, die Rechte und das Widget „Messgeräte�
   gibt es nicht.
 - Messwiderstand 100 Ω (Vorgabe), höchstens 150 Ω: 22 mA · 150 Ω = 3,3 V, mehr verträgt der mit 3,3 V versorgte Wandler
   nicht. Dazu ein Schutz für den Fehlerfall (24 V am Eingang, Masse des Messwiderstands lose): 4,7 kΩ in Reihe und zwei
-  Schottky-Dioden an 3,3 V und GND. Rechnung bei 30 V: (30 V − 3,6 V) / 4,7 kΩ = 5,6 mA < 10 mA.
+  Schottky-Dioden 1N5711 an 3,3 V und GND. Rechnung bei 30 V: (30 V − 3,6 V) / 4,7 kΩ = 5,6 mA < 10 mA.
+- **Dioden mit kleinem Sperrstrom:** Ihr Sperrstrom fließt durch die 4,7 kΩ und verfälscht den Wert. 1N5711: höchstens 0,2 µA bei 50 V und 25 °C,
+  also höchstens etwa 1 mV oder 0,01 mA; bei Wärme mehr. Gängige Leistungs-Schottky-Dioden liegen weit darüber und gehen deshalb nicht.
+- **Bürde:** Messwiderstand 100 Ω, dazu die Sicherung 50 mA (kalt 15,2 Ω, bei Nennstrom höchstens 7 V Spannungsfall, also
+  höchstens 140 Ω bei 50 mA; bei 20 mA weniger). Deshalb verlangt die Vorlage einen Geber, der mindestens 250 Ω treibt und mit 18 V noch arbeitet.
+- **Firmware und Einstellungen:** Jeder Bau merkt sich die Angaben der Bausteine (`esppdh_builds.blocks`, Migration 703). Meldet das Gerät einen Bau mit
+  anderen Angaben, zeigt die Ampel „Firmware veraltet“ und keinen Wert. Die Messstelle nimmt die Rohwerte des Geräts weiter auf.
 - Unter 3,6 mA (Drahtbruch) und ab 21 mA meldet der Messwert „nan“: Die Ampel zeigt „kein Wert“, nie einen falschen Druck.
 - Ein DS18B20 je Pin (ohne Adresse); mehrere Fühler brauchen mehrere Pins.
 - I²C-Geräte an denselben Pins teilen sich den Anschluss, brauchen aber verschiedene Adressen. Mehrere 4–20-mA-Eingänge
@@ -43,10 +49,12 @@ Vorlagen laufen über den Assistenten, die Rechte und das Widget „Messgeräte�
 | BME280: 1,71–3,6 V, Adresse 0x76 (SDO an GND) oder 0x77 (SDO an VDDIO), SDO nicht offen lassen | Datenblatt Bosch, <https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bme280-ds002.pdf> |
 | CSB an 3,3 V; Schlüssel `bme280_i2c` | <https://esphome.io/components/sensor/bme280/> |
 | ADS1115: 2,0–5,5 V, Eingang höchstens VDD + 0,3 V, Eingangsstrom dauernd höchstens 10 mA, Schutz mit Widerstand und Schottky-Dioden (§ 9.1.3), Adressen 0x48–0x4B, Pull-ups nötig | Datenblatt TI SBAS444, <https://www.ti.com/lit/ds/symlink/ads1115.pdf> |
+| Sicherung 5 × 20 mm 50 mA: Kaltwiderstand 15,2 Ω, Spannungsfall bei Nennstrom höchstens 7000 mV | Datenblatt Littelfuse 217 (02/05/19), <https://www.farnell.com/datasheets/3097901.pdf> |
+| 1N5711: Sperrstrom höchstens 0,2 µA (50 V, 25 °C), Durchlassspannung 0,41 V bei 1 mA und 1 V bei 15 mA | Datenblatt ST, <https://www.st.com/resource/en/datasheet/1n5711.pdf>; Avago, <https://www.farnell.com/datasheets/89202.pdf> |
 | Schlüssel `ads1115` | <https://esphome.io/components/sensor/ads1115/> |
 | `i2c`, Anzahl der Anschlüsse je Chip | <https://esphome.io/components/i2c/> und Quelltext ESPHome 2026.10.2 |
 | Ausfallsignal ≤ 3,6 mA und ≥ 21 mA (NAMUR NE 43) | Beckhoff, <https://infosys.beckhoff.com/content/1031/ioanalogmanual/3904850187.html> |
 | Olimex ESP32-POE: nicht galvanisch getrennt, nur eine Versorgung und Masse; ESP32-POE-ISO getrennt; SDA GPIO13, SCL GPIO16 (nicht bei WROVER) | Handbuch und Produktseite Olimex, <https://www.olimex.com/Products/IoT/ESP32/ESP32-POE/open-source-hardware> |
 
-Berechnet und nicht aus einer Quelle: Reihenwiderstand, Verlustleistungen, größter Messwiderstand, Nachkommastellen.
+Berechnet und nicht aus einer Quelle: Reihenwiderstand, Verlustleistungen, größter Messwiderstand, Bürde, Fehler durch den Sperrstrom, Nachkommastellen.
 Eine Probe an echten Sensoren steht aus.

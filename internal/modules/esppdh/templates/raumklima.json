@@ -42,7 +42,8 @@
     "Versorgung (VCC, VIN oder VDD) an 3,3 V – nie an 5 V. GND an GND, SDA an den SDA-Pin, SCL an den SCL-Pin.",
     "Adresse festlegen: beim SHT3x ADDR an GND (0x44) oder an 3,3 V (0x45), beim BME280 SDO an GND (0x76) oder an 3,3 V (0x77). Sie muss zur Angabe passen. Beim BME280 dazu CSB an 3,3 V.",
     "SDA und SCL brauchen je einen Widerstand an 3,3 V. Fehlen sie auf der Sensorplatine, je 10 kΩ einsetzen.",
-    "Den Sensor mit Abstand zur ESP-Platine anbringen, sonst misst er deren Wärme mit."
+    "Den Sensor mit Abstand zur ESP-Platine anbringen, sonst misst er deren Wärme mit.",
+    "Olimex ESP32-POE und ESP32-POE-ISO nur mit WROOM-Modul nehmen: Bei der Ausführung mit WROVER fehlt GPIO16, der hier SCL ist. Kommt der Strom über das Netzwerkkabel, nie gleichzeitig USB anstecken; getrennt ist nur die Ausführung ESP32-POE-ISO."
   ],
   "check": "Den Sensor kurz anhauchen: Die Luftfeuchte muss deutlich steigen und danach langsam fallen. Meldet sich das Gerät, aber kein Wert kommt an, stimmt die Adresse, der Sensortyp oder eine Leitung nicht."
 }

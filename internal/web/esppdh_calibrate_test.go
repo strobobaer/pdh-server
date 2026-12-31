@@ -2,7 +2,9 @@ package web
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"net/url"
 	"strings"
@@ -33,8 +35,9 @@ func TestESPPDHThicknessLight(t *testing.T) {
 	d, tpl := thickDevice(t)
 	now := time.Now()
 	d.Tpl.Min, d.Tpl.Max = f64(18.5), f64(19.5)
+	fw := esppdhFWFits
 	light := func(raw string) esppdhLight {
-		return esppdhLightOf(d, tpl.For(d.tplParams(tpl)), esppdhReading{Broker: true, Has: true, Text: raw, At: now, Stale: time.Minute}, now)
+		return esppdhLightOf(d, tpl.For(d.tplParams(tpl)), esppdhReading{Broker: true, Has: true, Text: raw, At: now, Stale: time.Minute, FW: fw}, now)
 	}
 	if l := light("81"); l.Key != "unchecked" || l.Label != "nicht kalibriert" || l.Checked || l.Out || !l.Fresh || l.Value != "19 mm" || l.Name != "Plattenstärke" || l.Raw != 81 {
 		t.Errorf("ohne Kalibrierung: %+v", l)
@@ -55,9 +58,24 @@ func TestESPPDHThicknessLight(t *testing.T) {
 		t.Errorf("gleiche Einstellungen: %s", why)
 	}
 	d.Blocks[0].Params["high"] = "60"
-	if l := light("81"); l.Key != "unchecked" || !strings.Contains(l.Hint, "geändert") {
+	// die Korrektur gehörte zu den alten Einstellungen: Sie verschiebt nichts mehr
+	if l := light("81"); l.Key != "unchecked" || !strings.Contains(l.Hint, "geändert") || l.Value != "19 mm" {
 		t.Errorf("Messbereich geändert: %+v", l)
 	}
+	d.Blocks[0].Params["high"] = "50"
+	if why := esppdhCalWhy(d, tpl); why != "" {
+		t.Fatal(why)
+	}
+	// Firmware mit alten Angaben: kein Wert, kein Kalibrieren; unbekannte: Wert ja, „in Toleranz“ und Kalibrieren nein
+	fw = esppdhFWOld
+	if l := light("81"); l.Label != "Firmware veraltet" || l.Fresh || l.Value != "" || l.Checked || l.NoCal != esppdhFWOldText {
+		t.Errorf("alte Firmware: %+v", l)
+	}
+	fw = esppdhFWUnknown
+	if l := light("81"); l.Label != "Firmware unbekannt" || l.Checked || l.NoCal != esppdhFWUnknownText {
+		t.Errorf("unbekannte Firmware: %+v", l)
+	}
+	fw = esppdhFWFits
 	delete(d.Tpl.Params, "base")
 	if l := light("81"); l.Fresh || l.Key != "none" {
 		t.Errorf("ohne Grundmaß: %+v", l)
@@ -79,6 +97,55 @@ func (e *esppdhEnvT) calFormula(t *testing.T, id string) (formula string, versio
 	return formula, versions
 }
 
+// fw: gelungener Bau mit den jetzigen Angaben der Bausteine, den das Gerät meldet.
+func (e *esppdhEnvT) fw(t *testing.T, id string) (build string) {
+	t.Helper()
+	ctx := context.Background()
+	d, err := e.h.esppdhLoad(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	js, _ := json.Marshal(esppdhBlocksOf(d.Blocks))
+	if err := e.pool.QueryRow(ctx, `INSERT INTO esppdh_builds (device_id, status, config_hash, broker_host, broker_port, finished_at, blocks)
+		VALUES ($1::uuid, 'ok', 'x', 'b', 8883, now(), $2) RETURNING id::text`, id, js).Scan(&build); err != nil {
+		t.Fatal(err)
+	}
+	return build
+}
+
+// sends: Das Gerät meldet diese Firmware ("" = keine) und diese Werte (Thema ohne Kennung, Wert, …).
+func (e *esppdhEnvT) sends(slug, build string, kv ...string) {
+	now := time.Now()
+	var vals []mqttbroker.TopicValue
+	if build != "" {
+		vals = append(vals, mqttbroker.TopicValue{Topic: "esppdh/" + slug + "/info/firmware", Payload: build, At: now.Add(-24 * time.Hour)})
+	}
+	for i := 0; i+1 < len(kv); i += 2 {
+		vals = append(vals, mqttbroker.TopicValue{Topic: "esppdh/" + slug + "/" + kv[i], Payload: kv[i+1], At: now})
+	}
+	e.h.topicSrc = fakeTopics{running: true, vals: vals}
+}
+
+// calcPass rechnet mit dem Rohwert raw und liefert Wert und Grund des berechneten Werts.
+func (e *esppdhEnvT) calcPass(t *testing.T, id, raw string) (val, reason string) {
+	t.Helper()
+	ctx := context.Background()
+	m, _, err := esppdhStateValue(ctx, e.pool, id)
+	if err != nil || m == "" {
+		t.Fatal("berechneter Wert fehlt", err)
+	}
+	if _, err := e.pool.Exec(ctx, `UPDATE import_mappings SET last_value = $3, last_received_at = now() WHERE esppdh_device_id = $1::uuid AND id <> $2::uuid`, id, m, raw); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := calc.NewEngine(e.h.calcStore(), nil).Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.pool.QueryRow(ctx, `SELECT COALESCE(m.last_value, ''), c.reason FROM import_mappings m JOIN calc_values c ON c.mapping_id = m.id WHERE m.id = $1::uuid`, m).Scan(&val, &reason); err != nil {
+		t.Fatal(err)
+	}
+	return val, reason
+}
+
 func TestESPPDHCalibrate(t *testing.T) {
 	e := tplEnv(t)
 	ctx := context.Background()
@@ -94,11 +161,14 @@ func TestESPPDHCalibrate(t *testing.T) {
 		LEFT JOIN calc_values c ON c.mapping_id = m.import_mapping_id WHERE m.esppdh_device_id = $1::uuid`, id).Scan(&ok); err != nil || !ok {
 		t.Errorf("Messstelle: %v %v", ok, err)
 	}
+	build, now := e.fw(t, id), ""
 	send := func(v string) {
-		e.h.topicSrc = fakeTopics{running: true, vals: []mqttbroker.TopicValue{{Topic: "esppdh/" + slug + "/abstand-1/summe", Payload: v, At: time.Now()}}}
+		now = v
+		e.sends(slug, build, "abstand-1/summe", v)
 	}
+	seen := func() string { return now }
 	post := func(nominal string, extra ...string) (int, string) {
-		f := url.Values{"nominal": {nominal}}
+		f := url.Values{"nominal": {nominal}, "seen": {seen()}}
 		for _, x := range extra {
 			f.Set(x, "on")
 		}
@@ -125,6 +195,40 @@ func TestESPPDHCalibrate(t *testing.T) {
 	if rows() != 0 {
 		t.Fatal("abgelehnte Kalibrierung gespeichert")
 	}
+	// die Person muss genau den Wert gesehen haben, mit dem gerechnet wird
+	for _, s := range []string{"", "x", "NaN", "80.7", "81.1"} {
+		seen = func() string { return s }
+		if c, b := post("19"); c != http.StatusOK || !strings.Contains(b, "Die Anzeige hat sich geändert") || !strings.Contains(b, `name="seen" value="80.877"`) {
+			t.Errorf("gesehen %q: %d", s, c)
+		}
+	}
+	seen = func() string { return "80.9" }
+	// Firmware unbekannt oder mit anderen Angaben gebaut: kein Kalibrieren
+	e.sends(slug, "", "abstand-1/summe", now)
+	if c, b := post("19"); c != http.StatusOK || !strings.Contains(b, esppdhFWUnknownText) || strings.Contains(b, `name="nominal"`) {
+		t.Errorf("ohne Firmware: %d", c)
+	}
+	other1 := e.tplCreate(t, "plattenstaerke", "andere-"+e.sfx, espTplAll)
+	e.sends(slug, e.fw(t, other1), "abstand-1/summe", now) // Bau eines anderen Geräts
+	if c, b := post("19"); c != http.StatusOK || !strings.Contains(b, esppdhFWUnknownText) {
+		t.Errorf("fremder Bau: %d", c)
+	}
+	if _, err := e.pool.Exec(ctx, `UPDATE esppdh_builds SET blocks = jsonb_set(blocks, '{0,Params,high}', '"60"') WHERE id = $1::uuid`, build); err != nil {
+		t.Fatal(err)
+	}
+	send(now)
+	if c, b := post("19"); c != http.StatusOK || !strings.Contains(b, esppdhFWOldText) || strings.Contains(b, "Anzeige gerade") {
+		t.Errorf("alte Firmware: %d", c)
+	}
+	if rows() != 0 {
+		t.Fatal("abgelehnte Kalibrierung gespeichert")
+	}
+	build = e.fw(t, id)
+	send(now)
+	// bis dahin liefert der berechnete Wert nichts, sondern nennt den Grund
+	if v, why := e.calcPass(t, id, "80.877"); v != "" || !strings.Contains(why, "kalibrieren") {
+		t.Errorf("vor dem Kalibrieren: %q %q", v, why)
+	}
 	if c, b := post("19"); c != http.StatusSeeOther || !strings.Contains(b, "n=calibrated") {
 		t.Fatalf("Kalibrieren: %d %.300s", c, b)
 	}
@@ -139,6 +243,10 @@ func TestESPPDHCalibrate(t *testing.T) {
 		return d
 	}
 	light := func() esppdhLight { return e.h.esppdhLights(ctx, []esppdhDevice{load()}, time.Now())[id] }
+	if c := load().Tpl.Cal; c == nil || c.Build != build {
+		t.Errorf("Stand der Firmware an der Kalibrierung: %+v", c)
+	}
+	seen = func() string { return now }
 	if l := light(); l.Value != "19 mm" || l.Key != "ok" {
 		t.Errorf("nach dem Kalibrieren: %+v", l)
 	}
@@ -153,20 +261,20 @@ func TestESPPDHCalibrate(t *testing.T) {
 	}
 	// das Rechenwerk kommt auf denselben Wert wie die Ampel
 	m, _, _ := esppdhStateValue(ctx, e.pool, id)
-	if _, err := e.pool.Exec(ctx, `UPDATE import_mappings SET last_value = '80.8', last_received_at = now() WHERE esppdh_device_id = $1::uuid AND id <> $2::uuid`, id, m); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := calc.NewEngine(e.h.calcStore(), nil).Pass(ctx); err != nil {
-		t.Fatal(err)
-	}
-	var val string
-	_ = e.pool.QueryRow(ctx, `SELECT last_value FROM import_mappings WHERE id = $1::uuid`, m).Scan(&val)
+	val, _ := e.calcPass(t, id, "80.8")
 	if val != "19.05" || light().Value != "19,05 mm" {
 		t.Errorf("Rechenwerk %q, Ampel %q", val, light().Value)
 	}
 	// Kalibrierungen lassen sich nicht ändern
 	if _, err := e.pool.Exec(ctx, `UPDATE esppdh_calibrations SET correction = 0 WHERE device_id = $1::uuid`, id); err == nil {
 		t.Error("Kalibrierung geändert")
+	}
+	if _, err := e.pool.Exec(ctx, `DELETE FROM esppdh_calibrations WHERE device_id = $1::uuid`, id); err == nil {
+		t.Error("Kalibrierung gelöscht")
+	}
+	// die Anzeige im Formular frischt sich allein auf
+	if b := esppdhDo(e.h.EsppdhValuesWeb, "GET", "/import/esppdh/"+id+"/values?teil=kal", id, u, nil).Body.String(); !strings.Contains(b, "19,05 mm") || !strings.Contains(b, `name="seen" value="80.8"`) || strings.Contains(b, "<table") {
+		t.Errorf("Anzeige im Formular: %s", b)
 	}
 	b := esppdhDo(e.h.EsppdhDevicePage, "GET", "/import/esppdh/"+id, id, u, nil).Body.String()
 	for _, want := range []string{`id="esp-kal"`, "Letzte Kalibrierungen", "Abweichung -0,03 mm", "nicht an echten Platten geprüft", "Vera Vorlage"} {
@@ -177,7 +285,7 @@ func TestESPPDHCalibrate(t *testing.T) {
 	// ohne Recht am berechneten Wert oder mit einer Formel von Hand bleibt alles, wie es ist
 	d, tpl := load(), esppdh.Template{}
 	tpl, _ = d.template()
-	if err := e.h.esppdhCalibrate(ctx, d, tpl, 19, 81, esppdhGrants{}, u.ID); !errors.Is(err, errEsppdhCalRight) {
+	if err := e.h.esppdhCalibrate(ctx, d, tpl, 19, 81, build, esppdhGrants{}, u.ID); !errors.Is(err, errEsppdhCalRight) {
 		t.Errorf("ohne Recht: %v", err)
 	}
 	if _, err := e.h.calcStore().Save(ctx, calc.SaveInput{ID: m, Name: "Stärke", InfraID: e.infra, Unit: "mm", Decimals: 2, Formula: "98 - ABSTAND",
@@ -190,8 +298,20 @@ func TestESPPDHCalibrate(t *testing.T) {
 	// eine inzwischen geänderte Einstellung verhindert das Speichern
 	old := d
 	old.Tpl.Params = map[string]string{"base": "120"}
-	if err := e.h.esppdhCalibrate(ctx, old, tpl, 19, 81, espTplAll, u.ID); !errors.Is(err, errEsppdhCalMoved) {
+	if err := e.h.esppdhCalibrate(ctx, old, tpl, 19, 81, build, espTplAll, u.ID); !errors.Is(err, errEsppdhCalMoved) {
 		t.Errorf("geändertes Gerät: %v", err)
+	}
+	// ebenso eine Kalibrierung, die seit der Rückfrage dazukam
+	old = d
+	c2 := *d.Tpl.Cal
+	c2.At = c2.At.Add(-time.Second)
+	old.Tpl.Cal = &c2
+	if err := e.h.esppdhCalibrate(ctx, old, tpl, 19, 81, build, espTplAll, u.ID); !errors.Is(err, errEsppdhCalMoved) {
+		t.Errorf("inzwischen kalibriert: %v", err)
+	}
+	old.Tpl.Cal = nil
+	if err := e.h.esppdhCalibrate(ctx, old, tpl, 19, 81, build, espTplAll, u.ID); !errors.Is(err, errEsppdhCalMoved) {
+		t.Errorf("inzwischen zum ersten Mal kalibriert: %v", err)
 	}
 	// ein Gerät ohne Kalibrierung lehnt den Weg ab
 	other := e.tplCreate(t, "zaehler", "z-"+e.sfx, espTplAll)
@@ -213,6 +333,129 @@ func (e *esppdhEnvT) sumMap(t *testing.T, id, calcID string) (m string) {
 		t.Fatal(err)
 	}
 	return m
+}
+
+// Eine Änderung der Einstellungen hält den Wert an, die alte Korrektur verschiebt nichts; Grundmaß ändern; umgebundener
+// Eingangswert.
+func TestESPPDHCalibrationEnds(t *testing.T) {
+	e := tplEnv(t)
+	ctx := context.Background()
+	u := e.wizUser(t)
+	slug := "platte-" + e.sfx
+	id := e.tplCreate(t, "plattenstaerke", slug, espTplAll)
+	build := e.fw(t, id)
+	cal := func(nominal, raw string) (int, string) {
+		e.sends(slug, build, "abstand-1/summe", raw)
+		w := esppdhDo(e.h.EsppdhCalibrateWeb, "POST", "/import/esppdh/"+id+"/kalibrieren", id, u, url.Values{"nominal": {nominal}, "seen": {raw}})
+		return w.Code, w.Body.String()
+	}
+	light := func() esppdhLight {
+		d, err := e.h.esppdhLoad(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return e.h.esppdhLights(ctx, []esppdhDevice{d}, time.Now())[id]
+	}
+	if c, b := cal("20", "81"); c != http.StatusSeeOther {
+		t.Fatalf("kalibrieren: %d %.300s", c, b)
+	}
+	if v, why := e.calcPass(t, id, "81"); v != "20.00" && v != "20" {
+		t.Errorf("kalibriert: %q %q", v, why)
+	}
+
+	// Messbereich am Baustein geändert: alte Firmware, Wert angehalten, Korrektur ohne Wirkung
+	d, err := e.h.esppdhLoad(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tpl, _ := d.template()
+	oldHigh := d.Blocks[0].Params["high"]
+	set := func(high string) {
+		n := d
+		n.Blocks = []esppdhBlock{{Kind: d.Blocks[0].Kind, Nr: 1, Params: maps.Clone(d.Blocks[0].Params)}}
+		n.Blocks[0].Params["high"] = high
+		if _, err := e.pool.Exec(ctx, `UPDATE esppdh_blocks SET params = params || jsonb_build_object('high', $2::text) WHERE device_id = $1::uuid`, id, high); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.h.esppdhCalcHold(ctx, e.pool, n, tpl); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set("60")
+	if l := light(); l.Label != "Firmware veraltet" || l.Value != "" {
+		t.Errorf("Messbereich geändert, alte Firmware: %+v", l)
+	}
+	if v, why := e.calcPass(t, id, "80"); v == "21.00" || !strings.Contains(why, "Einstellungen geändert") {
+		t.Errorf("Messbereich geändert: %q %q", v, why)
+	}
+	build = e.fw(t, id)
+	e.sends(slug, build, "abstand-1/summe", "81")
+	if l := light(); l.Label != "nicht kalibriert" || l.Value != "19 mm" {
+		t.Errorf("neue Firmware, alte Kalibrierung: %+v", l)
+	}
+	set(oldHigh) // zurück auf die kalibrierten Einstellungen: rechnet wieder
+	if v, why := e.calcPass(t, id, "80"); !strings.HasPrefix(v, "21") || why != "" {
+		t.Errorf("wieder wie kalibriert: %q %q", v, why)
+	}
+	build = e.fw(t, id)
+
+	// Grundmaß
+	base := func(v string) (int, string) {
+		w := esppdhDo(e.h.EsppdhBaseWeb, "POST", "/import/esppdh/"+id+"/grundmass", id, u, url.Values{"base": {v}})
+		return w.Code, w.Header().Get("Location") + w.Body.String()
+	}
+	for v, want := range map[string]string{"": "Grundmaß", "abc": "Grundmaß", "100": "schon eingetragen", "40": "größer sein als der kleinste Abstand"} {
+		if c, b := base(v); c != http.StatusOK || !strings.Contains(b, want) {
+			t.Errorf("Grundmaß %q: %d", v, c)
+		}
+	}
+	if c, b := base("101,5"); c != http.StatusSeeOther || !strings.Contains(b, "n=base") {
+		t.Fatalf("Grundmaß: %d %.300s", c, b)
+	}
+	if f, _ := e.calFormula(t, id); f != "101,5 - ABSTAND" {
+		t.Errorf("Formel zum neuen Grundmaß: %q", f)
+	}
+	e.sends(slug, build, "abstand-1/summe", "81")
+	if l := light(); l.Label != "nicht kalibriert" || l.Value != "20,5 mm" {
+		t.Errorf("neues Grundmaß: %+v", l)
+	}
+	if v, why := e.calcPass(t, id, "81"); strings.HasPrefix(v, "20.5") || why == "" {
+		t.Errorf("neues Grundmaß im Rechenwerk: %q %q", v, why)
+	}
+	if err := e.h.esppdhSetBase(ctx, d, tpl, "120", espTplAll, u.ID); !errors.Is(err, errEsppdhCalMoved) {
+		t.Errorf("Grundmaß mit altem Stand: %v", err)
+	}
+	if c, b := cal("20", "81"); c != http.StatusSeeOther {
+		t.Fatalf("neu kalibrieren: %d %.300s", c, b)
+	}
+	if d, err = e.h.esppdhLoad(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.h.esppdhSetBase(ctx, d, tpl, "120", esppdhGrants{}, u.ID); !errors.Is(err, errEsppdhCalRight) {
+		t.Errorf("Grundmaß ohne Recht: %v", err)
+	}
+	if _, perm, _, _, ok := matchGate("POST", "/import/esppdh/"+id+"/grundmass"); !ok || perm != permESPEdit {
+		t.Errorf("Regel: %v %q", ok, perm)
+	}
+
+	// der Eingangswert zeigt auf einen anderen Messwert: Kalibrieren darf ihm keine Korrektur geben
+	otherID := e.tplCreate(t, "plattenstaerke", "fremd-"+e.sfx, espTplAll)
+	om, _, _ := esppdhStateValue(ctx, e.pool, otherID)
+	m, _, _ := esppdhStateValue(ctx, e.pool, id)
+	f, _ := e.calFormula(t, id)
+	if _, err := e.h.calcStore().Save(ctx, calc.SaveInput{ID: m, Name: "Stärke", InfraID: e.infra, Unit: "mm", Decimals: 2, Formula: f,
+		Inputs: []calc.InputRef{{Short: "ABSTAND", MappingID: e.sumMap(t, otherID, om)}}}, u.ID); err != nil {
+		t.Fatal(err)
+	}
+	if c, b := cal("20,1", "81"); c != http.StatusOK || !strings.Contains(b, "liest nicht den Messwert dieses Geräts") {
+		t.Errorf("umgebunden: %d", c)
+	}
+	if c, b := base("99"); c != http.StatusOK || !strings.Contains(b, "liest nicht den Messwert dieses Geräts") {
+		t.Errorf("umgebunden, Grundmaß: %d", c)
+	}
+	if now, _ := e.calFormula(t, id); now != f {
+		t.Errorf("Formel trotzdem geändert: %q", now)
+	}
 }
 
 // Assistent: Messbereich der Anordnung, Hinweis zur Genauigkeit, Anschlussbild; ein zu kleines Grundmaß geht nicht.

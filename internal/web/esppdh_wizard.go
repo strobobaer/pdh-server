@@ -491,7 +491,7 @@ func (h *Handler) esppdhTplCard(r *http.Request, pd *ESPPDHDevicePageData, d esp
 		{d.Tpl.CheckedAt != nil, "Wert ist plausibel", t.Check},
 	}
 	v.SeesValues = pd.SeesValues
-	if v.Cal = h.esppdhCalCard(r, d, t, pd.SeesValues); v.Cal != nil {
+	if v.Cal = h.esppdhCalCard(r, d, t, v.Light, pd.SeesValues); v.Cal != nil {
 		v.Steps = slices.Insert(v.Steps, 3, esppdhStart{v.Cal.Why == "", "Kalibriert", v.Cal.Why})
 	}
 	parts, _, err := h.esppdhProvision(ctx, nil, d, t, h.esppdhGrantsFor(r, d.InfraID), "")

@@ -1634,7 +1634,7 @@
   <text x="182" y="245" class="t-c t-b">24 V nie direkt an Wandler oder ESP</text>
   <text x="182" y="263" class="t-c t-m">ADS1115 mit 3,3 V versorgen, nie mit 5 V</text>
 </svg>
-<figcaption>Geber 4–20 mA: Der Strom fließt vom 24-V-Netzteil über Sicherung, Geber und Messwiderstand zurück. Gemessen wird die Spannung am Messwiderstand (0,4 bis 2 V) mit dem Wandler ADS1115. 4,7 kΩ und zwei Schottky-Dioden (Strich nach oben, zu 3,3 V bzw. A0) schützen ihn, falls doch einmal 24 V anliegen.</figcaption>
+<figcaption>Geber 4–20 mA: Der Strom fließt vom 24-V-Netzteil über Sicherung, Geber und Messwiderstand zurück. Gemessen wird die Spannung am Messwiderstand (0,4 bis 2 V) mit dem Wandler ADS1115. 4,7 kΩ und zwei Schottky-Dioden 1N5711 (Strich nach oben, zu 3,3 V bzw. A0) schützen ihn, falls doch einmal 24 V anliegen.</figcaption>
 </figure>
 {{end}}
 
@@ -1667,10 +1667,10 @@
   <rect class="acl" x="368" y="240" width="102" height="64" rx="8"/><text x="419" y="266" class="t-c t-b">ESP-Platine</text><text x="419" y="284" class="t-c t-m">3,3V GND SDA SCL</text>
   <rect class="am" x="10" y="232" width="344" height="72" rx="6"/>
   <text x="182" y="253" class="t-c t-b">24 V nie direkt an Wandler oder ESP</text>
-  <text x="182" y="272" class="t-c t-m">An A0 und A1 je zwei Schottky-Dioden:</text>
+  <text x="182" y="272" class="t-c t-m">An A0 und A1 je zwei Dioden 1N5711:</text>
   <text x="182" y="289" class="t-c t-m">eine nach 3,3 V, eine von GND</text>
 </svg>
-<figcaption>Zwei Abstandssensoren: Der Ausgang jedes Sensors treibt seinen Strom durch einen eigenen Messwiderstand nach Minus. Den Wandler schützen je Eingang 4,7 kΩ und zwei Dioden (wie beim Geber 4–20 mA). Die Versorgung der Sensoren (24 V über je eine Sicherung 500 mA) ist hier nicht gezeichnet. Mit einem Sensor entfällt der untere Teil.</figcaption>
+<figcaption>Zwei Abstandssensoren: Der Ausgang jedes Sensors treibt seinen Strom durch einen eigenen Messwiderstand nach Minus. Den Wandler schützen je Eingang 4,7 kΩ und zwei Dioden 1N5711 (wie beim Geber 4–20 mA). Die Versorgung der Sensoren (24 V über je eine Sicherung 500 mA) ist hier nicht gezeichnet. Mit einem Sensor entfällt der untere Teil.</figcaption>
 </figure>
 {{end}}
 

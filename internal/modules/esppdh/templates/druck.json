@@ -30,12 +30,12 @@
   "main": "messwert",
   "limit_label": "Messwert", "limit_unit": "",
   "parts": [
-    {"qty": "1", "name": "Messgeber 4–20 mA, zwei Leitungen, 24 V", "note": "Messbereich und Anschluss passend zur Anlage"},
+    {"qty": "1", "name": "Messgeber 4–20 mA, zwei Leitungen, 24 V", "note": "Messbereich und Anschluss passend zur Anlage; muss mit 18 V noch arbeiten, denn Sicherung und Messwiderstand brauchen bis zu 5 V"},
     {"qty": "1", "name": "Netzteil 24 V Gleichspannung, sicher getrennt (SELV)", "note": "nur für diesen Geber, Minus nirgends sonst geerdet oder verbunden"},
     {"qty": "1", "name": "Wandlerplatine ADS1115 (I²C)", "note": "mit 3,3 V betreiben"},
     {"qty": "1", "name": "Messwiderstand 100 Ω, 0,1 %, mindestens 0,25 W"},
     {"qty": "1", "name": "Widerstand 4,7 kΩ, 0,25 W", "note": "Schutz vor dem Eingang des Wandlers"},
-    {"qty": "2", "name": "Schottky-Diode für kleine Signale", "note": "Schutz an 3,3 V und GND"},
+    {"qty": "2", "name": "Schottky-Diode 1N5711", "note": "Schutz an 3,3 V und GND; kein anderer Typ, ein größerer Sperrstrom verfälscht den Messwert"},
     {"qty": "1", "name": "Sicherung 50 mA flink mit Halter"},
     {"qty": "2", "name": "Widerstand 10 kΩ", "note": "nur, wenn auf der Wandlerplatine keine für SDA und SCL sitzen"},
     {"qty": "1", "name": "Gehäuse, für den Schaltschrank mit Hutschienenhalter"}
@@ -45,7 +45,7 @@
     "Das Ende des Messwiderstands am Minus des Netzteils an GND der ESP-Platine. Das andere Ende über 4,7 kΩ an den Eingang A0 des ADS1115.",
     "Schutz am Eingang A0: eine Diode von A0 nach 3,3 V (Strich an 3,3 V), eine von GND nach A0 (Strich an A0).",
     "ADS1115: VDD an 3,3 V – nie an 5 V. GND an GND, ADDR an GND, SDA an den SDA-Pin, SCL an den SCL-Pin. Fehlen auf der Platine die Widerstände für SDA und SCL, je 10 kΩ an 3,3 V.",
-    "Hängt am selben Geber schon eine Steuerung oder Anzeige, einen Trennverstärker dazwischen setzen. Bei Strom über das Netzwerkkabel die getrennte Ausführung Olimex ESP32-POE-ISO nehmen (gleiche Pins).",
+    "Hängt am selben Geber schon eine Steuerung oder Anzeige, einen Trennverstärker dazwischen setzen. Bei Strom über das Netzwerkkabel die getrennte Ausführung Olimex ESP32-POE-ISO nehmen (gleiche Pins). Olimex ESP32-POE und ESP32-POE-ISO nur mit WROOM-Modul nehmen: Bei der Ausführung mit WROVER fehlt GPIO16, der hier SCL ist.",
     "Vor dem Anschließen des Wandlers messen: Am Messwiderstand dürfen bei 20 mA höchstens etwa 2 V anliegen."
   ],
   "check": "Ohne Druck bzw. bei leerem Behälter muss der Strom bei etwa 4 mA liegen und der Messwert am Anfang des Messbereichs. Danach mit einem Manometer oder Peilstab vergleichen. „kein Wert“ bei 0 mA heißt: Draht unterbrochen, Geber verpolt oder Sicherung defekt."

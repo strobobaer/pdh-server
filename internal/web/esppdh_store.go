@@ -375,6 +375,17 @@ func (h *Handler) esppdhUpdate(ctx context.Context, d esppdhDevice) error {
 			return err
 		}
 	}
+	if d.Tpl.Key != "" { // andere Einstellungen: die Kalibrierung gilt nicht mehr, der berechnete Wert hält an
+		now, err := esppdhReload(ctx, tx, d.ID)
+		if err != nil {
+			return err
+		}
+		if t, ok := now.template(); ok {
+			if err := h.esppdhCalcHold(ctx, tx, now, t); err != nil {
+				return err
+			}
+		}
+	}
 	return tx.Commit(ctx)
 }
 

@@ -60,9 +60,10 @@ type Template struct {
 	UnitFrom   string `json:"-"`          // Angabe, die die Einheit des Hauptwerts bestimmt
 
 	// nur eigene Vorlagen (own.go)
-	OwnBase            string `json:"-"` // Name der Grundlage, leer = mitgeliefert
-	BaseVersion        int    `json:"-"` // Fassung der Grundlage
-	LimitMin, LimitMax string `json:"-"` // Vorgabe der Grenzen
+	OwnBase            string   `json:"-"` // Name der Grundlage, leer = mitgeliefert
+	BaseVersion        int      `json:"-"` // Fassung der Grundlage
+	LimitMin, LimitMax string   `json:"-"` // Vorgabe der Grenzen
+	Extra              OwnExtra `json:"-"`
 
 	Threshold string `json:"threshold"` // Angabe, ab der StateOn gilt ("" = keine)
 	StateOn   string `json:"state_on"`
@@ -114,6 +115,13 @@ type Derived struct {
 
 	// Calc: eigene Formel über Input (eigene Vorlagen, own.go) – ohne Angabe, Korrektur und Kalibrierung
 	Calc string `json:"-"`
+	// CalcUnit: feste Einheit, in der die Formel den Hauptwert erwartet (Feld des Bausteins und Wert, leer = keine)
+	CalcUnitField, CalcUnit string `json:"-"`
+}
+
+// UnitMoved: Am Baustein steht eine andere Einheit als die, für die die eigene Formel gemacht ist.
+func (d Derived) UnitMoved(block map[string]string) bool {
+	return d.CalcUnitField != "" && strings.TrimSpace(block[d.CalcUnitField]) != d.CalcUnit
 }
 
 // Calibrates: ob die Vorlage eine Kalibrierung kennt.
@@ -356,9 +364,11 @@ func (t *Template) check() error {
 				return fmt.Errorf("Platine %s: %s = %q geht nicht", b.Key, f.Key, pins[f.Key])
 			}
 		}
-		blk, msgs := t.Block(b.Key, t.Defaults())
-		if msgs = append(msgs, ValidateBlocks(b, []Block{blk})...); len(msgs) > 0 {
-			return fmt.Errorf("Platine %s: %s", b.Key, strings.Join(msgs, " "))
+		for _, answers := range t.choices() {
+			blk, msgs := t.Block(b.Key, answers)
+			if msgs = append(msgs, ValidateBlocks(b, []Block{blk})...); len(msgs) > 0 {
+				return fmt.Errorf("Platine %s: %s", b.Key, strings.Join(msgs, " "))
+			}
 		}
 	}
 	return nil
@@ -371,6 +381,33 @@ func (t Template) Defaults() map[string]string {
 		if q.OnlyKey == "" && q.Default != "" {
 			out[q.Name()] = q.Default
 		}
+	}
+	return out
+}
+
+// choices: die Vorgaben, dazu je Feld, das nur bei einer bestimmten Wahl zählt, die Vorgaben mit dieser Wahl – sonst fiele eine
+// falsche Vorgabe erst beim Anlegen eines Geräts auf. Felder ohne Vorgabe (dort muss die Person etwas eintragen) bleiben weg.
+func (t Template) choices() []map[string]string {
+	out := []map[string]string{t.Defaults()}
+	def, _ := blockDef(t.Kind)
+	for _, f := range def.Fields {
+		if f.onlyIfKey == "" {
+			continue
+		}
+		v := t.Fixed[f.Key]
+		q := t.question(f.Key)
+		if v == "" {
+			v = q.Default
+		}
+		if w, fixed := t.Fixed[f.onlyIfKey]; v == "" || (fixed && w != f.onlyIfValue) {
+			continue
+		}
+		a := t.Defaults()
+		a[f.onlyIfKey] = f.onlyIfValue
+		if q.Field != "" {
+			a[f.Key] = v
+		}
+		out = append(out, a)
 	}
 	return out
 }
@@ -527,8 +564,7 @@ func ParseLimit(v string) (*float64, error) {
 	if v == "" {
 		return nil, nil
 	}
-	neg := strings.HasPrefix(v, "-")
-	v = strings.TrimPrefix(v, "-")
+	v, neg := cutMinus(v)
 	if ambiguousDecimal(v) {
 		return nil, fmt.Errorf("„%s“ ist nicht eindeutig – bitte ohne Tausenderpunkt, Dezimalstellen mit Komma.", short(v))
 	}

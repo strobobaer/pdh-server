@@ -74,6 +74,7 @@ type Version struct {
 	CreatedBy string
 	CreatedAt time.Time
 	Status    string
+	Hold      string // Grund, warum sie zurzeit keinen Wert liefert (SetHold), leer = rechnet
 }
 
 // Value ist ein berechneter Wert mit seinen Fassungen (neueste zuerst).

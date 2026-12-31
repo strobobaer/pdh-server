@@ -47,7 +47,8 @@ type esppdhOwnRow struct {
 	UpdatedAt  time.Time
 	ReleasedBy string
 	ReleasedAt *time.Time
-	Devices    int // Geräte aus dieser Vorlage
+	Devices    int    // Geräte aus dieser Vorlage, die die Person sieht
+	Broken     string // warum die freigegebene Fassung nicht mehr geht ("" = geht)
 }
 
 // Shown: Entwurf, sonst die freigegebene Fassung.
@@ -64,11 +65,15 @@ func (t esppdhOwnRow) Shown() esppdh.Own {
 func (t esppdhOwnRow) Offered() bool { return t.Version > 0 && t.RetiredAt == nil }
 
 var esppdhOwnSelect = `SELECT o.id::text, o.key, o.draft, v.body, o.rev, o.version, o.retired_at, o.by_copilot, ` + esppdhNameSQL("o.updated_by") + `, o.updated_at,
-		` + esppdhNameSQL("v.released_by") + `, v.released_at, (SELECT count(*) FROM esppdh_devices d WHERE d.template_key = o.key)::int
+		` + esppdhNameSQL("v.released_by") + `, v.released_at
 	FROM esppdh_templates o LEFT JOIN esppdh_template_versions v ON v.template_id = o.id AND v.version = o.version`
 
 func esppdhOwnScan(row pgx.CollectableRow) (t esppdhOwnRow, err error) {
-	err = row.Scan(&t.ID, &t.Key, &t.Draft, &t.Released, &t.Rev, &t.Version, &t.RetiredAt, &t.ByCopilot, &t.UpdatedBy, &t.UpdatedAt, &t.ReleasedBy, &t.ReleasedAt, &t.Devices)
+	err = row.Scan(&t.ID, &t.Key, &t.Draft, &t.Released, &t.Rev, &t.Version, &t.RetiredAt, &t.ByCopilot, &t.UpdatedBy, &t.UpdatedAt, &t.ReleasedBy, &t.ReleasedAt)
+	if err == nil && t.Released != nil {
+		_, msgs := t.Released.Compose(t.Key, t.Version)
+		t.Broken = strings.Join(msgs, " ")
+	}
 	return t, err
 }
 
@@ -78,6 +83,30 @@ func esppdhOwnRows(ctx context.Context, q esppdhQuerier, where string, args ...a
 		return nil, err
 	}
 	return pgx.CollectRows(rows, esppdhOwnScan)
+}
+
+// esppdhOwnDevices zählt die Geräte je Vorlage, die die Person sieht – wie viele es in fremden Abteilungen gibt, verrät die Seite nicht.
+func (h *Handler) esppdhOwnDevices(r *http.Request, rows []esppdhOwnRow) error {
+	allowed := h.scopeAllowedIDs(r, esppdhRef)
+	q, err := h.db.Query(r.Context(), `SELECT id::text, template_key FROM esppdh_devices WHERE template_key LIKE 'eigene-%'`)
+	if err != nil {
+		return err
+	}
+	defer q.Close()
+	n := map[string]int{}
+	for q.Next() {
+		var id, key string
+		if err := q.Scan(&id, &key); err != nil {
+			return err
+		}
+		if allowed.OK(id) {
+			n[key]++
+		}
+	}
+	for i := range rows {
+		rows[i].Devices = n[rows[i].Key]
+	}
+	return q.Err()
 }
 
 // esppdhTemplates: alle Vorlagen für den Assistenten – die mitgelieferten, dahinter die freigegebenen eigenen. Eine eigene, die
@@ -204,6 +233,10 @@ func (h *Handler) esppdhOwnRender(w http.ResponseWriter, r *http.Request, d ESPP
 			failed(err)
 			return
 		}
+		if err := h.esppdhOwnDevices(r, rows); err != nil {
+			failed(err)
+			return
+		}
 		if !d.CanWrite {
 			for i := range rows {
 				rows[i].Draft = nil
@@ -220,6 +253,12 @@ func (h *Handler) esppdhOwnRender(w http.ResponseWriter, r *http.Request, d ESPP
 			failed(err)
 			return
 		}
+		one := []esppdhOwnRow{o}
+		if err := h.esppdhOwnDevices(r, one); err != nil {
+			failed(err)
+			return
+		}
+		o = one[0]
 		if !d.CanWrite {
 			o.Draft = nil
 		}

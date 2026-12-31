@@ -71,47 +71,65 @@ ads1115:
 
 sensor:
   - platform: ads1115
-    id: abstand_1_oben
+    id: abstand_1_oben_v
     ads1115_id: ads1115_gpio21_gpio22_0x48
     multiplexer: A0_GND
     gain: 4.096
-    sample_rate: 8
-    name: Abstandssensor 1 Abstand oben
+    sample_rate: 860
+    internal: true
+    update_interval: never
+  - platform: ads1115
+    id: abstand_1_unten_v
+    ads1115_id: ads1115_gpio21_gpio22_0x48
+    multiplexer: A1_GND
+    gain: 4.096
+    sample_rate: 860
+    internal: true
+    update_interval: never
+  - platform: template
+    id: abstand_1_unten
+    name: Abstandssensor 1 Abstand unten
     unit_of_measurement: mm
     device_class: distance
+    state_class: measurement
     accuracy_decimals: 3
-    update_interval: 10s
+    update_interval: never
     filters:
-      - multiply: 10
-      - lambda: 'return x < 3.9f || x >= 20.1f ? NAN : x;'
       - calibrate_linear:
           datapoints:
             - 4 -> 20
             - 20 -> 50
-    on_value:
-      - component.update: abstand_1_unten
-    state_topic: esppdh/vorlage-plattenstaerke/abstand-1/oben
-  - platform: ads1115
-    id: abstand_1_unten
-    ads1115_id: ads1115_gpio21_gpio22_0x48
-    multiplexer: A1_GND
-    gain: 4.096
-    sample_rate: 8
-    name: Abstandssensor 1 Abstand unten
+    state_topic: esppdh/vorlage-plattenstaerke/abstand-1/unten
+  - platform: template
+    id: abstand_1_oben
+    name: Abstandssensor 1 Abstand oben
     unit_of_measurement: mm
     device_class: distance
+    state_class: measurement
     accuracy_decimals: 3
-    update_interval: never
+    update_interval: 10s
+    lambda: |-
+      auto ma = [](float v) -> float { return v >= 0.405000f && v < 1.995000f ? v * 10 : NAN; };
+      float a = 0, b = 0;
+      int n = 0;
+      const uint32_t start = millis();
+      do {
+        a += ma(id(abstand_1_oben_v).sample());
+        b += ma(id(abstand_1_unten_v).sample());
+        b += ma(id(abstand_1_unten_v).sample());
+        a += ma(id(abstand_1_oben_v).sample());
+        n += 2;
+      } while (millis() - start < 120);
+      id(abstand_1_unten).publish_state(b / n);
+      return a / n;
     filters:
-      - multiply: 10
-      - lambda: 'return x < 3.9f || x >= 20.1f ? NAN : x;'
       - calibrate_linear:
           datapoints:
             - 4 -> 20
             - 20 -> 50
     on_value:
       - component.update: abstand_1_summe
-    state_topic: esppdh/vorlage-plattenstaerke/abstand-1/unten
+    state_topic: esppdh/vorlage-plattenstaerke/abstand-1/oben
   - platform: template
     id: abstand_1_summe
     name: Abstandssensor 1 Summe der Abstände

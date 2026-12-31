@@ -137,7 +137,8 @@ func TestTopicsWithIntervalAreSentRegularly(t *testing.T) {
 			case map[string]any:
 				if every, ok := x["update_interval"]; ok { // „never“ nur, wenn ein anderer Sensor ihn nach seinem Wert anstößt
 					id, _ := x["id"].(string)
-					poll = every != "never" || strings.Contains(string(cfg), "- component.update: "+id+"\n")
+					poll = every != "never" || strings.Contains(string(cfg), "- component.update: "+id+"\n") ||
+						strings.Contains(string(cfg), "id("+id+").publish_state(")
 				}
 				switch x["platform"] {
 				case "pulse_meter":

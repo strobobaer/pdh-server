@@ -770,7 +770,7 @@ var gateRules = []gateRule{
 	// ESPPDH: Gerät löschen nur Bereichsadministrator; anlegen, ändern, sperren, neues Kennwort,
 	// Firmware bauen und Bau abbrechen mit esppdh.edit (für ein Gerät in der Abteilung seiner Anlage)
 	gr(wPost, permESPAdmin, esppdhRef, false, `^/import/esppdh`+gID+`/delete$`),
-	gr(wPost, permESPEdit, esppdhRef, false, `^/import/esppdh`+gID+`(?:/lock|/password|/web-password(?:/new)?|/build(?:`+gID+`/cancel)?|/grenzen|/geprueft|/ergaenzen|/kalibrieren)?$`),
+	gr(wPost, permESPEdit, esppdhRef, false, `^/import/esppdh`+gID+`(?:/lock|/password|/web-password(?:/new)?|/build(?:`+gID+`/cancel)?|/grenzen|/geprueft|/ergaenzen|/kalibrieren|/grundmass)?$`),
 	gr(wPost, permESPEdit, "", false, `^/import/esppdh/?$`),
 	gr(wPost, permESPEdit, "", false, `^/import/esppdh/vorlage$`), // Assistent „Aus Vorlage“ (esppdh_wizard.go)
 	// Eigene Vorlagen gelten für alle Abteilungen: die Handler prüfen zusätzlich „überall“ (esppdh_own.go)

@@ -196,7 +196,7 @@ func esppdhCalcOf(d esppdhDevice, t esppdh.Template) (*esppdhCalc, error) {
 			return &esppdhCalc{Name: d.Name + " – " + t.Derived.Label, Short: t.Derived.Input, Formula: t.Derived.Calc, Unit: t.Derived.Unit, Decimals: t.Derived.Decimals,
 				Own: "^" + regexp.QuoteMeta(t.Derived.Calc) + "$", Changed: "Der vorhandene Wert bekommt die Rechnung der Vorlage."}, nil
 		}
-		return &esppdhCalc{Name: d.Name + " – " + t.Derived.Label, Short: t.Derived.Input, Formula: t.Derived.Formula(base, d.Tpl.Cal.corr()),
+		return &esppdhCalc{Name: d.Name + " – " + t.Derived.Label, Short: t.Derived.Input, Formula: t.Derived.Formula(base, d.storedCorr(t)),
 			Unit: t.Derived.Unit, Decimals: t.Derived.Decimals, Own: `^-?[0-9,]+ - ` + t.Derived.Input + `$`,
 			Changed: "Der vorhandene Wert bekommt das neue Grundmaß. Bitte neu kalibrieren."}, nil
 	case t.Threshold != "":
@@ -366,7 +366,7 @@ func (h *Handler) esppdhProvision(ctx context.Context, tx pgx.Tx, d esppdhDevice
 				}
 				made.Link++
 				if old != formula {
-					if err := h.esppdhSaveFormula(ctx, tx, d, id, spec.Short, old, formula, uid); err != nil {
+					if err := h.esppdhSaveFormula(ctx, tx, d, t, id, spec.Short, old, formula, uid); err != nil {
 						return nil, made, err
 					}
 					made.Calc++
@@ -382,11 +382,20 @@ func (h *Handler) esppdhProvision(ctx context.Context, tx pgx.Tx, d esppdhDevice
 		case id != "":
 			p.State, p.Why = "have", esppdhMovedWhy(d, infra)
 			if t.Derived != nil && !orphan {
-				var now string
-				if now, _, err = esppdhFormulaNow(ctx, q, id, spec.Short); err != nil {
+				now, src, err := esppdhFormulaNow(ctx, q, id, spec.Short)
+				if err != nil {
 					return nil, made, err
 				}
-				if now != formula {
+				reads, err := esppdhReadsMain(ctx, q, d, t, src)
+				if err != nil {
+					return nil, made, err
+				}
+				switch hold := esppdhHoldWhy(d, t); {
+				case now == formula && !reads:
+					p.Why = errEsppdhFormulaInput.Error()
+				case now == formula && hold != "":
+					p.Why = strings.TrimSpace(p.Why + " Angehalten, liefert keinen Wert: " + hold)
+				case now != formula:
 					p.Sub, p.Why = now, "Die Formel wurde von Hand geändert. Die Ampel rechnet weiter mit Grundmaß und Korrektur des Geräts, kalibrieren geht so nicht."
 					if !t.Calibrates() {
 						p.Why = "Die Formel wurde von Hand geändert. Die Ampel rechnet weiter mit der Rechnung der Vorlage."
@@ -397,6 +406,9 @@ func (h *Handler) esppdhProvision(ctx context.Context, tx pgx.Tx, d esppdhDevice
 			p.State, p.Why = "missing", missing(g.MappingLabel)
 		case tx == nil:
 			p.State = "new"
+			if t.Calibrates() {
+				p.Why = "Liefert erst nach dem Kalibrieren einen Wert, die Messstelle dazu auch."
+			}
 		case mainMap == "":
 			p.State, p.Why = "missing", "Es fehlt die Zuordnung, aus der gerechnet wird."
 		default:
@@ -419,6 +431,11 @@ func (h *Handler) esppdhProvision(ctx context.Context, tx pgx.Tx, d esppdhDevice
 			} else if _, err := meter(energie.Meter{Name: p.Name, Kind: energie.KindInstant, Unit: spec.Unit}, id, esppdhMeterKey(d.Slug, t.Derived.Key, false)); err != nil {
 				return nil, made, err
 			}
+		}
+	}
+	if tx != nil {
+		if err := h.esppdhCalcHold(ctx, tx, d, t); err != nil {
+			return nil, made, err
 		}
 	}
 	return parts, made, nil

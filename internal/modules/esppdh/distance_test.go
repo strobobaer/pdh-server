@@ -2,6 +2,7 @@ package esppdh
 
 import (
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -52,14 +53,15 @@ func TestDistanceNeverOverloadsInput(t *testing.T) {
 	}
 	tpl, _ := TemplateByKey("plattenstaerke")
 	wiring := strings.Join(tpl.Wiring, " ")
-	for _, need := range []string{"4,7 kΩ", "Diode", "Sicherung 50 mA", "nie an 5 V", "100 Ω", "cLMP", "Vor dem Anschließen des Wandlers messen"} {
+	for _, need := range []string{"4,7 kΩ", "Diode", "Sicherung 50 mA", "nie an 5 V", "100 Ω", "cLMP", "mindestens 21 mA", "nie den letzten Wert halten", "Vor dem Anschließen des Wandlers messen"} {
 		if !strings.Contains(wiring, need) {
 			t.Errorf("Anschluss nennt %q nicht", need)
 		}
 	}
 }
 
-// Unten wird direkt nach oben gelesen, erst danach die Summe gebildet; einen eigenen Takt hat nur der erste Sensor.
+// Beide Seiten kommen aus derselben Messung (oben, unten, unten, oben), erst danach entsteht die Summe; einen eigenen Takt hat
+// nur „oben“. Geprüft wird jede einzelne Messung: Sonst ergäbe die Kante einer Platte ein Mittel aus „Platte“ und „keine Platte“.
 func TestDistanceYAMLChain(t *testing.T) {
 	for _, s := range Samples() {
 		if s.Name != "esp32dev-abstand" {
@@ -71,17 +73,23 @@ func TestDistanceYAMLChain(t *testing.T) {
 		}
 		y := string(cfg)
 		for want, n := range map[string]int{
-			"component.update: abstand_1_unten":                            1,
+			"component.update: abstand_1_unten":         0,
+			"id(abstand_1_unten).publish_state(b / n);": 1,
+			"a += ma(id(abstand_1_oben_v).sample());\n        b += ma(id(abstand_1_unten_v).sample());\n        b += ma(id(abstand_1_unten_v).sample());\n        a += ma(id(abstand_1_oben_v).sample());": 1,
 			"component.update: abstand_1_summe":                            1,
 			"component.update: abstand_2_summe":                            1,
 			"return id(abstand_1_oben).state + id(abstand_1_unten).state;": 1,
 			"return id(abstand_2_oben).state;":                             1,
-			"return x < 3.9f || x >= 20.1f ? NAN : x;":                     3,
-			"- id: ads1115_":         2,
-			"- 4 -> 150\n":           1,
-			"update_interval: never": 3,
-			"state_topic: esppdh/linie1-dicke/abstand-1/unten": 1,
-			"state_topic: esppdh/linie1-dicke/abstand-2/unten": 0,
+			"return v >= 0.405000f && v < 1.995000f ? v * 10 : NAN;":       1, // 100 Ω
+			"return v >= 0.486000f && v < 2.394000f ? v * 8.333333333 :":   1, // 120 Ω
+			"while (millis() - start < 120)":                               2,
+			"sample_rate: 860":                                             3,
+			"internal: true":                                               3,
+			"- id: ads1115_":                                               2,
+			"- 4 -> 150\n":                                                 1,
+			"update_interval: never":                                       6,
+			"state_topic: esppdh/linie1-dicke/abstand-1/unten":             1,
+			"state_topic: esppdh/linie1-dicke/abstand-2/unten":             0,
 		} {
 			if got := strings.Count(y, want); got != n {
 				t.Errorf("%q: %d mal, erwartet %d", want, got, n)
@@ -140,6 +148,29 @@ func TestThicknessTemplateIsHonest(t *testing.T) {
 	// 0,15 % (Wandler) + 0,1 % (Messwiderstand) von 20 mA, 30 mm auf 16 mA
 	if e := math.Round(20*0.0025/16*30*100) / 100; strconv.FormatFloat(e, 'f', 2, 64) != "0.09" {
 		t.Errorf("Anteil der Elektronik: %v mm", e)
+	}
+	// Sperrstrom der 1N5711 (0,2 µA, Datenblatt ST) durch 4,7 kΩ an 100 Ω
+	if e := math.Round(0.2e-6*4700/100*1000/16*30*100) / 100; e != 0.02 || !strings.Contains(x.Derived.Accuracy, "etwa 0,02 mm") {
+		t.Errorf("Anteil der Schutzdioden: %v mm", e)
+	}
+	for _, key := range []string{"plattenstaerke", "druck"} {
+		tpl, _ := TemplateByKey(key)
+		if !slices.ContainsFunc(tpl.Parts, func(p Part) bool { return p.Name == "Schottky-Diode 1N5711" }) {
+			t.Errorf("%s: Diodentyp fehlt", key)
+		}
+	}
+	// Die Platine mit GPIO16 als SCL gibt es auch ohne diesen Pin
+	list, _ := Templates()
+	for _, tpl := range list {
+		if tpl.Pins["olimex-poe"]["scl_pin"] == "GPIO16" && !strings.Contains(strings.Join(tpl.Wiring, " "), "WROVER") {
+			t.Errorf("%s: Hinweis auf WROVER fehlt", tpl.Key)
+		}
+	}
+	// Sicherung 50 mA (bis 7 V bei 50 mA, Littelfuse 217) und Messwiderstand 100 Ω müssen in die Bürde des Ausgangs passen
+	for _, p := range x.Parts {
+		if strings.HasPrefix(p.Name, "Laser-") && (!strings.Contains(p.Note, "mindestens 250 Ω") || 7/0.05+100 > 250) {
+			t.Errorf("Bürde: %+v", p)
+		}
 	}
 	if !strings.Contains(strings.Join(x.Danger, " "), "Laser") {
 		t.Error("Laserhinweis fehlt")
