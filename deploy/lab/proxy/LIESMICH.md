@@ -41,14 +41,16 @@ Docker, ein nachgestelltes Nextcloud, Zertifikat und Proxy zusammen – und dass
 PDH auf eine ältere Fassung zurück; dafür beide Programme der Version davor nach `$LABOR_BIN/alt` bauen (fehlen sie, entfällt er).
 
 Beide Server im Verbund (Etappe 3): zwei eigene Behälter `eins` und `zwei` (Debian 13) mit PostgreSQL und `pdh-ha`. Dafür zusätzlich `pdh-ha`
-bauen und nur diese Behälter starten; die Proben richten den Verbund beim ersten Aufruf selbst ein und dauern etwa 40 Minuten:
+bauen und nur diese Behälter starten; die Proben richten den Verbund beim ersten Aufruf selbst ein und dauern etwa 45 Minuten:
 
     CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o D:/pdh-tmp/proxy-lab/pdh-ha ./cmd/pdh-ha
     docker compose -f deploy/lab/proxy/docker-compose.yml --profile verbund up -d --build firewall proxy proxy-login eins zwei
     bash deploy/lab/proxy/labor-verbund.sh
 
 Geprüft werden: Reihenfolge erst passiv, dann aktiv, Bestätigen, Frist und Zurücknehmen an beiden, ein Server, der ablehnt oder ausfällt,
-Nachholen, Angleichen, Proxy mit Anmeldung, Rollentausch davor, während einer offenen Änderung und während des Anwendens – und dass kein
+Nachholen, Angleichen, Proxy mit Anmeldung, Rollentausch davor, während einer offenen Änderung und während des Anwendens, Neustart von Docker ohne Übernahme, ein
+Einzelserver mit Zertifikat, der Verbund wird, und mit „Automatik echt“ der Ausfall des aktiven Servers mitten im Auftrag (beim Anwenden, kurz vor
+Fristende, nach der Bestätigung): Der andere muss immer übernehmen. Dazu, dass kein
 Verbundverkehr im Protokoll der Proxys steht und das Kennwort nirgends auftaucht. Beim Beenden `--profile verbund` mitgeben.
 
 Mehrere Labore nebeneinander: `LABOR_NAME` setzen (gilt für Compose und Proben). Das Netz 172.31.77.0/24 kann nur eines benutzen.

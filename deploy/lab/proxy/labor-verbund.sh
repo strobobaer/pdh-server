@@ -58,7 +58,9 @@ if [[ $(v eins peer_id) != zwei ]]; then
   for i in $(seq 60); do x eins 'runuser -u postgres -- psql -tAc "SELECT 1"' 2>/dev/null | grep -q 1 && break; sleep 1; done
   x eins "runuser -u postgres -- psql -qc \"ALTER USER postgres PASSWORD 'labor'\"; runuser -u postgres -- createdb pdh; systemctl reset-failed pdh; systemctl restart pdh"
   for i in $(seq 180); do x eins "runuser -u postgres -- psql -qtA pdh -c \"INSERT INTO users(username,password_hash,first_name,last_name,role,active) VALUES('labor','!','Labor','Labor','admin',false)\"" 2>/dev/null && break; sleep 1; done
-  x eins 'systemctl restart pdh; pdh-ha setup --id eins --addr 172.31.77.21' || exit 1
+  x eins 'systemctl restart pdh'; for i in $(seq 90); do x eins 'curl -sf -m 3 http://127.0.0.1:8091/health >/dev/null && curl -sf -m 3 http://127.0.0.1:8090/health >/dev/null' && break; sleep 1; done
+  is "Einzelserver: Zertifikat angenommen" "$(add "$CA")" '"ok":true'; for i in $(seq 240); do [[ $(st eins phase) == wait ]] && break; sleep 1; done; is "Einzelserver: bestätigt" "$(confirm)$(st eins phase)" confirmed; VORHER=1
+  x eins 'pdh-ha setup --id eins --addr 172.31.77.21' || exit 1
   CODE=$(x eins 'pdh-ha join-code 2>/dev/null' | tr -d '\r')
   docker exec -e PDH_HA_JOIN="$CODE" "$N-zwei-1" pdh-ha join --id zwei --addr 172.31.77.22 || exit 1
   sleep 5; x zwei 'pdh-ha replica-init --confirm-host zwei' || exit 1
@@ -67,8 +69,13 @@ fi
 [[ $(role eins) == aktiv* ]] || { A=zwei; B=eins; }
 is "Spiegel läuft" "$(mirror)" bereit; ready
 is "Seite kennt den Verbund" "$(api "$A" status)" "\"peer_id\":\"$B\""
-is "beide ohne Angaben" "$(same)" gleich
+if [[ -n ${VORHER:-} ]]; then # das Zertifikat von vorher gehört nur dem ersten Server, bis jemand angleicht
+  is "Beitritt bringt keine bloßen Dateien mit" "$(until_v eins peer.key leer 60)$(x zwei 'ls /etc/pdh/internet 2>/dev/null')" leer; is "Seite sieht es" "$(same 3)" abweichend
+  is "Angleichen" "$(api eins sync '{"by":"Labor","docker":false}')" '"ok":true'; is "fertig" "$(until_v eins job.phase "done")" "done"; is "gleich" "$(same)" gleich
+  is "zwei traut der Firewall" "$(x zwei 'curl -sS -m 20 -o /dev/null -w "%{http_code}" https://github.com/ 2>&1')" 200; ready
+fi
 x "$A" 'pdh-internet aus >/dev/null 2>&1'; x "$B" 'pdh-internet aus >/dev/null 2>&1'; ready
+is "beide ohne Angaben" "$(same)" gleich
 START_A=$(etc "$A"); START_B=$(etc "$B")
 
 echo "1. Zertifikat an beiden Servern"
@@ -111,10 +118,10 @@ is "Auftrag endet" "$(until_v "$A" job.phase failed)" failed; is "Grund" "$(v "$
 is "hier unberührt" "$(etc "$A")" "$CERT_A"; x "$B" 'mv /usr/sbin/uca /usr/sbin/update-ca-certificates'
 sleep 10; link I; for i in $(seq 40); do [[ $(v "$A" peer_seen) == False ]] && break; sleep 1; done
 is "Partner weg: kein Eintragen" "$(add "$Z")" '"error"'; is "Prüfen geht weiter" "$(api "$A" probe '{"keys":["github"]}')" '"state":"broken_ok"'
-link D; is "wieder da" "$(mirror)" bereit
+link D; is "wieder da" "$(until_v "$A" peer_seen True 60) $(mirror)" "True bereit"
 
 echo "4. Partner fällt zwischen Anwenden und Bestätigen aus: wird nachgeholt"
-add "$Z" >/dev/null; until_v "$A" job.phase wait >/dev/null; ready
+is "angenommen" "$(add "$Z")" '"ok":true'; until_v "$A" job.phase wait >/dev/null; ready
 docker kill -s KILL "$N-$B-1" >/dev/null; sleep 2; is "Bestätigen geht" "$(confirm)" '"ok":true'; is "hier bestätigt" "$(st "$A" phase)" confirmed
 docker start "$N-$B-1" >/dev/null; is "nachgezogen" "$(until_v "$A" job.phase "done" 300)" "done"; is "gleich" "$(same 120)" gleich; is "bereit" "$(mirror)" bereit; ready
 
