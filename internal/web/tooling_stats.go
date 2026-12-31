@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"pdh/internal/core/tooling"
 )
@@ -411,8 +412,10 @@ func (d toolingStatsData) GroupLabel() string {
 func (h *Handler) toolingStatsLoad(r *http.Request, lang string, costs bool) (d toolingStatsData, err error) {
 	ctx, q := r.Context(), r.URL.Query()
 	period, swapped, cut := chamberPeriodCheck(q, time.Now())
+	typ := q.Get("typ")
+	typOK := utf8.ValidString(typ) && !strings.ContainsRune(typ, 0) // beides nimmt PostgreSQL nicht an
 	f := toolingStatFilter{Period: period, By: q.Get("gruppe"), noCosts: !costs,
-		Model: strings.TrimSpace(strings.ReplaceAll(strings.ToValidUTF8(q.Get("typ"), ""), "\x00", ""))} // beides nimmt PostgreSQL nicht an
+		Model: strings.TrimSpace(typ)}
 	if !slices.ContainsFunc(toolingStatGroups, func(o partnerOption) bool { return o.Value == f.By }) {
 		f.By = toolingStatGroups[0].Value
 	}
@@ -430,7 +433,7 @@ func (h *Handler) toolingStatsLoad(r *http.Request, lang string, costs bool) (d 
 	check("bis", "Bis", okTo)
 	check("monate", "Monate", okMonths)
 	check("gruppe", "Gruppieren nach", f.By == q.Get("gruppe"))
-	if len([]rune(f.Model)) > toolingModelLimit {
+	if !typOK || len([]rune(f.Model)) > toolingModelLimit {
 		f.Model = ""
 		check("typ", "Typ", false)
 	}

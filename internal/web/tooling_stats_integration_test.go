@@ -221,7 +221,7 @@ func TestToolingStatsNumbersAndSight(t *testing.T) {
 
 	// ein unbrauchbarer Wert in der Adresse wird genannt, nie still ersetzt; eine Datei gibt es daraus nicht
 	for x, want := range map[string]string{"von=quatsch": "Ungültige Angabe in der Adresse: Von.", "bis=2026-13-40": "Ungültige Angabe in der Adresse: Bis.", "gruppe=xx&monate=99": "Ungültige Angabe in der Adresse: Monate, Gruppieren nach.",
-		"typ=" + strings.Repeat("x", 201): "Ungültige Angabe in der Adresse: Typ.", "von=" + day(5) + "&bis=" + day(30): "„Von“ lag nach „Bis“", "von=2001-01-01": "höchstens fünf Jahre"} {
+		"typ=" + strings.Repeat("x", 201): "Ungültige Angabe in der Adresse: Typ.", "typ=%00": "Ungültige Angabe in der Adresse: Typ.", "typ=%ff%fe": "Ungültige Angabe in der Adresse: Typ.", "typ=a%00b": "Ungültige Angabe in der Adresse: Typ.", "von=" + day(5) + "&bis=" + day(30): "„Von“ lag nach „Bis“", "von=2001-01-01": "höchstens fünf Jahre"} {
 		body := e.get(full, toolingStatsURL+"?"+x)
 		wantBody(t, x, body, []string{want}, nil)
 		wantCode(t, "CSV "+x, e.do("GET", toolingStatsURL+"?export=csv&"+x, full, nil), 400)
