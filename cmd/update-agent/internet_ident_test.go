@@ -220,7 +220,7 @@ func TestInetIdentRepair(t *testing.T) {
 		g := newInetFixture(t)
 		g.putProxy(t, inet.ProxyRender{Proxy: inet.Proxy{URL: identProxy, Port: 3131, Cert: id.Fingerprint, ID: inetTestID}, Ident: was})
 		_, files, err := g.a.inetNodeFiles(inet.NodeApply{Bundle: inet.Bundle{Proxy: &inet.Proxy{URL: identProxy, ID: inetTestID, Cert: id.Fingerprint}, Ident: id.Secret}})
-		if err != nil || confKey(files) != id.Secret || !strings.Contains(files["conf"], "vermittler=3131\n") {
+		if err != nil || confKey(files) != id.Secret || !strings.Contains(files["conf"], "port=3131\n") {
 			t.Errorf("%s: anderer Server: %v", name, err)
 		}
 	}
@@ -330,6 +330,30 @@ printf 'id=ab\nphase=%s\nstarted=%s\ndeadline=%s\n' "$PH" "$(date +%s)" "$(($(da
 	} {
 		if got := inetShell(t, "PH="+c.phase+"\n"+prep, c.run); got != "0" {
 			t.Errorf("%s: %s", c.name, got)
+		}
+	}
+}
+
+// Mit eigenem Zertifikat läuft der Vermittler aus einer zweiten Programmkopie. Eine ältere Fassung ersetzt nur „vermittler“.
+func TestInetScriptIdentProgram(t *testing.T) {
+	prep := `put() { :; }; systemctl() { :; }
+prog() { printf '#!/bin/sh\n%s\n' "$2" >"$1"; chmod 755 "$1"; }
+relay_up() { local e; e=$(sed -n 's/^ExecStart=\([^ ]*\) .*/\1/p' $PROXY/unit); echo "Start $(tail -1 "$e")"; grep -q gut "$e"; }
+unit() { echo "ExecStart=$LIB/$1 internet-vermittler" >$2/unit; touch $2/conf; }
+prog $R/gut1 gut-1; prog $R/gut2 gut-2; prog $R/kaputt kaputt; unit ausweis $PROXY; J[agent]=$R/gut1
+zeig() { for n in ausweis vermittler; do [[ ! -f $LIB/$n ]] || echo "$n $(tail -1 $LIB/$n)"; done; ls $LIB | grep -c '[.]'; }
+sync_proxy >/dev/null`
+	for _, c := range []struct{ name, run, want string }{
+		{"eingetragen", `zeig`, "ausweis gut-1\nvermittler gut-1\n0"},
+		{"ältere Fassung war da", `prog $LIB/vermittler alt; J=(); UNDO=1; sync_proxy && echo ok; zeig`, "Start gut-1\nok\nausweis gut-1\nvermittler alt\n0"},
+		{"neues Programm", `(cmd_abgleich $R/gut2); zeig`, "Start gut-2\nVermittler abgeglichen.\nausweis gut-2\nvermittler gut-1\n0"},
+		{"startet nicht", `(cmd_abgleich $R/kaputt) 2>&1; zeig`, "Start kaputt\nStart gut-1\nDer Vermittler startet mit dem neuen Programm nicht, der bisherige läuft weiter.\nausweis gut-1\nvermittler gut-1\n0"},
+		{"ohne Zertifikat, noch offen", `mkdir -p $VAR/alt/proxy; unit ausweis $VAR/alt/proxy; unit vermittler $PROXY; sync_proxy; zeig`, "Start gut-1\nausweis gut-1\nvermittler gut-1\n0"},
+		{"ohne Zertifikat, bestätigt", `mkdir -p $VAR/alt/proxy; unit ausweis $VAR/alt/proxy; echo ident=K >$VAR/alt/proxy/conf; unit vermittler $PROXY; forget_login; zeig`, "vermittler gut-1\n0"},
+		{"Zertifikat bleibt", `mkdir -p $VAR/alt/proxy; unit ausweis $VAR/alt/proxy; forget_login; zeig`, "ausweis gut-1\nvermittler gut-1\n0"},
+	} {
+		if got := inetShell(t, prep, c.run); got != c.want {
+			t.Errorf("%s:\n%s\nerwartet:\n%s", c.name, got, c.want)
 		}
 	}
 }

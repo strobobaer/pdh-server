@@ -2,9 +2,8 @@ package inet
 
 // Hinterlegter Stand des Proxys. „conf“ enthält Adresse, Benutzer und Ausnahmen, mit eigenem Zertifikat auch dieses samt
 // Schlüssel – dann ist die ganze Datei geheim. Es steht mit Absicht nicht in einer eigenen Datei: Fassungen vor 0.82.532 kopieren
-// nur die Dateien, die sie kennen, und verlören es bei jeder Änderung an den Stammzertifikaten. Aus demselben Grund steht der Port dann als
-// „vermittler=“ da und „port=0“ davor: Ein älteres Vermittler-Programm startet damit nicht (es wiese sich nicht aus), und das
-// Skript dieser Fassungen lässt das bisherige weiterlaufen.
+// nur die Dateien, die sie kennen, und verlören es bei jeder Änderung an den Stammzertifikaten. Aus demselben Grund startet der Vermittler
+// dann aus einer eigenen Programmkopie (RelayExeIdent), die diese Fassungen nicht anfassen.
 
 import (
 	"errors"
@@ -129,12 +128,11 @@ func (s ProxyStand) Whole() error {
 
 // confProxy: die Zeilen von „conf“. Der Ausweis steht in einer Zeile, „|“ statt Zeilenende.
 func confProxy(p Proxy, ident string) string {
-	port, own := p.Port, ""
+	own := ""
 	if p.Cert != "" {
-		own = "vermittler=" + strconv.Itoa(p.Port) + "\ncert=" + p.Cert + "\nident=" + strings.ReplaceAll(ident, "\n", "|") + "\n"
-		port = 0
+		own = "cert=" + p.Cert + "\nident=" + strings.ReplaceAll(ident, "\n", "|") + "\n"
 	}
-	return "url=" + p.URL + "\nuser=" + p.User + "\ndirect=" + strings.Join(p.Direct, " ") + "\nport=" + strconv.Itoa(port) + "\nid=" + p.ID + "\n" + own
+	return "url=" + p.URL + "\nuser=" + p.User + "\ndirect=" + strings.Join(p.Direct, " ") + "\nport=" + strconv.Itoa(p.Port) + "\nid=" + p.ID + "\n" + own
 }
 
 func confIdent(conf string) string {

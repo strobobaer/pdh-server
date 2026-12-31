@@ -40,7 +40,7 @@ Aufgeräumt wird bei Ablehnung, Abschluss, Rücknahme, durch den Wecker und beim
 ## Grenzen
 
 - Rückgang auf eine Version vor 0.82.532: Der Ausweis bleibt, denn ihr Skript kopiert `conf` bei jeder Änderung an Stammzertifikaten mit, und
-  `port=0` lässt ihr Vermittler-Programm nicht starten; ihr Skript lässt dann das bisherige laufen. Ändert dort jemand den Proxy, fällt das
+  der Dienst startet aus einer eigenen Programmkopie (`/usr/local/lib/pdh-internet/ausweis`), die sie nicht ersetzt. Ändert dort jemand den Proxy, fällt das
   Zertifikat weg, und in `/var/lib/pdh-internet/alt` kann bis zur nächsten Änderung mit einer neuen Fassung eine Kopie des Schlüssels liegen (nur root). Soll er vorher vom Server: Zertifikat oder Proxy
   vor dem Rückgang entfernen.
 - Eine `.p12` mit zusammen mehr als 5 Millionen Runden wird abgelehnt, das Öffnen endet spätestens nach 20 Sekunden.

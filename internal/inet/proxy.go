@@ -163,6 +163,8 @@ type ProxyRender struct {
 const (
 	ProxyDir = "/etc/pdh-internet"
 	RelayExe = "/usr/local/lib/pdh-internet/vermittler"
+	// Mit eigenem Zertifikat eine zweite Kopie: Fassungen vor 0.82.532 ersetzen „vermittler“ durch ihr Programm, und das wiese sich nicht aus
+	RelayExeIdent = "/usr/local/lib/pdh-internet/ausweis"
 )
 
 func (r ProxyRender) direct() []string {
@@ -208,7 +210,10 @@ func (r ProxyRender) Files() map[string]string {
 	if !r.NeedsRelay() {
 		return out
 	}
-	login := ""
+	login, exe := "", RelayExe
+	if r.Cert != "" {
+		exe = RelayExeIdent
+	}
 	if r.User != "" {
 		out["login"] = r.Pass
 		login = "LoadCredential=login:" + ProxyDir + "/login\n"
@@ -224,7 +229,7 @@ StartLimitIntervalSec=0
 Type=notify
 DynamicUser=yes
 LoadCredential=conf:` + ProxyDir + `/conf
-` + login + `ExecStart=` + RelayExe + ` internet-vermittler
+` + login + `ExecStart=` + exe + ` internet-vermittler
 Restart=always
 RestartSec=2
 LimitCORE=0
@@ -285,8 +290,6 @@ func ReadProxyConf(raw []byte) (p Proxy, ok bool) {
 		case "direct":
 			p.Direct = strings.Fields(v)
 		case "port":
-			p.Port, _ = strconv.Atoi(v)
-		case "vermittler":
 			p.Port, _ = strconv.Atoi(v)
 		case "id":
 			p.ID = v

@@ -117,7 +117,7 @@ if x 'test -x /labor/alt/pdh-update-agent'; then
   is "Schlüssel nirgends sonst" "[$(only "$ZWEI")]" "[]"
   prog /labor; sleep 3; is "wieder die neue Fassung" "$(api status)" "$(pfp "$ZWEI")"; is "Ausweis bleibt" "$(relay)$(who)" "CN=pdh-zwei"
   change "{\"action\":\"remove\",\"fingerprints\":[\"$(fp <<<"$ANDERE")\"],\"by\":\"Labor\"}" >/dev/null; is "neue Fassung ändert wieder" "$(until_phase wait)" wait; confirm; ready
-  is "kein alter Schlüssel aufgehoben" "$(x 'ls -d /var/lib/pdh-internet/alt* 2>/dev/null | wc -l')$(leaks "$ZWEI" | grep -c /alt)" 00
+  is "kein alter Schlüssel aufgehoben" "[$(leaks "$ZWEI" | grep /alt)]" "[]"
 else echo "  --   entfällt: keine ältere Fassung in \$LABOR_BIN/alt"; fi
 
 echo "8. Entfernen, auch mit beschädigtem Zertifikat"

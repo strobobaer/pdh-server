@@ -306,8 +306,8 @@ func TestProxyIdentFiles(t *testing.T) {
 	if confIdent(files["conf"]) != id.Secret || files["ident"] != "" || strings.Contains(files["unit"], "ident") {
 		t.Error("Das Zertifikat gehört in „conf“")
 	}
-	// Rückgang auf eine Fassung davor: Ihr Vermittler liest nur „port=“ und startet mit 0 nicht, das Skript lässt den bisherigen laufen
-	if !strings.Contains(files["conf"], "\nport=0\n") || !strings.Contains(files["conf"], "\nvermittler=3129\n") {
+	// Rückgang auf eine Fassung davor: Sie ersetzt nur „vermittler“, und dieses Programm wiese sich nicht aus
+	if !strings.Contains(files["unit"], "\nExecStart=/usr/local/lib/pdh-internet/ausweis internet-vermittler\n") {
 		t.Error("Ein älterer Vermittler liefe ohne Ausweis")
 	}
 	for n, text := range files {

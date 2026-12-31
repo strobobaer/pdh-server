@@ -124,6 +124,8 @@ forget_login() { # nach dem Abschluss: kein altes Kennwort und keinen alten Schl
   fi
   if [[ ! -f $PROXY/conf && ! -f $VAR/alt/proxy/conf ]]; then
     rm -rf /usr/local/lib/pdh-internet
+  elif ! grep -qs "^ExecStart=$LIB/ausweis " "$PROXY/unit" "$VAR/alt/proxy/unit"; then
+    rm -f /usr/local/lib/pdh-internet/ausweis*
   fi
 }
 watch_done() { [[ ${S[nc_open]:-0} == 1 ]] || watch_off; } # für Nextcloud läuft er weiter (nc_later)
@@ -355,25 +357,31 @@ put() { # put <Quelle> <Ziel>: eigene Datei anlegen oder ersetzen; ohne Quelle e
 }
 
 # Der Vermittler läuft aus einer eigenen Kopie des Programms, also auch, wenn das PDH auf eine ältere Fassung zurückgeht.
-# „vermittler.alt“ ist die zuletzt gestartete Fassung und liegt nur da, solange ein Wechsel nicht abgeschlossen ist.
-program_back() { [[ ! -f $LIB/vermittler.alt ]] || mv -f "$LIB/vermittler.alt" "$LIB/vermittler"; }
+# Welche Kopie, sagt der Dienst: mit eigenem Zertifikat „ausweis“, sonst „vermittler“. Fassungen vor 0.82.532 kennen und ersetzen nur
+# „vermittler“; ihr Programm wiese sich nicht aus.
+# „….alt“ ist die zuletzt gestartete Fassung und liegt nur da, solange ein Wechsel nicht abgeschlossen ist.
+EXE=$LIB/vermittler
+which_program() { EXE=$LIB/vermittler; ! grep -qs "^ExecStart=$LIB/ausweis " "$PROXY/unit" || EXE=$LIB/ausweis; }
+program_back() { [[ ! -f $EXE.alt ]] || mv -f "$EXE.alt" "$EXE"; }
 program() { # program <Quelle>: bereitlegen; ein unterbrochener Wechsel wird vorher zurückgenommen
   program_back || return 1
-  if [[ ! -x $1 ]]; then [[ -x $LIB/vermittler ]]; return; fi
-  cmp -s "$1" "$LIB/vermittler" && return 0
-  (umask 022; mkdir -p "$LIB") && install -m 755 "$1" "$LIB/vermittler.neu" || return 1
-  if [[ -x $LIB/vermittler ]]; then
-    install -m 755 "$LIB/vermittler" "$LIB/vermittler.alt.neu" && sync && mv -f "$LIB/vermittler.alt.neu" "$LIB/vermittler.alt" || return 1
+  if [[ ! -x $1 ]]; then [[ -x $EXE ]]; return; fi
+  cmp -s "$1" "$EXE" && return 0
+  (umask 022; mkdir -p "$LIB") && install -m 755 "$1" "$EXE.neu" || return 1
+  if [[ -x $EXE ]]; then
+    install -m 755 "$EXE" "$EXE.alt.neu" && sync && mv -f "$EXE.alt.neu" "$EXE.alt" || return 1
   fi
-  sync && mv -f "$LIB/vermittler.neu" "$LIB/vermittler"
+  sync && mv -f "$EXE.neu" "$EXE"
 }
 relay_start() { # relay_start <Programm>: mit dem neuen Programm starten; geht das nicht, mit dem bisherigen. 0 = einer läuft
+  which_program
   program "$1" || return 1
   if relay_up; then
-    rm -f /usr/local/lib/pdh-internet/vermittler.alt
+    rm -f /usr/local/lib/pdh-internet/vermittler.alt /usr/local/lib/pdh-internet/ausweis.alt
+    [[ -x $LIB/vermittler ]] || install -m 755 "$EXE" "$LIB/vermittler" # ältere Fassungen starten beim Zurücknehmen nur, wenn es das gibt
     return 0
   fi
-  [[ -f $LIB/vermittler.alt ]] || return 1
+  [[ -f $EXE.alt ]] || return 1
   program_back && relay_up
 }
 keep_script() { # Notausgang auch dann, wenn eine ältere Fassung des PDH $SELF ersetzt: Sie kennt den Proxy nicht und ließe ihn stehen
@@ -732,9 +740,10 @@ cmd_abgleich() { # abgleich <Programm>: nach einem Update den Vermittler auf das
   fi
   keep_script || die "$LIB ist nicht beschreibbar."
   [[ -f $PROXY/unit && -x ${1:-} ]] || return 0
-  if [[ ! -f $LIB/vermittler.alt ]] && cmp -s "$1" "$LIB/vermittler" && systemctl is-active --quiet "$RELAY.service"; then return 0; fi
+  which_program
+  if [[ ! -f $EXE.alt ]] && cmp -s "$1" "$EXE" && systemctl is-active --quiet "$RELAY.service"; then return 0; fi
   relay_start "$1" || die "Der Vermittler startet weder mit dem neuen noch mit dem bisherigen Programm. Der Server versucht es weiter." # Restart=always
-  cmp -s "$1" "$LIB/vermittler" || die "Der Vermittler startet mit dem neuen Programm nicht, der bisherige läuft weiter."
+  cmp -s "$1" "$EXE" || die "Der Vermittler startet mit dem neuen Programm nicht, der bisherige läuft weiter."
   echo "Vermittler abgeglichen."
 }
 
