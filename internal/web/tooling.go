@@ -55,6 +55,7 @@ const (
 	permToolingRetire  = "tooling.retire"
 	permToolingEdit    = "tooling.edit"
 	permToolingAdmin   = "tooling.admin"
+	permToolingLabor   = "tooling.cost_view" // Arbeitszeit in Euro; der Bereichsadministrator hat es nicht von selbst (rbac/scope.go)
 
 	toolingURL         = "/werkzeuge"
 	toolingChangeURL   = "/werkzeuge/wechsel"

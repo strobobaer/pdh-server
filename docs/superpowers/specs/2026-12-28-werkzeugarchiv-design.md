@@ -178,7 +178,8 @@ Bereich **„Werkzeuge“** nach „Betriebsmittel“, nur im neuen Rahmen. Die 
 | `tooling.sharpen` | Schärfauftrag, Versand, Rückkehr | view | wer `infrastructure.edit` hat |
 | `tooling.retire` | ausmustern | view | wer `infrastructure.edit` hat |
 | `tooling.edit` | Werkzeuge, Arten, Gründe, Einsatzstellen pflegen | view | wer `infrastructure.edit` hat |
-| `tooling.admin` | alles im Bereich, Ausmusterung zurücknehmen, endgültig löschen | alle | wer `infrastructure.admin` hat |
+| `tooling.cost_view` | Arbeitszeit in Euro und Kosten je Einheit in der Auswertung (Abschnitt 23) | – (eigenständig) | wer `projects.budget_view` hat |
+| `tooling.admin` | alles im Bereich, Ausmusterung zurücknehmen, endgültig löschen | alle außer `tooling.cost_view` | wer `infrastructure.admin` hat |
 - Alle gelten mit Abteilungsebene. Einzelrechte und Sperren werden bei der Migration mit derselben Abteilung übernommen.
 - **Wirksame Abteilung:** die des Werkzeugs, sonst die des Einsatzorts, sonst die des Lagerorts. Außer Haus zählt der letzte Einsatzort. Ohne Abteilung sieht es jeder mit dem Leserecht. Ein Wechsel prüft Werkzeug **und** Anlage.
 - Arten, Gründe und Einheiten gelten für alle Abteilungen und verlangen `tooling.edit` ohne Abteilungsgrenze.
@@ -364,5 +365,6 @@ Alle Punkte sind beim Bau festgelegt **[F]**; der Anwender kann widersprechen.
 - **Kleinteile:** ein Schritt zählt als eine Position; keine Standzeit, Lebensdauer oder Kosten je Einheit, weil das einzelne Stück nicht bekannt ist. Schärfungen haben keine Anlage: Gruppe „ohne Anlage“; beim Filter nach Anlage fehlen sie mit Hinweis und Zahl. Der Filter nach Abteilung nimmt die Abteilungen der Lagerorte (wie die Rechte am Teil), nicht die der Anlage. Beim Messertausch am Kopf Ausgemustertes zählt an der Anlage des Kopfs.
 - **„wenige Daten“** unter 5 bei Durchschnitten, Summen und Anteilen, nicht bei bloßen Anzahlen.
 - **Sicht:** Einsätze, Schärfungen und Ausmusterungen an nicht sichtbaren Anlagen zählen im Zeitraum nicht (mit Hinweis), ebenso die Standzeit und Lebensdauer, die mit ihnen enden. Endet ein Werkzeug an einer sichtbaren Anlage, stecken frühere fremde Einsätze in Standzeit und Lebensdauer. Ein Filter in der Adresse, den die Person nicht wählen kann, gilt nicht: Die Seite sagt es, CSV und Druckblatt lehnen ab.
-- **Kosten** sieht, wer das Werkzeug schärfen oder pflegen darf – auch die Arbeitszeit in Euro. Daraus lässt sich der Stundensatz ausrechnen. Ohne dieses Recht steht nur „nicht sichtbar“, nie, ob ein Kaufpreis hinterlegt ist.
-- **Rechte:** kein neues. Druckblatt, Word und Excel brauchen zusätzlich „Formulare drucken“.
+- **Kosten** sieht, wer das Werkzeug schärfen oder pflegen darf – eingetragene Beträge und den Kaufpreis. Ohne dieses Recht steht nur „nicht sichtbar“, nie, ob ein Kaufpreis hinterlegt ist.
+- **Arbeitszeit in Euro** (Anwender 31.12.2026: „Eigenes Recht“): Arbeitszeit in Euro, die Summe Schärfkosten, „Satz fehlt“ und Kosten je Einheit gibt es nur mit `tooling.cost_view`, zusätzlich zum Recht Schärfen oder Pflegen am Werkzeug. Sonst stehen Minuten und „Eingetragene Beträge“ da, mit dem Hinweis „Arbeitszeit nicht bewertet“. Gilt für Seite, CSV, PDF, Word und Excel; das Widget zeigt keine Kosten.
+- **Rechte:** `tooling.cost_view` mit Abteilungsebene (Migration 690), eigenständig: schließt nichts ein, und `tooling.admin` schließt es nicht ein. Zum Start bekommt es, wer `projects.budget_view` wirksam hat (auch über `projects.admin`), Rollen und Einzelrechte samt Verboten in derselben Abteilung. Druckblatt, Word und Excel brauchen zusätzlich „Formulare drucken“.

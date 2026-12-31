@@ -10847,5 +10847,9 @@
  "Einsätze, Schärfungen und Ausmusterungen an Anlagen, die du nicht siehst, zählen im Zeitraum nicht mit.": "Употребите, острењата и отпишувањата на постројки што не ги гледаш не се бројат во периодот.",
  "Ergebnis gehört zu keiner Anlage und fehlt hier.": "резултат не припаѓа на ниедна постројка и недостасува тука.",
  "Ergebnisse gehören zu keiner Anlage und fehlen hier.": "резултати не припаѓаат на ниедна постројка и недостасуваат тука.",
- "Das betrifft vor allem Schärfungen von Kleinteilen und ihre Kosten.": "Ова најмногу се однесува на острења на ситни делови и нивните трошоци."
+ "Das betrifft vor allem Schärfungen von Kleinteilen und ihre Kosten.": "Ова најмногу се однесува на острења на ситни делови и нивните трошоци.",
+ "Eingetragene Beträge": "Внесени износи",
+ "Arbeitszeit nicht bewertet": "работното време не е вреднувано",
+ "Arbeitszeit nicht bewertet: Euro für Arbeitszeit, die Summe der Schärfkosten und die Kosten je Einheit brauchen ein eigenes Recht.": "Работното време не е вреднувано: еврата за работно време, збирот на трошоците за острење и трошоците по единица бараат посебно право.",
+ "Werkzeuge: Arbeitszeit in Euro und Kosten je Einheit sehen": "Алати: преглед на работно време во евра и трошоци по единица"
 }

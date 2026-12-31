@@ -132,6 +132,7 @@ var permStandalone = map[string]string{
 	"services.view":               "Dienste: nur Lesestufe, es gibt kein Tätigkeitsrecht darüber",
 	"services.terminal":           "Shell auf dem Linux-Host: nur einzeln, nur überall",
 	"tooling.view":                "Bereich Werkzeuge: eigene Lesestufe des Werkzeugarchivs (Migration 549)",
+	"tooling.cost_view":           "Arbeitszeit in Euro: lässt den Stundensatz erkennen, nur ausdrücklich; wirkt nur zusammen mit tooling.view und gibt selbst keine Sicht auf Werkzeuge",
 	"equipment.view":              "Bereich Betriebsmittel: eigene Lesestufe seiner Seiten; am einzelnen Gerät gelten weiter infrastructure.* und das Recht für Messwerte",
 	"lab.request":                 "Antrag stellen: schließt nicht ein, alle Prüfaufträge der Abteilung zu sehen",
 	"messenger.use":               "eigene Kanäle koppeln („Meine Kanäle“): betrifft nur die eigene Person, geht an alle Rollen und schließt kein Ansehen fremder Kopplungen ein",

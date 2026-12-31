@@ -10847,5 +10847,9 @@
  "Einsätze, Schärfungen und Ausmusterungen an Anlagen, die du nicht siehst, zählen im Zeitraum nicht mit.": "Utilizările, ascuțirile și casările la instalațiile pe care nu le vezi nu se numără în perioadă.",
  "Ergebnis gehört zu keiner Anlage und fehlt hier.": "rezultat nu aparține niciunei instalații și lipsește aici.",
  "Ergebnisse gehören zu keiner Anlage und fehlen hier.": "rezultate nu aparțin niciunei instalații și lipsesc aici.",
- "Das betrifft vor allem Schärfungen von Kleinteilen und ihre Kosten.": "Este vorba mai ales de ascuțirile pieselor mici și costurile lor."
+ "Das betrifft vor allem Schärfungen von Kleinteilen und ihre Kosten.": "Este vorba mai ales de ascuțirile pieselor mici și costurile lor.",
+ "Eingetragene Beträge": "Sume introduse",
+ "Arbeitszeit nicht bewertet": "timpul de lucru nu este evaluat",
+ "Arbeitszeit nicht bewertet: Euro für Arbeitszeit, die Summe der Schärfkosten und die Kosten je Einheit brauchen ein eigenes Recht.": "Timpul de lucru nu este evaluat: sumele în euro pentru timpul de lucru, totalul costurilor de ascuțire și costurile pe unitate necesită un drept separat.",
+ "Werkzeuge: Arbeitszeit in Euro und Kosten je Einheit sehen": "Scule: vizualizare timp de lucru în euro și costuri pe unitate"
 }

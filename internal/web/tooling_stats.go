@@ -95,6 +95,7 @@ type toolingStatReport struct {
 	Reasons   []toolingStatReason
 	Retired   []toolingStatReason
 	Hidden    bool     // Einsätze und Schritte an nicht sichtbaren Anlagen fehlen
+	NoLabor   bool     // zu mindestens einem Ergebnis fehlt das Recht für die Arbeitszeit in Euro
 	NoPlant   int      // Ergebnisse ohne Anlage, die beim Filter nach Anlage fehlen
 	Dropped   []string // Filter aus der Adresse, die es für die Person nicht gibt
 	NoCosts   bool     // zu mindestens einem Ergebnis sind die Kosten nicht sichtbar
@@ -222,6 +223,17 @@ func toolingStatLines(r *tooling.StatRow, n toolingStatNames, lang string) []too
 		}
 	}
 
+	if c := r.Amounts; c != (tooling.StatCost{}) {
+		x := toolingStatLine{Col: tsCost, Label: l("Eingetragene Beträge"), Short: l("Beträge"), Unit: "€", N: c.N, Missing: c.NoAmount, Base: results(c.N), Note: l("Arbeitszeit nicht bewertet")}
+		if c.NoAmount > 0 {
+			x.Lacks = fmt.Sprintf(l("%d ohne Betrag"), c.NoAmount)
+		}
+		if c.N > 0 {
+			x.Value, x.Few = toolingMoney(c.External), few(c.N)
+		}
+		add(x)
+	}
+
 	tools := func(k, u int) string {
 		return joinSub(countText(lang, k, "Werkzeug", "Werkzeuge"), uses(u))
 	}
@@ -260,8 +272,8 @@ func toolingStatLines(r *tooling.StatRow, n toolingStatNames, lang string) []too
 	if r.NoPrice > 0 {
 		add(toolingStatLine{Col: tsPer, Label: l("Kosten je Einheit"), Missing: r.NoPrice, Lacks: fmt.Sprintf(l("%d ohne Kaufpreis"), r.NoPrice)})
 	}
-	if r.PriceHidden > 0 {
-		add(toolingStatLine{Col: tsPer, Label: l("Kosten je Einheit"), Missing: r.PriceHidden, Lacks: fmt.Sprintf(l("%d nicht sichtbar"), r.PriceHidden)})
+	if k := r.PriceHidden + r.PerHidden; k > 0 {
+		add(toolingStatLine{Col: tsPer, Label: l("Kosten je Einheit"), Missing: k, Lacks: fmt.Sprintf(l("%d nicht sichtbar"), k)})
 	}
 	count(tsRetired, "Ausmusterungen im Haus", "im Haus", r.RetireInt)
 	count(tsRetired, "Ausmusterungen außer Haus", "außer Haus", r.RetireExt)
@@ -353,6 +365,7 @@ func toolingStatBuild(out tooling.StatsOut, n toolingStatNames, by string, place
 		}
 		v.Reasons, v.Retired = toolingStatRank(own, n.Reasons, lang), toolingStatRank(r.RetireReasons, n.Reasons, lang)
 		d.NoCosts = d.NoCosts || r.Cost.Hidden+r.PriceHidden > 0
+		d.NoLabor = d.NoLabor || r.PerHidden > 0 || r.Amounts != (tooling.StatCost{})
 		d.Changes, d.Unplanned = d.Changes+r.Changes(), d.Unplanned+r.Unplanned
 		d.Sharp, d.Gone = d.Sharp+r.SharpInt+r.SharpExt, d.Gone+r.RetireInt+r.RetireExt
 		d.Rows = append(d.Rows, v)

@@ -4,9 +4,11 @@
 package web
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"encoding/csv"
+	"io"
 	"net/url"
 	"strings"
 	"testing"
@@ -49,6 +51,27 @@ func (e *tlEnv) statCSV(uid, query string) map[string]string {
 		out[key] = strings.TrimSpace(x[6]+" "+x[7]) + " (" + x[8] + "/" + x[9] + ")"
 	}
 	return out
+}
+
+// statOffice: der Inhalt einer Word- oder Excel-Datei als Text.
+func statOffice(t *testing.T, b []byte) string {
+	t.Helper()
+	z, err := zip.NewReader(bytes.NewReader(b), int64(len(b)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out strings.Builder
+	for _, f := range z.File {
+		r, err := f.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := io.Copy(&out, r); err != nil {
+			t.Fatal(err)
+		}
+		_ = r.Close()
+	}
+	return out.String()
 }
 
 func wantStats(t *testing.T, what string, got, want map[string]string) {
@@ -103,7 +126,7 @@ func TestToolingStatsNumbersAndSight(t *testing.T) {
 	voided := e.statUse(t1, sA, unit, "7", 5, "")
 	e.exec(`UPDATE tooling_uses SET voided_at = now() WHERE id = $1::uuid`, voided)
 
-	full := e.newFrameUser("tsfull", "tooling.view@"+e.dA, "tooling.sharpen@"+e.dA, "infrastructure.view@"+e.dA, "forms.print")
+	full := e.newFrameUser("tsfull", "tooling.view@"+e.dA, "tooling.sharpen@"+e.dA, "tooling.cost_view@"+e.dA, "infrastructure.view@"+e.dA, "forms.print")
 	view := e.newFrameUser("tsview", "tooling.view@"+e.dA, "infrastructure.view@"+e.dA)
 	all := e.newFrameUser("tsall", "tooling.view", "infrastructure.view", "tooling.edit")
 	none := e.newFrameUser("tsnone", "infrastructure.view@"+e.dA)
@@ -118,7 +141,7 @@ func TestToolingStatsNumbersAndSight(t *testing.T) {
 	wantStats(t, "volle Sicht", got, map[string]string{
 		m + "Laufzeit": "180 h (3/0)", m + "Wechsel planmäßig": "2 (2/0)", m + "Wechsel außerplanmäßig": "1 (1/0)", m + "Anteil außerplanmäßig": "33,3 % (3/0)",
 		m + "Standzeit je Schärfung, Durchschnitt": "120 h (1/0)", m + "Schärfungen im Haus": "1 (1/0)", m + "Schärfungen außer Haus": "1 (1/0)",
-		m + "Schärfzeit": "30 min (1/0)", m + "Durchlaufzeit im Haus, Durchschnitt": "2 Tage (1/0)", m + "Schärfkosten": "45,50 € (2/0)",
+		m + "Schärfzeit": "30 min (1/0)", m + "Durchlaufzeit im Haus, Durchschnitt": "2 Tage (1/0)", m + "Schärfkosten": "45,50 € (2/0)", m + "davon Arbeitszeit im Haus": "30,00 € (0/0)",
 		m + "Lebensdauer, Durchschnitt": "180 h (1/0)", m + "Kosten je Einheit": "0,8083 €/h (1/0)", m + "Ausmusterungen im Haus": "1 (1/0)",
 		m + "Grund außerplanmäßig: Bruch " + e.sfx: "1 (1/0)", m + "Ausgemustert im Haus: Riss " + e.sfx: "1 (1/0)",
 		"Hersteller unbekannt||Laufzeit": "h (0/1)",
@@ -135,6 +158,30 @@ func TestToolingStatsNumbersAndSight(t *testing.T) {
 		}
 	}
 	wantBody(t, "nur Ansehen", e.get(view, toolingStatsURL+"?"+q), []string{"Kosten stehen nur bei Werkzeugen"}, []string{"45,50", "0,8083", "15,50"})
+
+	// Schärfen dürfen, aber nicht die Arbeitszeit in Euro: Minuten und eingetragene Beträge, keine Summe, keine Kosten je Einheit. Der
+	// Bereichsadministrator hat das Recht nicht von selbst, und in einer anderen Abteilung zählt es hier nicht.
+	for name, perms := range map[string][]string{"scharf": {"tooling.view@" + e.dA, "tooling.sharpen@" + e.dA}, "admin": {"tooling.admin"}, "andere": {"tooling.view", "tooling.edit", "tooling.cost_view@" + e.dB}} {
+		uid := e.newFrameUser("tslohn"+name, append(perms, "infrastructure.view", "forms.print")...)
+		own := q + "&abteilung=" + e.dA
+		wantStats(t, name, e.statCSV(uid, own), map[string]string{m + "Schärfzeit": "30 min (1/0)", m + "Eingetragene Beträge": "15,50 € (1/0)", m + "Schärfkosten": "", m + "Kosten je Einheit": " (0/1)",
+			m + "davon Arbeitszeit im Haus": ""})
+		secret := []string{"45,50", "30,00", "0,8083", "Satz fehlt"}
+		wantBody(t, name, e.get(uid, toolingStatsURL+"?"+own), []string{"15,50 €", "Arbeitszeit nicht bewertet"}, secret)
+		for _, kind := range []string{"word", "excel"} {
+			w := e.do("GET", toolingStatsPrintURL+"?datei="+kind+"&"+own, uid, nil)
+			wantCode(t, kind+" "+name, w, 200)
+			text := statOffice(t, w.Body.Bytes())
+			if !strings.Contains(text, "Arbeitszeit nicht bewertet") {
+				t.Errorf("%s %s: der Hinweis fehlt", kind, name)
+			}
+			for _, s := range secret {
+				if strings.Contains(text, s) {
+					t.Errorf("%s %s zeigt %q", kind, name, s)
+				}
+			}
+		}
+	}
 
 	// alle Abteilungen; Filter und Gruppen
 	wantStats(t, "alle", e.statCSV(all, q), map[string]string{m + "Laufzeit": "1179 h (4/0)"})
@@ -238,7 +285,7 @@ func TestToolingStatsParts(t *testing.T) {
 	e.exec(`INSERT INTO tooling_use_values (use_id, unit_id, value, noted_at) SELECT id, $2::uuid, 12.5, ended_at FROM tooling_uses WHERE part_id = $1::uuid`, e.partA, unit)
 	e.exec(`INSERT INTO tooling_part_events (part_id, action, qty, cost, happened_at, before) VALUES ($1::uuid, 'sharpened', 4, 8, now(), '{"from_role":"away"}')`, e.partA)
 	key := "Sägeband " + e.sfx + "|Kleinteile|"
-	wantStats(t, "Kleinteile", e.statCSV(e.full, "gruppe=art"), map[string]string{key + "Laufzeit": "12,5 h (1/0)", key + "Wechsel planmäßig": "1 (1/0)", key + "Schärfungen außer Haus": "1 (1/0)", key + "Schärfkosten": "8,00 € (1/0)"})
+	wantStats(t, "Kleinteile", e.statCSV(e.full, "gruppe=art"), map[string]string{key + "Laufzeit": "12,5 h (1/0)", key + "Wechsel planmäßig": "1 (1/0)", key + "Schärfungen außer Haus": "1 (1/0)", key + "Eingetragene Beträge": "8,00 € (1/0)"})
 	// Abteilung: die des Lagerorts. Eine Schärfung gehört zu keiner Anlage: beim Filter danach steht ein Hinweis
 	both := e.newFrameUser("ktbeide", "tooling.view", "infrastructure.view", "inventory.view")
 	wantStats(t, "Abteilung A", e.statCSV(both, "gruppe=art&abteilung="+e.dA), map[string]string{key + "Laufzeit": "12,5 h (1/0)", key + "Schärfungen außer Haus": "1 (1/0)"})

@@ -10847,5 +10847,9 @@
  "Einsätze, Schärfungen und Ausmusterungen an Anlagen, die du nicht siehst, zählen im Zeitraum nicht mit.": "Göremediğin tesislerdeki kullanımlar, bilemeler ve hurdaya ayırmalar dönemde sayılmaz.",
  "Ergebnis gehört zu keiner Anlage und fehlt hier.": "sonuç hiçbir tesise ait değil ve burada eksik.",
  "Ergebnisse gehören zu keiner Anlage und fehlen hier.": "sonuç hiçbir tesise ait değil ve burada eksik.",
- "Das betrifft vor allem Schärfungen von Kleinteilen und ihre Kosten.": "Bu özellikle küçük parçaların bilenmesini ve maliyetlerini ilgilendirir."
+ "Das betrifft vor allem Schärfungen von Kleinteilen und ihre Kosten.": "Bu özellikle küçük parçaların bilenmesini ve maliyetlerini ilgilendirir.",
+ "Eingetragene Beträge": "Girilen tutarlar",
+ "Arbeitszeit nicht bewertet": "çalışma süresi değerlenmedi",
+ "Arbeitszeit nicht bewertet: Euro für Arbeitszeit, die Summe der Schärfkosten und die Kosten je Einheit brauchen ein eigenes Recht.": "Çalışma süresi değerlenmedi: Çalışma süresinin euro karşılığı, toplam bileme maliyeti ve birim maliyet için ayrı bir yetki gerekir.",
+ "Werkzeuge: Arbeitszeit in Euro und Kosten je Einheit sehen": "Takımlar: çalışma süresini euro olarak ve birim maliyeti görme"
 }

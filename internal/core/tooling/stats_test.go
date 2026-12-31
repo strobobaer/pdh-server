@@ -32,7 +32,7 @@ func statOne(t *testing.T, in StatsIn) *StatRow {
 	return out.Rows[0]
 }
 
-var saw = StatItem{ID: "w1", Kind: "saege", Form: "tool", Maker: "A", CostSeen: true}
+var saw = StatItem{ID: "w1", Kind: "saege", Form: "tool", Maker: "A", CostSeen: true, LaborSeen: true}
 
 // Laufzeit und Laufleistung: Ein Einsatz zählt, wo er endet; Einheiten bleiben getrennt; Fehlendes wird gezählt, nicht als 0 gerechnet.
 func TestStatsRun(t *testing.T) {
@@ -143,6 +143,18 @@ func TestStatsCost(t *testing.T) {
 	if r := statOne(t, statIn([]StatItem{saw}, uses, other...)); r.Cost != (StatCost{External: 5, N: 1}) {
 		t.Errorf("auswärts ausgemustert %+v", r.Cost)
 	}
+	// Ohne das Recht für die Arbeitszeit: nur Beträge, kein Lohn, kein Hinweis auf den Satz; die Minuten bleiben
+	amounts := saw
+	amounts.LaborSeen = false
+	r := statOne(t, statIn([]StatItem{amounts}, uses, events...))
+	if r.Cost != (StatCost{}) || r.Amounts != (StatCost{External: 12.5, N: 2, NoAmount: 1, NoTime: 1, Unvalued: 2}) || r.Time.Sum != 40 {
+		t.Errorf("ohne Arbeitszeit in Euro %+v, %+v, Zeit %+v", r.Cost, r.Amounts, r.Time)
+	}
+	dear := append([]StatEvent(nil), events...)
+	dear[1].Labor, dear[2].Unrated = 9900, 0
+	if x := statOne(t, statIn([]StatItem{amounts}, uses, dear...)); x.Amounts != r.Amounts {
+		t.Errorf("der Satz ist erkennbar: %+v", x.Amounts)
+	}
 	blind := saw
 	blind.CostSeen = false
 	if r := statOne(t, statIn([]StatItem{blind}, uses, events...)); r.Cost != (StatCost{Hidden: 6}) {
@@ -191,6 +203,13 @@ func TestStatsLife(t *testing.T) {
 			t.Errorf("Kosten nicht sichtbar: %+v", *r)
 		}
 	}
+	for _, price := range []*float64{it.Price, nil} {
+		half := it
+		half.LaborSeen, half.Price = false, price
+		if r := statOne(t, statIn([]StatItem{half}, uses, events...)); r.NoPrice != 0 || r.PriceHidden != 0 || len(r.Per) != 0 || r.PerHidden != 1 {
+			t.Errorf("ohne Arbeitszeit in Euro: %+v", *r)
+		}
+	}
 	in.Items[0].Price = nil
 	if r := statOne(t, in); r.NoPrice != 1 || len(r.Per) != 0 || r.Life["h"].N() != 1 {
 		t.Errorf("ohne Preis: %+v", *r)
@@ -229,7 +248,7 @@ func TestStatsHidden(t *testing.T) {
 
 // Kleinteile: eigene Zeile, ein Schritt zählt als eine Position, keine Standzeit und keine Lebensdauer.
 func TestStatsParts(t *testing.T) {
-	p := StatItem{ID: "p", Kind: "messer", Form: StatParts, Maker: "A", CostSeen: true}
+	p := StatItem{ID: "p", Kind: "messer", Form: StatParts, Maker: "A", CostSeen: true, LaborSeen: true}
 	s := StatItem{ID: "s", Kind: "messer", Form: "set", Maker: "A", CostSeen: true}
 	out := Stats(statIn([]StatItem{p, s}, []StatUse{statUse("p", "x", statDay(6, 1), statDay(6, 2), 5), statUse("s", "x", statDay(6, 1), statDay(6, 2), 7)},
 		StatEvent{Item: "p", Action: "sharpened", At: statDay(6, 3), External: true, Cost: statPtr(8.0)}, StatEvent{Item: "p", Action: "sharpened", At: statDay(6, 5), External: true, Cost: statPtr(2.0)},

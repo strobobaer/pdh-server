@@ -52,6 +52,9 @@ func toolingStatNotes(p toolingStatReport, lang string) (out []string) {
 	if p.NoCosts {
 		out = append(out, tr(lang, "Kosten stehen nur bei Werkzeugen, die du schärfen oder pflegen darfst."))
 	}
+	if p.NoLabor {
+		out = append(out, tr(lang, "Arbeitszeit nicht bewertet: Euro für Arbeitszeit, die Summe der Schärfkosten und die Kosten je Einheit brauchen ein eigenes Recht."))
+	}
 	return out
 }
 

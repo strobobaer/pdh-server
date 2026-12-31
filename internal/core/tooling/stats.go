@@ -26,7 +26,8 @@ type StatItem struct {
 	Price            *float64
 	StartSharpenings int
 	Start            map[string]float64 // Anfangsstand je Einheit
-	CostSeen         bool               // Die Person darf die Kosten sehen
+	CostSeen         bool               // Die Person darf eingetragene Beträge und den Kaufpreis sehen
+	LaborSeen        bool               // zusammen mit CostSeen: auch die Arbeitszeit in Euro und alles, was sie enthält
 	Maker, Model     string             // für GroupOf
 }
 
@@ -135,6 +136,7 @@ type StatCost struct {
 	NoRate          int // im Haus geschärft, Stundensatz fehlt
 	NoTime          int // im Haus geschärft, keine Zeit gebucht: kostet laut PDH nichts
 	Hidden          int // Kosten darf die Person nicht sehen
+	Unvalued        int // nur in Amounts: im Haus geschärft mit gebuchter Zeit, die hier keinen Wert bekommt
 }
 
 // StatRow: eine Art in einer Ausführung innerhalb einer Gruppe.
@@ -152,6 +154,7 @@ type StatRow struct {
 	Time                                   StatSum // Minuten; Missing = Ergebnisse im Haus ohne gebuchte Zeit
 	TurnInt, TurnExt                       StatList
 	Cost                                   StatCost
+	Amounts                                StatCost // Werkzeuge ohne LaborSeen: nur eingetragene Beträge, nie Arbeitszeit oder ein Hinweis auf den Satz
 
 	RetireInt, RetireExt int
 	RetireReasons        map[string][2]int // intern, extern
@@ -160,6 +163,7 @@ type StatRow struct {
 	Per                  map[string]*StatRatio
 	NoPrice              int // ausgemusterte ohne Kaufpreis
 	PriceHidden          int // ausgemusterte, deren Kosten die Person nicht sehen darf; ob ein Preis da ist, bleibt offen
+	PerHidden            int // ausgemusterte ohne LaborSeen: Kosten je Einheit enthalten Arbeitszeit
 }
 
 // Changes: Ausbauten im Zeitraum.
@@ -183,7 +187,7 @@ type StatsOut struct {
 
 func (r *StatRow) empty() bool {
 	return r.Uses == 0 && r.Changes() == 0 && r.Swaps == 0 && len(r.Stand) == 0 && r.SharpInt+r.SharpExt+r.BluntInt+r.BluntExt == 0 &&
-		r.RetireInt+r.RetireExt == 0 && r.Cost == StatCost{} && r.Time.N == 0
+		r.RetireInt+r.RetireExt == 0 && r.Cost == StatCost{} && r.Amounts == StatCost{} && r.Time.N == 0
 }
 
 // Stats rechnet die Kennzahlen des Abschnitts 13.
@@ -392,7 +396,11 @@ func (s *statsRun) eventRows(it StatItem) {
 				}
 			}
 		}
-		s.addCost(&r.Cost, it, e)
+		if it.CostSeen && !it.LaborSeen {
+			r.Amounts.addAmount(e)
+		} else {
+			s.addCost(&r.Cost, it, e)
+		}
 	}
 }
 
@@ -417,6 +425,25 @@ func (s *statsRun) addCost(c *StatCost, it StatItem, e StatEvent) {
 		c.NoTime++
 	default:
 		c.N++
+	}
+}
+
+// addAmount: wie addCost, aber ohne Arbeitszeit. „Satz fehlt“ gehört auch nicht hierher.
+func (c *StatCost) addAmount(e StatEvent) {
+	if !e.result() {
+		return
+	}
+	if e.Cost != nil {
+		c.External = statCents(c.External + *e.Cost)
+		c.N++
+	}
+	switch {
+	case e.missingAmount():
+		c.NoAmount++
+	case e.Timed:
+		c.Unvalued++
+	case !e.External && e.Cost == nil:
+		c.NoTime++
 	}
 }
 
@@ -501,6 +528,8 @@ func (s *statsRun) lifeRows(it StatItem) {
 	switch {
 	case !it.CostSeen:
 		r.PriceHidden++
+	case !it.LaborSeen:
+		r.PerHidden++
 	case it.Price == nil:
 		r.NoPrice++
 	}
@@ -517,7 +546,7 @@ func (s *statsRun) lifeRows(it StatItem) {
 		} else {
 			l.Missing++
 		}
-		if !it.CostSeen || it.Price == nil {
+		if !it.CostSeen || !it.LaborSeen || it.Price == nil {
 			continue
 		}
 		p := statEntry(r.Per, unit)

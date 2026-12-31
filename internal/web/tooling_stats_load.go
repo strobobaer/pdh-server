@@ -131,8 +131,9 @@ func (h *Handler) toolingStatItems(r *http.Request, sight stockScope, f toolingS
 	for i, t := range items {
 		ids[i], at[t.ID] = t.ID, i
 	}
-	costs := map[string]bool{}
+	costs, labor := map[string]bool{}, map[string]bool{}
 	if !f.noCosts {
+		labor = h.toolingPermBatch(r, toolingRef, ids, permToolingLabor)
 		if costs, err = h.toolingCostIDs(r, ids); err != nil {
 			return err
 		}
@@ -154,7 +155,7 @@ func (h *Handler) toolingStatItems(r *http.Request, sight stockScope, f toolingS
 		return err
 	}
 	for i := range items {
-		items[i].CostSeen = costs[items[i].ID]
+		items[i].CostSeen, items[i].LaborSeen = costs[items[i].ID], labor[items[i].ID]
 	}
 	in.Items = append(in.Items, items...)
 	if err := h.toolingStatUses(ctx, `u.item_id`, ids, in); err != nil {
@@ -339,32 +340,32 @@ func (h *Handler) toolingStatParts(r *http.Request, places toolingPlaces, f tool
 		return err
 	}
 	if !f.noCosts {
-		costs := h.toolingPartCosts(r, ids)
+		costs, labor := h.toolingPartCosts(r, ids), h.toolingPermBatch(r, "part", ids, permToolingLabor)
 		for i := range parts {
-			parts[i].CostSeen = costs[parts[i].ID]
+			parts[i].CostSeen, parts[i].LaborSeen = costs[parts[i].ID], labor[parts[i].ID]
 		}
 	}
 	in.Items = append(in.Items, parts...)
 	return nil
 }
 
-// toolingPartCosts: Kleinteile unter ids, deren Kosten die Person sehen darf – wie toolingPartCan, mit wenigen Abfragen. ids: sichtbare
-// Teile (toolingPartsSeen).
+// toolingPartCosts: Kleinteile unter ids, deren Kosten die Person sehen darf – wie toolingPartCan. ids: sichtbare Teile (toolingPartsSeen).
 func (h *Handler) toolingPartCosts(r *http.Request, ids []string) map[string]bool {
+	return h.toolingPermBatch(r, "part", ids, permToolingSharpen, permToolingEdit)
+}
+
+// toolingPermBatch: Datensätze unter ids, an denen die Person eines der Rechte und dazu das Leserecht hat; wie hasPermRec, mit wenigen
+// Abfragen. Ob sie den Datensatz sieht, hat der Aufrufer geprüft.
+func (h *Handler) toolingPermBatch(r *http.Request, refType string, ids []string, perms ...string) map[string]bool {
 	out, u := map[string]bool{}, getUser(r)
-	var perms []string
-	for _, p := range []string{permToolingSharpen, permToolingEdit} {
-		if h.toolingMay(r, p) {
-			perms = append(perms, p)
-		}
-	}
+	perms = slices.DeleteFunc(slices.Clone(perms), func(p string) bool { return !h.toolingMay(r, p) })
 	if u == nil || len(perms) == 0 || len(ids) == 0 {
 		return out
 	}
-	check, ok := h.recordPermBatch(r.Context(), u.ID, string(u.Role), "part", ids)
+	check, ok := h.recordPermBatch(r.Context(), u.ID, string(u.Role), refType, ids)
 	for _, id := range ids {
 		for _, p := range perms {
-			if ok && check(id, p) || !ok && h.toolingPartCan(r, p, id) {
+			if ok && check(id, p) || !ok && h.hasPermRec(r, p, refType, id) {
 				out[id] = true
 			}
 		}

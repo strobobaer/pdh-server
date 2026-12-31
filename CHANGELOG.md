@@ -20,6 +20,10 @@ im Kapitel „Versionen & Updates“ an.
 - Werkzeugauswertung als CSV und als Druckblatt (PDF, Word, Excel); die Vorlage gibt es im Hoch- und im Querformat, und du kannst sie im Designer anpassen.
 - Startseite: neues Widget „Werkzeugauswertung“ mit den Wechseln der letzten 12 Monate und dem Anteil außerplanmäßiger.
 
+### Sicherheit
+
+- Neues Recht „Werkzeuge: Arbeitszeit in Euro und Kosten je Einheit sehen“ für die Werkzeugauswertung, auch je Abteilung: Ohne dieses Recht stehen auf der Seite und in jeder Datei nur Minuten und eingetragene Beträge, damit niemand den Stundensatz ausrechnen kann. Beim Update bekommt es, wer das Projektbudget sehen darf; der Bereichsadministrator der Werkzeuge hat es nicht von selbst.
+
 ## [0.82.525] – 2026-12-30
 
 ### Geändert

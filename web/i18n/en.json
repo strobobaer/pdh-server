@@ -10847,5 +10847,9 @@
  "Einsätze, Schärfungen und Ausmusterungen an Anlagen, die du nicht siehst, zählen im Zeitraum nicht mit.": "Assignments, sharpenings and retirements at assets you cannot see are not counted in the period.",
  "Ergebnis gehört zu keiner Anlage und fehlt hier.": "result does not belong to any asset and is missing here.",
  "Ergebnisse gehören zu keiner Anlage und fehlen hier.": "results do not belong to any asset and are missing here.",
- "Das betrifft vor allem Schärfungen von Kleinteilen und ihre Kosten.": "This mainly concerns sharpenings of small parts and their costs."
+ "Das betrifft vor allem Schärfungen von Kleinteilen und ihre Kosten.": "This mainly concerns sharpenings of small parts and their costs.",
+ "Eingetragene Beträge": "Entered amounts",
+ "Arbeitszeit nicht bewertet": "labour not valued",
+ "Arbeitszeit nicht bewertet: Euro für Arbeitszeit, die Summe der Schärfkosten und die Kosten je Einheit brauchen ein eigenes Recht.": "Labour not valued: euros for labour, the total sharpening costs and the costs per unit need a separate right.",
+ "Werkzeuge: Arbeitszeit in Euro und Kosten je Einheit sehen": "Tools: view labour in euros and costs per unit"
 }
