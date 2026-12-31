@@ -822,8 +822,17 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 
 36. **Cloudflare WARP** (Entwurf `2026-12-30-cloudflare-warp-design.md`, sechs Etappen, neben Tailscale nutzbar): **Etappe 1** (Handys und PCs über den
     vorhandenen Tunnel, Seite „Cloudflare-Geräte“) mit 0.82.519 gebaut (Migrationen 650/651, `warp*.go`, `core/cfaccess`,
-    `integrations/cloudflare/devices.go`), gegen ein nachgestelltes Cloudflare geprüft; offen Probe mit echtem Konto und Geräten (Anwender). Danach Etappe 2
-    (Terminals mit eigenem Zugang, Karten nur gekoppelt). Dauerregeln: Von selbst wird nur geschlossen oder verengt, nie geöffnet; Eingang im PDH erst nach
+    `integrations/cloudflare/devices.go`), gegen ein nachgestelltes Cloudflare geprüft; offen Probe mit echtem Konto und Geräten (Anwender). **Etappe 2**
+    (Terminals ohne Person, Dienst-Token je Terminal, Karten als zweite Stufe) mit 0.82.534 gebaut (Migrationen 730/731, `warp_lane.go`, `warp_term*.go`,
+    `integrations/cloudflare/service_tokens.go`, Vertrag `docs/terminal-cloudflare-api.md`), nur gegen ein nachgestelltes Cloudflare geprüft; offen die
+    Terminal-Software (eigenes Repository), Probe mit echtem Konto, Raspberry Pi und Kartenleser; Etappen 3–6 erst nach dieser Probe. Dauerregeln Etappe 2: Beide Zugänge laufen über
+    `warpLane` (`warpDev`, `warpTerm`) mit eigenem Namen, eigener Regel und eigenem Stand, nie vermischen. Hinein kommt ein Terminal nur mit Dienst-Token **und** Sitzung desselben
+    Geräts (`warpTermSession`); neue Wege, die ein Geräte-Geheimnis prüfen, fragen danach `warpTermSame`. Beenden immer zuerst im PDH (`warpTermMark`), dann Regel, dann Token;
+    gelöscht wird bei Cloudflare nur ein Token mit gemerkter Kennung und unverändertem Namen. Das Geheimnis verlässt das PDH nur über `TerminalCloudflareAPI`. Erneuert wird nur, was
+    das Terminal bestätigt hat; ein unklares Erneuern wird nie blind wiederholt. Karten von außen nur über `cardPlaceRule`: über Cloudflare-Geräte (`viaWarp`) nie von selbst, auch nicht wenn „nur Tailnet“ aus ist, sondern nur an einem Terminal mit eigenem Zugang und zweiter Stufe. Neue Texte dazu in die Liste in `i18n_test.go`. Der Eingang lässt nur
+    herein, was in `Proven` steht (Regel nachgelesen **und** von außen geprobt; schreibt nur `warpOpenSteps`/`warpProve`, der Lauf kürzt nur), und fragt je Anfrage `warpTermCurrent` (Gerät, Token **und** gespeicherter Stand samt `Proven`, nie die gemerkte Sicht). Wer ein Terminal-Gerät sperrt oder löscht, ruft in
+    derselben Transaktion `warpTermRevoke`; Sperrreihenfolge Gerät → Zugang, wie beim Abholen (`warpTermHand`). `cf_off` setzt der Lauf nur, zurück geht es nur mit `warpTermAgain` oder `warpTermReplace`. Verlängern und neues Geheimnis nur nach
+    `warpTermCheck` (Konto, Kennung, Name) und mit bedingter Vormerkung. Fehlversuche an Terminal-Wegen zählen nur über `terminalFailKey`, Koppeln über `terminalPairKeys`, nie über `clientIP`. Eine Testkopie nimmt den Stand beider Zugänge nicht mit. Dauerregeln: Von selbst wird nur geschlossen oder verengt, nie geöffnet; Eingang im PDH erst nach
     Regel und Probe von außen, beim Ausschalten zuerst zu. Jede Anfrage unter dem internen Namen prüft `WarpMiddleware` (Nachweis über
     `cfaccess.Verify`, Person aus `warp_people`), im Zweifel zu; die Herkunft `viaWarp` ist immer außerhalb. Bei Cloudflare gilt als eigen nur Name samt
     Marke (Tunnel-Ziel: Name samt AUD); anderes nur melden. Kontoweite Einstellungen liest das PDH nur. Ein Rollentausch wartet nie auf Cloudflare. Neue Wege,

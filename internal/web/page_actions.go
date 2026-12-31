@@ -137,7 +137,8 @@ func pageActionsByPage(b *BaseData) pageActs {
 			return pageActs{}
 		}
 		check := ribbonItem{Key: "warp-check", Label: l("Jetzt prüfen"), Icon: "ti-refresh", Post: warpPath + "/pruefen", Tip: l("Schutz und Konto-Einstellungen bei Cloudflare nachsehen")}
-		return pageActs{Band: []ribbonGroup{{Label: l("Cloudflare-Geräte"), Items: []ribbonItem{check}}}}
+		terms := ribbonItem{Key: "warp-term-check", Label: l("Terminals prüfen"), Icon: "ti-device-tablet", Post: warpPath + "/terminalpruefen", Tip: l("Zugriffsregel und Dienst-Token der Terminals bei Cloudflare nachsehen")}
+		return pageActs{Band: []ribbonGroup{{Label: l("Cloudflare-Geräte"), Items: []ribbonItem{check, terms}}}}
 	case "planner": // Planer (planner.go): nur der Reiter Schichtplan hat die PDF-Taste (shift_pdf.go)
 		if tab := b.reqQuery.Get("tab"); tab != "" && tab != "shifts" {
 			return pageActs{}

@@ -207,8 +207,21 @@ func i18nKeys(t *testing.T) map[string][]string {
 	for _, m := range warpNotices {
 		add(m, "warpNotices")
 	}
+	for _, m := range []string{warpTermNobody, warpTermChanged, warpTermNoneLeft, warpTermGone, warpTermHalf, warpTermLost, warpTermLeaked, warpTermByHand, warpTermExpired,
+		warpTermOtherAcc, warpTermNotOurs, warpTermFound, warpTermFarAway, warpTermSwitched, warpTermRaced, warpTermSwapped, warpTermRenamed, warpTermUnsure, warpTermKept, warpTermDueText, warpTermErrText, warpNoTerm, warpNoTermWay, warpNoPair, warpNoMatch, msgCardCFTerminal,
+		"Es ist noch niemand zugelassen. Bitte zuerst Personen hinzufügen.", "Die Personen in der Zugriffsregel wurden bei Cloudflare geändert", "Es ist niemand mehr zugelassen",
+		"In der Zugriffsregel steht niemand mehr, der zugelassen ist", "In der Zugriffsregel steht kein Terminal mehr, das zugelassen ist"} { // Terminals (warp_term.go)
+		add(m, "warp_term.go")
+	}
+	for _, m := range warpTermWarns {
+		add(m, "warpTermWarns")
+	}
+	warpTexts, _ := os.ReadFile("warp_page.go") // Zustände der Terminals: set("…", "ti-…", "Text")
+	for _, m := range regexp.MustCompile(`\bset\("\w+", "ti-[\w-]+", "([^"]+)"\)`).FindAllStringSubmatch(string(warpTexts), -1) {
+		add(m[1], "warp_page.go")
+	}
 	warpRe := regexp.MustCompile(`(?:warpErr\(ctx, |errors\.New\(|\bstep\(|\badd\(.*, |warpClose\(ctx, &?c, |\bStep: +|\bbad: |\bnote: |\bErr: |return |\bw = |warpNo\w+ +=  ?)"([A-ZÄÖÜ](?:[^"\\]|\\.)*)"(,|\)|\}|$)`)
-	for _, f := range []string{"warp.go", "warp_gate.go", "warp_run.go", "warp_outside.go"} {
+	for _, f := range []string{"warp.go", "warp_gate.go", "warp_run.go", "warp_outside.go", "warp_page.go", "warp_term.go"} {
 		b, _ := os.ReadFile(f)
 		for _, line := range strings.Split(strings.ReplaceAll(string(b), "\r\n", "\n"), "\n") {
 			for _, m := range warpRe.FindAllStringSubmatch(line, -1) {

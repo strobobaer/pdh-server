@@ -127,7 +127,7 @@ func (e *invEnv) refusedCode(code, q string, args ...any) {
 	_, err = sp.Exec(e.ctx, q, args...)
 	_ = sp.Rollback(e.ctx)
 	var pe *pgconn.PgError
-	if !errors.As(err, &pe) || pe.Code != code {
+	if !errors.As(err, &pe) || pe.Code != code && (code != "23503" || pe.Code != "23001") { // 23001: PostgreSQL 18
 		e.t.Fatalf("erwartet SQLSTATE %s, bekommen %v (%s)", code, err, q)
 	}
 }

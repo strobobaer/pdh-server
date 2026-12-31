@@ -70,6 +70,13 @@ var testCopyStatements = []string{
 	`UPDATE device_identities SET revoked_at = COALESCE(revoked_at, NOW()), revoked_reason = COALESCE(revoked_reason, 'entfernt')`,
 	// Kennwort-Tresor: Die Zuordnungen meinen Konten des echten Tresors
 	`DELETE FROM vault_people`,
+	// Terminals über Cloudflare: Die Dienst-Token gehören dem echten Betrieb
+	`DELETE FROM warp_terminals`,
+	// Zugänge über Cloudflare: Der offene Stand meint Name, Anwendung und Tunnel des echten Betriebs. Bliebe er stehen, schlösse der Lauf
+	// der Kopie ihn dort. Auch zugelassen ist in der Kopie niemand von selbst.
+	`DELETE FROM app_settings WHERE key IN ('warp.access', 'warp.terminals')`,
+	`DELETE FROM warp_people`,
+	`DELETE FROM app_settings WHERE key = 'auth_cards_cloudflare_terminals'`,
 	// Zugänge und Schalter in app_settings
 	`DELETE FROM app_settings WHERE key IN ('unifi.url', 'unifi.key', 'unifi.pin', 'unifi.site', 'dr.enabled', 'dr.form', 'dr.drive',
 		'mail_bridge.attached', 'mail_bridge.attached_at', 'datanet.cloud.apitoken', 'cache.config')

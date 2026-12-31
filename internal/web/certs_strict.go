@@ -249,7 +249,7 @@ func certStrictOff(ctx context.Context, d strictDeps) error {
 		return err
 	}
 	// SSH-Ziele gehören nicht zum gemerkten Stand: ein inzwischen beendeter Zugang darf nicht zurückkehren.
-	cfg.Ingress = cfRestoreKeepSSH(before.Ingress, cfg.Ingress, warpIngressOf(d.getSetting(ctx, warpSetting)))
+	cfg.Ingress = cfRestoreKeepSSH(before.Ingress, cfg.Ingress, warpIngressOf(d.getSetting(ctx, warpSetting)), warpIngressOf(d.getSetting(ctx, warpTermSetting)))
 	if err := a.client.PutTunnelConfig(ctx, a.account, a.tunnel, cfg); err != nil {
 		return d.done(ctx, "", fmt.Errorf("Tunnel-Ziele zurückstellen gescheitert (%v); der gemerkte Stand bleibt erhalten", err))
 	}

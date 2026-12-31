@@ -265,7 +265,7 @@ func (h *Handler) renderDeviceError(w http.ResponseWriter, status int, msg strin
 // TerminalDeviceLogin: POST /terminal/geraet (Formularfeld secret). Meldet das
 // Gerät als Terminal-Benutzer an und setzt die 400-Tage-Cookies.
 func (h *Handler) TerminalDeviceLogin(w http.ResponseWriter, r *http.Request) {
-	key := limiterKey(clientIP(r))
+	key := terminalFailKey(r)
 	if terminalFailLimit.blocked(key, time.Now()) {
 		h.renderDeviceError(w, http.StatusTooManyRequests, "Zu viele Fehlversuche. Bitte in einigen Minuten erneut versuchen.")
 		return
@@ -298,6 +298,10 @@ func (h *Handler) TerminalDeviceLogin(w http.ResponseWriter, r *http.Request) {
 	if err != nil || u == nil {
 		componentLog("terminal").Error().Err(err).Msg("geräteanmeldung fehlgeschlagen")
 		h.renderDeviceError(w, http.StatusInternalServerError, "Anmeldung derzeit nicht möglich. Bitte später erneut versuchen.")
+		return
+	}
+	if !h.warpTermSame(r, devID) { // Zugang über Cloudflare gehört zu einem anderen Terminal
+		h.renderDeviceError(w, http.StatusForbidden, warpNoMatch)
 		return
 	}
 	token, err := h.users.IssueToken(u, 10*365*24*time.Hour, map[string]interface{}{"device": devID})
@@ -384,7 +388,12 @@ func (h *Handler) TerminalDeviceRevokeWeb(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if err == nil {
-		_, err = h.db.Exec(ctx, `UPDATE terminal_devices SET revoked_at = NOW() WHERE id = $1::uuid AND revoked_at IS NULL`, dev)
+		err = pgx.BeginFunc(ctx, h.db, func(tx pgx.Tx) error {
+			if _, err := tx.Exec(ctx, `UPDATE terminal_devices SET revoked_at = NOW() WHERE id = $1::uuid AND revoked_at IS NULL`, dev); err != nil {
+				return err
+			}
+			return warpTermRevoke(ctx, tx, dev)
+		})
 	}
 	if err != nil {
 		componentLog("terminal").Error().Err(err).Str("device", dev).Msg("gerät sperren fehlgeschlagen")
@@ -392,6 +401,7 @@ func (h *Handler) TerminalDeviceRevokeWeb(w http.ResponseWriter, r *http.Request
 		return
 	}
 	terminalDevices.forget(dev)
+	h.warpTermForget()
 	h.eventHub().closeUser(id) // offene Ereigniskanäle des Terminal-Benutzers beenden (Gerät verbindet sich neu und erhält 403)
 	h.addHistory(ctx, "user", id, "terminal_revoked", "", name, "", "", getUser(r).ID)
 	componentLog("terminal").Info().Str("user", id).Str("device", dev).Str("von", getUser(r).ID).Msg("gerät gesperrt")
@@ -404,6 +414,13 @@ func (h *Handler) TerminalDeviceRevokeWeb(w http.ResponseWriter, r *http.Request
 // und bleibt unberührt. Der Aufrufer sorgt nach dem Commit für Zwischenspeicher und Kanäle.
 func deleteTerminalDeviceTx(ctx context.Context, tx pgx.Tx, devID string) error {
 	if _, err := tx.Exec(ctx, `DELETE FROM terminal_pdh_sessions WHERE device_id = $1::uuid`, devID); err != nil {
+		return err
+	}
+	// Das Gerät zuerst sperren, dann seinen Zugang über Cloudflare: dieselbe Reihenfolge wie beim Abholen des Geheimnisses
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM terminal_devices WHERE id = $1::uuid FOR UPDATE`, devID); err != nil {
+		return err
+	}
+	if err := warpTermRevoke(ctx, tx, devID); err != nil {
 		return err
 	}
 	// erst das Gerät (hält die Sperre gegen paralleles Merken des Tailnet-Wegs), dann dessen Merkzeile
@@ -419,6 +436,7 @@ func deleteTerminalDeviceTx(ctx context.Context, tx pgx.Tx, devID string) error 
 // das gelöschte erhält 403).
 func (h *Handler) forgetTerminalDevice(devID, userID string) {
 	terminalDevices.forget(devID)
+	h.warpTermForget()
 	h.eventHub().closeUser(userID)
 }
 

@@ -622,6 +622,9 @@ func TestSaverPassRejectedByEveryChecker(t *testing.T) {
 			if c, err := l.h.warpGate.verifier("firma").Verify(context.Background(), proof, l.now().AUD); !errors.Is(err, cfaccess.ErrInvalid) || c.Email != "" {
 				t.Errorf("Verify, %s: %+v %v", name, c, err)
 			}
+			if c, err := l.h.warpGate.verifier("firma").VerifyService(context.Background(), proof, l.now().AUD); !errors.Is(err, cfaccess.ErrInvalid) || c.Service != "" {
+				t.Errorf("VerifyService, %s: %+v %v", name, c, err)
+			}
 			if in(proof, false) {
 				t.Errorf("Eingang, %s: durchgelassen", name)
 			}
@@ -696,7 +699,7 @@ var jwtCheckSites = map[string]jwtCheckSite{
 	"internal/web/password_policy.go:pwChangeState":                 {1, "Teil 7"},
 	"internal/web/terminal_location.go:terminalOwnID":               {1, "Teil 6"},
 	"internal/web/terminal_test_view.go:testViewClaims":             {1, "Teil 8"},
-	"internal/core/cfaccess/cfaccess.go:Verify":                     {1, "Teil 11 (Nachweis von Cloudflare)"},
+	"internal/core/cfaccess/cfaccess.go:check":                      {1, "Teil 11 (Nachweis von Cloudflare)"},
 	"pkg/middleware/middleware.go:Auth":                             {1, "Teil 5"},
 	"internal/web/screensaver_pass.go:parseSaverPass":               {2, "der Ausweis selbst"},
 	"internal/web/app_package.go:appPackageTokenOK":                 {1, "Teil 9 (eigener Schlüssel)"},

@@ -516,7 +516,7 @@ func hasBearer(r *http.Request) bool {
 // ok=false: die Antwort ist schon geschrieben.
 func (h *Handler) terminalBearer(w http.ResponseWriter, r *http.Request) (terminalBearerDevice, bool) {
 	var dev terminalBearerDevice
-	key := limiterKey(clientIP(r))
+	key := terminalFailKey(r)
 	if terminalFailLimit.blocked(key, time.Now()) {
 		terminalJSONErr(w, http.StatusTooManyRequests, msgPairBlocked)
 		return dev, false
@@ -546,6 +546,10 @@ func (h *Handler) terminalBearer(w http.ResponseWriter, r *http.Request) (termin
 	if err != nil {
 		componentLog("terminal").Error().Err(err).Msg("gerätezustand fehlgeschlagen")
 		terminalJSONErr(w, http.StatusInternalServerError, "Gerätezustand derzeit nicht abrufbar")
+		return dev, false
+	}
+	if !h.warpTermSame(r, dev.ID) { // Zugang über Cloudflare gehört zu einem anderen Terminal
+		terminalJSONErr(w, http.StatusForbidden, warpNoMatch)
 		return dev, false
 	}
 	return dev, true

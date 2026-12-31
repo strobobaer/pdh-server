@@ -187,7 +187,7 @@ func TestCardModeInvalidInput(t *testing.T) {
 	e.setting(keyAuthCardsTailnetOnly, "1")
 	h.forgetAuthNets()
 	t.Cleanup(h.forgetAuthNets)
-	for _, on := range []string{"", "2", "x", "true"} {
+	for _, on := range []string{"", "3", "x", "true"} {
 		w := netAuthDo(h.NetworkCardModeWeb, "", users.RoleAdmin, url.Values{"on": {on}, "back": {"tailnet"}})
 		if w.Code != http.StatusBadRequest {
 			t.Errorf("on=%q: %d statt 400", on, w.Code)

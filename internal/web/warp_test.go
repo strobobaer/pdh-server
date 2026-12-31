@@ -31,6 +31,9 @@ type warpFake struct {
 	seats    int
 	denied   string // Teil eines Wegs, den der Token nicht darf
 	lastApp  map[string]any
+	tokens   []cloudflare.ServiceToken
+	secrets  map[string]string // Dienst-Token → jetziges Geheimnis
+	oldUntil map[string]string
 }
 
 func (f *warpFake) serve(w http.ResponseWriter, r *http.Request, body []byte, ok func(any), deny func(int, string)) bool {
@@ -65,6 +68,8 @@ func (f *warpFake) serve(w http.ResponseWriter, r *http.Request, body []byte, ok
 	}
 	id := p[strings.LastIndex(p, "/")+1:]
 	switch {
+	case strings.HasPrefix(p, "/access/service_tokens"):
+		f.serveTokens(strings.TrimPrefix(p, "/access/service_tokens"), r.Method, body, ok, deny, write)
 	case p == "/devices/posture" && r.Method == http.MethodGet:
 		if f.fail["GET posture"] {
 			deny(500, "gestört")

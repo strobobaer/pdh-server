@@ -764,6 +764,8 @@ func adoptCardsNote(anyCards bool, cfg authNetConfig) string {
 	switch {
 	case anyCards || cfg.Broken:
 		return ""
+	case cfg.TailnetOnly && cfg.CFTerminals:
+		return " Kein Netz ist mehr als Kartennetz markiert. Das ändert nichts: Karte und Namensauswahl gehen weiter nur an gekoppelten Terminals über das Tailnet und an Terminals mit eigenem Zugang über Cloudflare."
 	case cfg.TailnetOnly:
 		return " Kein Netz ist mehr als Kartennetz markiert. Das ändert nichts: Karte und Namensauswahl gehen weiter nur an gekoppelten Terminals über das Tailnet."
 	case cfg.CardsExplicit:

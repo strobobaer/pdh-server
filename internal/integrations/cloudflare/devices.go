@@ -133,7 +133,8 @@ func (c *Client) DeleteReusablePolicy(ctx context.Context, account, id string) e
 	return err
 }
 
-// CreateAccessAppWith legt eine Anwendung an, die von Anfang an die Regel policy hat und nur das Anmeldeverfahren idp anbietet.
+// CreateAccessAppWith legt eine Anwendung an, die von Anfang an die Regel policy hat und nur das Anmeldeverfahren idp anbietet
+// (idp leer: nur Dienst-Token, es gibt kein Anmeldeverfahren zu wählen).
 func (c *Client) CreateAccessAppWith(ctx context.Context, account string, app AccessApp, policy, idp string) (*AccessApp, error) {
 	type link struct {
 		ID         string `json:"id"`
@@ -141,8 +142,11 @@ func (c *Client) CreateAccessAppWith(ctx context.Context, account string, app Ac
 	}
 	body := map[string]any{
 		"name": app.Name, "domain": app.Domain, "type": app.Type, "session_duration": app.SessionDuration,
-		"policies": []link{{ID: policy, Precedence: 1}}, "allowed_idps": []string{idp}, "auto_redirect_to_identity": true,
+		"policies":             []link{{ID: policy, Precedence: 1}},
 		"app_launcher_visible": false, "http_only_cookie_attribute": true,
+	}
+	if idp != "" {
+		body["allowed_idps"], body["auto_redirect_to_identity"] = []string{idp}, true
 	}
 	var out AccessApp
 	if _, err := c.do(ctx, http.MethodPost, acc(account)+"/access/apps", body, &out); err != nil {

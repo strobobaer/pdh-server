@@ -45,6 +45,8 @@ func tailnetNotice(lang, key string) string {
 		return tr(lang, "Tailnet-Namen gespeichert.")
 	case "card-on":
 		return tr(lang, "Karten gehen jetzt nur noch über das Tailnet.")
+	case "card-cf":
+		return tr(lang, "Karten gehen jetzt über das Tailnet und an gekoppelten Terminals über Cloudflare.")
 	case "card-off":
 		return tr(lang, "Karten gehen wieder wie in den Netzen eingestellt.")
 	case "setup":

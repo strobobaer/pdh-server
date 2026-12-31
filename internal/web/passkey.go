@@ -63,7 +63,9 @@ func passkeyRPFrom(base string) (passkeyRP, bool) {
 // passkeyRPFor: die Adresse dieser Anfrage, wenn sie eingetragen ist (öffentliche und weitere Adressen, ssoBases). Der
 // Host-Kopf wählt nur aus der Liste.
 func (h *Handler) passkeyRPFor(r *http.Request) (passkeyRP, bool) {
-	if v, ok := warpVisitOf(r); ok { // geprüftes Cloudflare-Gerät: der interne Name aus den Einstellungen (warp_gate.go)
+	if v, ok := warpVisitOf(r); ok && v.Device != "" { // Name nur für Terminals: keine Passkeys
+		return passkeyRP{}, false
+	} else if ok { // geprüftes Cloudflare-Gerät: der interne Name aus den Einstellungen (warp_gate.go)
 		return passkeyRPFrom("https://" + v.Host)
 	}
 	base, local := h.ssoBaseFor(r)
