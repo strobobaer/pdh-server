@@ -106,6 +106,7 @@ func inspectionTemplate() Template {
 // toolingTemplate: Auswertung des Werkzeugarchivs. Je Gruppe und Art steht eine Zwischenüberschrift, darunter je Kennzahl eine Zeile.
 func toolingTemplate() Template {
 	t := Template{Key: "builtin-form-tooling", Kind: Kind("form.tooling"), Name: "Werkzeugauswertung", Margin: 15, HeaderH: 29, FooterH: 9}
+	// Excel legt Spalte i aller Tabellen übereinander: Die breite Textspalte steht deshalb überall vorn.
 	t.Header, t.Footer = frame("{form_title}")
 	t.Body = []Element{formTitle()}
 	kv, y := fields(8, [][2]string{{"Zeitraum", "period"}, {"Gruppiert nach", "group"}, {"Filter", "filter"}, {"Hinweis", "note"}})
@@ -117,7 +118,7 @@ func toolingTemplate() Template {
 			Columns: []Column{{Key: "label", Title: "Kennzahl", W: 60}, {Key: "value", Title: "Wert", W: 26, Align: "R"}, {Key: "base", Title: "Grundlage", W: 48}, {Key: "note", Title: "Hinweis", W: 46}}},
 		heading("Gründe außerplanmäßiger Wechsel", y+20, "reasons"),
 		Element{Type: ElTable, Source: "reasons", X: 0, Y: y + 29, W: contentW, H: 6, When: "reasons", Style: Style{Size: 9, Grid: true},
-			Columns: []Column{{Key: "place", Title: "Platz", W: 15, Align: "R"}, {Key: "reason", Title: "Grund", W: 115}, {Key: "count", Title: "Anzahl", W: 25, Align: "R"}, {Key: "share", Title: "Anteil", W: 25, Align: "R"}}},
+			Columns: []Column{{Key: "reason", Title: "Grund", W: 105}, {Key: "place", Title: "Platz", W: 25, Align: "R"}, {Key: "count", Title: "Anzahl", W: 25, Align: "R"}, {Key: "share", Title: "Anteil", W: 25, Align: "R"}}},
 		heading("Gründe der Ausmusterung", y+40, "retired"),
 		Element{Type: ElTable, Source: "retired", X: 0, Y: y + 49, W: contentW, H: 6, When: "retired", Style: Style{Size: 9, Grid: true},
 			Columns: []Column{{Key: "reason", Title: "Grund", W: 120}, {Key: "in", Title: "im Haus", W: 30, Align: "R"}, {Key: "out", Title: "außer Haus", W: 30, Align: "R"}}},

@@ -177,6 +177,7 @@ type ESPPDHOwnData struct {
 	Calc      esppdh.OwnCalc
 	Base      esppdh.Template
 	T         esppdh.Template // zusammengebaut
+	Buy       []esppdh.Part   // Einkaufsliste der Grundlage mit den Angaben dieser Vorlage
 	Problems  []string
 	Unsaved   bool // die Seite zeigt Eingaben, die nicht gespeichert sind
 	Questions []esppdhOwnQuestion
@@ -284,6 +285,7 @@ func (h *Handler) esppdhOwnRender(w http.ResponseWriter, r *http.Request, d ESPP
 func (d *ESPPDHOwnData) fill() {
 	d.Base, _ = esppdh.TemplateByKey(d.F.Base)
 	d.T, d.Problems = d.F.Compose(d.O.Key, d.O.Version+1)
+	d.Buy = d.T.BuyParts(d.T.Defaults())
 	d.NoCalc = d.Base.CalcProblem()
 	d.Calc.Decimals = 2
 	if d.F.Calc != nil {

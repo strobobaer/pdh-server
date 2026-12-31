@@ -49,7 +49,7 @@
 </div>
 {{if not $edit}}{{template "esppdh-own-noright" .}}{{end}}
 
-<form method="POST" action="/import/esppdh/vorlagen/{{.O.ID}}" autocomplete="off" data-band-action>
+<form method="POST" action="/import/esppdh/vorlagen/{{.O.ID}}" autocomplete="off" data-band-action data-espo-draft>
 <input type="hidden" name="rev" value="{{.O.Rev}}">
 <fieldset class="espo-set"{{if not $edit}} disabled{{end}}>
   <div class="card esp-card">
@@ -82,7 +82,7 @@
       <div class="form-group"><label class="form-label" for="espo-cu">Einheit</label><input id="espo-cu" name="calc_unit" class="form-input" maxlength="20" value="{{.Calc.Unit}}"></div>
       <div class="form-group"><label class="form-label" for="espo-cd">Nachkommastellen</label><input id="espo-cd" name="calc_decimals" class="form-input" inputmode="numeric" maxlength="1" value="{{.Calc.Decimals}}"></div>
     </div>
-    {{with .T.Derived}}{{with .Example}}<p class="esp-note"><i class="ti ti-calculator" aria-hidden="true"></i> Gespeicherter Stand: {{.}}. Bitte nachrechnen.</p>{{end}}{{end}}{{end}}
+    {{with .T.Example nil}}<p class="esp-note"><i class="ti ti-calculator" aria-hidden="true"></i> Gespeicherter Stand: {{.}}. Bitte nachrechnen.</p>{{end}}{{end}}
   </div>
   <div class="card esp-card">
     <div class="card-title"><span><i class="ti ti-traffic-lights" aria-hidden="true"></i> Vorgabe der Grenzen <span class="rec-sub">(optional)</span></span></div>
@@ -106,7 +106,7 @@
   <div class="card-title"><span><i class="ti ti-lock" aria-hidden="true"></i> Kommt immer aus der Grundlage</span></div>
   <p class="espt-okline">Gefahrenhinweise</p><ul>{{range .Base.Danger}}<li>{{.}}</li>{{end}}</ul>
   <details class="espt-more"><summary>Anschluss</summary><ol class="espt-wire">{{range .Base.Wiring}}<li>{{.}}</li>{{end}}</ol></details>
-  <details class="espt-more"><summary>Einkaufsliste</summary><ul class="espt-list">{{range .Base.Parts}}<li><span class="espt-qty">{{.Qty}} ×</span> <span>{{.Name}}{{with .Note}} <span class="rec-sub">– {{.}}</span>{{end}}</span></li>{{end}}</ul></details>
+  <details class="espt-more"><summary>Einkaufsliste</summary><p class="esp-note">Gesamtmengen mit den gespeicherten Angaben dieser Vorlage.</p><ul class="espt-list">{{range .Buy}}<li><span class="espt-qty">{{.Qty}} ×</span> <span>{{.Name}}{{with .Note}} <span class="rec-sub">– {{.}}</span>{{end}}</span></li>{{end}}</ul></details>
 </div>
 
 {{if $edit}}
@@ -114,7 +114,8 @@
   <div class="card-title"><span><i class="ti ti-checks" aria-hidden="true"></i> Freigeben</span></div>
   {{if .O.Draft}}
   <p class="esp-note">Erst speichern, dann freigeben: Freigegeben wird der gespeicherte Entwurf. Eine freigegebene Fassung ändert sich nie mehr; eine spätere Änderung wird eine neue Fassung.</p>
-  {{if not (or .Problems .Unsaved)}}<form method="POST" action="/import/esppdh/vorlagen/{{.O.ID}}/freigeben" data-band-action>
+  {{if not (or .Problems .Unsaved)}}<p class="espt-inner" id="espo-dirty" role="alert" hidden><i class="ti ti-alert-triangle" aria-hidden="true"></i> Oben stehen Eingaben, die noch nicht gespeichert sind. Bitte zuerst „Entwurf speichern“, dann freigeben.</p>
+  <form method="POST" action="/import/esppdh/vorlagen/{{.O.ID}}/freigeben" data-band-action data-espo-release>
     <input type="hidden" name="rev" value="{{.O.Rev}}">
     <label class="esp-check"><input type="checkbox" name="checked" required> <span><b>Ich habe die Vorlage geprüft</b> – Angaben, Rechnung und Hinweise stimmen.</span></label>
     <button type="submit" class="btn btn-primary"><i class="ti ti-checks" aria-hidden="true"></i> Als Fassung {{.T.Version}} freigeben</button></form>{{end}}
@@ -130,6 +131,8 @@
 {{end}}
 </div>
 {{end}}
+
+{{define "scripts"}}<script src="{{uiURL "pdh-esp-vorlage.js"}}"></script>{{end}}
 
 {{define "esppdh-own-state"}}{{if .Offered}}<span class="badge b-green">freigegeben, Fassung {{.Version}}</span>{{else if .Version}}<span class="badge b-gray">zurückgezogen</span>{{end}}{{if .Draft}} <span class="badge b-amber">Entwurf{{if .ByCopilot}} vom Copiloten{{end}}</span>{{end}}{{end}}
 

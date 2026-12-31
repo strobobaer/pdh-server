@@ -2564,7 +2564,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <ol class="hb-steps">
       <li>Im Bereich <b>Werkzeuge</b> auf <b>Werkzeugauswertung</b> gehen. Vorgewählt sind die letzten 12 Monate, gruppiert nach Hersteller.</li>
       <li>Zeitraum, Art, Hersteller, Typ, Anlage und Abteilung wählen und <b>Anwenden</b>. Ist eine Anlage gewählt, kannst du auch eine Einsatzstelle wählen. Unter „Gruppieren nach“ stellst du auf Typ, Art oder Anlage um. Bei Kleinteilen gilt die Abteilung der Lagerorte, an denen sie liegen.</li>
-      <li>Im Menüband <b>Druckblatt</b> für das PDF, <b>Word</b> oder <b>Excel</b> zum Weiterbearbeiten oder <b>CSV</b> für die reinen Zahlen wählen. Für Druckblatt, Word und Excel brauchst du zusätzlich „Formulare drucken“.</li>
+      <li>Im Menüband <b>Druckblatt</b> für das PDF, <b>Word</b> oder <b>Excel</b> zum Weiterbearbeiten oder <b>CSV</b> für die reinen Zahlen wählen. Hoch- oder Querformat wählst du in der Druckvorschau unter <b>Vorlage</b>. Für Druckblatt, Word und Excel brauchst du zusätzlich „Formulare drucken“.</li>
     </ol>
     <p><b>So liest du die Zahlen:</b></p>
     <ul>
@@ -7050,7 +7050,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Aufgabe</b> antippen: Was möchtest du messen?</li>
       <li><b>Gerät</b>: Name, Anlage, WLAN oder Kabel, Broker und Platine wählen. Platinen, die nicht passen, sind grau; der Grund steht dabei.</li>
       <li><b>Angaben</b>: die wenigen Werte zur Messung eintragen, z. B. Impulse je kWh oder bei „Druck oder Füllstand“ die Einheit und den Messbereich. Sie stehen am Zähler, am Sensor oder auf dem Typenschild des Gebers. Grenzen für die Ampel kannst du hier gleich mit eintragen oder leer lassen.</li>
-      <li><b>Prüfen</b>: Du siehst alles, was angelegt wird, und die Einkaufsliste (mit <b>Drucken</b>).</li>
+      <li><b>Prüfen</b>: Du siehst alles, was angelegt wird, und die Einkaufsliste (mit <b>Drucken</b>). Sie nennt immer die ganze Menge für dieses Gerät.</li>
       <li>Den Hinweis <b>„Achtung: elektrische Gefahr“</b> lesen und bestätigen. Erst dann erscheint das Anschlussbild, und erst dann lässt sich das Gerät anlegen. Wer und wann bestätigt hat, steht am Gerät.</li>
       <li><b>Anlegen</b> drücken. Danach wie gewohnt <a href="#hb-esp-build">Firmware bauen</a> und <a href="#hb-esp-flash">aufspielen</a>. Die Karte <b>Inbetriebnahme</b> zeigt, was noch fehlt.</li>
       <li>Kommt ein Wert an, mit der Anzeige am Zähler oder mit der Maschine vergleichen und <b>Der Wert ist plausibel</b> drücken.</li>
@@ -7104,9 +7104,9 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>ESPPDH</b> öffnen und im Menüband <b>Eigene Vorlagen</b> drücken. Zum Anlegen brauchst du das Recht „ESPPDH: Vorlagen anlegen und freigeben“ in allen Abteilungen.</li>
       <li><b>Grundlage</b> wählen, einen Namen eintragen und <b>Entwurf anlegen</b> drücken. Die Grundlage lässt sich später nicht wechseln.</li>
       <li>Bei <b>Angaben beim Anlegen</b> die Vorgaben eintragen. Mit <b>Fest</b> wird beim Anlegen eines Geräts nicht mehr danach gefragt.</li>
-      <li>Bei <b>Rechnung</b> aus dem Messwert eine andere Größe machen, wenn du sie brauchst. <code>WERT</code> steht für den Messwert. Beispiel: Ein Geber misst die Füllhöhe in m, der Tank hat 0,785 m² Grundfläche. Die Formel <code>WERT * 785</code> ergibt Liter. Hat die Grundlage eine wählbare Einheit, muss sie dafür <b>Fest</b> sein – sonst stimmt die Rechnung nach einem Wechsel der Einheit nicht mehr. Nach dem Speichern zeigt die Seite, was bei <code>WERT</code> = 10 herauskommt – rechne nach.</li>
+      <li>Bei <b>Rechnung</b> aus dem Messwert eine andere Größe machen, wenn du sie brauchst. <code>WERT</code> steht für den Messwert. Beispiel: Ein Geber misst die Füllhöhe in m, der Tank hat 0,785 m² Grundfläche. Die Formel <code>WERT * 785</code> ergibt Liter. Hat die Grundlage eine wählbare Einheit, muss sie dafür <b>Fest</b> sein – sonst stimmt die Rechnung nach einem Wechsel der Einheit nicht mehr. Nach dem Speichern zeigt die Seite, was bei einem Beispielwert aus dem Messbereich herauskommt – rechne nach.</li>
       <li><b>Entwurf speichern</b>. Fehlt etwas, steht es oben unter „Vor dem Freigeben fehlt noch“.</li>
-      <li>Alles prüfen, <b>Ich habe die Vorlage geprüft</b> anhaken und freigeben. Jetzt steht sie bei <b>Aus Vorlage</b> hinter den mitgelieferten.</li>
+      <li>Alles prüfen, <b>Ich habe die Vorlage geprüft</b> anhaken und freigeben. Hast du etwas geändert und noch nicht gespeichert, ist der Knopf gesperrt: erst <b>Entwurf speichern</b>. Jetzt steht sie bei <b>Aus Vorlage</b> hinter den mitgelieferten.</li>
     </ol>
   </div>
   <p><b>Ändern:</b> Eine freigegebene Fassung bleibt, wie sie ist. Speicherst du etwas, entsteht ein neuer Entwurf und nach dem Freigeben die nächste Fassung. Vorhandene Geräte behalten ihre Fassung; auf ihrer Seite steht dann, dass es eine neuere gibt. Nur die Gefahrenhinweise und der Anschluss aus der Grundlage sind überall auf dem neuesten Stand.</p>

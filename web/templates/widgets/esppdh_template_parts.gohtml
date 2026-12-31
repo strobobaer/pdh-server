@@ -41,7 +41,7 @@
 {{/* Freie Texte einer eigenen Vorlage (esppdh.OwnExtra) – immer getrennt von den geprüften der Grundlage */}}
 {{define "esppdh-tpl-extra"}}
 <p class="esp-note espt-hint"><i class="ti ti-alert-triangle" aria-hidden="true"></i> <b>Vom PDH nicht geprüft.</b> Diese Texte hat jemand aus dem Betrieb geschrieben. Widersprechen sie den Gefahrenhinweisen, der Einkaufsliste oder dem Anschluss, gilt immer die Grundlage.</p>
-{{with .Danger}}<p class="espt-okline">Weitere Gefahrenhinweise</p><ul>{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
+{{with .Danger}}<p class="espt-okline">Weitere Gefahrenhinweise</p><ul class="espt-bullets">{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
 {{with .Needs}}<p class="esp-note"><b>Zusätzlich nötig:</b> {{.}}</p>{{end}}
 {{with .Parts}}<p class="espt-okline">Weitere Teile</p><ul class="espt-list">{{range .}}<li><span class="espt-qty">{{.Qty}} ×</span> <span>{{.Name}}{{with .Note}} <span class="rec-sub">– {{.}}</span>{{end}}</span></li>{{end}}</ul>{{end}}
 {{with .Steps}}<p class="espt-okline">Weitere Schritte</p><ol class="espt-wire">{{range .}}<li>{{.}}</li>{{end}}</ol>{{end}}

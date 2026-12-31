@@ -307,14 +307,34 @@ func (d Derived) calcValue(raw float64) float64 {
 	return formula.Round(v, d.Decimals)
 }
 
-// Example: was die Rechnung aus 10 macht – zur Kontrolle auf der Seite der Vorlage.
-func (d Derived) Example() string {
-	if d.Calc == "" {
+// Example: ein Rechenbeispiel zur eigenen Formel, zur Kontrolle auf der Seite der Vorlage und im Assistenten. Der Messwert liegt
+// im Bereich des Sensors (Angaben „low“ und „high“ aus answers, sonst die Vorgaben): 10, wenn es ihn dort gibt, sonst die Mitte.
+func (t Template) Example(answers map[string]string) string {
+	if t.Derived == nil || t.Derived.Calc == "" {
 		return ""
 	}
-	v := d.calcValue(10)
-	if math.IsNaN(v) {
-		return OwnInput + " = 10 ergibt keinen Wert"
+	d, raw := *t.Derived, 10.0
+	params := t.With(answers)
+	num := func(k string) (float64, bool) {
+		s := params[k]
+		if s == "" {
+			s = t.question(k).Default
+		}
+		v, err := ParseLimit(s)
+		if err != nil || v == nil {
+			return 0, false
+		}
+		return *v, true
 	}
-	return strings.TrimSpace(OwnInput + " = 10 ergibt " + ExactNumber(v) + " " + d.Unit)
+	if a, ok1 := num("low"); ok1 {
+		if b, ok2 := num("high"); ok2 && a != b && (raw < min(a, b) || raw > max(a, b)) {
+			raw = (a + b) / 2
+		}
+	}
+	in := OwnInput + " = " + ExactNumber(raw)
+	v := d.calcValue(raw)
+	if math.IsNaN(v) {
+		return in + " ergibt keinen Wert"
+	}
+	return strings.TrimSpace(in + " ergibt " + ExactNumber(v) + " " + d.Unit)
 }

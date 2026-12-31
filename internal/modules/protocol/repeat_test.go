@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -308,6 +309,75 @@ func TestRepeatGroupStaysWithFirstCard(t *testing.T) {
 		}
 	}
 	t.Fatal("Karte fehlt")
+}
+
+// Werkzeugauswertung: Beginnt mitten in einer Gruppe eine neue Seite, nennt sie die Gruppe noch einmal – sonst weiß niemand, wozu
+// die Zahlen gehören. Ohne RepeatGroup bleibt die Tabelle, wie sie ist.
+func TestTableRepeatsGroupOnNewPage(t *testing.T) {
+	tpl := toolingTemplate()
+	for _, repeat := range []bool{true, false} {
+		tab := Table{RepeatGroup: repeat}
+		for _, g := range []string{"Gruppe A", "Gruppe B"} {
+			tab.Rows = append(tab.Rows, Row{Group: g})
+			for i := range 60 {
+				tab.Rows = append(tab.Rows, Row{Cells: map[string]string{"label": g + " " + strconv.Itoa(i)}})
+			}
+		}
+		list, pages := traced(t, tpl, Data{Tables: map[string]Table{"figures": tab}})
+		if pages < 3 {
+			t.Fatalf("%d Seiten", pages)
+		}
+		for p := 2; p <= pages; p++ {
+			first := ""
+			for _, d := range list {
+				if d.page == p && strings.HasPrefix(d.text, "Gruppe") && first == "" {
+					first = d.text
+				}
+			}
+			if head := strings.HasSuffix(first, "(Fortsetzung)"); head != repeat && first != "Gruppe B" {
+				t.Errorf("Seite %d (Wiederholen %v) beginnt mit %q", p, repeat, first)
+			}
+		}
+		if has(list, "Gruppe A (Fortsetzung)") != repeat || has(list, "Gruppe B (Fortsetzung)") != repeat {
+			t.Errorf("Wiederholen %v: Überschrift falsch", repeat)
+		}
+	}
+}
+
+// Die wiederholte Überschrift zählt beim Umbruch mit: Keine Zeile ragt in den Fuß, und keine verliert ihre Gruppe.
+func TestTableRepeatedGroupKeepsRowsAboveFooter(t *testing.T) {
+	for _, size := range []float64{9, 20, 30} { // eine Firmenvorlage darf größer schreiben
+		tpl := toolingTemplate()
+		for i := range tpl.Body {
+			if tpl.Body[i].Source == "figures" {
+				tpl.Body[i].Style.Size = size
+			}
+		}
+		bottom := 297 - 7 - tpl.FooterH - 2 // wie renderer.geometry
+		for n := 1; n <= 80; n++ {
+			tab := Table{RepeatGroup: true, Rows: []Row{{Group: "Gruppe A"}, {Cells: map[string]string{"label": "kurz"}}, {Cells: map[string]string{"label": strings.TrimSuffix(strings.Repeat("ZEILE\n", n), "\n")}}}}
+			list, _ := traced(t, tpl, Data{Tables: map[string]Table{"figures": tab}})
+			seen, groups := 0, map[int]bool{}
+			for _, d := range list {
+				if strings.HasPrefix(d.text, "Gruppe A") {
+					groups[d.page] = true
+				}
+				if d.text != "ZEILE" {
+					continue
+				}
+				seen++
+				if low := d.y + size*0.3528; low > bottom { // y ist die Oberkante der Textzeile
+					t.Fatalf("Größe %g, %d Zeilen: Text bis %.1f mm auf Seite %d, Platz bis %.1f mm", size, n, low, d.page, bottom)
+				}
+				if !groups[d.page] {
+					t.Fatalf("Größe %g, %d Zeilen: Seite %d ohne Gruppe", size, n, d.page)
+				}
+			}
+			if seen != n {
+				t.Fatalf("Größe %g: %d von %d Zeilen", size, seen, n)
+			}
+		}
+	}
 }
 
 // {page} in einer Karte nennt das Blatt, auf dem sie steht.

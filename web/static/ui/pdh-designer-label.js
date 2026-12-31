@@ -419,7 +419,8 @@
   // Größe wieder. Größer als auf der leeren Fläche werden sie nie, und beschneidet „Füllen“ ihre Stelle, rücken sie an deren Rand – ein
   // QR-Code verschwindet nie vom Blatt. memo merkt sich dafür je Objekt jede Lage (seen) samt ihrer
   // Ausgangslage (rec). Gesucht wird die Lage, in der es gerade liegt: So passt die Ausgangslage auch nach „Rückgängig“ und „Wiederholen“.
-  function followImage(body, from, to, area, memo) {
+  // tagFrom/tagTo nennen das Bild samt Anpassung davor und danach; damit findet smallNow den Hinweis nach „Rückgängig“ wieder.
+  function followImage(body, from, to, area, memo, tagFrom, tagTo) {
     memo = memo || {};
     function short(r) { return Math.min(r.w, r.h); }
     function same(a, b) { return ['x', 'y', 'w', 'h'].every(function (d) { return Math.abs(a[d] - b[d]) <= 0.02; }); }
@@ -433,20 +434,30 @@
       memo[o.id] = k;
       k.rec = { cx: (x - from.x) / from.w, cy: (y - from.y) / from.h, w: o.w, h: o.h, side: short(from),
         most: m && Math.abs(m.at.w - o.w) > 0.02 ? Math.max(m.rec.most, o.w) : o.w * Math.max(1, short(area) / short(from)) }; // von Hand geändert: nicht hochrechnen
-      k.seen.push({ rec: k.rec, on: from, at: { x: o.x, y: o.y, w: o.w, h: o.h } });
+      k.seen.push({ rec: k.rec, on: from, at: { x: o.x, y: o.y, w: o.w, h: o.h }, tag: tagFrom });
       return true;
     }).map(function (o) {
       var k = memo[o.id], r = k.rec, full = r.most / r.w;
       var s = Math.min(short(to) / r.side, full, area.w / r.w, area.h / r.h), w = r.w * s, h = r.h * s;
       var x = clamp(to.x + r.cx * to.w - w / 2, area.x, area.x + area.w - w), y = clamp(to.y + r.cy * to.h - h / 2, area.y, area.y + area.h - h);
       k.at = { id: o.id, x: r2(x), y: r2(y), w: r2(w), h: r2(h) };
-      k.seen.push({ rec: r, on: to, at: k.at });
       k.small = o.type === 'lqr' && !o.hidden && s < 0.6 * full ? { mm: Math.round(Math.min(w, h)), full: Math.round(Math.min(r.w, r.h) * full) } : null;
+      k.seen.push({ rec: r, on: to, at: k.at, tag: tagTo, small: k.small });
       return o;
     }).filter(function (o) { return !same(memo[o.id].at, o); }).map(function (o) { return copy(memo[o.id].at); });
   }
   // Der QR-Code, der auf diesem Bild viel kleiner ist als auf der leeren Fläche: { mm, full }, sonst null.
   function smallQR(memo) { return Object.keys(memo).map(function (id) { return memo[id].small; }).filter(Boolean)[0] || null; }
+  // Dasselbe für den heutigen Stand der Fläche, ohne dass sich etwas geändert hat (nach „Rückgängig“ und „Wiederholen“).
+  function smallNow(body, memo, tag) {
+    var out = null;
+    body.forEach(function (o) {
+      var k = !o.hidden && memo[o.id];
+      var hit = k && k.seen.filter(function (e) { return e.tag === tag && ['x', 'y', 'w', 'h'].every(function (d) { return Math.abs(e.at[d] - o[d]) <= 0.02; }); }).pop();
+      out = out || hit && hit.small || null;
+    });
+    return out;
+  }
   // Änderungen an einem Bild (Bild, Anpassung) der Reihe nach, obwohl die Maße erst laden: Kommt währenddessen eine neue dazu, gelten beide
   // zusammen, die spätere vor der früheren, und nur die jüngste Anfrage wird angewendet. get liefert das Objekt, ratio(asset, cb) das
   // Seitenverhältnis, apply(cur, p, before, after) ändert.
@@ -488,7 +499,7 @@
     });
   }
 
-  var pure = { code128: code128, PATTERNS: PATTERNS, toKern: toKern, toElements: toElements, scaleElements: scaleElements, shownRect: shownRect, followImage: followImage, smallQR: smallQR, imageChanges: imageChanges, fitText: fitText, clipText: clipText, maxPt: maxPt, PT: PT, TYPES: TYPES };
+  var pure = { code128: code128, PATTERNS: PATTERNS, toKern: toKern, toElements: toElements, scaleElements: scaleElements, shownRect: shownRect, followImage: followImage, smallQR: smallQR, smallNow: smallNow, imageChanges: imageChanges, fitText: fitText, clipText: clipText, maxPt: maxPt, PT: PT, TYPES: TYPES };
   G.PDHLabelDesigner = pure;
   if (typeof module === 'object' && module && module.exports) module.exports = pure;
 
@@ -674,7 +685,7 @@
   var statusEl = document.getElementById('dl-status');
   var saveBtn = document.getElementById('dl-save');
   var nameIn = document.getElementById('dl-name');
-  function say(msg, bad) { statusEl.textContent = msg || ''; statusEl.className = 'dl-status' + (bad ? ' dl-bad' : ''); }
+  function say(msg, bad) { statusEl.textContent = statusEl.title = msg || ''; statusEl.scrollTop = 0; statusEl.className = 'dl-status' + (bad ? ' dl-bad' : ''); }
   function setDirty(v) { dirty = v; saveBtn.disabled = saving || !v; if (v) say(T('Nicht gespeichert')); }
 
   function build(els) {
@@ -684,7 +695,7 @@
       assetURL: function (id) { return '/design/assets/' + encodeURIComponent(id); } });
     api.on('select', function () { render(); });
     api.on('change', function (e) {
-      if (e && (e.kind === 'commit' || e.kind === 'restore')) { setDirty(true); refreshValues(); fieldList(); schedulePreview(); if (e.kind === 'restore') render(); }
+      if (e && (e.kind === 'commit' || e.kind === 'restore')) { setDirty(true); refreshValues(); fieldList(); schedulePreview(); if (e.kind === 'restore') { render(); saySmall(smallRestored()); } }
     });
     render(); fieldList(); schedulePreview();
   }
@@ -782,13 +793,21 @@
   }
   // Bild oder Anpassung wechseln oder das Bild entfernen: QR-Code und Kasten wandern mit dem sichtbaren Bild, alles in einem Schritt.
   var follow = {}; // Ausgangslagen je Bild (followImage)
+  function imageTag(asset, fit) { return (asset || '') + '|' + (fit || 'contain'); }
+  function smallRestored() {
+    var body = api.serialize().pages[0].body;
+    return body.filter(function (o) { return o.type === 'image' && follow[o.id]; }).map(function (o) { return smallNow(body, follow[o.id], imageTag(o.asset, o.fit)); }).filter(Boolean)[0];
+  }
+  function saySmall(small) {
+    if (small) say(T('Auf diesem Bild ist der QR-Code nur noch {n} mm groß statt {m} mm. Ein Bild in der Form der Bildfläche oder „Füllen“ gibt ihm mehr Platz.').replace('{n}', small.mm).replace('{m}', small.full), true);
+  }
   var imageChange = imageChanges(function (id) { return api.get(id); }, ratioOf, function (cur, p, before, after) {
     var memo = follow[cur.id] = follow[cur.id] || {};
-    var moves = followImage(api.serialize().pages[0].body, shownRect(cur, before, cur.fit), shownRect(cur, after, p.fit || cur.fit), cur, memo);
+    var moves = followImage(api.serialize().pages[0].body, shownRect(cur, before, cur.fit), shownRect(cur, after, p.fit || cur.fit), cur, memo,
+      imageTag(cur.asset, cur.fit), imageTag(own(p, 'asset') ? p.asset : cur.asset, p.fit || cur.fit));
     api.updateEach([[cur.id, p]].concat(moves.map(function (m) { return [m.id, { x: m.x, y: m.y, w: m.w, h: m.h }]; })), own(p, 'asset') ? 'Bild' : 'Anpassung');
     render();
-    var small = after > 0 && smallQR(memo);
-    if (small) say(T('Auf diesem Bild ist der QR-Code nur noch {n} mm groß statt {m} mm. Ein Bild in der Form der Bildfläche oder „Füllen“ gibt ihm mehr Platz.').replace('{n}', small.mm).replace('{m}', small.full), true);
+    saySmall(after > 0 && smallQR(memo));
   });
   function changeImage(o, p) { imageChange(o.id, p); }
   function setImage(o) { chooseImage(function (id) { changeImage(o, { asset: id, style: { bg: '#ffffff' } }); }); }

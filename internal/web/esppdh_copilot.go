@@ -263,7 +263,7 @@ func esppdhRowView(row map[string]any, r proposalRow) {
 	base, _ := esppdh.TemplateByKey(o.Base)
 	lines := []string{"Grundlage: " + base.Name, "Gemessen wird: " + o.Measures}
 	if t.Derived != nil && t.Derived.Calc != "" {
-		lines = append(lines, "Rechnung: "+strings.TrimSpace(t.Derived.Label+" = "+t.Derived.Calc+" "+t.Derived.Unit), t.Derived.Example())
+		lines = append(lines, "Rechnung: "+strings.TrimSpace(t.Derived.Label+" = "+t.Derived.Calc+" "+t.Derived.Unit), t.Example(nil))
 	}
 	for _, q := range base.Questions {
 		if a, ok := o.Answers[q.Name()]; ok {

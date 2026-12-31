@@ -92,6 +92,9 @@ type inetRow struct {
 	state         inet.State
 }
 
+// HostParts: Name an den Punkten geteilt; nur dort bricht er in einer schmalen Tabelle um.
+func (r inetRow) HostParts() []string { return strings.SplitAfter(r.Host, ".") }
+
 type inetCertRow struct {
 	inet.Cert
 	Until, Kind, Note string // Ablauf und Ampel
@@ -256,14 +259,23 @@ func inetExplain(lang string, r inet.Result) (kind, icon, text, next string) {
 	return l("err", "ti-circle-x", tr(lang, "Nicht erreichbar"), tr(lang, "Vermutlich gesperrt. Freigabe beim Betreuer anfordern (Freigabeliste)."))
 }
 
+// inetRows: Ergebnisse in fester Reihenfolge, an beiden Servern eines Verbunds gleich: wie in der Zielliste (inetOrder), die
+// Paketserver nach Namen – ihre Quellenlisten sind je Server anders sortiert.
 func inetRows(lang string, targets []inet.Target, res []inet.Result) []inetRow {
-	by := map[string]inet.Target{}
-	for _, t := range targets {
-		by[t.Key] = t
-	}
-	var out []inetRow
+	by := map[string]inet.Result{}
 	for _, r := range res {
-		t, ok := by[r.Key]
+		by[r.Key] = r
+	}
+	list := slices.Clone(targets)
+	slices.SortStableFunc(list, func(a, b inet.Target) int {
+		if inetOrder(a) != inetOrder(b) || !strings.HasPrefix(a.Key, "apt:") {
+			return inetOrder(a) - inetOrder(b)
+		}
+		return strings.Compare(a.Key, b.Key)
+	})
+	var out []inetRow
+	for _, t := range list {
+		r, ok := by[t.Key]
 		if !ok {
 			continue
 		}

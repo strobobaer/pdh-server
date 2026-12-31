@@ -159,8 +159,8 @@ func TestDashboardWithWidgets(t *testing.T) {
 	}
 	// Gerüst der beiden Widgets (per htmx nachgeladen)
 	for typ, want := range map[string][]string{
-		"vg_table":    {`id="dash-table-filter"`, `id="dash-table-body"`, "pdhDashMount()"},
-		"vg_timeline": {`id="dash-gantt-filter"`, `id="dash-gantt-target"`, `class="tl-legend"`, "pdhDashMount()"},
+		"vg_table":    {`id="dash-table-filter"`, `id="dash-table-body"`, `data-dw-run="pdhDashMount"`},
+		"vg_timeline": {`id="dash-gantt-filter"`, `id="dash-gantt-target"`, `class="tl-legend"`, `data-dw-run="pdhDashMount"`},
 	} {
 		d, _ := widgetDef(typ)
 		if !d.Single {

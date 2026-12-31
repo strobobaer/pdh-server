@@ -179,6 +179,8 @@ type Part struct {
 	Note string `json:"note"`
 	// When: nur bei diesen Antworten nötig (Feld → Wert); leer = immer
 	When map[string]string `json:"when"`
+	// Per: Qty gilt je Stück dieser Angabe (Feld mit ganzen Zahlen zur Auswahl, z. B. sensors); BuyParts nennt die Gesamtmenge
+	Per string `json:"per"`
 }
 
 // For: die Vorlage zu den Feldern params eines Geräts – Werte, die es mit diesen Feldern nicht gibt (Luftdruck
@@ -204,7 +206,8 @@ func (t Template) For(params map[string]string) Template {
 	return t
 }
 
-// BuyParts: Einkaufsliste zu den Antworten params. Eine noch offene Frage lässt das Teil stehen.
+// BuyParts: Einkaufsliste zu den Antworten params, immer mit Gesamtmengen. Eine noch offene Frage lässt das Teil stehen, für
+// die Menge gilt dann ihre Vorgabe.
 func (t Template) BuyParts(params map[string]string) []Part {
 	var out []Part
 	params = t.With(params)
@@ -213,6 +216,19 @@ next:
 		for k, want := range p.When {
 			if got := params[k]; got != "" && got != want {
 				continue next
+			}
+		}
+		if p.Per != "" {
+			per := params[p.Per]
+			if per == "" {
+				per = t.question(p.Per).Default
+			}
+			qty, err1 := strconv.Atoi(p.Qty)
+			n, err2 := strconv.Atoi(strings.TrimSpace(per))
+			if err1 == nil && err2 == nil { // sonst (von Hand geänderter Wert) bleibt die Menge je Stück mit Zusatz stehen
+				p.Qty = strconv.Itoa(qty * n)
+			} else {
+				p.Note = strings.TrimSuffix("je Stück zu „"+t.question(p.Per).Label+"“; "+p.Note, "; ")
 			}
 		}
 		out = append(out, p)
@@ -309,6 +325,19 @@ func (t *Template) check() error {
 		q.Min, q.Max, q.OnlyKey, q.OnlyVal = f.min, f.max, f.onlyIfKey, f.onlyIfValue
 		if q.Default == "" {
 			q.Default = f.Default
+		}
+	}
+	for _, p := range t.Parts {
+		if p.Per == "" {
+			continue
+		}
+		if _, err := strconv.Atoi(p.Qty); err != nil || len(fields[p.Per].Options) == 0 {
+			return fmt.Errorf("Teil %q: Menge je %q geht nicht", p.Name, p.Per)
+		}
+		for _, o := range fields[p.Per].Options {
+			if n, err := strconv.Atoi(o); err != nil || n < 1 {
+				return fmt.Errorf("Teil %q: %q hat keine Anzahl zur Auswahl", p.Name, p.Per)
+			}
 		}
 	}
 	units := map[string]blockValue{}

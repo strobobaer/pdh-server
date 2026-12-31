@@ -24,6 +24,24 @@ im Kapitel „Versionen & Updates“ an.
 - Internetzugang: Der Schlüssel des eigenen Zertifikats lässt sich nur setzen und entfernen, nie anzeigen. Er steht nicht in der Datenbank, in Protokollen oder Sicherungen; das Kennwort der Datei wird gleich nach dem Öffnen verworfen.
 - Internetzugang: Zertifikat und Schlüssel lassen sich nur hochladen, wenn das PDH über https:// geöffnet ist. Über http:// fehlen die Felder, und der Server lehnt es ab.
 
+## [0.82.531] – 2026-12-31
+
+### Geändert
+- Druckvorschau: Hat eine Dokumentart keine Standardvorlage, stehen dort jetzt trotzdem alle freigegebenen Vorlagen zur Wahl, zum Beispiel Hoch- und Querformat der Werkzeugauswertung.
+- Werkzeugauswertung: „Letzte Monate“ hat jetzt richtige Knöpfe, und bei mittlerer Fensterbreite nutzen die Tabellen den Platz besser.
+- ESPPDH: Die gedruckte Einkaufsliste nennt das Gerät und die Vorlage.
+
+### Behoben
+- ESPPDH: Eine eigene Vorlage lässt sich erst freigeben, wenn alle Änderungen gespeichert sind – bisher wurde ohne Rückfrage der alte Stand freigegeben.
+- ESPPDH: Die Einkaufsliste nennt immer die ganze Menge, bei „Plattenstärke“ mit zwei Sensoren also auch für Wandler, Widerstände und Dioden.
+- ESPPDH: Das Rechenbeispiel einer Vorlage nimmt einen Wert aus dem Messbereich statt immer 10.
+- ESPPDH: Auf dem Handy ragen die Aufzählungspunkte der Gefahrenhinweise nicht mehr aus der Karte.
+- Werkzeugauswertung: Die Arbeitszeit in Euro wird erst am Ende gerundet, die Summe stimmt jetzt auf den Cent.
+- Werkzeugauswertung: Der Titel der Druckvorschau zeigt das Datum in deutscher Schreibweise, auf der nächsten Seite steht die Gruppe wieder über den Zeilen, und die Spalte „Wert“ in Excel ist nicht mehr so breit.
+- Internetzugang: Lange Adressen brechen nur noch an einem Punkt um, und die Ziele stehen bei beiden Servern in derselben Reihenfolge.
+- Etiketten-Designer: Der Hinweis auf einen zu kleinen QR-Code erscheint auch nach „Rückgängig“ und „Wiederholen“ und verschiebt die Zeichenfläche nicht mehr.
+- Startseite: Die Kacheln „Tabelle“, „Zeitstrahl“, „Schichtplan“ und „Lageplan“ erzeugen keine Meldungen mehr im Sicherheitsbericht.
+
 ## [0.82.530] – 2026-12-31
 
 ### Neu

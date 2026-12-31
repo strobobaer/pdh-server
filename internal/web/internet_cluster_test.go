@@ -28,6 +28,33 @@ func clusterEnv(t *testing.T, v *inet.ClusterView) *inetWebFix {
 	return f
 }
 
+// Beide Server zeigen ihre Ziele in derselben Reihenfolge, gleich wie der Agent antwortet und wie die Quellenlisten sortiert sind.
+func TestInternetRowsSameOrder(t *testing.T) {
+	apt := func(h string) inet.Target {
+		return inet.Target{Key: "apt:https:" + h + ":443", Host: h, Purpose: "Betriebssystem-Updates"}
+	}
+	base := inet.Targets()
+	res := []inet.Result{{Key: "apt:https:b.example:443"}, {Key: "apt:https:a.example:443"}}
+	for _, x := range base {
+		res = append(res, inet.Result{Key: x.Key, State: inet.StateOK})
+	}
+	hosts := func(rows []inetRow) (out []string) {
+		for _, r := range rows {
+			out = append(out, r.Host)
+		}
+		return out
+	}
+	own := hosts(inetRows("de", append([]inet.Target{apt("b.example"), apt("a.example")}, base...), res))
+	slices.Reverse(res)
+	peer := hosts(inetPeerRows("de", append([]inet.Target{apt("a.example"), apt("c.example")}, base...), res))
+	if len(own) != len(res) || !slices.Equal(own, peer) || slices.Index(own, "a.example") > slices.Index(own, "b.example") {
+		t.Errorf("Reihenfolge:\n%v\n%v", own, peer)
+	}
+	if p := (inetRow{Host: "registry-1.docker.io"}).HostParts(); !slices.Equal(p, []string{"registry-1.", "docker.", "io"}) {
+		t.Errorf("Umbruchstellen: %q", p)
+	}
+}
+
 func panel(f *inetWebFix) string {
 	return f.doAt(f.h.InternetPanelWeb, http.MethodGet, inetURL, users.RoleAdmin, nil).Body.String()
 }
@@ -140,7 +167,7 @@ func TestInternetClusterProbe(t *testing.T) {
 		}
 		return orig(ctx, method, path, body, out)
 	}
-	b := f.post(f.h.InternetProbeWeb, nil).Body.String()
+	b := strings.ReplaceAll(f.post(f.h.InternetProbeWeb, nil).Body.String(), "<wbr>", "")
 	for _, want := range []string{"Dieser Server</h3>", "Anderer Server „server-zwei“", "dort.example", "Nicht erreichbar"} {
 		if !strings.Contains(b, want) {
 			t.Errorf("ohne %q", want)
