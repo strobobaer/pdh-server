@@ -10,6 +10,55 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.534] – 2026-12-31
+
+### Neu
+- Cloudflare-Geräte: Anlagenterminals außerhalb des Firmennetzes können das PDH über einen zweiten eigenen Namen bei Cloudflare erreichen, ohne dass sich dort jemand anmeldet. Ab Werk aus; mit einem echten Cloudflare-Konto und an einem echten Terminal noch nicht erprobt, und die Terminal-Software muss es unterstützen.
+- Cloudflare-Geräte: Jedes Terminal bekommt einen eigenen Zugang, holt ihn selbst ab und behält ihn: Das PDH erneuert ihn rechtzeitig und warnt 30 Tage vor dem Ablauf. Es genügt, wenn das Terminal im Haus oder über das Tailnet da war.
+- Startseite: Neues Widget „Terminals über Cloudflare“ mit Zustand, Zahl der Terminals und Warnung vor dem Ablauf.
+
+### Sicherheit
+- Ein Terminal kommt über Cloudflare nur mit gültigem Zugang und Kopplung desselben Terminals herein. Vertauschte Zugänge weist das PDH ab und meldet sie; Sperren und Entkoppeln wirken sofort, auch auf offene Verbindungen und auf ein noch nicht abgeholtes Geheimnis.
+- Einen bei Cloudflare abgeschalteten Zugang lässt das PDH nie von selbst wieder zu. Du gibst ihn nach einer Prüfung wieder frei oder ersetzt ihn.
+- Terminals: Falsche Codes oder Geheimnisse aus dem Internet sperren nicht mehr die Terminals im Haus. Gezählt wird je Terminal oder Adresse, beim Koppeln über Cloudflare zusätzlich gemeinsam.
+- Testkopie: Eine Kopie der Daten übernimmt die Zugänge „Cloudflare-Geräte“ nicht mehr und ändert dort nichts am echten Betrieb.
+- Anmeldung mit Karte: Über „Cloudflare-Geräte“ nimmt das PDH von sich aus nie eine Karte an. Neu lässt sie sich dort als zweite Stufe neben „nur Tailnet“ für gekoppelte Terminals mit eigenem Zugang erlauben; Handys, PCs und andere Terminals bleiben ausgeschlossen.
+- Das Recht „Cloudflare-Geräte“ gilt jetzt auch für die Zugänge der Terminals und heißt entsprechend; wer es hat, ändert sich nicht.
+
+## [0.82.533] – 2026-12-31
+
+### Neu
+- SSH im Verbund: Der befristete SSH-Zugang über Cloudflare lässt sich jetzt auch mit zwei Servern freischalten – nur am aktiven Server und höchstens 24 Stunden. Mit einem echten Cloudflare-Konto ist das noch nicht erprobt; Karte und Handbuch sagen, was du selbst prüfen sollst.
+- Widget „Server-Zugänge“: Es zeigt, wann der SSH-Zugang wegen eines Rollentauschs geschlossen wurde.
+
+### Geändert
+- SSH über Cloudflare: Der Zugang endet genau mit seiner Frist, nicht erst bis zu fünf Minuten später.
+- SSH über Cloudflare: Karte und Handbuch sagen, dass eine laufende SSH-Sitzung nach dem Ausschalten weiterlaufen kann und wie du sie beendest.
+
+### Sicherheit
+- SSH im Verbund: Jedes Freischalten braucht dein Kennwort und eine eigene Bestätigung. Der Zugang endet bei jedem Rollentausch und ist danach neu freizuschalten.
+- SSH im Verbund: Der Zugang bleibt zu, solange nicht feststeht, dass auch der andere Server ihn schließen könnte: erreichbar, passiv, gleiche Version, gleicher Datenschlüssel, gleicher Tunnel-Token, kein laufendes Update.
+- SSH im Verbund: Der Zugang geht nur auf und bleibt nur offen, wenn am Tunnel nachweislich dieser Server hängt. Hängt ein anderer oder ein weiterer Rechner daran, schließt das PDH sofort.
+- SSH im Verbund: Die Access-Anwendung legt immer das PDH an; selbst angelegte gehen nur am Einzelserver.
+- SSH über Cloudflare: Gelingt das Schließen nicht, versucht es das PDH jede Minute wieder, auch wenn die Datenbank kurz nicht lesbar ist.
+- SSH im Verbund: Findet das PDH bei Cloudflare einen eigenen SSH-Zugang, den es nicht als offen kennt, entfernt es ihn und meldet das. Bleibt etwas stehen, das nicht sicher vom PDH stammt, warnt es, dass der Zugang darüber noch offen sein kann.
+- SSH im Verbund: Führt im Tunnel schon ein anderes SSH-Ziel zu diesem Server, lässt sich der Zugang nicht freischalten. Die Meldung nennt Name und Ziel und was du bei Cloudflare entfernen musst.
+- SSH über Cloudflare: Ein Name, der zu den Cloudflare-Geräten oder zum Kennwort-Tresor gehört, lässt sich nicht für den SSH-Zugang verwenden.
+
+## [0.82.532] – 2026-12-31
+
+### Neu
+- Internetzugang: Der Server kann sich an einem Proxy mit https:// mit einem eigenen Zertifikat ausweisen. Du wählst die Datei des Betreuers (.p12, .pfx oder .pem), „Prüfen“ zeigt Inhaber, Ablauf und ob der Proxy sie annimmt. Im Verbund bekommen es beide Server. Erprobt ist es bisher nur im Labor; frag vorher den Betreuer deiner Firewall.
+- Internetzugang: 60, 30 und 7 Tage vor dem Ablauf des eigenen Zertifikats bekommen die Administratoren eine Nachricht, auch das Widget zeigt den Ablauf.
+- Internetzugang: Die Freigabeliste fragt den Betreuer auch nach dem eigenen Zertifikat.
+
+### Geändert
+- Internetzugang: „Prüfen“ sagt bei einem Proxy mit https:// genauer, woran es liegt: Der Server vertraut dem Proxy nicht, der Proxy verlangt ein Zertifikat, oder er nimmt das eingetragene nicht an. Ein abgelaufenes Zertifikat des Proxys oder eine falsche Uhr am Server nennt es eigens.
+
+### Sicherheit
+- Internetzugang: Der Schlüssel des eigenen Zertifikats lässt sich nur setzen und entfernen, nie anzeigen. Er steht nicht in der Datenbank, in Protokollen oder Sicherungen; das Kennwort der Datei wird gleich nach dem Öffnen verworfen.
+- Internetzugang: Zertifikat und Schlüssel lassen sich nur hochladen, wenn das PDH über https:// geöffnet ist. Über http:// fehlen die Felder, und der Server lehnt es ab.
+
 ## [0.82.531] – 2026-12-31
 
 ### Geändert

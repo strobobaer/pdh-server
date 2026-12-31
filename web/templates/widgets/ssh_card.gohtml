@@ -198,17 +198,22 @@
     <form hx-post="/admin/server-config/ssh/disable" hx-target="closest .ssh-card" hx-swap="outerHTML" hx-disabled-elt="find button"><button class="btn btn-primary" type="submit" data-ssh-id="disable"><i class="ti ti-lock" aria-hidden="true"></i> {{t "Ausschalten"}}</button></form>
   </div>
   {{end}}
-  {{else if and .CanAct (not .Mirror) (not .Cluster)}}
+  {{else if and .CanAct .CanOpen}}
   <form class="ssh-sec" data-ssh-form data-settings-watch="{{t "SSH-Zugang"}}" hx-post="/admin/server-config/ssh/enable" hx-target="closest .ssh-card" hx-swap="outerHTML" hx-disabled-elt="find button">
     <p class="ssh-h">{{t "Freischalten"}}</p>
     <div class="ssh-grid">
       <label><span>{{t "Name im Internet"}}</span><input class="form-input" type="text" name="host" value="{{.Host}}" autocomplete="off" spellcheck="false"{{if .Zone}} placeholder="ssh.{{.Zone}}"{{end}}></label>
       <label><span>{{t "Erlaubte E-Mail-Adressen (Komma getrennt)"}}</span><input class="form-input" type="text" name="emails" value="{{.Emails}}" autocomplete="off" spellcheck="false" placeholder="name@firma.de"></label>
       <label><span>{{t "Offen für"}}</span><select class="form-input" name="duration" data-ssh-dur>{{range .Durations}}<option value="{{.Key}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
-      <label><span>{{t "Eigene Access-Anwendung (nur falls du sie selbst angelegt hast)"}}</span><input class="form-input" type="text" name="own_app" value="{{.OwnApp}}" autocomplete="off" spellcheck="false" placeholder="{{t "Name oder Kennung"}}"></label>
-      <label><span>{{t "Dein Kennwort (nötig für neue Adressen und „bis ich ausschalte“)"}}</span><input class="form-input" type="password" name="password" autocomplete="current-password"></label>
+      {{if not .Cluster}}<label><span>{{t "Eigene Access-Anwendung (nur falls du sie selbst angelegt hast)"}}</span><input class="form-input" type="text" name="own_app" value="{{.OwnApp}}" autocomplete="off" spellcheck="false" placeholder="{{t "Name oder Kennung"}}"></label>{{end}}
+      <label><span>{{if .Cluster}}{{t "Dein Kennwort"}}{{else}}{{t "Dein Kennwort (nötig für neue Adressen und „bis ich ausschalte“)"}}{{end}}</span><input class="form-input" type="password" name="password" autocomplete="current-password"></label>
     </div>
+    {{if .Cluster}}
+    <p class="ssh-note ssh-l-info"><i class="ti ti-arrows-exchange" aria-hidden="true"></i> <span>{{t "Der Zugang führt nur zum aktiven Server. Er endet bei jedem Rollentausch, spätestens nach der gewählten Dauer, und ist dann neu freizuschalten."}}</span></p>
+    <label class="ssh-chk"><input type="checkbox" name="confirm_cluster" value="on" data-ssh-cl{{if .Locks}} disabled{{end}}><span>{{t "Ich weiß, dass das noch nicht erprobt ist, und sehe nach dem Ausschalten und nach jedem Rollentausch im Cloudflare-Konto nach."}}</span></label>
+    {{else}}
     <label class="ssh-chk" data-ssh-unl hidden><input type="checkbox" name="confirm_unlimited" data-ssh-unl-box><span>{{t "Ja, der Zugang bleibt ohne Frist offen, bis ich ihn selbst ausschalte."}}</span></label>
+    {{end}}
     <label class="ssh-chk"><input type="checkbox" name="enable" value="on" data-ssh-on{{if .Locks}} disabled{{end}}><span>{{t "SSH-Zugang freischalten. Cloudflare Access verlangt dann eine Anmeldung, bevor ein Rechner den sshd erreicht."}}</span></label>
     <div class="ssh-top">
       <button class="btn btn-primary" type="submit" data-ssh-go data-ssh-id="enable" disabled><i class="ti ti-lock-open" aria-hidden="true"></i> {{t "Freischalten"}}</button>

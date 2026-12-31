@@ -21,6 +21,10 @@ import (
 // keyAuthCardsTailnetOnly: „1“ = Karten nur aus dem Tailnet (app_settings).
 const keyAuthCardsTailnetOnly = "auth_cards_tailnet_only"
 
+// keyAuthCardsCFTerminals: „1“ = zusätzlich gekoppelte Terminals mit eigenem Zugang über Cloudflare (warp_term.go). Gilt nur
+// zusammen mit keyAuthCardsTailnetOnly.
+const keyAuthCardsCFTerminals = "auth_cards_cloudflare_terminals"
+
 // keyAuthCardNetsExplicit: „1“ = Kartennetze sind ausdrücklich gewählt (app_settings). Gesetzt mit dem
 // ersten Haken „Karten erlaubt“; bleibt, wenn der letzte Haken ohne Zutun eines Administrators wegfällt
 // (Übernahme aus UniFi/Omada). Dann gehen Karte und Namensauswahl nur noch an gekoppelten Terminals –
@@ -47,6 +51,8 @@ type namedPrefix struct {
 type authNetConfig struct {
 	Inside, Cards []namedPrefix
 	TailnetOnly   bool
+	// CFTerminals: Bei TailnetOnly gehen Karten auch an gekoppelten Terminals mit eigenem Zugang über Cloudflare.
+	CFTerminals bool
 	// Broken: die Einstellungen waren nicht lesbar – dann ist nichts innen oder ein Kartennetz.
 	Broken bool
 	// InsideBad/CardsBad: ein Netz ist dafür angehakt, hat aber keinen (ganz) lesbaren
@@ -208,14 +214,15 @@ func (h *Handler) loadAuthNets(ctx context.Context) authNetConfig {
 		log.Warn().Err(err).Str("bereich", "auth").Msg("netze für innen/außen nicht lesbar")
 		return authNetConfig{Broken: true}
 	}
-	var tailOnly, explicit, autoSet *string
+	var tailOnly, cfTerms, explicit, autoSet *string
 	if err := h.db.QueryRow(ctx, `SELECT (SELECT value FROM app_settings WHERE key = $1), (SELECT value FROM app_settings WHERE key = $2),
-		(SELECT value FROM app_settings WHERE key = $3)`,
-		keyAuthCardsTailnetOnly, keyAuthCardNetsExplicit, keyAuthAutoNets).Scan(&tailOnly, &explicit, &autoSet); err != nil {
+		(SELECT value FROM app_settings WHERE key = $3), (SELECT value FROM app_settings WHERE key = $4)`,
+		keyAuthCardsTailnetOnly, keyAuthCardNetsExplicit, keyAuthAutoNets, keyAuthCardsCFTerminals).Scan(&tailOnly, &explicit, &autoSet, &cfTerms); err != nil {
 		log.Warn().Err(err).Str("bereich", "auth").Msg("einstellungen für karten nicht lesbar")
 		return authNetConfig{Broken: true}
 	}
 	cfg.TailnetOnly = tailOnly != nil && strings.TrimSpace(*tailOnly) == "1"
+	cfg.CFTerminals = cfg.TailnetOnly && cfTerms != nil && strings.TrimSpace(*cfTerms) == "1"
 	cfg.CardsExplicit = cardNetsExplicit(explicit, cfg)
 	cfg.AutoOff = autoSet != nil && strings.TrimSpace(*autoSet) == "0"
 	return cfg
@@ -345,10 +352,12 @@ func authRangeWhy(p netip.Prefix) int {
 type requestOrigin struct {
 	Addr    netip.Addr
 	Via     originVia
-	Inside  bool   // zählt als innerhalb des Firmennetzes
-	CardNet bool   // aus einem Netz, in dem Karten angemeldet werden dürfen
-	Tailnet bool   // aus dem Tailnet
-	Net     string // Name des Netzes (längster passender Bereich)
+	Inside  bool // zählt als innerhalb des Firmennetzes
+	CardNet bool // aus einem Netz, in dem Karten angemeldet werden dürfen
+	Tailnet bool // aus dem Tailnet
+	// Terminal: über den eigenen Zugang eines Terminals bei Cloudflare (geprüft in warp_gate.go). Bleibt immer außerhalb.
+	Terminal bool
+	Net      string // Name des Netzes (längster passender Bereich)
 }
 
 // classifyOrigin teilt eine Anfrage ein. Im Zweifel außerhalb: Cloudflare (auch geprüfte Cloudflare-Geräte), fremde
@@ -427,6 +436,8 @@ func (o requestOrigin) Label(lang string) string {
 			return tr(lang, "außerhalb über Cloudflare")
 		}
 		return tr(lang, "außerhalb über Cloudflare (%s)", addr)
+	case o.Terminal:
+		return tr(lang, "außerhalb, Terminal über Cloudflare")
 	case o.Via == viaWarp:
 		return tr(lang, "außerhalb, Cloudflare-Gerät")
 	case addr == "" || o.Via == viaUnknown:
@@ -449,7 +460,11 @@ func (o requestOrigin) Label(lang string) string {
 func (h *Handler) requestOrigin(r *http.Request) requestOrigin {
 	a, via := originAddr(r)
 	if via != viaDirect && via != viaProxy {
-		return classifyOrigin(a, via, authNetConfig{})
+		o := classifyOrigin(a, via, authNetConfig{})
+		if v, ok := warpVisitOf(r); ok {
+			o.Terminal = v.Device != ""
+		}
+		return o
 	}
 	return classifyOrigin(a, via, h.authNets(r.Context()))
 }

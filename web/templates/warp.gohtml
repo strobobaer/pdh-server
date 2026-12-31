@@ -16,65 +16,21 @@
 .wp-list li{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;padding:var(--sp-2) 0;border-top:1px solid var(--border);min-width:0}
 .wp-list li:first-child{border-top:0}
 .wp-list span{flex:1 1 200px;min-width:0;overflow-wrap:anywhere}
+.wp-list form{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;min-width:0}
+.wp-list form .form-input{flex:1 1 150px;width:auto;min-width:0;max-width:220px}
 .wp-form{display:flex;flex-wrap:wrap;gap:var(--sp-3);align-items:flex-end}
 .wp-form label{flex:1 1 220px;min-width:0;max-width:420px;font-size:var(--fs-sm)}
 .wp-form .form-input{width:100%}
 .wp-act{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
 </style>
-<div id="wp-main"{{if .C.Busy}} hx-get="{{.Path}}" hx-trigger="every 4s" hx-select="#wp-main" hx-target="#wp-main" hx-swap="outerHTML"{{end}}>
+<div id="wp-main"{{if .Busy}} hx-get="{{.Path}}" hx-trigger="every 4s" hx-select="#wp-main" hx-target="#wp-main" hx-swap="outerHTML"{{end}}>
 {{if not .Settings}}<h1 style="font-size:var(--fs-xl);font-weight:600"><i class="ti ti-device-mobile-check" aria-hidden="true"></i> {{t "Cloudflare-Geräte"}}</h1>{{end}}
 <p class="wp-note">{{t "Zugelassene Personen erreichen das PDH mit Handy oder PC von unterwegs über die Cloudflare-App (Cloudflare One, früher WARP). Dafür gibt es einen eigenen Namen; die bisherige Adresse und Tailscale bleiben unverändert. Im PDH meldet sich jeder wie gewohnt an."}} <a href="/help#cloudflare-geraete">{{t "Anleitung im Handbuch"}}</a></p>
 {{if .ReadOnly}}<div class="card wp-card" role="status"><i class="ti ti-info-circle" aria-hidden="true"></i> {{t "Dies ist der Spiegelserver: Hier ist alles nur zum Lesen. Am aktiven Server ändern."}}</div>{{end}}
 {{if .Notice}}<div data-answer="ok" class="card wp-card" role="status" style="border-color:var(--ok)"><i class="ti ti-circle-check wp-ok" aria-hidden="true"></i> {{.Notice}}</div>{{end}}
 {{if .Err}}<div data-answer="err" class="card wp-card wp-err" role="alert" style="border-color:var(--err);white-space:pre-line"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{.Err}}</div>{{end}}
 
-<div class="card wp-card" id="wp-state">
-  <div class="card-title"><span><i class="ti ti-shield-lock" aria-hidden="true"></i> {{t "Zugang"}}</span></div>
-  <dl class="wp-dl">
-    <dt>{{t "Zustand"}}</dt><dd role="status">
-      {{if .Resting}}<span class="wp-err"><i class="ti ti-player-pause" aria-hidden="true"></i> {{t "ruht: Der Schutz bei Cloudflare ließ sich mehrmals nicht prüfen. Bis eine Prüfung gelingt, kommt niemand herein."}}</span>
-      {{else if .C.Open}}<span class="wp-ok"><i class="ti ti-circle-check" aria-hidden="true"></i> {{t "eingeschaltet"}}</span>
-      {{else if eq .C.Phase "oeffnet"}}<i class="ti ti-loader" aria-hidden="true"></i> {{t "wird eingeschaltet"}}{{if .C.Step}}: {{t .C.Step}}{{end}}
-      {{else if eq .C.Phase "schliesst"}}<span class="wp-warn"><i class="ti ti-loader" aria-hidden="true"></i> {{t "geschlossen, wird bei Cloudflare noch abgebaut"}}</span>
-      {{else}}{{t "ausgeschaltet"}}{{end}}</dd>
-    {{if .C.Active}}<dt>{{t "Adresse"}}</dt><dd>{{if .C.Open}}<a href="{{.C.URL}}" target="_blank" rel="noopener noreferrer">{{.C.URL}}</a>{{else}}{{.C.URL}}{{end}}</dd>{{end}}
-    <dt>{{t "Zugelassene Personen"}}</dt><dd>{{.Count}}</dd>
-    {{if .C.Open}}<dt>{{t "Eingeschaltet"}}</dt><dd>{{.C.AtText}}</dd>
-    <dt>{{t "Zugriffsregel geprüft"}}</dt><dd>{{.C.RuleText}}{{if .C.RuleErr}} <span class="wp-warn">– {{t .C.RuleErr}}</span>{{end}}</dd>
-    <dt>{{t "Von außen geprüft"}}</dt><dd>{{.C.CheckText}}{{if .C.CheckErr}} <span class="wp-warn">– {{t .C.CheckErr}}</span>{{else}} <span class="wp-ok">– {{t "ohne Anmeldung kommt niemand durch"}}</span>{{end}}</dd>{{end}}
-    {{if and (not .C.Active) (not .C.ClosedAt.IsZero)}}<dt>{{t "Zuletzt geschlossen"}}</dt><dd>{{.C.ClosedText}}{{if .C.ClosedWhy}} – {{t .C.ClosedWhy}}{{end}}</dd>{{end}}
-  </dl>
-  {{if and .C.Err (not .C.Open)}}<p class="wp-note wp-err"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{t .C.Err}}</p>{{end}}
-  {{if .C.CloseErr}}<p class="wp-note wp-warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{t "Noch offen:"}} {{.C.CloseErr}}. {{t "Das PDH versucht es jede Minute erneut."}}</p>{{end}}
-  {{if .C.RuleNote}}<p class="wp-note wp-warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{t .C.RuleNote}}. {{t "Ins PDH kommt weiter nur, wer hier zugelassen ist."}}</p>
-  {{else if .Stale}}<p class="wp-note wp-warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{t "In der Zugriffsregel bei Cloudflare fehlt noch jemand, der hier zugelassen ist."}}</p>{{end}}
-  {{if .C.Rest}}<div class="wp-note wp-warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{t "Bei Cloudflare steht noch etwas mit dem Kennzeichen oder unter einem reservierten Namen des PDH, das nicht zum jetzigen Zugang gehört. Das PDH löscht es nicht. Bitte dort prüfen; gehört es zu keinem anderen PDH, von Hand entfernen:"}}<ul>{{range .C.Rest}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
-  {{if and .Can (not .C.Active)}}
-    {{if .Block}}<ul class="wp-list">{{range .Block}}<li><i class="ti ti-info-circle" aria-hidden="true"></i><span>{{.}}</span></li>{{end}}</ul>
-    {{else if .LoginHint}}<p class="wp-note wp-warn">{{t .LoginHint}}</p>
-    {{else}}
-    <form method="POST" action="{{.Path}}/einschalten" class="wp-form" data-band-action>
-      <label>{{t "Eigener Name für die Geräte"}}<input class="form-input" name="host" required maxlength="200" autocomplete="off" spellcheck="false" value="{{if .HostIn}}{{.HostIn}}{{else if .C.Host}}{{.C.Host}}{{else}}intern.{{.Zone}}{{end}}"></label>
-      {{if .NeedPassword}}<label>{{t "Dein Kennwort"}}<input class="form-input" type="password" name="password" required autocomplete="current-password"></label>{{end}}
-      <button class="btn btn-primary" type="submit"><i class="ti ti-power" aria-hidden="true"></i> {{t "Einschalten"}}</button>
-    </form>
-    <p class="wp-note" style="margin-top:var(--sp-3)">{{t "Das PDH legt bei Cloudflare den Namen, eine Anwendung mit Zugriffsregel und das Ziel im Tunnel an und prüft von außen, dass ohne Anmeldung niemand durchkommt. Gelingt ein Schritt nicht, schließt es den Zugang wieder."}}</p>
-    {{end}}
-  {{end}}
-  {{if and .Can .Reserved}}<p class="wp-note">{{t "Reserviert: %s. Unter diesen Namen antwortet das PDH nicht, auch wenn bei Cloudflare noch etwas dorthin führt. Erst nach dem Freigeben lassen sie sich anders verwenden." .Reserved}}{{if .C.Cutting}} <b>{{t "Das Freigeben ist nicht fertig geworden. Bei Cloudflare kann ein Teil des Schutzes schon fehlen. Bitte noch einmal „Namen freigeben“ drücken."}}</b>{{else if .C.Kept}} {{t "Die Anwendung und ihre Zugriffsregel bleiben bei Cloudflare als Schutz davor stehen. Beim Wiedereinschalten benutzt das PDH sie weiter."}}{{end}}</p>
-  <div class="wp-note"><b>{{t "Vor dem Freigeben:"}}</b> {{t "Das PDH entfernt dann bei Cloudflare auch die Anwendung und die Zugriffsregel und achtet nicht mehr auf diese Namen. Sieh dort selbst nach, ob noch etwas zu diesem Server führt:"}}
-    <ul><li>{{t "DNS-Einträge (A, AAAA, CNAME), auch Platzhalter mit *"}}</li><li>{{t "Worker und Weiterleitungen für diese Namen"}}</li><li>{{t "weitere Tunnel und Platzhalter-Ziele im Tunnel"}}</li></ul></div>
-  {{if not .LoginHint}}<form method="POST" action="{{.Path}}/freigeben" class="wp-form" style="margin-bottom:var(--sp-3)" data-band-action data-pdh-confirm="{{t "Namen freigeben? Das PDH entfernt den Schutz bei Cloudflare und achtet danach nicht mehr auf diese Namen."}}">
-    {{if .NeedPassword}}<label>{{t "Dein Kennwort"}}<input class="form-input" type="password" name="password" required autocomplete="current-password"></label>{{end}}
-    <button class="btn" type="submit"><i class="ti ti-lock-open" aria-hidden="true"></i> {{t "Namen freigeben"}}</button>
-  </form>{{end}}{{end}}
-  <div class="wp-act">
-    {{if and .CanOff .C.Active (ne .C.Phase "schliesst")}}<form method="POST" action="{{.Path}}/ausschalten" data-band-action data-pdh-confirm="{{t "Zugang für Cloudflare-Geräte ausschalten? Die Geräte erreichen das PDH dann sofort nicht mehr über diese Adresse."}}"><button class="btn btn-danger" type="submit"><i class="ti ti-power" aria-hidden="true"></i> {{t "Ausschalten"}}</button></form>{{end}}
-    {{if and .Can (not .C.Busy)}}<form method="POST" action="{{.Path}}/pruefen" data-band-action><button class="btn" type="submit"><i class="ti ti-refresh" aria-hidden="true"></i> {{t "Jetzt prüfen"}}</button></form>{{end}}
-    {{if and .Can .C.Open (or .C.RuleNote .Stale)}}<form method="POST" action="{{.Path}}/regel" data-band-action><button class="btn" type="submit"><i class="ti ti-edit" aria-hidden="true"></i> {{t "Regel neu schreiben"}}</button></form>{{end}}
-  </div>
-  {{if not .Can}}{{if not .ReadOnly}}<p class="wp-note" style="margin:0">{{t "Schalten und Personen zulassen darf, wer die Rechte „Cloudflare-Geräte“ und „Cloudflare verwalten“ überall hat."}}</p>{{end}}{{end}}
-</div>
+{{template "warp-lane" .Dev}}
 
 {{if .Can}}
 <div class="card wp-card" id="wp-people">
@@ -96,6 +52,35 @@
 </div>
 {{end}}
 
+{{template "warp-lane" .Term}}
+{{if .CanOff}}
+<div class="card wp-card" id="wp-terminals">
+  <div class="card-title"><span><i class="ti ti-key" aria-hidden="true"></i> {{t "Terminals mit eigenem Zugang"}}</span></div>
+  {{if .TermsErr}}<p class="wp-note wp-warn">{{t "Die Terminals sind gerade nicht lesbar."}}</p>{{end}}
+  <ul class="wp-list">{{range .Terms}}<li><i class="ti {{.Icon}} wp-{{.State}}" aria-hidden="true"></i><span><b>{{.Name}}</b> · {{.Text}}
+      <br><small>{{if .Blocked.IsZero}}{{t "gültig bis"}} {{.ExpiresText}} · {{end}}{{t "zuletzt über Cloudflare:"}} {{.SeenText}}</small>
+      {{if .Err}}<br><small class="wp-err">{{t .Err}}</small>{{end}}{{if .CanDrop}}<br><small>{{t "Name bei Cloudflare:"}} {{.TokenName}}</small>{{end}}{{if .Off}}<br><small>{{t "Der Zugang gilt erst wieder, wenn du ihn wieder freigibst oder ersetzt."}}</small>{{end}}</span>
+    {{if .CanRenew}}<form method="POST" action="{{$.Path}}/terminalerneuern" data-band-action data-pdh-confirm="{{t "Zugang von %s erneuern? Das bisherige Geheimnis gilt noch 30 Tage, bis dahin holt das Terminal das neue ab." .Name}}"><input type="hidden" name="zugang" value="{{.ID}}"><button class="btn btn-small" type="submit" aria-label="{{t "Zugang von %s erneuern" .Name}}"><i class="ti ti-refresh" aria-hidden="true"></i> {{t "Erneuern"}}</button></form>{{end}}
+    {{if and .CanAgain (not $.LoginHint)}}<form method="POST" action="{{$.Path}}/terminalwieder" data-band-action data-pdh-confirm="{{t "%s wieder freigeben? Bei Cloudflare muss der Dienst-Token wieder eingeschaltet sein. Das PDH prüft die Regel und probt von außen." .Name}}"><input type="hidden" name="zugang" value="{{.ID}}">{{if $.NeedPassword}}<input class="form-input" type="password" name="password" required autocomplete="current-password" placeholder="{{t "Dein Kennwort"}}" aria-label="{{t "Dein Kennwort"}}">{{end}}<button class="btn btn-small" type="submit" aria-label="{{t "%s wieder freigeben" .Name}}"><i class="ti ti-check" aria-hidden="true"></i> {{t "Wieder freigeben"}}</button></form>{{end}}
+    {{if and .CanReplace (not $.LoginHint)}}<form method="POST" action="{{$.Path}}/terminalersetzen" data-band-action data-pdh-confirm="{{t "Zugang von %s ersetzen? Der alte wird sofort gesperrt. Das Terminal holt den neuen im Haus oder über das Tailnet ab, bis dahin kommt es über Cloudflare nicht herein." .Name}}"><input type="hidden" name="zugang" value="{{.ID}}">{{if $.NeedPassword}}<input class="form-input" type="password" name="password" required autocomplete="current-password" placeholder="{{t "Dein Kennwort"}}" aria-label="{{t "Dein Kennwort"}}">{{end}}<button class="btn btn-small" type="submit" aria-label="{{t "Zugang von %s ersetzen" .Name}}"><i class="ti ti-replace" aria-hidden="true"></i> {{t "Ersetzen"}}</button></form>{{end}}
+    {{if .CanDrop}}<form method="POST" action="{{$.Path}}/terminalzeile" data-band-action data-pdh-confirm="{{t "%s aus der Liste nehmen? Das PDH löscht den Dienst-Token dann nicht mehr. Hast du ihn bei Cloudflare von Hand gelöscht?" .Name}}"><input type="hidden" name="zugang" value="{{.ID}}"><button class="btn btn-small" type="submit" aria-label="{{t "%s aus der Liste nehmen" .Name}}"><i class="ti ti-x" aria-hidden="true"></i> {{t "Aus der Liste nehmen"}}</button></form>{{end}}
+    {{if .Blocked.IsZero}}<form method="POST" action="{{$.Path}}/terminalsperren" data-band-action data-pdh-confirm="{{t "%s sperren? Das Terminal kommt über Cloudflare sofort nicht mehr herein. Im Haus arbeitet es weiter." .Name}}"><input type="hidden" name="zugang" value="{{.ID}}"><button class="btn btn-small" type="submit" aria-label="{{t "%s sperren" .Name}}"><i class="ti ti-ban" aria-hidden="true"></i> {{t "Sperren"}}</button></form>{{end}}</li>
+  {{else}}<li><span>{{t "Noch kein Terminal hat einen eigenen Zugang."}}</span></li>{{end}}</ul>
+  {{if .Term.Can}}
+  {{if .Term.C.Busy}}<p class="wp-note">{{t "Während des Ein- und Ausschaltens lässt sich kein Terminal freigeben."}}</p>
+  {{else if .LoginHint}}<p class="wp-note wp-warn">{{t .LoginHint}}</p>
+  {{else}}
+  <form method="POST" action="{{.Path}}/terminalgeben" class="wp-form" data-band-action>
+    <label>{{t "Gekoppeltes Terminal"}}<select class="form-input" name="terminal" required><option value="">{{t "– bitte wählen –"}}</option>{{range .TermPick}}<option value="{{.ID}}">{{.Name}}{{if .Email}} · {{.Email}}{{end}}</option>{{end}}</select></label>
+    {{if .NeedPassword}}<label>{{t "Dein Kennwort"}}<input class="form-input" type="password" name="password" required autocomplete="current-password"></label>{{end}}
+    <button class="btn" type="submit"><i class="ti ti-key" aria-hidden="true"></i> {{t "Zugang geben"}}</button>
+  </form>
+  {{end}}{{end}}
+  <p class="wp-note" style="margin:var(--sp-3) 0 0">{{t "Das Terminal holt seinen Zugang selbst ab: im Haus über https oder über das Tailnet, nie über eine unverschlüsselte Adresse. Dafür braucht es eine Terminal-Software, die das kann. Das PDH erneuert den Zugang rechtzeitig und warnt vor dem Ablauf."}}</p>
+  <p class="wp-note" style="margin:var(--sp-2) 0 0">{{t "Ob sich Personen dort auch mit Karte anmelden dürfen, stellst du auf der Seite"}} <a href="/admin/network/tailnet#tn-cards">{{t "Tailnet"}}</a> {{t "unter „Anmeldung mit Karte“ ein."}}</p>
+</div>
+{{end}}
+
 <div class="card wp-card" id="wp-checks">
   <div class="card-title"><span><i class="ti ti-list-check" aria-hidden="true"></i> {{t "Prüfliste für das Cloudflare-Konto"}}</span></div>
   <p class="wp-note">{{t "Diese Einstellungen gelten für das ganze Konto. Das PDH sieht sie nur nach; ändern musst du sie bei Cloudflare."}}{{if .Checks}} {{t "Stand:"}} {{.C.ListText}}{{end}}</p>
@@ -111,5 +96,57 @@
   <div class="card-title"><span><i class="ti ti-info-circle" aria-hidden="true"></i> {{t "Datenschutz"}}</span></div>
   <p class="wp-note" style="margin:0">{{t "Cloudflare sieht, welche Person sich wann mit welchem Gerät anmeldet, und kann den Verkehr auf dem Weg zum PDH mitlesen. Läuft auf dem Gerät der ganze Verkehr durch die App, gilt das auch für andere Seiten. Kläre vorher mit Datenschutz und Betriebsrat, ob das für private Handys gewünscht ist."}}</p>
 </div>
+</div>
+{{end}}
+
+{{/* Karte „Zugang“ für einen der beiden Zugänge (warpLaneView) */}}
+{{define "warp-lane"}}
+<div class="card wp-card" id="{{if .Term}}wp-term-state{{else}}wp-state{{end}}">
+  <div class="card-title"><span>{{if .Term}}<i class="ti ti-device-tablet" aria-hidden="true"></i> {{t "Zugang für Terminals"}}{{else}}<i class="ti ti-shield-lock" aria-hidden="true"></i> {{t "Zugang für Handys und PCs"}}{{end}}</span></div>
+  {{if .Term}}<p class="wp-note">{{t "Ein Terminal außerhalb des Firmennetzes erreicht das PDH über einen zweiten Namen, ohne dass sich jemand bei Cloudflare anmeldet. Es weist sich mit einem eigenen Dienst-Token und seiner Kopplung aus. Beides muss zum selben Terminal gehören."}}</p>{{end}}
+  <dl class="wp-dl">
+    <dt>{{t "Zustand"}}</dt><dd role="status">
+      {{if .Resting}}<span class="wp-err"><i class="ti ti-player-pause" aria-hidden="true"></i> {{t "ruht: Der Schutz bei Cloudflare ließ sich mehrmals nicht prüfen. Bis eine Prüfung gelingt, kommt niemand herein."}}</span>
+      {{else if .C.Open}}<span class="wp-ok"><i class="ti ti-circle-check" aria-hidden="true"></i> {{t "eingeschaltet"}}</span>
+      {{else if eq .C.Phase "oeffnet"}}<i class="ti ti-loader" aria-hidden="true"></i> {{t "wird eingeschaltet"}}{{if .C.Step}}: {{t .C.Step}}{{end}}
+      {{else if eq .C.Phase "schliesst"}}<span class="wp-warn"><i class="ti ti-loader" aria-hidden="true"></i> {{t "geschlossen, wird bei Cloudflare noch abgebaut"}}</span>
+      {{else}}{{t "ausgeschaltet"}}{{end}}</dd>
+    {{if .C.Active}}<dt>{{t "Adresse"}}</dt><dd>{{if and .C.Open (not .Term)}}<a href="{{.C.URL}}" target="_blank" rel="noopener noreferrer">{{.C.URL}}</a>{{else}}{{.C.URL}}{{end}}</dd>{{end}}
+    <dt>{{if .Term}}{{t "Freigegebene Terminals"}}{{else}}{{t "Zugelassene Personen"}}{{end}}</dt><dd>{{.Count}}</dd>
+    {{if .C.Open}}<dt>{{t "Eingeschaltet"}}</dt><dd>{{.C.AtText}}</dd>
+    <dt>{{t "Zugriffsregel geprüft"}}</dt><dd>{{.C.RuleText}}{{if .C.RuleErr}} <span class="wp-warn">– {{t .C.RuleErr}}</span>{{end}}</dd>
+    <dt>{{t "Von außen geprüft"}}</dt><dd>{{.C.CheckText}}{{if .C.CheckErr}} <span class="wp-warn">– {{t .C.CheckErr}}</span>{{else}} <span class="wp-ok">– {{t "ohne Anmeldung kommt niemand durch"}}</span>{{end}}</dd>{{end}}
+    {{if and (not .C.Active) (not .C.ClosedAt.IsZero)}}<dt>{{t "Zuletzt geschlossen"}}</dt><dd>{{.C.ClosedText}}{{if .C.ClosedWhy}} – {{t .C.ClosedWhy}}{{end}}</dd>{{end}}
+  </dl>
+  {{if and .C.Err (not .C.Open)}}<p class="wp-note wp-err"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{t .C.Err}}</p>{{end}}
+  {{if .C.CloseErr}}<p class="wp-note wp-warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{t "Noch offen:"}} {{.C.CloseErr}}. {{t "Das PDH versucht es jede Minute erneut."}}</p>{{end}}
+  {{if .C.RuleNote}}<p class="wp-note wp-warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{t .C.RuleNote}}. {{t "Ins PDH kommt weiter nur, wer hier zugelassen ist."}}</p>
+  {{else if .Stale}}<p class="wp-note wp-warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{if .Term}}{{t "In der Zugriffsregel bei Cloudflare fehlt noch ein Terminal, das hier freigegeben ist."}}{{else}}{{t "In der Zugriffsregel bei Cloudflare fehlt noch jemand, der hier zugelassen ist."}}{{end}}</p>{{end}}
+  {{if .C.Rest}}<div class="wp-note wp-warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{t "Bei Cloudflare steht noch etwas mit dem Kennzeichen oder unter einem reservierten Namen des PDH, das nicht zum jetzigen Zugang gehört. Das PDH löscht es nicht. Bitte dort prüfen; gehört es zu keinem anderen PDH, von Hand entfernen:"}}<ul>{{range .C.Rest}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
+  {{if and .Can (not .C.Active)}}
+    {{if .Block}}<ul class="wp-list">{{range .Block}}<li><i class="ti ti-info-circle" aria-hidden="true"></i><span>{{.}}</span></li>{{end}}</ul>
+    {{else if .LoginHint}}<p class="wp-note wp-warn">{{t .LoginHint}}</p>
+    {{else}}
+    <form method="POST" action="{{.Path}}/{{.On}}" class="wp-form" data-band-action>
+      <label>{{if .Term}}{{t "Eigener Name für die Terminals"}}{{else}}{{t "Eigener Name für die Geräte"}}{{end}}<input class="form-input" name="host" required maxlength="200" autocomplete="off" spellcheck="false" value="{{if .HostIn}}{{.HostIn}}{{else if .C.Host}}{{.C.Host}}{{else if .Term}}terminal.{{.Zone}}{{else}}intern.{{.Zone}}{{end}}"></label>
+      {{if .NeedPassword}}<label>{{t "Dein Kennwort"}}<input class="form-input" type="password" name="password" required autocomplete="current-password"></label>{{end}}
+      <button class="btn btn-primary" type="submit"><i class="ti ti-power" aria-hidden="true"></i> {{t "Einschalten"}}</button>
+    </form>
+    <p class="wp-note" style="margin-top:var(--sp-3)">{{t "Das PDH legt bei Cloudflare den Namen, eine Anwendung mit Zugriffsregel und das Ziel im Tunnel an und prüft von außen, dass ohne Anmeldung niemand durchkommt. Gelingt ein Schritt nicht, schließt es den Zugang wieder."}}</p>
+    {{end}}
+  {{end}}
+  {{if and .Can .Reserved}}<p class="wp-note">{{t "Reserviert: %s. Unter diesen Namen antwortet das PDH nicht, auch wenn bei Cloudflare noch etwas dorthin führt. Erst nach dem Freigeben lassen sie sich anders verwenden." .Reserved}}{{if .C.Cutting}} <b>{{t "Das Freigeben ist nicht fertig geworden. Bei Cloudflare kann ein Teil des Schutzes schon fehlen. Bitte noch einmal „Namen freigeben“ drücken."}}</b>{{else if .C.Kept}} {{t "Die Anwendung und ihre Zugriffsregel bleiben bei Cloudflare als Schutz davor stehen. Beim Wiedereinschalten benutzt das PDH sie weiter."}}{{end}}</p>
+  <div class="wp-note"><b>{{t "Vor dem Freigeben:"}}</b> {{t "Das PDH entfernt dann bei Cloudflare auch die Anwendung und die Zugriffsregel und achtet nicht mehr auf diese Namen. Sieh dort selbst nach, ob noch etwas zu diesem Server führt:"}}
+    <ul><li>{{t "DNS-Einträge (A, AAAA, CNAME), auch Platzhalter mit *"}}</li><li>{{t "Worker und Weiterleitungen für diese Namen"}}</li><li>{{t "weitere Tunnel und Platzhalter-Ziele im Tunnel"}}</li></ul></div>
+  {{if not .LoginHint}}<form method="POST" action="{{.Path}}/{{.Free}}" class="wp-form" style="margin-bottom:var(--sp-3)" data-band-action data-pdh-confirm="{{t "Namen freigeben? Das PDH entfernt den Schutz bei Cloudflare und achtet danach nicht mehr auf diese Namen."}}">
+    {{if .NeedPassword}}<label>{{t "Dein Kennwort"}}<input class="form-input" type="password" name="password" required autocomplete="current-password"></label>{{end}}
+    <button class="btn" type="submit"><i class="ti ti-lock-open" aria-hidden="true"></i> {{t "Namen freigeben"}}</button>
+  </form>{{end}}{{end}}
+  <div class="wp-act">
+    {{if and .CanOff .C.Active (ne .C.Phase "schliesst")}}<form method="POST" action="{{.Path}}/{{.Off}}" data-band-action data-pdh-confirm="{{if .Term}}{{t "Zugang für Terminals ausschalten? Die Terminals erreichen das PDH dann sofort nicht mehr über diese Adresse."}}{{else}}{{t "Zugang für Cloudflare-Geräte ausschalten? Die Geräte erreichen das PDH dann sofort nicht mehr über diese Adresse."}}{{end}}"><button class="btn btn-danger" type="submit"><i class="ti ti-power" aria-hidden="true"></i> {{t "Ausschalten"}}</button></form>{{end}}
+    {{if and .Can (not .C.Busy)}}<form method="POST" action="{{.Path}}/{{.Check}}" data-band-action><button class="btn" type="submit"><i class="ti ti-refresh" aria-hidden="true"></i> {{t "Jetzt prüfen"}}</button></form>{{end}}
+    {{if and .Can .C.Open (or .C.RuleNote .Stale)}}<form method="POST" action="{{.Path}}/{{.Rule}}" data-band-action><button class="btn" type="submit"><i class="ti ti-edit" aria-hidden="true"></i> {{t "Regel neu schreiben"}}</button></form>{{end}}
+  </div>
+  {{if not .Can}}{{if not .ReadOnly}}<p class="wp-note" style="margin:0">{{t "Schalten und Personen zulassen darf, wer die Rechte „Cloudflare-Geräte“ und „Cloudflare verwalten“ überall hat."}}</p>{{end}}{{end}}
 </div>
 {{end}}

@@ -64,11 +64,12 @@ const (
 	sshDNSComment  = "PDH: SSH"
 	sshAppPrefix   = "PDH: SSH "
 	sshLogMax      = 20
+	sshOwnTarget   = "ssh://127.0.0.1:" // so schreibt das PDH sein Ziel in den Tunnel; nur daran gilt eines als eigen
 	sshWatchFirst  = 30 * time.Second
 	sshWatchEvery  = 5 * time.Minute
 	sshStepTimeout = 90 * time.Second
 	sshPendingFor  = 10 * time.Minute // vorläufige Frist während des Freischaltens
-	sshUnreadMax   = 3                // so viele Läufe ohne lesbares Access, dann wird geschlossen
+	sshUnreadMax   = 3                // so viele Läufe ohne lesbares Access (Verbund: oder ohne sichere Zuordnung des Tunnels), dann wird geschlossen
 	sshReportEvery = time.Hour        // derselbe Fehler wird höchstens so oft protokolliert und gemeldet
 )
 
@@ -139,7 +140,9 @@ type sshSaved struct {
 	AppMade, IngressAdded, DNSAdded bool
 
 	Node, Term string // Verbund: Server und Amtszeit der Freischaltung
-	Closing    string // Verbund: Schließen wegen Rollentausch steht seit … noch aus
+	Closing    string // Verbund: Schließen steht seit … noch aus
+	ClosingWhy string // … aus diesem Grund (sshWhy…)
+	Swept      string // „Server:Amtszeit“, für die bei Cloudflare nachgesehen ist
 	Rest       string // Namen mit Resten bei Cloudflare, die das PDH nicht eindeutig als eigene erkennt
 }
 
@@ -244,7 +247,7 @@ func sshLoadWith(get func(key string) string) sshSaved {
 		MadeOwnApp: get(sshKeyMadeOwnApp), MadeEmails: get(sshKeyMadeEmails),
 		AppID:   get(sshKeyAppID),
 		AppMade: get(sshKeyAppMade) == "1", IngressAdded: get(sshKeyIngress) == "1", DNSAdded: get(sshKeyDNS) == "1",
-		Node: get(sshKeyNode), Term: get(sshKeyTerm), Closing: get(sshKeyClosing), Rest: get(sshKeyRest),
+		Node: get(sshKeyNode), Term: get(sshKeyTerm), Closing: get(sshKeyClosing), ClosingWhy: get(sshKeyClosingWhy), Rest: get(sshKeyRest), Swept: get(sshKeySwept),
 	}
 }
 
@@ -468,7 +471,7 @@ func (h *Handler) sshCluster(ctx context.Context) (cluster bool, unread string) 
 }
 
 func sshClusterUnreadText(lang, why string) string {
-	return tr(lang, "Der Stand des Ausfallschutzes (pdh-ha) ist nicht lesbar (%s); deshalb gilt dieser Server vorsorglich als Verbund, und dort kommt der SSH-Zugang erst mit einer späteren Version.", why)
+	return tr(lang, "Der Stand des Ausfallschutzes (pdh-ha) ist nicht lesbar (%s); deshalb gilt dieser Server vorsorglich als Verbund, und der SSH-Zugang bleibt zu.", why)
 }
 
 // ── Tunnel-Ziele ────────────────────────────────────────────────────────────

@@ -12,6 +12,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 )
@@ -379,4 +380,36 @@ func TunnelIDs(token string) (account, tunnel string, err error) {
 		return "", "", errors.New("aus dem Tunnel-Token lassen sich Konto und Tunnel nicht lesen")
 	}
 	return t.A, t.T, nil
+}
+
+// TunnelConnectors nennt die Kennungen der Rechner (cloudflared), die gerade mit diesem Tunnel verbunden sind. Cloudflare
+// verteilt Anfragen auf alle. Fehlen client_id oder die Verbindungen (nach der API-Beschreibung darf beides fehlen), steht
+// "" in der Liste: Dort hängt etwas, aber niemand weiß wer. Die id des Eintrags ist laut Beschreibung die der Verbindung.
+func (c *Client) TunnelConnectors(ctx context.Context, account, tunnel string) ([]string, error) {
+	var list []struct {
+		Conns []struct {
+			Client  string `json:"client_id"`
+			Pending bool   `json:"is_pending_reconnect"` // getrennt, wird nur noch einige Minuten geführt
+		} `json:"conns"`
+	}
+	if _, err := c.do(ctx, http.MethodGet, "/accounts/"+url.PathEscape(account)+"/cfd_tunnel/"+url.PathEscape(tunnel)+"/connections", nil, &list); err != nil {
+		return nil, err
+	}
+	var out []string
+	add := func(id string) {
+		if id = strings.ToLower(id); !slices.Contains(out, id) {
+			out = append(out, id)
+		}
+	}
+	for _, x := range list {
+		if len(x.Conns) == 0 {
+			add("")
+		}
+		for _, k := range x.Conns {
+			if !k.Pending {
+				add(k.Client)
+			}
+		}
+	}
+	return out, nil
 }

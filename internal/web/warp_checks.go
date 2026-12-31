@@ -192,7 +192,7 @@ func (h *Handler) warpListRead(ctx context.Context, a *cfAccess, host string) (o
 }
 
 // warpListNote (unter warpMu) liest die Prüfliste neu und meldet einmal, wenn die Plätze knapp werden.
-func (h *Handler) warpListNote(ctx context.Context, c *warpState, now time.Time) {
+func (h *warpLane) warpListNote(ctx context.Context, c *warpState, now time.Time) {
 	a, err := h.warpAccess(ctx)
 	if err != nil || a.account == "" {
 		return

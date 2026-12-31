@@ -1,13 +1,13 @@
 # Proxy und Zertifikate für den Internetzugang (Kurzentwurf, 29.12.2026)
 
-**Status: vom Anwender bestätigt am 29.12.2026; Etappe 1 (0.82.507), 2 (0.82.518, samt Anmeldung über den Vermittler) und 3 (Verbund, 0.82.526) gebaut; es folgt Etappe 4 (nur noch das eigene Zertifikat).** Stand `main` 0.82.498, am Code gelesen; an keiner
+**Status: vom Anwender bestätigt am 29.12.2026; Etappe 1 (0.82.507), 2 (0.82.518, samt Anmeldung über den Vermittler), 3 (Verbund, 0.82.526) und 4 (eigenes Zertifikat, 0.82.532; auf Wunsch des Anwenders vor der Auskunft des Betreuers) gebaut.** Stand `main` 0.82.498, am Code gelesen; an keiner
 Firewall ausprobiert. Was über fremde Programme nicht belegt ist, steht als „offen“ da.
 
 **Antworten des Anwenders (29.12.2026):**
 
 | Frage | Antwort |
 |---|---|
-| Woran erkennt die Firewall das PDH? | Noch unbekannt; bekannt ist nur: Es gibt ein Stammzertifikat. Etappe 4 wartet auf den Betreuer. |
+| Woran erkennt die Firewall das PDH? | Noch unbekannt; bekannt ist nur: Es gibt ein Stammzertifikat. Etappe 4 sollte auf den Betreuer warten; am 31.12.2026 wollte der Anwender sie trotzdem gebaut haben. |
 | Womit anfangen? | Etappe 1: Stammzertifikat, „Verbindung prüfen“, Freigabeliste, Einzelserver. |
 | Darf die Firewall die Ziele des PDH aufbrechen? | Nein. Das Blatt bittet darum, sie auszunehmen. Das Zertifikat bleibt trotzdem eintragbar. |
 | Wann startet Docker neu? | Nur mit eigenem Häkchen beim Anwenden. |

@@ -51,6 +51,7 @@ var secretColumns = []secretColumn{
 	{"vpn_peers", "id", "psk_enc"},
 	{"le_certs", "name", "key_enc"},
 	{"le_certs", "name", "prev_key_enc"},
+	{"warp_terminals", "id", "secret_enc"},
 	{"it_snmp_profiles", "id", "community_enc"},
 	{"it_snmp_profiles", "id", "auth_secret_enc"},
 	{"it_snmp_profiles", "id", "priv_secret_enc"},

@@ -610,8 +610,15 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     Vorschrift → Pflicht (`lockLegalDuty`) → Anlage/Prüfpflicht, verknüpfen an der Anlage nur über `dutyLink`; das Kataster ändert nie eine Prüfpflicht außer der Verknüpfung `legal_duty_id`.
 
 25. **SSH im Verbund** (Entwurf `2026-12-28-ssh-verbund-design.md`): Etappen 1 bis 3 mit 0.82.492 gebaut, keine Migration
-    (`core/sshnode`, `cmd/pdh-ha/ssh_*.go`, `web/ssh_nodes.go`, `ssh_verbund.go`). Offen: Probe am Testverbund samt Cloudflare; erst
-    danach Etappe 4 (Freigabe im Verbund, Schalter `sshClusterOpen`). Dauerregeln: Hintergrundläufe schließen nur, sie öffnen nie;
+    (`core/sshnode`, `cmd/pdh-ha/ssh_*.go`, `web/ssh_nodes.go`, `ssh_verbund.go`). **Etappe 4 (Freigabe im Verbund,
+    höchstens 24 Stunden)** mit 0.82.533 gebaut (keine Migration, `ssh_cluster_open.go`), nur gegen nachgestelltes Cloudflare und Verbund
+    geprüft. Offen: Probe aller Etappen am Testverbund mit echtem Cloudflare; laufende SSH-Sitzungen überleben Frist und Ausschalten
+    (nur der Rollentausch beendet sie). Dauerregeln: Geöffnet wird im Verbund nur von Hand mit Kennwort und Haken; neue Voraussetzungen
+    kommen in `sshClusterBlock`/`sshClusterBad` (Ausfallschutz, gespeicherter Token) oder `sshConnectors`/`sshOriginCheckBad` (Cloudflare), im Zweifel zu.
+    Wer am Tunnel hängt, sagt nur der Vergleich der Kennungen (`client_id` bei Cloudflare gegen `connectorId` des eigenen cloudflared, Agent `GET /v1/ssh/connector`), nie die Zahl;
+    fremd oder mehrere = sofort zu, unklar (auch ein Eintrag ohne `client_id`) = höchstens `sshUnreadMax` Läufe im Minutentakt. Im Verbund keine selbst angelegte Access-Anwendung (`sshOwnAppBad`). Ein gescheitertes
+    Schließen oder Lesen setzt immer `sshSoon`; ohne lesbaren Stand löscht nur `sshCloseBlind` (Frist um oder seit dem Start `sshUnreadMax` Läufe nie lesbar, Eigentum bei Cloudflare belegt); als eigen gilt nur `sshOwnTarget`, andere Schreibweisen (`sshLocalTarget`) sperren nur; der Grund des Schließens steht in `closing_why`/`closed_why` (`sshWhyText`), nie fest „Rollentausch“.
+    Der Hinweis „nicht erprobt“ in Karte und Handbuch fällt erst nach bestandener Probe. Hintergrundläufe schließen nur, sie öffnen nie;
     Schlüsselaufträge an den anderen Server nur über `POST /v1/ssh/keys` von pdh-ha (nie über die Datenbank); ein Rollentausch
     wartet auf Cloudflare höchstens die feste Frist (`sshCloseHook`, läuft neben dem Kontext der Aktion). Bei Cloudflare löscht das
     Nachsehen nur, was `sshScan` je Ressource als belegt eigen liefert (Ziel und Anwendung nur zusammen über die AUD), Unklares wird nur gemeldet; offene Aufträge fallen nie aus der Liste.
@@ -781,7 +788,9 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     `update-agent/internet_proxy.go`, `web/internet_proxy.go`, `labor-proxy.sh`); offen Browserprüfung und Probe an einem echten Proxy. **Etappe 3**
     (Verbund; Plan `2026-12-31-proxy-etappe3.md`) mit 0.82.526 gebaut, keine Migration (`inet/node.go`, `pdh-ha/inet_job.go`,
     `update-agent/internet_node.go`, `web/internet_cluster.go`, `labor-verbund.sh`), im Labor mit zwei Servern geprüft; offen Probe am Testverbund samt Zeuge und Nextcloud (beide Server
-    zuerst auf 0.82.526). Es fehlt Etappe 4 (eigenes Zertifikat des PDH). PDH-Ziele soll die Firewall nicht aufbrechen.
+    zuerst auf 0.82.526). **Etappe 4** (eigenes Zertifikat des PDH mit Schlüssel, PEM und .p12/.pfx, auch im Verbund; Plan `2026-12-31-proxy-etappe4.md`) mit
+    0.82.532 gebaut, keine Migration (`inet/client.go`, `web/internet_ident.go`, `labor-ausweis.sh`), im Labor geprüft; offen Browserprüfung am Testverbund und
+    Probe an der echten Firewall (ob sie so arbeitet, ist unbekannt; Betreuer fragen). PDH-Ziele soll die Firewall nicht aufbrechen.
     Dauerregeln: Geändert wird nur im Skript `pdh-internet` (Wecker steht, bevor geschrieben wird; angefasst wird nur Eigenes); maßgeblich ist der
     Server, nie die Datenbank; geprüft wird immer in einem frischen Prozess und nur gegen feste Kennungen aus `inet.Targets`/`AptTargets`; neue
     Dienste mit Ziel im Internet dort eintragen; neue Sätze von Agent und Skript in `inetAgentTexts`.
@@ -796,6 +805,11 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     sie ab. Ziele des Vermittlers entscheidet nur `inet/outside.go`; mit Auflösung und Verbindungsaufbau bleibt er unter der Zeit der Probe
     (10 s); ein Tunnel ohne Daten endet nach 10 Minuten. Nextcloud ändert das Skript nur, wenn es den jetzigen Stand lesen kann (`nc_get`).
     `ALL_PROXY` wird nie gesetzt, `pdh-ha` bekommt keinen Proxy.
+    Dauerregeln zum eigenen Zertifikat: Es geht nur mit einem `https://`-Proxy und nur über den Vermittler; gezeigt wird es nur dem Proxy, nie einem Ziel dahinter
+    (`identPair`, `proxyConn`). Zertifikat und Schlüssel stehen nur in `/etc/pdh-internet/conf` (Zeile `ident=`), nie in einer eigenen Datei: Ältere Fassungen kopieren nur die ihnen bekannten Dateien. Mit Zertifikat startet der Vermittler aus `inet.RelayExeIdent` (`ausweis`), denn ältere Fassungen ersetzen `vermittler` durch ihr Programm, das sich nicht ausweist. Angaben zum Proxy liest nur `inet.ReadProxyStand` (ein Stand auf einmal, begrenzt), beurteilt nur über `Secrets()`/`Whole()`; das Skript fragt dafür den Agenten (`internet-angaben`). Ändern und Entfernen müssen auch mit beschädigtem Zertifikat gehen. Nennt der Dienst `ausweis`, ohne dass `cert=` da ist (`IdentLost`), gilt der Stand als beschädigt, nie als „ohne Zertifikat“. Hochladen nur über https (Anwender 31.12.2026): `requestIsHTTPS`, nie `requestHTTPS`; auch `http://localhost` zählt nicht. Das Kennwort einer .p12-Datei
+    verwirft die Seite gleich nach dem Öffnen, zum Agenten geht nur der entschlüsselte Inhalt. Ein gespeichertes Zertifikat gilt nur für dieselbe Adresse. Fehlt die Datei
+    oder passt sie nicht, startet der Vermittler nicht (nie ohne Ausweis weiter). Neue Proxy-Dateien in `inet.ProxyFiles` und `PROXYFILES`. Kennt der andere Server das Zertifikat
+    noch nicht (`NodeInfo.Ident`), lehnt der Verbund ab. Von Hand auf eine Fassung vor 0.82.532 zurück: Der Ausweis bleibt, solange dort niemand den Proxy ändert.
     Dauerregeln zum Verbund: Aufträge führt nur `pdh-ha` am aktiven Server (erst drüben, dann hier; der Stand samt Kennwort nur im Speicher, in `internet.json`
     nie Angaben); angewendet wird an jedem Server nur vom eigenen Agenten und Skript, mit eigenem Wecker. Den Fortschritt sagen die Zustandsdateien
     (`inet.ReadNode`), nie die Antwort eines Aufrufs. Bestätigt und zurückgenommen wird zuerst hier, dann zieht `pdh-ha` drüben nach. Von selbst nachgeholt wird nur
@@ -808,8 +822,17 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 
 36. **Cloudflare WARP** (Entwurf `2026-12-30-cloudflare-warp-design.md`, sechs Etappen, neben Tailscale nutzbar): **Etappe 1** (Handys und PCs über den
     vorhandenen Tunnel, Seite „Cloudflare-Geräte“) mit 0.82.519 gebaut (Migrationen 650/651, `warp*.go`, `core/cfaccess`,
-    `integrations/cloudflare/devices.go`), gegen ein nachgestelltes Cloudflare geprüft; offen Probe mit echtem Konto und Geräten (Anwender). Danach Etappe 2
-    (Terminals mit eigenem Zugang, Karten nur gekoppelt). Dauerregeln: Von selbst wird nur geschlossen oder verengt, nie geöffnet; Eingang im PDH erst nach
+    `integrations/cloudflare/devices.go`), gegen ein nachgestelltes Cloudflare geprüft; offen Probe mit echtem Konto und Geräten (Anwender). **Etappe 2**
+    (Terminals ohne Person, Dienst-Token je Terminal, Karten als zweite Stufe) mit 0.82.534 gebaut (Migrationen 730/731, `warp_lane.go`, `warp_term*.go`,
+    `integrations/cloudflare/service_tokens.go`, Vertrag `docs/terminal-cloudflare-api.md`), nur gegen ein nachgestelltes Cloudflare geprüft; offen die
+    Terminal-Software (eigenes Repository), Probe mit echtem Konto, Raspberry Pi und Kartenleser; Etappen 3–6 erst nach dieser Probe. Dauerregeln Etappe 2: Beide Zugänge laufen über
+    `warpLane` (`warpDev`, `warpTerm`) mit eigenem Namen, eigener Regel und eigenem Stand, nie vermischen. Hinein kommt ein Terminal nur mit Dienst-Token **und** Sitzung desselben
+    Geräts (`warpTermSession`); neue Wege, die ein Geräte-Geheimnis prüfen, fragen danach `warpTermSame`. Beenden immer zuerst im PDH (`warpTermMark`), dann Regel, dann Token;
+    gelöscht wird bei Cloudflare nur ein Token mit gemerkter Kennung und unverändertem Namen. Das Geheimnis verlässt das PDH nur über `TerminalCloudflareAPI`. Erneuert wird nur, was
+    das Terminal bestätigt hat; ein unklares Erneuern wird nie blind wiederholt. Karten von außen nur über `cardPlaceRule`: über Cloudflare-Geräte (`viaWarp`) nie von selbst, auch nicht wenn „nur Tailnet“ aus ist, sondern nur an einem Terminal mit eigenem Zugang und zweiter Stufe. Neue Texte dazu in die Liste in `i18n_test.go`. Der Eingang lässt nur
+    herein, was in `Proven` steht (Regel nachgelesen **und** von außen geprobt; schreibt nur `warpOpenSteps`/`warpProve`, der Lauf kürzt nur), und fragt je Anfrage `warpTermCurrent` (Gerät, Token **und** gespeicherter Stand samt `Proven`, nie die gemerkte Sicht). Wer ein Terminal-Gerät sperrt oder löscht, ruft in
+    derselben Transaktion `warpTermRevoke`; Sperrreihenfolge Gerät → Zugang, wie beim Abholen (`warpTermHand`). `cf_off` setzt der Lauf nur, zurück geht es nur mit `warpTermAgain` oder `warpTermReplace`. Verlängern und neues Geheimnis nur nach
+    `warpTermCheck` (Konto, Kennung, Name) und mit bedingter Vormerkung. Fehlversuche an Terminal-Wegen zählen nur über `terminalFailKey`, Koppeln über `terminalPairKeys`, nie über `clientIP`. Eine Testkopie nimmt den Stand beider Zugänge nicht mit. Dauerregeln: Von selbst wird nur geschlossen oder verengt, nie geöffnet; Eingang im PDH erst nach
     Regel und Probe von außen, beim Ausschalten zuerst zu. Jede Anfrage unter dem internen Namen prüft `WarpMiddleware` (Nachweis über
     `cfaccess.Verify`, Person aus `warp_people`), im Zweifel zu; die Herkunft `viaWarp` ist immer außerhalb. Bei Cloudflare gilt als eigen nur Name samt
     Marke (Tunnel-Ziel: Name samt AUD); anderes nur melden. Kontoweite Einstellungen liest das PDH nur. Ein Rollentausch wartet nie auf Cloudflare. Neue Wege,

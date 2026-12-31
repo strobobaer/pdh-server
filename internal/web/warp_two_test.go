@@ -43,7 +43,7 @@ func TestWarpCloseNotSaved(t *testing.T) {
 			l.wait()
 			open := func() bool {
 				v := l.h.warpGateNow(ctx)
-				_, why := l.h.warpAdmit(warpReq("intern.firma.de", ""), warpGateView{Open: v.Open && l.h.warpStop.Load() == 0 && l.h.warpShut.Load() == 0})
+				_, why := l.h.warpDev().warpAdmit(warpReq("intern.firma.de", ""), warpGateView{Open: v.Open && l.h.warpStop.Load() == 0 && l.h.warpShut.Load() == 0})
 				return why != warpNoOff
 			}
 			l.mu.Lock()
@@ -161,7 +161,7 @@ func TestWarpStaleSave(t *testing.T) {
 	old := l.now()
 	l.h.warpCloseStart(context.Background(), "")
 	l.wait()
-	l.h.warpRuleCheck(context.Background(), &old, time.Now())
+	l.h.warpDev().warpRuleCheck(context.Background(), &old, time.Now())
 	if l.now().Active() {
 		t.Error("„offen“ wieder zurückgeschrieben")
 	}

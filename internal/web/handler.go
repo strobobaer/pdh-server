@@ -596,13 +596,16 @@ type Handler struct {
 	sshForeign    atomic.Value                                                                  // []string: Namen mit SSH-Ziel im Tunnel ohne Cloudflare Access
 	sshKickOnce   sync.Once                                                                     // legt sshKickCh an
 	sshKickCh     chan struct{}                                                                 // Anstoß für den Lauf (GET ändert selbst nichts)
-	sshUnread     int                                                                           // Läufe in Folge ohne lesbares Access (nur unter sshMu)
+	sshUnread     int                                                                           // Läufe in Folge ohne sicheren Befund bei Cloudflare (nur unter sshMu)
+	sshLoadUnread int                                                                           // Läufe in Folge ohne lesbaren gespeicherten Stand (nur unter sshMu)
+	sshBlindShut  bool                                                                          // ohne lesbaren Stand geschlossen, der Vermerk fehlt noch (nur unter sshMu)
 	sshHAUnread   int                                                                           // Läufe in Folge ohne lesbaren pdh-ha-Stand (nur unter sshMu)
 	sshOrderHook   func(ctx context.Context, req sshOrderReq) (sshnode.OrderView, error) // nur Tests: Auftrag an pdh-ha (ssh_nodes.go)
 	sshOrdersHook  func(ctx context.Context) []sshnode.OrderView                         // nur Tests: Aufträge von pdh-ha
 	sshSoon        atomic.Bool                                                           // Verbund: der nächste Lauf kommt nach einer Minute (ssh_verbund.go)
 	sshGiveUntil   atomic.Int64 // bis dahin (Unix-Nanosekunden) nicht freischalten: pdh-ha gibt gerade ab (ohne sshMu gesetzt)
-	sshClusterOpen bool        // nur Tests: Freischalten im Verbund erlaubt (Etappe 4, sonst gesperrt)
+	sshScanBad     atomic.Value // string: warum die letzte Suche nach unbekannten Zugängen scheiterte, "" = gelungen (ssh_cluster_open.go)
+	sshConnectorHook func(ctx context.Context) (string, error) // nur Tests: Kennung des eigenen cloudflared statt vom Update-Agenten
 	sshRep        map[string]sshReport                                                          // zuletzt gemeldete Fehler (nur unter sshMu)
 	sshGetHook    func(key string) error                                                        // nur Tests: Lesen scheitern lassen
 	sshSetHook    func(key string) error                                                        // nur Tests: Speichern scheitern lassen
@@ -624,6 +627,7 @@ type Handler struct {
 	warpOutHook    func(ctx context.Context, c warpState) warpOutside       // nur Tests: Probe von außen
 	warpTell       func(ctx context.Context, body string)                   // nur Tests: statt systemNotify
 	warpShow       func(w http.ResponseWriter, d warpPageData)              // nur Tests: Seite ohne Rahmen
+	warpTerms      warpTermState                                            // Terminals mit eigenem Zugang (warp_lane.go, warp_term.go)
 
 	// Karte „Dieser Server“ (network_server.go)
 	netAgentHook func(ctx context.Context, method, path string, body, out any) error // nur Tests; nil = agentJSON

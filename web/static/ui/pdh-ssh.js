@@ -34,13 +34,13 @@
     if (!form) return;
     var on = form.querySelector('[data-ssh-on]'), go = form.querySelector('[data-ssh-go]');
     var dur = form.querySelector('[data-ssh-dur]'), row = form.querySelector('[data-ssh-unl]');
-    var conf = form.querySelector('[data-ssh-unl-box]');
+    var conf = form.querySelector('[data-ssh-unl-box]'), cl = form.querySelector('[data-ssh-cl]'); // cl: nur im Verbund
     function sync() {
       var unl = dur && dur.value === 'unbegrenzt';
       if (row) row.hidden = !unl;
-      if (go && on) go.disabled = !on.checked || (unl && conf && !conf.checked);
+      if (go && on) go.disabled = !on.checked || (unl && conf && !conf.checked) || (cl && !cl.checked);
     }
-    [on, dur, conf].forEach(function (x) { if (x && !x._sshWired) { x._sshWired = true; x.addEventListener('change', sync); } });
+    [on, dur, conf, cl].forEach(function (x) { if (x && !x._sshWired) { x._sshWired = true; x.addEventListener('change', sync); } });
     sync();
   }
 

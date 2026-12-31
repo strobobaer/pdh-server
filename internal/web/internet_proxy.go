@@ -1,6 +1,6 @@
 package web
 
-// Internetzugang, Karte „Proxy“. Das Kennwort geht mit „Prüfen“ genau einmal an den Update-Agenten; der hebt die geprüften
+// Internetzugang, Karte „Proxy“ (eigenes Zertifikat: internet_ident.go). Das Kennwort geht mit „Prüfen“ genau einmal an den Update-Agenten; der hebt die geprüften
 // Angaben zehn Minuten auf. „Anwenden“ schickt nur noch deren Kennung – die Seite bekommt das Kennwort nie zurück, und im
 // PDH und seiner Datenbank steht es nirgends.
 
@@ -28,6 +28,9 @@ type inetProxyState struct {
 	Relay   bool     `json:"relay"`
 	RelayUp bool     `json:"relay_up"`
 	ID      string   `json:"id"`
+
+	Cert *inet.Cert   `json:"cert"` // eigenes Zertifikat, nur öffentliche Angaben
+	Own  *inetCertRow `json:"-"`    // dasselbe für die Anzeige
 }
 
 type inetFoundProxy struct {
@@ -52,7 +55,9 @@ type inetProxyCard struct {
 	Missing            []string
 	Draft              *inetProxyDraft
 	Trial              []inetRow
-	NoneOK, PlainLogin bool // kein Ziel erreichbar; Anmeldung ginge unverschlüsselt zum Proxy
+	NoneOK, PlainLogin bool   // kein Ziel erreichbar; Anmeldung ginge unverschlüsselt zum Proxy
+	CertOpen, Again    bool   // Abschnitt „Eigenes Zertifikat“ aufgeklappt; die Datei ist noch einmal zu wählen
+	Unasked            string // der Proxy hat nicht nach dem Zertifikat gefragt: all | self | peer
 }
 
 func inetProxyKey(st inetAgentStatus) string {
@@ -62,8 +67,12 @@ func inetProxyKey(st inetAgentStatus) string {
 	return st.Proxy.ID
 }
 
-func inetProxyCardFor(st inetAgentStatus) (c inetProxyCard) {
+func inetProxyCardFor(lang string, st inetAgentStatus) (c inetProxyCard) {
 	c.Now = st.Proxy
+	if c.Now != nil {
+		c.Now.Own = c.Now.own(lang, time.Now())
+		c.CertOpen = c.Now.Own != nil
+	}
 	for _, f := range st.Found {
 		if f.Info {
 			c.Notes = append(c.Notes, f)
@@ -78,7 +87,8 @@ func inetProxyCardFor(st inetAgentStatus) (c inetProxyCard) {
 }
 
 func (p *inetPanel) proxyDraft(d *inetProxyDraft, targets []inet.Target) {
-	p.Proxy.Draft = d
+	d.Proxy.Own = d.Proxy.own(p.Lang, time.Now())
+	p.Proxy.Draft, p.Proxy.Unasked = d, inetUnasked(d.Results, d.Peer)
 	p.Proxy.Trial = inetRows(p.Lang, targets, d.Results)
 	p.Proxy.NoneOK = len(p.Proxy.Trial) > 0 && !slices.ContainsFunc(p.Proxy.Trial, func(r inetRow) bool { return r.Kind != "err" })
 	p.HA.trial(p.Lang, targets, d.Peer)
@@ -87,7 +97,7 @@ func (p *inetPanel) proxyDraft(d *inetProxyDraft, targets []inet.Target) {
 
 // inetProxyLines: Zeilen des Widgets.
 func inetProxyLines(lang string, st inetAgentStatus) (out []sshLine) {
-	c := inetProxyCardFor(st)
+	c := inetProxyCardFor(lang, st)
 	switch p := c.Now; {
 	case p != nil && p.Relay && !p.RelayUp:
 		out = append(out, sshLine{"err", "ti-plug-off", tr(lang, "Die Verbindung zum Proxy läuft nicht")})
@@ -95,6 +105,14 @@ func inetProxyLines(lang string, st inetAgentStatus) (out []sshLine) {
 		out = append(out, sshLine{"ok", "ti-route", tr(lang, "Proxy: %s", p.URL)})
 	case len(c.Found) > 0:
 		out = append(out, sshLine{"info", "ti-route", tr(lang, "Proxy am Server von Hand eingetragen")})
+	}
+	if c.Now != nil && c.Now.Own != nil {
+		own := c.Now.Own
+		text := tr(lang, "gültig bis %s", own.Until)
+		if own.Note != "" {
+			text = own.Note
+		}
+		out = append(out, sshLine{own.Kind, "ti-id-badge-2", tr(lang, "Eigenes Zertifikat für den Proxy") + ": " + text})
 	}
 	return out
 }
@@ -206,18 +224,25 @@ func (h *Handler) InternetProxyCheckWeb(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	ctx := r.Context()
-	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+	ident, identErr := inetIdentForm(w, r)
 	p := h.inetPanelFor(ctx, r)
 	in := struct{ url, user, pass, direct string }{r.FormValue("proxy_url"), strings.TrimSpace(r.FormValue("proxy_user")), r.FormValue("proxy_pass"), r.FormValue("proxy_direct")}
 	p.Proxy.URL, p.Proxy.User, p.Proxy.Direct, p.Proxy.Open = in.url, in.user, in.direct, true
+	p.Proxy.CertOpen = p.Proxy.CertOpen || ident.given || ident.off || identErr != nil
 	err := p.proxyBlocked()
 	if err == nil {
-		if _, e := inet.ParseProxyURL(in.url); e != nil {
+		if identErr != nil && in.url == "" { // zu groß: Auch die anderen Felder kamen nicht an
+			err = identErr
+		} else if addr, e := inet.ParseProxyURL(in.url); e != nil {
 			err = inField("proxy_url", inetTextErr(e))
 		} else if e := inet.CheckLogin(in.user, in.pass); e != nil {
 			err = inField("proxy_user", inetTextErr(e))
 		} else if _, e := inet.ParseExceptions(in.direct); e != nil {
 			err = inField("proxy_direct", inetTextErr(e))
+		} else if identErr != nil {
+			err = identErr
+		} else if e := (inet.Proxy{URL: addr}).IdentFits(); e != nil && ident.given {
+			err = inField("proxy_url", inetTextErr(e))
 		}
 	}
 	targets := h.inetTargets(ctx, p.St, true)
@@ -232,17 +257,23 @@ func (h *Handler) InternetProxyCheckWeb(w http.ResponseWriter, r *http.Request) 
 			Draft *inetProxyDraft `json:"draft"`
 		}
 		err = h.netAgentCall(ctx, 55*time.Second, http.MethodPost, "/v1/internet/proxy/check",
-			map[string]any{"url": in.url, "user": in.user, "password": in.pass, "direct": in.direct, "keys": keys}, &res)
+			map[string]any{"url": in.url, "user": in.user, "password": in.pass, "direct": in.direct, "keys": keys, "ident": ident.secret, "no_ident": ident.off}, &res)
 		if err != nil && inetPassMissing.MatchString(err.Error()) {
 			err = inField("proxy_pass", err)
+		} else if err != nil && inetIdentMissing.MatchString(err.Error()) {
+			err = inField("proxy_cert", err)
 		}
 		if err == nil && res.Draft != nil {
 			p.proxyDraft(res.Draft, targets)
 		}
 	}
+	p.Proxy.Again = err != nil && ident.given
 	h.inetProxySuggest(ctx, p)
 	h.inetRender(w, p, err)
 }
+
+// inetIdentMissing: Meldungen des Agenten zum eigenen Zertifikat.
+var inetIdentMissing = regexp.MustCompile(`^(Das eigene Zertifikat gilt nur|Das gespeicherte Zertifikat ist nicht lesbar\.|Ein eigenes Zertifikat geht nur)`)
 
 // inetPassMissing: Meldungen des Agenten, die zum Kennwortfeld gehören.
 var inetPassMissing = regexp.MustCompile(`^(Bitte das Kennwort eintragen\.|Das gespeicherte Kennwort ist nicht lesbar\.)`)
@@ -256,7 +287,7 @@ func (h *Handler) updateProxyTrouble(ctx context.Context, lang string) string {
 	addr := ""
 	if st.Proxy != nil {
 		addr = strings.TrimPrefix(strings.TrimPrefix(st.Proxy.URL, "http://"), "https://")
-	} else if c := inetProxyCardFor(st); len(c.Found) > 0 {
+	} else if c := inetProxyCardFor(lang, st); len(c.Found) > 0 {
 		addr = c.Found[0].Addr
 	} else {
 		return ""
@@ -307,6 +338,9 @@ func (h *Handler) InternetProxyApplyWeb(w http.ResponseWriter, r *http.Request) 
 	how := "ohne Anmeldung"
 	if d.Proxy.User != "" {
 		how = "mit Anmeldung"
+	}
+	if d.Proxy.Cert != nil {
+		how += ", mit eigenem Zertifikat"
 	}
 	h.inetChange(w, r, p, map[string]any{"action": "proxy_set", "draft": d.ID},
 		"Internetzugang: "+ssoActorName(getUser(r))+" trägt am Server den Proxy "+d.Proxy.URL+" ein ("+how+"). Darüber läuft dann der Internetverkehr des Servers.")

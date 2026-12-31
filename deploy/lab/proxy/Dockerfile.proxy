@@ -1,10 +1,15 @@
 # Proxy des Labors (squid): Port 3128, mit LAB_LOGIN=1 nur nach Anmeldung („Basic“). Das Kennwort gilt nur hier.
+# LAB_CERT=1: Proxy mit https://. 3128 verlangt ein eigenes Zertifikat, 3129 Zertifikat und Anmeldung, 3130 fragt nach keinem.
 FROM ubuntu:24.04
-RUN apt-get update && apt-get install -y --no-install-recommends squid apache2-utils iproute2
-RUN printf '%s\n' 'http_port 3128' 'pid_filename none' 'cache deny all' 'access_log stdio:/tmp/access.log' 'shutdown_lifetime 1 seconds' \
+RUN apt-get update && apt-get install -y --no-install-recommends squid-openssl openssl apache2-utils iproute2
+COPY ausweis.sh /ausweis.sh
+RUN sed -i 's/\r$//' /ausweis.sh && printf '%s\n' 'http_port 3128' 'pid_filename none' 'cache deny all' 'access_log stdio:/tmp/access.log' 'shutdown_lifetime 1 seconds' \
       'acl web port 80 443' 'http_access deny !web' >/etc/squid/frei.conf && \
     { printf '%s\n' 'auth_param basic program /usr/lib/squid/basic_ncsa_auth /etc/squid/konto' 'auth_param basic realm Labor' 'auth_param basic credentialsttl 1 second' 'acl wer proxy_auth REQUIRED'; \
       cat /etc/squid/frei.conf; echo 'http_access allow wer'; echo 'http_access deny all'; } >/etc/squid/login.conf && \
+    { K='tls-cert=/pki/proxy.pem tls-key=/pki/proxy.key'; printf '%s\n' "https_port 3128 $K clientca=/pki/kunden-ca.pem" "https_port 3129 $K clientca=/pki/kunden-ca.pem" "https_port 3130 $K" 'acl beides localport 3129' \
+      'logformat labor %ts %>a %rm %ru %>Hs [%un] [%ssl::>cert_subject]'; \
+      grep -v -e '^http_port' -e '^http_access allow' -e '^http_access deny all' /etc/squid/login.conf | sed 's#/tmp/access.log#/tmp/access.log logformat=labor#'; echo 'http_access deny beides !wer'; echo 'http_access allow all'; } >/etc/squid/cert.conf && \
     echo 'http_access allow all' >>/etc/squid/frei.conf && \
     htpasswd -bc /etc/squid/konto labor 'Labor#Kenn%wort"9' && chmod 644 /etc/squid/konto
-CMD ["bash", "-c", "f=frei; [ -z \"$LAB_LOGIN\" ] || f=login; exec squid -N -f /etc/squid/$f.conf"]
+CMD ["bash", "-c", "f=frei; [ -z \"$LAB_LOGIN\" ] || f=login; [ -z \"$LAB_CERT\" ] || { f=cert; bash /ausweis.sh start; }; exec squid -N -f /etc/squid/$f.conf"]

@@ -471,7 +471,7 @@ func TestWarpHTTPSOrigin(t *testing.T) {
 	for service, want := range map[string]bool{"https://127.0.0.1:8443": true, "http://127.0.0.1:8090": false} {
 		l := newWarpLab(t)
 		a, _ := l.h.sshAccess(context.Background())
-		if err := l.h.warpPutIngress(context.Background(), a, warpState{Host: "intern.firma.de", Account: "acc1", Tunnel: "tun1", Team: "firma", AUD: "x"}, service); err != nil {
+		if err := l.h.warpDev().warpPutIngress(context.Background(), a, warpState{Host: "intern.firma.de", Account: "acc1", Tunnel: "tun1", Team: "firma", AUD: "x"}, service); err != nil {
 			t.Fatal(err)
 		}
 		x := l.f.ingress[1]

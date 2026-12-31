@@ -83,9 +83,10 @@ func wantIn(t *testing.T, out string, want ...string) {
 
 func TestSSHNodesCard(t *testing.T) {
 	h, _, _, _ := sshPair(t, peerB(t))
+	h.sshWatchOnce(context.Background())
 	out := card(h)
 	wantIn(t, out, `data-ssh-server="a"`, `data-ssh-server="b"`, "SSH-Dienst läuft (Port 22)", "Host-Schlüssel ssh-ed25519: SHA256:",
-		"192.0.2.1 "+testHostA, "192.0.2.2 "+testHostB, "späteren Version")
+		"192.0.2.1 "+testHostA, "192.0.2.2 "+testHostB, "nicht mit derselben Version")
 	if strings.Contains(out, `data-ssh-server="z"`) {
 		t.Error("Zeuge in der Liste")
 	}
@@ -262,6 +263,23 @@ func TestServerAccessWidget(t *testing.T) {
 	wantIn(t, renderWidgetBody(t, widgetBody{Def: def, Data: d}), "SSH über Cloudflare ist zu.", "b (passiv): SSH-Dienst läuft", "Kein Terminal im Browser offen.", "gilt am Server b vielleicht noch", sshCardURL)
 	if d, _ := loadServerAccessWidget(h, ctx, "fremd", WidgetInstance{}, nil); len(d.(serverAccessData).Lines) != 0 {
 		t.Error("fremdes Konto")
+	}
+	// „geschlossen“ nur, wenn wirklich nichts mehr aussteht oder unklar ist
+	for name, c := range map[string]struct {
+		kv   []string
+		want string
+	}{
+		"zu":                 {nil, "geschlossen wegen Rollentausch am"},
+		"anderer Grund":      {[]string{sshKeyClosedWhy, sshWhyUnknown}, "im PDH nicht als offen vermerkt"},
+		"wird geschlossen":   {[]string{sshKeyClosing, "2026-12-16T10:00:00Z"}, ""},
+		"Unklares":           {[]string{sshKeyRest, "ssh.firma.de"}, ""},
+	} {
+		_ = h.sshSetAll(ctx, append([]string{sshKeyClosedAt, "2026-12-16T10:00:00Z", sshKeyClosedWhy, "", sshKeyClosing, "", sshKeyRest, ""}, c.kv...)...)
+		d, _ := loadServerAccessWidget(h, ctx, "a1", WidgetInstance{}, nil)
+		out := renderWidgetBody(t, widgetBody{Def: def, Data: d})
+		if c.want == "" && (strings.Contains(out, "geschlossen wegen") || strings.Contains(out, "vom PDH geschlossen")) || !strings.Contains(out, c.want) {
+			t.Errorf("%s:\n%s", name, out)
+		}
 	}
 	h2, _, _ := sshKeyTestHandler(t, permCloudflare)
 	if d, _ := loadServerAccessWidget(h2, ctx, "a1", WidgetInstance{}, nil); len(d.(serverAccessData).Lines) != 0 {

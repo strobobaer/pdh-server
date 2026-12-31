@@ -13,8 +13,8 @@ import (
 
 // Karte „SSH-Zugang über Cloudflare“ im Reiter „Cloudflare-Tunnel“ (Vorlage widgets/ssh_card.gohtml, Skript
 // pdh-ssh.js). Sehen: Server-Einstellungen und „Cloudflare verwalten“. Schalten: zusätzlich das Recht
-// „SSH-Zugang über Cloudflare“ – beide überall, nie am Terminal. Freischalten nie am Spiegel und nie im
-// Verbund (Paket 1); Ausschalten geht auch dort.
+// „SSH-Zugang über Cloudflare“ – beide überall, nie am Terminal. Freischalten nie am Spiegel, im Verbund
+// nur am sicher aktiven Server (ssh_cluster_open.go); Ausschalten geht auch dort.
 
 // sshMayView: wer die Karte sieht.
 func (h *Handler) sshMayView(r *http.Request) bool {
@@ -117,7 +117,9 @@ type sshView struct {
 	DisableCmd string
 	History    []sshHistView
 	Servers    []sshServerRow // Verbund: Stand je Server
-	Closing    bool           // Schließen nach einem Rollentausch steht noch aus
+	CanOpen    bool           // Formular zum Freischalten zeigen
+	Closing    bool           // Schließen steht noch aus
+	ClosingWhy string         // … aus diesem Grund (fertiger Text)
 	ha         sshHA
 	Key        *sshKeyView // Abschnitt „Schlüssel für den SSH-Zugang“
 }
@@ -169,8 +171,11 @@ func (h *Handler) sshViewFor(ctx context.Context, r *http.Request, check bool) *
 	v.ha = h.sshHAState(ctx)
 	cluster, unread := v.ha.Cluster, v.ha.Unread
 	v.HAUnread = unread
-	v.Closing = !v.Mirror && (sv.Closing != "" || (v.Active && h.sshSwapDue(ctx, v.ha, sv)))
-	if !v.Mirror && v.Active && (v.Leftover || v.Expired || (cluster && unread == "")) {
+	v.Closing = !v.Mirror && (sv.Closing != "" || (v.Active && sshSwapDue(v.ha, sv)))
+	if v.Closing {
+		v.ClosingWhy = sshWhyText(lang, sshCloseWhy(sv, false))
+	}
+	if !v.Mirror && v.Active && (v.Leftover || v.Expired || (cluster && unread == "" && (!v.ha.Sure() || sv.Binding() != v.ha.Key()))) {
 		h.sshKick()
 	}
 	v.Host, v.Emails, v.OwnApp = sv.Host, sv.Emails, sv.OwnApp
@@ -187,31 +192,42 @@ func (h *Handler) sshViewFor(ctx context.Context, r *http.Request, check bool) *
 		}
 	}
 	if sv.Rest != "" {
-		v.Lines = append(v.Lines, sshLine{"err", "ti-alert-octagon", tr(lang, "Bei Cloudflare steht für %s noch etwas vom SSH-Zugang (Ziel, DNS-Name oder Access-Anwendung), das sich nicht eindeutig dem PDH zuordnen lässt. Das PDH löscht dort nur, was sicher von ihm stammt. Prüfe es im Cloudflare-Konto und entferne es dort von Hand.", sv.Rest)})
+		v.Lines = append(v.Lines, sshLine{"err", "ti-alert-octagon", tr(lang, "Bei Cloudflare steht für %s noch etwas vom SSH-Zugang (Ziel, DNS-Name oder Access-Anwendung), das sich nicht eindeutig dem PDH zuordnen lässt. Das PDH löscht dort nur, was sicher von ihm stammt. Prüfe es im Cloudflare-Konto und entferne es dort von Hand.", sv.Rest) + " " + tr(lang, "Der Zugang kann darüber noch offen sein: Ein DNS-Platzhalter wie *.firma.de führt auch ohne eigenen Eintrag zum Ziel im Tunnel.")})
 	}
 	if cluster {
 		v.Cluster, v.State = true, "verbund"
-		// Offen für genau diesen Server und diese Amtszeit gibt es erst mit Etappe 4 (sshClusterOpen).
-		if h.sshClusterOpen && v.Open && !v.Leftover && !v.Closing && v.ha.Sure() && sv.Binding() == v.ha.Key() {
-			v.State = "offen"
+		if !v.Active { // gilt hier nicht (sshOwnAppBad)
+			v.OwnApp = ""
 		}
 		v.History = h.sshHistoryView(ctx)
-		if at := sshShowTime(h.sshGet(ctx, sshKeyClosedAt), "02.01.2006 15:04"); at != "" && !v.Active && !v.Closing && sv.Rest == "" {
-			v.Lines = append(v.Lines, sshLine{"info", "ti-lock", tr(lang, "SSH-Zugang geschlossen wegen Rollentausch am %s.", at)})
+		if s := h.sshClosedText(ctx, lang, sv); s != "" && !v.Closing {
+			v.Lines = append(v.Lines, sshLine{"info", "ti-lock", s})
 		}
-		if !v.Mirror && !v.Closing && v.ha.Sure() && h.sshGet(ctx, sshKeySwept) != v.ha.Key() {
+		if bad, _ := h.sshScanBad.Load().(string); bad != "" && !v.Active && !v.Mirror {
+			v.Lines = append(v.Lines, sshLine{"warn", "ti-cloud-off", tr(lang, "Ob bei Cloudflare ein unbekannter SSH-Zugang offen ist, ließ sich zuletzt nicht prüfen: %s. Das PDH versucht es jede Minute.", strings.TrimSuffix(bad, "."))})
+		}
+		if !v.Mirror && !v.Closing && v.ha.Sure() && sv.Swept != v.ha.Key() {
 			v.Lines = append(v.Lines, sshLine{"warn", "ti-clock", tr(lang, "Seit dem Rollentausch hat das PDH bei Cloudflare noch nicht nachgesehen, ob ein früherer SSH-Zugang offen ist. Es versucht es jede Minute.")})
 		}
 		if unread == "" {
 			v.Servers = h.sshServerRows(ctx, lang, v.ha.St, h.sshGet(ctx, sshKPFP), v.Host, v.CanAct)
 		}
-		v.Key = h.sshKeyViewFor(ctx, v, nil)
-		return v
+		if v.Mirror || v.Closing || !v.ha.Sure() { // hier gibt es nichts freizuschalten
+			v.Key = h.sshKeyViewFor(ctx, v, nil)
+			return v
+		}
+		v.Lines = append(v.Lines, sshLine{"warn", "ti-flask", tr(lang, "Im Verbund ist dieser Zugang noch nicht mit einem echten Cloudflare-Konto erprobt. Sieh nach dem Ausschalten und nach jedem Rollentausch selbst im Cloudflare-Konto nach, ob das SSH-Ziel im Tunnel und der DNS-Eintrag weg sind.")})
 	}
+	v.CanOpen = !v.Mirror
 	v.History = h.sshHistoryView(ctx)
 
 	var locks []string
 	lock := func(s string) { locks = append(locks, s) }
+	if cluster && !v.Active {
+		if msg := h.sshEnableCluster(ctx, v.ha, sv, ""); msg != "" {
+			lock(msg)
+		}
+	}
 	line := func(kind, icon, text string) { v.Lines = append(v.Lines, sshLine{kind, icon, text}) }
 
 	// Cloudflare: Token, Domain, Tunnel – ohne diese Angaben gibt es nichts zu schalten.
@@ -307,6 +323,24 @@ func (h *Handler) sshViewFor(ctx context.Context, r *http.Request, check bool) *
 			if !v.Active || rule != nil {
 				team, terr := a.client.AccessTeamName(cctx, a.account)
 				v.Lines = append(v.Lines, sshCheckLine(lang, team, terr, info.App, rule))
+				if cluster && !v.Active {
+					if msg := firstNonEmpty(sshOwnAppBad(lang, "", v.Host, info.App), sshOriginCheckBad(lang, terr, info.App)); msg != "" {
+						lock(msg)
+					}
+				}
+			}
+		}
+		if cluster && !v.Active && cerr == nil {
+			if msg := sshTargetBad(lang, cfg.Ingress); msg != "" {
+				lock(msg)
+			}
+		}
+		if cluster {
+			if msg := h.sshConnectorsBad(cctx, a); msg != "" {
+				line("err", "ti-server-2", msg)
+				if !v.Active {
+					lock(msg)
+				}
 			}
 		}
 		// SSH-Ziele, die nicht über diese Karte laufen
@@ -326,6 +360,10 @@ func (h *Handler) sshViewFor(ctx context.Context, r *http.Request, check bool) *
 		v.ConfigLinux = "Host " + host + "\n  ProxyCommand cloudflared access ssh --hostname %h"
 		v.ConfigWin = "Host " + host + "\n  ProxyCommand \"C:\\Program Files (x86)\\cloudflared\\cloudflared.exe\" access ssh --hostname %h"
 		v.LoginCmd = "cloudflared access login https://" + host
+		if cluster {
+			line("warn", "ti-arrows-exchange", tr(lang, "Endet bei jedem Rollentausch, spätestens um %s. Danach ist neu freizuschalten.", v.UntilText))
+		}
+		line("info", "ti-plug-connected", tr(lang, "Nach der Frist und nach „Ausschalten“ kommt niemand neu herein. Eine SSH-Sitzung, die dann schon läuft, kann weiterlaufen – beende sie auf dem Server (Handbuch: „Laufende Sitzungen beenden“)."))
 	}
 	if check && aerr == nil {
 		v.Checks = h.sshChecks(ctx, a, v.Host)
@@ -354,6 +392,9 @@ func (h *Handler) sshViewFor(ctx context.Context, r *http.Request, check bool) *
 		v.State = "bereit"
 	}
 	for _, d := range sshDurations {
+		if cluster && d.Key == sshUnlimited {
+			continue
+		}
 		v.Durations = append(v.Durations, sshDurView{Key: d.Key, Label: sshDurLabel(lang, d.Key), Selected: d.Key == sshDefaultDuration})
 	}
 	return v
@@ -366,7 +407,7 @@ func (e sshErrText) Error() string { return string(e) }
 func sshStateText(v *sshView) string {
 	if v.Closing {
 		v.StateKind = "err"
-		return tr(v.Lang, "Der SSH-Zugang wird noch geschlossen (Rollentausch). Das PDH versucht es jede Minute, „Ausschalten“ sofort. Gelingt es nicht, lösche im Cloudflare-Konto das SSH-Ziel im Tunnel und den DNS-Eintrag mit dem Vermerk „%s“.", sshDNSComment)
+		return tr(v.Lang, "Der SSH-Zugang wird noch geschlossen (%s). Das PDH versucht es jede Minute, „Ausschalten“ sofort. Gelingt es nicht, lösche im Cloudflare-Konto das SSH-Ziel im Tunnel und den DNS-Eintrag mit dem Vermerk „%s“.", v.ClosingWhy, sshDNSComment)
 	}
 	switch v.State {
 	case "verbund":
@@ -380,10 +421,10 @@ func sshStateText(v *sshView) string {
 		}
 		if v.Active {
 			v.StateKind = "warn"
-			return tr(v.Lang, "Der SSH-Zugang ist noch offen, im Verbund ist er nicht vorgesehen. Er wird automatisch beendet – oder jetzt „Ausschalten“.")
+			return tr(v.Lang, "Der SSH-Zugang ist noch offen, aber dieser Server ist nicht sicher der aktive im Verbund. Er wird automatisch beendet – oder jetzt „Ausschalten“.")
 		}
 		v.StateKind = "info"
-		return tr(v.Lang, "Der befristete SSH-Zugang von außen über Cloudflare kommt im Verbund erst mit einer späteren Version. SSH im eigenen Netz und die Schlüssel für beide Server (unten) gehen schon jetzt.")
+		return tr(v.Lang, "Dieser Server ist nicht sicher der aktive im Verbund, deshalb wird nichts freigeschaltet.")
 	case "spiegel":
 		if v.Active {
 			v.StateKind = "warn"
@@ -540,7 +581,7 @@ func (h *Handler) SSHCheckWeb(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) sshSaveInputs(ctx context.Context, host, emails, own string) {
 	sshMu.Lock()
 	defer sshMu.Unlock()
-	if cluster, _ := h.sshCluster(ctx); cluster || h.sshLoad(ctx).Active() {
+	if st := h.sshHAState(ctx); st.Cluster && !st.Sure() || h.sshLoad(ctx).Active() {
 		return
 	}
 	if host = strings.TrimSpace(host); host != "" {
@@ -561,11 +602,11 @@ func (h *Handler) sshPasswordCheck(r *http.Request) error {
 	lang := h.requestLang(r)
 	cur, err := h.userByID(r.Context(), getUser(r).ID)
 	if err != nil || cur == nil || cur.PasswordHash == "" {
-		return errors.New(tr(lang, "Für dein Konto ist kein Kennwort hinterlegt – neue Adressen und ein Zugang ohne Frist brauchen eines."))
+		return errors.New(tr(lang, "Für dein Konto ist kein Kennwort hinterlegt – neue Adressen, ein Zugang ohne Frist und im Verbund jedes Freischalten brauchen eines."))
 	}
 	pw := r.PostFormValue("password")
 	if pw == "" {
-		return errors.New(tr(lang, "Bitte gib zur Bestätigung dein Kennwort ein (nötig für neue Adressen und „bis ich ausschalte“)."))
+		return errors.New(tr(lang, "Bitte gib zur Bestätigung dein Kennwort ein (nötig für neue Adressen, „bis ich ausschalte“ und im Verbund immer)."))
 	}
 	if out := h.checkCurrentPassword(r, cur, pw); !out.OK {
 		return errors.New(out.Text(lang))
@@ -590,7 +631,8 @@ func (h *Handler) SSHEnableWeb(w http.ResponseWriter, r *http.Request) {
 	msg, err := h.sshEnable(ctx, u.ID, cfdByName(r), sshEnableIn{
 		Host: r.FormValue("host"), Emails: r.FormValue("emails"), OwnApp: r.FormValue("own_app"),
 		Duration: r.FormValue("duration"), ConfirmUnlimited: r.FormValue("confirm_unlimited") == "on",
-		Verify: func() error { return h.sshPasswordCheck(r) }})
+		ConfirmCluster: r.FormValue("confirm_cluster") == "on",
+		Verify:         func() error { return h.sshPasswordCheck(r) }})
 	if err != nil {
 		h.sshRender(w, r, err.Error(), "error", false)
 		return

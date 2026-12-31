@@ -14,6 +14,9 @@ const msgCardPlace = "Anmeldung mit Karte ist von hier nicht möglich – bitte 
 // auch kein gekoppeltes Terminal. Das Passwort geht weiter.
 const msgCardBroken = "Anmeldung mit Karte ist gerade gestört – bitte mit Passwort anmelden."
 
+// msgCardCFTerminal: gekoppeltes Terminal über Cloudflare, aber Karten sind dafür nicht freigegeben.
+const msgCardCFTerminal = "Karten sind an Terminals über Cloudflare nicht freigegeben – bitte mit Passwort anmelden."
+
 // msgBoardPlace: Leitstand, wenn weder Karte noch Auswahl erlaubt sind und niemand angemeldet ist.
 const msgBoardPlace = "Bitte anmelden – von hier geht es nicht mit Karte oder Auswahl."
 
@@ -46,7 +49,9 @@ func overrideBlockedCode(out authOutcome) string {
 // cardPlaceRule sagt, ob an dieser Stelle mit Karte (oder Namensauswahl) gehandelt werden darf.
 // paired: Die Anfrage kommt von einem gekoppelten, aktiven Terminal (Geräte-Token).
 //   - Einstellungen nicht lesbar (cfg.Broken): nirgends, auch nicht am gekoppelten Terminal.
-//   - Nur Tailnet (cfg.TailnetOnly): nur ein gekoppeltes Terminal aus dem Tailnet.
+//   - Über „Cloudflare-Geräte“ (viaWarp): nur ein gekoppeltes Terminal mit eigenem, geprüftem Zugang (o.Terminal, nie eine
+//     Kopfzeile), und nur mit der zweiten Stufe (cfg.CFTerminals) – auch dann, wenn „nur Tailnet“ aus ist. Handys und PCs nie.
+//   - Nur Tailnet (cfg.TailnetOnly): sonst nur ein gekoppeltes Terminal aus dem Tailnet,
 //   - sonst ein gekoppeltes Terminal von überall,
 //   - sonst nur aus einem Kartennetz (classifyOrigin: mit Haken nur diese Netze, ohne Haken
 //     private Adressen; ausdrücklich gewählt, aber kein Netz mehr mit Haken: keines).
@@ -54,6 +59,13 @@ func cardPlaceRule(cfg authNetConfig, o requestOrigin, paired bool) (ok bool, wh
 	switch {
 	case cfg.Broken:
 		return false, msgCardBroken
+	case o.Via == viaWarp:
+		switch {
+		case paired && o.Terminal && cfg.CFTerminals:
+			return true, ""
+		case paired && o.Terminal:
+			return false, msgCardCFTerminal
+		}
 	case cfg.TailnetOnly:
 		if paired && o.Tailnet {
 			return true, ""
@@ -74,7 +86,7 @@ func (h *Handler) pairedTerminal(r *http.Request) bool {
 		return false
 	}
 	sub, _, dev := h.sessionToken(r)
-	if sub == "" || dev == "" {
+	if sub == "" || dev == "" || !h.warpTermSame(r, dev) {
 		return false
 	}
 	return terminalDevices.active(r.Context(), dev, sub, h.deviceByID)

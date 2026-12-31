@@ -2,9 +2,16 @@ package main
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"fmt"
+	"math/big"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -861,4 +868,78 @@ func TestInetSyncRepairsLooseNode(t *testing.T) {
 	if err := p.d["a"].inetSync("Ada", false, "", false, false); err == nil || err.Error() != inetMsgLoose {
 		t.Fatal(err)
 	}
+}
+
+func inetTestIdent(t *testing.T) (secret, fingerprint string) {
+	t.Helper()
+	k, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	c := &x509.Certificate{SerialNumber: big.NewInt(7), Subject: pkix.Name{CommonName: "pdh"}, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour)}
+	der, err := x509.CreateCertificate(rand.Reader, c, c, &k.PublicKey, k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, _ := x509.MarshalPKCS8PrivateKey(k)
+	id, err := inet.ParseIdent([][]byte{pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: key})}, "", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id.Secret, id.Fingerprint
+}
+
+// Eine ältere Fassung am anderen Server ließe das eigene Zertifikat still weg: Sie bekommt weder Auftrag noch Prüfung damit.
+func TestInetIdentNeedsNewPeer(t *testing.T) {
+	p := newInetPair(t)
+	req := inetTestReq()
+	key, fp := inetTestIdent(t)
+	req.Bundle.Proxy.URL, req.Bundle.Proxy.Cert, req.Bundle.Ident = "https://proxy.example:3129", fp, key
+	know := func(v bool) {
+		p.beat()
+		d := p.d["a"]
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		view := d.views["b"]
+		n := *view.Last.Inet
+		n.Ident = v
+		view.Last.Inet = &n
+		d.views["b"] = view
+	}
+	probe := func() string {
+		w := httptest.NewRecorder()
+		apiHandler(p.d["a"]).ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/v1/internet/probe", strings.NewReader(`{"keys":["github"],"ident":"x"}`)))
+		var r inet.PeerProbe
+		_ = json.Unmarshal(w.Body.Bytes(), &r)
+		return r.Err
+	}
+	know(false)
+	if err := p.d["a"].inetStart(req, false, false, false); err == nil || err.Error() != inetMsgPeerOld {
+		t.Errorf("%v", err)
+	}
+	if e := probe(); e != inetMsgPeerOld {
+		t.Errorf("Prüfung: %q", e)
+	}
+	know(true)
+	if e := probe(); e != "" {
+		t.Errorf("Prüfung: %q", e)
+	}
+	bad := req
+	bad.Bundle.Ident = strings.Split(key, "-----BEGIN PRIVATE")[0]
+	if err := p.d["a"].inetStart(bad, false, false, false); err == nil || err.Error() != inetMsgUnreadable {
+		t.Errorf("unbrauchbares Zertifikat: %v", err)
+	}
+	if err := p.d["a"].inetStart(req, false, false, false); err != nil {
+		t.Fatal(err)
+	}
+	p.run(3, 2*time.Second)
+	if a := p.s["b"].applied; a == nil || a.Bundle.Ident != key {
+		t.Fatalf("%+v", a)
+	}
+	// nichts davon in Ablage und Ereignissen
+	_ = filepath.WalkDir(filepath.Dir(p.d["a"].st.statePath(inetJobFile)), func(f string, e os.DirEntry, err error) error {
+		if err == nil && !e.IsDir() {
+			if raw, _ := os.ReadFile(f); strings.Contains(string(raw), "PRIVATE KEY") {
+				t.Errorf("Schlüssel in %s", f)
+			}
+		}
+		return nil
+	})
 }

@@ -30,6 +30,7 @@ var sourceTreeAllowed = []string{
 	"internal/web/program_files.go|web/templates/",                            // der Helfer selbst
 	"internal/web/esppdh_flash.go|web/static/vendor/esp-web-tools",            // Unterordner von pdh.Static
 	"internal/web/tablericons/tablericons.go|web/static/vendor/tabler-icons/", // liest pdh.Static
+	"internal/inet/stand.go|os.OpenRoot",                                      // Zustandsordner des Proxys am Server, kein Quellordner
 }
 
 const unknownPart = "\x00" // Teil eines Pfads, den der Wächter nicht kennt

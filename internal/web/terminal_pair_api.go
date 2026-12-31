@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -91,6 +92,35 @@ func limiterKey(ip string) string {
 	return p.Mask(net.CIDRMask(64, 128)).String() + "/64"
 }
 
+// terminalFailKey: Absender für die Bremse von Koppeln, Statusabfrage und Geräteanmeldung. Über den Tunnel kommt jede Anfrage von
+// 127.0.0.1: Geprüfte Cloudflare-Geräte zählen je Gerät oder Person, alle anderen je wirklicher Adresse.
+func terminalFailKey(r *http.Request) string {
+	if v, ok := warpVisitOf(r); ok {
+		if v.Device != "" {
+			return "terminal:" + strings.ToLower(v.Device)
+		}
+		return "person:" + strings.ToLower(v.Email)
+	}
+	if a, _ := originAddr(r); a.IsValid() {
+		return limiterKey(a.String())
+	}
+	return "unbekannt"
+}
+
+// terminalPairKeys: Beim Koppeln zählt zusätzlich alles gemeinsam, was über Cloudflare oder einen Proxy kommt. Kopplungscodes sind
+// kurz; wer viele Adressen hat, bekommt dadurch nicht mehr Versuche. Gekoppelte Terminals und das direkte Netz trifft das nicht.
+func terminalPairKeys(r *http.Request) []string {
+	keys := []string{terminalFailKey(r)}
+	switch _, via := originAddr(r); via {
+	case viaDirect:
+	case viaCloudflare, viaWarp:
+		keys = append(keys, "koppeln:cloudflare")
+	default:
+		keys = append(keys, "koppeln:proxy")
+	}
+	return keys
+}
+
 // validDeviceName: 1–120 Zeichen, keine Steuer-, Format- oder Trennzeichen
 // (Unicode Cc, Cf, Zl, Zp).
 func validDeviceName(s string) error {
@@ -126,8 +156,8 @@ func displayUserName(first, last, username string) string {
 
 // TerminalPairAPI: POST /api/terminal/v1/pair {"code":"…","name":"…"}.
 func (h *Handler) TerminalPairAPI(w http.ResponseWriter, r *http.Request) {
-	key := limiterKey(clientIP(r))
-	if terminalFailLimit.blocked(key, time.Now()) {
+	keys := terminalPairKeys(r)
+	if slices.ContainsFunc(keys, func(k string) bool { return terminalFailLimit.blocked(k, time.Now()) }) {
 		terminalJSONErr(w, http.StatusTooManyRequests, msgPairBlocked)
 		return
 	}
@@ -160,7 +190,9 @@ func (h *Handler) TerminalPairAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	failed := func() {
-		terminalFailLimit.fail(key, time.Now())
+		for _, k := range keys {
+			terminalFailLimit.fail(k, time.Now())
+		}
 		authLog(r, false, "terminal-kopplung", "", "", "", "Code ungültig, abgelaufen oder benutzt")
 		terminalJSONErr(w, http.StatusUnprocessableEntity, msgPairInvalid)
 	}
@@ -339,6 +371,7 @@ func (h *Handler) TerminalDeviceAPI(w http.ResponseWriter, r *http.Request) {
 		route = CASE WHEN $6 THEN $7::text ELSE route END,
 		last_origin = $8, last_origin_at = NOW() WHERE id = $1::uuid`,
 		dev.ID, terminalClientVersion(r), terminalAdminURL(r), lpSet, lpPort, rtSet, rtVal, origin)
+	h.warpTermSeen(r, dev.ID)
 	out := map[string]any{"device_id": dev.ID, "user": displayUserName(dev.First, dev.Last, dev.Username), "name": dev.Name}
 	fn, theme, err := h.terminalFnPayload(ctx, dev.UserID)
 	if err != nil {
@@ -348,6 +381,12 @@ func (h *Handler) TerminalDeviceAPI(w http.ResponseWriter, r *http.Request) {
 	}
 	if rtSet && rtVal == "tailnet" {
 		h.noteTerminalTailnetSeen(ctx, dev.ID)
+	}
+	// Eigener Zugang über Cloudflare (warp_term_api.go): Zustand, nie ein Geheimnis; fehlt, wenn keiner freigegeben ist.
+	if cf, err := h.warpTermInfo(ctx, dev.ID); err != nil {
+		componentLog("terminal").Error().Err(err).Msg("zugang über cloudflare für die statusabfrage")
+	} else if cf != nil {
+		out["cloudflare"] = cf
 	}
 	// Tailnet-Name des antwortenden Servers (Term 3): nur hier, für gekoppelte aktive Geräte; fehlt, wenn keiner eingetragen ist.
 	if tn := h.terminalTailnetURLFrom(ctx, h.tailnetTopologyOf(ctx)); tn != "" {

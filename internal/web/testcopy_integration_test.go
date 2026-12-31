@@ -117,6 +117,12 @@ var testCopySeed = []string{
 		('00000000-0000-7000-8000-000000000001', 'TK PC aktiv', repeat('f', 64), 'schoner-pc', NULL, NULL),
 		('00000000-0000-7000-8000-000000000001', 'TK PC hand', repeat('0', 64), 'schoner-pc', '2020-01-01', 'hand')`,
 
+	// Zugänge über Cloudflare
+	`INSERT INTO warp_people (user_id, email) VALUES ('00000000-0000-7000-8000-000000000001', 'tk@example.invalid')`,
+	`INSERT INTO warp_terminals (device_name, account, token_name, token_id, expires_at) VALUES ('TK Halle', 'tk', 'TK Token', 'tk', NOW() + interval '80 days')`,
+	`INSERT INTO app_settings (key, value) VALUES ('warp.access', '{"phase":"offen"}'), ('warp.terminals', '{"phase":"offen"}')
+		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
+
 	// Zugänge und Schalter in app_settings
 	`INSERT INTO app_settings (key, value)
 		SELECT k, 'geheim' FROM unnest(ARRAY['unifi.url', 'unifi.key', 'unifi.pin', 'unifi.site', 'dr.enabled', 'dr.form', 'dr.drive',
@@ -168,6 +174,7 @@ var testCopyChecks = []struct{ query, copied, normal string }{
 	{`SELECT value FROM app_settings WHERE key = 'tk.bleibt'`, "geheim", "geheim"},
 	{`SELECT string_agg(DISTINCT value, ',') FROM app_settings WHERE key IN ('push_enabled', 'nextcloud.sync', 'nextcloud.service_account',
 		'it.net.unifi.enabled', 'it.net.omada.enabled', 'it.net.snmp.enabled', 'vpn.enabled', 'esppdh.enabled', 'esppdh.autoupdate', 'purchase_report_enabled')`, "0", "1"},
+	{`SELECT COUNT(*)::text FROM app_settings WHERE key IN ('warp.access', 'warp.terminals')`, "0", "2"},
 	{`SELECT value FROM app_settings WHERE key = 'datanet.cloud.enabled'`, "false", "true"},
 }
 
@@ -176,6 +183,7 @@ var testCopyChecks = []struct{ query, copied, normal string }{
 var testCopyMayShrink = map[string]int{
 	"sync_outbox": 1, "push_subscriptions": 1, "microsoft_user_connections": 1, "vpn_peers": 1, "le_certs": 2,
 	"code_sign_keys": 1, "screensaver_pc_programs": 1, "screensaver_pc_codes": 1, "screensaver_pc_downloads": 1,
+	"warp_people": 1, "warp_terminals": 1,
 }
 
 func TestRestoreAsTestCopy(t *testing.T) {

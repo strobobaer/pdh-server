@@ -35,6 +35,7 @@ type Bundle struct {
 	Certs []string `json:"certs"` // PEM, je Eintrag ein Zertifikat
 	Proxy *Proxy   `json:"proxy,omitempty"`
 	Pass  string   `json:"pass,omitempty"`
+	Ident string   `json:"ident,omitempty"` // eigenes Zertifikat samt Schlüssel, geheim wie das Kennwort
 }
 
 // NodeApply: Auftrag an den Agenten eines Servers.
@@ -59,40 +60,44 @@ const (
 
 func rooted(root, p string) string { return filepath.Join(root, filepath.FromSlash(p)) }
 
-// ReadBundle liest den Stand dieses Servers; root = "" am Server. Unlesbares ist ein Fehler: Ein halber Stand geht nie weiter.
-func ReadBundle(root string) (b Bundle, err error) {
-	b.Certs = []string{}
+// ReadCerts liest die Stammzertifikate dieses Servers (PEM); root = "" am Server.
+func ReadCerts(root string) ([]string, error) {
+	out := []string{}
 	files, _ := filepath.Glob(rooted(root, CertDir+"/pdh-internet-*.crt"))
 	slices.Sort(files)
 	for _, f := range files {
 		raw, err := os.ReadFile(f)
 		if err != nil {
-			return b, err
+			return nil, err
 		}
 		c, err := Installed(raw)
 		if err != nil {
-			return b, err
+			return nil, err
 		}
-		b.Certs = append(b.Certs, c.PEM)
+		out = append(out, c.PEM)
 	}
-	raw, err := os.ReadFile(rooted(root, ProxyDir+"/conf"))
+	return out, nil
+}
+
+// ReadBundle liest den Stand dieses Servers. Unlesbares, auch ein unbrauchbares eigenes Zertifikat, ist ein Fehler: Ein halber Stand
+// geht nie weiter.
+func ReadBundle(root string) (b Bundle, err error) {
+	if b.Certs, err = ReadCerts(root); err != nil {
+		return b, err
+	}
+	s, err := ReadProxyStand(root)
 	if errors.Is(err, os.ErrNotExist) {
+		if _, e := os.Lstat(rooted(root, ProxyDir+"/conf")); e == nil {
+			return b, errors.New("conf unvollständig")
+		}
 		return b, nil
 	} else if err != nil {
 		return b, err
 	}
-	p, ok := ReadProxyConf(raw)
-	if !ok {
-		return b, errors.New("conf unvollständig")
+	if err := s.Secrets(); err != nil {
+		return b, err
 	}
-	if p.User != "" {
-		pass, err := os.ReadFile(rooted(root, ProxyDir+"/login"))
-		if err != nil {
-			return b, err
-		}
-		b.Pass = string(pass)
-	}
-	b.Proxy = &p
+	b.Proxy, b.Pass, b.Ident = &s.Proxy, s.Pass, s.Ident
 	return b, nil
 }
 
@@ -113,6 +118,9 @@ func (b Bundle) Key() string {
 	slices.Sort(parts)
 	if p := b.Proxy; p != nil {
 		parts = append(parts, "proxy "+p.ID+" "+p.URL+" "+p.User+" "+strings.Join(p.Direct, " "))
+		if p.Cert != "" { // ohne Zertifikat bleibt die Kennung dieselbe wie bei älteren Fassungen
+			parts = append(parts, "cert "+p.Cert)
+		}
 	}
 	s := sha256.Sum256([]byte(strings.Join(parts, "\n")))
 	return hex.EncodeToString(s[:8])
@@ -128,6 +136,7 @@ type NodeInfo struct {
 	Now   *Change   `json:"now,omitempty"`   // letzte Änderung
 	Loose bool      `json:"loose,omitempty"` // hinterlegt, aber im System nicht (ganz) eingetragen
 	Held  bool      `json:"held,omitempty"`  // Now sperrt andere Aufträge (Change.Holds)
+	Ident bool      `json:"ident,omitempty"` // diese Fassung kann ein eigenes Zertifikat
 }
 
 // Blocks: Hier ist eine Änderung offen, die ein Update sperrt.
@@ -160,7 +169,7 @@ func entered(root string, b Bundle) bool {
 
 // ReadNode liest den Stand dieses Servers.
 func ReadNode(root string, now time.Time) *NodeInfo {
-	n := &NodeInfo{At: now}
+	n := &NodeInfo{At: now, Ident: true}
 	if b, err := ReadBundle(root); err == nil {
 		n.Key, n.Certs, n.Loose = b.Key(), len(b.Certs), !entered(root, b)
 		if b.Proxy != nil {
@@ -235,10 +244,11 @@ const (
 	Unknown = "unknown"
 )
 
-// Compare: gleich, abweichend oder unbekannt. Solange eine Änderung läuft, ist nichts abweichend.
+// Compare: gleich, abweichend oder unbekannt. Solange eine Änderung läuft, ist nichts abweichend. Kann der andere Server seinen
+// eigenen Stand nicht lesen, ist er abweichend: „Angleichen“ stellt ihn wieder her.
 func (v *ClusterView) Compare() string {
 	switch {
-	case v == nil || !v.PeerSeen || v.Self == nil || v.Peer == nil || v.Self.Key == "" || v.Peer.Key == "":
+	case v == nil || !v.PeerSeen || v.Self == nil || v.Peer == nil || v.Self.Key == "":
 		return Unknown
 	case v.Self.Key == v.Peer.Key && !v.Self.Loose && !v.Peer.Loose:
 		return Same
@@ -264,10 +274,37 @@ type ProbeAsk struct {
 	PEM   string   `json:"pem,omitempty"`
 	Proxy *Proxy   `json:"proxy,omitempty"`
 	Pass  string   `json:"pass,omitempty"`
+	Ident string   `json:"ident,omitempty"`
+}
+
+// CheckIdent: Zertifikat, Schlüssel und Fingerabdruck gehören zusammen. Ein inzwischen abgelaufenes geht mit: Beide Server sollen
+// denselben Stand haben.
+func (p Proxy) CheckIdent(ident string) error {
+	if p.Cert == "" {
+		if ident != "" {
+			return errors.New("Zertifikat ohne Fingerabdruck")
+		}
+		return nil
+	}
+	if !strings.HasPrefix(p.URL, "https://") {
+		return errIdentHTTP
+	}
+	if len(ident) > maxIdent {
+		return errors.New("Zertifikat zu groß")
+	}
+	c, err := IdentInfo([]byte(ident))
+	if err != nil || c.Fingerprint != p.Cert {
+		return errors.New("Zertifikat passt nicht zum Fingerabdruck")
+	}
+	_, err = identPair(ident)
+	return err
 }
 
 // Check prüft einen übertragenen Proxy noch einmal wie eine Eingabe.
-func (p Proxy) Check(pass string) error {
+func (p Proxy) Check(pass, ident string) error {
+	if err := p.CheckIdent(ident); err != nil {
+		return err
+	}
 	if u, err := ParseProxyURL(p.URL); err != nil {
 		return err
 	} else if u != p.URL {
