@@ -387,8 +387,8 @@ func loadServerAccessWidget(h *Handler, ctx context.Context, uid string, _ Widge
 	}
 	admin := h.sshMayAct(r)
 	st := h.sshHAState(ctx)
-	if at := sshShowTime(h.sshGet(ctx, sshKeyClosedAt), "02.01.2006 15:04"); at != "" && st.Cluster && !h.sshLoad(ctx).Active() {
-		add("info", "ti-lock", tr(lang, "SSH-Zugang geschlossen wegen Rollentausch am %s.", at))
+	if s := h.sshClosedText(ctx, lang, h.sshLoad(ctx)); s != "" && st.Cluster {
+		add("info", "ti-lock", s)
 	}
 	if st.Cluster && st.Unread == "" {
 		rec := h.sshGet(ctx, sshKPFP)

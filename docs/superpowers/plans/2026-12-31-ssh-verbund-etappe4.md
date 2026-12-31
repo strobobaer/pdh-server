@@ -13,11 +13,21 @@ trotzdem jetzt gebaut haben (31.12.2026). Deshalb strengere Regeln beim Öffnen,
   dieser Server sicher aktiv und für diese Amtszeit nachgesehen; kein Update im Verbund; der andere Server erreichbar, passiv, mit
   gleicher Version, gleichem Datenschlüssel (sonst könnte er den Cloudflare-Zugang nicht lesen und nicht schließen) und gleichem
   Tunnel-Token; der Tunnel läuft hier und wird von pdh-ha gesteuert.
-- Bei Cloudflare muss genau **ein** Rechner am Tunnel hängen (`TunnelConnectors`), sonst könnte ein Name beim anderen landen.
+- Bei Cloudflare muss genau **ein** Rechner am Tunnel hängen, und zwar nachweislich dieser (`sshConnectors`). Zählen genügt nicht: Startet
+  der eigene Dienst gerade erst, kann ein fremder Rechner mit demselben Token der einzige sein. Verglichen wird die Kennung:
+  - cloudflared nennt sie auf `/ready` seines Kennzahlen-Anschlusses als `connectorId` (`metrics/readiness.go`, `cmd/cloudflared/tunnel/cmd.go`)
+    und meldet sich mit derselben bei Cloudflare an (`client/config.go`, `ClientID: c.ConnectorID[:]`); neu bei jedem Start.
+    Quelle: https://github.com/cloudflare/cloudflared, gelesen 31.12.2026.
+  - Die Schnittstelle `GET /accounts/{account_id}/cfd_tunnel/{tunnel_id}/connections` liefert sie als `client_id` („UUID of the Cloudflare
+    Tunnel connector“). Quelle: https://developers.cloudflare.com/api/, gelesen 31.12.2026.
+  - Der Agent fragt nur Anschlüsse, die dem Hauptprozess des Dienstes `cloudflared` gehören. Nicht ermittelbar = zu.
+- Der im PDH gespeicherte Tunnel-Token muss der sein, mit dem pdh-ha den Tunnel betreibt (Prüfsumme).
+- Selbst angelegte Access-Anwendungen gehen im Verbund nicht: Ohne Datenbankstand ließe sich ihr Ziel nicht als eigenes belegen; es bliebe
+  ohne Frist stehen, über einen DNS-Platzhalter auch ohne eigenen DNS-Eintrag erreichbar.
 - Die zusätzliche Prüfung in cloudflared (Team-Name und AUD) ist im Verbund Pflicht: Sie schützt in der Lücke nach einem Ausfall
   und belegt beim Nachsehen, dass das Ziel vom PDH stammt.
-- Bei offenem Zugang schließt der Lauf zusätzlich, wenn der andere Server sich auch als aktiv meldet oder zweimal
-  nacheinander mehrere Rechner am Tunnel hängen. Ein ausgefallener Partner allein schließt nicht.
+- Bei offenem Zugang schließt der Lauf zusätzlich, wenn der andere Server sich auch als aktiv meldet oder ein fremder oder
+  mehrere Rechner am Tunnel hängen (sofort). Unklares duldet er drei Läufe im Minutentakt. Ein ausgefallener Partner allein schließt nicht.
 - Steht bei Cloudflare ein Zugang des PDH, den die Datenbank nicht (mehr) als offen kennt, schließt ihn der Lauf auch ohne
   Rollentausch (z. B. nach dem Zurückspielen einer Sicherung) – sonst gälte dort keine Frist.
 - Hintergrundläufe schließen weiter nur.

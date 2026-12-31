@@ -22,8 +22,11 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Sicherheit
 - SSH im Verbund: Jedes Freischalten braucht dein Kennwort und eine eigene Bestätigung. Der Zugang endet bei jedem Rollentausch und ist danach neu freizuschalten.
-- SSH im Verbund: Der Zugang bleibt zu, solange nicht feststeht, dass auch der andere Server ihn schließen könnte: erreichbar, passiv, gleiche Version, gleicher Datenschlüssel, gleicher Tunnel-Token, kein laufendes Update und nur ein Rechner am Tunnel.
-- SSH im Verbund: Findet das PDH bei Cloudflare einen eigenen SSH-Zugang, den es nicht als offen kennt, entfernt es ihn und meldet das.
+- SSH im Verbund: Der Zugang bleibt zu, solange nicht feststeht, dass auch der andere Server ihn schließen könnte: erreichbar, passiv, gleiche Version, gleicher Datenschlüssel, gleicher Tunnel-Token, kein laufendes Update.
+- SSH im Verbund: Der Zugang geht nur auf und bleibt nur offen, wenn am Tunnel nachweislich dieser Server hängt. Hängt ein anderer oder ein weiterer Rechner daran, schließt das PDH sofort.
+- SSH im Verbund: Die Access-Anwendung legt immer das PDH an; selbst angelegte gehen nur am Einzelserver.
+- SSH über Cloudflare: Gelingt das Schließen nicht, versucht es das PDH jede Minute wieder, auch wenn die Datenbank kurz nicht lesbar ist.
+- SSH im Verbund: Findet das PDH bei Cloudflare einen eigenen SSH-Zugang, den es nicht als offen kennt, entfernt es ihn und meldet das. Bleibt etwas stehen, das nicht sicher vom PDH stammt, warnt es, dass der Zugang darüber noch offen sein kann.
 - SSH über Cloudflare: Ein Name, der zu den Cloudflare-Geräten oder zum Kennwort-Tresor gehört, lässt sich nicht für den SSH-Zugang verwenden.
 
 ## [0.82.530] – 2026-12-31

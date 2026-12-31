@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -9,6 +10,7 @@ import (
 
 	"pdh/internal/ha"
 	"pdh/internal/integrations/cloudflare"
+	"pdh/pkg/database"
 )
 
 // SSH im Verbund, Etappe 4: Freischalten über Cloudflare am aktiven Server (Entwurf 2026-12-28-ssh-verbund-design.md, Plan
@@ -16,10 +18,7 @@ import (
 // Zweifel zu“: Geöffnet wird nur von Hand und nur, wenn feststeht, dass der andere Server den Zugang nach einem
 // Rollentausch auch schließen könnte. Hintergrundläufe schließen nur.
 
-const (
-	sshClusterMax = 24 * time.Hour // längste Frist im Verbund
-	sshTwinMax    = 2              // so viele Läufe mit mehreren Rechnern am Tunnel, dann wird geschlossen
-)
+const sshClusterMax = 24 * time.Hour // längste Frist im Verbund
 
 // sshClusterBlock: warum im Verbund nicht freigeschaltet wird, "" = nichts spricht dagegen. Reine Regel zum Stand von pdh-ha;
 // st ist der sicher aktive Server (sshHA.Sure).
@@ -35,7 +34,7 @@ func sshClusterBlock(lang string, st haStatus) string {
 		return tr(lang, "Der Server %s ist gerade nicht erreichbar. Ob er den Zugang nach einem Rollentausch schließen könnte, ist nicht sicher; deshalb wird nichts freigeschaltet.", p.ID)
 	case ha.Role(p.Role) != ha.Passive || p.Term > st.Self.Term:
 		return tr(lang, "Der Server %s meldet sich nicht eindeutig als passiv, deshalb wird nichts freigeschaltet.", p.ID)
-	case st.Self.Version == "" || p.Version != st.Self.Version || (st.Self.Commit != "" && p.Commit != "" && p.Commit != st.Self.Commit):
+	case st.Self.Version == "" || p.Version != st.Self.Version || p.Commit != st.Self.Commit:
 		return tr(lang, "Die beiden Server laufen nicht mit derselben Version (hier %s, %s: %s). Bitte zuerst das Update im Verbund abschließen.", firstNonEmpty(st.Self.Version, "?"), p.ID, firstNonEmpty(p.Version, "?"))
 	case st.Self.KeyFP == "" || p.KeyFP != st.Self.KeyFP:
 		return tr(lang, "Der Server %s hat nicht nachweislich denselben Datenschlüssel (PDH_SETTINGS_KEY). Er könnte die Zugangsdaten zu Cloudflare nicht lesen und den Zugang nach einem Rollentausch nicht schließen.", p.ID)
@@ -65,20 +64,106 @@ func sshOverLimit(sv sshSaved, now time.Time) bool {
 	return err != nil || sv.UntilTime().Sub(at) > sshClusterMax+sshPendingFor
 }
 
-// sshConnectorsBad: Cloudflare muss genau einen Rechner am Tunnel sehen; "" = so ist es.
-func (h *Handler) sshConnectorsBad(ctx context.Context, a *cfAccess) string {
+// sshClusterBad: sshClusterBlock und dazu der im PDH gespeicherte Tunnel-Token. Er bestimmt, in welchem Tunnel das Ziel
+// angelegt wird; läuft cloudflared noch mit einem anderen, ginge der Zugang an einem fremden oder ungesteuerten Tunnel auf.
+func (h *Handler) sshClusterBad(ctx context.Context, st haStatus) string {
 	lang := ctxLang(ctx)
-	switch n, err := a.client.TunnelConnectors(ctx, a.account, a.tunnel); {
-	case errors.Is(err, cloudflare.ErrAuth):
-		return tr(lang, "Dem API-Token fehlt das Recht, die Verbindungen des Tunnels zu lesen (Konto › Cloudflare Tunnel › Lesen).")
-	case err != nil:
-		return tr(lang, "Wie viele Rechner am Tunnel hängen, ließ sich bei Cloudflare nicht lesen: %s", err.Error())
-	case n == 0:
-		return tr(lang, "Cloudflare sieht gerade keinen Rechner am Tunnel.")
-	case n > 1:
-		return tr(lang, "Cloudflare sieht %d Rechner am selben Tunnel. Eine SSH-Verbindung könnte beim falschen Server landen. Nach einem Rollentausch verschwindet der alte Eintrag nach kurzer Zeit; sonst läuft cloudflared mit diesem Token noch auf einem anderen Rechner.", n)
+	if msg := sshClusterBlock(lang, st); msg != "" {
+		return msg
+	}
+	tok, ok := h.tunnelToken(ctx)
+	switch {
+	case !ok:
+		return tr(lang, "Der gespeicherte Tunnel-Token ist gerade nicht lesbar, deshalb wird nichts freigeschaltet.")
+	case tok == "" || tokenSum(tok) != st.Access.Tunnel.Sum:
+		return tr(lang, "Der im PDH gespeicherte Tunnel-Token ist nicht der, mit dem die Server laufen. Bitte warten, bis er an beiden Servern übernommen ist (Karte „Ausfallschutz“, Zeile „Tunnel“).")
 	}
 	return ""
+}
+
+// sshLocalConnector: die Kennung, mit der sich cloudflared auf diesem Server bei Cloudflare anmeldet (Update-Agent,
+// GET /v1/ssh/connector; Belege im Plan der Etappe 4).
+func (h *Handler) sshLocalConnector(ctx context.Context) (string, error) {
+	if h.sshConnectorHook != nil {
+		return h.sshConnectorHook(ctx)
+	}
+	lang := ctxLang(ctx)
+	code, body, err := h.agentRaw(ctx, "GET", "/v1/ssh/connector", nil)
+	if err != nil {
+		return "", err
+	}
+	if code == 404 {
+		return "", errors.New(tr(lang, "Der Update-Agent ist zu alt für diese Funktion – bitte das PDH aktualisieren."))
+	}
+	var out struct {
+		Connector string `json:"connector"`
+		Reason    string `json:"reason"`
+	}
+	if code != 200 || json.Unmarshal(body, &out) != nil {
+		return "", errors.New(tr(lang, "Der Update-Agent hat keine lesbare Antwort geliefert."))
+	}
+	switch {
+	case out.Connector != "":
+		return strings.ToLower(out.Connector), nil
+	case out.Reason == "docker":
+		return "", errors.New(tr(lang, "in Docker nicht verfügbar"))
+	case out.Reason == "dienst":
+		return "", errors.New(tr(lang, "der Dienst cloudflared läuft nicht"))
+	}
+	return "", errors.New(tr(lang, "cloudflared nennt sie nicht (ältere Fassung oder gerade im Start)"))
+}
+
+// sshConnState: Wer hängt am Tunnel?
+type sshConnState int
+
+const (
+	sshConnMine    sshConnState = iota // genau dieser Server
+	sshConnUnclear                     // nicht lesbar oder gerade niemand
+	sshConnLost                        // ein anderer oder mehrere: Eine Verbindung könnte beim falschen Rechner landen
+)
+
+// sshConnectors: Cloudflare muss genau einen Rechner am Tunnel sehen, und dessen Kennung muss die des eigenen cloudflared
+// sein. Zählen allein genügt nicht: Startet der eigene Dienst gerade erst, kann ein fremder mit demselben Token der einzige sein.
+func (h *Handler) sshConnectors(ctx context.Context, a *cfAccess, account, tunnel string) (sshConnState, string) {
+	lang := ctxLang(ctx)
+	ids, err := a.client.TunnelConnectors(ctx, account, tunnel)
+	switch {
+	case errors.Is(err, cloudflare.ErrAuth):
+		return sshConnUnclear, tr(lang, "Dem API-Token fehlt das Recht, die Verbindungen des Tunnels zu lesen (Konto › Cloudflare Tunnel › Lesen).")
+	case err != nil:
+		return sshConnUnclear, tr(lang, "Welche Rechner am Tunnel hängen, ließ sich bei Cloudflare nicht lesen: %s", err.Error())
+	case len(ids) == 0:
+		return sshConnUnclear, tr(lang, "Cloudflare sieht gerade keinen Rechner am Tunnel.")
+	case len(ids) > 1:
+		return sshConnLost, tr(lang, "Cloudflare sieht %d Rechner am selben Tunnel. Eine SSH-Verbindung könnte beim falschen Server landen. Nach einem Rollentausch verschwindet der alte Eintrag nach kurzer Zeit; sonst läuft cloudflared mit diesem Token noch auf einem anderen Rechner.", len(ids))
+	}
+	local, err := h.sshLocalConnector(ctx)
+	switch {
+	case err != nil || local == "":
+		why := "?"
+		if err != nil {
+			why = err.Error()
+		}
+		return sshConnUnclear, tr(lang, "Ob der Rechner am Tunnel dieser Server ist, ließ sich nicht prüfen. Die Kennung des eigenen Tunnels fehlt: %s", why)
+	case local != ids[0]:
+		return sshConnLost, tr(lang, "Am Tunnel hängt ein anderer Rechner als dieser Server. Eine SSH-Verbindung würde dort landen. Wurde cloudflared hier gerade neu gestartet, bitte kurz warten; sonst läuft es mit diesem Token auf einem anderen Rechner.")
+	}
+	return sshConnMine, ""
+}
+
+// sshConnectorsBad: "" = am Tunnel hängt nachweislich nur dieser Server.
+func (h *Handler) sshConnectorsBad(ctx context.Context, a *cfAccess) string {
+	_, msg := h.sshConnectors(ctx, a, a.account, a.tunnel)
+	return msg
+}
+
+// sshOwnAppBad: Eine selbst angelegte Access-Anwendung geht im Verbund nicht. Kennt die Datenbank den Zugang nach einem
+// Ausfall nicht mehr, ließe sich nicht belegen, dass sein Ziel im Tunnel vom PDH stammt; es bliebe ohne Frist stehen.
+func sshOwnAppBad(lang, own, host string, app *cloudflare.AccessApp) string {
+	if own == "" && (app == nil || sshOwnLeftover(*app, host)) {
+		return ""
+	}
+	return tr(lang, "Im Verbund geht es nur mit der Access-Anwendung, die das PDH selbst anlegt. Bei einer selbst angelegten ließe sich nach einem Ausfall nicht sicher erkennen, dass das Ziel im Tunnel vom PDH stammt. Bitte einen Namen ohne eigene Access-Anwendung wählen.")
 }
 
 // sshOriginCheckBad: Im Verbund muss auch cloudflared die Access-Anmeldung prüfen; "" = das geht.
@@ -91,18 +176,54 @@ func sshOriginCheckBad(lang string, terr error, app *cloudflare.AccessApp) strin
 
 // sshOrphans (unter sshMu, aktiver Server im Verbund): Bei Cloudflare steht ein Zugang des PDH, den die Datenbank nicht als
 // offen kennt – etwa nach dem Zurückspielen einer Sicherung. Für ihn liefe keine Frist, deshalb wird er geschlossen.
+// Unklares wird gemeldet.
 func (h *Handler) sshOrphans(ctx context.Context) {
 	sv, err := h.sshLoadE(ctx)
-	if err != nil || sv.Active() || sv.Rest != "" { // Gemeldete Reste sieht sshRestRecheck an
+	if h.sshScanFailed(err) || sv.Active() || sv.Rest != "" { // Gemeldete Reste sieht sshRestRecheck an
 		return
 	}
-	own, _, err := h.sshScan(ctx)
-	if err != nil || len(own) == 0 {
+	own, rest, err := h.sshScan(ctx)
+	if h.sshScanFailed(err) {
 		return
 	}
-	if err := h.sshCloseForSwap(ctx, ""); err != nil {
+	if len(own) == 0 {
+		err = h.sshRestSet(ctx, rest)
+	} else {
+		err = h.sshCloseForSwap(ctx, "")
+	}
+	if err != nil {
 		h.sshSoon.Store(true)
 	}
+}
+
+// sshScanFailed merkt eine gescheiterte Suche für die Karte, protokolliert sie und lässt sie bald wiederholen.
+func (h *Handler) sshScanFailed(err error) bool {
+	if err == nil {
+		return false
+	}
+	h.sshSoon.Store(true)
+	h.sshScanBad.Store(database.UserError(err).Error()) // steht in der Karte: nie der Wortlaut der Datenbank
+	if h.sshReportDue("suche", err.Error()) {
+		componentLog("ssh").Warn().Err(err).Msg("suche nach unbekannten ssh-zugängen bei cloudflare gescheitert")
+	}
+	return true
+}
+
+// sshUnknownBad (vor dem Freischalten): Steht bei Cloudflare schon ein Zugang des PDH, den die Datenbank nicht kennt, räumt
+// ihn erst der Lauf weg. Nur ein Ziel im Tunnel zählt; ein übrig gebliebener DNS-Name allein führt nirgends hin.
+func (h *Handler) sshUnknownBad(ctx context.Context) string {
+	own, _, err := h.sshScan(ctx)
+	if err != nil {
+		return tr(ctxLang(ctx), "Ob bei Cloudflare noch ein früherer SSH-Zugang steht, ließ sich nicht prüfen: %s", database.UserError(err).Error())
+	}
+	for _, x := range own {
+		if x.IngressAdded {
+			h.sshSoon.Store(true)
+			h.sshKick()
+			return tr(ctxLang(ctx), "Bei Cloudflare steht noch ein SSH-Zugang des PDH für %s, der hier nicht als offen vermerkt ist. Das PDH entfernt ihn jetzt; danach bitte neu freischalten.", x.MadeHost)
+		}
+	}
+	return ""
 }
 
 // sshHereRule: ein Ziel im Tunnel, das zum SSH-Dienst dieses Rechners führt.

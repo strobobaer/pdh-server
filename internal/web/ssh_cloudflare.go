@@ -68,7 +68,7 @@ const (
 	sshWatchEvery  = 5 * time.Minute
 	sshStepTimeout = 90 * time.Second
 	sshPendingFor  = 10 * time.Minute // vorläufige Frist während des Freischaltens
-	sshUnreadMax   = 3                // so viele Läufe ohne lesbares Access, dann wird geschlossen
+	sshUnreadMax   = 3                // so viele Läufe ohne lesbares Access (Verbund: oder ohne sichere Zuordnung des Tunnels), dann wird geschlossen
 	sshReportEvery = time.Hour        // derselbe Fehler wird höchstens so oft protokolliert und gemeldet
 )
 
@@ -139,7 +139,8 @@ type sshSaved struct {
 	AppMade, IngressAdded, DNSAdded bool
 
 	Node, Term string // Verbund: Server und Amtszeit der Freischaltung
-	Closing    string // Verbund: Schließen wegen Rollentausch steht seit … noch aus
+	Closing    string // Verbund: Schließen steht seit … noch aus
+	ClosingWhy string // … aus diesem Grund (sshWhy…)
 	Rest       string // Namen mit Resten bei Cloudflare, die das PDH nicht eindeutig als eigene erkennt
 }
 
@@ -244,7 +245,7 @@ func sshLoadWith(get func(key string) string) sshSaved {
 		MadeOwnApp: get(sshKeyMadeOwnApp), MadeEmails: get(sshKeyMadeEmails),
 		AppID:   get(sshKeyAppID),
 		AppMade: get(sshKeyAppMade) == "1", IngressAdded: get(sshKeyIngress) == "1", DNSAdded: get(sshKeyDNS) == "1",
-		Node: get(sshKeyNode), Term: get(sshKeyTerm), Closing: get(sshKeyClosing), Rest: get(sshKeyRest),
+		Node: get(sshKeyNode), Term: get(sshKeyTerm), Closing: get(sshKeyClosing), ClosingWhy: get(sshKeyClosingWhy), Rest: get(sshKeyRest),
 	}
 }
 

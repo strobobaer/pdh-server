@@ -174,7 +174,7 @@ func (f *sshFakeCF) handler(t *testing.T) http.Handler {
 			}
 			list := []map[string]any{{"id": "alt", "conns": []any{map[string]any{"is_pending_reconnect": true}}}}
 			for i := 0; !f.noConn && i <= f.twins; i++ {
-				list = append(list, map[string]any{"id": "c" + strconv.Itoa(i), "conns": []any{map[string]any{"is_pending_reconnect": false}}})
+				list = append(list, map[string]any{"id": "c" + strconv.Itoa(i), "conns": []any{map[string]any{"client_id": "c" + strconv.Itoa(i), "is_pending_reconnect": false}}})
 			}
 			ok(w, list)
 		case strings.HasPrefix(p, "/accounts/acc1/cfd_tunnel/"):

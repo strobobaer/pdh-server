@@ -205,7 +205,7 @@
       <label><span>{{t "Name im Internet"}}</span><input class="form-input" type="text" name="host" value="{{.Host}}" autocomplete="off" spellcheck="false"{{if .Zone}} placeholder="ssh.{{.Zone}}"{{end}}></label>
       <label><span>{{t "Erlaubte E-Mail-Adressen (Komma getrennt)"}}</span><input class="form-input" type="text" name="emails" value="{{.Emails}}" autocomplete="off" spellcheck="false" placeholder="name@firma.de"></label>
       <label><span>{{t "Offen für"}}</span><select class="form-input" name="duration" data-ssh-dur>{{range .Durations}}<option value="{{.Key}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
-      <label><span>{{t "Eigene Access-Anwendung (nur falls du sie selbst angelegt hast)"}}</span><input class="form-input" type="text" name="own_app" value="{{.OwnApp}}" autocomplete="off" spellcheck="false" placeholder="{{t "Name oder Kennung"}}"></label>
+      {{if not .Cluster}}<label><span>{{t "Eigene Access-Anwendung (nur falls du sie selbst angelegt hast)"}}</span><input class="form-input" type="text" name="own_app" value="{{.OwnApp}}" autocomplete="off" spellcheck="false" placeholder="{{t "Name oder Kennung"}}"></label>{{end}}
       <label><span>{{if .Cluster}}{{t "Dein Kennwort"}}{{else}}{{t "Dein Kennwort (nötig für neue Adressen und „bis ich ausschalte“)"}}{{end}}</span><input class="form-input" type="password" name="password" autocomplete="current-password"></label>
     </div>
     {{if .Cluster}}

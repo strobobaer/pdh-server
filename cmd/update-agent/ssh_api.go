@@ -109,5 +109,6 @@ func (a *updateAgent) sshStatusHandler(w http.ResponseWriter, r *http.Request) {
 // sshRoutes trägt die Route ein (hinter a.authorized).
 func (a *updateAgent) sshRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /v1/ssh/status", a.authorized(http.HandlerFunc(a.sshStatusHandler)))
+	mux.Handle("GET /v1/ssh/connector", a.authorized(http.HandlerFunc(a.sshConnectorHandler)))
 	a.sshKeyRoutes(mux)
 }

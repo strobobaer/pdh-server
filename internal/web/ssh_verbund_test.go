@@ -36,6 +36,8 @@ func sshDuo(t *testing.T) (*Handler, *sshFakeCF, *sshNote, *time.Time, *haAt) {
 func sshDuoOn(h *Handler, at *haAt) {
 	h.updateAgentToken = "agent-geheimnis"
 	h.mlock.cluster = func() bool { return true }
+	h.tunnelTokenFn = func(context.Context) (string, bool) { return "tok-1", true }
+	h.sshConnectorHook = func(context.Context) (string, error) { return "c0", nil }
 	h.netHAHook = func(context.Context) (haStatus, error) {
 		st := haStatus{Configured: true, Mode: "duo"}
 		st.Self = haNode{ID: at.node, Kind: "node", Term: at.term, Role: at.role, Version: "1.0.0", Commit: "c1", KeyFP: "k1"}
@@ -43,8 +45,8 @@ func sshDuoOn(h *Handler, at *haAt) {
 		if at.node == "b" {
 			other = "a"
 		}
-		st.Peers = []haNode{{ID: "z", Kind: "witness", Seen: true}, {ID: other, Kind: "node", Seen: true, Term: at.term, Role: "passiv", Version: "1.0.0", Commit: "c1", KeyFP: "k1", TunnelSum: "t1"}}
-		st.Access.Tunnel.Sum, st.Access.Tunnel.Installed, st.Access.Tunnel.Running = "t1", true, true
+		st.Peers = []haNode{{ID: "z", Kind: "witness", Seen: true}, {ID: other, Kind: "node", Seen: true, Term: at.term, Role: "passiv", Version: "1.0.0", Commit: "c1", KeyFP: "k1", TunnelSum: tokenSum("tok-1")}}
+		st.Access.Tunnel.Sum, st.Access.Tunnel.Installed, st.Access.Tunnel.Running = tokenSum("tok-1"), true, true
 		return st, at.err
 	}
 }

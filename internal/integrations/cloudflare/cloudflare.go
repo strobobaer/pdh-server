@@ -4,6 +4,7 @@ package cloudflare
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -12,6 +13,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 )
@@ -381,27 +383,34 @@ func TunnelIDs(token string) (account, tunnel string, err error) {
 	return t.A, t.T, nil
 }
 
-// TunnelConnectors zählt die Rechner (cloudflared), die gerade mit diesem Tunnel verbunden sind. Cloudflare verteilt
-// Anfragen auf alle: Nur bei genau einem führt ein Name sicher zu diesem.
-func (c *Client) TunnelConnectors(ctx context.Context, account, tunnel string) (int, error) {
+// TunnelConnectors nennt die Kennungen der Rechner (cloudflared), die gerade mit diesem Tunnel verbunden sind. Cloudflare
+// verteilt Anfragen auf alle. Eine Verbindung ohne Kennung zählt als eigener, unbekannter Rechner ("").
+func (c *Client) TunnelConnectors(ctx context.Context, account, tunnel string) ([]string, error) {
 	var list []struct {
 		ID    string `json:"id"`
 		Conns []struct {
-			Pending bool `json:"is_pending_reconnect"`
+			Client  string `json:"client_id"`
+			Pending bool   `json:"is_pending_reconnect"` // getrennt, wird nur noch einige Minuten geführt
 		} `json:"conns"`
 	}
 	if _, err := c.do(ctx, http.MethodGet, "/accounts/"+url.PathEscape(account)+"/cfd_tunnel/"+url.PathEscape(tunnel)+"/connections", nil, &list); err != nil {
-		return 0, err
+		return nil, err
 	}
-	n := 0
+	var out []string
+	add := func(id string) {
+		if id = strings.ToLower(id); !slices.Contains(out, id) {
+			out = append(out, id)
+		}
+	}
 	for _, x := range list {
-		live := len(x.Conns) == 0 // ohne Einzelheiten zählt der Rechner mit
-		for _, k := range x.Conns {
-			live = live || !k.Pending
+		if len(x.Conns) == 0 { // ohne Einzelheiten zählt der Rechner mit
+			add(x.ID)
 		}
-		if live {
-			n++
+		for _, k := range x.Conns {
+			if !k.Pending {
+				add(cmp.Or(k.Client, x.ID))
+			}
 		}
 	}
-	return n, nil
+	return out, nil
 }
