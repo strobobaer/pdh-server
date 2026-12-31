@@ -31,6 +31,7 @@ Vorlagen laufen über den Assistenten, die Rechte und das Widget „Messgeräte�
   höchstens 140 Ω bei 50 mA; bei 20 mA weniger). Deshalb verlangt die Vorlage einen Geber, der mindestens 250 Ω treibt und mit 18 V noch arbeitet.
 - **Firmware und Einstellungen:** Jeder Bau merkt sich die Angaben der Bausteine (`esppdh_builds.blocks`, Migration 703). Meldet das Gerät einen Bau mit
   anderen Angaben, zeigt die Ampel „Firmware veraltet“ und keinen Wert. Die Messstelle nimmt die Rohwerte des Geräts weiter auf.
+  Firmware und Wert müssen aus derselben Verbindung am Broker stammen; berechnete Werte prüft der Wächter des Rechenwerks bei jedem Lauf.
 - Unter 3,6 mA (Drahtbruch) und ab 21 mA meldet der Messwert „nan“: Die Ampel zeigt „kein Wert“, nie einen falschen Druck.
 - Ein DS18B20 je Pin (ohne Adresse); mehrere Fühler brauchen mehrere Pins.
 - I²C-Geräte an denselben Pins teilen sich den Anschluss, brauchen aber verschiedene Adressen. Mehrere 4–20-mA-Eingänge

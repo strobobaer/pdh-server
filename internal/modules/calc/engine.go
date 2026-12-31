@@ -23,6 +23,22 @@ type Engine struct {
 	store *Store
 	skip  func() bool
 	nudge chan struct{}
+	// Guard nennt vor jeder Rechnung, was nicht gelten darf (nil = nichts). Gefragt wird jedes Mal neu; ein Fehler bricht den
+	// Lauf ab, dann schreibt er nichts.
+	Guard func(ctx context.Context) (Guard, error)
+}
+
+// Guard: geprüfte Eingangswerte und Bedingungen für berechnete Werte (Schlüssel: Zuordnung).
+type Guard struct {
+	Inputs map[string]GuardInput
+	// Values bekommt die geltende Formel und nennt den Grund, warum der Wert nichts liefern darf ("" = darf).
+	Values map[string]func(formula string) string
+}
+
+// GuardInput ersetzt den Wert der Zuordnung durch den geprüften; Why: warum es keinen gibt.
+type GuardInput struct {
+	Why, Value string
+	At         time.Time
 }
 
 // NewEngine: skip wahr = ruhen (Wartungssperre).
@@ -83,6 +99,7 @@ type inputState struct {
 	short, label string
 	gone, calc   bool
 	value        *string // nil = an der Zuordnung steht kein Wert
+	why          string  // der Wert darf nicht gelten (Guard)
 	at           *time.Time
 	// Für das Höchstalter zählt bei berechneten Eingangswerten der älteste
 	// Wert, den sie selbst benutzt haben (ageSet); nil = fester Wert ohne
@@ -112,6 +129,8 @@ func (st *inputState) number(maxAge *int, now time.Time) (float64, string) {
 	switch {
 	case st.gone:
 		return 0, st.short + ": den Eingangswert „" + st.label + "“ gibt es nicht mehr"
+	case st.why != "":
+		return 0, name + ": " + st.why
 	case st.value == nil && st.calc:
 		return 0, name + " hat selbst keinen Wert"
 	case st.value == nil:
@@ -172,6 +191,12 @@ func (e *Engine) Pass(ctx context.Context) (changed int, err error) {
 	if err != nil || len(all) == 0 {
 		return 0, err
 	}
+	var guard Guard
+	if e.Guard != nil {
+		if guard, err = e.Guard(ctx); err != nil {
+			return 0, err
+		}
+	}
 	now := s.now().Truncate(time.Microsecond)
 	byID := make(map[string]*Value, len(all))
 	deps := make(map[string][]string, len(all))
@@ -227,9 +252,12 @@ func (e *Engine) Pass(ctx context.Context) (changed int, err error) {
 			if n := len(v.Versions); n > 0 {
 				reason = "Die erste Fassung gilt ab " + v.Versions[n-1].ValidFrom.Format("02.01.2006")
 			}
-		case cur.Hold != "":
-			reason = cur.Hold
 		default:
+			if check := guard.Values[id]; check != nil {
+				if reason = check(cur.Formula); reason != "" {
+					break
+				}
+			}
 			f, perr := formula.Parse(cur.Formula)
 			if perr != nil {
 				reason = "Die Formel ist fehlerhaft"
@@ -245,6 +273,13 @@ func (e *Engine) Pass(ctx context.Context) (changed int, err error) {
 				if r, ok := fresh[in.MappingID]; ok && in.Calc {
 					st.value, st.at = r.value, r.at
 					st.ageAt, st.ageSet = r.oldest, true
+				}
+				if g, ok := guard.Inputs[in.MappingID]; ok && !in.Gone {
+					at := g.At.Truncate(time.Microsecond)
+					st.value, st.at, st.why = &g.Value, &at, g.Why
+					if g.Why != "" {
+						st.value, st.at = nil, nil
+					}
 				}
 				if st.at != nil && !st.gone && (youngest == nil || st.at.After(*youngest)) {
 					youngest = st.at

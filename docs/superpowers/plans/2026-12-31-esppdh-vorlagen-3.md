@@ -45,7 +45,7 @@ echten Platten geprüft ist, nennen die Angaben des Herstellers mit Quelle und v
 - **Kalibriert wird nur mit passender Firmware:** Das Gerät meldet seinen Bau, der Bau kennt seine Angaben (`esppdh_builds.blocks`); die Kalibrierung merkt
   sich den Bau. Gerechnet wird mit dem frischen Wert, aber nur, wenn er höchstens 0,1 mm von dem abweicht, den die Person gesehen hat. Rückfrage
   und Firmware gelten nur für den Stand, der unter der Zeilensperre noch gilt (`esppdhLockSame`).
-- **Ungültige Kalibrierung verschiebt nichts** (`corr`); der berechnete Wert steht so lange still (`calc_versions.hold`, `esppdhCalcHold`), damit in der
+- **Ungültige Kalibrierung verschiebt nichts** (`corr`); der berechnete Wert steht so lange still (`esppdhCalcGuard`, bei jedem Lauf neu geprüft), damit in der
   Messstelle nie ein ungeprüftes Maß steht. Die Formel behält die Korrektur (`storedCorr`), damit eine Änderung von Hand erkennbar bleibt.
 - Grundmaß am Gerät änderbar, ohne neue Firmware; die Kalibrierung gilt danach nicht mehr.
 - Kalibriert wird mit einem Punkt (Verschiebung). Eine zweite Platte anderer Stärke prüft die Steigung; das PDH rechnet sie nicht ein.

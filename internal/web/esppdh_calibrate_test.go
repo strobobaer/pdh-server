@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"maps"
 	"net/http"
 	"net/url"
 	"strings"
@@ -113,20 +112,35 @@ func (e *esppdhEnvT) fw(t *testing.T, id string) (build string) {
 	return build
 }
 
-// sends: Das Gerät meldet diese Firmware ("" = keine) und diese Werte (Thema ohne Kennung, Wert, …).
+// fwTopic: Das Gerät meldet einen Bau mit den jetzigen Angaben (Verbindung 1); beim ersten Mal wird er angelegt.
+func (e *esppdhEnvT) fwTopic(t *testing.T, id, slug string) mqttbroker.TopicValue {
+	t.Helper()
+	var build string
+	if err := e.pool.QueryRow(context.Background(), `SELECT COALESCE((SELECT id::text FROM esppdh_builds WHERE device_id::text = $1 AND status = 'ok' ORDER BY created_at DESC LIMIT 1), '')`, id).Scan(&build); err != nil {
+		t.Fatal(err)
+	}
+	if exists := 0; build == "" {
+		if _ = e.pool.QueryRow(context.Background(), `SELECT count(*) FROM esppdh_devices WHERE id::text = $1`, id).Scan(&exists); exists == 1 {
+			build = e.fw(t, id)
+		}
+	}
+	return mqttbroker.TopicValue{Topic: "esppdh/" + slug + "/info/firmware", Payload: build, At: time.Now(), Session: 1}
+}
+
+// sends: Das Gerät meldet in einer Verbindung diese Firmware ("" = keine) und diese Werte (Thema ohne Kennung, Wert, …).
 func (e *esppdhEnvT) sends(slug, build string, kv ...string) {
 	now := time.Now()
 	var vals []mqttbroker.TopicValue
 	if build != "" {
-		vals = append(vals, mqttbroker.TopicValue{Topic: "esppdh/" + slug + "/info/firmware", Payload: build, At: now.Add(-24 * time.Hour)})
+		vals = append(vals, mqttbroker.TopicValue{Topic: "esppdh/" + slug + "/info/firmware", Payload: build, At: now.Add(-24 * time.Hour), Session: 1})
 	}
 	for i := 0; i+1 < len(kv); i += 2 {
-		vals = append(vals, mqttbroker.TopicValue{Topic: "esppdh/" + slug + "/" + kv[i], Payload: kv[i+1], At: now})
+		vals = append(vals, mqttbroker.TopicValue{Topic: "esppdh/" + slug + "/" + kv[i], Payload: kv[i+1], At: now, Session: 1})
 	}
 	e.h.topicSrc = fakeTopics{running: true, vals: vals}
 }
 
-// calcPass rechnet mit dem Rohwert raw und liefert Wert und Grund des berechneten Werts.
+// calcPass rechnet und liefert Wert und Grund des berechneten Werts. raw steht an der Zuordnung; am Broker gilt der Wert aus sends.
 func (e *esppdhEnvT) calcPass(t *testing.T, id, raw string) (val, reason string) {
 	t.Helper()
 	ctx := context.Background()
@@ -137,7 +151,9 @@ func (e *esppdhEnvT) calcPass(t *testing.T, id, raw string) (val, reason string)
 	if _, err := e.pool.Exec(ctx, `UPDATE import_mappings SET last_value = $3, last_received_at = now() WHERE esppdh_device_id = $1::uuid AND id <> $2::uuid`, id, m, raw); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := calc.NewEngine(e.h.calcStore(), nil).Pass(ctx); err != nil {
+	eng := calc.NewEngine(e.h.calcStore(), nil)
+	eng.Guard = e.h.esppdhCalcGuard
+	if _, err := eng.Pass(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if err := e.pool.QueryRow(ctx, `SELECT COALESCE(m.last_value, ''), c.reason FROM import_mappings m JOIN calc_values c ON c.mapping_id = m.id WHERE m.id = $1::uuid`, m).Scan(&val, &reason); err != nil {
@@ -371,13 +387,7 @@ func TestESPPDHCalibrationEnds(t *testing.T) {
 	tpl, _ := d.template()
 	oldHigh := d.Blocks[0].Params["high"]
 	set := func(high string) {
-		n := d
-		n.Blocks = []esppdhBlock{{Kind: d.Blocks[0].Kind, Nr: 1, Params: maps.Clone(d.Blocks[0].Params)}}
-		n.Blocks[0].Params["high"] = high
 		if _, err := e.pool.Exec(ctx, `UPDATE esppdh_blocks SET params = params || jsonb_build_object('high', $2::text) WHERE device_id = $1::uuid`, id, high); err != nil {
-			t.Fatal(err)
-		}
-		if err := e.h.esppdhCalcHold(ctx, e.pool, n, tpl); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -385,19 +395,23 @@ func TestESPPDHCalibrationEnds(t *testing.T) {
 	if l := light(); l.Label != "Firmware veraltet" || l.Value != "" {
 		t.Errorf("Messbereich geändert, alte Firmware: %+v", l)
 	}
-	if v, why := e.calcPass(t, id, "80"); v == "21.00" || !strings.Contains(why, "Einstellungen geändert") {
-		t.Errorf("Messbereich geändert: %q %q", v, why)
-	}
 	build = e.fw(t, id)
 	e.sends(slug, build, "abstand-1/summe", "81")
+	if v, why := e.calcPass(t, id, "81"); v != "" || !strings.Contains(why, "Einstellungen geändert") {
+		t.Errorf("Messbereich geändert: %q %q", v, why)
+	}
 	if l := light(); l.Label != "nicht kalibriert" || l.Value != "19 mm" {
 		t.Errorf("neue Firmware, alte Kalibrierung: %+v", l)
 	}
-	set(oldHigh) // zurück auf die kalibrierten Einstellungen: rechnet wieder
+	set(oldHigh) // zurück auf die kalibrierten Einstellungen: rechnet wieder, sobald auch die Firmware dazu passt
+	if v, why := e.calcPass(t, id, "81"); v != "" || !strings.Contains(why, esppdhFWOldText) {
+		t.Errorf("Firmware noch mit dem anderen Messbereich: %q %q", v, why)
+	}
+	build = e.fw(t, id)
+	e.sends(slug, build, "abstand-1/summe", "80")
 	if v, why := e.calcPass(t, id, "80"); !strings.HasPrefix(v, "21") || why != "" {
 		t.Errorf("wieder wie kalibriert: %q %q", v, why)
 	}
-	build = e.fw(t, id)
 
 	// Grundmaß
 	base := func(v string) (int, string) {
@@ -473,5 +487,167 @@ func TestESPPDHWizardThickness(t *testing.T) {
 	}
 	if b := page(url.Values{"a_sensors": {"2"}, "a_base": {"40"}}); !strings.Contains(b, "muss größer sein als der kleinste Abstand") || strings.Contains(b, `id="espt-danger"`) {
 		t.Error("zu kleines Grundmaß angenommen")
+	}
+}
+
+// Der Wert zählt nur, wenn ihn die gemeldete Firmware gesendet hat und sie zu den Einstellungen passt – in Ampel, Kalibrierung und
+// jedem berechneten Wert, ohne dass jemand etwas speichert.
+func TestESPPDHFirmwareGate(t *testing.T) {
+	e := tplEnv(t)
+	ctx := context.Background()
+	u := e.wizUser(t)
+	slug := "tor-" + e.sfx
+	id := e.tplCreate(t, "plattenstaerke", slug, espTplAll)
+	fits := e.fw(t, id)
+	old := e.fw(t, id)
+	if _, err := e.pool.Exec(ctx, `UPDATE esppdh_builds SET blocks = jsonb_set(blocks, '{0,Params,high}', '"60"') WHERE id = $1::uuid`, old); err != nil {
+		t.Fatal(err)
+	}
+	post := func(raw string) (int, string) {
+		w := esppdhDo(e.h.EsppdhCalibrateWeb, "POST", "/import/esppdh/"+id+"/kalibrieren", id, u, url.Values{"nominal": {"20"}, "seen": {raw}})
+		return w.Code, w.Body.String()
+	}
+	light := func() esppdhLight {
+		d, err := e.h.esppdhLoad(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return e.h.esppdhLights(ctx, []esppdhDevice{d}, time.Now())[id]
+	}
+	// mixed: Firmware und Wert aus verschiedenen Verbindungen
+	mixed := func(build string, fwSession uint64, raw string, session uint64) {
+		now := time.Now()
+		e.h.topicSrc = fakeTopics{running: true, vals: []mqttbroker.TopicValue{
+			{Topic: "esppdh/" + slug + "/info/firmware", Payload: build, At: now, Session: fwSession},
+			{Topic: "esppdh/" + slug + "/abstand-1/summe", Payload: raw, At: now, Session: session}}}
+	}
+
+	// die neue Firmware hat sich gemeldet, der Wert ist noch von der alten
+	mixed(fits, 2, "81", 1)
+	if l := light(); l.Label != "wird geprüft" || l.Checked || l.Fresh || l.Value != "" {
+		t.Errorf("Wert vor der Firmware: %+v", l)
+	}
+	if c, b := post("81"); c != http.StatusOK || !strings.Contains(b, esppdhFWWaitText) {
+		t.Errorf("Kalibrieren mit dem alten Wert: %d", c)
+	}
+	mixed(fits, 0, "81", 0)
+	if l := light(); l.Label != "wird geprüft" {
+		t.Errorf("Verbindung unbekannt: %+v", l)
+	}
+	mixed(fits, 2, "81", 2)
+	if c, b := post("81"); c != http.StatusSeeOther {
+		t.Fatalf("Kalibrieren: %d %.300s", c, b)
+	}
+	if l := light(); l.Key != "ok" {
+		t.Errorf("kalibriert: %+v", l)
+	}
+
+	// eine eigene Rechnung mit dem Messwert richtet sich nach derselben Firmware
+	m, _, _ := esppdhStateValue(ctx, e.pool, id)
+	res, err := e.h.calcStore().Save(ctx, calc.SaveInput{Name: "Eigene " + e.sfx, InfraID: e.infra, Decimals: 1, Formula: "A * 2",
+		Inputs: []calc.InputRef{{Short: "A", MappingID: e.sumMap(t, id, m)}}}, u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM import_mappings WHERE id = $1::uuid`, res.ID)
+	})
+	want := func(what, thick, own, reason string) {
+		t.Helper()
+		v, why := e.calcPass(t, id, "81")
+		var v2, why2 string
+		if err := e.pool.QueryRow(ctx, `SELECT COALESCE(m.last_value, ''), c.reason FROM import_mappings m JOIN calc_values c ON c.mapping_id = m.id WHERE m.id = $1::uuid`, res.ID).Scan(&v2, &why2); err != nil {
+			t.Fatal(err)
+		}
+		if v != thick || v2 != own || !strings.Contains(why, reason) || !strings.Contains(why2, reason) || (reason == "") != (why+why2 == "") {
+			t.Errorf("%s: %q (%s), eigene Rechnung %q (%s)", what, v, why, v2, why2)
+		}
+	}
+	want("passend", "20.00", "162.0", "")
+	mixed(old, 3, "81", 3) // nach gültiger Kalibrierung eine ältere Firmware aufgespielt
+	want("ältere Firmware", "", "", esppdhFWOldText)
+	mixed(fits, 4, "81", 3)
+	want("neu verbunden", "", "", esppdhFWWaitText)
+	mixed("", 4, "81", 4)
+	want("ohne Kennung", "", "", esppdhFWUnknownText)
+	e.h.topicSrc = fakeTopics{}
+	want("Broker aus", "", "", "Broker läuft")
+	mixed(fits, 5, "80", 5) // gerechnet wird mit dem geprüften Wert, nicht mit dem an der Zuordnung
+	want("wieder passend", "21.00", "160.0", "")
+
+	// eine andere Fassung mit alten Zahlen liefert nichts, eine ganz eigene schon
+	formula := func(f string) {
+		t.Helper()
+		if _, err := e.pool.Exec(ctx, `UPDATE calc_versions SET formula = $2 WHERE mapping_id = $1::uuid`, m, f); err != nil {
+			t.Fatal(err)
+		}
+	}
+	good, _ := e.calFormula(t, id)
+	formula("100 - ABSTAND")
+	if v, why := e.calcPass(t, id, "80"); v != "" || why != esppdhFormulaWhy {
+		t.Errorf("Formel mit alten Zahlen: %q %q", v, why)
+	}
+	formula("ABSTAND + 1")
+	if v, why := e.calcPass(t, id, "80"); v != "81.00" || why != "" {
+		t.Errorf("eigene Formel: %q %q", v, why)
+	}
+	formula(good)
+
+	// Vorlage passt nicht mehr: ruht auch ohne Speichern
+	if _, err := e.pool.Exec(ctx, `UPDATE esppdh_devices SET template_key = 'gibts-nicht' WHERE id = $1::uuid`, id); err != nil {
+		t.Fatal(err)
+	}
+	want("Vorlage ungültig", "", "", esppdhBrokenText)
+}
+
+// Bauten von früher haben ihre Bausteine nicht gemerkt: Ergibt das Gerät von heute dieselbe Prüfsumme, passt die Firmware.
+func TestESPPDHFirmwareProof(t *testing.T) {
+	e := tplEnv(t)
+	ctx := context.Background()
+	slug := "frueher-" + e.sfx
+	id := e.tplCreate(t, "maschine", slug, espTplAll)
+	d, err := e.h.esppdhLoad(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hash, err := e.h.esppdhConfigHashFor(ctx, d, "broker.example.invalid")
+	if err != nil {
+		t.Fatal(err)
+	}
+	build := e.fw(t, id)
+	stand := func(hash string) esppdhLight {
+		t.Helper()
+		if _, err := e.pool.Exec(ctx, `UPDATE esppdh_builds SET blocks = NULL, config_hash = $2, broker_host = 'broker.example.invalid' WHERE id = $1::uuid`, build, hash); err != nil {
+			t.Fatal(err)
+		}
+		esppdhUnproven.Delete(build)
+		e.sends(slug, build, "sct013-1/strom", "6")
+		return e.h.esppdhLights(ctx, []esppdhDevice{d}, time.Now())[id]
+	}
+	if l := stand("anders"); l.Label != "Firmware unbekannt" {
+		t.Errorf("andere Prüfsumme: %+v", l)
+	}
+	if l := stand(hash); l.Key != "ok" {
+		t.Errorf("gleiche Prüfsumme: %+v", l)
+	}
+	var kept bool
+	if err := e.pool.QueryRow(ctx, `SELECT blocks IS NOT NULL FROM esppdh_builds WHERE id = $1::uuid`, build).Scan(&kept); err != nil || !kept {
+		t.Errorf("nachgetragen: %v %v", kept, err)
+	}
+}
+
+// Geräte, deren Firmware nichts Einstellbares einrechnet (DS18B20), brauchen keinen bekannten Bau.
+func TestESPPDHFirmwareFree(t *testing.T) {
+	e := tplEnv(t)
+	slug := "frei-" + e.sfx
+	id := e.tplCreate(t, "temperatur", slug, espTplAll)
+	d, err := e.h.esppdhLoad(context.Background(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tpl, _ := d.template()
+	e.h.topicSrc = fakeTopics{running: true, vals: []mqttbroker.TopicValue{{Topic: tpl.ValueTopic(slug, tpl.Main), Payload: "21", At: time.Now()}}}
+	if l := e.h.esppdhLights(context.Background(), []esppdhDevice{d}, time.Now())[id]; l.Key != "ok" {
+		t.Errorf("Temperatur: %+v", l)
 	}
 }

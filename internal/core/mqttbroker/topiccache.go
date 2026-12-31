@@ -23,10 +23,13 @@ const (
 	topicPayloadMax = 256   // längere Inhalte werden gekürzt (Messwerte sind kurz)
 )
 
-// TopicValue: letzter Inhalt eines Themas und wann er ankam.
+// TopicValue: letzter Inhalt eines Themas, wann er ankam und in welcher Verbindung.
 type TopicValue struct {
 	Topic, Payload string
 	At             time.Time
+	// Session zählt die Verbindungen am Broker (0 = unbekannt): Zwei Inhalte derselben Verbindung kommen vom selben Lauf des
+	// Geräts, also von derselben Firmware. Nach jedem Neustart und jeder Neuverbindung ist es eine andere.
+	Session uint64
 }
 
 type topicCache struct {
@@ -37,14 +40,14 @@ type topicCache struct {
 
 func newTopicCache() *topicCache { return &topicCache{items: map[string]*TopicValue{}} }
 
-func (c *topicCache) put(topic, payload string, at time.Time) {
+func (c *topicCache) put(topic, payload string, at time.Time, session uint64) {
 	if len(payload) > topicPayloadMax {
 		payload = payload[:topicPayloadMax]
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if v, ok := c.items[topic]; ok {
-		v.Payload, v.At = payload, at
+		v.Payload, v.At, v.Session = payload, at, session
 		return
 	}
 	if len(c.order) >= topicCacheMax {
@@ -52,7 +55,7 @@ func (c *topicCache) put(topic, payload string, at time.Time) {
 		c.order = c.order[1:]
 		delete(c.items, oldest)
 	}
-	c.items[topic] = &TopicValue{Topic: topic, Payload: payload, At: at}
+	c.items[topic] = &TopicValue{Topic: topic, Payload: payload, At: at, Session: session}
 	c.order = append(c.order, topic)
 }
 
