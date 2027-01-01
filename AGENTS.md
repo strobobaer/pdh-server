@@ -566,7 +566,7 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     und Frist werden in derselben Transaktion unter Sperre geprüft (`clock_timestamp()`, nie `now()`); wer Handys entfernt oder
     den zweiten Faktor zurücksetzt, verwirft offene Anfragen (`qrDropOpen`). Der PC meldet sich nur über die eigene Seite an
     (POST mit Herkunftsprüfung), nie durch die Adresse. Ablehnen im Web geht aus jeder Sitzung des Kontos (bewusst: es sperrt nur).
-    Offen beim Anwender: Widget für verknüpfte Handys oder Ausnahme; höchstens 20 QR-Codes in gut 10 Minuten, neuer Code nach
+    Kachel „Meine verknüpften Handys“ mit 0.82.543. Offen beim Anwender: höchstens 20 QR-Codes in gut 10 Minuten, neuer Code nach
     einem Fehlschlag nur per Knopf.
 
 23. **Werkzeugarchiv** (Bereich „Werkzeuge“; Entwurf `2026-12-28-werkzeugarchiv-design.md`, Antworten in Abschnitt 17, Festlegungen aus
