@@ -198,7 +198,9 @@ func (h *Handler) completionKind(w http.ResponseWriter, r *http.Request) (comple
 		completionJSON(w, http.StatusForbidden, map[string]any{"success": false, "error": tr(lang, msgScanFinishDenied)})
 		return k, "", false
 	}
-	if !h.hasPermRec(r, k.EditPerm, k.RefType, id) && !boardCompleteFrom(r.Context()) && !h.completionInvolved(r, k, id) {
+	// Wartung: Wer sie in der Abteilung abschließen darf, darf auch durchführen und weitermachen (Schichtwechsel)
+	if !h.hasPermRec(r, k.EditPerm, k.RefType, id) && !(k.Type == "maintenance" && h.hasPermRec(r, k.DonePerm, k.RefType, id)) &&
+		!boardCompleteFrom(r.Context()) && !h.completionInvolved(r, k, id) {
 		completionJSON(w, http.StatusForbidden, map[string]any{"success": false, "error": tr(lang, "Keine Berechtigung, diesen Vorgang zu bearbeiten.")})
 		return k, "", false
 	}
@@ -367,6 +369,8 @@ type completionRequest struct {
 	DowntimeReason string `json:"downtime_reason"`
 	// nOK-Ticket eines Bauteils: "replaced" = getauscht, sonst repariert
 	ComponentOutcome string `json:"component_outcome"`
+	// Wartung: abschließen, obwohl andere noch daran arbeiten (Rückfrage others_open)
+	CloseOthers bool `json:"close_others"`
 }
 
 // completionProposedKey: nur der KI-Zugang setzt ihn (mcpFinish) – er hat die Zeit schon geprüft und schlägt sie
@@ -589,6 +593,30 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 			moveTo = waitStatus
 		}
 	}
+	if k.Type == "maintenance" && h.maint != nil {
+		if in.Finish && !in.CloseOthers {
+			others, err := h.maintOthersWorking(r, id, u.ID)
+			if err != nil {
+				fail(http.StatusInternalServerError, err)
+				return
+			}
+			if len(others) > 0 { // nichts gespeichert; die Seite fragt nach und sendet mit close_others
+				completionJSON(w, http.StatusConflict, map[string]any{"success": false, "others_open": others, "error": tr(lang, msgOthersWorking)})
+				return
+			}
+		}
+		if !in.Finish && !in.Wait && in.Target == "" {
+			list, err := h.maintHasChecklist(ctx, id)
+			if err != nil {
+				fail(http.StatusInternalServerError, err)
+				return
+			}
+			if list {
+				fail(http.StatusBadRequest, uiError("Bitte „Unterbrechen“ nutzen – dann sieht die nächste Person, wo es weitergeht."))
+				return
+			}
+		}
+	}
 	parts, err := h.completionPendingParts(ctx, k, id)
 	if err != nil {
 		fail(http.StatusInternalServerError, err)
@@ -750,7 +778,8 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 
 	// ── Zeit: laufenden Timer stoppen oder neuen Eintrag anlegen (über die Schreibstelle) ──
 	// Jede Transaktion sperrt zuerst die Person (timecheck), dann ihre Zeilen – nie umgekehrt.
-	var note string // Hinweis zur eigenen Zeit (gekürzt, nicht gebucht, als Kette beendet)
+	var note string     // Hinweis zur eigenen Zeit (gekürzt, nicht gebucht, als Kette beendet)
+	var ownEntry string // eigene Zeitbuchung dieser Anfrage (Abschnitt der Wartung)
 	switch {
 	case runID != "":
 		var res timecheck.Result
@@ -773,13 +802,14 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 		booking.stoppedRun, booking.stoppedEnd, booking.stoppedDur = runID, *res.EndedAt, runDur
 		start, end = res.StartedAt, *res.EndedAt // tatsächlich gebucht – gilt auch für die Mitwirkenden
 		h.timeTitles(ctx, &res)
-		note = timeNote(lang, res)
+		note, ownEntry = timeNote(lang, res), runID
 	case in.Minutes > 0:
 		eid, bs, be, err := h.insertTimeEntryID(ctx, u.ID, k.RefType, id, desc, start, end, "", u.ID)
 		if err != nil {
 			fail(timeWriteStatus(err), err)
 			return
 		}
+		ownEntry = eid
 		booking.add(u.ID, eid, false, desc, bs, be) // gespeicherte Werte (Mikrosekunden), nicht die der Eingabe
 	}
 	sessionMin := 0
@@ -829,6 +859,11 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 			me, k.Label, title, start.Local().Format("02.01. 15:04"), end.Local().Format("15:04"), durationText(sessionMin)))
 	}
 
+	if k.Type == "maintenance" && !in.Finish && ownEntry != "" { // Zeit ist gebucht: der eigene Abschnitt endet damit
+		if err := h.maintEndOwn(context.WithoutCancel(ctx), id, u.ID, ownEntry, now); err != nil {
+			componentLog("wartung").Warn().Err(err).Str("id", id).Msg("eigenen abschnitt beenden")
+		}
+	}
 	if in.Wait {
 		moved = false     // Zeit und Kommentar gespeichert: nichts mehr zurücknehmen
 		if moveTo == "" { // wartet schon: nur Termin und Grund („Weiter warten“)
@@ -866,6 +901,9 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 		// Zeit, Material-Vormerkung und Kommentar sind gespeichert – nur der Abschluss fehlt
 		completionJSON(w, http.StatusOK, map[string]any{"success": true, "closed": false, "warning": tr(lang, "Gespeichert, aber noch nicht abgeschlossen: %s", h.closeErrText(r, err))})
 		return
+	}
+	if k.Type == "maintenance" { // Abschnitte beenden; scheitert das, holt es der Lauf nach (maint_session_job.go)
+		h.maintFinishSessions(ctx, k, id, title, ownEntry, false, u)
 	}
 	if boardCompleteFrom(ctx) && !h.terminalCompletionNote(r, k, id, "resolved") {
 		h.logBoardCompletion(context.WithoutCancel(ctx), k.Type, id, in.Comment, u.ID)

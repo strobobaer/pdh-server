@@ -429,6 +429,9 @@ func (h *Handler) workMoveFinish(ctx context.Context, k workKind, id string, rec
 		if err := h.completionChecklistDone(ctx, id); err != nil {
 			return workMoveBooked{}, err
 		}
+		if err := h.maintNobodyElse(ctx, id, uid); err != nil {
+			return workMoveBooked{}, err
+		}
 	}
 	text := "Auf dem Board nach Erledigt verschoben (" + name + ")"
 	actionID, err := h.workMoveAddAction(ctx, k.Key, id, text, uid)

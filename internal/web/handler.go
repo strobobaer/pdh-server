@@ -1998,6 +1998,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/complete/{type}/{id}", h.CompletionInfoWeb)
 	r.Get("/complete/{type}/{id}/time-day", h.CompletionTimeDayWeb)
 	r.Post("/complete/{type}/{id}", h.CompletionWeb)
+	r.Post("/complete/{type}/{id}/pause", h.MaintPauseWeb) // Wartung unterbrechen (maint_pause.go)
 	r.Post("/complete/{type}/{id}/steps/{stepID}", h.CompletionStepWeb)
 	r.Post("/complete/{type}/{id}/steps/{stepID}/photo", h.CompletionStepPhotoWeb)
 	r.Post("/complete/{type}/{id}/proof-files", h.CompletionProofFilesWeb)

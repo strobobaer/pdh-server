@@ -441,6 +441,7 @@ func main() {
 		webHandler.StartDriveMonitor(context.Background())
 		// Terminal: „Macht jemand weiter?“ ohne Antwort nach 5 min wie „Nein“ (Zeit 1, 7a)
 		webHandler.StartZeitAskExpiry(context.Background())
+		webHandler.StartMaintSessionCloser(context.Background()) // vergessene Abschnitte einer Wartung (maint_session_job.go)
 		webHandler.StartWaitReminders(context.Background()) // Hinweis „Wiedervorlage fällig“ (wait_job.go)
 		webHandler.StartProductionCalendar(context.Background()) // Produktionszeiten für Grafana (production_calendar.go)
 		webHandler.StartMeasureSources(context.Background()) // Messwerte aus Import-Zuordnungen (measure_sources.go)

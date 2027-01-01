@@ -455,6 +455,10 @@ func (h *Handler) AppWorkFinishAPI(w http.ResponseWriter, r *http.Request) {
 			if err := h.completionFinish(ctx, k, id, &completionRequest{Comment: text, NoParts: in.NoParts, RootCause: cause}, uid, 0); err != nil {
 				return err
 			}
+			if k.Type == "maintenance" { // die App erfasst beim Abschließen keine Zeit: Abschnitte kommen als Zeitvorschlag
+				title, _, _ := h.completionRecord(ctx, k, id)
+				h.maintFinishSessions(ctx, k, id, title, "", true, getUser(r))
+			}
 			// Ende = jetzt; scheitert das Anlegen, bleibt der Abschluss gültig (Hinweis "hint" der Antwort)
 			if _, note := h.completionDowntimeCreate(context.WithoutCancel(ctx), h.requestLang(r), dtPlan, id, uid, time.Now()); note != "" {
 				appSetNote(ctx, note)

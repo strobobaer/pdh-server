@@ -336,7 +336,7 @@ func (h *Handler) workCan(r *http.Request, kind, id string) (appWorkPerms, error
 		p.Action = h.canWriteAction(r, ref, id)
 	}
 	p.Comment = kind == "ticket" && h.tickets != nil
-	p.Step = kind == "maintenance" && (h.hasPermRec(r, k.EditPerm, ref, id) || involved)
+	p.Step = kind == "maintenance" && (h.hasPermRec(r, k.EditPerm, ref, id) || h.hasPermRec(r, k.DonePerm, ref, id) || involved)
 	p.Finish = h.canFinish(r, k, id)
 	if p.Start {
 		people, err := assignees.List(ctx, h.db, ref, id)

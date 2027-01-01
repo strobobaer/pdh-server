@@ -444,7 +444,7 @@ func buildWorkRecActs(in workRecInput) workRecActs {
 	}
 
 	if ck, ok := completionKinds[k.Key]; ok { // Fertigstellen: öffnen wie completionKind
-		out.Complete = onlyOpen(can(ck.EditPerm) || in.InvolvedDone, why(ck.EditPerm), ck.Type+":"+id)
+		out.Complete = onlyOpen(can(ck.EditPerm) || k.Key == "maintenance" && can(ck.DonePerm) || in.InvolvedDone, why(ck.EditPerm), ck.Type+":"+id)
 	}
 	if k.DoPath != "" { // Rüstzeit: Beenden per POST, nur laufend
 		out.Finish = onlyOpen(can(edit), why(edit), k.DoURL(id))

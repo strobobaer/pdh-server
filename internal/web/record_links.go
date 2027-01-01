@@ -184,6 +184,7 @@ var historyActionLabels = map[string]string{
 	"pc_gesperrt": "PC gesperrt", "pc_entfernt": "PC entfernt", "revoked": "Zurückgezogen",
 	"checked": "Von Hand geprüft", "accepted": "Vorschlag übernommen", "rejected": "Vorschlag verworfen",
 	"status": "Status geändert", "resolved": "Abgeschlossen", "ended": "Beendet", "switched": "Umgestellt",
+	"paused": "Unterbrochen", "session_closed": "Abschnitt geschlossen", // Wartung unterbrechen (maint_pause.go)
 	"fault": "Störung", "ticket": "Ticket verknüpft", "people": "Zuständigkeit geändert",
 	"category": "Kategorie geändert", "archive": "Archiviert", "work": "Arbeitsschritt erfasst",
 	"time": "Zeitbuchung geändert", "document": "Dokument abgelegt", "explorer_write": "Testweise geschrieben",

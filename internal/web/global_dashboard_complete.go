@@ -128,12 +128,12 @@ func (h *Handler) boardCompleteClaims(r *http.Request) jwt.MapClaims {
 	}
 	ref, _ := claims["ref"].(string)
 	typ, id, ok := strings.Cut(ref, ":")
-	// der Vorgang selbst und seine Unterpfade (Checklistenpunkte, Fotos)
+	// der Vorgang selbst und seine Unterpfade (Checklistenpunkte, Fotos, Unterbrechen)
 	base := "/complete/" + typ + "/" + id
 	// dazu die Meldungen dieses Vorgangs (Lesebereich: lesen, ergänzen, weitere laden)
 	feed := "/work/" + typ + "/" + id + "/feed"
 	day := r.Method == http.MethodGet && r.URL.Path == base+"/time-day" // Vorschau zu Überschneidungen (CompletionTimeDayWeb)
-	if !ok || (r.URL.Path != base && !strings.HasPrefix(r.URL.Path, base+"/steps/") && r.URL.Path != feed && !day) {
+	if !ok || (r.URL.Path != base && !strings.HasPrefix(r.URL.Path, base+"/steps/") && r.URL.Path != feed && !day && r.URL.Path != base+"/pause") {
 		return nil
 	}
 	// Token eines Terminals (Vorgaenge): nur an dessen Geraetesitzung (und Kartenperson), einmalig

@@ -237,6 +237,9 @@ func (h *Handler) applyGlobalBoardAction(r *http.Request, in GlobalBoardActionIn
 			if err := validateGlobalParts(in.NoPartsNeeded, len(parts)); err != nil {
 				return err
 			}
+			if err := h.maintNobodyElse(ctx, in.ID, actorID); err != nil {
+				return err
+			}
 			if _, err := h.maint.AddAction(ctx, in.ID, in.Comment, actorID); err != nil {
 				return err
 			}
