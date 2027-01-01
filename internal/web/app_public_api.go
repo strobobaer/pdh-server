@@ -143,7 +143,6 @@ func (h *Handler) appInstallState(ctx context.Context) (installable, selfSetup b
 		return false, false
 	}
 	defer rows.Close()
-	selfSetup = true
 	for rows.Next() {
 		var k, v string
 		if rows.Scan(&k, &v) != nil {

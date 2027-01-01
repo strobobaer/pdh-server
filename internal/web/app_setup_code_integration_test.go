@@ -31,6 +31,10 @@ type appSetupEnv struct {
 
 func newAppSetupEnv(t *testing.T) *appSetupEnv {
 	e := newAppAdmEnv(t)
+	if _, menu := e.h.appInstallState(e.ctx); menu || e.h.appSelfSetupOn(e.ctx) {
+		t.Error("Einrichten per QR-Code muss ab Werk aus sein")
+	}
+	e.setting(keyAppSelfSetup, "1")
 	w := chi.NewRouter()
 	w.Post("/app/install/code", e.h.AppSetupCodeWeb)
 	w.Get("/app/install/code/{id}", e.h.AppSetupCodeStatusWeb)

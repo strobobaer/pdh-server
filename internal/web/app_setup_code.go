@@ -32,7 +32,7 @@ import (
 )
 
 const (
-	keyAppSelfSetup     = "app.self_setup" // „0“ = nur mit Freigabe; ab Werk an
+	keyAppSelfSetup     = "app.self_setup" // „1“ = Einrichten per QR-Code; ab Werk aus, dann nur mit Freigabe
 	appSetupCodeMins    = 10
 	msgAppSetupOff      = "Das Einrichten per QR-Code ist ausgeschaltet. Bitte den Zugang anfragen."
 	msgAppSetupInvalid  = "Der QR-Code ist abgelaufen oder schon benutzt. Bitte am PC einen neuen anzeigen."
@@ -44,7 +44,7 @@ const (
 var appSetupCodeRe = regexp.MustCompile(`^[A-Za-z0-9_-]{32}$`)
 
 func (h *Handler) appSelfSetupOn(ctx context.Context) bool {
-	return h.appSetting(ctx, keyAppSelfSetup, "1") == "1"
+	return h.appSetting(ctx, keyAppSelfSetup, "") == "1"
 }
 
 // AppSetupCodeWeb: POST /app/install/code. Ein neuer Code ersetzt den offenen der Person.

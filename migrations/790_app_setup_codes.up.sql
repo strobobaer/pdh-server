@@ -4,7 +4,7 @@
 --   app_setup_codes  Einrichtungscodes: zehn Minuten gültig, für genau ein Telefon; gespeichert wird nur der Hash.
 --                    key_fingerprint und request_id nennen das Telefon, das den Code eingelöst hat (Wiederholung nach
 --                    verlorener Antwort).
--- Ausschalten: App-Geräte → Einstellungen für die App (app_settings app.self_setup); ab Werk ist es an.
+-- Einschalten: App-Geräte → Einstellungen für die App (app_settings app.self_setup); ab Werk ist es aus.
 CREATE TABLE IF NOT EXISTS app_setup_codes (
     id              uuid PRIMARY KEY DEFAULT pdh_uuid_v7(),
     code_sha256     text NOT NULL UNIQUE,

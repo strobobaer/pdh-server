@@ -352,7 +352,7 @@ func (h *Handler) AppSettingsSaveWeb(w http.ResponseWriter, r *http.Request) {
 		StoreIOS:      strings.TrimSpace(r.FormValue("store_ios")),
 		StoreAndroid:  strings.TrimSpace(r.FormValue("store_android")),
 		Team:          r.FormValue("team") == "1",
-		SelfSetup:     r.FormValue("self_setup") != "0",
+		SelfSetup:     r.FormValue("self_setup") == "1",
 	}
 	bad := func(msg string) { h.renderAppDevices(w, r, http.StatusUnprocessableEntity, &f, tr(lang, msg)) }
 	addrs, ok := appCleanAddresses(f.Addresses)
