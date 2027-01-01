@@ -49,6 +49,12 @@ func TestPausedShown(t *testing.T) {
 	if code, out := e.pause(e.max, map[string]any{"minutes": 25, "start": time.Now().Add(-25 * time.Minute).Format("2006-01-02T15:04"), "note": "Kran gesperrt"}); code != 200 {
 		t.Fatalf("%d %v", code, out)
 	}
+	wait := func(uid string) string {
+		return page(uid, "/work/maintenance/"+e.task+"/wait", "/work/{kind}/{id}/wait", e.h.WorkWaitBox)
+	}
+	if s := wait(e.max); !strings.Contains(s, "Unterbrochen") || strings.Contains(s, "ohne Wiedervorlage") {
+		t.Errorf("Warten-Kasten am unterbrochenen Auftrag: %s", s)
+	}
 	s := detail(e.max)
 	for _, want := range []string{"unterbrochen · Station 1/2", "Kran gesperrt", `class="card md-pause"`, "gebucht 25min"} {
 		if !strings.Contains(s, want) {
