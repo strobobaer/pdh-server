@@ -343,9 +343,9 @@ WITH RECURSIVE` + infraScopeCTE + `,` + infraHistoryTreeCTE(p+1) + `,` + infraSt
 		       mv.parent_title, mv.net_qty, sp.unit, false, mv.kinds, ''
 		FROM moves mv JOIN spare_parts sp ON sp.id = mv.part_id
 		UNION ALL
-		SELECT 'lab', lo.id::text, lo.number || ' · ' || lo.title, lo.plan_name || ' ' || lo.charge,
+		SELECT 'lab', lo.id::text, lo.title, lo.plan_name || ' ' || lo.charge,
 		       'lab_' || CASE WHEN lo.status = 'done' THEN COALESCE(lo.result, '') ELSE lo.status END, lo.created_at, lo.evaluated_at, '/lab/' || lo.id,
-		       lo.created_by, lo.infrastructure_id, '', NULL, '', false, ARRAY['lab_order']::text[]
+		       lo.created_by, lo.infrastructure_id, '', NULL, '', false, ARRAY['lab_order']::text[], lo.number::text
 		FROM lab_orders lo WHERE lo.infrastructure_id IN (SELECT id FROM scope) AND ` + labHistoryCond(allowed) + `
 		  AND (NOT $` + strconv.Itoa(p+2) + `::bool OR lo.infrastructure_id::text = ANY($` + strconv.Itoa(p+3) + `::text[]))
 		UNION ALL

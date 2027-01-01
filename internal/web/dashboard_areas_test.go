@@ -129,6 +129,9 @@ func TestAreaWidgetsRights(t *testing.T) {
 			VALUES ($1, 'active', $2::uuid, $3::uuid) RETURNING id::text`, title, infra, creator.ID)
 		e.row("lab_orders", `INSERT INTO lab_orders (title, infrastructure_id, dept_ids, status)
 			VALUES ($1, $2::uuid, ARRAY[$3::uuid], 'in_test') RETURNING id::text`, title, infra, dept)
+		// wartet noch auf das Labor (list_lab_flow)
+		e.row("lab_orders", `INSERT INTO lab_orders (title, infrastructure_id, dept_ids, status)
+			VALUES ($1, $2::uuid, ARRAY[$3::uuid], 'applied') RETURNING id::text`, title, infra, dept)
 		e.row("infra_obligations", `INSERT INTO infra_obligations (infrastructure_id, kind, title, next_due)
 			VALUES ($1::uuid, 'inspection', $2, CURRENT_DATE - 1) RETURNING id::text`, infra, title)
 		e.row("it_assets", `INSERT INTO it_assets (name, type, status, infrastructure_id, created_by)
@@ -199,8 +202,12 @@ func TestAreaWidgetsOnlyOpen(t *testing.T) {
 	e.exec(`UPDATE purchase_orders SET title = $2, status = 'closed' WHERE id = $1::uuid`, order, title)
 
 	u := e.user("We", "Reader")
+	granted := map[string]bool{} // mehrere Kacheln teilen sich ein Recht
 	for _, w := range areaWidgets {
-		e.grant(u, strings.Split(w.perm, "|")[0], dept)
+		if p := strings.Split(w.perm, "|")[0]; !granted[p] {
+			granted[p] = true
+			e.grant(u, p, dept)
+		}
 	}
 	for _, w := range areaWidgets {
 		if got := e.areaItems(w.typ, u); strings.Contains(got, e.sfx) {

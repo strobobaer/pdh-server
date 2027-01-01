@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"pdh/internal/core/urgency"
+	"pdh/internal/core/vorgnr"
 	"pdh/internal/modules/maintenance"
 )
 
@@ -189,7 +190,7 @@ func loadListMaintPaused(h *Handler, ctx context.Context, uid string, _ WidgetIn
 		return []listItem(nil), err
 	}
 	cond, args := sightSQL(h.scopeForUserID(ctx, uid), "maintenance_task", "m", 0)
-	rows, err := h.db.Query(ctx, `SELECT m.id::text, m.title, COALESCE(i.name, ''), COALESCE(m.priority::text, '')
+	rows, err := h.db.Query(ctx, `SELECT m.id::text, `+vorgnr.SQL(vorgnr.Wartung, "m")+`, m.title, COALESCE(i.name, ''), COALESCE(m.priority::text, '')
 		FROM maintenance_tasks m LEFT JOIN infrastructure i ON i.id = m.infrastructure_id
 		WHERE m.status::text = 'pending' AND m.archived_at IS NULL
 		  AND EXISTS (SELECT 1 FROM maintenance_task_sessions s WHERE s.task_id = m.id)`+cond+`
@@ -201,12 +202,12 @@ func loadListMaintPaused(h *Handler, ctx context.Context, uid string, _ WidgetIn
 	var out []listItem
 	var ids []string
 	for rows.Next() {
-		var id, title, infra, prio string
-		if err := rows.Scan(&id, &title, &infra, &prio); err != nil {
+		var id, nr, title, infra, prio string
+		if err := rows.Scan(&id, &nr, &title, &infra, &prio); err != nil {
 			return nil, err
 		}
 		ids = append(ids, id)
-		out = append(out, listItem{id: id, Icon: recordIcon("maintenance_task"), Title: title, Infra: infra, URL: "/maintenance/tasks/" + id,
+		out = append(out, listItem{id: id, Icon: recordIcon("maintenance_task"), Nr: nr, Title: title, Infra: infra, URL: "/maintenance/tasks/" + id,
 			FeedKind: "maintenance", FeedID: id, Sev: sevRowClass(prio, false)})
 	}
 	if err := rows.Err(); err != nil {

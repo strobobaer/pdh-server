@@ -45,12 +45,12 @@ Arbeitet an einer Wartung noch jemand anderes, kommt beim Abschließen 409 mit `
 `others_open: ["Eva Muster (Station 2)"]`. Nachfragen und mit `close_others: true` und neuer Kennung erneut senden: Der Abschnitt
 der anderen Person endet ohne Buchung, ihre Zeit kommt als Vorschlag in die Zeiterfassung.
 
-Der ältere Kurzweg `POST /work/{type}/{id}/finish` verhält sich ab Server 0.82.538 genauso: 409 `app_conflict` mit `others_open`,
+Der ältere Kurzweg `POST /work/{type}/{id}/finish` verhält sich ab Server 0.82.539 genauso: 409 `app_conflict` mit `others_open`,
 und nichts ist gespeichert, auch `text` nicht; bestätigen mit `close_others: true`. Ältere Apps kennen das Feld nicht und zeigen nur den Satz –
 dann am PC oder mit der neuen App abschließen. `/finish` erfasst keine Zeit: Die Zeit des eigenen Abschnitts kommt als Vorschlag,
 der Hinweis darauf steht in `hint`.
 
-## 3a. Rundgang: Stationen, Unterbrechen, Weitermachen (ab Server 0.82.538)
+## 3a. Rundgang: Stationen, Unterbrechen, Weitermachen (ab Server 0.82.539)
 
 Alles hier kommt zusätzlich. Ein älterer Server kennt `/pause` nicht (404 ohne `code`) und liefert die Felder nicht.
 

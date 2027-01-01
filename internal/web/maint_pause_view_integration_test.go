@@ -81,7 +81,7 @@ func TestPausedShown(t *testing.T) {
 	r := e.req("GET", "/", e.eva, nil)
 	got, err := loadListMaintPaused(e.h, r.Context(), e.eva, WidgetInstance{}, nil)
 	e.must(err)
-	if l := got.([]listItem); len(l) != 1 || l[0].id != e.task || !strings.Contains(l[0].Sub, "Station 1/2") || !strings.Contains(l[0].Sub, "Max Muster") {
+	if l := got.([]listItem); len(l) != 1 || l[0].id != e.task || !strings.HasPrefix(l[0].Nr, "WA-") || !strings.Contains(l[0].Sub, "Station 1/2") || !strings.Contains(l[0].Sub, "Max Muster") {
 		t.Errorf("Widget: %+v", l)
 	}
 	none := e.person("pznone", "faults.view")
