@@ -41,6 +41,36 @@ Suche und Einzelansicht stehen in `docs/app-nachschlagen-api.md` (`/parts`).
 Liegt die Wiedervorlage beim Warten auf einem freien Tag, kommt 409 mit `code: "app_free_day"` und
 `free_day: {"message","day","suggest"}`. Dann mit `due: "keep"` oder `due: "use=JJJJ-MM-TT"` und neuer Kennung erneut senden.
 
+Arbeitet an einer Wartung noch jemand anderes, kommt beim Abschließen 409 mit `code: "app_conflict"` und
+`others_open: ["Eva Muster (Station 2)"]`. Nachfragen und mit `close_others: true` und neuer Kennung erneut senden: Der Abschnitt
+der anderen Person endet ohne Buchung, ihre Zeit kommt als Vorschlag in die Zeiterfassung.
+
+## 3a. Rundgang: Stationen, Unterbrechen, Weitermachen (ab Server 0.82.538)
+
+Alles hier kommt zusätzlich. Ein älterer Server kennt `/pause` nicht (404 ohne `code`) und liefert die Felder nicht.
+
+`GET /work/maintenance/{id}` enthält je Punkt in `steps` zusätzlich `station_id`, `station_name`, `checklist`, `sort`, `checked_by`,
+`checked_at` (oder `null`) und `filled` (erfasst), dazu:
+
+- `stations`: `[{"id","no","name","done","total"}]` in der Reihenfolge des Rundgangs; ohne Rundgang `[]`.
+- `pause`: letzte Unterbrechung `{"by","at","station","station_no","station_count","note","auto"}` oder `null`. `auto`: nach zwei
+  Stunden ohne Punkt von selbst unterbrochen. `at` ist fertiger Text („10:42“, an anderen Tagen „31.12. 10:42“).
+- `sessions_open`: wer außer der angemeldeten Person gerade daran arbeitet `[{"name","station_no"}]`. Lesen ändert nichts.
+
+Der erste gespeicherte Punkt (`POST …/steps/{stepID}`, immer mit `version`) beginnt den Abschnitt der Person. Weitermachen heißt
+einfach: den nächsten Punkt speichern – auch an einem anderen Gerät.
+
+| Weg | Inhalt |
+| --- | --- |
+| `GET /work/maintenance/{id}/pause?opened=` | Vorbelegung: `suggest_start`, `suggest_min`, `stations`, `station_id`, `colleagues`. Steht `stops` da (`clock`, `work`), läuft schon eine Zeit an diesem Auftrag: Sie endet, `minutes` weglassen. `other`: Hinweis anzeigen |
+| `POST /work/maintenance/{id}/pause` | `minutes` (1–1440), `start` (`JJJJ-MM-TTTHH:MM`, Ortszeit), `colleagues`, `note` (höchstens 500 Zeichen), `station_id`, `opened_at`. Antwort: `message`, `minutes`, `stopped`, `waiting` |
+
+Gebucht wird mit `X-PDH-Once` genau einmal; `once` im Körper zählt nicht. Nur Wartungen mit Checkliste lassen sich unterbrechen
+(sonst 422). Ist der Auftrag nicht mehr offen oder der eigene Abschnitt schon beendet, kommt 409 `app_conflict`.
+
+`GET /scan?code=` einer Anlage enthält `rounds`: offene Rundgänge, die dort eine Station haben und nicht schon in `items` stehen –
+`{"type","id","title","status","due","station_id","station_no","station_count","paused"}`. Nur Aufträge, die die Person öffnen darf.
+
 ## 4. Zeiten
 
 | Weg | Inhalt |

@@ -94,3 +94,6 @@ tooling_guard.go	kein Vorgang	Werkzeugarchiv: bildet nur einen Prüfwert über d
 tooling_job.go	kein Vorgang	Fällige Werkzeugwechsel: liest nur, bei wem die eigene Aufgabe des Einsatzes steht; Empfänger prüft toolingReceivers mit toolingAtInfra
 tooling_orders.go	kein Vorgang	Schärfaufträge: Sicht folgt den Werkzeugen (toolingSight); von der Aufgabe nur offen/abgeschlossen und die Summe der Zeit, Termin, Zuständige und Verweis nur nach canViewRec
 internet_access.go	kein Vorgang	fragt nur, ob es überhaupt ein ESPPDH-Gerät gibt (Ja/Nein für die Freigabeliste); nennt kein Gerät und keine Anlage, Seite nur mit system.server_config ohne Abteilungsgrenze
+maint_pause.go	kein Vorgang	Wartung unterbrechen: sperrt und ändert den Auftrag nach Kennung nur hinter der Pfad-Sperre /complete/ und completionKind (Recht, Bau-Sperre, Beteiligung); nennt nur dessen Stand
+maint_session_job.go	kein Vorgang	Hintergrundlauf und Abschluss: beendet vergessene Abschnitte nach Kennung, ohne Anfrage einer Person; der Titel geht nur in den Zeitvorschlag der Person, die selbst daran gearbeitet hat
+app_pause.go	kein Vorgang	PDH-App, Scan einer Station: liest Aufträge nach Kennung nur, wenn appWorkCan die Einzelansicht erlaubt (Ansichtsrecht oder Beteiligung, Abteilung, Bau-Sperre)

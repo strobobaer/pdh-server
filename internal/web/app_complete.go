@@ -203,6 +203,10 @@ func (h *Handler) AppCompleteAPI(w http.ResponseWriter, r *http.Request) {
 		terminalJSON(w, http.StatusConflict, map[string]any{"error": c.text(), "code": "app_free_day", "free_day": ask})
 		return
 	}
+	if others, ok := out["others_open"]; ok && !c.ok() { // andere arbeiten noch daran: nachfragen, dann mit close_others
+		terminalJSON(w, http.StatusConflict, map[string]any{"error": c.text(), "code": "app_conflict", "others_open": others})
+		return
+	}
 	if !c.ok() {
 		appRelayErr(w, c)
 		return

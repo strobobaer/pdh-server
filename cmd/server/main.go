@@ -649,6 +649,8 @@ func main() {
 	// Abschluss-Assistent und Material am Vorgang (app_complete.go)
 	r.With(webHandler.AppAuth).Get("/api/app/v1/work/{type}/{id}/complete", webHandler.AppCompleteInfoAPI)
 	r.With(webHandler.AppAuth, webHandler.AppWrite).Post("/api/app/v1/work/{type}/{id}/complete", webHandler.AppCompleteAPI)
+	r.With(webHandler.AppAuth).Get("/api/app/v1/work/{type}/{id}/pause", webHandler.AppPauseInfoAPI) // Wartung unterbrechen (app_pause.go)
+	r.With(webHandler.AppAuth, webHandler.AppWrite).Post("/api/app/v1/work/{type}/{id}/pause", webHandler.AppPauseAPI)
 	r.With(webHandler.AppAuth).Get("/api/app/v1/work/{type}/{id}/material", webHandler.AppWorkMaterialAPI)
 	r.With(webHandler.AppAuth, webHandler.AppWrite).Post("/api/app/v1/work/{type}/{id}/material", webHandler.AppWorkReserveAPI)
 	r.With(webHandler.AppAuth, webHandler.AppWrite).Post("/api/app/v1/work/{type}/{id}/material/{item}/remove", webHandler.AppWorkUnreserveAPI)

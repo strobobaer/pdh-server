@@ -324,7 +324,15 @@ func (h *Handler) AppScanAPI(w http.ResponseWriter, r *http.Request) {
 		appUnavailable(w, err, "asset", id, "scan: vorgänge laden")
 		return
 	}
+	rounds := []map[string]any{} // Rundgänge, die hier eine Station haben (app_pause.go)
+	if kind == "infra" && h.appSees(r, "maintenance") {
+		if rounds, err = h.appStationRounds(r, id, items); err != nil {
+			appUnavailable(w, err, "asset", id, "scan: rundgänge laden")
+			return
+		}
+	}
 	res := map[string]any{
+		"rounds":     rounds,
 		"kind":       "asset",
 		"asset":      map[string]string{"id": id, "name": a.Name, "path": a.Path},
 		"items":      items,

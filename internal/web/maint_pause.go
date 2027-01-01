@@ -29,6 +29,9 @@ const vorgViaLeitstand = "leitstand"
 // completionVia: Herkunft einer Anfrage an /complete/… – Token des Terminals (Karte oder gewählt), Token des
 // Leitstands, sonst die angemeldete Sitzung im PDH.
 func (h *Handler) completionVia(r *http.Request) string {
+	if appDevice(r) != nil {
+		return appVia
+	}
 	c := h.boardCompleteClaims(r)
 	if c == nil {
 		return zeitViaPDH

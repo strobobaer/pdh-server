@@ -19,6 +19,7 @@ im Kapitel „Versionen & Updates“ an.
 - Wartung: Wer das Unterbrechen vergisst, verliert keine Zeit: Nach 2 Stunden ohne neuen Punkt steht sie unbestätigt in den Zeitbuchungen.
 - Dashboard: Das Widget „Unterbrochene Wartungen“ zeigt Rundgänge und Wartungen, die jemand unterbrochen hat.
 - Terminal: Das Terminal zeigt auch Rundgänge, die nur mit einer Station durch seine Anlage führen („Station 3 von 5 hier“), und öffnet die Checkliste gleich an dieser Station.
+- PDH-App: Der Server liefert der App jetzt Stationen, Übergabe-Notiz und „Unterbrechen“ für Rundgänge. Sichtbar wird das mit der nächsten App-Version.
 
 ### Geändert
 - Wartung: In Listen, Board, Baum und am Leitstand steht bei einem unterbrochenen Auftrag „unterbrochen“ mit der Station. Der Leitstand zeigt dabei keinen Namen und keine Notiz.
