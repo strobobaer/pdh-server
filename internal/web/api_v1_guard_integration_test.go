@@ -156,6 +156,8 @@ func TestAPIV1TimeDeleteDepartment(t *testing.T) {
 		return e.id(`SELECT count(*)::text FROM time_entries WHERE id = $1::uuid`, id) == "1"
 	}
 	foreign, near, own := entry(worker, other, "apiz1"), entry(worker, mine, "apiz2"), entry(tech, other, "apiz3")
+	// die eigene ohne weiteres Recht nur im laufenden Monat – auch am Monatsersten früh
+	e.exec(`UPDATE time_entries SET started_at = $2, ended_at = $3, duration_min = 1 WHERE id = $1::uuid`, own, monthSlot(0), monthSlot(1))
 	for _, c := range []struct {
 		what, id, uid string
 		gone          bool

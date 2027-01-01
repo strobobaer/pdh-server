@@ -142,7 +142,7 @@ func (e *nokEnv) assistant(tk, outcome string) {
 	e.t.Helper()
 	nokSlot++
 	body := map[string]any{"minutes": 5, "comment": "fertig gemacht", "finish": true, "no_parts": true,
-		"start": yesterdayAt(nokSlot%24, 0).Format("2006-01-02T15:04")}
+		"start": recentSlot(nokSlot%24).Format("2006-01-02T15:04")}
 	if outcome != "" {
 		body["component_outcome"] = outcome
 	}

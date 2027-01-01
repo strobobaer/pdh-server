@@ -83,6 +83,8 @@ func TestTimeEditScopeDepartment(t *testing.T) {
 		{"überall, ohne Anlage, Person in B", boss, freeB, http.StatusOK},
 		{"eigene Buchung ohne Recht", ownerB, freeB, http.StatusOK},
 	}
+	// die eigene ohne weiteres Recht nur im laufenden Monat – auch am Monatsersten früh
+	e.exec(`UPDATE time_entries SET started_at = $2, ended_at = $3, duration_min = 1 WHERE id = $1::uuid`, freeB, monthSlot(0), monthSlot(1))
 	for _, c := range cases {
 		before := desc(c.id)
 		rec := edit(c.uid, c.id, "geändert "+c.name)
@@ -202,6 +204,9 @@ func TestTimeDeleteScopeDepartment(t *testing.T) {
 	}
 
 	const missing = "00000000-0000-0000-0000-000000000000"
+	// die eigene ohne weiteres Recht nur im laufenden Monat – auch am Monatsersten früh
+	ownB := entry(ownerB, infraB)
+	e.exec(`UPDATE time_entries SET started_at = $2, ended_at = $3, duration_min = 1 WHERE id = $1::uuid`, ownB, monthSlot(0), monthSlot(1))
 	cases := []struct {
 		name, uid, id string
 		want          int
@@ -212,7 +217,7 @@ func TestTimeDeleteScopeDepartment(t *testing.T) {
 		{"Leitung A, ohne Anlage, Person in B", lead, entry(ownerB, ""), http.StatusNotFound},
 		{"überall, Anlage in B", boss, entry(ownerA, infraB), http.StatusNoContent},
 		{"überall, ohne Anlage, Person in B", boss, entry(ownerB, ""), http.StatusNoContent},
-		{"eigene Buchung ohne Recht", ownerB, entry(ownerB, infraB), http.StatusNoContent},
+		{"eigene Buchung ohne Recht", ownerB, ownB, http.StatusNoContent},
 		{"fremde Buchung ohne Recht", ownerA, entry(ownerB, ""), http.StatusNotFound},
 		{"nicht vorhanden", boss, missing, http.StatusNotFound},
 	}

@@ -521,7 +521,7 @@ func TestZeitZielePDHStartUndManuell(t *testing.T) {
 	// Anlage und Sonstiges brauchen kein IT-Recht (jede Person bucht ihre eigene Zeit)
 	z.e.exec(`DELETE FROM user_permissions WHERE user_id = $1::uuid`, viewer)
 	z.e.warm()
-	f := url.Values{"target_kind": {"other"}, "description": {"Botengang"}, "started_at": {time.Now().Add(-90 * time.Minute).Format("2006-01-02T15:04")}, "ended_at": {time.Now().Add(-30 * time.Minute).Format("2006-01-02T15:04")}}
+	f := url.Values{"target_kind": {"other"}, "description": {"Botengang"}, "started_at": {local(monthSlot(0))}, "ended_at": {local(monthSlot(1))}}
 	if rec := z.timeReq(mux, "POST", "/time/manual-web", f, vc); rec.Code != 204 {
 		t.Errorf("Sonstiges ohne IT-Recht: %d %s", rec.Code, rec.Body.String())
 	}
