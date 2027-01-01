@@ -450,7 +450,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Dauert es länger, wählst du <b>Weiter warten</b> und ein neues Datum.</li>
     </ol></div>
   <ul>
-    <li>Ein wartender Vorgang ist <b>nicht überfällig</b>. Seine Fälligkeit bleibt unverändert und gilt wieder, sobald die Arbeit weitergeht.</li>
+    <li>Ein wartender Vorgang ist <b>nicht überfällig</b>. Seine Fälligkeit bleibt unverändert und gilt wieder, sobald die Arbeit weitergeht. Ausnahme: Eine <a href="#maintenance">unterbrochene Wartung</a> ohne Wiedervorlage zählt nach ihrem Termin als überfällig.</li>
     <li>Ab dem gewählten Tag steht dort die gelbe Marke <b>Wiedervorlage fällig</b>. Zuständige (sonst die verantwortliche Person, sonst die Gruppe) bekommen dazu einmal eine Nachricht im PDH.</li>
     <li>In Kalender, Planer und am Terminal steht der Vorgang am Tag der Wiedervorlage. Verschiebst du ihn dort, ändert sich die Wiedervorlage, nicht die Fälligkeit.</li>
     <li>Arbeitest du weiter oder schließt du den Vorgang ab, verschwindet die Wiedervorlage. Im Verlauf bleibt sie nachlesbar.</li>
@@ -1352,7 +1352,8 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Vergessen zu unterbrechen?</b> Nach <b>2 Stunden</b> ohne neuen Punkt beendet das PDH den Abschnitt von selbst. Die Zeit bis zu deinem letzten Punkt steht dann unbestätigt in deinen <a href="#time">Zeitbuchungen</a>; bitte bestätigen oder ändern. War ein Teil schon gebucht, kommt jede freie Lücke als eigener Vorschlag. Solange deine Uhr oder deine Arbeit am Terminal an dem Auftrag läuft, bleibt der Abschnitt offen.</li>
       <li><b>Abgeschlossen, ohne Zeit einzutragen?</b> Auch dann kommt die Zeit seit deinem letzten Unterbrechen als Vorschlag in deine Zeitbuchungen.</li>
       <li><b>Wo sehe ich das?</b> Im Auftrag unter <b>Abschnitte</b> (wer, von wann bis wann, Station, Notiz, gebuchte Zeit), am Schild in Listen, Board und Baum und im Dashboard-Widget <b>Unterbrochene Wartungen</b>. Der <a href="#dashboard">Leitstand</a> zeigt nur das Schild, keinen Namen und keine Notiz.</li>
-      <li>Ein unterbrochener Auftrag zählt wie jeder wartende nicht als überfällig. Ein Auftrag, an dem noch jemand arbeitet, lässt sich nicht löschen.</li>
+      <li><b>Überfällig?</b> Ja: Ist der Termin eines unterbrochenen Auftrags vorbei, zählt er als überfällig wie jeder andere. Nur wenn du beim Warten eine <b>Wiedervorlage</b> eingetragen hast, zählt bis dahin deren Tag.</li>
+      <li>Ein Auftrag, an dem noch jemand arbeitet, lässt sich nicht löschen.</li>
     </ul></div>
   <div class="hb-howto"><b><i class="ti ti-list-check"></i> Checklisten einrichten</b>
     <ol class="hb-steps">
@@ -1457,6 +1458,13 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Speichern</b>, <b>Vorschau</b> ansehen.</li>
     </ol>
     Ohne den Haken druckt nur die erste Seite – so wie bei allen älteren Fassungen. Ausfüllformulare drucken immer alle ausgefüllten Seiten. In <b>Word</b> und <b>Excel</b> steht jede weitere Seitenart auf einer neuen Seite bzw. einem eigenen Blatt mit ihrem Kopf und Fuß; die Seitenränder sind dort die der ersten Seite. Den Haken gibt es nur bei Protokollen und Scheinen.</div>
+  <div class="hb-howto"><b><i class="ti ti-player-pause"></i> So druckst du die Abschnitte einer Wartung mit</b>
+    <ol class="hb-steps">
+      <li>Die Vorlage <b>Wartungsprotokoll</b> im Designer öffnen und kein Objekt markieren.</li>
+      <li>Rechts den Haken <b>Abschnitte drucken</b> setzen. Ab Werk ist er aus.</li>
+      <li><b>Speichern</b>, <b>Vorschau</b> ansehen und die Vorlage freigeben.</li>
+    </ol>
+    Vor der Unterschrift steht dann, wer von wann bis wann an welcher Station gearbeitet hat, samt Notiz. Die Spalte <b>Gebucht</b> gibt es nur, solange das Protokoll ein Entwurf ist: Dort siehst du deine eigenen Zeiten, fremde nur mit dem Recht für fremde Buchungen. Das freigegebene und das am Auftrag abgelegte PDF sehen alle gleich, deshalb steht die gebuchte Zeit dort nicht. Wartungen ohne Abschnitte drucken nichts davon; ältere Protokolle bleiben, wie sie sind.</div>
   <div class="hb-howto"><b><i class="ti ti-filter"></i> So druckst du eine Seite nur bei Bedarf</b>
     <ol class="hb-steps">
       <li>Im Designer die zweite oder eine spätere Seite wählen und kein Objekt markieren.</li>
@@ -7558,7 +7566,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <p>Am Prüfplan stehen vier <b>Folgen bei n.i.O.</b>, jede lässt sich abschalten. Sie werden beim Anlegen in den Auftrag kopiert.</p>
     <ul>
       <li><b>Ticket vorschlagen:</b> Am Auftrag erscheint <b>Vorgeschlagenes Ticket anlegen</b>. Von selbst legt PDH kein Ticket an.</li>
-      <li><b>Warnhinweis:</b> Er steht im Reiter <b>Laborprüfungen</b> der Anlage, im Leitstand, in der Schnellübersicht und in der <b>Übersicht Anlagen</b>. Er verschwindet, sobald die Nachprüfung i.O. ist; ist auch sie n.i.O., warnt sie weiter. Eine erledigte Warnung bleibt erledigt, auch wenn jemand die Aufträge später löscht.</li>
+      <li><b>Warnhinweis:</b> Er steht im Reiter <b>Laborprüfungen</b> der Anlage, im Leitstand, in der Schnellübersicht und in der <b>Übersicht Anlagen</b>. Er verschwindet, sobald die Nachprüfung i.O. ist; ist auch sie n.i.O., warnt sie weiter. Eine erledigte Warnung bleibt erledigt, auch wenn jemand die Aufträge später löscht. Ist am Leitstand niemand angemeldet, steht dort nur <b>Labor n.i.O.</b> mit dem Namen der Anlage, ohne Werte, Auftrag und Personen.</li>
       <li><b>Nachprüfung:</b> PDH legt einen neuen Auftrag mit denselben Merkmalen an und fordert die Probe an. Von Hand geht es mit <b>Nachprüfung anlegen</b>, solange das letzte Ergebnis nicht i.O. ist.</li>
       <li><b>Nachricht:</b> an die zuständige Person der Anlage und an die Laborgruppe – nur an Personen, die den Auftrag sehen dürfen.</li>
     </ul></div>

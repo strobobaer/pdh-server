@@ -260,7 +260,12 @@ func (h *Handler) protoAttachDraft(ctx context.Context, p *protocol.Protocol, us
 		componentLog("wartungsprotokoll").Warn().Err(err).Str("task", p.TaskID).Msg("dokumentkopf nicht lesbar, pdf nicht erzeugt")
 		return ""
 	}
-	data, err := h.renderPrint(ctx, h.db, p.Template, p.Data, stamp, protocol.RenderOptions{}, userID)
+	tpl, view, err := h.protoForView(ctx, nil, p)
+	if err != nil {
+		componentLog("wartungsprotokoll").Warn().Err(err).Str("task", p.TaskID).Msg("abschnitte nicht lesbar, pdf nicht erzeugt")
+		return ""
+	}
+	data, err := h.renderPrint(ctx, h.db, tpl, view, stamp, protocol.RenderOptions{}, userID)
 	if err != nil {
 		componentLog("wartungsprotokoll").Warn().Err(err).Str("task", p.TaskID).Msg("pdf nicht erzeugt")
 		return ""

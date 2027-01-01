@@ -34,8 +34,9 @@ func userFullName(r *http.Request) string {
 	return strings.TrimSpace(u.FirstName + " " + u.LastName)
 }
 
-// protoPDF: freigegebenes PDF aus der Datenbank, Entwurf frisch mit „Entwurf“.
-func (h *Handler) protoPDF(ctx context.Context, p *protocol.Protocol) (string, []byte, error) {
+// protoPDF: freigegebenes PDF aus der Datenbank, Entwurf frisch mit „Entwurf“ und für die ansehende Person (protoForView).
+func (h *Handler) protoPDF(r *http.Request, p *protocol.Protocol) (string, []byte, error) {
+	ctx := r.Context()
 	if p.State != protocol.StateDraft {
 		return h.protoStore().PDF(ctx, p.ID)
 	}
@@ -43,7 +44,11 @@ func (h *Handler) protoPDF(ctx context.Context, p *protocol.Protocol) (string, [
 	if err != nil {
 		return "", nil, err
 	}
-	data, err := h.renderPrint(ctx, h.db, p.Template, p.Data, stamp, protocol.RenderOptions{}, p.CreatedBy)
+	tpl, view, err := h.protoForView(ctx, r, p)
+	if err != nil {
+		return "", nil, err
+	}
+	data, err := h.renderPrint(ctx, h.db, tpl, view, stamp, protocol.RenderOptions{}, p.CreatedBy)
 	return "Entwurf " + protoFileName(p), data, err
 }
 
@@ -72,7 +77,11 @@ func (h *Handler) releaseProtocol(r *http.Request, id string) error {
 		return err
 	}
 	stamp.Draft, stamp.ReleasedBy, stamp.ReleasedAt, stamp.SelfReleased = false, userFullName(r), at, self
-	data, err := h.renderPrint(ctx, h.db, p.Template, p.Data, stamp, protocol.RenderOptions{}, u.ID)
+	tpl, view, err := h.protoForView(ctx, nil, p)
+	if err != nil {
+		return err
+	}
+	data, err := h.renderPrint(ctx, h.db, tpl, view, stamp, protocol.RenderOptions{}, u.ID)
 	if err != nil {
 		return err
 	}

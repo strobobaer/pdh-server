@@ -10,6 +10,23 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.543] – 2027-01-01
+
+### Neu
+
+- Wartungsprotokoll: Im Designer gibt es den Haken „Abschnitte drucken“ (ab Werk aus). Dann steht im PDF, wer wann an welcher Station gearbeitet hat, samt Notiz; im Entwurf dazu die gebuchte Zeit, die du sehen darfst.
+- Leitstand: Auch ohne Anmeldung steht an der Anlage der Hinweis „Labor n.i.O.“, ohne Werte, Auftrag und Personen.
+- Abteilungen: Unter „Schichten der Abteilung“ wählst du das Schichtmodell, nach dem sich Prüfpläne im Labor richten.
+
+### Geändert
+
+- Labor: „Zu jedem Schichtbeginn“ richtet sich nach den Schichten der Abteilung, zu der die Anlage gehört. Ohne Angabe zählen wie bisher alle aktiven Schichtmodelle.
+- Wartung: Ein unterbrochener Auftrag, dessen Termin vorbei ist, zählt als überfällig wie jeder andere. Mit Wiedervorlage gilt deren Tag.
+
+### Sicherheit
+
+- Terminal: Mit „Freier Terminal-Benutzer“ lassen sich bei einem Rundgang, der zu einer fremden Abteilung gehört, die Punkte der Stationen in der Anlage des Terminals eintragen. Alle anderen Stationen, Personen, Zeiten und der Abschluss bleiben gesperrt.
+
 ## [0.82.541] – 2027-01-01
 
 ### Behoben

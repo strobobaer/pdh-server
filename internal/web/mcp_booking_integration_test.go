@@ -145,6 +145,8 @@ func TestKIRestTimeProposal(t *testing.T) {
 		{k.slot(2), k.slot(0), "Ende muss nach dem Beginn"},
 		{k.slot(0), k.ago(-90), "Zukunft"},
 		{correctMonthStart().Add(-time.Hour).Format(mcpTimeLayout), correctMonthStart().Add(-time.Minute).Format(mcpTimeLayout), "laufenden Monat"},
+		// Nachtschicht, die am Monatsletzten beginnt und am Ersten endet
+		{correctMonthStart().Add(-2 * time.Hour).Format(mcpTimeLayout), correctMonthStart().Format(mcpTimeLayout), "laufenden Monat"},
 	} {
 		k.reject("time_book", map[string]any{"type": "plant", "id": k.infra, "start": c.start, "end": c.end}, c.want)
 	}

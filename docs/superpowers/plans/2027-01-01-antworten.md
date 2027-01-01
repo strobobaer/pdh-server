@@ -26,8 +26,9 @@ eingetragener Wiedervorlage gilt weiter deren Termin. Listen, Leitstand, Widgets
 Copilot und Berichte fragen dieselbe Regel.
 
 ## 6. Abschnitte im Wartungsprotokoll
-Tabelle `sessions` als Quelle im Dokumenten-Designer; Schalter „Abschnitte je Station“ an der Vorlage, ab Werk aus.
-Gebuchte Zeit nur nach denselben Regeln wie in der Karte „Abschnitte“.
+Schalter „Abschnitte drucken“ an der Vorlage (`Definition.Sessions`), ab Werk aus; die Tabelle wird beim Bilden der
+Druckvorlage vor der Unterschrift eingefügt und steht nicht im Katalog. Gebuchte Zeit nur beim Ansehen des Entwurfs nach
+den Regeln der Karte „Abschnitte“ (`protoForView`), nie in gespeicherten Daten, im Anhang oder im freigegebenen PDF.
 
 ## Nur prüfen
 Tresor (niemand macht sich selbst zum Besitzer) und KI-Zeitvorschlag am Monatsersten: fehlende Tests ergänzen.

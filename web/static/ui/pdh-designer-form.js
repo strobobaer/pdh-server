@@ -551,7 +551,7 @@
   // ---------- Zustand ----------
 
   var fmt = B.format;
-  var S = { allPages: !!B.allPages, pages: copy(B.pages), header: copy(B.header), footer: copy(B.footer), refs: copy(B.refs), docHeader: B.docHeader || '', margin: B.margin, headerH: B.headerH, footerH: B.footerH, ext: [] };
+  var S = { allPages: !!B.allPages, sessions: !!B.sessions, pages: copy(B.pages), header: copy(B.header), footer: copy(B.footer), refs: copy(B.refs), docHeader: B.docHeader || '', margin: B.margin, headerH: B.headerH, footerH: B.footerH, ext: [] };
   S.when = S.pages.map(function (p, i) { return (B.pageWhen || [])[i] || ''; });
   // Seitengestaltungen: S.masters hält alle, S.pm die Zuordnung je Seite; S.header … S.footerH sind die Gestaltung S.cur.
   S.masters = copy(B.masters && B.masters.length ? B.masters : [{ key: 'standard', margin: B.margin, headerH: B.headerH, footerH: B.footerH, header: B.header, footer: B.footer }]);
@@ -925,6 +925,10 @@
       panel.appendChild(row(T('Alle Seiten drucken'), off(D && D.pages, inp('checkbox', S.allPages, function (v) { S.allPages = !!v; setDirty(true); }))));
       panel.appendChild(el('p', 'df-hint', T('Ohne Haken druckt nur die erste Seite.')));
     }
+    if (DOC && B.sessionsChoice) {
+      panel.appendChild(row(T('Abschnitte drucken'), off(D && D.pages, inp('checkbox', S.sessions, function (v) { S.sessions = !!v; setDirty(true); }))));
+      panel.appendChild(el('p', 'df-hint', T('Vor der Unterschrift steht dann, wer wann an welcher Station gearbeitet hat. Die Fläche zeigt es nicht, die Vorschau schon.')));
+    }
     if (DOC && B.pageChoice && view.part === 'body' && view.page > 0) {
       panel.appendChild(row(T('Seite nur, wenn Inhalt da ist'), off(D && D.pages, sel(whenOptions(), S.when[view.page] || '', function (v) { S.when[view.page] = v; setDirty(true); }))));
       panel.appendChild(el('p', 'df-hint', T('Ist das gewählte Feld oder die Tabelle leer, wird diese Seite nicht gedruckt.')));
@@ -1240,6 +1244,7 @@
     var body = {
       head_mode: LH ? (S.headMode === 'company' ? '' : S.headMode) : undefined, foot_mode: LH ? (S.footMode === 'company' ? '' : S.footMode) : undefined,
       all_pages: DOC && B.pageChoice ? S.allPages : undefined,
+      sessions: DOC && B.sessionsChoice ? S.sessions : undefined,
       format: S.format || undefined,
       edited: edited, note: noteIn.value, reflow: reflow, margin: S.margin, header_h: S.headerH, footer_h: S.footerH, refs: DOC ? undefined : S.refs, doc_header: (B.docHeaders || []).length ? S.docHeader : undefined,
       pages: S.pages.map(function (p, i) { return { body: wireList(p), when: DOC && B.pageChoice ? S.when[i] || '' : undefined, master: S.pm[i] }; }), header: wireList(S.header), footer: wireList(S.footer),

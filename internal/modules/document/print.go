@@ -17,6 +17,9 @@ func (d Definition) ProtocolTemplate(key string, k protocol.Kind, name string) (
 		return protocol.Template{}, errors.New("die Definition hat keinen Master oder keine Seite")
 	}
 	t := d.pageTemplate(d.Pages[0])
+	if d.Sessions && k == protocol.KindMaintenance {
+		t.Body = withSessions(t.Body, d.width()-2*t.Margin)
+	}
 	t.Key, t.Kind, t.Name = key, k, name
 	t.HeadMode, t.FootMode, t.Landscape = d.HeadMode, d.FootMode, d.Format.Orientation == "L"
 	fill := Kind(k) == KindFormFill

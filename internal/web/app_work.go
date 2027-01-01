@@ -125,7 +125,7 @@ func (h *Handler) myOpenWorkIn(ctx context.Context, scope *deptScope, uid string
 }
 
 // appAddWait: wartende Vorgänge tragen „wait_until“ (Datum oder null) – Termin der
-// Wiedervorlage; sie sind nicht überfällig (wait.go).
+// Wiedervorlage; sie sind nicht überfällig. Ausnahme: unterbrochene Wartungen ohne Termin (sqlMaintLate, wait.go).
 func (h *Handler) appAddWait(ctx context.Context, items []map[string]any) {
 	var ids []string
 	for _, it := range items {

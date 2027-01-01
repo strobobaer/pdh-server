@@ -150,14 +150,23 @@ func (h *Handler) protoOffice(w http.ResponseWriter, r *http.Request, p *protoco
 		h.officeFail(w, r, err)
 		return
 	}
+	viewer := r
+	if p.State != protocol.StateDraft { // wie das freigegebene PDF, für alle gleich
+		viewer = nil
+	}
+	tpl, view, err := h.protoForView(ctx, viewer, p)
+	if err != nil {
+		h.officeFail(w, r, err)
+		return
+	}
 	name := strings.TrimSuffix(protoFileName(p), ".pdf")
 	var doc *office.Doc
 	switch {
 	case p.State == protocol.StateDraft:
 		name = "Entwurf " + name
-		doc, err = h.officeDoc(ctx, h.db, p.Template, p.Data, st, p.CreatedBy)
+		doc, err = h.officeDoc(ctx, h.db, tpl, view, st, p.CreatedBy)
 	case p.ReleasedAt != nil:
-		doc, err = h.officeDocFrozen(ctx, p.Template, p.Data, st, p.CreatedBy, *p.ReleasedAt)
+		doc, err = h.officeDocFrozen(ctx, tpl, view, st, p.CreatedBy, *p.ReleasedAt)
 	default:
 		err = errors.New("freigegebenes protokoll ohne freigabezeit")
 	}
