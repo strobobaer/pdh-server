@@ -909,6 +909,11 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
    Kurzentwurf). Grafana-Dashboards zuerst für **Störungen und Stillstand, Wartung und Termine, Material und Lager**. Die App-Farben
    (`D:\pdh-app`, Zweig `claude/vorgangsfarben`, nur lokal) gehen **zusammen mit der QR-Anmeldung** der App zu GitHub.
 
+9. Aufteilung App (Anwender 01.01.2027): Die **Erstanmeldung der App per QR-Code** (angemeldet im PDH einen QR-Code zeigen, die App
+   richtet sich für die Person ein) baut samt Server-Teil die **andere Claude-Sitzung** („Macos auf Elitebook“) – hier nicht bauen;
+   dort ab Version 0.82.544 und Migration 790. Den **App-Teil der Anmeldung am PC** (0.82.542) baut ebenfalls sie; hier nur der
+   Server-Teil, Beschreibung in `docs/app-qr-anmeldung-api.md` (auch in pdh-app).
+
 ### Abnahmen an echten Systemen (zählen nach 0.90.0, kein Blocker)
 
 SSO mit echtem Anbieter; SSH über das echte Cloudflare-Konto; Bildschirmschoner auf einem Windows-PC; Terminal am
