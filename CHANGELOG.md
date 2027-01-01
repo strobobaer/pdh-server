@@ -27,6 +27,22 @@ im Kapitel „Versionen & Updates“ an.
 
 - Terminal: Mit „Freier Terminal-Benutzer“ lassen sich bei einem Rundgang, der zu einer fremden Abteilung gehört, die Punkte der Stationen in der Anlage des Terminals eintragen. Alle anderen Stationen, Personen, Zeiten und der Abschluss bleiben gesperrt.
 
+## [0.82.542] – 2027-01-01
+
+### Neu
+
+- Anmeldung per QR-Code: Statt des 2FA-Codes zeigt der PC nach dem Kennwort einen QR-Code und eine Zahl. Du scannst ihn mit deinem verknüpften Handy, tippst die Zahl ein und bestätigst mit Gesicht, Finger oder PIN.
+- Zwei-Faktor-Anmeldung: Im installierten PDH am Handy gibt es „Dieses Handy verknüpfen“. Danach steht im Benutzermenü „Am PC anmelden“.
+- QR-Code, Passkey und Code aus der App stehen auf der Anmeldeseite nebeneinander. Klappt ein Weg nicht, nennt die Seite den Grund und die anderen Wege.
+
+### Sicherheit
+
+- Die Anmeldung per QR-Code ist ab Werk aus. Einschalten darf sie nur, wer das Recht „Security“ hat und selbst mit Zwei-Faktor angemeldet ist.
+- Ein QR-Code gilt zwei Minuten, nur einmal und nur für den Browser, der ihn zeigt. Das Handy zeigt vorher Browser, Adresse und Zeit und warnt, wenn der PC in einem anderen Netz ist.
+- In der PDH-App verlangt das Einschalten der QR-Anmeldung einen Code aus deiner Authenticator-App. Ein Gerät, das jemand anderes für dich freigegeben hat, kann deine Anmeldung deshalb nicht bestätigen.
+- Entfernst du ein Handy, gelten offene QR-Codes und alte Bestätigungen nicht mehr. Lehnst du zu spät ab, sagt dir das Handy, dass der PC schon angemeldet ist.
+- Wird ein Handy verknüpft oder entfernt, bekommst du eine Nachricht. Ersatzcode und Zurücksetzen entfernen auch verknüpfte Handys.
+
 ## [0.82.541] – 2027-01-01
 
 ### Behoben

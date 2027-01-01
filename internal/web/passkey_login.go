@@ -135,6 +135,9 @@ func (h *Handler) LoginPasskeyPost(w http.ResponseWriter, r *http.Request) {
 		}
 		if second {
 			d, _ := h.twoFAData(r, p, msg) // ohne Pflicht-Einrichten kein Fehler
+			if d.QRLogin && c.res.Wait <= 0 && !c.stale {
+				d.Error = tr(lang, msgPasskeyBadQR)
+			}
 			h.render(w, "login", d)
 			return
 		}

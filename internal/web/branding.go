@@ -559,6 +559,8 @@ type LoginData struct {
 	// Passkeys (passkey_login.go): Knopf zeigen; Elsewhere: es gibt welche, aber nicht unter dieser Adresse
 	Passkey          bool
 	PasskeyElsewhere bool
+	// QRLogin: im zweiten Schritt statt des Codes auch mit dem Handy bestätigen (qr_login_pc.go)
+	QRLogin bool
 }
 
 func (d LoginData) Language() string { return d.Lang }

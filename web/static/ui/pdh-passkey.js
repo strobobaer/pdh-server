@@ -1,5 +1,5 @@
 // Passkeys (Face ID, Fingerabdruck, Windows Hello): Anmelden (login.gohtml, #pk-login) und Einrichten
-// (two_factor.gohtml, #pk-new). Der Server prüft alles; hier wird nur das Gerät gefragt und die Antwort abgeschickt.
+// (two_factor.gohtml, #pk-new), Bestätigen in der laufenden Anmeldung (#pk-confirm: Handy verknüpfen, qr_approve.gohtml). Der Server prüft alles; hier wird nur das Gerät gefragt und die Antwort abgeschickt.
 (function () {
   if (window.pdhPasskey) return;
   window.pdhPasskey = true;
@@ -91,6 +91,19 @@
     // Installierte Website, Anmeldung fällig: gleich fragen – nicht nach dem Abmelden und nicht nach einem Fehler
     var due = login.elements.schritt.value === '2' || /[?&]next=/.test(location.search);
     if (cookie('pdh_app') && due && cookie('pdh_pk') && !login.hasAttribute('data-error')) open(true); else suggest();
+  }
+
+  var confirm = document.getElementById('pk-confirm');
+  if (confirm && !ok) { confirm.querySelector('button').disabled = true; say(confirm, 'none'); }
+  if (confirm && ok) {
+    confirm.addEventListener('submit', function (e) {
+      e.preventDefault();
+      say(confirm, '');
+      navigator.credentials.get({ publicKey: ready(JSON.parse(confirm.getAttribute('data-ask'))) }).then(function (c) {
+        confirm.elements.antwort.value = answer(c);
+        confirm.submit();
+      }).catch(function (err) { say(confirm, failed(err)); });
+    });
   }
 
   var fresh = document.getElementById('pk-new');
