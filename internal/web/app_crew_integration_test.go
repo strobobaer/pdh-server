@@ -266,7 +266,9 @@ func (s *appCrewEnv) grantOnly(u, perm string, on bool) {
 func TestAppCrewTime(t *testing.T) {
 	s := newAppCrewEnv(t)
 	s.seed()
-	at := func(h int) string { return time.Now().Add(-time.Duration(h) * time.Hour).Format("2006-01-02T15:04") }
+	// at(3) ist jetzt, jede Stufe weniger eine Minute später: so liegt alles im laufenden Monat, auch am Monatsersten früh
+	first := monthSlot(0)
+	at := func(h int) string { return local(first.Add(time.Duration(3-h) * time.Minute)) }
 	s.pick(s.uid, s.other)
 	body := map[string]any{"start": at(3), "end": at(2), "kind": "other", "note": "Schichtübergabe"}
 	once := s.once()
@@ -284,7 +286,7 @@ func TestAppCrewTime(t *testing.T) {
 	if !strings.Contains(fmt.Sprint(m["error"]), "Olaf Team") || strings.Contains(fmt.Sprint(m["error"]), "Erika") || s.booked(s.uid) != 0 {
 		t.Errorf("belegt: %v", m)
 	}
-	day := s.lib("time/day?d="+time.Now().Add(-3*time.Hour).Format("2006-01-02"), 200)
+	day := s.lib("time/day?d="+first.Format("2006-01-02"), 200)
 	team := day["team"].([]any)
 	if len(team) != 1 || len(team[0].(map[string]any)["busy"].([]any)) == 0 || strings.Contains(fmt.Sprint(team), "Schicht") {
 		t.Errorf("belegte zeiten: %v", team)
@@ -313,7 +315,9 @@ func TestAppCrewTime(t *testing.T) {
 func TestAppCrewOwnText(t *testing.T) {
 	s := newAppCrewEnv(t)
 	s.seed()
-	at := func(h int) string { return time.Now().Add(-time.Duration(h) * time.Hour).Format("2006-01-02T15:04") }
+	// at(6) ist jetzt, jede Stufe weniger eine Minute später: so liegt alles im laufenden Monat, auch am Monatsersten früh
+	first := monthSlot(0)
+	at := func(h int) string { return local(first.Add(time.Duration(6-h) * time.Minute)) }
 	s.pick(s.uid, s.other)
 	r := chi.NewRouter()
 	r.Post("/time/{id}/text", s.h.TimeTextWeb)
@@ -390,7 +394,7 @@ func TestAppCrewOwnText(t *testing.T) {
 	}
 	// Abschluss-Assistent: offen nur bei den Gewählten, nicht beim dazugewählten Kollegen
 	before := open(s.uid)
-	s.do("work/fault/"+fid+"/complete", map[string]any{"minutes": 30, "start": at(1), "comment": "Fehler gesucht", "colleagues": []string{s.third}, "own_text": true}, 200, "")
+	s.do("work/fault/"+fid+"/complete", map[string]any{"minutes": 30, "start": local(recentSlot(0)), "comment": "Fehler gesucht", "colleagues": []string{s.third}, "own_text": true}, 200, "")
 	if open(s.uid) != before+1 || s.count(`SELECT count(*) FROM time_entries WHERE user_id = $1::uuid AND text_open`, s.other) != 2 ||
 		s.count(`SELECT count(*) FROM time_entries WHERE user_id = $1::uuid AND text_open`, s.third) != 0 || s.booked(s.third) != 1 {
 		t.Error("assistent: offene texte")

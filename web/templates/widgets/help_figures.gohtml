@@ -2013,6 +2013,26 @@
 </figure>
 {{end}}
 
+{{/* Labor: Weg eines Auftrags (0.82.537) */}}
+{{define "hb-fig-lab-flow"}}
+<figure class="hb-fig">
+<svg viewBox="0 0 640 130" role="img" aria-label="Weg eines Prüfauftrags: beantragt, Probe angefordert, Probe geliefert, in Prüfung, bewertet; bei n.i.O. folgt eine Nachprüfung">
+  <rect class="bg3" x="10" y="14" width="112" height="34" rx="8"/><text x="66" y="36" class="t-c t-b">Beantragt</text>
+  <text x="129" y="36" class="t-c">→</text>
+  <rect class="bg3" x="137" y="14" width="112" height="34" rx="8"/><text x="193" y="36" class="t-c t-b">Angefordert</text>
+  <text x="256" y="36" class="t-c">→</text>
+  <rect class="bg3" x="264" y="14" width="112" height="34" rx="8"/><text x="320" y="36" class="t-c t-b">Geliefert</text>
+  <text x="383" y="36" class="t-c">→</text>
+  <rect class="bg3" x="391" y="14" width="112" height="34" rx="8"/><text x="447" y="36" class="t-c t-b">In Prüfung</text>
+  <text x="510" y="36" class="t-c">→</text>
+  <rect class="gr" x="518" y="14" width="112" height="34" rx="8"/><text x="574" y="36" class="t-c t-b">Bewertet</text>
+  <text x="66" y="66" class="t-c t-m">Produktion</text><text x="193" y="66" class="t-c t-m">Labor nimmt an</text><text x="320" y="66" class="t-c t-m">Probe ist da</text><text x="447" y="66" class="t-c t-m">Werte erfassen</text>
+  <rect class="bg" x="137" y="84" width="493" height="34" rx="8"/><text x="383" y="106" class="t-c">n.i.O.: Warnhinweis, Nachprüfung ab „Angefordert“, Nachricht, Ticketvorschlag</text>
+</svg>
+<figcaption>Ein Antrag wird angenommen, die Probe angefordert und geliefert, danach geprüft und bewertet. Ist das Ergebnis n.i.O., beginnt die Nachprüfung wieder bei der Anforderung der Probe.</figcaption>
+</figure>
+{{end}}
+
 {{/* Betriebsmittel-Kiosk (0.82.141) */}}
 {{define "hb-fig-bmkiosk"}}
 <figure class="hb-fig">

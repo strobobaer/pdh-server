@@ -61,7 +61,7 @@ func loadListMilestones(h *Handler, ctx context.Context, uid string, _ WidgetIns
 		case msAtRisk:
 			badge = "b-amber"
 		}
-		out = append(out, listItem{Icon: "ti-diamond", Title: m.Name, Sub: joinSub(m.ProjectName, tr(lang, m.StateLabel)),
+		out = append(out, listItem{Icon: "ti-diamond", Title: m.Name, Sub: joinSub(vorgNr("project", m.ProjectNumber), m.ProjectName, tr(lang, m.StateLabel)),
 			URL: "/projects/" + m.ProjectID + "?tab=milestones", Badge: isoToDE(m.EffectiveISO), BadgeClass: badge})
 	}
 	return out, nil

@@ -94,6 +94,13 @@ func (h *Handler) dueItems(r *http.Request, refType string, ids []string) (map[s
 			out[id] = dueItem{Title: title, URL: companyURL + "/" + id, CanEdit: h.mayEditCompany(r, dept)}
 		}, `SELECT ld.id::text, ld.title, COALESCE(ld.department_id::text, ''), '' FROM legal_duties ld WHERE ld.id = ANY($1::uuid[]) AND `+cond, append([]any{ids}, args...)...)
 		return out, err
+	case duedate.LabOrder:
+		err := h.dueScan(ctx, func(id, title, _, _ string) {
+			if h.labCan(r, permLabView, id) {
+				out[id] = dueItem{Title: title, URL: "/lab/" + id, CanEdit: h.labCan(r, permLabTest, id)}
+			}
+		}, `SELECT id::text, number || ' ' || title, '', '' FROM lab_orders WHERE id = ANY($1::uuid[])`, ids)
+		return out, err
 	case duedate.Loan:
 		rows, err := h.bmLoanRows(r, inventory.BMLoanFilter{})
 		if err != nil {

@@ -13,6 +13,7 @@
   {{with .Err}}<div data-answer="err" class="alert alert-error" role="alert">{{.}}</div>{{end}}
   {{if and .CanEdit (or .New .Editing (not .NewFrame))}}{{/* neuer Rahmen: erst die Übersicht, der Stift (?edit=1) öffnet das Formular */}}
   <form method="post" action="{{if .New}}/lab/plans{{else}}/lab/plans/{{.P.ID}}/edit{{end}}" style="display:flex;flex-direction:column;gap:var(--sp-3)">
+    {{if .NewFrame}}<input type="hidden" name="flow" value="1">{{end}}
     <div class="card" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:var(--sp-3);align-items:start">
       <label class="lb-f"><span>{{t "Name"}}</span><input class="form-input" name="name" value="{{.P.Name}}" maxlength="200" required></label>
       <label class="lb-f"><span>{{t "Beschreibung"}}</span><input class="form-input" name="description" value="{{.P.Description}}" maxlength="1000"></label>
@@ -34,7 +35,7 @@
       <h2 style="font-size:var(--fs-lg);margin:0 0 var(--sp-2)">{{t "Merkmale"}}</h2>
       <p class="rec-sub">{{t "Art Messwert: Zahl von Hand oder aus einer Datei. Berechnet: Formel mit den Kürzeln anderer Merkmale (zum Beispiel a-b). Leere Zeilen werden ignoriert."}}</p>
       <div class="lb-scroll"><table class="lb-table" id="lab-features">
-        <thead><tr><th>{{t "Name"}}</th><th>{{t "Kürzel"}}</th><th>{{t "Art"}}</th><th>{{t "Einheit"}}</th><th>{{t "Soll"}}</th><th>{{t "Untergrenze"}}</th><th>{{t "Obergrenze"}}</th><th>{{t "Stellen"}}</th><th>{{t "Formel"}}</th><th>{{t "Messmittel"}}</th><th>{{t "Auswertung"}}</th></tr></thead>
+        <thead><tr><th>{{t "Name"}}</th><th>{{t "Kürzel"}}</th><th>{{t "Art"}}</th><th>{{t "Einheit"}}</th><th>{{t "Soll"}}</th><th>{{t "Untergrenze"}}</th><th>{{t "Obergrenze"}}</th><th>{{t "Stellen"}}</th><th>{{t "Formel"}}</th><th>{{t "Messmittel"}}</th><th>{{t "Auswertung"}}</th>{{if .NewFrame}}<th>{{t "Wert aus Verbindung"}}</th>{{end}}</tr></thead>
         <tbody>{{range .Rows}}<tr>
           <td><input class="form-input" name="f_name" value="{{.Name}}" maxlength="120"></td>
           <td><input class="form-input" name="f_key" value="{{.Key}}" maxlength="20" style="width:7em"></td>
@@ -53,10 +54,14 @@
           <td><select class="form-input" name="f_mode"><option value="">{{t "wie der Plan"}}</option>
             <option value="each"{{if eq .Mode "each"}} selected{{end}}>{{t "Jedes Stück i.O."}}</option>
             <option value="mean"{{if eq .Mode "mean"}} selected{{end}}>{{t "Mittelwert gegen Grenzen"}}</option>
-            <option value="stats"{{if eq .Mode "stats"}} selected{{end}}>{{t "Statistik (s, Cp, Cpk)"}}</option></select></td>
+            <option value="stats"{{if eq .Mode "stats"}} selected{{end}}>{{t "Statistik (s, Cp, Cpk)"}}</option></select></td>{{if $d.NewFrame}}{{$src := .Source}}
+          <td><select class="form-input" name="f_source" style="max-width:16em"><option value="">{{t "von Hand"}}</option>
+            {{range $d.Sources}}<option value="{{.Value}}"{{if eq .Value $src}} selected{{end}}>{{.Label}}</option>{{end}}</select></td>{{end}}
         </tr>{{end}}</tbody></table></div>
       <p><button type="button" class="btn btn-small" data-lab-add-row><i class="ti ti-plus" aria-hidden="true"></i> {{t "Zeile hinzufügen"}}</button></p>
+      {{if and .NewFrame (not .Sources)}}<p class="rec-sub">{{t "Werte aus einer Verbindung: erst die Anlage am Prüfplan speichern. Zur Auswahl stehen die Zuordnungen dieser Anlage und ihrer Unteranlagen."}}</p>{{end}}
     </div>
+    {{if .NewFrame}}{{template "lab-plan-flow" .}}{{end}}
     <p><button type="submit" class="btn btn-primary"><i class="ti ti-device-floppy" aria-hidden="true"></i> {{t "Speichern"}}</button>{{if and .NewFrame (not .New)}} <a class="btn" href="/lab/plans/{{.P.ID}}">{{t "Abbrechen"}}</a>{{end}}</p>
   </form>
   {{else}}
@@ -65,10 +70,74 @@
       <dt>{{t "Anlage"}}</dt><dd>{{or .P.InfraPath "–"}}</dd>
       <dt>{{t "Auswertung"}}</dt><dd>{{t .P.ModeLabel}}</dd>
       <dt>{{t "Vier-Augen-Freigabe"}}</dt><dd>{{if .P.FourEyes}}{{t "ja"}}{{else}}{{t "nein"}}{{end}}</dd>
+      {{if .NewFrame}}{{template "lab-plan-flow-view" .}}{{end}}
     </dl>
     <table class="lb-table"><thead><tr><th>{{t "Name"}}</th><th>{{t "Art"}}</th><th>{{t "Einheit"}}</th><th>{{t "Untergrenze"}}</th><th>{{t "Obergrenze"}}</th></tr></thead>
       <tbody>{{range .Rows}}<tr><td>{{.Name}}</td><td>{{t .KindLabel}}</td><td>{{.Unit}}</td><td>{{.Lower}}</td><td>{{.Upper}}</td></tr>{{end}}</tbody></table>
   </div>
   {{end}}
 </div>
+{{end}}
+{{/* Auslöser, Probe und Folgen bei n.i.O. (lab_trigger.go) – nur neuer Rahmen */}}
+{{define "lab-plan-flow"}}{{$f := .Flow}}
+<div class="card" id="ausloeser">
+  <h2 style="font-size:var(--fs-lg);margin:0 0 var(--sp-2)">{{t "Auslöser"}}</h2>
+  <p class="rec-sub">{{t "Wie Prüfaufträge nach diesem Plan entstehen. Mehrere Auslöser zugleich sind möglich. Automatische Aufträge fordern die Probe gleich an."}}</p>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:var(--sp-3);align-items:start">
+    <div class="lb-f"><span>{{t "Von Personen"}}</span>
+      {{template "lab-check" (dict "N" "trig_manual" "On" $f.Manual "L" "von Hand im Labor")}}
+      {{template "lab-check" (dict "N" "trig_request" "On" $f.Request "L" "Antrag der Produktion")}}</div>
+    <div class="lb-f"><span>{{t "Ereignis an der Anlage oder einer Unteranlage"}}</span>
+      {{template "lab-check" (dict "N" "trig_ev_setup" "On" $f.EvSetup "L" "nach dem Rüsten")}}
+      {{template "lab-check" (dict "N" "trig_ev_maint" "On" $f.EvMaint "L" "nach erledigter Wartung")}}
+      {{template "lab-check" (dict "N" "trig_ev_fault" "On" $f.EvFault "L" "nach erledigter Störung")}}
+      {{template "lab-check" (dict "N" "trig_ev_start" "On" $f.EvStart "L" "nach dem Anlauf aus einem Stillstand")}}</div>
+    <label class="lb-f"><span>{{t "Intervall"}}</span><select class="form-input" name="trig_interval">
+      <option value="">{{t "kein Intervall"}}</option>
+      <option value="daily"{{if eq $f.Interval "daily"}} selected{{end}}>{{t "täglich"}}</option>
+      <option value="shift"{{if eq $f.Interval "shift"}} selected{{end}}>{{t "zu jedem Schichtbeginn"}}</option>
+      <option value="weekly"{{if eq $f.Interval "weekly"}} selected{{end}}>{{t "wöchentlich"}}</option>
+      <option value="monthly"{{if eq $f.Interval "monthly"}} selected{{end}}>{{t "monatlich"}}</option>
+      <option value="days"{{if eq $f.Interval "days"}} selected{{end}}>{{t "alle N Tage"}}</option></select>
+      <span class="rec-sub">{{t "Schichtbeginn: Es zählen die Anfangszeiten aller aktiven Schichtmodelle des Betriebs."}}</span></label>
+    <label class="lb-f"><span>{{t "N Tage"}}</span><input class="form-input" type="number" name="trig_every_days" value="{{$f.EveryDays}}" min="1" max="365"></label>
+    <label class="lb-f"><span>{{t "Uhrzeit (nicht bei Schichtbeginn)"}}</span><input class="form-input" type="time" name="trig_at" value="{{$f.At}}"></label>
+    <label class="lb-f"><span>{{t "Erster Tag"}}</span><input class="form-input" type="date" name="trig_from" value="{{$f.From}}"></label>
+    <label class="lb-f"><span>{{t "Stücke je automatischem Auftrag"}}</span><input class="form-input" type="number" name="auto_pieces" value="{{$f.Pieces}}" min="1" max="100"></label>
+  </div>
+</div>
+<div class="card">
+  <h2 style="font-size:var(--fs-lg);margin:0 0 var(--sp-2)">{{t "Probe und Nachrichten"}}</h2>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:var(--sp-3);align-items:start">
+    <label class="lb-f"><span>{{t "Probe anfordern bei"}}</span><select class="form-input" name="sample"><option value="">{{t "niemand festgelegt"}}</option>
+      {{range .Targets}}<option value="{{.Value}}"{{if eq .Value $f.Sample.Value}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+    <label class="lb-f"><span>{{t "Laborgruppe (Anträge, gelieferte Proben, n.i.O.)"}}</span><select class="form-input" name="lab_group_id"><option value="">{{t "keine"}}</option>
+      {{range .LabGroups}}<option value="{{.Value}}"{{if eq .Value $f.LabGroup}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+  </div>
+  <p class="rec-sub">{{t "Nachrichten bekommt nur, wer den Prüfauftrag sehen darf."}}</p>
+</div>
+<div class="card">
+  <h2 style="font-size:var(--fs-lg);margin:0 0 var(--sp-2)">{{t "Folgen bei n.i.O."}}</h2>
+  <div class="lb-f">
+    {{template "lab-check" (dict "N" "on_nok_ticket" "On" $f.NokTicket "L" "Ticket vorschlagen (eine Person bestätigt es)")}}
+    {{template "lab-check" (dict "N" "on_nok_warn" "On" $f.NokWarn "L" "Warnhinweis an der Anlage, bis eine Nachprüfung i.O. ist")}}
+    {{template "lab-check" (dict "N" "on_nok_recheck" "On" $f.NokRecheck "L" "Nachprüfung automatisch anlegen")}}
+    {{template "lab-check" (dict "N" "on_nok_notify" "On" $f.NokNotify "L" "Nachricht an die zuständige Person der Anlage und die Laborgruppe")}}</div>
+  <p class="rec-sub">{{t "Änderungen gelten für neue Prüfaufträge."}}</p>
+</div>
+{{if not .New}}<div class="card">{{template "lab-check" (dict "N" "inactive" "On" (not .P.Active) "L" "Prüfplan abgeschaltet: keine neuen Prüfaufträge, auch keine automatischen")}}</div>{{end}}
+{{end}}
+
+{{define "lab-check"}}<label style="display:flex;gap:var(--sp-2);align-items:center"><input type="checkbox" name="{{.N}}" value="1"{{if .On}} checked{{end}}> <span>{{t .L}}</span></label>{{end}}
+
+{{define "lab-plan-flow-view"}}{{$f := .Flow}}
+<dt>{{t "Auslöser"}}</dt><dd>{{if not .P.Active}}<span class="badge b-gray">{{t "abgeschaltet"}}</span> {{end}}
+  {{if $f.Manual}}<div>{{t "von Hand im Labor"}}</div>{{end}}{{if $f.Request}}<div>{{t "Antrag der Produktion"}}</div>{{end}}
+  {{with $f.IntervalText .Lang}}<div>{{.}}</div>{{end}}
+  {{if $f.EvSetup}}<div>{{t "nach dem Rüsten"}}</div>{{end}}{{if $f.EvMaint}}<div>{{t "nach erledigter Wartung"}}</div>{{end}}
+  {{if $f.EvFault}}<div>{{t "nach erledigter Störung"}}</div>{{end}}{{if $f.EvStart}}<div>{{t "nach dem Anlauf aus einem Stillstand"}}</div>{{end}}</dd>
+<dt>{{t "Probe anfordern bei"}}</dt><dd>{{or .SampleName "–"}}</dd>
+<dt>{{t "Laborgruppe"}}</dt><dd>{{or .GroupName "–"}}</dd>
+<dt>{{t "Folgen bei n.i.O."}}</dt><dd>{{if $f.NokTicket}}<div>{{t "Ticket vorschlagen (eine Person bestätigt es)"}}</div>{{end}}{{if $f.NokWarn}}<div>{{t "Warnhinweis an der Anlage, bis eine Nachprüfung i.O. ist"}}</div>{{end}}
+  {{if $f.NokRecheck}}<div>{{t "Nachprüfung automatisch anlegen"}}</div>{{end}}{{if $f.NokNotify}}<div>{{t "Nachricht an die zuständige Person der Anlage und die Laborgruppe"}}</div>{{end}}</dd>
 {{end}}

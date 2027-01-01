@@ -66,12 +66,12 @@ type tlMark struct {
 }
 
 type tlRow struct {
-	ID, Name, URL, Status, Range string
-	HasBar                       bool
-	BarLeft, BarWidth            float64
-	Marks                        []tlMark
-	Before, After                int      // Meilensteine vor bzw. nach dem Zeitraum (als Randmarken geklemmt)
-	MissedBefore                 bool     // unter den früheren ist ein verpasster
+	ID, Nr, Name, URL, Status, Range string // Nr = „PR-0001“
+	HasBar                           bool
+	BarLeft, BarWidth                float64
+	Marks                            []tlMark
+	Before, After                    int  // Meilensteine vor bzw. nach dem Zeitraum (als Randmarken geklemmt)
+	MissedBefore                     bool // unter den früheren ist ein verpasster
 }
 
 // timelineView: Daten des Widgets (Vorlage dw-body, Art project_timeline).
@@ -209,7 +209,7 @@ func loadProjectTimeline(h *Handler, ctx context.Context, uid string, inst Widge
 		view.TodayPct, view.TodayShown = timelinePct(today, from, to), true
 	}
 	for _, p := range projects {
-		row := tlRow{ID: p.ID, Name: p.Name, URL: "/projects/" + p.ID, Status: tr(lang, p.StatusLabel)}
+		row := tlRow{ID: p.ID, Nr: vorgNr("project", p.Number), Name: p.Name, URL: "/projects/" + p.ID, Status: tr(lang, p.StatusLabel)}
 		if p.StartDate != "" || p.EndDate != "" {
 			row.Range = strings.TrimSpace(p.StartDate + " – " + p.EndDate)
 		}

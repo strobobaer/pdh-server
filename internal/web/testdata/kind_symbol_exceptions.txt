@@ -325,3 +325,6 @@ web/templates/maintenance_detail.gohtml|1|ti-player-pause" aria-hidden="true"></
 web/templates/widgets/completion_wizard.gohtml|1|ti-player-pause"></i> <span>{{t "Wartung unterbrechen"}}|Taste oder Zustand Pausieren/Ausschalten/Warten, keine Vorgangsart
 web/templates/widgets/completion_wizard.gohtml|1|ti-player-pause"></i> {{t "Unterbrechen"}}|Taste oder Zustand Pausieren/Ausschalten/Warten, keine Vorgangsart
 web/templates/widgets/work_board.gohtml|1|ti-player-pause" aria-hidden="true"></i> {{.WaitText}}|Taste oder Zustand Pausieren/Ausschalten/Warten, keine Vorgangsart
+web/templates/help.gohtml|1|ti-alert-triangle"></i> Was bei n.i.O. geschieht</b>|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
+web/templates/lab_detail.gohtml|1|ti-alert-triangle" aria-hidden="true"></i> {{t "Warnhinweis |Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
+web/templates/widgets/lab_brief.gohtml|1|ti-alert-triangle" aria-hidden="true"></i> {{t "Laborprüfun|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart

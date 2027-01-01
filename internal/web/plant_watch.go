@@ -40,6 +40,7 @@ type watchStats struct {
 	Faults, Critical, MaintOverdue, ObligOverdue, NOK int
 	HandshakeDown                                     int // Handshakes der Anlage, die stehen (watchHandshakes)
 	Tickets, CriticalTickets, Tasks, Setups, Reported int // offene Vorgänge; Reported = nOK-Meldungen an der Anlage
+	LabNOK                                            int // Warnhinweise aus dem Labor (labWarnSQL)
 	Planned                                          int // offen und „geplant in produktionsfreier Zeit“: zählt oben nicht mit, färbt nicht
 }
 
@@ -47,7 +48,7 @@ func (s watchStats) State() string {
 	switch {
 	case s.Critical > 0 || s.CriticalTickets > 0 || s.NOK > 0 || s.Reported > 0:
 		return "red"
-	case s.Faults > 0 || s.Tickets > 0 || s.Tasks > 0 || s.Setups > 0 || s.MaintOverdue > 0 || s.ObligOverdue > 0 || s.HandshakeDown > 0:
+	case s.Faults > 0 || s.Tickets > 0 || s.Tasks > 0 || s.Setups > 0 || s.MaintOverdue > 0 || s.ObligOverdue > 0 || s.HandshakeDown > 0 || s.LabNOK > 0:
 		return "amber"
 	}
 	return "green"
@@ -203,15 +204,15 @@ func (h *Handler) watchStatsFor(ctx context.Context, ids []string, cs constructi
 
 // watchStatsCond: Zusatzbedingungen (" AND …") je Quelle der Kennzahlen – z. B. die Sicht einer Person
 // (Übersicht Anlagen, plant_overview.go). Aliase: Störungen wf, Wartung wm, Prüfungen wo, Tickets wt,
-// Aufgaben wa, Rüstzeiten ws, Tickets der nOK-Meldungen an der Anlage y.
-type watchStatsCond struct{ Fault, Maint, Oblig, Ticket, Task, Setup, Nok string }
+// Aufgaben wa, Rüstzeiten ws, Tickets der nOK-Meldungen an der Anlage y, Prüfaufträge im Labor wl.
+type watchStatsCond struct{ Fault, Maint, Oblig, Ticket, Task, Setup, Nok, Lab string }
 
 // watchStatsSQL: die eine Abfrage der Ampelzahlen. sub liefert die CTE sub(root, id); je root summiert.
 func watchStatsSQL(sub string, c watchStatsCond) string {
 	return sub + `
 		SELECT s.root::text, COALESCE(SUM(f.n), 0), COALESCE(SUM(f.crit), 0), COALESCE(SUM(m.n), 0), COALESCE(SUM(o.n), 0), COALESCE(SUM(c.n), 0),
 			COALESCE(SUM(t.n), 0), COALESCE(SUM(t.crit), 0), COALESCE(SUM(a.n), 0), COALESCE(SUM(r.n), 0), COALESCE(SUM(k.n), 0),
-			COALESCE(SUM(f.p), 0) + COALESCE(SUM(t.p), 0) + COALESCE(SUM(a.p), 0)
+			COALESCE(SUM(f.p), 0) + COALESCE(SUM(t.p), 0) + COALESCE(SUM(a.p), 0), COALESCE(SUM(l.n), 0)
 		FROM sub s
 		LEFT JOIN (SELECT infrastructure_id, COUNT(*) FILTER (WHERE NOT planned_offhours) n,
 			COUNT(*) FILTER (WHERE severity = 'critical' AND NOT planned_offhours) crit, COUNT(*) FILTER (WHERE planned_offhours) p FROM faults wf
@@ -229,6 +230,7 @@ func watchStatsSQL(sub string, c watchStatsCond) string {
 			WHERE status = 'running' AND archived_at IS NULL` + c.Setup + ` GROUP BY 1) r ON r.infrastructure_id = s.id
 		LEFT JOIN (SELECT x.infrastructure_id, COUNT(*) n FROM infra_nok_tickets x JOIN tickets y ON y.id = x.ticket_id
 			WHERE x.kind = '' AND y.status::text IN ('open','in_progress','pending') AND y.archived_at IS NULL` + c.Nok + ` GROUP BY 1) k ON k.infrastructure_id = s.id
+		LEFT JOIN (SELECT infrastructure_id, COUNT(*) n FROM lab_orders wl WHERE ` + labWarnSQL("wl") + c.Lab + ` GROUP BY 1) l ON l.infrastructure_id = s.id
 		GROUP BY s.root`
 }
 
@@ -239,7 +241,7 @@ func scanWatchStats(rows pgx.Rows, out map[string]watchStats) {
 		var id string
 		var s watchStats
 		if rows.Scan(&id, &s.Faults, &s.Critical, &s.MaintOverdue, &s.ObligOverdue, &s.NOK,
-			&s.Tickets, &s.CriticalTickets, &s.Tasks, &s.Setups, &s.Reported, &s.Planned) == nil {
+			&s.Tickets, &s.CriticalTickets, &s.Tasks, &s.Setups, &s.Reported, &s.Planned, &s.LabNOK) == nil {
 			out[id] = s
 		}
 	}

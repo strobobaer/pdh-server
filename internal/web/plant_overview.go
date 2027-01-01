@@ -342,6 +342,18 @@ func (h *Handler) plantStats(r *http.Request, s plantSight) (map[string]watchSta
 	} else {
 		c.Oblig = " AND FALSE"
 	}
+	c.Lab = " AND FALSE"
+	if h.hasPerm(r, permLabView) {
+		sight, err := h.labSight(r)
+		if err != nil {
+			return nil, err
+		}
+		args = append(args, sight.Arg())
+		c.Lab = " AND " + labOrderVisibleSQL("wl", len(args))
+		if v, a := sightLockCond(h.labLockScope(r), "wl", len(args)); v != "" {
+			c.Lab, args = c.Lab+" AND "+v, append(args, a...)
+		}
+	}
 	rows, err := h.db.Query(ctx, watchStatsSQL(`WITH sub AS (SELECT * FROM unnest($1::uuid[], $2::uuid[]) AS t(root, id))`, c), args...)
 	if err != nil {
 		return nil, err

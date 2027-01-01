@@ -154,10 +154,14 @@ function waToggleGroup(btn){
     <a class="wa-grp-btn{{if eq .Group "infra"}} on{{end}}" href="{{.GroupInfraURL}}" title="Nach Infrastruktur gruppieren"><i class="ti ti-building-factory-2"></i> Infrastruktur</a>
   </span>{{end}}
 
+{{/* Ein Spaltenkopf: im neuen Rahmen sortiert er die Liste (work_sort.go), sonst nur Text.
+     (dict "H" workSortHead "Col" Schlüssel zum Ausblenden "T" TreeMode) */}}
+{{define "wa-th"}}<th{{if .T}} data-col="{{.Col}}"{{end}}{{if .H.URL}} aria-sort="{{.H.Aria}}"><a class="wa-sort{{if ne .H.Aria "none"}} on{{end}}" href="{{.H.URL}}" title="{{t .H.Tip}}">{{.H.Label}}<i class="ti {{.H.Icon}}{{if eq .H.Aria "none"}} lb-noprint{{end}}" aria-hidden="true"></i></a>{{else}}>{{.H.Label}}{{end}}</th>{{end}}
+
 {{/* Die Tabelle der offenen Liste und von „Erledigt“/„Archiv“.
      (dict "W" workArea "Items" []workCard "Groups" []workGroup "A" Erledigt/Archiv) */}}
 {{define "wa-table"}}{{$a := .W}}{{$k := $a.Kind}}{{$arch := .A}}{{$nodue := and $k.NoDue (not $arch)}}<table class="wa-table"{{if $a.TreeMode}} data-list-cols="work-{{$k.Key}}"{{end}}>
-    <thead><tr><th>{{$k.Label}}</th><th{{if $a.TreeMode}} data-col="who"{{end}}>Zuständig</th><th{{if $a.TreeMode}} data-col="status"{{end}}>Status</th>{{if not $k.NoPrio}}<th{{if $a.TreeMode}} data-col="prio"{{end}}>{{if eq $k.Key "fault"}}Schweregrad{{else}}Priorität{{end}}</th>{{end}}{{if $arch}}<th{{if $a.TreeMode}} data-col="closed"{{end}}>{{if or (eq $k.Key "ticket") (eq $k.Key "fault")}}Gelöst am{{else}}Erledigt am{{end}}</th>{{else if not $k.NoDue}}<th{{if $a.TreeMode}} data-col="due"{{end}}>Termin</th>{{end}}</tr></thead>
+    <thead><tr>{{template "wa-th" (dict "H" ($a.SortHead "nr" $k.Label))}}{{template "wa-th" (dict "H" ($a.SortHead "who" "Zuständig") "Col" "who" "T" $a.TreeMode)}}{{template "wa-th" (dict "H" ($a.SortHead "status" "Status") "Col" "status" "T" $a.TreeMode)}}{{if not $k.NoPrio}}{{$prio := "Priorität"}}{{if eq $k.Key "fault"}}{{$prio = "Schweregrad"}}{{end}}{{template "wa-th" (dict "H" ($a.SortHead "prio" $prio) "Col" "prio" "T" $a.TreeMode)}}{{end}}{{if $arch}}{{$done := "Erledigt am"}}{{if or (eq $k.Key "ticket") (eq $k.Key "fault")}}{{$done = "Gelöst am"}}{{end}}{{template "wa-th" (dict "H" ($a.SortHead "closed" $done) "Col" "closed" "T" $a.TreeMode)}}{{else if not $k.NoDue}}{{template "wa-th" (dict "H" ($a.SortHead "due" "Termin") "Col" "due" "T" $a.TreeMode)}}{{end}}</tr></thead>
     {{if .Groups}}
     {{range .Groups}}
     {{/* Eine Gruppe je tbody: der Kopf klappt genau ihre Zeilen zu (Entwurf 5.3). */}}
@@ -190,7 +194,7 @@ function waToggleGroup(btn){
 </aside>{{end}}<aside class="wa-peek" id="wa-peek" aria-live="polite"><div class="wa-peek-empty"><i class="ti ti-pointer"></i> Vorgang im Titel anklicken – die Vorschau erscheint hier.</div></aside>{{end}}
 <div class="wa-list">
 <form class="mt-filter" method="get" action="{{$k.Base}}">
-  <input type="hidden" name="tab" value="items"><input type="hidden" name="chip" value="{{.Chip}}">
+  <input type="hidden" name="tab" value="items"><input type="hidden" name="chip" value="{{.Chip}}">{{with .Sort.Param}}<input type="hidden" name="sort" value="{{.}}">{{end}}
   {{if .TreeMode}}<input type="hidden" name="q" value="{{.Q}}">{{else}}<input type="search" name="q" class="form-input wa-q" value="{{.Q}}" placeholder="Suchen: Titel, Beschreibung, Anlage, Zuständige …" aria-label="Suchen">{{end}}
   {{template "wa-filter" .}}
   {{if not .TreeMode}}<button class="btn" type="submit" aria-label="Suchen"><i class="ti ti-search"></i></button>{{end}}
@@ -211,7 +215,7 @@ function waToggleGroup(btn){
 {{$a := .}}{{$k := .Kind}}
 {{template "wa-grp-script"}}
 <form class="mt-filter" method="get" action="{{$k.Base}}">
-  <input type="hidden" name="tab" value="items"><input type="hidden" name="chip" value="{{.Chip}}">
+  <input type="hidden" name="tab" value="items"><input type="hidden" name="chip" value="{{.Chip}}">{{with .Sort.Param}}<input type="hidden" name="sort" value="{{.}}">{{end}}
   {{if .Group}}<input type="hidden" name="group" value="{{.Group}}">{{end}}
   <input type="search" name="q" class="form-input wa-q" value="{{.Archive.Q}}" placeholder="Suche: Titel, Beschreibung, Anlage, Lösung" aria-label="Suche">
   {{template "wa-prio" .}}
@@ -406,6 +410,10 @@ function waToggleGroup(btn){
 .wa-table tr.wa-grp:first-child th{border-top:0}
 .wa-grp-n{display:inline-flex;align-items:center;gap:4px;margin-left:8px;font-weight:500;font-size:11px;color:var(--muted);text-decoration:none;background:var(--bg2);border:1px solid var(--border);border-radius:999px;padding:0 7px}
 a.wa-grp-n:hover{color:var(--accent);border-color:var(--accent)}
+.wa-table th .wa-sort{display:inline-flex;align-items:center;gap:4px;color:inherit;text-decoration:none;min-height:24px}
+.wa-table th .wa-sort i{font-size:13px;opacity:.45}
+.wa-table th .wa-sort:hover i,.wa-table th .wa-sort.on i{opacity:1}
+.wa-table th .wa-sort.on{color:var(--accent)}
 .wa-table td{vertical-align:middle}
 .wa-main{display:block;color:inherit;text-decoration:none}
 .wa-title{font-weight:500;display:flex;gap:8px;align-items:center}

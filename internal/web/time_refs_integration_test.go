@@ -44,8 +44,9 @@ func (f *refsFx) ticket(title, infra, by string) string {
 	return id
 }
 
+// manualForm: eine Minute auf ein Ticket – mit monthSlot immer im laufenden Monat, ohne weiteres Recht.
 func manualForm(ref string, s time.Time, extra url.Values) url.Values {
-	v := url.Values{"ref_type": {"ticket"}, "ref_id": {ref}, "started_at": {local(s)}, "ended_at": {local(s.Add(30 * time.Minute))}}
+	v := url.Values{"ref_type": {"ticket"}, "ref_id": {ref}, "started_at": {local(s)}, "ended_at": {local(s.Add(time.Minute))}}
 	for k, x := range extra {
 		v[k] = x
 	}
@@ -54,9 +55,8 @@ func manualForm(ref string, s time.Time, extra url.Values) url.Values {
 
 func TestTimeManualRefMustBeVisible(t *testing.T) {
 	f := newRefsFx(t, "zrv")
-	b := twBase()
 	for what, id := range map[string]string{"fremde Abteilung": f.tickB, "erfunden": newRefUUID(), "ungültig": "kaputt"} {
-		rec := f.req(f.u, "POST", "/time/manual-web", manualForm(id, b, nil))
+		rec := f.req(f.u, "POST", "/time/manual-web", manualForm(id, monthSlot(0), nil))
 		if rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "Vorgang nicht gefunden.") {
 			t.Errorf("%s: %d %s", what, rec.Code, rec.Body.String())
 		}
@@ -65,7 +65,7 @@ func TestTimeManualRefMustBeVisible(t *testing.T) {
 		t.Fatalf("Zeilen nach Ablehnung: %d", n)
 	}
 	for i, id := range []string{f.tickA, f.own} {
-		rec := f.req(f.u, "POST", "/time/manual-web", manualForm(id, b.Add(time.Duration(i)*time.Hour), nil))
+		rec := f.req(f.u, "POST", "/time/manual-web", manualForm(id, monthSlot(i), nil))
 		if rec.Code != http.StatusNoContent {
 			t.Errorf("sichtbares Ticket %d: %d %s", i, rec.Code, rec.Body.String())
 		}
@@ -87,12 +87,11 @@ func TestTimeStartWebRefMustBeVisible(t *testing.T) {
 
 func TestTimeManualRefTitleFromServer(t *testing.T) {
 	f := newRefsFx(t, "zrt")
-	b := twBase()
-	rec := f.req(f.u, "POST", "/time/manual-web", manualForm(f.own, b, url.Values{"ref_title": {"1"}, "description": {"  Ölwechsel  "}, "title": {"GEFÄLSCHT"}}))
+	rec := f.req(f.u, "POST", "/time/manual-web", manualForm(f.own, monthSlot(0), url.Values{"ref_title": {"1"}, "description": {"  Ölwechsel  "}, "title": {"GEFÄLSCHT"}}))
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("mit Notiz: %d %s", rec.Code, rec.Body.String())
 	}
-	rec = f.req(f.u, "POST", "/time/manual-web", manualForm(f.own, b.Add(time.Hour), url.Values{"ref_title": {"1"}}))
+	rec = f.req(f.u, "POST", "/time/manual-web", manualForm(f.own, monthSlot(1), url.Values{"ref_title": {"1"}}))
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("ohne Notiz: %d %s", rec.Code, rec.Body.String())
 	}
@@ -116,7 +115,7 @@ func TestTimeManualRefTitleFromServer(t *testing.T) {
 		}
 	}
 	long := strings.Repeat("x", 199)
-	if rec := f.req(f.u, "POST", "/time/manual-web", manualForm(f.own, b.Add(2*time.Hour), url.Values{"ref_title": {"1"}, "description": {long}})); rec.Code != http.StatusBadRequest {
+	if rec := f.req(f.u, "POST", "/time/manual-web", manualForm(f.own, monthSlot(2), url.Values{"ref_title": {"1"}, "description": {long}})); rec.Code != http.StatusBadRequest {
 		t.Errorf("zu lang: %d %s", rec.Code, rec.Body.String())
 	}
 }
@@ -125,7 +124,7 @@ func TestTimeManualRefArchived423(t *testing.T) {
 	f := newRefsFx(t, "zra")
 	f.h.time.SetRecordGuard(f.h.recordWritable)
 	f.exec(`UPDATE tickets SET status = 'closed', archived_at = now() WHERE id = $1::uuid`, f.own)
-	rec := f.req(f.u, "POST", "/time/manual-web", manualForm(f.own, twBase(), nil))
+	rec := f.req(f.u, "POST", "/time/manual-web", manualForm(f.own, monthSlot(0), nil))
 	if rec.Code != http.StatusLocked {
 		t.Errorf("archiviert: %d %s", rec.Code, rec.Body.String())
 	}
@@ -133,7 +132,7 @@ func TestTimeManualRefArchived423(t *testing.T) {
 
 func TestTimeManualReturnsID(t *testing.T) {
 	f := newRefsFx(t, "zri")
-	rec := f.req(f.u, "POST", "/time/manual-web", manualForm(f.own, twBase(), nil))
+	rec := f.req(f.u, "POST", "/time/manual-web", manualForm(f.own, monthSlot(0), nil))
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("buchen: %d %s", rec.Code, rec.Body.String())
 	}
@@ -223,9 +222,8 @@ func TestTimeRefsMatchesBooking(t *testing.T) {
 	if len(got) == 0 {
 		t.Fatal("keine Treffer")
 	}
-	b := twBase()
 	for i, o := range got {
-		v := manualForm(o.ID, b.Add(time.Duration(i)*time.Hour), nil)
+		v := manualForm(o.ID, monthSlot(i), nil)
 		v.Set("ref_type", o.Kind)
 		if rec := f.req(f.u, "POST", "/time/manual-web", v); rec.Code != http.StatusNoContent {
 			t.Errorf("Treffer %s nicht buchbar: %d %s", o.ID, rec.Code, rec.Body.String())

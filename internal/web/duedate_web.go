@@ -49,6 +49,7 @@ var dueOtherKinds = []struct{ ref, label string }{
 	{duedate.Tooling, "Werkzeugwechsel"},
 	{duedate.ToolingReturn, "Werkzeuge: Rückkehr vom Schärfen"},
 	{duedate.LegalDuty, "Betriebliche Pflicht"},
+	{duedate.LabOrder, "Prüfauftrag"},
 }
 
 // dueActionPath: Adresse für Zurücksetzen/Bestätigen.

@@ -245,7 +245,7 @@ func TestLabTabMatchLikeSQL(t *testing.T) {
 	f.sight.All = true
 	rows, _, err := e.h.labTreeOrderRows(e.ctx, f)
 	e.must(err)
-	for _, tab := range e.h.labTabs(e.ctx, f, url.Values{}) {
+	for _, tab := range e.h.labTabs(e.ctx, f, url.Values{}, true) {
 		n := 0
 		for _, o := range rows {
 			if labTabMatch(o, tab.Key) {

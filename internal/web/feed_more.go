@@ -57,7 +57,10 @@ func (h *Handler) feedInfraWriteOK(r *http.Request, infra string) bool {
 }
 
 // feedProp: eine Zeile der Infos-Spalte (Beschriftung wird in der Vorlage übersetzt, der Wert nicht).
-type feedProp struct{ Label, Value, URL string }
+type feedProp struct {
+	Label, Value, URL string
+	Logo              *OriginLogo // vor dem Wert (Herkunft aus einem Fremdsystem)
+}
 
 // feedFlag: ein zusätzliches Schild neben dem Status (Text schon übersetzt).
 type feedFlag struct{ Text, Class string }
@@ -136,6 +139,7 @@ func (h *Handler) loadMoreFeed(r *http.Request, k workKind, id, all string) (wor
 			return d, errFeedNotFound
 		}
 		d.workPeekData = peek
+		h.peekOrigin(r, &d.workPeekData)
 		var note string
 		if err := h.db.QueryRow(ctx, `SELECT COALESCE(note, ''), COALESCE(infrastructure_id::text, '') FROM setup_times WHERE id = $1::uuid`, id).Scan(&note, &infra); err != nil {
 			return d, err
@@ -163,6 +167,7 @@ func (h *Handler) loadMoreFeed(r *http.Request, k workKind, id, all string) (wor
 		e.InfraPath = places.shownPaths(d.Lang)[e.InfraID]
 		one := []downtimeEntry{e}
 		h.downtimeLinkFaults(r, one)
+		h.downtimeLogos(ctx, getUser(r).ID, one)
 		e = one[0]
 		d.Title = e.Reason
 		d.StatusLabel, d.StatusClass = l(e.StateKey()), e.StateClass()
@@ -182,7 +187,7 @@ func (h *Handler) loadMoreFeed(r *http.Request, k workKind, id, all string) (wor
 		if w := e.Who(); w != "" {
 			d.Props = append(d.Props, feedProp{Label: "Erfasst von", Value: w})
 		}
-		d.Props = append(d.Props, feedProp{Label: "Herkunft", Value: l(e.OriginLabel())})
+		d.Props = append(d.Props, feedProp{Label: "Herkunft", Value: l(e.OriginLabel()), Logo: e.Logo})
 		d.Desc = strings.TrimSpace(e.Note)
 		if e.FaultID != "" && e.FaultTitle != "" { // nur, wenn die Person die Störung sehen darf
 			links = append(links, feedEntry{Kind: "link", Text: l("Störung") + ": " + e.FaultTitle, URL: "/faults/" + e.FaultID})

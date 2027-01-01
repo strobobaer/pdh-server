@@ -241,7 +241,9 @@ func TestInfraCommentRefsNeedViewRight(t *testing.T) {
 	histHas(t, got, true, "HT-Ticket")
 	histHas(t, got, false, "HF-Stoerung", "HA-Aufgabe", "HW-Wartung")
 	page := histDetailPage(e, ticketU, root)
-	histHas(t, page, true, "Ticket: HT-Ticket")
+	if !regexp.MustCompile(`Ticket: TK-\d+ · HT-Ticket`).MatchString(page) {
+		t.Error("Bezugsauswahl ohne „Ticket: Nummer · Titel“")
+	}
 	histHas(t, page, false, "HF-Stoerung", "HA-Aufgabe", "HW-Wartung")
 
 	faultU := e.recordsViewer("Willi", "faults.view")
@@ -474,7 +476,7 @@ func TestInfraHistoryFilterBoxesNeedViewRight(t *testing.T) {
 	// Wer alles sehen darf, bekommt alle Haken.
 	admin := e.infraViewer("Ada", "Alle")
 	e.grant(admin, permProjectsView, "")
-	if got := histPageModules(e, admin, root); len(got) != len(infraHistoryModules) {
+	if got := histPageModules(e, admin, root); len(got) != len(infraHistoryModules)-1 { // „Laborprüfungen“ gibt es nur im neuen Rahmen
 		t.Errorf("alle Rechte: %d von %d Haken", len(got), len(infraHistoryModules))
 	}
 }

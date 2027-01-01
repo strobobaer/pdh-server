@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+
+	recorigin "pdh/internal/core/origin"
 )
 
 // Stillstände im neuen Rahmen (Baum und Detail wie bei den Vorgängen, 0.82.157): links der Anlagenbaum
@@ -53,8 +55,9 @@ type downtimeEntry struct {
 	Archived                                            bool
 	InfraPath                                           string // wie die Person ihn lesen darf
 	ProdMin                                             float64
-	HasProd                                             bool // ProdMin ist berechnet (fillProduction)
-	Planned                                             bool // geplanter Stillstand
+	HasProd                                             bool        // ProdMin ist berechnet (fillProduction)
+	Planned                                             bool        // geplanter Stillstand
+	Logo                                                *OriginLogo // Logo des Abgleich-Profils (nil = keins; downtimeLogos)
 }
 
 func (e downtimeEntry) Running() bool { return e.End == nil && !e.Archived }
@@ -207,6 +210,27 @@ func (h *Handler) downtimeEntries(ctx context.Context, ids []string, scope *dept
 	rows.Close()
 	h.fillProduction(ctx, out)
 	return out, nil
+}
+
+// downtimeLogos setzt das Logo des Fremdsystems bei übernommenen Stillständen; den Profilnamen (Alt-Text) bekommt nur,
+// wer ihn sehen darf. Ohne angemeldete Person geschieht nichts.
+func (h *Handler) downtimeLogos(ctx context.Context, uid string, es []downtimeEntry) {
+	if uid == "" {
+		return
+	}
+	var ids []string
+	for _, e := range es {
+		if e.Origin == recorigin.Sync {
+			ids = append(ids, e.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return
+	}
+	_, logos := h.originInfo(ctx, "downtime", ids, h.syncVisibleForUID(ctx, uid))
+	for i := range es {
+		es[i].Logo = logos[es[i].ID]
+	}
 }
 
 // downtimeSearch: Treffer in Grund, Anlage, Kürzel bzw. Name und Notiz.
@@ -535,6 +559,7 @@ func (h *Handler) DowntimeBriefWeb(w http.ResponseWriter, r *http.Request) {
 	e.InfraPath = places.shownPaths(b.Lang)[e.InfraID]
 	one := []downtimeEntry{e}
 	h.downtimeLinkFaults(r, one)
+	h.downtimeLogos(r.Context(), getUser(r).ID, one)
 	e = one[0]
 	d := downtimeBriefData{E: e, Lang: b.Lang}
 	if b.NewFrame {

@@ -47,6 +47,7 @@ type infraTabFlags struct {
 	BM                                                      bool // Betriebsmittel gebucht
 	SitePlan                                                bool // Reiter „Lageplan“ (Bearbeiten an dieser Anlage)
 	Tooling                                                 bool // Reiter „Werkzeuge“ (nur neuer Rahmen)
+	Lab                                                     bool // Reiter „Laborprüfungen“ (nur neuer Rahmen)
 }
 
 // infraDetailTabs: die Reiter in der Reihenfolge der Vorlage (TestInfraDetailTabsMatchTemplate).
@@ -75,6 +76,7 @@ func infraDetailTabs(f infraTabFlags) []workTab {
 		{f.ESPPDH, workTab{"esppdh", "ESPPDH", "ti-cpu"}},
 		{f.Gauge, workTab{"gauges", "Messmittel", "ti-ruler-measure"}},
 		{f.Tooling, workTab{"werkzeuge", "Werkzeuge", "ti-blade"}},
+		{f.Lab, workTab{"labor", "Laborprüfungen", "ti-flask"}},
 		{f.Readings, workTab{"readings", "Messwerte", "ti-chart-line"}},
 		{f.Top, workTab{"firma", "Firma", "ti-building"}},
 		{true, workTab{"links", "Verknüpfungen", "ti-link"}},
@@ -94,7 +96,7 @@ func (h *Handler) infraTabsFor(r *http.Request, id, typ, parentID string, canEdi
 	hmi := h.hmiPermsFor(r)
 	hmi.Kiosk = h.kioskPerm(r, permHMIKiosk, id)
 	return infraDetailTabs(infraTabFlags{Type: typ, CanEdit: canEdit, HideMachine: infraDetailHideTabs(typ),
-		HMI: hmi.View || hmi.Manage || hmi.Kiosk, ESPPDH: h.infraESPPDHTab(r, id), Gauge: h.infraGaugeTab(r, id), Readings: h.infraReadingsTab(r, id), Tooling: h.infraToolingTab(r, id),
+		HMI: hmi.View || hmi.Manage || hmi.Kiosk, ESPPDH: h.infraESPPDHTab(r, id), Gauge: h.infraGaugeTab(r, id), Readings: h.infraReadingsTab(r, id), Tooling: h.infraToolingTab(r, id), Lab: h.infraLabTab(r, id),
 		Top: companyTabFor(parentID, h.canViewInfra(r)), BM: h.infraBMTab(r.Context(), id),
 		SitePlan: canEdit && h.hasPermRec(r, permSitePlanEdit, "infrastructure", id)})
 }

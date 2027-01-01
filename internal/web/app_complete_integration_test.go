@@ -183,7 +183,9 @@ func TestAppMoreComplete(t *testing.T) {
 func TestAppMoreTime(t *testing.T) {
 	s := newAppMoreEnv(t)
 	s.seed()
-	at := func(h int) string { return time.Now().Add(-time.Duration(h) * time.Hour).Format("2006-01-02T15:04") }
+	// at(5) ist jetzt, jede Stufe weniger eine Minute später: so liegt alles im laufenden Monat, auch am Monatsersten früh
+	first := monthSlot(0)
+	at := func(h int) string { return local(first.Add(time.Duration(5-h) * time.Minute)) }
 	if d := s.lib("time/day", 200); d["today"] != true || d["free"] == nil {
 		t.Errorf("tag: %v", d)
 	}

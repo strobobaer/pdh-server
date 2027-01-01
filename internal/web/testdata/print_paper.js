@@ -64,6 +64,10 @@ const link = (href, t) => { const [p, q] = href.split('?'); return new El('A', {
 eq(print([], '?role=admin', [link('/liste?role=admin', 'Administrator')]), 'Filter: Administrator', 'Filter über Link');
 eq(print([], '', [link('/liste?role=admin', 'Administrator')]), '', 'Link ohne Filter in der Adresse');
 eq(print([], '?tab=x', [link('/liste?tab=x', 'Reiter')]), '', 'Reiter ist kein Filter');
+const sorted = link('/liste?chip=open&sort=due', 'Termin');
+eq(print([], '?chip=open&sort=due', [sorted]), 'Filter: Termin', 'Gegenprobe: derselbe Link außerhalb eines Spaltenkopfs');
+sorted.closest = (s) => (/th\[aria-sort\]/.test(s) ? sorted : null);
+eq(print([], '?chip=open&sort=due', [sorted]), '', 'sortierte Spalte ist kein Filter');
 eq(print([], '?type=server', [], [new El('SPAN', { 'data-pp-filter': 'Kategorie: Server' })]), 'Filter: Kategorie: Server', 'Filter nur in der Adresse');
 
 // Kalender: 17 Filterfelder, alle mit Werten – trotzdem Bedienung

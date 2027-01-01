@@ -102,6 +102,9 @@ func i18nKeys(t *testing.T) map[string][]string {
 	for _, k := range []string{"Ticket", "Störung", "Aufgabe", "Wartung", "Rüstzeit"} { // Arten in "Mir zugewiesen"
 		add(k, "listMine")
 	}
+	for _, tip := range []string{"Wieder nach Abschluss sortieren", "Wieder nach Dringlichkeit sortieren", "Absteigend sortieren", "Aufsteigend sortieren"} { // work_sort.go
+		add(tip, "workSortHead")
+	}
 	for _, g := range navDefaultGroups {
 		add(g.Label, "navDefaultGroups")
 	}
@@ -234,6 +237,11 @@ func i18nKeys(t *testing.T) map[string][]string {
 	}
 	for _, d := range append(append([]rasterDef{}, rasterDefs...), rasterStammDefs...) { // Bausteine des Rastermodus (raster_layout.go), übersetzt mit tr
 		add(d.Label, "rasterDefs")
+	}
+	for where, m := range map[string]map[string]string{"labTrigLabels": labTrigLabels, "labIntervalLabels": labIntervalLabels, "labStatusLabels": labStatusLabels} { // Labor, übersetzt mit t bzw. tr
+		for _, v := range m {
+			add(v, where)
+		}
 	}
 	for _, g := range settingsGroups { // Einstellbaum (settings_tree.go), übersetzt mit tr
 		add(g.Label, "settingsGroups")

@@ -271,6 +271,9 @@ type workArea struct {
 	// TreeMode: Liste im neuen Rahmen mit dem Baum links (work_tree.go) – ohne
 	// alte Baumspalte, Vorschau und Chips im Inhalt.
 	TreeMode bool
+	// Sort: Wahl am Spaltenkopf (work_sort.go), sortQuery: Adresse der Liste dafür (nil = nicht sortierbar).
+	Sort      workSort
+	sortQuery url.Values
 	// open/nodes: offene Vorgänge und Anlagenbaum der Anfrage, damit der Baum
 	// (attachWorkTree) sie ohne zweiten Datenbankzugriff nutzt.
 	open  []workCard
@@ -396,6 +399,9 @@ func (h *Handler) buildWorkAreaFrame(r *http.Request, k workKind, tab string, ne
 	if q.Get("group") == "infra" { // „Gruppieren: Infrastruktur“ (Entwurf 5.3)
 		a.Group = "infra"
 	}
+	if newFrame && a.Tab == "items" { // Spaltenkopf (nur neuer Rahmen)
+		a.Sort, a.sortQuery = parseWorkSort(q.Get("sort"), k, workClosedChip(a.Chip)), q
+	}
 	a.Filtered = a.Q != "" || a.Prio != "" || a.Infra != "" || a.Project != ""
 	if h.db == nil {
 		return a
@@ -427,6 +433,7 @@ func (h *Handler) buildWorkAreaFrame(r *http.Request, k workKind, tab string, ne
 			if showsSolved(a.Chip) {
 				a.Items = append(a.Items, a.filterItems(h.workSolved(r, &a))...)
 			}
+			a.Sort.sortCards(a.Items, k)
 			applyInfraPaths(a.Items, tree) // Anlagenpfad fuer die Zeile (5.3)
 			ids := make([]string, len(a.Items))
 			for i := range a.Items {
@@ -841,6 +848,7 @@ func (a *workArea) chipURL(chip string) string {
 				v.Set(key, val)
 			}
 		}
+		a.keepSort(v)
 	}
 	return a.Kind.Base + "?" + v.Encode()
 }
@@ -928,6 +936,7 @@ func (a workArea) infraURL(id string) string {
 	if id != "" {
 		v.Set("infra", id)
 	}
+	a.keepSort(v)
 	return a.Kind.Base + "?" + v.Encode()
 }
 
@@ -946,6 +955,7 @@ func (a workArea) groupURL(mode string) string {
 	if mode != "" {
 		v.Set("group", mode)
 	}
+	a.keepSort(v)
 	return a.Kind.Base + "?" + v.Encode()
 }
 
@@ -1446,7 +1456,7 @@ func (h *Handler) workArchiveRows(r *http.Request, area *workArea, archived bool
 		       `+who+`, COALESCE(`+desc+`,''), COALESCE(r.infrastructure_id::text,''), r.created_at`+from+`
 		  LEFT JOIN users u ON u.id = `+userJoin+`
 		  LEFT JOIN user_groups g ON g.id = `+group+cond+`
-		 ORDER BY `+closed+` DESC LIMIT `+strconv.Itoa(workArchivePageSize)+` OFFSET `+strconv.Itoa((a.Page-1)*workArchivePageSize), args...)
+		 ORDER BY `+area.Sort.orderSQL(k, who)+` LIMIT `+strconv.Itoa(workArchivePageSize)+` OFFSET `+strconv.Itoa((a.Page-1)*workArchivePageSize), args...)
 	if err != nil {
 		componentLog("arbeitsbereich").Error().Err(err).Str("art", k.Key).Msg("archiv laden")
 		return
@@ -1487,6 +1497,7 @@ func (h *Handler) workArchiveRows(r *http.Request, area *workArea, archived bool
 				v.Set(key, s)
 			}
 		}
+		area.keepSort(v)
 		return v
 	}
 	page := func(n int) string {

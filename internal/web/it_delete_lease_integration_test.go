@@ -137,6 +137,7 @@ func TestITDeleteCoversLooseReferences(t *testing.T) {
 		"record_history.ref_id": history, "document_uses.ref_id": history, "it_deletion_items.ref_id": history, "sync_purge_items.ref_id": history,
 		"attachment_cleanup_files.ref_id": history, "mcp_delete_requests.record_id": history, "mcp_setup_changes.record_id": history,
 		"part_bom_uses.ref_id": "Vermerk, welche Stückliste verwendet wurde; das Material selbst steht in stock_movements", "mailin_messages.ref_id": "Eingangsmail: bleibt im Mailprotokoll",
+		"lab_trigger_runs.source_id":         "Vermerk, dass der Anlass schon einen Prüfauftrag ausgelöst hat: bleibt, wird nirgends angezeigt",
 		"protocol_records.ref_id":            "Bericht (Woche, Projekt): Der Inhalt steht im Bericht, die Zeile bleibt für die Sicht darauf",
 		"microsoft_calendar_links.source_id": "bleibt, bis der Kalenderlauf den Termin entfernt hat",
 		"record_seen.ref_id":                 view, "record_assignees.ref_id": view, "due_dirty.ref_id": view, "due_shifts.ref_id": view, "push_alerts.ref_id": view, "global_dashboard_actions.ref_id": view,

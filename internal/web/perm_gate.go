@@ -663,7 +663,9 @@ var gateRules = []gateRule{
 	gr(wPost, permLabEdit, "", false, `^/lab/plans/?$`),
 	gr(wPost, permLabEdit, labPlanRef, false, `^/lab/plans`+gID+`/edit$`),
 	gr(wPost, permLabTest, "", false, `^/lab/?$`),
-	gr(wPost, permLabTest, labOrderRef, false, `^/lab`+gID+`/(?:values|import|import/apply|propose)$`),
+	gr(wPost, permLabRequest, "", false, `^/lab/apply$`),
+	gr(wPost, permLabView, labOrderRef, false, `^/lab`+gID+`/deliver$`), // wer liefern darf, prüft labMayDeliver
+	gr(wPost, permLabTest, labOrderRef, false, `^/lab`+gID+`/(?:accept|decline|recheck|ticket|values|import|import/apply|propose)$`),
 	gr(wPost, permLabRelease, labOrderRef, false, `^/lab`+gID+`/(?:evaluate|approve|reject|reopen|protocol)$`),
 	// ── Zertifikate (Let's Encrypt): Entfernen nur Bereichsadministrator, Full (strict) braucht Cloudflare ──
 	gr(wPost, permCertsAdmin, "", false, `^/admin/server-config/certs/remove$`),

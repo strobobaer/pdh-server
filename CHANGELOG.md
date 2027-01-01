@@ -10,7 +10,7 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.538] – 2027-01-01
+## [0.82.539] – 2027-01-01
 
 ### Neu
 - Wartung: Wartungen und Rundgänge mit Checkliste lassen sich jederzeit unterbrechen. Das PDH bucht die Zeit bis dahin, und der Auftrag bleibt für die nächste Person offen.
@@ -32,6 +32,40 @@ im Kapitel „Versionen & Updates“ an.
 ### Sicherheit
 - Wartung: Einen Auftrag weiterführen darf jetzt jede Person, die in seiner Abteilung „Wartung abschließen“ hat, auch ohne Zuweisung. Am Terminal genügt dieses Recht auch zum Starten und Ergänzen.
 - Terminal: Eine abgelaufene Fertigmeldung wird immer abgewiesen und läuft nie mit den Rechten des Terminals weiter.
+
+## [0.82.538] – 2027-01-01
+
+### Neu
+- Labor: Die Produktion kann eine Prüfung beantragen. Das Labor nimmt den Antrag an und fordert die Probe an oder lehnt ihn mit einem Grund ab; die Beteiligten bekommen eine Nachricht.
+- Labor: Am Prüfplan steht, welche Gruppe oder Abteilung die Probe bringt. Ist die Probe da, meldet „Probe geliefert“ das dem Labor.
+- Labor: Prüfaufträge entstehen auf Wunsch von selbst – täglich, zu jedem Schichtbeginn, wöchentlich, monatlich oder alle N Tage sowie nach dem Rüsten, nach einer Wartung, nach einer Störung und nach dem Anlauf aus einem Stillstand.
+- Labor: Messwerte lassen sich auf Knopfdruck aus einer Verbindung übernehmen, zum Beispiel von einer Waage. Denselben Wert übernimmt das PDH nur nach Rückfrage ein zweites Mal.
+- Labor: Ist eine Prüfung n.i.O., zeigt das PDH einen Warnhinweis an der Anlage, legt die Nachprüfung an, benachrichtigt die Zuständigen und schlägt ein Ticket vor. Jede Folge lässt sich am Prüfplan abschalten.
+- Anlagen: neuer Reiter „Laborprüfungen“ mit allen Prüfungen der Anlage und ihrer Unteranlagen; in der Historie der Anlage stehen sie ebenfalls.
+- Leitstand, Schnellübersicht und „Übersicht Anlagen“ zeigen n.i.O.-Ergebnisse aus dem Labor, die noch nicht nachgeprüft sind.
+- Startseite: neue Kachel „Labor: Anträge, Proben und Warnhinweise“.
+
+### Geändert
+- Prüfaufträge: Fällt eine von Hand gewählte Fälligkeit auf einen freien Tag, fragt das PDH nach; automatische Prüfaufträge werden auf einen Arbeitstag vorverlegt.
+- Prüfpläne lassen sich abschalten, ohne sie zu löschen.
+
+### Sicherheit
+- Labor: Beantragen, Annehmen, Ablehnen und „Probe geliefert“ prüfen das Recht in der Abteilung des Auftrags; Nachrichten bekommt nur, wer den Prüfauftrag sehen darf; wer einen Antrag gestellt hat, erfährt Annahme oder Ablehnung immer.
+- Leitstand: Für Administratoren mit Stammabteilung gilt die Grenze ihrer Abteilung jetzt auch auf der Tafel.
+
+## [0.82.537] – 2027-01-01
+
+### Neu
+- Vorgangslisten: Ein Klick auf die Spaltenüberschrift sortiert nach Nummer, Zuständig, Status, Priorität oder Termin, ein zweiter dreht die Richtung um, ein dritter stellt „Dringendes zuerst“ wieder her (neue Oberfläche, auch unter Erledigt und Archiv).
+- Kurzansicht und Lesebereich von Vorgängen zeigen jetzt die Herkunft, zum Beispiel App, E-Mail oder das Fremdsystem.
+- Anlagen-Historie: Die CSV-Datei hat eine Spalte „Nummer“, und die Suche findet Vorgangsnummern.
+
+### Geändert
+- Die Vorgangsnummer steht jetzt auch in den Kacheln der Startseite, im Leitstand (nur für Angemeldete), im Kalender, in der Anlagen-Historie, in der Vorgangsliste der Anlage, im Projektbaum, im Zeitplan, bei den Meilensteinen und in der Prüfliste des Mail-Eingangs.
+- Das Logo des Fremdsystems steht jetzt auch in den Kacheln mit den Zahlen offener Tickets und Störungen, bei den Stillständen, in der Kurzansicht und im Lesebereich.
+
+### Behoben
+- Rücksprung nach Ruhe: Wird der Bildschirmschoner ausgeschaltet, während eine Seite offen ist, springt sie nach der Ruhezeit jetzt zum eingestellten Ziel, statt die Person abzumelden.
 
 ## [0.82.536] – 2026-12-31
 

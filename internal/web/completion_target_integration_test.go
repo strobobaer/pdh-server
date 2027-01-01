@@ -35,9 +35,9 @@ func TestCompletionTargetMove(t *testing.T) {
 		t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM `+table+` WHERE id = $1::uuid`, id) })
 	}
 
-	// Zeit 1: Dieselbe Person darf sich nicht überschneiden – jede gebuchte Zeit bekommt ihre eigene Stunde
-	// gestern (vorher alle „jetzt“ und damit überlappend; der Assistent lehnt das zu Recht ab).
-	at := func(hour int) string { return yesterdayAt(hour, 0).Format("2006-01-02T15:04") }
+	// Zeit 1: Dieselbe Person darf sich nicht überschneiden – jede gebuchte Zeit bekommt ihren eigenen Platz
+	// (recentSlot; vorher alle „jetzt“ und damit überlappend; der Assistent lehnt das zu Recht ab).
+	at := func(slot int) string { return recentSlot(slot).Format("2006-01-02T15:04") }
 
 	// eigener Vorgang (zugewiesen): ohne work.board_move nur so in offene Spalten
 	assign := func(table, id string) {

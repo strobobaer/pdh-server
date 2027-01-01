@@ -123,6 +123,7 @@ var personLocked = map[string]bool{"time_entries": true, "work_sessions": true}
 
 // Excluded: Spalten, die keinen Vorgang bezeichnen oder anders mitziehen.
 var Excluded = map[string]string{
+	"lab_trigger_runs.source_id":           "Vermerk, dass ein Anlass (Rüsten, Wartung, Störung, Stillstand) schon einen Prüfauftrag ausgelöst hat; wird nirgends angezeigt",
 	"legal_proposals.source_id":            "Rechtsquelle eines Vorschlags, kein Vorgang",
 	"it_deletion_items.ref_id":             "Protokoll „IT-Assets löschen“: Kennung eines dort behandelten Vorgangs, kein Verweis",
 	"legal_duties.source_id":               "Vorschrift einer Pflicht im Rechtskataster, kein Vorgang",

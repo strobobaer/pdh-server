@@ -15,6 +15,7 @@
     <dt>{{t "Anlage"}}</dt><dd>{{if .InfraName}}{{.InfraName}}{{else}}<span class="mt-muted">{{t "keine"}}</span>{{end}}</dd>
     <dt>{{t "Zuständig"}}</dt><dd>{{if .Who}}{{.Who}}{{else}}<span class="wa-brief-nobody">{{t "niemand"}}</span>{{end}}</dd>
     <dt>{{t "Gemeldet"}}</dt><dd>{{.Created}}</dd>
+    {{if .Origin}}<dt>{{t "Herkunft"}}</dt><dd>{{template "origin-logo" .OriginLogo}}{{t .Origin}}</dd>{{end}}
     {{with .Dur}}<dt>{{t "Produktionszeit"}}</dt><dd>{{t .Production}}</dd><dt>{{t "Dauer nach Uhrzeit"}}</dt><dd>{{t .Clock}}</dd>{{end}}
     {{if .HasDue}}<dt>{{t "Termin"}}</dt><dd{{if .Overdue}} class="mt-red"{{end}}>{{if .Due}}{{.Due}}{{else}}<span class="mt-muted">{{t "kein Termin"}}</span>{{end}}</dd>{{end}}{{if .WaitReason}}<dt>{{t "Wartegrund"}}</dt><dd>{{.WaitReason}}</dd>{{end}}
   </dl>

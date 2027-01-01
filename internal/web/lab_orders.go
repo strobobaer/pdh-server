@@ -67,6 +67,11 @@ type LabDetailData struct {
 	Form                                       url.Values
 	GaugeMarks                                 map[string]string // Feature-ID → Messmittel-Nummer (eine Spalte je Merkmal)
 	InfraPath                                  string
+	Apply                                      bool            // Formular „Prüfung beantragen“ (lab_flow.go)
+	Targets                                    []partnerOption // Auswahl „Probe anfordern bei“
+	Flow                                       *labFlowView    // Karte „Ablauf“ (nur neuer Rahmen)
+	Take                                       bool            // Werte aus Verbindungen übernehmen (lab_conn.go)
+	TakeAgain, TakeAgainPiece                  string          // Rückfrage „Gleichen Wert nochmal übernehmen“ (Stück:Kennung)
 }
 
 // labBriefFor: Kurzansicht samt der erlaubten Aktionen für die angemeldete Person.
@@ -127,13 +132,18 @@ func (h *Handler) labShownPath(r *http.Request, newFrame bool, nodes []InfraNode
 	return h.labPlacesFor(r.Context(), sight, nodes).shownPaths(lang)[infra]
 }
 
-// labPlanOptions: die Pläne, die die Person sehen darf (aktiv).
+// labPlanOptions: die Pläne, die die Person sehen und von Hand anlegen darf (aktiv).
 func (h *Handler) labPlanOptions(r *http.Request) []partnerOption {
-	sight, err := h.labSight(r)
+	return h.labPlanChoices(r, permLabView, "p.trig_manual")
+}
+
+// labPlanChoices: aktive Pläne in der Sicht von perm mit der Bedingung cond.
+func (h *Handler) labPlanChoices(r *http.Request, perm, cond string) []partnerOption {
+	sight, err := h.stockScopeFor(r, perm)
 	if err != nil || sight.None() {
 		return nil
 	}
-	rows, err := h.db.Query(r.Context(), `SELECT p.id::text, p.name FROM lab_plans p WHERE p.active AND `+labPlanVisibleSQL("p", 1)+` ORDER BY lower(p.name)`, sight.Arg())
+	rows, err := h.db.Query(r.Context(), `SELECT p.id::text, p.name FROM lab_plans p WHERE p.active AND `+cond+` AND `+labPlanVisibleSQL("p", 1)+` ORDER BY lower(p.name)`, sight.Arg())
 	if err != nil {
 		componentLog("labor").Warn().Err(err).Msg("pläne laden")
 		return nil
@@ -159,8 +169,14 @@ func (h *Handler) LabNewPage(w http.ResponseWriter, r *http.Request) {
 	d.O = labOrderRec{Pieces: 1}
 	d.Msg, d.Err = r.URL.Query().Get("msg"), r.URL.Query().Get("fehler")
 	d.Plans = h.labPlanOptions(r)
+	if d.NewFrame {
+		d.Targets = h.labTargetOptions(r.Context(), d.Lang)
+	}
 	if p := r.URL.Query().Get("plan"); isUUIDString(p) {
 		d.O.PlanID = p
+	}
+	if a := r.URL.Query().Get("anlage"); d.NewFrame && isUUIDString(a) && h.canViewRec(r, "infrastructure", a) {
+		d.O.InfraID, d.InfraPath = a, h.labShownPath(r, true, h.infraTreeFor(r), a, d.Lang)
 	}
 	if d.NewFrame {
 		h.attachLabOrderDetail(r, &d.BaseData, "new", nil)
@@ -181,105 +197,46 @@ func (h *Handler) LabCreateWeb(w http.ResponseWriter, r *http.Request) {
 		fail("Die Eingabe konnte nicht gelesen werden. Bitte noch einmal versuchen.")
 		return
 	}
-	planID := strings.TrimSpace(r.FormValue("plan_id"))
-	infra := strings.TrimSpace(r.FormValue("infrastructure_id"))
-	title := strings.TrimSpace(r.FormValue("title"))
-	charge := strings.TrimSpace(r.FormValue("charge"))
-	if !isUUIDString(planID) {
-		fail("Bitte einen Prüfplan wählen")
-		return
-	}
-	if infra != "" && !isUUIDString(infra) {
-		fail("Ungültige Anlage")
-		return
-	}
-	if len([]rune(title)) > 200 || len([]rune(charge)) > 120 {
-		fail("Ein Text ist zu lang")
-		return
-	}
-	pieces := 1
-	if v := strings.TrimSpace(r.FormValue("pieces")); v != "" {
-		n, err := strconv.Atoi(v)
-		if err != nil || n < 1 || n > lab.MaxPieces {
-			fail(fmt.Sprintf("Die Anzahl der Stücke muss zwischen 1 und %d liegen", lab.MaxPieces))
-			return
+	in, msg := labOrderInput(r)
+	// „Probe anfordern“ statt „Probe liegt vor“ (Auswahl nur im neuen Rahmen)
+	ask := r.FormValue("sample_mode") == "ask"
+	if msg == "" && ask {
+		if t, ok := labTargetFrom(r.FormValue("sample")); !ok {
+			msg = "Die gewählte Gruppe oder Abteilung gibt es nicht mehr"
+		} else if !t.Empty() {
+			in.Sample = &t
 		}
-		pieces = n
 	}
-	due, err := parseISODate(r.FormValue("due_on"))
-	if err != nil {
-		fail("Die Fälligkeit ist ungültig")
+	if msg != "" {
+		fail(msg)
+		return
+	}
+	check, ok := h.labAskDue(w, r, &in)
+	if !ok {
+		return
+	}
+	uid := getUser(r).ID
+	in.Status, in.Trig, in.UID = "in_test", "manual", uid
+	if ask {
+		in.Status = "requested"
+	}
+	id, number, msg, status := h.labCreate(r, in, permLabTest, "trig_manual", "Dieser Prüfplan ist nicht für das Anlegen von Hand freigegeben.", check)
+	if status != 0 {
+		http.Error(w, "Keine Berechtigung", status)
+		return
+	}
+	if msg != "" {
+		fail(msg)
 		return
 	}
 	ctx := r.Context()
-	uid := getUser(r).ID
-	tx, err := h.db.Begin(ctx)
-	if err != nil {
-		fail(plainErr(err))
-		return
-	}
-	defer tx.Rollback(ctx)
-	// Den Plan unter einer Sperre lesen: Änderungen am Plan (Abteilung, Anlage, Abschalten) warten, bis der
-	// Auftrag angelegt ist; Rechte und Abteilung werden erst danach geprüft und gelten für diesen Stand.
-	var planName, planInfra string
-	var active bool
-	if err := tx.QueryRow(ctx, `SELECT name, COALESCE(infrastructure_id::text, ''), active FROM lab_plans WHERE id = $1::uuid FOR SHARE`, planID).Scan(&planName, &planInfra, &active); err != nil || !active {
-		fail("Den Prüfplan gibt es nicht oder er ist abgeschaltet")
-		return
-	}
-	if !h.hasPermRec(r, permLabView, labPlanRef, planID) {
-		http.Error(w, "Keine Berechtigung", http.StatusForbidden)
-		return
-	}
-	if infra == "" {
-		infra = planInfra
-	}
-	if infra == "" {
-		fail("Bitte die Anlage wählen, an der geprüft wird")
-		return
-	}
-	if !h.hasPermRec(r, permLabTest, "infrastructure", infra) { // das Recht gilt auch für die Anlage (Abteilung)
-		fail("Dafür fehlt dir das Recht in der Abteilung dieser Anlage.")
-		return
-	}
-	if title == "" {
-		title = planName
-	}
-	var id, number string
-	err = tx.QueryRow(ctx, `INSERT INTO lab_orders (plan_id, plan_name, title, infrastructure_id, pieces, charge, due_on, four_eyes, eval_mode, min_cpk,
-			drive_id, drive_subfolder, created_by, updated_by)
-		SELECT p.id, p.name, $2, $3::uuid,
-			$4, $5, $6, p.four_eyes, p.eval_mode, p.min_cpk, p.drive_id, p.drive_subfolder, NULLIF($7,'')::uuid, NULLIF($7,'')::uuid
-		FROM lab_plans p WHERE p.id = $1::uuid AND p.active RETURNING id::text, number`,
-		planID, title, infra, pieces, charge, due, uid).Scan(&id, &number)
-
-	// Abteilung festhalten: die der Anlage, sonst die des Plans (Trigger). Haben beide keine, bleibt der Auftrag
-	// ohne Abteilung (nur mit einem Recht „überall“ sichtbar) – die Abteilungen des Anlegers zählen nie.
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			fail("Den Prüfplan gibt es nicht oder er ist abgeschaltet")
-			return
-		}
-		componentLog("labor").Error().Err(err).Msg("prüfauftrag anlegen")
-		fail(plainErr(err))
-		return
-	}
-	tag, err := tx.Exec(ctx, `INSERT INTO lab_order_features (order_id, position, key, name, kind, unit, nominal, lower_limit, upper_limit, decimals, formula, gauge_required, eval_mode)
-		SELECT $1::uuid, position, key, name, kind, unit, nominal, lower_limit, upper_limit, decimals, formula, gauge_required, eval_mode
-		FROM lab_plan_features WHERE plan_id = $2::uuid`, id, planID)
-	if err == nil && tag.RowsAffected() == 0 {
-		fail("Der Prüfplan hat noch keine Merkmale")
-		return
-	}
-	if err == nil {
-		err = tx.Commit(ctx)
-	}
-	if err != nil {
-		componentLog("labor").Error().Err(err).Msg("merkmale kopieren")
-		fail(plainErr(err))
-		return
-	}
+	var planName string
+	_ = h.db.QueryRow(ctx, `SELECT plan_name FROM lab_orders WHERE id = $1::uuid`, id).Scan(&planName)
 	h.addHistory(ctx, labOrderRef, id, "created", "", "", "", "Prüfauftrag "+number+" nach Plan „"+planName+"“ angelegt", uid)
+	if ask {
+		labBack(w, r, id, "", "Prüfauftrag "+number+" angelegt. Probe angefordert"+h.labSendNotices(id).Ask(), "")
+		return
+	}
 	http.Redirect(w, r, "/lab/"+id+"?tab=values&msg="+url.QueryEscape("Prüfauftrag "+number+" angelegt"), http.StatusSeeOther)
 }
 
@@ -359,11 +316,22 @@ func (h *Handler) labDetailData(r *http.Request, id, tab string) (LabDetailData,
 		d.Rows = append(d.Rows, row)
 	}
 	d.Brief = &labBrief{O: o, Lang: d.Lang, Frame: d.NewFrame, OnDetail: true, CanTest: d.CanTest, CanRelease: d.CanRelease, Missing: out.Missing, Features: len(feats), Filled: vs.Count}
+	if d.NewFrame && d.Tab == "overview" {
+		d.Flow = h.labFlowFor(r, d.Lang, id)
+	}
+	if d.NewFrame && d.MayEdit {
+		for _, f := range feats {
+			d.Take = d.Take || f.Source != ""
+		}
+		if p, again, ok := labTakePiece(q.Get("nochmal"), o.Pieces); ok && again != "" && d.Take {
+			d.TakeAgain, d.TakeAgainPiece = q.Get("nochmal"), strconv.Itoa(p)
+		}
+	}
 	if d.Tab == "protocol" || d.Tab == "overview" {
 		d.Files = h.labFiles(ctx, id)
 	}
 	if d.Tab == "history" {
-		d.Events = h.labEvents(ctx, id)
+		d.Events = h.labEvents(r, id, h.labHiddenActions(r, id))
 	}
 	return d, true
 }
@@ -388,22 +356,50 @@ func (h *Handler) labFiles(ctx context.Context, id string) []labFile {
 	return out
 }
 
-func (h *Handler) labEvents(ctx context.Context, id string) []labEvent {
-	rows, err := h.db.Query(ctx, `SELECT rh.created_at, rh.message, COALESCE(TRIM(u.first_name || ' ' || u.last_name), '')
-		FROM record_history rh LEFT JOIN users u ON u.id = rh.created_by
-		WHERE rh.ref_type = $1 AND rh.ref_id = $2::uuid ORDER BY rh.created_at DESC LIMIT 200`, labOrderRef, id)
+// labHiddenActions: Einträge des Verlaufs, die auf einen Vorgang hinweisen, den die Person nicht sehen darf.
+func (h *Handler) labHiddenActions(r *http.Request, id string) []string {
+	v := h.labFlowFor(r, "de", id)
+	hide := []string{}
+	if v == nil || !v.TicketSeen {
+		hide = append(hide, "ticket")
+	}
+	return hide
+}
+
+// labEvents: der Verlauf ohne die Einträge hide. Einträge über eine andere Prüfung der Reihe („Nachprüfung angelegt“, früher mit
+// Nummer; „Nachprüfung zu LA-… angelegt“) sieht nur, wer genau diese Prüfung sehen darf. Ohne Nummer gehören Eintrag und
+// Nachprüfung über den gemeinsamen Zeitpunkt ihrer Transaktion zusammen; ist sie nicht (mehr) zu finden, entfällt der Eintrag.
+func (h *Handler) labEvents(r *http.Request, id string, hide []string) []labEvent {
+	ctx := r.Context()
+	rows, err := h.db.Query(ctx, `SELECT rh.created_at, rh.message, COALESCE(TRIM(u.first_name || ' ' || u.last_name), ''),
+			(rh.action = 'recheck' OR (rh.action = 'created' AND rh.message LIKE 'Nachprüfung zu %')),
+			COALESCE((SELECT x.id::text FROM lab_orders x WHERE rh.action IN ('recheck', 'created') AND CASE WHEN rh.message ~ 'LA-[0-9]+' THEN x.number = substring(rh.message FROM 'LA-[0-9]+')
+				ELSE x.trig = 'recheck' AND x.created_at = rh.created_at AND `+labFamilySQL("o", "x")+` END LIMIT 1), '')
+		FROM record_history rh JOIN lab_orders o ON o.id = rh.ref_id LEFT JOIN users u ON u.id = rh.created_by
+		WHERE rh.ref_type = $1 AND rh.ref_id = $2::uuid AND rh.action <> ALL($3::text[]) ORDER BY rh.created_at DESC LIMIT 200`, labOrderRef, id, hide)
 	if err != nil {
 		componentLog("labor").Warn().Err(err).Msg("verlauf laden")
 		return nil
 	}
-	defer rows.Close()
-	var out []labEvent
-	for rows.Next() {
-		var e labEvent
+	type event struct {
+		labEvent
+		linked bool
+		other  string
+	}
+	list, err := pgx.CollectRows(rows, func(x pgx.CollectableRow) (e event, err error) {
 		var at time.Time
-		if rows.Scan(&at, &e.Text, &e.By) == nil {
-			e.When = at.In(workLocation).Format("02.01.2006 15:04")
-			out = append(out, e)
+		err = x.Scan(&at, &e.Text, &e.By, &e.linked, &e.other)
+		e.When = at.In(workLocation).Format("02.01.2006 15:04")
+		return e, err
+	})
+	if err != nil {
+		componentLog("labor").Warn().Err(err).Msg("verlauf laden")
+		return nil
+	}
+	var out []labEvent
+	for _, e := range list {
+		if !e.linked || e.other != "" && h.labCan(r, permLabView, e.other) {
+			out = append(out, e.labEvent)
 		}
 	}
 	return out
@@ -509,7 +505,8 @@ func (h *Handler) labDecide(w http.ResponseWriter, r *http.Request, step string)
 		return lab.Evaluate(feats, l.Pieces, vs.Cells, l.EvalMode, l.MinCpk), nil
 	}
 	refuse := func(msg string) { labBack(w, r, id, "", "", msg) }
-	var msg, history string
+	var msg, history, next, nextNumber string
+	nok := false
 	switch step {
 	case "propose", "evaluate":
 		switch {
@@ -540,6 +537,7 @@ func (h *Handler) labDecide(w http.ResponseWriter, r *http.Request, step string)
 			_, err = tx.Exec(ctx, `UPDATE lab_orders SET status = 'done', result = $2, evaluated_by = NULLIF($3,'')::uuid, evaluated_at = NOW(),
 				updated_at = NOW(), updated_by = NULLIF($3,'')::uuid WHERE id = $1::uuid`, id, out.Result, uid)
 			msg, history = "Bewertet: "+labResultLabels[out.Result], "Bewertet: "+labResultLabels[out.Result]
+			nok = out.Result == "nok"
 		}
 		if err != nil {
 			refuse(plainErr(err))
@@ -564,6 +562,7 @@ func (h *Handler) labDecide(w http.ResponseWriter, r *http.Request, step string)
 			_, err = tx.Exec(ctx, `UPDATE lab_orders SET status = 'done', result = proposed_result, evaluated_by = NULLIF($2,'')::uuid, evaluated_at = NOW(),
 				updated_at = NOW(), updated_by = NULLIF($2,'')::uuid WHERE id = $1::uuid`, id, uid)
 			msg, history = "Freigegeben: "+labResultLabels[l.ProposedResult], "Freigegeben: "+labResultLabels[l.ProposedResult]
+			nok = l.ProposedResult == "nok"
 		} else {
 			reason := strings.TrimSpace(r.PostFormValue("reason"))
 			if reason == "" || len([]rune(reason)) > 1000 {
@@ -584,17 +583,39 @@ func (h *Handler) labDecide(w http.ResponseWriter, r *http.Request, step string)
 			return
 		}
 		if _, err = tx.Exec(ctx, `UPDATE lab_orders SET status = 'in_test', result = NULL, proposed_result = NULL, proposed_by = NULL, proposed_at = NULL,
-			evaluated_by = NULL, evaluated_at = NULL, updated_at = NOW(), updated_by = NULLIF($2,'')::uuid WHERE id = $1::uuid`, id, uid); err != nil {
+			evaluated_by = NULL, evaluated_at = NULL, warn_settled = false, updated_at = NOW(), updated_by = NULLIF($2,'')::uuid WHERE id = $1::uuid`, id, uid); err != nil {
 			refuse(plainErr(err))
 			return
 		}
 		msg, history = "Wieder geöffnet – Werte können geändert werden", "Wieder geöffnet (bisherige Protokolle bleiben am Auftrag)"
+	}
+	if nok { // Nachprüfung in derselben Transaktion, ohne Anleger (Vier-Augen zählt sonst gegen die prüfende Person)
+		var f labFlowRec
+		if f, err = loadLabFlow(ctx, tx, id); err == nil && f.OnRecheck {
+			next, nextNumber, _, err = labRecheckTx(ctx, tx, id, "", uid)
+		}
+		if err == nil && f.OnNotify {
+			err = labNoticeAdd(ctx, tx, id, "nok", uid)
+		}
+		if err != nil {
+			refuse(plainErr(err))
+			return
+		}
+		if next != "" {
+			msg += ". Nachprüfung " + nextNumber + " angelegt"
+		}
 	}
 	if err = tx.Commit(ctx); err != nil {
 		refuse(plainErr(err))
 		return
 	}
 	h.addHistory(ctx, labOrderRef, id, step, "", "", "", history, uid)
+	if nok {
+		h.labSendNotices(id)
+		if next != "" {
+			h.labSendNotices(next)
+		}
+	}
 	labBack(w, r, id, "", msg, "")
 }
 
@@ -675,6 +696,11 @@ func (h *Handler) LabDeleteWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(ctx)
+	// erst die Nachprüfungen, dann der Auftrag (Reihenfolge wie labRecheckTx)
+	if _, err = tx.Exec(ctx, `SELECT 1 FROM lab_orders WHERE origin_order_id = $1::uuid ORDER BY id FOR UPDATE`, id); err != nil {
+		labBack(w, r, id, "", "", plainErr(err))
+		return
+	}
 	var number string
 	if err = tx.QueryRow(ctx, `SELECT number FROM lab_orders WHERE id = $1::uuid FOR UPDATE`, id).Scan(&number); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -703,6 +729,9 @@ func (h *Handler) LabDeleteWeb(w http.ResponseWriter, r *http.Request) {
 	err = qerr
 	if err == nil {
 		_, err = tx.Exec(ctx, `DELETE FROM record_history WHERE ref_type = $1 AND ref_id = $2::uuid`, labOrderRef, id)
+	}
+	if err == nil {
+		err = labBeforeDelete(ctx, tx, id)
 	}
 	if err == nil {
 		_, err = tx.Exec(ctx, `DELETE FROM lab_orders WHERE id = $1::uuid`, id)

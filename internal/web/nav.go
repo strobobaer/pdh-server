@@ -111,6 +111,7 @@ var navDefs = []navDef{
 	{navItem{"inventory-ledger-audit", "/inventory/ledger-audit", "ti-shield-check", "Lagerbuch prüfen", "inventory-ledger-audit", false}, "material", func(b *BaseData) bool { return !b.IsSystemUser && b.AuditAll }},
 	{navItem{"gauges", "/gauges", "ti-ruler-measure", "Messmittel", "gauges", false}, "material", needs(permGaugesView)},
 	{navItem{"lab", "/lab", "ti-flask", "Prüfaufträge", "lab", false}, "material", needs(permLabView)},
+	{navItem{"lab-apply", "/lab/apply", "ti-send", "Prüfung beantragen", "lab-apply", false}, "material", newFrameOnly(needs(permLabRequest))},
 	{navItem{"lab-plans", "/lab/plans", "ti-clipboard-list", "Prüfpläne", "lab-plans", false}, "material", needs(permLabView)},
 	{navItem{"plantwatch", "/plant-watch", "ti-eye", "Anlagen-Schnellübersicht", "plant-watch", false}, "material", func(b *BaseData) bool { return b.CanViewInfra }},
 	{navItem{"infrastructure", "/infrastructure", "ti-hierarchy-2", "Infrastruktur", "infrastructure", false}, "material", func(b *BaseData) bool { return b.CanViewInfra }},
