@@ -118,6 +118,9 @@ type terminalPlantTree struct {
 	Kids  map[string][]string               // Kinder je Knoten, nach Name
 	Sight constructionSight                 // Sicht auf Anlagen im Bau, mit der der Baum entstand
 	Round func(infraID, taskID string) bool // Sicht auf Rundgänge, deren Bereich woanders liegt (roundSight); nil = keine zeigen
+	// FreeRound: „Freier Terminal-Benutzer“ ohne Karte – Rundgänge ohne Sicht kommen trotzdem, aber nur mit den Punkten der
+	// Stationen hier (terminalRound.Only). Nur setzen, wo Only beachtet wird (terminal_rundgang_punkte.go).
+	FreeRound bool
 }
 
 func (t terminalPlantTree) ok(id string) bool { _, in := t.Nodes[id]; return in }

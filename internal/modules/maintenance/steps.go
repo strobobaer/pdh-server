@@ -761,6 +761,9 @@ type StepSave struct {
 	// MayReset: Darf die Person an dieser Anlage einen Zähler tauschen oder zurücksetzen (bzw. einen
 	// Tausch zurücknehmen)? nil = nein.
 	MayReset func(infraID string) bool
+	// Allow: Darf dieser Punkt (Anlage seiner Station, Anlage seines Messwerts) gespeichert werden? Gefragt wird mit der
+	// aufgelösten Kennung unter der Sperre; nein = ErrStepNotFound. nil = ohne diese Grenze.
+	Allow func(stationInfraID, measureInfraID string) bool
 	// Via: Herkunft (origin_via des Abschnitts: "pdh", "terminal_karte", "terminal_gewaehlt", "leitstand", "app",
 	// "api"); leer = kein Abschnitt, kein Statuswechsel. OpenedAt: Öffnen des Assistenten (SessionStart).
 	Via      string
@@ -887,18 +890,21 @@ func (r *Repository) SaveStepTx(ctx context.Context, tx pgx.Tx, in StepSave) (*T
 	if err != nil {
 		return nil, err
 	}
-	var typ, cur, lastBy string
+	var typ, cur, lastBy, station, measured string
 	var curDone bool
 	var version int
 	var min, max *float64
 	if err := tx.QueryRow(ctx, `SELECT item_type, min_value::float8, max_value::float8, value, done, version,
-			COALESCE(COALESCE(updated_by, checked_by)::text, '')
+			COALESCE(COALESCE(updated_by, checked_by)::text, ''), COALESCE(station_infra_id::text, ''), COALESCE(measure_infra_id::text, '')
 		FROM maintenance_task_steps WHERE id=$1::uuid AND task_id=$2::uuid FOR UPDATE`, id, in.TaskID).
-		Scan(&typ, &min, &max, &cur, &curDone, &version, &lastBy); err != nil {
+		Scan(&typ, &min, &max, &cur, &curDone, &version, &lastBy, &station, &measured); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrStepNotFound
 		}
 		return nil, err
+	}
+	if in.Allow != nil && !in.Allow(station, measured) {
+		return nil, ErrStepNotFound
 	}
 	measure, err := stepMeasure(ctx, tx, id)
 	if err != nil {

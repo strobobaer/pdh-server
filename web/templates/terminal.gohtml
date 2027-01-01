@@ -16,14 +16,15 @@
   <h3><i class="ti {{.Kind.Icon}}" aria-hidden="true"></i> {{.Kind.Plural}} <span class="t-mcount">{{.Total}}</span></h3>
   <ul class="vb-list">
   {{range .Items}}<li class="vb-row {{.Group}}{{if .Mine}} mine{{end}}">
-    <a class="vb-main" href="{{if and (eq .Type "maintenance") (not $.Fn.Wartungen)}}/terminal/info{{else}}/terminal/assistent/{{if eq .Type "maintenance"}}wartung{{else}}vorgaenge{{end}}{{end}}?sel={{.Sel}}"><b>{{.Title}}</b><small>{{if .Path}}{{.Path}}{{end}}{{if .Here}} · {{.Here}}{{end}}{{if .Due}}{{if .Path}} · {{end}}fällig {{.Due}}{{if .Overdue}} (überfällig){{end}}{{end}}{{if .Wait}} · <span class="{{if .WaitDue}}wait-mark{{end}}">{{.Wait}}</span>{{end}}{{if .PeopleNames}} · {{.PeopleNames}}{{end}}</small></a>
+    <a class="vb-main" href="{{if or .CanPoints (and (eq .Type "maintenance") (not $.Fn.Wartungen))}}/terminal/info{{else}}/terminal/assistent/{{if eq .Type "maintenance"}}wartung{{else}}vorgaenge{{end}}{{end}}?sel={{.Sel}}"><b>{{.Title}}</b><small>{{if .Path}}{{.Path}}{{end}}{{if .Here}} · {{.Here}}{{end}}{{if .Due}}{{if .Path}} · {{end}}fällig {{.Due}}{{if .Overdue}} (überfällig){{end}}{{end}}{{if .Wait}} · <span class="{{if .WaitDue}}wait-mark{{end}}">{{.Wait}}</span>{{end}}{{if .PeopleNames}} · {{.PeopleNames}}{{end}}</small></a>
     <span class="v-st {{.Group}}">{{.StatusLabel}}</span>
     {{if .CanAct}}<div class="vb-act">
       <a class="t-btn" href="{{if and (eq .Type "maintenance") (not $.Fn.Wartungen)}}/terminal/info{{else}}/terminal/assistent/{{if eq .Type "maintenance"}}wartung{{else}}vorgaenge{{end}}{{end}}?sel={{.Sel}}&amp;act=ergaenzen"><i class="ti ti-message-plus" aria-hidden="true"></i> Ergänzen</a>
       {{if .Started}}{{if .Check}}<a class="t-btn warn" href="{{if and (eq .Type "maintenance") (not $.Fn.Wartungen)}}/terminal/info{{else}}/terminal/assistent/{{if eq .Type "maintenance"}}wartung{{else}}vorgaenge{{end}}{{end}}?sel={{.Sel}}&amp;act=unterbrechen"><i class="ti ti-player-pause" aria-hidden="true"></i> Unterbrechen</a>{{else}}<form method="post" action="/terminal/vorgaenge/warten"><input type="hidden" name="type" value="{{.Type}}"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="back" value="/terminal/info">{{template "t-waitq"}}</form>{{end}}
       {{if .CanDone}}<a class="t-btn ok" href="{{if and (eq .Type "maintenance") (not $.Fn.Wartungen)}}/terminal/info{{else}}/terminal/assistent/{{if eq .Type "maintenance"}}wartung{{else}}vorgaenge{{end}}{{end}}?sel={{.Sel}}&amp;act=fertig"><i class="ti ti-check" aria-hidden="true"></i> {{if .Check}}Checkliste{{else}}Fertig melden{{end}}</a>{{end}}
       {{else}}<a class="t-btn primary" href="{{if and (eq .Type "maintenance") (not $.Fn.Wartungen)}}/terminal/info{{else}}/terminal/assistent/{{if eq .Type "maintenance"}}wartung{{else}}vorgaenge{{end}}{{end}}?sel={{.Sel}}&amp;act=start"><i class="ti ti-player-play" aria-hidden="true"></i> Starten</a>{{end}}
-    </div>{{else}}<i class="ti ti-lock" aria-hidden="true"></i>{{end}}
+    </div>{{else if .CanPoints}}<div class="vb-act"><a class="t-btn primary" href="/terminal/info?sel={{.Sel}}&amp;act=punkte"><i class="ti ti-list-check" aria-hidden="true"></i> Punkte hier</a></div>
+    {{else}}<i class="ti ti-lock" aria-hidden="true"></i>{{end}}
   </li>{{end}}
   {{range .Done}}<li class="vb-row done is-done">
     <div class="vb-main"><b>{{.Title}}</b><small>{{if .Path}}{{.Path}}{{end}}{{if .PeopleNames}} · {{.PeopleNames}}{{end}}</small></div>
@@ -41,6 +42,24 @@
     {{if $.Bar.Desc}}<div class="vb-desc">{{$.Bar.Desc}}</div>{{end}}
     {{if $.Bar.Notice}}<div class="t-rznote" id="v-note" role="alert">{{$.Bar.Notice}}</div>{{else}}<div class="t-rznote" id="v-note" role="alert" hidden></div>{{end}}
     {{if $.Bar.Lock}}<div class="t-rznote" role="status"><i class="ti ti-lock" aria-hidden="true"></i> {{$.Bar.Lock}}</div>{{end}}
+    {{if .CanPoints}}
+    {{if $.Bar.Points}}<form method="post" action="/terminal/vorgaenge/punkte" class="vb-form">
+      <input type="hidden" name="type" value="{{.Type}}"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="back" value="/terminal/info">
+      <h3>Punkte an diesem Terminal</h3>
+      {{range $.Bar.Points}}<div class="vb-point">
+        <input type="hidden" name="n:{{.ID}}" value="{{.Version}}"><input type="hidden" name="o:{{.ID}}" value="{{if eq .ItemType "checkbox"}}{{if .Done}}1{{end}}{{else}}{{.Value}}{{end}}">
+        {{if eq .ItemType "checkbox"}}<label class="t-opt"><input type="checkbox" name="v:{{.ID}}" value="1"{{if .Done}} checked{{end}}><span>{{.Label}}{{if .Required}} *{{end}}<small>{{.ChecklistName}}{{if .StationName}} · {{.StationName}}{{end}}</small></span></label>
+        {{else}}<label><b>{{.Label}}{{if .Required}} *{{end}}{{if .Unit}} ({{.Unit}}){{end}}</b><small>{{.ChecklistName}}{{if .StationName}} · {{.StationName}}{{end}}</small>
+          {{if .Options}}{{$v := .Value}}<select name="v:{{.ID}}"><option value="">–</option>{{range .Options}}<option value="{{.}}"{{if eq . $v}} selected{{end}}>{{.}}</option>{{end}}</select>
+          {{else}}<input type="text" name="v:{{.ID}}" value="{{.Value}}" maxlength="4000" autocomplete="off"{{if eq .ItemType "number"}} inputmode="decimal"{{end}}>{{end}}</label>{{end}}
+        {{if .Description}}<div class="v-meta">{{.Description}}</div>{{end}}
+      </div>{{end}}
+      <h3>Wer hat geprüft?</h3>
+      {{template "vbar-who" $}}
+      <button type="submit" class="t-btn primary"><i class="ti ti-device-floppy" aria-hidden="true"></i> Speichern</button>
+    </form>{{else}}<div class="t-empty off"><i class="ti ti-list-check" aria-hidden="true"></i> Keine Punkte zum Ausfüllen</div>{{end}}
+    <div class="v-meta">Nur die Punkte der Stationen hier. Starten, Unterbrechen und Abschließen geht mit Karte oder am PC.</div>
+    {{end}}
     {{if .CanAct}}
     <div class="l-row">
       <a class="t-btn{{if eq $.Bar.Act "ergaenzen"}} primary{{end}}" href="{{if and (eq .Type "maintenance") (not $.Fn.Wartungen)}}/terminal/info{{else}}/terminal/assistent/{{if eq .Type "maintenance"}}wartung{{else}}vorgaenge{{end}}{{end}}?sel={{.Sel}}&amp;act=ergaenzen"><i class="ti ti-message-plus" aria-hidden="true"></i> Ergänzen</a>
@@ -321,6 +340,8 @@ li.vb-row:nth-child(even):not(.is-done):not(.mine){background:var(--bg2)}
 .vb-dlg form.vb-form{width:auto;padding:0;background:none;border:0}
 .vb-desc{white-space:pre-wrap;overflow-wrap:anywhere;max-height:20vh;overflow-y:auto;color:var(--text);padding:1vh 1vw;background:var(--bg3);border-radius:14px;font-size:.9em;-webkit-user-select:text;user-select:text}
 .vb-form textarea{width:100%;min-height:96px;padding:.5em .8em;border-radius:14px;border:2px solid var(--border);background:var(--bg);color:var(--text);font:inherit;-webkit-user-select:text;user-select:text}
+.vb-point{display:flex;flex-direction:column;gap:.4vh}.vb-point>label:not(.t-opt){display:flex;flex-direction:column;gap:.4vh}.vb-point small{color:var(--muted);font-size:.8em}
+.vb-point input[type=text],.vb-point select{width:100%;min-height:64px;padding:0 .8em;border-radius:14px;border:2px solid var(--border);background:var(--bg);color:var(--text);font:inherit;-webkit-user-select:text;user-select:text}
 .t-btn.ok.on{outline:3px solid var(--text)}
 @media (min-width:1200px),(orientation:landscape) and (min-width:900px){
   .t-info.has-bar{flex-direction:row;gap:1.6vw}

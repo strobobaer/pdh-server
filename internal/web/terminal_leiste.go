@@ -9,6 +9,7 @@ package web
 //	                                         zum Vorgang (Details), &act=ergaenzen|start|fertig die jeweilige Eingabe
 //	GET  /terminal/info?fragment=bar         nur die Leiste (Aktualisierung alle 30 s)
 //	POST /terminal/vorgaenge/ergaenzen       Kommentar/Maßnahme ergänzen (type, id, text, who)
+//	POST /terminal/vorgaenge/punkte          Punkte der Stationen hier (Freier Terminal-Benutzer, terminal_rundgang_punkte.go)
 //	POST /terminal/vorgaenge/{start,warten,beenden,unterbrechen}  wie bei den Vorgängen, mit back=/terminal/info
 //
 // Es gibt keinen eigenen Funktionen-Schalter: Die Leiste hängt am Schalter „Vorgänge“. Alle Schreibwege sind die der
@@ -26,6 +27,7 @@ import (
 	"unicode/utf8"
 
 	"pdh/internal/core/users"
+	"pdh/internal/modules/maintenance"
 )
 
 const leisteTextMax = 2000
@@ -40,6 +42,7 @@ type leisteView struct {
 	Act                      string    // ergaenzen | start | fertig | unterbrechen | ""
 	Desc, Lock               string
 	Pick                     []vorgPick
+	Points                   []*maintenance.TaskStep // Punkte der Stationen hier (Act „punkte“)
 	NeedWho                  bool // ohne Karte: eine Person wählen
 }
 
@@ -75,6 +78,7 @@ func (h *Handler) terminalLeisteFill(r *http.Request, p *terminalPage, uid strin
 	b.ReadOnly = !act.canWrite(device)
 	tree := h.terminalPlantTree(r, p.InfraID, p.Name)
 	tree.Round = h.roundSight(r, act)
+	tree.FreeRound = act.Free && !b.ReadOnly
 	visible := map[string]bool{}
 	for _, k := range leisteKinds() {
 		switch k.Type {
@@ -119,7 +123,12 @@ func (h *Handler) terminalLeisteFill(r *http.Request, p *terminalPage, uid strin
 		b.Sel, b.Desc, b.Lock = h.leisteSelect(r, p, act, device, b.ReadOnly, visible, tree, typ, id, &b)
 		if b.Sel != nil {
 			b.Act = r.URL.Query().Get("act")
-			if b.Act != "ergaenzen" && b.Act != "start" && b.Act != "fertig" && (b.Act != "unterbrechen" || !b.Sel.Check) || !b.Sel.CanAct {
+			if b.Sel.CanPoints { // nur die Punkte hier, nichts am Auftrag
+				b.Act = "punkte"
+				if b.Points, err = h.roundPoints(ctx, tree, b.Sel.ID); err != nil {
+					componentLog("terminal").Error().Err(err).Msg("punkte des rundgangs lesen")
+				}
+			} else if b.Act != "ergaenzen" && b.Act != "start" && b.Act != "fertig" && (b.Act != "unterbrechen" || !b.Sel.Check) || !b.Sel.CanAct {
 				b.Act = ""
 			}
 			if b.Act == "fertig" && !b.Sel.CanDone || b.Act == "fertig" && !b.Sel.Started() || b.Act == "start" && b.Sel.Started() {
@@ -137,6 +146,7 @@ func (h *Handler) terminalLeisteFill(r *http.Request, p *terminalPage, uid strin
 // Fertig melden nimmt der Server nur für laufende Vorgänge an (terminalVorgBeendenCore).
 func (h *Handler) leisteRights(r *http.Request, act vorgActor, readOnly bool, k vorgKind, it *vorgItem) {
 	it.CanAct = !readOnly && h.vorgCanAny(r, act, vorgWorkPerms(k), *it)
+	it.CanPoints = !readOnly && !it.CanAct && act.roundPoints(*it)
 	it.CanDone = it.CanAct && it.Started() && h.vorgCan(r, act, completionKinds[k.Type].DonePerm, *it)
 }
 
@@ -158,7 +168,10 @@ func (h *Handler) leisteSelect(r *http.Request, p *terminalPage, act vorgActor, 
 		return nil, "", ""
 	}
 	h.leisteRights(r, act, readOnly, k, &it)
-	if !it.CanAct {
+	if it.Only { // vom Auftrag selbst nichts: keine Beschreibung, keine Abteilung
+		return &it, "", ""
+	}
+	if !it.CanAct && !it.CanPoints {
 		lock = h.vorgReason(r, readOnly, device, k.EditPerm, it)
 	}
 	var dueSQL = `NULL::timestamptz`

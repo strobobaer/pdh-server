@@ -98,6 +98,9 @@ type vorgItem struct {
 	Stations []string
 	Here     string // „Station 3 von 5 hier“
 	Check    bool   // laufende Wartung mit Checkliste: „Unterbrechen“ statt „Warten“
+	// „Freier Terminal-Benutzer“ (terminal_rundgang_punkte.go): Only = nur die Punkte der Stationen hier sind sichtbar,
+	// CanPoints = diese Punkte dürfen ausgefüllt werden
+	Only, CanPoints bool
 }
 
 func (it vorgItem) Sel() string         { return it.Type + ":" + it.ID }
@@ -161,6 +164,8 @@ var vorgNotices = map[string]string{
 	"ergaenzt": "Ergänzt.",
 	"who":      "Bitte eine Person wählen oder die Karte vorhalten.",
 	"text":     "Bitte einen Text eingeben.",
+	"punkte":   "Gespeichert.",
+	"teil":     "Nicht alles gespeichert – bitte die offenen Punkte prüfen: keine Zahl, ungewöhnlicher Wert oder inzwischen geändert.",
 	"err":      "Das hat nicht geklappt – bitte nochmal versuchen.",
 }
 
@@ -206,7 +211,8 @@ func (h *Handler) vorgCan(r *http.Request, a vorgActor, perm string, it vorgItem
 	}
 	if it.Here != "" {
 		// Rundgang an einer Station: Die Anlage des Auftrags liegt außerhalb des Baums. Es zählt das Recht des
-		// Terminal-Benutzers in ihrer Abteilung; „Freier Terminal-Benutzer“ gilt nur in der eigenen Anlage.
+		// Terminal-Benutzers in ihrer Abteilung; „Freier Terminal-Benutzer“ erlaubt hier nur die Punkte der
+		// eigenen Stationen (terminal_rundgang_punkte.go), nichts am Auftrag.
 		return it.Infra != "" && h.terminalRoleCan(r, a.TermUID, perm, it.Infra)
 	}
 	// it.Infra stammt hier aus dem Anlagenbaum des Terminals (vorgLoad, vorgLoadOne)
@@ -277,7 +283,9 @@ func (h *Handler) vorgLoad(ctx context.Context, tree terminalPlantTree, k vorgKi
 	if err := rows.Err(); err != nil {
 		return g, err
 	}
-	return g, h.vorgFillPeople(ctx, k, g.Items)
+	err = h.vorgFillPeople(ctx, k, g.Items)
+	h.roundMask(ctx, tree, g.Items)
+	return g, err
 }
 
 // vorgLoadSolved: gerade gelöste Störungen bzw. Tickets im Anlagenbaum (solved_screens.go). Nur für die
@@ -350,6 +358,7 @@ func (h *Handler) vorgLoadOne(ctx context.Context, tree terminalPlantTree, typ, 
 	if err := h.vorgFillPeople(ctx, k, items); err != nil {
 		return it, false, err
 	}
+	h.roundMask(ctx, tree, items)
 	return items[0], true, nil
 }
 
