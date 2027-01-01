@@ -10125,7 +10125,7 @@
  "Erledigt. Der Abgleich läuft, die Anzeige folgt in wenigen Sekunden.": "Готово. Усогласувањето тече, приказот следи за неколку секунди.",
  "Erneut einladen": "Покани повторно",
  "Erst danach verschickt das PDH die Einladung.": "Дури потоа PDH ја испраќа поканата.",
- "Es gibt nur einen Besitzer. Fällt er aus, kann niemand Konten wiederherstellen. Bitte im Tresor einen zweiten ernennen.": "Има само еден сопственик. Ако отсуствува, никој не може да обнови сметки. Назначи втор во трезорот.",
+ "Es gibt nur einen Besitzer. Fällt er aus, kann niemand Konten wiederherstellen. Bitte einen zweiten zum Besitzer machen, auf der Seite der Person.": "Има само еден сопственик. Ако отсуствува, никој не може да обнови сметки. Направи второ лице сопственик, на неговата страница.",
  "Gehört das Konto im Tresor wirklich dieser Person? Danach sperrt das PDH es, wenn sie ausscheidet.": "Дали сметката во трезорот навистина му припаѓа на ова лице? Потоа PDH ја заклучува кога лицето ќе замине.",
  "Gerade läuft der Abgleich mit dem Tresor. Bitte gleich noch einmal versuchen.": "Усогласувањето со трезорот тече во моментов. Обиди се повторно за малку.",
  "Gerät verloren? Melde es sofort dem Verwalter. Er kann dich überall abmelden.": "Изгубен уред? Веднаш јави му на управителот. Тој може да те одјави насекаде.",
@@ -10731,7 +10731,7 @@
  "wartet auf Entscheidung": "чека одлука",
  "Das geht nur im Tresor: Ein Hauptverwalter wählt dort bei der Organisation unter Mitglieder „Einladung erneut senden“.": "Тоа е можно само во трезорот: главен управител таму кај организацијата, под Членови, избира „Испрати ја поканата повторно“.",
  "Das Konto gehörte einer Person, für die dir das Recht fehlt. Bitte jemanden fragen, der den Tresor auch für ihre Abteilung verwaltet.": "Сметката му припаѓала на лице за кое немаш право. Те молиме прашај некого што го управува трезорот и за неговиот оддел.",
- "Ausgeschieden, aber der letzte Hauptverwalter mit der Rolle „Besitzer“, der noch Zugang hat. Das PDH sperrt dieses Konto nicht von selbst. Einen neuen Besitzer kann im Tresor nur diese Person selbst ernennen; danach sperrt das PDH ihr Konto. Geht das nicht mehr, das Konto hier sperren: Dann kann niemand mehr Personen bestätigen oder Konten wiederherstellen.": "Заминат, но последен главен управител со улога „Сопственик“ што сè уште има пристап. PDH не ја заклучува оваа сметка автоматски. Нов сопственик во трезорот може да именува само ова лице; потоа PDH ја заклучува неговата сметка. Ако тоа повеќе не е можно, заклучи ја сметката тука: тогаш никој повеќе не може да потврдува лица или да враќа сметки.",
+ "Ausgeschieden, aber der letzte Hauptverwalter mit der Rolle „Besitzer“, der noch Zugang hat. Das PDH sperrt dieses Konto nicht von selbst. Mach zuerst jemand anderen zum Besitzer: auf der Seite dieser Person mit „Zum Besitzer machen“. Danach sperrt das PDH dieses Konto. Geht das nicht, das Konto hier sperren: Dann kann niemand mehr Personen bestätigen oder Konten wiederherstellen.": "Заминат, но последен главен управител со улога „Сопственик“ што сè уште има пристап. PDH не ја заклучува оваа сметка автоматски. Прво направи друго лице сопственик: на неговата страница со „Направи сопственик“. Потоа PDH ја заклучува оваа сметка. Ако тоа не е можно, заклучи ја сметката тука: тогаш никој повеќе не може да потврдува лица или да враќа сметки.",
  "Dieses Konto gibt es im Tresor nicht mehr, oder es ist inzwischen vergeben.": "Оваа сметка повеќе не постои во трезорот или во меѓувреме е доделена.",
  "Zu dieser Adresse gibt es im Tresor schon ein Konto, das das PDH nicht sicher zuordnen kann. Bitte prüfen und zuordnen.": "За оваа адреса во трезорот веќе има сметка што PDH не може сигурно да ја додели. Провери и додели ја.",
  "Zugeordnet. Das PDH sperrt das Konto jetzt.": "Доделено. PDH сега ја заклучува сметката.",
@@ -11124,5 +11124,11 @@
  "Wieder nach Abschluss sortieren": "Повторно подреди по завршување",
  "Wieder nach Dringlichkeit sortieren": "Повторно подреди по итност",
  "Absteigend sortieren": "Подреди опаѓачки",
- "Aufsteigend sortieren": "Подреди растечки"
+ "Aufsteigend sortieren": "Подреди растечки",
+ "Zum Besitzer machen": "Направи сопственик",
+ "Gibt dieser Person im Tresor die Rolle „Besitzer“. Sie sieht dann alle gemeinsamen Kennwörter, bestätigt Personen und kann Konten zurücksetzen, also auch persönliche Tresore öffnen. Zurücknehmen kann das nur ein Besitzer im Tresor.": "Му дава на ова лице улога „Сопственик“ во трезорот. Потоа ги гледа сите заеднички лозинки, потврдува лица и може да ресетира сметки, со што се отвораат и лични трезори. Тоа може да го врати само сопственик во трезорот.",
+ "Diese Person wirklich zum Besitzer des Tresors machen?": "Навистина да се направи ова лице сопственик на трезорот?",
+ "Zuerst muss die Person im Tresor einen zweiten Faktor einrichten.": "Лицето прво мора да постави втор фактор во трезорот.",
+ "Dafür brauchst du das Recht „Kennwort-Tresor: Bereichsadministrator“ ohne Abteilungsgrenze.": "За ова ти треба правото „Трезор за лозинки: администратор на областа“ без ограничување на оддел.",
+ "Dich selbst kannst du nicht zum Besitzer machen. Das macht ein anderer Bereichsadministrator.": "Не можеш самиот себе да се направиш сопственик. Тоа го прави друг администратор на областа."
 }

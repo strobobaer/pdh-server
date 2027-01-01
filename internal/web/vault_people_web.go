@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"html/template"
 	"net/http"
 	"net/url"
@@ -61,7 +62,7 @@ var vaultNoteText = map[vaultpeople.Note]string{
 	vaultpeople.NoteLoose:     "Ausgeschieden, das Konto im Tresor ist aber nicht zugeordnet und deshalb noch offen. Bitte prüfen und zuordnen, dann sperrt das PDH es.",
 	vaultpeople.NoteOld:       "Zu dieser Adresse gibt es im Tresor das Konto einer ausgeschiedenen Person.",
 	vaultpeople.NoteOther:     "Das Konto dieser Adresse gehört im Tresor einer anderen Person. Bitte die Adressen im PDH und im Tresor prüfen.",
-	vaultpeople.NoteLastOwner: "Ausgeschieden, aber der letzte Hauptverwalter mit der Rolle „Besitzer“, der noch Zugang hat. Das PDH sperrt dieses Konto nicht von selbst. Einen neuen Besitzer kann im Tresor nur diese Person selbst ernennen; danach sperrt das PDH ihr Konto. Geht das nicht mehr, das Konto hier sperren: Dann kann niemand mehr Personen bestätigen oder Konten wiederherstellen.",
+	vaultpeople.NoteLastOwner: "Ausgeschieden, aber der letzte Hauptverwalter mit der Rolle „Besitzer“, der noch Zugang hat. Das PDH sperrt dieses Konto nicht von selbst. Mach zuerst jemand anderen zum Besitzer: auf der Seite dieser Person mit „Zum Besitzer machen“. Danach sperrt das PDH dieses Konto. Geht das nicht, das Konto hier sperren: Dann kann niemand mehr Personen bestätigen oder Konten wiederherstellen.",
 	vaultpeople.NoteMail:      "Im PDH und im Tresor stehen verschiedene E-Mail-Adressen. Einladen und Zurückgeben warten, bis sie gleich sind.",
 }
 
@@ -476,8 +477,22 @@ type vaultAct struct {
 	Danger                 bool
 }
 
-// vaultActs: was an dieser Person gerade geht. Dieselbe Liste prüft der Server beim Ausführen.
-func vaultActs(p vaultPerson, manage, admin bool) (out []vaultAct) {
+// vaultActsFor: vaultActs mit den Rechten der angemeldeten Person. Einen Besitzer ernennt nur, wer den Tresor ohne
+// Abteilungsgrenze verwaltet, und nie sich selbst: Besitzer sehen alle gemeinsamen Kennwörter und können Konten zurücksetzen.
+func (h *Handler) vaultActsFor(r *http.Request, p vaultPerson) []vaultAct {
+	owner := ""
+	switch {
+	case !h.vaultMayAll(r, permVaultAdmin):
+		owner = "Dafür brauchst du das Recht „Kennwort-Tresor: Bereichsadministrator“ ohne Abteilungsgrenze."
+	case getUser(r).ID == p.User:
+		owner = "Dich selbst kannst du nicht zum Besitzer machen. Das macht ein anderer Bereichsadministrator."
+	}
+	return vaultActs(p, h.vaultMayPerson(r, permVaultManage, p), h.vaultMayPerson(r, permVaultAdmin, p), owner)
+}
+
+// vaultActs: was an dieser Person gerade geht. Dieselbe Liste prüft der Server beim Ausführen. owner: warum die angemeldete
+// Person keinen Besitzer ernennen darf; "" = sie darf.
+func vaultActs(p vaultPerson, manage, admin bool, owner string) (out []vaultAct) {
 	need := func(ok bool) string {
 		if ok {
 			return ""
@@ -521,6 +536,14 @@ func vaultActs(p vaultPerson, manage, admin bool) (out []vaultAct) {
 	}
 	if open && p.Gone == "" && p.Revoked == vaultpeople.RevokedHand && p.has(vaultpeople.NoteHand) {
 		out = append(out, vaultAct{Key: "zurueck", Label: "Zugang zurückgeben", Icon: "ti-user-check", Why: m, Text: "Gibt den Zugang zu den gemeinsamen Kennwörtern zurück."})
+	}
+	if open && p.Gone == "" && p.May && p.Registered && p.Confirmed() && p.Role != nil && *p.Role != vaultpeople.RoleOwner {
+		if owner == "" && !p.TwoFA {
+			owner = "Zuerst muss die Person im Tresor einen zweiten Faktor einrichten."
+		}
+		out = append(out, vaultAct{Key: "besitzer", Label: "Zum Besitzer machen", Icon: "ti-crown", Why: owner, Password: true,
+			Text:    "Gibt dieser Person im Tresor die Rolle „Besitzer“. Sie sieht dann alle gemeinsamen Kennwörter, bestätigt Personen und kann Konten zurücksetzen, also auch persönliche Tresore öffnen. Zurücknehmen kann das nur ein Besitzer im Tresor.",
+			Confirm: "Diese Person wirklich zum Besitzer des Tresors machen?"})
 	}
 	if open && p.Registered {
 		out = append(out, vaultAct{Key: "abmelden", Label: "Überall abmelden", Icon: "ti-logout", Why: m, Text: "Beendet alle Sitzungen, z. B. bei einem verlorenen Gerät. Die Person meldet sich danach neu an.",
@@ -586,7 +609,7 @@ func (h *Handler) VaultPersonPage(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) vaultPersonShow(w http.ResponseWriter, r *http.Request, p vaultPerson, msg, errMsg string, status int) {
 	d := VaultPersonData{BaseData: h.baseData(r, "vault-person", p.Name, "Tresor verwalten"), P: p, Mirror: h.Mirror().On, Msg: msg, Err: errMsg}
 	p.LastOwner = p.Role != nil && *p.Role == vaultpeople.RoleOwner && p.Confirmed() && h.vaultPeopleLoad(r.Context()).Owners <= 1
-	d.Acts = vaultActs(p, h.vaultMayPerson(r, permVaultManage, p), h.vaultMayPerson(r, permVaultAdmin, p))
+	d.Acts = h.vaultActsFor(r, p)
 	if slices.ContainsFunc(d.Acts, func(a vaultAct) bool { return a.Password && a.Why == "" }) {
 		d.NeedPassword, d.LoginHint = h.itDelConfirmWay(r, getUser(r))
 	}
@@ -630,7 +653,7 @@ func (h *Handler) VaultPersonActionWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	key := chi.URLParam(r, "aktion")
-	acts := vaultActs(p, h.vaultMayPerson(r, permVaultManage, p), h.vaultMayPerson(r, permVaultAdmin, p))
+	acts := h.vaultActsFor(r, p)
 	i := slices.IndexFunc(acts, func(a vaultAct) bool { return a.Key == key })
 	switch {
 	case i < 0:
@@ -662,7 +685,7 @@ func (h *Handler) VaultPersonActionWeb(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case err != nil:
 		case len(now) != 1 || now[0].Account != p.Account || now[0].dept() != p.dept() ||
-			!slices.ContainsFunc(vaultActs(now[0], h.vaultMayPerson(r, permVaultManage, now[0]), h.vaultMayPerson(r, permVaultAdmin, now[0])),
+			!slices.ContainsFunc(h.vaultActsFor(r, now[0]),
 				func(a vaultAct) bool { return a.Key == key && a.Why == "" && a.Konto == konto }):
 			err = errVaultPersonMoved
 		default:
@@ -773,6 +796,19 @@ func (h *Handler) vaultPersonDo(ctx context.Context, p vaultPerson, key, konto s
 			return err
 		}
 		return set(`twofa = false`)
+	case "besitzer":
+		// Ein geschlossenes Fenster bricht weder die Änderung noch die Nachricht an die Verwalter ab.
+		ctx = context.WithoutCancel(ctx)
+		err := h.vaultAccountDo(ctx, p.Account, "besitzer")
+		switch {
+		case err == nil:
+			err = set(fmt.Sprintf(`role = %d`, vaultpeople.RoleOwner))
+			h.vaultTellOwner(ctx, "")
+		case vaultOutcomeUnsure(err) != "":
+			h.vaultTellOwner(ctx, vaultOutcomeUnsure(err))
+			h.vaultKick() // der Abgleich liest den wirklichen Stand
+		}
+		return err
 	case "behalten":
 		return set(`reminded_at = NOW()`)
 	case "loeschen":
@@ -787,6 +823,26 @@ func (h *Handler) vaultPersonDo(ctx context.Context, p vaultPerson, key, konto s
 		return set(fresh + `, consent_at = NULL, consent_rev = ''`)
 	}
 	return errors.New("Diese Handlung gibt es nicht.")
+}
+
+// Zustände nach „Zum Besitzer machen“, wie der Agent sie nennt ("kind"); keine Texte für die Anzeige.
+const (
+	vaultUnclear = "ungewiss"
+	vaultLook    = "nachsehen"
+)
+
+// vaultOutcomeUnsure: „ungewiss“ = der Agent hat nicht oder nicht eindeutig geantwortet, die Handlung kann trotzdem gelungen sein;
+// „nachsehen“ = der Stand ist bekannt, aber ein Mensch muss handeln; "" = klar abgelehnt.
+func vaultOutcomeUnsure(err error) string {
+	var ae *agentError
+	switch {
+	case !errors.As(err, &ae):
+	case ae.Kind == agentErrDown || ae.Kind == agentErrReply:
+		return vaultUnclear
+	case ae.Kind == agentErrRefused && (ae.Reason == vaultUnclear || ae.Reason == vaultLook):
+		return ae.Reason
+	}
+	return ""
 }
 
 // vaultHigh: Das Konto ist im Tresor „Owner“ oder „Admin“ der Organisation.

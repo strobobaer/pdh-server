@@ -33,7 +33,11 @@ type vaultPeopleFake struct {
 	refuse  bool // Übergabe scheitert (Mail)
 	lame    bool // angenommen, aber nichts geändert
 	late    bool // das Konto wurde gerade eingerichtet
+	policy  bool // Richtlinie „zweiter Faktor Pflicht“
 	dbErr   error
+	body    string                             // letzte Rollenänderung
+	onRole  func(n int, w http.ResponseWriter) // nach der n-ten Rollenänderung
+	roles   int
 }
 
 func newVaultPeopleFake(t *testing.T) *vaultPeopleFake {
@@ -61,6 +65,31 @@ func newVaultPeopleFake(t *testing.T) *vaultPeopleFake {
 			w.WriteHeader(http.StatusSeeOther)
 		case p == "/admin/users":
 			_ = json.NewEncoder(w).Encode([]map[string]any{{"id": vaultTestAcc, "email": "a@example.org", "userEnabled": true, "twoFactorEnabled": true}})
+		case p == "/admin/users/org_type":
+			f.body = string(b)
+			var q struct {
+				Type int `json:"user_type"`
+			}
+			_ = json.Unmarshal(b, &q)
+			// wie change_type in Vaultwarden 1.38.0: nie den letzten bestätigten „Owner“ zurückstufen; danach gilt die Pflicht-Richtlinie
+			// zum zweiten Faktor, außer für „Owner“ und „Admin“. Ob das Konto gesperrt ist, zählt beides Mal nicht.
+			m, owners := &f.snap.Members[0], 0
+			for _, x := range f.snap.Members {
+				if x.Role == vaultpeople.RoleOwner && x.Status == vaultpeople.StatusConfirmed {
+					owners++
+				}
+			}
+			switch {
+			case f.lame:
+			case m.Role == vaultpeople.RoleOwner && q.Type != vaultpeople.RoleOwner && owners <= 1,
+				q.Type > vaultpeople.RoleAdmin && !acc.TwoFA && f.policy:
+				w.WriteHeader(http.StatusBadRequest)
+			default:
+				m.Role = q.Type
+			}
+			if f.roles++; f.onRole != nil {
+				f.onRole(f.roles, w)
+			}
 		case p == "/admin/invite":
 			_, _ = io.WriteString(w, `{"id":"dddddddd-0000-4000-8000-000000000001","email":"b@example.org"}`)
 		case strings.HasPrefix(p, "/admin/users/"+vaultTestAcc+"/"):
@@ -296,5 +325,111 @@ func TestVaultSetupOwners(t *testing.T) {
 		if !strings.Contains(f.stdin, want) {
 			t.Errorf("fehlt: %s", want)
 		}
+	}
+}
+
+// Der Tresor machte auch ein unbestätigtes Mitglied zum „Owner“; der Agent prüft deshalb selbst und misst nach.
+func TestVaultPeopleOwner(t *testing.T) {
+	f := newVaultPeopleFake(t)
+	do := func(org string) (int, map[string]any) {
+		return f.post(t, "/account", map[string]any{"admin_token": vaultTestToken, "org": org, "account": vaultTestAcc, "action": "besitzer"})
+	}
+	if code, m := do(vaultTestOrg); code != 409 {
+		t.Errorf("kein Mitglied: %d %v", code, m)
+	}
+	good := vaultpeople.Member{Account: vaultTestAcc, Status: vaultpeople.StatusConfirmed, Role: vaultpeople.RoleUser}
+	f.snap.Members = []vaultpeople.Member{good}
+	if code, _ := do(""); code != 400 {
+		t.Errorf("ohne Organisation: %d", code)
+	}
+	acc, mem := &f.snap.Accounts[0], &f.snap.Members[0]
+	for name, set := range map[string]func(){
+		"wartet":              func() { mem.Status = vaultpeople.StatusAccepted },
+		"entzogen":            func() { mem.Status = vaultpeople.StatusConfirmed - 128 },
+		"schon Besitzer":      func() { mem.Role = vaultpeople.RoleOwner },
+		"ohne zweiten Faktor": func() { acc.TwoFA = false },
+		"gesperrt":            func() { acc.Enabled = false },
+		"nie eingerichtet":    func() { acc.Registered = false },
+	} {
+		was := *acc
+		set()
+		if code, m := do(vaultTestOrg); code != 409 {
+			t.Errorf("%s: %d %v", name, code, m)
+		}
+		*acc, *mem = was, good
+	}
+	if slices.Contains(f.calls, "POST /admin/users/org_type") {
+		t.Fatal("trotz Ablehnung gesendet")
+	}
+	f.lame = true
+	if code, m := do(vaultTestOrg); code != 502 || !strings.Contains(m["error"].(string), "nichts") {
+		t.Errorf("nicht nachgemessen: %d %v", code, m)
+	}
+	f.lame = false
+	if code, m := do(vaultTestOrg); code != 200 || mem.Role != vaultpeople.RoleOwner {
+		t.Errorf("%d %v", code, m)
+	}
+	drop := func(w http.ResponseWriter) { panic(http.ErrAbortHandler) }
+	fail := func(code int) func(int, http.ResponseWriter) {
+		return func(_ int, w http.ResponseWriter) { w.WriteHeader(code) }
+	}
+	no2FA := func(n int, _ http.ResponseWriter) { acc.TwoFA = false }
+	const u, adm, own = vaultpeople.RoleUser, vaultpeople.RoleAdmin, vaultpeople.RoleOwner
+	second := vaultpeople.Member{Account: "zweiter", Status: vaultpeople.StatusConfirmed, Role: own}
+	for _, tc := range []struct {
+		name         string
+		lame, policy bool
+		alone        bool // kein anderer Besitzer
+		prev         int
+		on           func(n int, w http.ResponseWriter)
+		code         int
+		kind         string
+		role         int
+		enabled      bool
+	}{
+		{"zweiter Faktor fällt weg, ohne Richtlinie", false, false, false, u, no2FA, 409, "", u, true},
+		{"mit Richtlinie: Administrator und gesperrt", false, true, false, u, no2FA, 409, "nachsehen", adm, false},
+		{"war schon Administrator", false, true, false, adm, no2FA, 409, "", adm, true},
+		{"einziger Besitzer: nie selbst sperren", false, true, true, u, no2FA, 409, "nachsehen", own, true},
+		{"gesperrt worden", false, true, false, u, func(int, http.ResponseWriter) { acc.Enabled = false }, 409, "", u, false},
+		{"nicht nachlesbar", false, true, false, u, func(int, http.ResponseWriter) { f.dbErr = errors.New("weg") }, 502, "ungewiss", own, true},
+		{"Zurücknehmen nicht nachlesbar", false, true, false, u, func(n int, _ http.ResponseWriter) {
+			if acc.TwoFA = false; n == 2 {
+				f.dbErr = errors.New("weg")
+			}
+		}, 502, "ungewiss", own, true},
+		{"keine Antwort, aber geschehen", false, true, false, u, func(_ int, w http.ResponseWriter) { drop(w) }, 200, "", own, true},
+		{"502, aber geschehen", false, true, false, u, fail(502), 200, "", own, true},
+		{"502, geschehen, ohne zweiten Faktor", false, true, false, u, func(n int, w http.ResponseWriter) {
+			if acc.TwoFA = false; n == 1 {
+				w.WriteHeader(502)
+			}
+		}, 409, "nachsehen", adm, false},
+		{"502, nichts geschehen", true, true, false, u, fail(502), 502, "ungewiss", u, true},
+		{"keine Antwort, nichts geschehen", true, true, false, u, func(_ int, w http.ResponseWriter) { drop(w) }, 502, "ungewiss", u, true},
+		{"abgelehnt", true, true, false, u, fail(400), 502, "", u, true},
+	} {
+		was := *acc
+		f.snap.Members = []vaultpeople.Member{good, second}
+		f.snap.Accounts = []vaultpeople.Account{was, {ID: "zweiter", Enabled: !tc.alone, Registered: true, TwoFA: true}}
+		if tc.alone {
+			f.snap.Members = f.snap.Members[:1]
+		}
+		acc, mem = &f.snap.Accounts[0], &f.snap.Members[0]
+		mem.Role = tc.prev
+		f.lame, f.policy, f.onRole, f.roles = tc.lame, tc.policy, tc.on, 0
+		code, m := do(vaultTestOrg)
+		kind, _ := m["kind"].(string)
+		if code != tc.code || kind != tc.kind || mem.Role != tc.role || acc.Enabled != tc.enabled {
+			t.Errorf("%s: %d %v, Rolle %d, an %v", tc.name, code, m, mem.Role, acc.Enabled)
+		}
+		*acc, f.dbErr = was, nil
+	}
+	*mem, f.lame, f.onRole = good, false, nil
+	if code, m := do(vaultTestOrg); code != 200 {
+		t.Errorf("%d %v", code, m)
+	}
+	if want := `{"org_uuid":"` + vaultTestOrg + `","user_type":0,"user_uuid":"` + vaultTestAcc + `"}`; f.body != want {
+		t.Errorf("%s statt %s", f.body, want)
 	}
 }

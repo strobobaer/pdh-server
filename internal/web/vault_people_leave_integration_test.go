@@ -688,3 +688,82 @@ func TestVaultPeopleLastOwner(t *testing.T) {
 		t.Errorf("nach dem Sperren: %+v", st)
 	}
 }
+
+// „Zum Besitzer machen“ löst den Fall, dass der letzte Besitzer ausscheidet: danach sperrt der Abgleich ihn von selbst.
+func TestVaultPeopleMakeOwner(t *testing.T) {
+	e := newVPEnv(t)
+	admin, last, n, dep := e.person("vmadm", "admin", ""), e.person("vmlast", "worker", ""), e.person("vmneu", "worker", ""), e.person("vmdep", "worker", "")
+	d := e.dept("Nachfolge ")
+	e.exec(`UPDATE users SET department_id = $2::uuid WHERE id = $1::uuid`, n.ID, d)
+	for _, p := range []string{permVaultView, permVaultManage, permVaultAdmin} {
+		e.grant(dep.ID, p, d, true)
+	}
+	e.org(admin, last, n)
+	e.ag.with(func() { e.ag.mem(e.ag.mail(last.Email).ID).Role = vaultpeople.RoleOwner })
+	e.run()
+	e.leave(last)
+	e.run()
+	if !e.row(last).has(vaultpeople.NoteLastOwner) {
+		t.Fatalf("Aufbau: %+v", e.row(last))
+	}
+	e.password(admin, "Probe-Kennwort-1")
+	e.password(dep, "Probe-Kennwort-1")
+	pw := url.Values{"password": {"Probe-Kennwort-1"}}
+	role := func(u *users.User) (r int) {
+		e.ag.with(func() { r = e.ag.mem(e.ag.mail(u.Email).ID).Role })
+		return r
+	}
+	if code, _ := e.act(dep, n, "besitzer", pw); code != http.StatusForbidden {
+		t.Errorf("Recht nur in der Abteilung: %d", code)
+	}
+	if code, b := e.act(admin, admin, "besitzer", pw); code != http.StatusForbidden || !strings.Contains(b, "Dich selbst") {
+		t.Errorf("sich selbst: %d", code)
+	}
+	if code, _ := e.act(admin, n, "besitzer", url.Values{"password": {"falsch"}}); code != http.StatusUnprocessableEntity {
+		t.Errorf("falsches Kennwort: %d", code)
+	}
+	if code, _ := e.actOn(admin, n, "besitzer", "anderes", pw); code != http.StatusConflict {
+		t.Errorf("anderes Konto: %d", code)
+	}
+	if code, _ := e.act(admin, last, "besitzer", pw); code != http.StatusConflict {
+		t.Errorf("ausgeschiedene Person: %d", code)
+	}
+	if role(n) == vaultpeople.RoleOwner || role(admin) == vaultpeople.RoleOwner {
+		t.Fatal("trotz Ablehnung Besitzer")
+	}
+	_, page := e.get(e.h.VaultPersonPage, admin, vaultAdminURL+"/"+n.ID, "id", n.ID)
+	loadWant(t, page, "Zum Besitzer machen", "Dein Kennwort")
+	// Ungewisser Ausgang: Die Verwalter erfahren es; bei einer klaren Ablehnung nicht.
+	notes := func(part string) (c int) {
+		if err := e.h.db.QueryRow(e.ctx, `SELECT COUNT(*) FROM chat_messages WHERE body LIKE '%' || $1 || '%'`, part).Scan(&c); err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	told := func() int { return notes("ist ungewiss") + notes("Rolle und Sperre dieses Kontos prüfen") }
+	before := told()
+	for kind, more := range map[string]bool{" ": false, "ungewiss": true, "nachsehen": true} {
+		e.ag.with(func() { e.ag.owner = kind })
+		if code, _ := e.act(admin, n, "besitzer", pw); code != http.StatusConflict {
+			t.Errorf("Fehler %q: %d", kind, code)
+		}
+		if got := told(); got > before != more {
+			t.Errorf("Fehler %q: %d statt %d Nachrichten", kind, got, before)
+		}
+		before = told()
+	}
+	e.ag.with(func() { e.ag.owner = "" })
+	if code, b := e.act(admin, n, "besitzer", pw); code != http.StatusSeeOther || role(n) != vaultpeople.RoleOwner {
+		t.Fatalf("Besitzer: %d %s", code, b)
+	}
+	e.run()
+	if p := e.row(last); e.enabled(last) || p.has(vaultpeople.NoteLastOwner) {
+		t.Errorf("der Ausgeschiedene behält den Zugang: %+v", p)
+	}
+	if st := e.h.vaultPeopleLoad(e.ctx); st.Owners != 1 || st.Kept != 0 {
+		t.Errorf("Stand: %+v", st)
+	}
+	if code, _ := e.act(admin, n, "besitzer", pw); code != http.StatusConflict {
+		t.Errorf("schon Besitzer: %d", code)
+	}
+}

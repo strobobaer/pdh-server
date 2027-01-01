@@ -10125,7 +10125,7 @@
  "Erledigt. Der Abgleich läuft, die Anzeige folgt in wenigen Sekunden.": "Gata. Sincronizarea rulează, afișarea urmează în câteva secunde.",
  "Erneut einladen": "Invită din nou",
  "Erst danach verschickt das PDH die Einladung.": "Abia după aceea PDH trimite invitația.",
- "Es gibt nur einen Besitzer. Fällt er aus, kann niemand Konten wiederherstellen. Bitte im Tresor einen zweiten ernennen.": "Există un singur proprietar. Dacă lipsește, nimeni nu poate recupera conturi. Numește un al doilea în seif.",
+ "Es gibt nur einen Besitzer. Fällt er aus, kann niemand Konten wiederherstellen. Bitte einen zweiten zum Besitzer machen, auf der Seite der Person.": "Există un singur proprietar. Dacă lipsește, nimeni nu poate recupera conturi. Fă o a doua persoană proprietar, pe pagina ei.",
  "Gehört das Konto im Tresor wirklich dieser Person? Danach sperrt das PDH es, wenn sie ausscheidet.": "Contul din seif aparține într-adevăr acestei persoane? PDH îl va bloca atunci când persoana pleacă.",
  "Gerade läuft der Abgleich mit dem Tresor. Bitte gleich noch einmal versuchen.": "Sincronizarea cu seiful rulează chiar acum. Încearcă din nou imediat.",
  "Gerät verloren? Melde es sofort dem Verwalter. Er kann dich überall abmelden.": "Ai pierdut un dispozitiv? Anunță imediat administratorul. El te poate deconecta peste tot.",
@@ -10731,7 +10731,7 @@
  "wartet auf Entscheidung": "așteaptă o decizie",
  "Das geht nur im Tresor: Ein Hauptverwalter wählt dort bei der Organisation unter Mitglieder „Einladung erneut senden“.": "Acest lucru este posibil numai în seif: un administrator principal alege acolo, la organizație, sub Membri, „Retrimite invitația”.",
  "Das Konto gehörte einer Person, für die dir das Recht fehlt. Bitte jemanden fragen, der den Tresor auch für ihre Abteilung verwaltet.": "Contul a aparținut unei persoane pentru care nu ai dreptul. Te rugăm să întrebi pe cineva care administrează seiful și pentru departamentul ei.",
- "Ausgeschieden, aber der letzte Hauptverwalter mit der Rolle „Besitzer“, der noch Zugang hat. Das PDH sperrt dieses Konto nicht von selbst. Einen neuen Besitzer kann im Tresor nur diese Person selbst ernennen; danach sperrt das PDH ihr Konto. Geht das nicht mehr, das Konto hier sperren: Dann kann niemand mehr Personen bestätigen oder Konten wiederherstellen.": "Plecat, dar ultimul administrator principal cu rolul „Proprietar” care mai are acces. PDH nu blochează singur acest cont. Doar această persoană poate numi în seif un nou proprietar; după aceea PDH îi blochează contul. Dacă nu mai este posibil, blochează contul aici: atunci nimeni nu mai poate confirma persoane sau recupera conturi.",
+ "Ausgeschieden, aber der letzte Hauptverwalter mit der Rolle „Besitzer“, der noch Zugang hat. Das PDH sperrt dieses Konto nicht von selbst. Mach zuerst jemand anderen zum Besitzer: auf der Seite dieser Person mit „Zum Besitzer machen“. Danach sperrt das PDH dieses Konto. Geht das nicht, das Konto hier sperren: Dann kann niemand mehr Personen bestätigen oder Konten wiederherstellen.": "Plecat, dar ultimul administrator principal cu rolul „Proprietar” care mai are acces. PDH nu blochează singur acest cont. Fă mai întâi altă persoană proprietar: pe pagina ei, cu „Fă proprietar”. După aceea PDH blochează acest cont. Dacă nu este posibil, blochează contul aici: atunci nimeni nu mai poate confirma persoane sau recupera conturi.",
  "Dieses Konto gibt es im Tresor nicht mehr, oder es ist inzwischen vergeben.": "Acest cont nu mai există în seif sau a fost atribuit între timp.",
  "Zu dieser Adresse gibt es im Tresor schon ein Konto, das das PDH nicht sicher zuordnen kann. Bitte prüfen und zuordnen.": "Pentru această adresă există deja în seif un cont pe care PDH nu îl poate atribui cu certitudine. Verifică și atribuie-l.",
  "Zugeordnet. Das PDH sperrt das Konto jetzt.": "Atribuit. PDH blochează acum contul.",
@@ -11124,5 +11124,11 @@
  "Wieder nach Abschluss sortieren": "Sortează din nou după finalizare",
  "Wieder nach Dringlichkeit sortieren": "Sortează din nou după urgență",
  "Absteigend sortieren": "Sortează descrescător",
- "Aufsteigend sortieren": "Sortează crescător"
+ "Aufsteigend sortieren": "Sortează crescător",
+ "Zum Besitzer machen": "Fă proprietar",
+ "Gibt dieser Person im Tresor die Rolle „Besitzer“. Sie sieht dann alle gemeinsamen Kennwörter, bestätigt Personen und kann Konten zurücksetzen, also auch persönliche Tresore öffnen. Zurücknehmen kann das nur ein Besitzer im Tresor.": "Îi dă acestei persoane rolul „Proprietar” în seif. Ea vede apoi toate parolele comune, confirmă persoane și poate reseta conturi, deci poate deschide și seifuri personale. Doar un proprietar poate anula acest lucru, în seif.",
+ "Diese Person wirklich zum Besitzer des Tresors machen?": "Sigur faci această persoană proprietar al seifului?",
+ "Zuerst muss die Person im Tresor einen zweiten Faktor einrichten.": "Persoana trebuie mai întâi să configureze un al doilea factor în seif.",
+ "Dafür brauchst du das Recht „Kennwort-Tresor: Bereichsadministrator“ ohne Abteilungsgrenze.": "Pentru aceasta ai nevoie de dreptul „Seif de parole: administrator de zonă” fără limită de departament.",
+ "Dich selbst kannst du nicht zum Besitzer machen. Das macht ein anderer Bereichsadministrator.": "Nu te poți face singur proprietar. O face alt administrator de zonă."
 }

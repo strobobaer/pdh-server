@@ -709,8 +709,9 @@ func (a *updateAgent) vaultAPI() (string, error) {
 
 // Getrennt, weil eine Anfrage nach geglückter Anmeldung auch am Mail-Server hängen kann (vaultSendTest).
 var (
-	errVaultNoLogin  = errors.New("Der Tresor antwortet nicht")
-	errVaultNoAnswer = errors.New("Der Tresor hat nicht rechtzeitig geantwortet")
+	errVaultNoLogin    = errors.New("Der Tresor antwortet nicht")
+	errVaultHalfAnswer = errors.New("Der Tresor antwortet nicht vollständig")
+	errVaultNoAnswer   = errors.New("Der Tresor hat nicht rechtzeitig geantwortet")
 )
 
 func (a *updateAgent) vaultLogin(ctx context.Context, base, token string) (string, error) {
@@ -767,7 +768,7 @@ func (a *updateAgent) vaultAdmin(ctx context.Context, token, method, path, body 
 	defer resp.Body.Close()
 	b, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
 	if err != nil {
-		return 0, nil, errors.New("Der Tresor antwortet nicht vollständig")
+		return 0, nil, errVaultHalfAnswer
 	}
 	return resp.StatusCode, b, nil
 }
