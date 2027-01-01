@@ -9,7 +9,7 @@ package web
 //	                                         zum Vorgang (Details), &act=ergaenzen|start|fertig die jeweilige Eingabe
 //	GET  /terminal/info?fragment=bar         nur die Leiste (Aktualisierung alle 30 s)
 //	POST /terminal/vorgaenge/ergaenzen       Kommentar/Maßnahme ergänzen (type, id, text, who)
-//	POST /terminal/vorgaenge/{start,warten,beenden}  wie bei den Vorgängen, mit back=/terminal/info
+//	POST /terminal/vorgaenge/{start,warten,beenden,unterbrechen}  wie bei den Vorgängen, mit back=/terminal/info
 //
 // Es gibt keinen eigenen Funktionen-Schalter: Die Leiste hängt am Schalter „Vorgänge“. Alle Schreibwege sind die der
 // Vorgänge (terminal_vorgaenge.go): Gerätesitzung, Betriebsart ohne_karte/nur_karte, Flag „Freier Terminal-Benutzer“,
@@ -37,7 +37,7 @@ type leisteView struct {
 	Groups                   []vorgGroup
 	Total                    int
 	Sel                      *vorgItem // geöffneter Vorgang (Details)
-	Act                      string    // ergaenzen | start | fertig | ""
+	Act                      string    // ergaenzen | start | fertig | unterbrechen | ""
 	Desc, Lock               string
 	Pick                     []vorgPick
 	NeedWho                  bool // ohne Karte: eine Person wählen
@@ -74,6 +74,7 @@ func (h *Handler) terminalLeisteFill(r *http.Request, p *terminalPage, uid strin
 	}
 	b.ReadOnly = !act.canWrite(device)
 	tree := h.terminalPlantTree(r, p.InfraID, p.Name)
+	tree.Round = h.roundSight(r, act)
 	visible := map[string]bool{}
 	for _, k := range leisteKinds() {
 		switch k.Type {
@@ -118,7 +119,7 @@ func (h *Handler) terminalLeisteFill(r *http.Request, p *terminalPage, uid strin
 		b.Sel, b.Desc, b.Lock = h.leisteSelect(r, p, act, device, b.ReadOnly, visible, tree, typ, id, &b)
 		if b.Sel != nil {
 			b.Act = r.URL.Query().Get("act")
-			if b.Act != "ergaenzen" && b.Act != "start" && b.Act != "fertig" || !b.Sel.CanAct {
+			if b.Act != "ergaenzen" && b.Act != "start" && b.Act != "fertig" && (b.Act != "unterbrechen" || !b.Sel.Check) || !b.Sel.CanAct {
 				b.Act = ""
 			}
 			if b.Act == "fertig" && !b.Sel.CanDone || b.Act == "fertig" && !b.Sel.Started() || b.Act == "start" && b.Sel.Started() {
@@ -135,7 +136,7 @@ func (h *Handler) terminalLeisteFill(r *http.Request, p *terminalPage, uid strin
 // leisteRights: darf der Eintrag bearbeitet bzw. fertig gemeldet werden (Rechte wie bei den Vorgängen)?
 // Fertig melden nimmt der Server nur für laufende Vorgänge an (terminalVorgBeendenCore).
 func (h *Handler) leisteRights(r *http.Request, act vorgActor, readOnly bool, k vorgKind, it *vorgItem) {
-	it.CanAct = !readOnly && h.vorgCan(r, act, k.EditPerm, *it)
+	it.CanAct = !readOnly && h.vorgCanAny(r, act, vorgWorkPerms(k), *it)
 	it.CanDone = it.CanAct && it.Started() && h.vorgCan(r, act, completionKinds[k.Type].DonePerm, *it)
 }
 
@@ -241,7 +242,7 @@ func (h *Handler) TerminalVorgaengeErgaenzen(w http.ResponseWriter, r *http.Requ
 }
 
 func (h *Handler) terminalVorgErgaenzenCore(w http.ResponseWriter, r *http.Request) {
-	c, ok := h.vorgGate(w, r, vorgEditPerm)
+	c, ok := h.vorgGate(w, r, vorgWorkPerms)
 	if !ok {
 		return
 	}

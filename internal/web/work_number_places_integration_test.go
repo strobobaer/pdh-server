@@ -28,7 +28,7 @@ func TestWorkNumberPlaces(t *testing.T) {
 	e.h.faults = faults.NewService(faults.NewRepository(e.pool), nil)
 	e.h.maint = maintenance.NewService(maintenance.NewRepository(e.pool))
 	e.h.projects = projects.NewService(projects.NewRepository(e.pool))
-	all := map[string]string{"tickets.view": "", "faults.view": "", "maintenance.view": "", "projects.view": "", "downtime.view": "", "infrastructure.view": ""}
+	all := map[string]string{"tickets.view": "", "faults.view": "", "maintenance.view": "", "projects.view": "", "downtime.view": "", "infrastructure.view": "", "lab.view": ""}
 	u := e.person("vf_nr1", e.role("vf_nrr", all))
 	e.exec(`UPDATE users SET ui_frame = 'new' WHERE id = $1::uuid`, u.ID)
 
@@ -46,6 +46,7 @@ func TestWorkNumberPlaces(t *testing.T) {
 	task, nrT := row(`INSERT INTO tasks (title, infrastructure_id, created_by, project_id, due_date, stop_from, stop_to)
 		VALUES ($1, $2::uuid, $3::uuid, $4::uuid, now() + interval '1 day', now() + interval '1 day', now() + interval '2 days') RETURNING id::text, 'AU-' || lpad(number::text, 4, '0')`,
 		"NRAUFGABE"+e.sfx, e.infraA, u.ID, prj)
+	lab, nrL := row(`INSERT INTO lab_orders (title, infrastructure_id, status) VALUES ($1, $2::uuid, 'in_test') RETURNING id::text, number::text`, "NRLABOR"+e.sfx, e.infraA)
 	dt := e.id(`INSERT INTO downtimes (infrastructure_id, reason_name, started_at, origin) VALUES ($1::uuid, $2, now() - interval '1 hour', 'sync') RETURNING id::text`, e.infraA, "NRSTILL"+e.sfx)
 	conn := e.id(`INSERT INTO import_export_connections (direction, kind, name) VALUES ('import', 'mssql', $1) RETURNING id::text`, "NRC"+e.sfx)
 	prof := e.id(`INSERT INTO sync_profiles (name, connection_id, target_type, source_schema, source_table, key_columns, logo, logo_sum)
@@ -53,7 +54,7 @@ func TestWorkNumberPlaces(t *testing.T) {
 	e.exec(`INSERT INTO sync_links (profile_id, foreign_key, ref_type, ref_id) VALUES ($1::uuid, '["1"]', 'ticket', $2::uuid), ($1::uuid, '["2"]', 'downtime', $3::uuid)`, prof, tA, dt)
 	t.Cleanup(func() {
 		bg := context.Background()
-		for _, x := range [][2]string{{"sync_profiles", prof}, {"import_export_connections", conn}, {"downtimes", dt}, {"tasks", task}, {"projects", prj}, {"tickets", tA}, {"tickets", tB}} {
+		for _, x := range [][2]string{{"sync_profiles", prof}, {"import_export_connections", conn}, {"downtimes", dt}, {"lab_orders", lab}, {"tasks", task}, {"projects", prj}, {"tickets", tA}, {"tickets", tB}} {
 			_, _ = e.pool.Exec(bg, `DELETE FROM `+x[0]+` WHERE id = $1::uuid`, x[1])
 		}
 	})
@@ -95,13 +96,13 @@ func TestWorkNumberPlaces(t *testing.T) {
 	// Anlagen-Historie, Vorgänge der Anlage, CSV, Suche nach der Nummer
 	id := map[string]string{"id": e.infraA}
 	hist := e.do(e.h.InfraHistoryWeb, "GET", "/infrastructure/"+e.infraA+"/history", u, id, nil).Body.String()
-	has("Historie", hist, `<span class="rec-nr">`+nrA+`</span> NRTICKET`, `<span class="rec-nr">`+nrP+`</span> NRPROJEKT`, "Projekt: "+nrP+" · NRPROJEKT")
+	has("Historie", hist, `<span class="rec-nr">`+nrA+`</span> NRTICKET`, `<span class="rec-nr">`+nrP+`</span> NRPROJEKT`, "Projekt: "+nrP+" · NRPROJEKT", `<span class="rec-nr">`+nrL+`</span> NRLABOR`)
 	hist = e.do(e.h.InfraHistoryWeb, "GET", "/infrastructure/"+e.infraA+"/history?q="+nrA, u, id, nil).Body.String()
 	has("Historie, Suche", hist, "NRTICKET"+e.sfx)
 	if strings.Contains(hist, "NRPROJEKT"+e.sfx) {
 		t.Error("Suche nach der Nummer findet zu viel")
 	}
-	has("CSV", e.do(e.h.InfraHistoryCSV, "GET", "/infrastructure/"+e.infraA+"/history.csv", u, id, nil).Body.String(), "Nummer", nrA)
+	has("CSV", e.do(e.h.InfraHistoryCSV, "GET", "/infrastructure/"+e.infraA+"/history.csv", u, id, nil).Body.String(), "Nummer", nrA, nrL)
 	has("Vorgänge", e.do(e.h.InfraRecordsWeb, "GET", "/infrastructure/"+e.infraA+"/records", u, id, nil).Body.String(), nrA+" · NRTICKET", nrT+" · NRAUFGABE")
 
 	// Kurzansicht, Lesebereich, Stillstände: Logo ja, Profilname nein (kein Recht auf den Abgleich)

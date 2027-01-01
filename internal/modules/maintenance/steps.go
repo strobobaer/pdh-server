@@ -761,6 +761,10 @@ type StepSave struct {
 	// MayReset: Darf die Person an dieser Anlage einen Zähler tauschen oder zurücksetzen (bzw. einen
 	// Tausch zurücknehmen)? nil = nein.
 	MayReset func(infraID string) bool
+	// Via: Herkunft (origin_via des Abschnitts: "pdh", "terminal_karte", "terminal_gewaehlt", "leitstand", "app",
+	// "api"); leer = kein Abschnitt, kein Statuswechsel. OpenedAt: Öffnen des Assistenten (SessionStart).
+	Via      string
+	OpenedAt *time.Time
 }
 
 // ErrMeterReset: Zählertausch ohne Recht an der Anlage (→ 403).
@@ -807,8 +811,8 @@ func (e *StepConflict) Error() string {
 
 // taskWritableTx: Der Auftrag nimmt Punkte an – jeder nicht archivierte, auch ein erledigter oder übersprungener
 // (Nachtragen wie vorher; die App lässt an geschlossenen Aufträgen ohnehin keine Punkte zu, appWorkCan).
-// Archiviert → ErrTaskArchived. Hält die Zeile des Auftrags bis zum Ende der Transaktion (FOR SHARE): Ein
-// gleichzeitiges Setzen auf „erledigt“ (UPDATE der Zeile) wartet, bis der Punkt gespeichert ist. Der Abschluss prüft
+// Archiviert → ErrTaskArchived. Hält die Zeile des Auftrags bis zum Ende der Transaktion (FOR NO KEY UPDATE: der
+// erste Punkt setzt „in Arbeit“ und schreibt sie, sessionStepTx): Ein gleichzeitiges Setzen auf „erledigt“ (UPDATE der Zeile) wartet, bis der Punkt gespeichert ist. Der Abschluss prüft
 // die Pflichtpunkte unter derselben Sperre (completeTx).
 // Aufrufer halten LockTask (Reihenfolge: Sperre des Auftrags, dann seine Zeile, dann der Punkt).
 func taskWritableTx(ctx context.Context, tx pgx.Tx, taskID string) error {
@@ -816,7 +820,7 @@ func taskWritableTx(ctx context.Context, tx pgx.Tx, taskID string) error {
 		return ErrStepNotFound
 	}
 	var archived bool
-	err := tx.QueryRow(ctx, `SELECT archived_at IS NOT NULL FROM maintenance_tasks WHERE id = $1::uuid FOR SHARE`, taskID).Scan(&archived)
+	err := tx.QueryRow(ctx, `SELECT archived_at IS NOT NULL FROM maintenance_tasks WHERE id = $1::uuid FOR NO KEY UPDATE`, taskID).Scan(&archived)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrStepNotFound
 	}
@@ -923,7 +927,10 @@ func (r *Repository) SaveStepTx(ctx context.Context, tx pgx.Tx, in StepSave) (*T
 		}
 		inRange = MeasureInRange(value, min, max)
 	}
-	if value == cur && done == curDone { // derselbe Wert: gilt, nichts schreiben
+	if value == cur && done == curDone { // derselbe Wert: gilt, am Punkt nichts schreiben
+		if err := sessionStepTx(ctx, tx, in, time.Now(), true); err != nil {
+			return nil, err
+		}
 		return r.stepTx(ctx, tx, in.TaskID, id)
 	}
 	// foreign: Der Punkt trägt jetzt einen Wert oder Haken, und zuletzt hat ihn jemand anderes gespeichert (oder
@@ -979,6 +986,9 @@ func (r *Repository) SaveStepTx(ctx context.Context, tx pgx.Tx, in StepSave) (*T
 	}
 	if tag.RowsAffected() != 1 { // unter FOR UPDATE nicht zu erwarten – lieber melden als still verlieren
 		return nil, r.conflictTx(ctx, tx, in.TaskID, id)
+	}
+	if err := sessionStepTx(ctx, tx, in, time.Now(), false); err != nil {
+		return nil, err
 	}
 	s, err := r.stepTx(ctx, tx, in.TaskID, id)
 	if s != nil {

@@ -429,6 +429,9 @@ func (h *Handler) workMoveFinish(ctx context.Context, k workKind, id string, rec
 		if err := h.completionChecklistDone(ctx, id); err != nil {
 			return workMoveBooked{}, err
 		}
+		if err := h.maintNobodyElse(ctx, id, uid); err != nil {
+			return workMoveBooked{}, err
+		}
 	}
 	text := "Auf dem Board nach Erledigt verschoben (" + name + ")"
 	actionID, err := h.workMoveAddAction(ctx, k.Key, id, text, uid)
@@ -451,7 +454,7 @@ func (h *Handler) workMoveFinish(ctx context.Context, k workKind, id string, rec
 		changed, err = h.tasks.ResolveFrom(ctx, id, rec.Status, resolution, rec.RootCause, uid, true)
 	case "maintenance":
 		// Complete prüft „offen“, markDone schließt nur offene Aufträge ab (bedingtes Update)
-		err = h.maint.CompleteTaskValidated(ctx, id, uid, &maintenance.CompleteTaskInput{Notes: text, DurationMin: minutes}, true)
+		err = h.maint.CompleteTaskValidated(ctx, id, uid, &maintenance.CompleteTaskInput{Notes: text, DurationMin: minutes, RefuseOthers: true}, true)
 	}
 	if err == nil && !changed {
 		err = errWorkMoveChanged

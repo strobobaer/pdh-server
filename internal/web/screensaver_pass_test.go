@@ -474,6 +474,9 @@ func TestSaverPassRejectedByEveryChecker(t *testing.T) {
 	// 3. Fertigmeldung am Leitstand/Terminal (Bearer mit Zweck)
 	for _, via := range vias {
 		r := req("POST", "/complete/ticket/"+rid, via)
+		if h.boardTokenEnded(r) {
+			t.Errorf("boardTokenEnded (%s): hält den Ausweis für eine abgelaufene Fertigmeldung", via)
+		}
 		if h.boardCompleteClaims(r) != nil || h.boardCompleteSub(r) != "" || h.boardCompleteUser(r) != nil {
 			t.Errorf("boardComplete (%s): angenommen", via)
 		}
@@ -693,6 +696,7 @@ type jwtCheckSite struct {
 var jwtCheckSites = map[string]jwtCheckSite{
 	"internal/web/dept_scope.go:apiTokenClaims":                     {1, "Teil 4 (apiTokenUser) und 5"},
 	"internal/web/global_dashboard_complete.go:boardCompleteClaims": {1, "Teil 3"},
+	"internal/web/global_dashboard_complete.go:boardTokenEnded":     {1, "Teil 3"},
 	"internal/web/handler.go:tokenDevice":                           {1, "Teil 1"},
 	"internal/web/handler.go:parseSessionToken":                     {1, "Teil 1 und 2"},
 	"internal/web/handler.go:OverrideLogoutWeb":                     {1, "Teil 6"},

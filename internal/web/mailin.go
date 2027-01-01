@@ -648,15 +648,16 @@ func (h *Handler) mailinVorgangClosed(ctx context.Context, refType, refID string
 }
 
 // mailinReplyLookup sucht zum Bezugscode einer Antwort den Vorgang und prüft, ob die Antwort ohne Prüfliste angehängt werden
-// darf: Der Code muss zu einer angelegten Mail desselben Postfachs gehören, der Buchstabe im Code zur Art des Vorgangs, der
+// darf: Der Code muss zu einer angelegten Mail desselben Postfachs gehören, der Buchstabe im Code zur Art beim Anlegen, der
 // Absender muss derselbe sein, dem die Bestätigung ging (sonst könnte jeder, der einen Code sieht, Kommentare einschleusen),
 // der Vorgang muss es noch geben und offen sein (oder das Postfach erlaubt Abgeschlossene) und das Postfach hängt Antworten an.
 func (h *Handler) mailinReplyLookup(ctx context.Context, mb mailinMailbox, kind, code, from string) (mailinReplyInfo, error) {
 	var info mailinReplyInfo
-	var origFrom, origBox string
-	err := h.db.QueryRow(ctx, `SELECT ref_type, ref_id::text, from_addr, mailbox_id::text FROM mailin_messages
-		WHERE ref_code = $1 AND status = 'created' AND ref_id IS NOT NULL`, code).Scan(&info.RefType, &info.RefID, &origFrom, &origBox)
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && info.RefType != kind) {
+	var origFrom, origBox, origKind string
+	err := h.db.QueryRow(ctx, `SELECT ref_type, ref_id::text, from_addr, mailbox_id::text, kind FROM mailin_messages
+		WHERE ref_code = $1 AND status = 'created' AND ref_id IS NOT NULL`, code).Scan(&info.RefType, &info.RefID, &origFrom, &origBox, &origKind)
+	// Der Buchstabe im Code nennt die Art beim Anlegen; umgewandelt sein darf der Vorgang seither.
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && origKind != kind) {
 		return mailinReplyInfo{Why: mailin.ReasonReplyUnknown}, nil
 	}
 	if err != nil {

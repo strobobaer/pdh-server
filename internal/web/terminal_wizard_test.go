@@ -451,9 +451,9 @@ func TestTerminalScriptWizardHooks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	js := string(b)
+	js := strings.ReplaceAll(string(b), "\r\n", "\n")
 	// Modi mit Neuladen bei Kartenwechsel
-	k := strings.Index(js, `document.addEventListener('pdh-card-login', function (e) { if (!!e.detail !== (body.dataset.cardIn === '1')) location.reload(); });`)
+	k := strings.Index(js, "document.addEventListener('pdh-card-login', function (e) {\n      if (window.pdhCardBusy && window.pdhCardBusy()) return;")
 	if k < 0 {
 		t.Fatal("Neuladen bei Kartenwechsel nicht gefunden")
 	}

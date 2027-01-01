@@ -45,6 +45,9 @@ type GlobalBoardItem struct {
 	// Wait: wartet – „Wiedervorlage …“; WaitDue ab dem Termin
 	Wait    string `json:"wait,omitempty"`
 	WaitDue bool   `json:"wait_due,omitempty"`
+	// Paused: Wartung unterbrochen; Progress „Station 3/5“. Ohne Person und Notiz (Anwender: der Leitstand nennt sie nicht).
+	Paused   bool   `json:"paused,omitempty"`
+	Progress string `json:"progress,omitempty"`
 }
 
 type GlobalDashboardData struct {
@@ -68,6 +71,8 @@ type GlobalDashboardData struct {
 	// "card" (Karte scannen), "pick" (Auswahl, nur mit der Rückfall-Einstellung), "login" (anmelden).
 	ReporterMode string `json:"reporter_mode"`
 	SelfName     string `json:"self_name,omitempty"`
+	// LabWarnings: Warnhinweise aus dem Labor (n.i.O., noch nicht nachgeprüft) – nur mit Anmeldung und lab.view.
+	LabWarnings []BoardLabWarning `json:"lab_warnings,omitempty"`
 }
 
 func (h *Handler) GlobalDashboardRoutes() chi.Router {
@@ -478,6 +483,9 @@ func (h *Handler) GlobalDashboardData(w http.ResponseWriter, r *http.Request) {
 			board = b
 		}
 	}
+	if !guest {
+		data.LabWarnings = h.boardLabWarnings(r, board)
+	}
 	boardIDs := h.boardAllowedIDs(ctx, board)
 	boardShows := func(kind, id string) bool { return boardShowsKind(board, boardIDs, kind, id) }
 	gantt := data.GanttItems[:0]
@@ -492,10 +500,11 @@ func (h *Handler) GlobalDashboardData(w http.ResponseWriter, r *http.Request) {
 	// im Bau fallen weg (Projektmodus B1, Schlusskorrektur C2).
 	var scopeIDs map[string]*idSight
 	uid, role := "", ""
+	sightCtx := ctx // handelnde Person: die Stammabteilung eines Administrators gilt auch auf der Tafel
 	if u := h.sessionUser(r); u != nil {
-		uid, role = u.ID, string(u.Role)
+		uid, role, sightCtx = u.ID, string(u.Role), adminActorCtx(r, u)
 	}
-	sc := h.deptScopeFor(ctx, uid, role)
+	sc := h.deptScopeFor(sightCtx, uid, role)
 	if sc != nil {
 		scopeIDs = map[string]*idSight{
 			"fault": h.allowedIDsFor(ctx, sc, "fault"), "ticket": h.allowedIDsFor(ctx, sc, "ticket"),
@@ -572,6 +581,7 @@ func (h *Handler) GlobalDashboardData(w http.ResponseWriter, r *http.Request) {
 			data.Items[i].Wait, data.Items[i].WaitDue = waitBadge(ctxLang(ctx), until, time.Now())
 		}
 	}
+	h.boardPauseFlags(ctx, data.Items, marks)
 
 	placeOK, _ := h.boardPlaceOK(r)
 	userRows, err := h.db.Query(ctx, `SELECT id::text, first_name, last_name, COALESCE(department, '') FROM users WHERE active = true AND is_system_user = false ORDER BY last_name, first_name`)

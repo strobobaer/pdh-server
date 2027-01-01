@@ -28,21 +28,24 @@ type terminalVorgPersonJSON struct {
 }
 
 type terminalVorgItemJSON struct {
-	Sel     string                   `json:"sel"`
-	Type    string                   `json:"type"`
-	ID      string                   `json:"id"`
-	Title   string                   `json:"title"`
-	Path    string                   `json:"path"`
-	Group   string                   `json:"group"` // open | work | wait
-	Status  string                   `json:"status"`
-	Due     string                   `json:"due,omitempty"`
-	Overdue bool                     `json:"overdue,omitempty"`
-	Wait    string                   `json:"wait,omitempty"` // „Wiedervorlage …“
-	WaitDue bool                     `json:"waitDue,omitempty"`
-	People  []terminalVorgPersonJSON `json:"people"`
-	Mine    bool                     `json:"mine"`
-	CanAct  bool                     `json:"canAct"`
-	CanDone bool                     `json:"canDone"`
+	Sel      string                   `json:"sel"`
+	Type     string                   `json:"type"`
+	ID       string                   `json:"id"`
+	Title    string                   `json:"title"`
+	Path     string                   `json:"path"`
+	Group    string                   `json:"group"` // open | work | wait
+	Status   string                   `json:"status"`
+	Due      string                   `json:"due,omitempty"`
+	Overdue  bool                     `json:"overdue,omitempty"`
+	Wait     string                   `json:"wait,omitempty"` // „Wiedervorlage …“
+	WaitDue  bool                     `json:"waitDue,omitempty"`
+	People   []terminalVorgPersonJSON `json:"people"`
+	Mine     bool                     `json:"mine"`
+	CanAct   bool                     `json:"canAct"`
+	CanDone  bool                     `json:"canDone"`
+	Here     string                   `json:"here,omitempty"` // Rundgang: „Station 3 von 5 hier“
+	Stations []string                 `json:"stations,omitempty"`
+	Check    bool                     `json:"check,omitempty"` // laufende Wartung mit Checkliste: Unterbrechen statt Warten
 }
 
 type terminalVorgWizData struct {
@@ -115,6 +118,7 @@ func (h *Handler) terminalVorgData(r *http.Request, p terminalPage, uid string, 
 		d.ReadOnly, d.Why = true, "Wartungen zeigt das Terminal nur mit Karte – bitte mit der Karte anmelden."
 	}
 	tree := h.terminalPlantTree(r, p.InfraID, p.Name)
+	tree.Round = h.roundSight(r, act)
 	for _, typ := range kinds {
 		k, ok := vorgKindOf(typ)
 		if !ok {
@@ -133,7 +137,7 @@ func (h *Handler) terminalVorgData(r *http.Request, p terminalPage, uid string, 
 			it := &g.Items[i]
 			h.leisteRights(r, act, d.ReadOnly, k, it)
 			j := terminalVorgItemJSON{Sel: it.Sel(), Type: it.Type, ID: it.ID, Title: it.Title, Path: it.Path, Group: it.Group,
-				Status: it.StatusLabel(), Due: it.Due, Overdue: it.Overdue, Wait: it.Wait, WaitDue: it.WaitDue, People: []terminalVorgPersonJSON{}, CanAct: it.CanAct, CanDone: it.CanDone}
+				Status: it.StatusLabel(), Due: it.Due, Overdue: it.Overdue, Wait: it.Wait, WaitDue: it.WaitDue, People: []terminalVorgPersonJSON{}, CanAct: it.CanAct, CanDone: it.CanDone, Here: it.Here, Stations: it.Stations, Check: it.Check}
 			for _, pe := range it.People {
 				j.People = append(j.People, terminalVorgPersonJSON{ID: pe.ID, Name: pe.Name})
 				if act.Card != nil && pe.ID == act.Card.ID && it.Group != "open" {
@@ -170,7 +174,7 @@ func (h *Handler) terminalVorgFill(r *http.Request, p terminalPage, uid string, 
 		for _, it := range v.Items {
 			if it.Sel == sel {
 				v.Sel, v.Miss = sel, false
-				if act := r.URL.Query().Get("act"); act == "start" || act == "ergaenzen" || act == "fertig" {
+				if act := r.URL.Query().Get("act"); act == "start" || act == "ergaenzen" || act == "fertig" || act == "unterbrechen" {
 					v.Act = act
 				}
 			}
@@ -216,6 +220,8 @@ func (h *Handler) TerminalWizardVorgDetail(d terminalWizardDef) http.HandlerFunc
 			return
 		}
 		tree := h.terminalPlantTree(r, p.InfraID, p.Name)
+		act, _ := h.vorgActorFor(r, uid)
+		tree.Round = h.roundSight(r, act)
 		it, okOne, err := h.vorgLoadOne(r.Context(), tree, typ, id)
 		if err != nil {
 			componentLog("terminal").Error().Err(err).Msg("vorgang lesen")
@@ -226,7 +232,6 @@ func (h *Handler) TerminalWizardVorgDetail(d terminalWizardDef) http.HandlerFunc
 			terminalWizSend(w, http.StatusNotFound, terminalWizReply{Step: "vorgang", Reload: true, Error: vorgNotices["gone"]})
 			return
 		}
-		act, _ := h.vorgActorFor(r, uid)
 		k := vorgMustKind(typ)
 		if !h.vorgKindVisible(r, p, uid, act, k) { // dieselbe Sicht wie die Liste
 			terminalWizSend(w, http.StatusNotFound, terminalWizReply{Step: "vorgang", Reload: true, Error: vorgNotices["gone"]})

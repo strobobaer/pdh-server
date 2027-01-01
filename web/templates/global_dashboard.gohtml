@@ -155,6 +155,9 @@ main{min-height:0;flex:1;display:flex;flex-direction:column;padding:14px 18px 18
 #ls-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));grid-auto-rows:minmax(88px,auto);gap:10px;align-items:stretch}
 #ls-grid > .ls-b{grid-column:1/-1;min-width:0;min-height:0}
 #ls-grid > .ls-off{display:none!important}
+#ls-lab{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px;padding:8px 12px;border:1px solid var(--border);border-left:4px solid var(--red);border-radius:4px;background:var(--surface);color:var(--text);font-size:13px}
+#ls-lab[hidden]{display:none}
+#ls-lab a{color:inherit;border:1px solid var(--border);border-radius:4px;padding:4px 8px;text-decoration:none}
 @media(max-width:900px){#ls-grid{grid-template-columns:minmax(0,1fr);grid-auto-rows:auto}#ls-grid > .ls-b{grid-column:1/-1!important;grid-row:auto!important}}
 .ls-x .view-head strong{font-size:15px}
 .ls-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
@@ -423,6 +426,7 @@ body{padding-bottom:64px}</style>{{end}}
     <span id="ls-rotate" aria-live="off"></span>
   </div>
   {{with .Stop}}<div id="ls-stop" aria-label="{{.Title}}"><iframe src="{{.Href}}" title="{{.Title}}" allow="fullscreen"></iframe></div>{{end}}
+  <div id="ls-lab" role="status" aria-live="polite" hidden></div>
   <div id="ls-grid">
 
   <div id="ls-create" class="ls-b{{if and .Core (not (index .Core "create"))}} ls-off{{end}}" style="{{index .Core "create"}}">
@@ -1046,7 +1050,7 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
       meta.appendChild(a);
     }
     if(item.status) meta.appendChild(makeEl('span', 'et-status', item.status));
-    if(item.wait) meta.appendChild(makeEl('span', item.wait_due ? 'wait-mark' : 'wait-note', item.wait, 'ti-hourglass'));
+    if(item.wait) meta.appendChild(makeEl('span', item.wait_due || item.paused ? 'wait-mark' : 'wait-note', item.wait, item.paused ? 'ti-player-pause' : 'ti-hourglass'));
     tile.appendChild(meta);
     tile.setAttribute('aria-expanded', isSelected ? 'true' : 'false');
     tile.addEventListener('click', function(){ if(itemKey(item) === selectedKey) closeEditPanel(); else selectItem(item); });
@@ -1164,7 +1168,7 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
       tr.appendChild(makeCell(item.creator || '—'));
       tr.appendChild(makeCell(item.assignee || '—'));
       const stCell = makeCell(item.status || '—');
-      if(item.wait) stCell.append(' ', makeEl('span', item.wait_due ? 'wait-mark' : 'wait-note', item.wait));
+      if(item.wait) stCell.append(' ', makeEl('span', item.wait_due || item.paused ? 'wait-mark' : 'wait-note', item.wait));
       tr.appendChild(stCell);
       tr.setAttribute('aria-expanded', isSelected ? 'true' : 'false');
       tr.addEventListener('click', function(){ if(itemKey(item) === selectedKey) closeEditPanel(); else selectItem(item); });
@@ -1420,8 +1424,27 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
     });
   });
 
+  // Warnhinweise aus dem Labor: n.i.O. bewertet und noch nicht nachgeprüft
+  function renderLab(list){
+    const box = document.getElementById('ls-lab');
+    if(!box) return;
+    box.textContent = '';
+    box.hidden = !list.length;
+    if(!list.length) return;
+    const head = document.createElement('strong');
+    head.textContent = {{t "Laborprüfung n.i.O.:"}};
+    box.appendChild(head);
+    list.forEach(function(w){
+      const a = document.createElement('a');
+      a.href = w.url;
+      a.textContent = w.number + ' · ' + w.title + (w.infra ? ' · ' + w.infra : '');
+      box.appendChild(a);
+    });
+  }
+
   function render(data){
     latestData = data;
+    renderLab(data.lab_warnings || []);
     setOptions(data.workers || []);
     selfActor = !!data.self;
     setActors(data.actors || []);
@@ -1495,7 +1518,7 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
       const kind = box.dataset.lsList;
       // in der Liste steht gerade Gelöstes hinter den offenen
       let list = open.concat(items.filter(function(i){ return i.done; })).filter(function(i){ return i.type_key === kind; });
-      if(kind === 'maintenance') list = list.filter(function(i){ return i.status_key === 'pending' ? i.wait_due : (!i.due_date || i.due_date <= todayStr); });
+      if(kind === 'maintenance') list = list.filter(function(i){ return i.status_key === 'pending' ? i.wait_due || i.paused : (!i.due_date || i.due_date <= todayStr); });
       if(!list.length){ const e = document.createElement('div'); e.className = 'empty'; e.textContent = kind === 'fault' ? 'Keine offenen Störungen.' : 'Keine Wartung fällig.'; box.replaceChildren(e); return; }
       box.replaceChildren.apply(box, list.slice(0, 8).map(function(i){
         const b = document.createElement('button'); b.type = 'button'; b.className = 'ls-li' + (over(i) ? ' over' : '') + (i.done ? ' is-done' : '');
@@ -1703,6 +1726,7 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
 </script>
 {{template "create-wizard" (dict "Board" true)}}
 <script src="{{uiURL "pdh-material.js"}}"></script>
+<script src="{{uiURL "pdh-pause.js"}}"></script>
 <script src="{{uiURL "pdh-team.js"}}"></script>
 <script src="{{uiURL "pdh-viewport.js"}}"></script>
 <script src="{{uiURL "pdh-hold.js"}}"></script>

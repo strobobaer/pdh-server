@@ -32,7 +32,7 @@ var navAreaDefs = []struct {
 	{"werkzeuge", "Werkzeuge", "ti-blade", []string{"tooling", "tooling-change", "tooling-places", "tooling-parts", "tooling-sharpen", "tooling-stats", "tooling-settings"}},
 	{"material", "Material", "ti-package", []string{"inventory", "inventory-boms", "inventory-book", "inventory-transfer", "inventory-stocktake", "bm", "storage", "inventory-movements", "inventory-stock-at", "inventory-ledger-audit", "procurement", "purchases", "directory"}},
 	{"messmittel", "Messmittel", "ti-ruler-measure", []string{"gauges"}},
-	{"labor", "Labor", "ti-flask", []string{"lab", "lab-plans"}},
+	{"labor", "Labor", "ti-flask", []string{"lab", "lab-apply", "lab-plans"}},
 	{"planung", "Planung", "ti-calendar", []string{"time", "shifts", "calendar", "attendance"}},
 	{"wissen", "Wissen", "ti-books", []string{"ms", "ms-handbook", "ms-process", "ms-instruction", "ms-form", "legal", "m365", "trainings"}},
 	{"daten", "Daten", "ti-chart-bar", []string{"statistics", "import", "export", "sync", "datanet"}},

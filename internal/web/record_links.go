@@ -177,6 +177,9 @@ type historyRow struct {
 var historyActionLabels = map[string]string{
 	"create": "Angelegt", "created": "Angelegt", "propose": "Zur Freigabe vorgeschlagen", "evaluate": "Bewertet", "approve": "Freigegeben", "reject": "Freigabe zurückgewiesen", "reopen": "Wieder geöffnet", "protocol": "Protokoll erzeugt", "update": "Geändert", "updated": "Geändert",
 	"option_added": "Auswahlwert ergänzt",
+	// Labor: Ablauf des Prüfauftrags (lab_flow.go, lab_nok.go, lab_trigger.go)
+	"applied": "Prüfung beantragt", "accept": "Antrag angenommen", "decline": "Antrag abgelehnt", "requested": "Probe angefordert", "deliver": "Probe geliefert",
+	"recheck": "Nachprüfung angelegt", "notified": "n.i.O. gemeldet", "trigger": "Weiterer Anlass",
 	"mail": "Aus E-Mail angelegt", // E-Mail-Eingang (mailin.go)
 	"merge":        "Zusammengeführt", // Stammdaten zusammenführen (core/masterdata)
 	// Bildschirmschoner für Windows (screensaver_pc_*.go)
@@ -184,6 +187,7 @@ var historyActionLabels = map[string]string{
 	"pc_gesperrt": "PC gesperrt", "pc_entfernt": "PC entfernt", "revoked": "Zurückgezogen",
 	"checked": "Von Hand geprüft", "accepted": "Vorschlag übernommen", "rejected": "Vorschlag verworfen",
 	"status": "Status geändert", "resolved": "Abgeschlossen", "ended": "Beendet", "switched": "Umgestellt",
+	"paused": "Unterbrochen", "session_closed": "Abschnitt geschlossen", // Wartung unterbrechen (maint_pause.go)
 	"fault": "Störung", "ticket": "Ticket verknüpft", "people": "Zuständigkeit geändert",
 	"category": "Kategorie geändert", "archive": "Archiviert", "work": "Arbeitsschritt erfasst",
 	"time": "Zeitbuchung geändert", "document": "Dokument abgelegt", "explorer_write": "Testweise geschrieben",

@@ -68,7 +68,7 @@ func TestDueDateKindWriters(t *testing.T) {
 		{"infra_obligations", "next_due"}, {"gauges", "next_due"}, {"bm_loans", "due_on"},
 		{"project_milestones", "planned_date|forecast_date"}, {"kvp_ideas", "due_date|feedback_due"},
 		{"kvp_actions", "due_date"}, {"ms_documents", "next_review"},
-		{"tooling_orders", "expected_on"},
+		{"tooling_orders", "expected_on"}, {"lab_orders", "due_on"},
 		{"legal_duties", "next_due"}, {"tickets", "wait_until"}, {"tasks", "wait_until"}, {"maintenance_tasks", "wait_until"},
 	}
 	// zusammengesetztes SQL ohne Tabellenname im selben Stück
@@ -77,7 +77,8 @@ func TestDueDateKindWriters(t *testing.T) {
 		n   int
 		why string
 	}{
-		"internal/core/duedate/kinds.go":                {5, "die Regel selbst"},
+		"internal/core/duedate/kinds.go":                {6, "die Regel selbst"},
+		"internal/web/lab_flow.go":                      {1, "Anlegen: labAskDue davor, rememberDay in derselben Transaktion; automatisch: Apply danach (labFire)"},
 		"internal/core/tooling/orders.go":               {2, "Versand und Ändern: askISO davor, Remember in derselben Transaktion beim Aufrufer"},
 		"internal/web/tooling_orders_job.go":            {1, "nur Erinnerungsmerker (overdue_for)"},
 		"internal/core/recmove/recmove.go":              {1, "Umwandeln: Wiedervorlage wird übernommen, Nachlauf über due_dirty"},

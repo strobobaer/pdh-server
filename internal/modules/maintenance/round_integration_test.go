@@ -80,6 +80,15 @@ func TestRoundIntegration(t *testing.T) {
 	if steps[0].GroupName() != "Presse "+sfx+" · Sichtkontrolle "+sfx {
 		t.Fatalf("Gruppe: %q", steps[0].GroupName())
 	}
+	// am Terminal einer Station findet sich der Auftrag, im Bereich selbst nicht (dort steht er ohnehin)
+	rounds, err := repo.StationRounds(ctx, []string{crane})
+	must(err)
+	if r, ok := rounds[plan.OpenTaskID]; !ok || r.InfraID != hall || strings.Join(r.Stations, ",") != strings.Join([]string{press, saw, crane}, ",") {
+		t.Fatalf("Rundgang am Kran: %+v", rounds)
+	}
+	if rounds, err = repo.StationRounds(ctx, []string{hall}); err != nil || len(rounds) != 0 {
+		t.Fatalf("Bereich ohne Station: %v %v", rounds, err)
+	}
 	for _, s := range steps {
 		_, err := svc.SaveStep(ctx, plan.OpenTaskID, s.ID, "", true, user)
 		must(err)
@@ -100,6 +109,13 @@ func TestRoundIntegration(t *testing.T) {
 		if s.StationInfraID == crane {
 			t.Fatal("Kran im Folgerundgang, obwohl nur monatlich")
 		}
+	}
+	// … und auch nicht am Terminal des Krans
+	if rounds, err = repo.StationRounds(ctx, []string{crane, saw}); err != nil || len(rounds[plan.OpenTaskID].Stations) != 2 {
+		t.Fatalf("Folgerundgang an der Säge: %v %v", rounds, err)
+	}
+	if rounds, err = repo.StationRounds(ctx, []string{crane}); err != nil || len(rounds) != 0 {
+		t.Fatalf("Folgerundgang am Kran: %v %v", rounds, err)
 	}
 
 	// Station umsortieren/entfernen: Saege raus, Reihenfolge Kran vor Presse

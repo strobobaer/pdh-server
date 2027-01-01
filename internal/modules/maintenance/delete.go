@@ -14,18 +14,19 @@ import (
 
 var (
 	ErrTimeBooked = &database.Refusal{Msg: "Auf den Wartungsauftrag ist Zeit gebucht – er wird nicht gelöscht. Erst die Zeitbuchungen entfernen und bei Bedarf neu buchen."}
-	ErrWorkOpen   = &database.Refusal{Msg: "Zu dem Wartungsauftrag läuft noch Arbeit am Terminal oder eine vergessene Buchung ist offen. Erst beenden oder nachtragen."}
+	ErrWorkOpen   = &database.Refusal{Msg: "Zu dem Wartungsauftrag läuft noch Arbeit (am Terminal oder ein nicht unterbrochener Rundgang) oder eine vergessene Buchung ist offen. Erst beenden oder nachtragen."}
 	ErrDeleteBusy = &database.Refusal{Msg: "Gerade wird gebucht – bitte erneut versuchen"}
 )
 
 // timesOf, workOf: was das Löschen des Auftrags <id> sperrt – Zeitbuchungen sowie Arbeit vom Terminal ohne
-// Zeitbuchung (läuft noch oder vergessen).
+// Zeitbuchung (läuft noch oder vergessen) und offene Abschnitte (sessions.go): Ihre Zeit ist noch nicht gebucht.
 func timesOf(id string) string {
 	return `EXISTS (SELECT 1 FROM time_entries te WHERE te.ref_type::text = 'maintenance' AND te.ref_id = ` + id + `)`
 }
 
 func workOf(id string) string {
-	return `EXISTS (SELECT 1 FROM work_sessions ws WHERE ws.ref_type = 'maintenance' AND ws.ref_id = ` + id + ` AND ws.time_entry_id IS NULL)`
+	return `(EXISTS (SELECT 1 FROM work_sessions ws WHERE ws.ref_type = 'maintenance' AND ws.ref_id = ` + id + ` AND ws.time_entry_id IS NULL)
+		OR EXISTS (SELECT 1 FROM maintenance_task_sessions ms WHERE ms.task_id = ` + id + ` AND ms.ended_at IS NULL))`
 }
 
 // unbooked: Bedingung „auf den Auftrag mt ist nichts gebucht und nichts offen“.

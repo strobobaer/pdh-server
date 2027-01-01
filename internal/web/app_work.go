@@ -336,7 +336,7 @@ func (h *Handler) workCan(r *http.Request, kind, id string) (appWorkPerms, error
 		p.Action = h.canWriteAction(r, ref, id)
 	}
 	p.Comment = kind == "ticket" && h.tickets != nil
-	p.Step = kind == "maintenance" && (h.hasPermRec(r, k.EditPerm, ref, id) || involved)
+	p.Step = kind == "maintenance" && (h.hasPermRec(r, k.EditPerm, ref, id) || h.hasPermRec(r, k.DonePerm, ref, id) || involved)
 	p.Finish = h.canFinish(r, k, id)
 	if p.Start {
 		people, err := assignees.List(ctx, h.db, ref, id)
@@ -356,6 +356,14 @@ type appWorkDetail struct {
 	Actions                                                  []map[string]any
 	Comments                                                 []map[string]any // nur Ticket
 	Steps                                                    []map[string]any // nur Wartung
+}
+
+// appTimePtr: wie appTime, nil ohne Zeitpunkt.
+func appTimePtr(t *time.Time) any {
+	if t == nil {
+		return nil
+	}
+	return appTime(*t)
 }
 
 func appTime(t time.Time) string { return t.UTC().Format(time.RFC3339) }
@@ -476,6 +484,8 @@ func (h *Handler) loadAppWorkDetail(ctx context.Context, kind, id string) (*appW
 			d.Steps = append(d.Steps, map[string]any{"id": s.ID, "label": s.Label, "kind": s.ItemType, "value": s.Value,
 				"done": s.Done, "required": s.Required, "min": s.MinValue, "max": s.MaxValue, "in_range": s.InRange,
 				"unit": s.Unit, "options": s.Options, "previous": s.PrevValue, // Anlagenwerte
+				"station_id": s.StationInfraID, "station_name": s.StationName, "checklist": s.ChecklistName, "sort": s.SortOrder,
+				"checked_by": s.CheckedBy, "checked_at": appTimePtr(s.CheckedAt), "filled": s.Filled(),
 				"version": s.Version}) // Stand: beim Speichern mitschicken (409 app_conflict, wenn inzwischen geändert)
 		}
 	default:
@@ -579,6 +589,7 @@ func (h *Handler) appWorkRespondHint(w http.ResponseWriter, r *http.Request, kin
 	}
 	if d.Steps != nil {
 		out["steps"] = d.Steps
+		h.appAddRound(r, out, id, d.Steps)
 	}
 	if hint != "" {
 		out["hint"] = hint

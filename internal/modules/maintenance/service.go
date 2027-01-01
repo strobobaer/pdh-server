@@ -319,9 +319,6 @@ func (s *Service) Complete(ctx context.Context, taskID, userID string, in *Compl
 	if !t.IsOpen() {
 		return inputErr("Der Auftrag ist bereits abgeschlossen")
 	}
-	if err := s.repo.EnsureSteps(ctx, taskID); err != nil {
-		return err
-	}
 	booked, err := s.completeTx(ctx, taskID, userID, in)
 	if err != nil {
 		return err
@@ -376,6 +373,25 @@ func (s *Service) completeTx(ctx context.Context, taskID, userID string, in *Com
 	}
 	if !open {
 		return nil, inputErr("Der Auftrag ist bereits abgeschlossen")
+	}
+	if in.RefuseOthers { // unter der Sperre: Wer eben einen Punkt gespeichert hat, steht hier schon drin
+		busy, err := OthersOpenTx(ctx, tx, taskID, userID)
+		if err != nil {
+			return nil, err
+		}
+		if busy {
+			return nil, ErrOthersWorking
+		}
+	}
+	if a := strings.TrimSpace(in.Action); a != "" {
+		if _, err := addAction(ctx, tx, taskID, a, userID); err != nil {
+			return nil, err
+		}
+	}
+	// Abgleich mit dem Plan, Pflichtprüfung und „erledigt“ unter derselben Sperre: Leert jemand gerade einen
+	// Pflichtpunkt, wird der Abschluss abgelehnt statt mit altem Stand durchzugehen.
+	if err := s.repo.EnsureStepsTx(ctx, tx, taskID); err != nil {
+		return nil, err
 	}
 	if proof != "" { // die Pflicht kann beim Warten auf ihre Sperre gelöscht worden sein
 		if proof, err = pendingProof(ctx, tx, taskID); err != nil {

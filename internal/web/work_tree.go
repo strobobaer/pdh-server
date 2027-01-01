@@ -45,6 +45,8 @@ type workRecActs struct {
 	Ref, Name                                                             string // Bezug, z. B. fault:<id>; Name für Rückfragen
 	Complete, Finish, Assign, Status, Time, Material, Print, Delete, Edit workAct
 	Wait                                                                  workAct // „Warten“ bzw. „Weiter warten“ (wait.go)
+	// Pause: „Unterbrechen“ an offenen Wartungen mit Checkliste (pdh-pause.js); sonst leer (die Taste fehlt)
+	Pause workAct
 	// Attach: Büroklammer „Dokument/Bild hinzufügen“ (0.82.325; Arg = Anhangsbezug art:id). Recht wie die Anhangsroute
 	// (apiAttachmentWrite): Vorgänge – wer sie sieht, Rüstzeiten – Bearbeiten-Recht der Rüstzeit.
 	Attach workAct

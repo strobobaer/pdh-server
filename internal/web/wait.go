@@ -403,7 +403,17 @@ func (h *Handler) WorkWaitBox(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprintf(&b, `<div class="%s" data-wait-box data-wait-kind="%s" data-wait-id="%s" data-wait-until="%s" data-wait-reason="%s">`,
 		cls, k.Key, esc(id), iso, esc(reason))
 	label := tr(lang, "Warten")
-	if status == waitStatus {
+	paused := false // unterbrochene Wartung ohne Termin: „ohne Wiedervorlage“ sagt dort nichts (maint_pause_view.go)
+	if k.Key == "maintenance" && status == waitStatus && until == nil && h.frameOf(r) {
+		_, paused = h.maintPaused(r.Context(), []string{id})[id]
+	}
+	if paused {
+		b.WriteString(`<i class="ti ti-player-pause" aria-hidden="true"></i><span class="wait-text"><b>` + esc(tr(lang, "Unterbrochen")) + `</b>`)
+		if reason != "" {
+			b.WriteString(" · " + esc(reason))
+		}
+		b.WriteString(`</span>`)
+	} else if status == waitStatus {
 		label = tr(lang, "Weiter warten")
 		b.WriteString(`<i class="ti ti-hourglass" aria-hidden="true"></i><span class="wait-text"><b>`)
 		b.WriteString(esc(tr(lang, "Wartet")) + `</b> · `)

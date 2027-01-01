@@ -13,7 +13,11 @@ func vpInt(n int) *int                  { return &n }
 
 func vpActs(p vaultPerson, manage, admin bool) string {
 	var on []string
-	for _, a := range vaultActs(p, manage, admin) {
+	owner := ""
+	if !admin {
+		owner = "nein"
+	}
+	for _, a := range vaultActs(p, manage, admin, owner) {
 		if a.Why == "" {
 			on = append(on, a.Key)
 		}
@@ -30,7 +34,11 @@ func TestVaultActs(t *testing.T) {
 		p             vaultPerson
 		manage, admin string
 	}{
-		{"eingerichtet", ready, "abmelden sperren", "abmelden sperren zweiter-faktor"},
+		{"eingerichtet", ready, "abmelden sperren", "besitzer abmelden sperren zweiter-faktor"},
+		{"ohne zweiten Faktor", with(func(p *vaultPerson) { p.TwoFA = false }), "abmelden sperren", "abmelden sperren"},
+		{"wartet auf Bestätigung", with(func(p *vaultPerson) { p.Status = vpInt(1) }), "abmelden sperren", "abmelden sperren zweiter-faktor"},
+		{"Administrator im Tresor", with(func(p *vaultPerson) { p.Role = vpInt(1) }), "", "besitzer abmelden sperren zweiter-faktor"},
+		{"ohne Recht am Tresor", with(func(p *vaultPerson) { p.May = false }), "abmelden sperren", "abmelden sperren zweiter-faktor"},
 		{"noch nichts", vaultPerson{May: true}, "", ""},
 		{"nie benutzt", with(func(p *vaultPerson) { p.Registered, p.TwoFA, p.Status, p.Role = false, false, nil, nil }), "erneut sperren", "erneut sperren"},
 		{"nie benutzt, in der Organisation", with(func(p *vaultPerson) { p.Registered, p.TwoFA, p.Status = false, false, vpInt(0) }), "sperren", "sperren"},
@@ -60,17 +68,17 @@ func TestVaultActs(t *testing.T) {
 		if got := vpActs(c.p, false, false); got != "" {
 			t.Errorf("%s ohne Recht: %q", c.name, got)
 		}
-		for _, a := range vaultActs(c.p, true, true) {
+		for _, a := range vaultActs(c.p, true, true, "") {
 			if want := map[bool]string{true: "b", false: c.p.Account}[a.Key == "zuordnen" || a.Key == "uebernehmen"]; a.Konto != want {
 				t.Errorf("%s, %s gilt %q statt %q", c.name, a.Key, a.Konto, want)
 			}
-			if (a.Key == "loeschen" || a.Key == "zweiter-faktor" || a.Key == "uebernehmen") && !a.Password {
+			if (a.Key == "loeschen" || a.Key == "zweiter-faktor" || a.Key == "uebernehmen" || a.Key == "besitzer") && !a.Password {
 				t.Errorf("%s ohne Kennwort", a.Key)
 			}
 		}
 	}
 	for _, status := range []*int{nil, vpInt(0)} { // ein ausgegrauter Knopf verspricht nichts
-		for _, a := range vaultActs(with(func(p *vaultPerson) { p.Registered, p.TwoFA, p.Status, p.Origin = false, false, status, "eingeladen" }), true, true) {
+		for _, a := range vaultActs(with(func(p *vaultPerson) { p.Registered, p.TwoFA, p.Status, p.Origin = false, false, status, "eingeladen" }), true, true, "") {
 			if a.Key == "erneut" && ((a.Text == "") != (status != nil) || (a.Why != "") != (status != nil)) {
 				t.Errorf("erneut einladen, Stand %v: %+v", status, a)
 			}
@@ -86,7 +94,7 @@ func TestVaultActs(t *testing.T) {
 func TestVaultActTexts(t *testing.T) {
 	p := vaultPerson{Name: "Erika Muster", Person: "p", Account: "a", Enabled: true, Registered: true, Status: vpInt(2), Role: vpInt(0)}
 	ask := func(p vaultPerson, key string) string {
-		for _, a := range vaultActs(p, true, true) {
+		for _, a := range vaultActs(p, true, true, "") {
 			if a.Key == key {
 				return a.Confirm
 			}
@@ -142,7 +150,7 @@ func TestVaultPeopleDue(t *testing.T) {
 	last := with(func(p *vaultPerson) {
 		p.Gone, p.LockSince, p.Notes = "weg", vpTime(time.Hour), []string{string(vaultpeople.NoteLastOwner)}
 	})
-	if a := vaultPeopleAlarm(vaultPeopleState{HeldLock: 7}, []vaultPerson{last}, now); !strings.Contains(a, "7 Personen") || !strings.Contains(a, "nur er selbst") {
+	if a := vaultPeopleAlarm(vaultPeopleState{HeldLock: 7}, []vaultPerson{last}, now); !strings.Contains(a, "7 Personen") || !strings.Contains(a, "„Zum Besitzer machen“") {
 		t.Errorf("Statusleiste: %q", a)
 	}
 	for _, c := range []struct {

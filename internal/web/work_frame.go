@@ -398,6 +398,8 @@ type workRecInput struct {
 	// ReopenURL: Fenster „Aus dem Archiv zurückholen“, wenn die Person den archivierten
 	// Vorgang zurückholen darf (reopenURLFor); "" = darf nicht.
 	ReopenURL string
+	// HasChecklist: Wartung mit Prüfpunkten; OwnSession: die Person hat daran einen offenen Abschnitt („Unterbrechen“).
+	HasChecklist, OwnSession bool
 	// FormPrintOK: „Formulare drucken“ – dann gibt es die Taste „Arbeitsschein“.
 	FormPrintOK bool
 }
@@ -448,7 +450,7 @@ func buildWorkRecActs(in workRecInput) workRecActs {
 	}
 
 	if ck, ok := completionKinds[k.Key]; ok { // Fertigstellen: öffnen wie completionKind
-		out.Complete = onlyOpen(can(ck.EditPerm) || in.InvolvedDone, why(ck.EditPerm), ck.Type+":"+id)
+		out.Complete = onlyOpen(can(ck.EditPerm) || k.Key == "maintenance" && can(ck.DonePerm) || in.InvolvedDone, why(ck.EditPerm), ck.Type+":"+id)
 	}
 	if k.DoPath != "" { // Rüstzeit: Beenden per POST, nur laufend
 		out.Finish = onlyOpen(can(edit), why(edit), k.DoURL(id))
@@ -460,6 +462,14 @@ func buildWorkRecActs(in workRecInput) workRecActs {
 	}
 	if waitKinds[k.Key] {
 		out.Wait = onlyOpen(editOK, why(edit), k.Key+":"+id)
+	}
+	if k.Key == "maintenance" && in.Open && in.HasChecklist {
+		switch arg := k.Key + ":" + id; {
+		case !out.Complete.OK:
+			out.Pause = workAct{Why: out.Complete.Why, Arg: arg}
+		default:
+			out.Pause = act(in.OwnSession, tr(lang, "Du hast an diesem Auftrag noch nichts erfasst."), arg)
+		}
 	}
 	switch k.Key {
 	case "ticket":
@@ -515,7 +525,7 @@ func buildWorkRecActs(in workRecInput) workRecActs {
 // greyArchived: an einem archivierten Vorgang ist jede Funktion grau mit dem Sperrtext –
 // außer Drucken (nur lesen). Funktionen, die es bei der Art nicht gibt, bleiben leer.
 func greyArchived(out *workRecActs, why string) {
-	for _, a := range []*workAct{&out.Complete, &out.Finish, &out.Assign, &out.Status, &out.Wait, &out.Time, &out.Material, &out.Delete, &out.Edit, &out.Attach} {
+	for _, a := range []*workAct{&out.Complete, &out.Finish, &out.Assign, &out.Status, &out.Wait, &out.Pause, &out.Time, &out.Material, &out.Delete, &out.Edit, &out.Attach} {
 		if a.OK || a.Why != "" {
 			*a = workAct{Why: why, Arg: a.Arg}
 		}
@@ -559,6 +569,9 @@ func (h *Handler) workRecActs(r *http.Request, b *BaseData, k workKind, sel work
 	}
 	if ck, ok := completionKinds[k.Key]; ok {
 		in.InvolvedDone = h.completionInvolved(r, ck, sel.ID)
+	}
+	if k.Key == "maintenance" && sel.Open && u != nil {
+		in.OwnSession, in.HasChecklist = h.maintOwnSession(ctx, sel.ID, u.ID)
 	}
 	in.BookOK = h.systemBookOK(r)
 	in.FormPrintOK = h.db != nil && h.hasPermRec(r, permFormsPrint, k.Module, sel.ID)

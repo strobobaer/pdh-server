@@ -87,7 +87,8 @@
         <span class="{{if .Overdue}}mt-red{{end}}"><i class="ti ti-calendar"></i> nächster {{.NextDue}}</span>
         {{if .Plan.AssigneeName}}<span><i class="ti ti-user"></i> {{.Plan.AssigneeName}}{{if .Plan.AssigneeMore}} +{{.Plan.AssigneeMore}}{{end}}</span>{{else if .Plan.GroupName}}<span><i class="ti ti-users"></i> {{.Plan.GroupName}}</span>{{end}}
       </div>
-      <ol class="mt-stations">{{range .Stations}}<li>{{.}}</li>{{end}}</ol>
+      <ol class="mt-stations">{{range .Stations}}<li>{{.}}</li>{{end}}</ol>{{with .Pause}}
+      <div class="rec-sub wait-line"><span class="wait-mark pause-mark"><i class="ti ti-player-pause" aria-hidden="true"></i> {{.Text}}</span><span>{{.By}} · {{.At}}{{with .Station}} · {{.}}{{end}}</span></div>{{end}}
     </a>
     {{if .Plan.OpenTaskID}}
     <div class="mt-round-go">

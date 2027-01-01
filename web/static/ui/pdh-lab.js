@@ -23,6 +23,16 @@
       });
     }
   }
+  // Neuer Prüfauftrag: „Probe anfordern bei“ nur, wenn die Probe angefordert wird
+  function mode() {
+    var sel = document.querySelector('[data-lab-mode]');
+    var box = document.querySelector('[data-lab-sample]');
+    if (!sel || !box) { return; }
+    var show = function () { box.hidden = sel.value !== 'ask'; };
+    sel.addEventListener('change', show);
+    show();
+  }
   init();
+  mode();
   document.addEventListener('htmx:afterSwap', function (e) { init(e.target); });
 })();

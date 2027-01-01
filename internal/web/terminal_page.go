@@ -186,6 +186,7 @@ func (h *Handler) terminalRoutes(r chi.Router) {
 	r.Post("/terminal/vorgaenge/start", h.vorgFnRoute(h.TerminalVorgaengeStart))
 	r.Post("/terminal/vorgaenge/warten", h.vorgFnRoute(h.TerminalVorgaengeWarten))
 	r.Post("/terminal/vorgaenge/beenden", h.vorgFnRoute(h.TerminalVorgaengeBeenden))
+	r.Post("/terminal/vorgaenge/unterbrechen", h.vorgFnRoute(h.TerminalVorgaengeUnterbrechen))
 	r.Post("/terminal/vorgaenge/ergaenzen", h.vorgFnRoute(h.TerminalVorgaengeErgaenzen))
 	// Ausfüllformulare (terminal_wizard_formular.go): nur mit angemeldeter Person
 	r.Post("/terminal/formular/start", h.terminalFnRoute(formTermSwitch, h.TerminalFormularStart))

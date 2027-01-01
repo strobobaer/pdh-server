@@ -388,6 +388,7 @@ func (h *Handler) zeitCtxFor(r *http.Request, p terminalPage, uid string) (*zeit
 	}
 	c.Act = act
 	c.Tree = h.terminalPlantTree(r, p.InfraID, p.Name)
+	c.Tree.Round = h.roundSight(r, act)
 	var first, last, uname string
 	_ = h.db.QueryRow(r.Context(), `SELECT first_name, last_name, username FROM users WHERE id = $1::uuid`, uid).Scan(&first, &last, &uname)
 	c.TermName = displayUserName(first, last, uname)
@@ -1012,7 +1013,7 @@ func (h *Handler) zeitItems(r *http.Request, c *zeitCtx, v *terminalZeitPage) er
 			return err
 		}
 		for _, it := range g.Items {
-			if h.vorgCan(r, c.Act, k.EditPerm, it) {
+			if h.vorgCanAny(r, c.Act, vorgWorkPerms(k), it) {
 				v.Items = append(v.Items, zeitItem{Sel: it.Sel(), Label: k.Label, Title: it.Title, Path: it.Path})
 			}
 		}
@@ -1253,7 +1254,7 @@ func (h *Handler) zeitStartFor(r *http.Request, c *zeitCtx, typ, id string) (*ze
 		if !found {
 			return nil, &zeitErr{http.StatusNotFound, "Vorgang nicht gefunden oder nicht in der Anlage dieses Terminals"}
 		}
-		if !h.vorgCan(r, c.Act, k.EditPerm, it) {
+		if !h.vorgCanAny(r, c.Act, vorgWorkPerms(k), it) {
 			return nil, &zeitErr{http.StatusForbidden, "Keine Berechtigung für diesen Vorgang."}
 		}
 		st.Infra, st.Title, st.ActivityID, st.Text = it.Infra, it.Title, "", ""

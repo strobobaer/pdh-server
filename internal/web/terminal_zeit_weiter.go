@@ -594,7 +594,7 @@ func (h *Handler) zeitAskMaySee(r *http.Request, c *zeitCtx, item zeitAskItem) b
 		componentLog("terminal").Warn().Err(err).Msg("nachfrage: vorgang lesen")
 		return false
 	}
-	return found && (h.vorgCan(r, c.Act, k.ViewPerm, it) || h.vorgCan(r, c.Act, k.EditPerm, it))
+	return found && (h.vorgCan(r, c.Act, k.ViewPerm, it) || h.vorgCanAny(r, c.Act, vorgWorkPerms(k), it))
 }
 
 // actorID: wer handelt – die Kartenperson, sonst der Terminal-Benutzer (wie vorgCtx.actorID).

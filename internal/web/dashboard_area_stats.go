@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"fmt"
+	"strconv"
 )
 
 // Kennzahlen der Bereiche (0.90.0, Übersicht je Bereich): je eine Zahl mit „davon überfällig“ für
@@ -42,7 +43,7 @@ func loadStatLab(h *Handler, ctx context.Context, uid string, _ WidgetInstance, 
 	}
 	where, args := labFilter{tab: "offen", sight: sight, lock: h.labLockScope(r)}.where(true)
 	var open, overdue int
-	err = h.db.QueryRow(ctx, `SELECT COUNT(*), COUNT(*) FILTER (WHERE o.due_on < CURRENT_DATE) FROM lab_orders o`+where, args...).Scan(&open, &overdue)
+	err = h.db.QueryRow(ctx, `SELECT COUNT(*), COUNT(*) FILTER (WHERE o.due_on < $`+strconv.Itoa(len(args)+1)+`::date) FROM lab_orders o`+where, append(args, gaugeToday())...).Scan(&open, &overdue)
 	return statData{Value: fmt.Sprint(open), Sub: tr(ctxLang(ctx), "%d überfällig", overdue), Color: "blue", URL: "/lab", Alert: overdue > 0}, err
 }
 

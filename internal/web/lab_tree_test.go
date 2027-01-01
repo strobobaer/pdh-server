@@ -53,7 +53,7 @@ func TestBuildLabOrderTree(t *testing.T) {
 	if v.SelHint == "" {
 		t.Error("gewählter Auftrag außerhalb der Ansicht: Hinweis fehlt")
 	}
-	if v.Chips[0].Count != 3 || v.Chips[1].Count != 1 || v.Chips[4].Count != 1 {
+	if v.Chips[0].Count != 3 || v.Chips[1].Count != 1 || v.Chips[6].Count != 1 {
 		t.Errorf("Zahlen der Ansichten: %+v", v.Chips)
 	}
 	all := buildLabOrderTree(labTreeInput{Places: labTestPlaces(), Orders: orders, Filled: map[string]int{"1": 3}, Query: url.Values{}, Lang: "de"})

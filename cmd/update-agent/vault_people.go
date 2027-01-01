@@ -7,7 +7,7 @@ package main
 //	                                                            der Verwaltungsschnittstelle, je Version einmal
 //	POST /v1/vault/people/first    {admin_token, email}         Hauptverwalter einladen, solange es keine Organisation gibt
 //	POST /v1/vault/people/import   {org, org_key, members, groups}
-//	POST /v1/vault/people/account  {admin_token, account, action}
+//	POST /v1/vault/people/account  {admin_token, account, action, org?}   org nur bei „besitzer“
 //
 // Weitergegeben werden nur feste Texte, nie Antworten des Tresors: Sie können Adressen und Geheimnisse enthalten.
 
@@ -20,6 +20,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -81,6 +82,14 @@ func (a *updateAgent) vaultPeople(f func(ctx context.Context, req vaultPeopleReq
 		ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
 		defer cancel()
 		code, out, err := f(ctx, req)
+		if u := vaultUnsure(""); errors.As(err, &u) {
+			writeMountJSON(w, code, map[string]any{"ok": false, "error": err.Error(), "kind": "ungewiss"})
+			return
+		}
+		if u := vaultAlarm(""); errors.As(err, &u) {
+			writeMountJSON(w, code, map[string]any{"ok": false, "error": err.Error(), "kind": "nachsehen"})
+			return
+		}
 		if err != nil {
 			vaultBad(w, code, err.Error())
 			return
@@ -239,7 +248,156 @@ var errVaultSetUp = errors.New("Das Konto ist inzwischen eingerichtet. Eine neue
 
 // vaultAccountActions: Weg in der Verwaltungsschnittstelle.
 var vaultAccountActions = map[string]string{"sperren": "disable", "entsperren": "enable", "abmelden": "deauth", "zweiter-faktor": "remove-2fa",
-	"erneut": "invite/resend", "loeschen": "delete"}
+	"erneut": "invite/resend", "loeschen": "delete", "besitzer": "org_type"}
+
+// vaultOwnerBad: warum dieses Konto nicht „Owner“ werden kann; "" = geht. Der Tresor selbst prüft das nicht: Er macht auch ein
+// Mitglied zum „Owner“, das noch nicht bestätigt ist (ihm fehlt der Schlüssel der Organisation) oder keinen zweiten Faktor hat.
+func vaultOwnerBad(s vaultpeople.Snapshot, account string) string {
+	i := slices.IndexFunc(s.Accounts, func(x vaultpeople.Account) bool { return x.ID == account })
+	k := slices.IndexFunc(s.Members, func(m vaultpeople.Member) bool { return m.Account == account })
+	switch {
+	case i < 0 || k < 0:
+		return "Dieses Konto gehört im Tresor nicht zur Organisation"
+	case !s.Accounts[i].Enabled || !s.Accounts[i].Registered || s.Members[k].Status != vaultpeople.StatusConfirmed:
+		return "Besitzer wird nur, wer im Tresor bestätigt und nicht gesperrt ist"
+	case !s.Accounts[i].TwoFA:
+		return "Besitzer wird nur, wer im Tresor einen zweiten Faktor hat"
+	case s.Members[k].Role == vaultpeople.RoleOwner:
+		return "Das Konto hat diese Rolle schon"
+	}
+	return ""
+}
+
+// vaultPeopleOwner gibt einem bestätigten Mitglied die Rolle „Owner“. Den Schlüssel der Organisation hat es seit der Bestätigung,
+// deshalb geht das ohne einen anderen „Owner“ (am echten Tresor 1.38.0 geprüft).
+func (a *updateAgent) vaultPeopleOwner(ctx context.Context, req vaultPeopleRequest) (int, any, error) {
+	if req.Org == "" {
+		return http.StatusBadRequest, nil, errors.New("ungültige Anfrage")
+	}
+	s, err := a.vaultSnapshot(ctx, req.Org)
+	if err != nil {
+		return http.StatusBadGateway, nil, err
+	}
+	if why := vaultOwnerBad(s, req.Account); why != "" {
+		return http.StatusConflict, nil, errors.New(why)
+	}
+	prev := s.Members[slices.IndexFunc(s.Members, func(m vaultpeople.Member) bool { return m.Account == req.Account })].Role
+	sent, code, err := a.vaultSetRole(ctx, req, vaultpeople.RoleOwner)
+	if !sent {
+		return http.StatusBadGateway, nil, err
+	}
+	// Gemessen, nicht geglaubt: auch nach einer Fehlerantwort und auch, wenn der Aufrufer inzwischen weg ist.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 60*time.Second)
+	defer cancel()
+	s, serr := a.vaultSnapshot(ctx, req.Org)
+	switch {
+	case serr != nil:
+		return http.StatusBadGateway, nil, vaultUnsure("Ob die Person jetzt Besitzer ist, ließ sich nicht nachlesen. Bitte gleich im Tresor nachsehen.")
+	case vaultIsOwner(s, req.Account) && vaultOwnerFit(s, req.Account):
+		return 0, map[string]any{"ok": true}, nil
+	case vaultIsOwner(s, req.Account):
+		code, err = a.vaultOwnerUndo(ctx, req, s, prev)
+		return code, nil, err
+	case err != nil && (code == 0 || code >= http.StatusInternalServerError): // evtl. noch unterwegs
+		return http.StatusBadGateway, nil, vaultUnsure("Der Tresor hat nicht richtig geantwortet. Bisher hat sich nichts geändert. Bitte gleich im Tresor nachsehen.")
+	case err != nil:
+		return http.StatusBadGateway, nil, err
+	}
+	return http.StatusBadGateway, nil, errors.New("Der Tresor hat es angenommen, geändert hat sich aber nichts")
+}
+
+// vaultOwnerUndo: Zwischen Prüfung und Änderung ist der zweite Faktor weggefallen oder das Konto gesperrt worden. Mit der
+// Pflicht-Richtlinie zum zweiten Faktor lehnt der Tresor die frühere Rolle dann ab – nur „Owner“ und „Admin“ sind davon ausgenommen
+// (change_type/check_user_allowed in 1.38.0). Dann bleibt „Admin“, und das Konto wird gesperrt: mehr Rechte als vorher, kein zweiter
+// Faktor. Gesperrt wird nie der einzige Besitzer mit Zugang; das entscheidet ein Mensch.
+func (a *updateAgent) vaultOwnerUndo(ctx context.Context, req vaultPeopleRequest, s vaultpeople.Snapshot, prev int) (int, error) {
+	const bad = "Die Person wurde Besitzer, hat aber keinen zweiten Faktor mehr oder ist gesperrt. "
+	role := func() int {
+		i := slices.IndexFunc(s.Members, func(m vaultpeople.Member) bool { return m.Account == req.Account })
+		if i < 0 {
+			return -1
+		}
+		return s.Members[i].Role
+	}
+	lost := vaultUnsure("Achtung: " + bad + "Ob die Rolle zurückgenommen ist, ließ sich nicht nachlesen. Bitte sofort im Tresor nachsehen.")
+	for _, r := range []int{prev, vaultpeople.RoleAdmin} {
+		if role() == vaultpeople.RoleOwner {
+			_, _, _ = a.vaultSetRole(ctx, req, r) // was gilt, sagt die Messung
+			var err error
+			if s, err = a.vaultSnapshot(ctx, req.Org); err != nil {
+				return http.StatusBadGateway, lost
+			}
+		}
+	}
+	now := role()
+	if now == prev || now < 0 {
+		return http.StatusConflict, errors.New("Der zweite Faktor fehlt inzwischen, oder das Konto ist gesperrt. Die Rolle wurde wieder zurückgenommen.")
+	}
+	enabled := func(account string) bool {
+		return slices.ContainsFunc(s.Accounts, func(x vaultpeople.Account) bool { return x.ID == account && x.Enabled })
+	}
+	other := slices.ContainsFunc(s.Members, func(m vaultpeople.Member) bool {
+		return m.Account != req.Account && m.Role == vaultpeople.RoleOwner && m.Status == vaultpeople.StatusConfirmed && enabled(m.Account)
+	})
+	if enabled(req.Account) && (now != vaultpeople.RoleOwner || other) {
+		if code, _, err := a.vaultAdmin(ctx, req.AdminToken, http.MethodPost, "/admin/users/"+req.Account+"/disable", "{}"); err == nil {
+			a.vaultDropOn(code)
+		}
+		var err error
+		if s, err = a.vaultSnapshot(ctx, req.Org); err != nil {
+			return http.StatusBadGateway, lost
+		}
+	}
+	msg := "Achtung: " + bad
+	if now == vaultpeople.RoleOwner {
+		msg += "Der Tresor nimmt die Rolle nicht zurück: Sie ist weiter Besitzer. "
+	} else {
+		msg += "Der Tresor nimmt die frühere Rolle ohne zweiten Faktor nicht an: Sie ist jetzt Administrator. "
+	}
+	if enabled(req.Account) {
+		msg += "Das Konto ist nicht gesperrt. Bitte sofort im Tresor den zweiten Faktor einrichten lassen oder die Rolle ändern."
+	} else {
+		msg += "Das Konto ist deshalb gesperrt. Zum Aufheben: hier entsperren, die Person richtet sofort den zweiten Faktor ein, dann ändert ein Besitzer die Rolle im Tresor."
+	}
+	return http.StatusConflict, vaultAlarm(msg)
+}
+
+// vaultUnsure: Fehler mit ungewissem Ausgang; das PDH warnt dann die Verwalter des Tresors (kind „ungewiss“).
+type vaultUnsure string
+
+func (e vaultUnsure) Error() string { return string(e) }
+
+// vaultAlarm: Der Stand ist bekannt, aber nicht gut; die Verwalter müssen handeln (kind „nachsehen“).
+type vaultAlarm string
+
+func (e vaultAlarm) Error() string { return string(e) }
+
+// vaultSetRole: sent = die Anfrage ist hinaus; code 0 = keine (vollständige) Antwort.
+func (a *updateAgent) vaultSetRole(ctx context.Context, req vaultPeopleRequest, role int) (sent bool, code int, err error) {
+	body, _ := json.Marshal(map[string]any{"user_type": role, "user_uuid": req.Account, "org_uuid": req.Org})
+	code, _, err = a.vaultAdmin(ctx, req.AdminToken, http.MethodPost, "/admin/users/org_type", string(body))
+	if err != nil {
+		return errors.Is(err, errVaultNoAnswer) || errors.Is(err, errVaultHalfAnswer), 0, err
+	}
+	a.vaultDropOn(code)
+	if code != http.StatusOK {
+		return true, code, errors.New("Der Tresor hat das nicht angenommen")
+	}
+	return true, code, nil
+}
+
+func vaultIsOwner(s vaultpeople.Snapshot, account string) bool {
+	return slices.ContainsFunc(s.Members, func(m vaultpeople.Member) bool { return m.Account == account && m.Role == vaultpeople.RoleOwner })
+}
+
+// vaultOwnerFit: bestätigt, nicht gesperrt und mit zweitem Faktor.
+func vaultOwnerFit(s vaultpeople.Snapshot, account string) bool {
+	return slices.ContainsFunc(s.Accounts, func(x vaultpeople.Account) bool {
+		return x.ID == account && x.Enabled && x.Registered && x.TwoFA
+	}) && slices.ContainsFunc(s.Members, func(m vaultpeople.Member) bool {
+		return m.Account == account && m.Status == vaultpeople.StatusConfirmed
+	})
+}
 
 // vaultPeopleAccount: eine Handlung an einem Konto. „loeschen“ gilt nur für gesperrte Konten. „erneut“ schickt die Einladung noch
 // einmal; ist das Konto inzwischen eingerichtet, lehnt der Tresor selbst ab. Gelöscht wird dafür nie etwas: Ob jemand sein Konto
@@ -248,6 +406,9 @@ func (a *updateAgent) vaultPeopleAccount(ctx context.Context, req vaultPeopleReq
 	act, ok := vaultAccountActions[req.Action]
 	if !ok || !vaultpeople.ValidID(req.Account) || req.AdminToken == "" {
 		return http.StatusBadRequest, nil, errors.New("ungültige Anfrage")
+	}
+	if req.Action == "besitzer" {
+		return a.vaultPeopleOwner(ctx, req)
 	}
 	find := func() (vaultpeople.Account, bool, error) {
 		s, err := a.vaultSnapshot(ctx, "")

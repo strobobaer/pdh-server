@@ -39,6 +39,7 @@ var quickDefaults = map[string][]string{
 	"betriebsmittel": {"page:equipment-capture", "page:equipment", "page:equipment-readings", "page:equipment-deadlines"},
 	"werkzeuge":  {"page:tooling-change", "page:tooling", "page:tooling-places", "page:tooling-parts", "page:tooling-sharpen", "page:tooling-stats"},
 	"material":   {"page:inventory-book", "page:inventory", "page:storage", "page:purchases"},
+	"labor":      {"page:lab-apply", "page:lab", "page:lab-plans"},
 	"planung":    {"page:calendar", "page:shifts", "new:maintenance"},
 	"wissen":     {"page:ms", "page:trainings"},
 	"daten":      {"page:statistics", "page:import", "page:export"},

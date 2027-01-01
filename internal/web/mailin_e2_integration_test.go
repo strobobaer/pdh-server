@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"pdh/internal/core/recmove"
 	"pdh/internal/modules/attachments"
 )
 
@@ -72,6 +73,24 @@ func TestMailinE2ReplyAsCommentIntegration(t *testing.T) {
 	}
 	if n := e.count(`SELECT count(*) FROM record_history WHERE ref_type = 'ticket' AND ref_id = $1::uuid AND action = 'mail' AND new_value = 'comment'`, tid); n != 1 {
 		t.Fatalf("Verlauf: %d", n)
+	}
+
+	// Vorgang in eine Störung umgewandelt: Der Code der alten Bestätigung findet ihn weiter, ein falscher Buchstabe nicht
+	mcode, mid := e.createByMail("u1", "<u1@x>", e.knownAd, "Motor quietscht")
+	tx, err := e.pool.Begin(e.ctx)
+	e.must(err)
+	defer func() { _ = tx.Rollback(e.ctx) }()
+	res, err := recmove.Convert(e.ctx, tx, recmove.Request{FromKind: recmove.KindTicket, FromID: mid, ToKind: recmove.KindFault, ActorID: e.known})
+	e.must(err)
+	e.must(tx.Commit(e.ctx))
+	e.g.add("u2", "<u2@x>", e.knownAd, "AW: [PDH-T-"+mcode+"] x", "Noch etwas dazu", pass)
+	e.g.add("u3", "<u3@x>", e.knownAd, "AW: [PDH-S-"+mcode+"] x", "falscher Buchstabe", pass)
+	e.poll()
+	if st, why := e.status("<u2@x>"); st != "created" || why != "comment" || e.count(`SELECT count(*) FROM fault_comments WHERE fault_id = $1::uuid`, res.NewID) != 1 {
+		t.Fatalf("Antwort nach dem Umwandeln: %s/%s", st, why)
+	}
+	if st, why := e.status("<u3@x>"); st != "review" || why != "reply_unknown" {
+		t.Fatalf("falscher Buchstabe nach dem Umwandeln: %s/%s", st, why)
 	}
 
 	// gefälschter Absender: Prüfliste, kein Kommentar

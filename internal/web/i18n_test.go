@@ -238,6 +238,11 @@ func i18nKeys(t *testing.T) map[string][]string {
 	for _, d := range append(append([]rasterDef{}, rasterDefs...), rasterStammDefs...) { // Bausteine des Rastermodus (raster_layout.go), übersetzt mit tr
 		add(d.Label, "rasterDefs")
 	}
+	for where, m := range map[string]map[string]string{"labTrigLabels": labTrigLabels, "labIntervalLabels": labIntervalLabels, "labStatusLabels": labStatusLabels} { // Labor, übersetzt mit t bzw. tr
+		for _, v := range m {
+			add(v, where)
+		}
+	}
 	for _, g := range settingsGroups { // Einstellbaum (settings_tree.go), übersetzt mit tr
 		add(g.Label, "settingsGroups")
 		for _, l := range g.Leaves {

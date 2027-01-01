@@ -94,6 +94,20 @@ func TestLeisteVorlageFenster(t *testing.T) {
 	if !strings.Contains(body, `action="/terminal/vorgaenge/start"`) || !strings.Contains(body, `type="checkbox" name="people" value="p1"`) {
 		t.Error("Fenster Starten unvollständig")
 	}
+	// Wartung mit Checkliste an einer Station dieses Terminals: Unterbrechen statt Warten
+	round := p.Bar.Groups[0].Items[0]
+	round.Type, round.Check, round.Here = "maintenance", true, "Station 3 von 5 hier"
+	p.Bar.Groups[0].Items = []vorgItem{round}
+	p.Bar.Sel, p.Bar.Act = &round, "unterbrechen"
+	body = renderLeiste(t, h, p)
+	for _, want := range []string{"Station 3 von 5 hier", `action="/terminal/vorgaenge/unterbrechen"`, "Wer unterbricht?", "</i> Checkliste"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("Rundgang am Terminal ohne %q", want)
+		}
+	}
+	if strings.Contains(body, `<form method="post" action="/terminal/vorgaenge/warten"><input type="hidden" name="type" value="maintenance">`) {
+		t.Error("Wartung mit Checkliste bietet „Warten“ an")
+	}
 	// gesperrt: Details und Grund, keine Eingabe
 	locked := p.Bar.Groups[1].Items[0]
 	p.Bar.Sel, p.Bar.Act, p.Bar.Lock = &locked, "", "Nur mit Karte – bitte Karte vorhalten."

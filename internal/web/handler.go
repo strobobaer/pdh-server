@@ -1078,6 +1078,8 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/lab", h.LabPage)
 	r.Get("/lab/new", h.LabNewPage)
 	r.Post("/lab", h.LabCreateWeb)
+	r.Get("/lab/apply", h.LabApplyPage)
+	r.Post("/lab/apply", h.LabApplyWeb)
 	r.Get("/protocols", h.ProtocolList)
 	r.Get("/protocols/new", h.ProtocolNew)
 	r.Post("/protocols", h.ProtocolCreate)
@@ -1180,6 +1182,12 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/lab/plans/{id}/delete", h.LabPlanDeleteWeb)
 	r.Get("/lab/{id}", h.LabOrderPage)
 	r.Get("/lab/{id}/brief", h.LabBrief)
+	r.Post("/lab/{id}/accept", h.LabAcceptWeb)
+	r.Post("/lab/{id}/decline", h.LabDeclineWeb)
+	r.Post("/lab/{id}/deliver", h.LabDeliverWeb)
+	r.Post("/lab/{id}/recheck", h.LabRecheckWeb)
+	r.Post("/lab/{id}/ticket", h.LabTicketWeb)
+	r.Get("/infrastructure/{id}/labor", h.InfraLabWeb) // Reiter „Laborprüfungen“
 	r.Post("/lab/{id}/values", h.LabValuesWeb)
 	r.Post("/lab/{id}/import", h.LabImportWeb)
 	r.Post("/lab/{id}/import/apply", h.LabImportApplyWeb)
@@ -1999,6 +2007,8 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/complete/{type}/{id}", h.CompletionInfoWeb)
 	r.Get("/complete/{type}/{id}/time-day", h.CompletionTimeDayWeb)
 	r.Post("/complete/{type}/{id}", h.CompletionWeb)
+	r.Post("/complete/{type}/{id}/pause", h.MaintPauseWeb) // Wartung unterbrechen (maint_pause.go)
+	r.Get("/complete/{type}/{id}/pause", h.MaintPauseInfoWeb)
 	r.Post("/complete/{type}/{id}/steps/{stepID}", h.CompletionStepWeb)
 	r.Post("/complete/{type}/{id}/steps/{stepID}/photo", h.CompletionStepPhotoWeb)
 	r.Post("/complete/{type}/{id}/proof-files", h.CompletionProofFilesWeb)
@@ -4192,6 +4202,11 @@ func (h *Handler) authMiddleware(next http.Handler) http.Handler {
 				return
 			}
 			next.ServeHTTP(w, r)
+			return
+		}
+		if h.boardTokenEnded(r) {
+			completionJSON(w, http.StatusUnauthorized, map[string]any{"success": false, "code": "token",
+				"error": tr(h.requestLang(r), "Die Anmeldung ist abgelaufen. Bitte neu anmelden bzw. den Assistenten neu öffnen.")})
 			return
 		}
 		// PDH-Sitzung am Terminal: jede Terminalseite beendet sie (terminal_pdh.go)

@@ -45,7 +45,7 @@ func vaultPeopleKept(ps []vaultPerson) string {
 		return ""
 	}
 	return "Der letzte Hauptverwalter mit der Rolle „Besitzer“ ist ausgeschieden und hat noch Zugang. Das PDH sperrt sein Konto nicht von selbst, weil danach niemand mehr Personen bestätigen oder Konten wiederherstellen kann. " +
-		"Einen neuen Besitzer kann im Tresor nur er selbst ernennen. Bitte das mit ihm klären, dann sperrt ihn das PDH. Geht das nicht, das Konto auf der Seite der Person sperren. Ohne einen anderen Besitzer bleibt der Zugang von außen zu."
+		"Bitte bei einer anderen bestätigten Person „Zum Besitzer machen“ wählen, dann sperrt das PDH das Konto. Geht das nicht, das Konto auf der Seite der Person sperren. Ohne einen anderen Besitzer bleibt der Zugang von außen zu."
 }
 
 // vaultPeopleOpen: Konten, die noch offen sind, obwohl sie es nicht sein sollten.
@@ -122,7 +122,7 @@ func vaultPeopleDue(st vaultPeopleState, ps []vaultPerson, now time.Time) (out [
 		add("faktor", true, vaultTellWeek, "Mindestens ein Hauptverwalter hat keinen zweiten Faktor. Der Tresor verlangt ihn von Hauptverwaltern nicht von selbst. Bitte einrichten.")
 	}
 	if st.Org != "" && st.Err == "" && st.Owners == 1 && st.Kept == 0 {
-		add("einer", false, vaultTellWeek, "Es gibt nur einen Hauptverwalter mit der Rolle „Besitzer“, der nicht gesperrt ist. Fällt er aus, kann niemand Konten wiederherstellen. Bitte im Tresor einen zweiten ernennen.")
+		add("einer", false, vaultTellWeek, "Es gibt nur einen Hauptverwalter mit der Rolle „Besitzer“, der nicht gesperrt ist. Fällt er aus, kann niemand Konten wiederherstellen. Bitte unter „Tresor verwalten“ einen zweiten zum Besitzer machen.")
 	}
 	if st.Org != "" && st.OrgName != "" && st.Err == "" && st.Owners == 0 {
 		add("keiner", false, vaultTellDay, "Kein Hauptverwalter mit der Rolle „Besitzer“ hat noch Zugang. Niemand kann Personen bestätigen oder Konten wiederherstellen. Bitte ein gesperrtes Konto entsperren.")
@@ -184,6 +184,25 @@ func (h *Handler) vaultPeopleTell(ctx context.Context, st *vaultPeopleState, ps 
 		}
 		h.systemNotify(ctx, to, "🔐 **Kennwort-Tresor:** "+m.Text+" [Tresor verwalten]("+vaultAdminURL+")")
 	}
+}
+
+// vaultTellOwner: Einen neuen Besitzer erfahren sofort alle, die den Tresor verwalten, hier und dort. state "": gelungen;
+// „ungewiss“ und „nachsehen“ (ohne zweiten Faktor, evtl. gesperrt) erfahren sie ebenso.
+func (h *Handler) vaultTellOwner(ctx context.Context, state string) {
+	ps, err := h.vaultPersons(ctx, " AND account <> ''")
+	if err != nil {
+		componentLog("tresor").Warn().Err(err).Msg("neuen besitzer melden")
+	}
+	to := uniqueStrings(append(h.usersWithPerm(ctx, permVaultAdmin, ""), vaultOwnerUsers(ps)...))
+	what := "Über das PDH hat eine Person im Tresor die Rolle „Besitzer“ bekommen. War das nicht gewollt, bitte gleich prüfen."
+	switch state {
+	case "":
+	case vaultLook:
+		what = "Über das PDH wurde eine Person im Tresor Besitzer, hat aber keinen zweiten Faktor mehr oder ist gesperrt. Die frühere Rolle ließ sich nicht wiederherstellen. Bitte gleich Rolle und Sperre dieses Kontos prüfen."
+	default:
+		what = "Über das PDH sollte eine Person im Tresor die Rolle „Besitzer“ bekommen. Ob es geklappt hat, ist ungewiss. Bitte gleich im Tresor nachsehen, wer Besitzer ist."
+	}
+	h.systemNotify(ctx, to, "🔐 **Kennwort-Tresor:** "+what+" [Tresor verwalten]("+vaultAdminURL+")")
 }
 
 // vaultOwnerUsers: Personen, die im Tresor „Owner“ oder „Admin“ sind.

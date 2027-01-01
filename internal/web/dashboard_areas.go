@@ -351,6 +351,31 @@ func loadListLab(h *Handler, ctx context.Context, uid string, _ WidgetInstance, 
 	return out, nil
 }
 
+// loadListLabFlow: was im Ablauf wartet – Warnhinweise, Anträge, angeforderte Proben; das Älteste zuerst.
+func loadListLabFlow(h *Handler, ctx context.Context, uid string, _ WidgetInstance, _ func(string) bool) (any, error) {
+	r, err := h.areaRequest(ctx, uid, permLabView)
+	if r == nil || err != nil {
+		return []listItem(nil), err
+	}
+	lang := ctxLang(ctx)
+	rows, err := h.labRowsAt(r, lang, " AND (o.status IN ('applied', 'requested') OR "+labWarnSQL("o")+")", widgetRows, nil,
+		labWarnSQL("o")+" DESC, o.status, o.created_at, o.number")
+	if err != nil {
+		return nil, err
+	}
+	var out []listItem
+	for _, o := range rows {
+		it := listItem{Icon: "ti-flask", Title: joinSub(o.Number, o.Title), Sub: o.InfraPath, URL: "/lab/" + o.ID, Badge: tr(lang, o.StatusLabel), BadgeClass: o.StatusClass}
+		if o.Warn {
+			it.Badge, it.BadgeClass = tr(lang, o.ResultLabel), "b-red"
+		} else if o.Status == "applied" {
+			it.BadgeClass = "b-amber"
+		}
+		out = append(out, it)
+	}
+	return out, nil
+}
+
 // ── Prüfpflichten ────────────────────────────────────────────
 
 // loadListObligations: überfällige und bald fällige Prüfpflichten (Sicht wie der Überblick der Anlagen).

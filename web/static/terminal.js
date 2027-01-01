@@ -387,7 +387,10 @@
   // Wechsel von Karte zu Karte – das Fenster zeigt dann „<Name> übernimmt“), siehe unten.
   var zWeiter = mode === 'zeit' ? document.getElementById('z-weiter') : null;
   if (mode === 'neu' || mode === 'rusten' || mode === 'stillstand' || mode === 'melden' || mode === 'hmi' || mode === 'wartung' || mode === 'vorgaenge' || (mode === 'zeit' && !zWeiter) || (mode === 'info' && body.dataset.vbar === '1')) {
-    document.addEventListener('pdh-card-login', function (e) { if (!!e.detail !== (body.dataset.cardIn === '1')) location.reload(); });
+    document.addEventListener('pdh-card-login', function (e) {
+      if (window.pdhCardBusy && window.pdhCardBusy()) return; // offener Assistent: Eingaben bleiben (pdh-card-work.js)
+      if (!!e.detail !== (body.dataset.cardIn === '1')) location.reload();
+    });
   }
   // Erfassen (terminal_erfassen.go): Name, Geräte und Formular gehören zur angemeldeten Person. Bei jedem Wechsel
   // (auch Karte zu Karte) verschwinden sie sofort, dann lädt die Seite neu – beim Abmelden erst, wenn der Server
@@ -498,7 +501,10 @@
         }
         if (typeof window.pdhComplete !== 'function') { location.reload(); return; }
         var back = f.getAttribute('data-back') || '/terminal/vorgaenge';
-        window.pdhComplete(x.d.type, x.d.id, function () { location.href = back; }, { token: x.d.token, who: x.d.who, pre: x.d.pre || [] });
+        var who = f.querySelector('[name="who"]:checked');
+        // abgebrochen: frisch laden – inzwischen kann eine andere Karte angemeldet sein
+        (window.pdhCardComplete || window.pdhComplete)(x.d.type, x.d.id, function () { location.href = back; },
+          Object.assign({}, x.d, { pre: x.d.pre || [], whoID: who ? who.value : '', onCancel: function () { location.href = back; } }));
       }).catch(function () {
         btns.forEach(function (b) { b.disabled = false; });
         vShow('Keine Verbindung – bitte nochmal versuchen.');
@@ -625,9 +631,14 @@
           .then(function (d) { if (d && g === gen) showBar(d.active ? d.name : ''); })
           .catch(function () { /* offline: Stand bleibt */ });
       };
+      // Arbeitet die angemeldete Person noch im Assistenten, fragt pdh-card-work.js zuerst nach „Unterbrechen“
       var onCard = function (uid) {
+        if (loggedIn && window.pdhCardHold && window.pdhCardHold(function () { return readCard(uid); })) return;
+        readCard(uid);
+      };
+      var readCard = function (uid) {
         var g = ++gen;
-        post('/terminal/card', { uid: uid })
+        return post('/terminal/card', { uid: uid })
           .then(function (r) { return r.json().catch(function () { return null; }); })
           .then(function (d) {
             if (!d) return;
@@ -639,17 +650,21 @@
           .catch(function () { /* offline: ignorieren */ });
       };
       logoutBtn.addEventListener('click', function () {
+        if (window.pdhCardHold && window.pdhCardHold(logout)) return;
+        logout();
+      });
+      var logout = function () {
         gen++;
         var who = nameEl.textContent;
         body.dataset.cardLeaving = '1';
         showBar('');
-        post('/terminal/card/abmelden').then(function (r) {
+        return post('/terminal/card/abmelden').then(function (r) {
           report(logoutResult(r, who), true);
         }).catch(function () {}).then(function () {
           delete body.dataset.cardLeaving;
           document.dispatchEvent(new CustomEvent('pdh-card-out'));
         });
-      });
+      };
       // Berührung bei laufender Kartensitzung: höchstens alle 20 s nachfragen, ob sie noch läuft
       document.addEventListener('pointerdown', function (ev) {
         if (loggedIn && Date.now() - lastPing > 20000 && !logoutBtn.contains(ev.target)) ping();

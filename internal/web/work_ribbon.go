@@ -309,6 +309,10 @@ func workEditItems(b *BaseData, k workKind, id string, rec *workRecActs, gate fu
 		}
 		out = append(out, gate(it, rec.Wait))
 	}
+	if a := rec.Pause; a.OK || a.Why != "" { // Wartung mit Checkliste: den eigenen Abschnitt beenden
+		out = append(out, gate(ribbonItem{Key: "rec-pause", Label: tr(b.Lang, "Unterbrechen"), Icon: "ti-player-pause", Action: "rec-pause", Arg: a.Arg,
+			Tip: tr(b.Lang, "Unterbrechen – Zeit buchen, der Auftrag bleibt offen")}, a))
+	}
 	if _, ok := plannedKinds[k.Key]; ok { // „geplant in produktionsfreier Zeit“ (record_planned.go)
 		it := ribbonItem{Key: "rec-planned", Label: tr(b.Lang, "Geplant (produktionsfrei)"), Icon: "ti-moon-stars",
 			Tip: tr(b.Lang, "Als geplant (produktionsfrei) kennzeichnen")}

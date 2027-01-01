@@ -10,6 +10,63 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.540] – 2027-01-01
+
+### Neu
+
+- Kennwort-Tresor: Auf der Seite einer Person gibt es „Zum Besitzer machen“. Damit bekommt der Tresor auch dann einen neuen Besitzer, wenn der letzte ausgeschieden ist.
+
+### Behoben
+
+- Wird ein Vorgang umgewandelt, den jemand per E-Mail oder Messenger gemeldet hat, führen die Verweise im Posteingang jetzt zum neuen Vorgang, und Antworten per E-Mail kommen dort an.
+
+### Sicherheit
+
+- „Zum Besitzer machen“ dürfen nur Bereichsadministratoren des Kennwort-Tresors ohne Abteilungsgrenze, mit ihrem Kennwort und nie bei sich selbst. Alle Verwalter des Tresors bekommen eine Nachricht, auch bei ungewissem Ausgang. Fehlt der Person danach der zweite Faktor, nimmt das PDH die Rolle wieder zurück oder sperrt das Konto.
+
+## [0.82.539] – 2027-01-01
+
+### Neu
+- Wartung: Wartungen und Rundgänge mit Checkliste lassen sich jederzeit unterbrechen. Das PDH bucht die Zeit bis dahin, und der Auftrag bleibt für die nächste Person offen.
+- Wartung: Beim Unterbrechen kannst du eine Notiz für den Nächsten schreiben. Weitermachen geht an jedem Gerät, genau am nächsten offenen Punkt.
+- Wartung: Im Auftrag zeigt die Karte „Abschnitte“, wer wann an welcher Station gearbeitet hat, mit Notiz und gebuchter Zeit.
+- Wartung: Wer das Unterbrechen vergisst oder ohne Zeit abschließt, verliert keine Zeit: Sie steht unbestätigt in den Zeitbuchungen. War ein Teil schon gebucht, kommt jede freie Lücke als eigener Vorschlag.
+- Wartung: Läuft beim Unterbrechen deine Zeit an einem anderen Vorgang, wird sie beendet und voll gebucht.
+- Dashboard: Das Widget „Unterbrochene Wartungen“ zeigt Rundgänge und Wartungen, die jemand unterbrochen hat.
+- Terminal: Das Terminal zeigt auch Rundgänge, die nur mit einer Station durch seine Anlage führen („Station 3 von 5 hier“), und öffnet die Checkliste gleich an dieser Station. Gezeigt werden sie nur, wenn die Karte oder das Terminal Wartungen der Abteilung sehen darf.
+- PDH-App: Der Server liefert der App jetzt Stationen, Übergabe-Notiz und „Unterbrechen“ für Rundgänge. Sichtbar wird das mit der nächsten App-Version.
+
+### Geändert
+- Wartung: In Listen, Board, Baum und am Leitstand steht bei einem unterbrochenen Auftrag „unterbrochen“ mit der Station. Der Leitstand zeigt dabei keinen Namen und keine Notiz.
+- Wartung: Arbeiten mehrere an einem Auftrag, zeigt der Assistent, wer gerade wo ist, und fragt nach, bevor jemand für alle abschließt.
+- Terminal: Wartungen mit Checkliste haben „Unterbrechen“ statt „Warten“ und „Checkliste“ statt „Fertig melden“.
+- Terminal: Läuft die Anmeldung mit Karte ab, während du eine Checkliste ausfüllst, bleiben die Eingaben stehen, bis du die Karte erneut vorhältst.
+- Terminal: Hält jemand anderes seine Karte vor, bietet das Terminal zuerst an, den laufenden Rundgang zu unterbrechen.
+
+### Sicherheit
+- Wartung: Einen Auftrag weiterführen darf jetzt jede Person, die in seiner Abteilung „Wartung abschließen“ hat, auch ohne Zuweisung. Am Terminal genügt dieses Recht auch zum Starten und Ergänzen.
+- Terminal: Eine abgelaufene Fertigmeldung wird immer abgewiesen und läuft nie mit den Rechten des Terminals weiter.
+
+## [0.82.538] – 2027-01-01
+
+### Neu
+- Labor: Die Produktion kann eine Prüfung beantragen. Das Labor nimmt den Antrag an und fordert die Probe an oder lehnt ihn mit einem Grund ab; die Beteiligten bekommen eine Nachricht.
+- Labor: Am Prüfplan steht, welche Gruppe oder Abteilung die Probe bringt. Ist die Probe da, meldet „Probe geliefert“ das dem Labor.
+- Labor: Prüfaufträge entstehen auf Wunsch von selbst – täglich, zu jedem Schichtbeginn, wöchentlich, monatlich oder alle N Tage sowie nach dem Rüsten, nach einer Wartung, nach einer Störung und nach dem Anlauf aus einem Stillstand.
+- Labor: Messwerte lassen sich auf Knopfdruck aus einer Verbindung übernehmen, zum Beispiel von einer Waage. Denselben Wert übernimmt das PDH nur nach Rückfrage ein zweites Mal.
+- Labor: Ist eine Prüfung n.i.O., zeigt das PDH einen Warnhinweis an der Anlage, legt die Nachprüfung an, benachrichtigt die Zuständigen und schlägt ein Ticket vor. Jede Folge lässt sich am Prüfplan abschalten.
+- Anlagen: neuer Reiter „Laborprüfungen“ mit allen Prüfungen der Anlage und ihrer Unteranlagen; in der Historie der Anlage stehen sie ebenfalls.
+- Leitstand, Schnellübersicht und „Übersicht Anlagen“ zeigen n.i.O.-Ergebnisse aus dem Labor, die noch nicht nachgeprüft sind.
+- Startseite: neue Kachel „Labor: Anträge, Proben und Warnhinweise“.
+
+### Geändert
+- Prüfaufträge: Fällt eine von Hand gewählte Fälligkeit auf einen freien Tag, fragt das PDH nach; automatische Prüfaufträge werden auf einen Arbeitstag vorverlegt.
+- Prüfpläne lassen sich abschalten, ohne sie zu löschen.
+
+### Sicherheit
+- Labor: Beantragen, Annehmen, Ablehnen und „Probe geliefert“ prüfen das Recht in der Abteilung des Auftrags; Nachrichten bekommt nur, wer den Prüfauftrag sehen darf; wer einen Antrag gestellt hat, erfährt Annahme oder Ablehnung immer.
+- Leitstand: Für Administratoren mit Stammabteilung gilt die Grenze ihrer Abteilung jetzt auch auf der Tafel.
+
 ## [0.82.537] – 2027-01-01
 
 ### Neu

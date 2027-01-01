@@ -469,7 +469,11 @@
         });
         el.body.appendChild(bar);
       },
-      complete: function () { return typeof win.pdhComplete === 'function' ? win.pdhComplete.apply(win, arguments) : null; },
+      // mit erneuertem Token und „Unterbrechen“ (pdh-card-work.js), sonst direkt
+      complete: function () {
+        var f = typeof win.pdhCardComplete === 'function' ? win.pdhCardComplete : win.pdhComplete;
+        return typeof f === 'function' ? f.apply(win, arguments) : null;
+      },
       camera: function () { return camera; },
       // Schreibweg eines Zwischenschritts (multipart wie das Absenden): fields = [[Name, Wert]], files = [[Name, Blob, Datei]]
       upload: function (url, fields, files) {
@@ -1385,8 +1389,8 @@
   });
 
   // ---- Vorgänge und Wartungen (terminal_wizard_vorg.go): Vorgang wählen, Aktion wählen, Person/Text, senden ----
-  var V_URL = { start: '/terminal/vorgaenge/start', warten: '/terminal/vorgaenge/warten', beenden: '/terminal/vorgaenge/beenden', ergaenzen: '/terminal/vorgaenge/ergaenzen' };
-  var V_ACTS = { start: 'Starten', warten: 'Wartet', beenden: 'Fertig melden', ergaenzen: 'Ergänzen' };
+  var V_URL = { start: '/terminal/vorgaenge/start', warten: '/terminal/vorgaenge/warten', beenden: '/terminal/vorgaenge/beenden', unterbrechen: '/terminal/vorgaenge/unterbrechen', ergaenzen: '/terminal/vorgaenge/ergaenzen' };
+  var V_ACTS = { start: 'Starten', warten: 'Wartet', beenden: 'Fertig melden', unterbrechen: 'Unterbrechen', ergaenzen: 'Ergänzen' };
 
   // Vorgänge eines Reiters: 'mine' = die der Person; sonst die Art. Mit nur einer Art gibt es keinen Reiter (alle).
   TW.vorgItems = function (vorg, tab) {
@@ -1411,8 +1415,9 @@
   TW.vorgActs = function (it, vorg) {
     if (!it || !vorg) return [];
     var ro = vorg.readOnly === true, can = !ro && it.canAct, out = [];
-    if (it.group === 'work') out.push({ id: 'warten', on: can }); else out.push({ id: 'start', on: can, label: it.group === 'wait' ? 'Weiter arbeiten' : 'Starten' });
-    if (it.group === 'work') out.push({ id: 'beenden', on: !ro && it.canDone }); // nur Laufendes nimmt der Server an
+    // Wartung mit Checkliste: Unterbrechen (bucht die Zeit, Notiz für den Nächsten) statt Warten
+    if (it.group === 'work') out.push({ id: it.check ? 'unterbrechen' : 'warten', on: can }); else out.push({ id: 'start', on: can, label: it.group === 'wait' ? 'Weiter arbeiten' : 'Starten' });
+    if (it.group === 'work') out.push(it.check ? { id: 'beenden', on: !ro && it.canDone, label: 'Checkliste' } : { id: 'beenden', on: !ro && it.canDone }); // nur Laufendes nimmt der Server an
     out.push({ id: 'ergaenzen', on: can });
     return out;
   };
@@ -1421,7 +1426,7 @@
     var st = ['vorgang', 'aktion'];
     if (s.act === 'ergaenzen') st.push('text');
     if (s.act === 'warten') st.push('wieder'); // Wiedervorlage mit einem Tipp (wait.go)
-    if (s.act === 'start' || (!env.card && (s.act === 'ergaenzen' || s.act === 'beenden'))) st.push('personen');
+    if (s.act === 'start' || (!env.card && (s.act === 'ergaenzen' || s.act === 'beenden' || s.act === 'unterbrechen'))) st.push('personen');
     return st;
   };
   var vorgDef = function (maintenance) {
@@ -1470,7 +1475,7 @@
           else if (vorg.readOnly && vorg.why) u.note(vorg.why);
           if (tabs.length) u.tabs(tabs, s.tab, function (id) { s.tab = id; u.redraw(); });
           var items = TW.vorgItems(vorg, s.tab).map(function (it) {
-            return { id: it.sel, label: it.title, sub: [it.status, it.wait || '', it.path, it.overdue ? 'überfällig' : ''].filter(Boolean).join(' · '), on: s.sel === it.sel };
+            return { id: it.sel, label: it.title, sub: [it.status, it.wait || '', it.here || '', it.path, it.overdue ? 'überfällig' : ''].filter(Boolean).join(' · '), on: s.sel === it.sel };
           });
           if (vorg.more && items.length) u.sub('… und ' + vorg.more + ' weitere offene Vorgänge (im PDH)');
           if (!items.length) { u.sub(maintenance ? 'Keine Wartung fällig.' : 'Keine offenen Vorgänge.'); u.nextOff(true); return; }
@@ -1492,6 +1497,7 @@
             }, function () { s.vDetBusy = ''; s.vDetail[it.sel] = { none: true }; });
           }
           var rows = [['Vorgang', it.title], ['Wo', it.path || ''], ['Stand', it.status + (it.overdue ? ' – überfällig' : '') + (it.wait ? ' · ' + it.wait : '')]];
+          if (it.here) rows.push(['Rundgang', it.here]);
           if (it.due) rows.push(['Fällig', it.due]);
           if (it.people && it.people.length) rows.push(['Dabei', it.people.map(function (p) { return p.name; }).join(', ')]);
           if (det && det.desc) rows.push(['Beschreibung', det.desc]);
@@ -1503,7 +1509,7 @@
           u.nextOff(true);
           u.grid(items, function (c) {
             u.touch();
-            if (c.id === 'pdh') { u.post('/terminal/pdh', [['next', '/maintenance/tasks/' + it.id]]); return; }
+            if (c.id === 'pdh') { u.post('/terminal/pdh', [['next', '/maintenance/tasks/' + it.id + (it.stations && it.stations[0] ? '?station=' + it.stations[0] : '')]]); return; }
             s.act = c.id;
             u.next();
           }, 'aktion');
@@ -1565,7 +1571,7 @@
         var p = String(s.sel || '').split(':');
         var f = [['type', p[0] || ''], ['id', p.slice(1).join(':')]];
         if (s.act === 'start') (s.ppl || []).forEach(function (id) { f.push(['people', id]); });
-        else if (s.act === 'ergaenzen' || s.act === 'beenden') { if (!s.person && s.who) f.push(['who', s.who]); }
+        else if (s.act === 'ergaenzen' || s.act === 'beenden' || s.act === 'unterbrechen') { if (!s.person && s.who) f.push(['who', s.who]); }
         if (s.act === 'ergaenzen') f.push(['text', String(s.text || '').trim()]);
         if (s.act === 'warten') f.push(['wait', s.wait || '1w']);
         return { url: V_URL[s.act], fields: f, files: [], sig: s.act + '|' + s.sel + '|' + (s.ppl || []).join(',') + '|' + (s.who || '') + '|' + (s.act === 'ergaenzen' ? s.text : s.act === 'warten' ? s.wait || '1w' : '') };
@@ -1576,7 +1582,7 @@
         if (!b || !b.token) return false;
         if (!u.hasComplete()) { u.note('Der Abschluss-Assistent fehlt – bitte im PDH abschließen.'); return true; }
         u.hold(true); // solange der Abschluss-Assistent offen ist, kehrt das Terminal nicht zur Startseite zurück
-        u.complete(b.type, b.id, function () { u.hold(false); u.go(u.data.home); }, { token: b.token, who: b.who, pre: b.pre || [], onCancel: function () { u.hold(false); } });
+        u.complete(b.type, b.id, function () { u.hold(false); u.go(u.data.home); }, Object.assign({}, b, { pre: b.pre || [], whoID: s.person ? '' : s.who || '', onCancel: function () { u.hold(false); } }));
         return true;
       }
     };

@@ -92,6 +92,20 @@ func (h *Handler) calcBlockText(ctx context.Context, what, by string, args ...st
 		}
 		return what + " Quelle für Messwerte an " + quotedNames(assets) + " – bitte zuerst dort im Reiter „Messwerte“ die Quelle entfernen."
 	}
+	// Merkmale von Prüfplänen, die ihren Wert von hier übernehmen (lab_conn.go)
+	plans, err := h.labSourceUsers(ctx, by, args...)
+	switch {
+	case err != nil:
+		componentLog("labor").Error().Err(err).Str("art", by).Msg("quellen der prüfpläne lesen")
+		return errCalcGuardUnknown
+	case len(plans) > 0:
+		if what == "" {
+			what = "Die Zuordnung ist"
+		} else {
+			what += " die"
+		}
+		return what + " Quelle für Merkmale der Prüfpläne " + quotedNames(plans) + " – bitte zuerst dort die Quelle entfernen."
+	}
 	users, err := h.calcInputUsers(ctx, by, args...)
 	switch {
 	case err != nil:

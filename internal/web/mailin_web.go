@@ -21,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"pdh/internal/core/mailin"
+	"pdh/internal/core/recmove"
 	"pdh/internal/core/vorgnr"
 	"pdh/internal/modules/attachments"
 )
@@ -154,7 +155,8 @@ func (h *Handler) mailinMayAdmin(r *http.Request) bool {
 
 func (h *Handler) mailinRows(ctx context.Context, lang, where string, limit int, args ...any) ([]mailinRow, error) {
 	rows, err := h.db.Query(ctx, `SELECT m.id::text, b.name, m.from_addr, m.from_name, m.subject, m.body, m.received_at, m.status, m.reason,
-			m.auth_pass, m.auth_detail, m.kind, m.ref_type, COALESCE(m.ref_id::text, ''), COALESCE(m.ref_code, ''), m.reply_code
+			m.auth_pass, m.auth_detail, m.kind, m.ref_type, COALESCE(m.ref_id::text, ''), COALESCE(m.ref_code, ''), m.reply_code,
+			COALESCE((SELECT d.infrastructure_id::text FROM downtimes d WHERE m.ref_type = 'downtime' AND d.id = m.ref_id), '')
 		FROM mailin_messages m JOIN mailin_mailboxes b ON b.id = m.mailbox_id WHERE `+where+`
 		ORDER BY m.received_at DESC LIMIT `+fmt.Sprint(limit), args...)
 	if err != nil {
@@ -165,8 +167,9 @@ func (h *Handler) mailinRows(ctx context.Context, lang, where string, limit int,
 	for rows.Next() {
 		var m mailinRow
 		var rec time.Time
+		var infra string
 		if err := rows.Scan(&m.ID, &m.Mailbox, &m.From, &m.FromName, &m.Subject, &m.Body, &rec, &m.Status, &m.Reason, &m.AuthPass,
-			&m.AuthText, &m.Kind, &m.RefType, &m.RefID, &m.RefCode, &m.ReplyCode); err != nil {
+			&m.AuthText, &m.Kind, &m.RefType, &m.RefID, &m.RefCode, &m.ReplyCode, &infra); err != nil {
 			return nil, err
 		}
 		m.ReceivedText = rec.In(workLocation).Format("02.01.2006 15:04")
@@ -186,9 +189,16 @@ func (h *Handler) mailinRows(ctx context.Context, lang, where string, limit int,
 		}
 		switch m.RefType {
 		case "ticket":
-			m.RefLink = "/tickets/" + m.RefID
+			m.KindText = tr(lang, "Ticket")
 		case "fault":
-			m.RefLink = "/faults/" + m.RefID
+			m.KindText = tr(lang, "Störung")
+		case "setup": // umgewandelt, ebenso Stillstand
+			m.KindText = tr(lang, "Rüstzeit")
+		case "downtime":
+			m.KindText = tr(lang, "Stillstand")
+		}
+		if m.RefID != "" {
+			m.RefLink = recmove.DetailURL(m.RefType, m.RefID, infra)
 		}
 		out = append(out, m)
 	}

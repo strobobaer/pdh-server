@@ -1198,6 +1198,25 @@
 </figure>
 {{end}}
 
+{{define "hb-fig-rundgang-pause"}}
+<figure class="hb-fig">
+<svg viewBox="0 0 640 176" role="img" aria-label="Fenster Wartung unterbrechen mit Dauer und Zeitraum, Station, Notiz für den Nächsten und dem Knopf Unterbrechen; daneben der Auftrag mit dem Schild unterbrochen, Station 3 von 5, dem Hinweis wer unterbrochen hat, und dem Knopf Weiter durchführen">
+  <rect class="bg" x="1" y="1" width="638" height="174" rx="8"/>
+  <rect class="win" x="12" y="12" width="300" height="152" rx="8"/><text x="26" y="34" class="t-b">Wartung unterbrechen</text>
+  <text x="26" y="56" class="t-m">Dauer (Minuten)</text><rect class="ctl" x="130" y="43" width="44" height="20" rx="4"/><text x="138" y="57">42</text><text x="184" y="57" class="t-m">08:10 – 08:52</text>
+  <text x="26" y="82" class="t-m">Unterbrochen bei</text><rect class="ctl" x="130" y="69" width="168" height="20" rx="4"/><text x="138" y="83">Station 3 · Presse</text>
+  <text x="26" y="108" class="t-m">Notiz</text><rect class="ctl" x="130" y="95" width="168" height="20" rx="4"/><text x="138" y="109">Schlüssel im Büro</text>
+  <rect class="ac" x="198" y="130" width="100" height="24" rx="4"/><text x="248" y="146" class="t-w t-c">Unterbrechen</text>
+  <text x="330" y="92" class="t-b">→</text>
+  <rect class="win" x="352" y="12" width="276" height="152" rx="8"/><text x="366" y="34" class="t-b">Schichtrundgang Halle 2</text>
+  <rect class="am" x="366" y="44" width="170" height="20" rx="4"/><text x="374" y="58">unterbrochen · Station 3/5</text>
+  <text x="366" y="86" class="t-m">Unterbrochen von Max Muster, 08:52</text><text x="366" y="104" class="t-m">Notiz: Schlüssel im Büro</text>
+  <rect class="ac" x="484" y="130" width="130" height="24" rx="4"/><text x="549" y="146" class="t-w t-c">Weiter durchführen</text>
+</svg>
+<figcaption>Links das Fenster „Unterbrechen“, rechts derselbe Auftrag an einem anderen Gerät: Er zeigt, wer wo unterbrochen hat, und geht dort weiter.</figcaption>
+</figure>
+{{end}}
+
 {{define "hb-fig-nachfrageband"}}
 <figure class="hb-fig">
 <svg viewBox="0 0 640 80" role="img" aria-label="Band oben auf der Seite: Wartungsfenster, Update durchführen? Noch 2:41 min, mit den Knöpfen Durchführen und Absagen">
@@ -1991,6 +2010,26 @@
   <rect class="bg" x="430" y="162" width="200" height="30" rx="6"/><text x="530" y="182" class="t-c">Protokoll erzeugen</text>
 </svg>
 <figcaption>Im Reiter Werte trägst du je Stück und Merkmal den Wert ein; Werte außerhalb der Grenzen sind markiert. Darunter speichern, bewerten bzw. zur Freigabe vorschlagen und das Protokoll erzeugen.</figcaption>
+</figure>
+{{end}}
+
+{{/* Labor: Weg eines Auftrags (0.82.537) */}}
+{{define "hb-fig-lab-flow"}}
+<figure class="hb-fig">
+<svg viewBox="0 0 640 130" role="img" aria-label="Weg eines Prüfauftrags: beantragt, Probe angefordert, Probe geliefert, in Prüfung, bewertet; bei n.i.O. folgt eine Nachprüfung">
+  <rect class="bg3" x="10" y="14" width="112" height="34" rx="8"/><text x="66" y="36" class="t-c t-b">Beantragt</text>
+  <text x="129" y="36" class="t-c">→</text>
+  <rect class="bg3" x="137" y="14" width="112" height="34" rx="8"/><text x="193" y="36" class="t-c t-b">Angefordert</text>
+  <text x="256" y="36" class="t-c">→</text>
+  <rect class="bg3" x="264" y="14" width="112" height="34" rx="8"/><text x="320" y="36" class="t-c t-b">Geliefert</text>
+  <text x="383" y="36" class="t-c">→</text>
+  <rect class="bg3" x="391" y="14" width="112" height="34" rx="8"/><text x="447" y="36" class="t-c t-b">In Prüfung</text>
+  <text x="510" y="36" class="t-c">→</text>
+  <rect class="gr" x="518" y="14" width="112" height="34" rx="8"/><text x="574" y="36" class="t-c t-b">Bewertet</text>
+  <text x="66" y="66" class="t-c t-m">Produktion</text><text x="193" y="66" class="t-c t-m">Labor nimmt an</text><text x="320" y="66" class="t-c t-m">Probe ist da</text><text x="447" y="66" class="t-c t-m">Werte erfassen</text>
+  <rect class="bg" x="137" y="84" width="493" height="34" rx="8"/><text x="383" y="106" class="t-c">n.i.O.: Warnhinweis, Nachprüfung ab „Angefordert“, Nachricht, Ticketvorschlag</text>
+</svg>
+<figcaption>Ein Antrag wird angenommen, die Probe angefordert und geliefert, danach geprüft und bewertet. Ist das Ergebnis n.i.O., beginnt die Nachprüfung wieder bei der Anforderung der Probe.</figcaption>
 </figure>
 {{end}}
 
