@@ -17,13 +17,16 @@ func (d Definition) ProtocolTemplate(key string, k protocol.Kind, name string) (
 		return protocol.Template{}, errors.New("die Definition hat keinen Master oder keine Seite")
 	}
 	t := d.pageTemplate(d.Pages[0])
-	if d.Sessions && k == protocol.KindMaintenance {
-		t.Body = withSessions(t.Body, d.width()-2*t.Margin)
-	}
 	t.Key, t.Kind, t.Name = key, k, name
 	t.HeadMode, t.FootMode, t.Landscape = d.HeadMode, d.FootMode, d.Format.Orientation == "L"
 	fill := Kind(k) == KindFormFill
+	sessions := func() {
+		if d.Sessions && k == protocol.KindMaintenance {
+			placeSessions(&t, d.width())
+		}
+	}
 	if !d.AllPages && !fill {
+		sessions()
 		return t, nil
 	}
 	for _, pg := range d.Pages[1:] {
@@ -38,6 +41,7 @@ func (d Definition) ProtocolTemplate(key string, k protocol.Kind, name string) (
 		t.More = append(t.More, protocol.PageSet{When: when, Margin: p.Margin, HeaderH: p.HeaderH, FooterH: p.FooterH, DocHeaderH: p.DocHeaderH,
 			Header: p.Header, Body: p.Body, Footer: p.Footer})
 	}
+	sessions()
 	return t, nil
 }
 

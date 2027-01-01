@@ -3,11 +3,15 @@
 package web
 
 import (
+	"errors"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
+
+	"pdh/internal/modules/maintenance"
 )
 
 func (x *roundEnv) step(station string) string {
@@ -55,10 +59,10 @@ func TestTerminalRoundFreePoints(t *testing.T) {
 
 	x.e.exec(`UPDATE users SET terminal_free = true WHERE id = $1::uuid`, x.term)
 	for name, page := range map[string]string{"Liste": x.bar("", x.devCookie), "Fenster": x.bar(sel, x.devCookie), "Fertig": x.bar(sel+"&act=fertig", x.devCookie)} {
-		if !strings.Contains(page, "Rundgang: Sicht") || !strings.Contains(page, "Station 2 von 3 hier") {
+		if !strings.Contains(page, "Rundgang: Sicht") || !strings.Contains(page, "Station hier") {
 			t.Errorf("%s: Rundgang fehlt", name)
 		}
-		for _, secret := range []string{"RG-Rundgang", "RG-Geheimtext", "RGHalle", "Punkt woanders", foreign, hall, `vorgaenge/beenden" class="vb-form"`} {
+		for _, secret := range []string{"RG-Rundgang", "RG-Geheimtext", "RGHalle", "Punkt woanders", "von 3", foreign, hall, `vorgaenge/beenden" class="vb-form"`} {
 			if strings.Contains(page, secret) {
 				t.Errorf("%s zeigt %q", name, secret)
 			}
@@ -143,5 +147,138 @@ func TestTerminalRoundFreePoints(t *testing.T) {
 	x.pdhEnv.card(x.card)
 	if c, _ := post(form(own, "7", "4,5", "1", x.anna)); c != http.StatusForbidden || x.stepVal(own) != "4,5|1" {
 		t.Errorf("mit Karte: %d", c)
+	}
+}
+
+// Was im Fenster „Punkte hier“ niemand anfasst, bleibt wörtlich stehen; zweimal Absenden schreibt einmal.
+func TestTerminalRoundPointsUntouched(t *testing.T) {
+	x := newRoundEnv(t, false)
+	x.e.exec(`UPDATE users SET terminal_free = true WHERE id = $1::uuid`, x.term)
+	own := x.step(x.sub)
+	sel := "maintenance:" + x.task
+	history := func() int {
+		return x.e.count(`SELECT COUNT(*) FROM record_history WHERE ref_id = $1::uuid AND field_name = 'Checkliste'`, x.task)
+	}
+	text := "erste Zeile\nzweite Zeile\r\ndritte"
+	x.e.exec(`UPDATE maintenance_task_steps SET item_type = 'text', value = $2, done = true, version = 3 WHERE id = $1::uuid`, own, text)
+	page := strings.ReplaceAll(x.bar(sel, x.devCookie), "\r\n", "\n")
+	if !regexp.MustCompile(`<textarea name="v:` + own + `"[^>]*>erste Zeile\nzweite Zeile\ndritte</textarea>`).MatchString(page) {
+		t.Error("mehrzeiliger Text steht nicht in einem Textfeld")
+	}
+	send := func(v, o, n string) string {
+		t.Helper()
+		rec := x.postBar("/terminal/vorgaenge/punkte", "maintenance", x.task, url.Values{"who": {x.anna}, "v:" + own: {v}, "o:" + own: {o}, "n:" + own: {n}})
+		if rec.Code != http.StatusSeeOther {
+			t.Fatalf("absenden: %d %s", rec.Code, rec.Body.String())
+		}
+		return rec.Header().Get("Location")
+	}
+	// so sendet der Browser: Umbrüche als \r\n, das versteckte Feld unverändert
+	send("erste Zeile\r\nzweite Zeile\r\ndritte", text, "3")
+	if v := x.stepVal(own); v != text+"|3" || history() != 0 {
+		t.Errorf("unberührter Text geändert: %q, Verlauf %d", v, history())
+	}
+	send("neu\r\nzwei", text, "3")
+	send("neu\r\nzwei", text, "3") // doppelt abgesendet
+	if v := x.stepVal(own); v != "neu\nzwei|4" {
+		t.Errorf("geänderter Text: %q", v)
+	}
+	if n := history(); n != 1 {
+		t.Errorf("doppelt abgesendet: %d Einträge im Verlauf", n)
+	}
+	// Leeren heißt im Verlauf nicht „erfasst“
+	send("", "neu\nzwei", "4")
+	if v := x.stepVal(own); v != "|5" {
+		t.Errorf("geleert: %q", v)
+	}
+	if n := x.e.count(`SELECT COUNT(*) FROM record_history r WHERE ref_id = $1::uuid AND field_name = 'Checkliste' AND r::text LIKE '%Am Terminal zurückgesetzt%'`, x.task); n != 1 || history() != 2 {
+		t.Errorf("Verlauf beim Leeren: %d von %d", n, history())
+	}
+
+	// Anlagenwert mit Auswahl: Der gespeicherte Wert steht nicht mehr in der Liste
+	set := x.e.id(`INSERT INTO field_sets (module, name) VALUES ('infrastructure', $1) RETURNING id::text`, "RG Satz "+x.e.sfx)
+	t.Cleanup(func() { x.e.exec(`DELETE FROM field_sets WHERE id = $1::uuid`, set) })
+	field := x.e.id(`INSERT INTO field_defs (field_set_id, name, field_type) VALUES ($1::uuid, 'Farbe', 'select') RETURNING id::text`, set)
+	x.e.exec(`INSERT INTO field_options (field_id, value) VALUES ($1::uuid, 'grün'), ($1::uuid, 'gelb')`, field)
+	x.e.exec(`INSERT INTO field_measures (field_id, kind) VALUES ($1::uuid, 'state')`, field)
+	x.e.exec(`INSERT INTO record_field_sets (module, record_id, field_set_id) VALUES ('infrastructure', $1::uuid, $2::uuid)`, x.sub, set)
+	x.e.exec(`UPDATE maintenance_task_steps SET measure_field_id = $2::uuid, measure_infra_id = station_infra_id, value = 'rot', done = true WHERE id = $1::uuid`, own, field)
+	page = x.bar(sel, x.devCookie)
+	if !strings.Contains(page, `<option value="rot" selected>`) || !strings.Contains(page, `<option value="gelb">`) {
+		t.Error("gespeicherte Auswahl fehlt in der Liste oder ist nicht gewählt")
+	}
+	send("rot", "rot", "5")
+	if v := x.stepVal(own); v != "rot|5" {
+		t.Errorf("unberührte Auswahl geändert: %q", v)
+	}
+}
+
+// Vom fremden Auftrag verrät das freie Terminal weder Status noch Termin noch die Zahl der übrigen Stationen, und die
+// Punkte hängen am Schalter „Wartungen“ – gleich, was das Formular als Art nennt.
+func TestTerminalRoundFreeHidesOrder(t *testing.T) {
+	x := newRoundEnv(t, false)
+	x.e.exec(`UPDATE users SET terminal_free = true WHERE id = $1::uuid`, x.term)
+	own := x.step(x.sub)
+	row := func() string {
+		page := x.bar("", x.devCookie)
+		i := strings.Index(page, "sel=maintenance:"+x.task)
+		if i < 0 {
+			return ""
+		}
+		start, end := strings.LastIndex(page[:i], "<li"), strings.Index(page[i:], "</li>")
+		return page[start : i+end]
+	}
+	open := row()
+	if open == "" {
+		t.Fatal("Rundgang fehlt")
+	}
+	x.e.exec(`UPDATE maintenance_tasks SET status = 'in_progress', due_date = NOW() + INTERVAL '9 days' WHERE id = $1::uuid`, x.task)
+	if work := row(); work != open {
+		t.Errorf("Zeile verrät den Status:\n%s\n%s", open, work)
+	}
+	dlg := between(x.bar("maintenance:"+x.task, x.devCookie), "data-bar-dialog", "</form>")
+	for _, secret := range []string{"In Arbeit", "fällig", "von 3"} {
+		if dlg == "" || strings.Contains(dlg, secret) {
+			t.Errorf("Fenster zeigt %q", secret)
+		}
+	}
+	// zweite Station hier: beide mit Namen
+	x.e.exec(`INSERT INTO maintenance_task_steps (task_id, station_infra_id, checklist_name, sort_order, label) VALUES ($1::uuid, $2::uuid, 'Sicht', 9, 'Leckage')`, x.task, x.plant)
+	if r := row(); !strings.Contains(r, "Stationen hier: ") {
+		t.Errorf("zwei Stationen hier: %s", r)
+	}
+
+	// „Wartungen“ aus: nichts zu sehen, nichts zu speichern, auch nicht mit einer anderen Art im Formular
+	x.e.exec(`INSERT INTO terminal_settings (user_id, fn_wartungen) VALUES ($1::uuid, false) ON CONFLICT (user_id) DO UPDATE SET fn_wartungen = false`, x.term)
+	if r := row(); strings.Contains(r, "act=punkte") {
+		t.Error("ohne „Wartungen“: Knopf „Punkte hier“")
+	}
+	for _, typ := range []string{"maintenance", "ticket", ""} {
+		if rec := x.postBar("/terminal/vorgaenge/punkte", typ, x.task, url.Values{"who": {x.anna}, "v:" + own: {"1"}, "o:" + own: {""}, "n:" + own: {"0"}}); rec.Code != http.StatusNotFound {
+			t.Errorf("ohne „Wartungen“, Art %q: %d", typ, rec.Code)
+		}
+	}
+	if v := x.stepVal(own); v != "|0" {
+		t.Errorf("ohne „Wartungen“ gespeichert: %s", v)
+	}
+}
+
+// Wird der Auftrag zwischen Anzeigen und Speichern abgeschlossen, schreibt der Kern nichts mehr.
+func TestTerminalRoundClosedMeanwhile(t *testing.T) {
+	x := newRoundEnv(t, false)
+	own, v := x.step(x.sub), 0
+	in := maintenance.StepSave{TaskID: x.task, StepRef: own, Value: "1", Done: true, UserID: x.anna, Version: &v, Strict: true, OnlyOpen: true}
+	for _, st := range []string{"done", "skipped"} {
+		x.e.exec(`UPDATE maintenance_tasks SET status = $2::maintenance_status WHERE id = $1::uuid`, x.task, st)
+		if _, err := x.h.maint.SaveStepWith(t.Context(), in); !errors.Is(err, maintenance.ErrTaskClosed) {
+			t.Errorf("%s: %v", st, err)
+		}
+	}
+	if got := x.stepVal(own); got != "|0" {
+		t.Errorf("trotzdem gespeichert: %s", got)
+	}
+	x.e.exec(`UPDATE maintenance_tasks SET status = 'in_progress' WHERE id = $1::uuid`, x.task)
+	if _, err := x.h.maint.SaveStepWith(t.Context(), in); err != nil || x.stepVal(own) != "erledigt|1" {
+		t.Errorf("laufender Auftrag: %v %s", err, x.stepVal(own))
 	}
 }

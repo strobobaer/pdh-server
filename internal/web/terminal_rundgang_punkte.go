@@ -11,10 +11,12 @@ package web
 // Abschnitt, keine Zeit, kein Statuswechsel. Starten, Warten, Ergänzen, Unterbrechen und Abschließen bleiben zu (vorgCan).
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -45,6 +47,9 @@ func (h *Handler) roundPoints(ctx context.Context, tree terminalPlantTree, taskI
 	for _, s := range steps {
 		if s != nil && tree.roundPointHere(s.StationInfraID, s.MeasureInfraID) {
 			s.CheckedBy, s.UpdatedBy, s.PrevBy, s.PrevValue, s.PrevAt = "", "", "", "", nil
+			if s.Value != "" && len(s.Options) > 0 && !slices.Contains(s.Options, s.Value) {
+				s.Options = append([]string{s.Value}, s.Options...) // nicht mehr in der Liste: bleibt gewählt, sonst leert das Speichern ihn
+			}
 			out = append(out, s)
 		}
 	}
@@ -60,6 +65,7 @@ func (h *Handler) roundMask(ctx context.Context, tree terminalPlantTree, items [
 			continue
 		}
 		it.Title, it.Infra, it.Desc, it.Wait, it.WaitDue, it.People, it.Mine = "Rundgang", "", "", "", false, nil, false
+		it.Group, it.Due, it.Overdue = "", "", false
 		points, err := h.roundPoints(ctx, tree, it.ID)
 		if err != nil {
 			componentLog("terminal").Error().Err(err).Msg("punkte des rundgangs lesen")
@@ -77,6 +83,28 @@ func (h *Handler) roundMask(ctx context.Context, tree terminalPlantTree, items [
 			it.Title += ": " + strings.Join(names, ", ")
 		}
 	}
+}
+
+// roundsLast: Rundgänge, von denen nur die Punkte hier zu sehen sind, stehen hinter den übrigen Wartungen, geordnet
+// nach ihrer Station. Ihr Platz in der Liste verriete sonst, ob am Auftrag gearbeitet wird.
+func roundsLast(items []vorgItem) {
+	slices.SortStableFunc(items, func(a, b vorgItem) int {
+		switch {
+		case a.Only != b.Only && b.Only:
+			return -1
+		case a.Only != b.Only:
+			return 1
+		case a.Only:
+			return cmp.Or(cmp.Compare(a.Path, b.Path), cmp.Compare(a.Title, b.Title), cmp.Compare(a.ID, b.ID))
+		}
+		return 0
+	})
+}
+
+// roundText: Text zum Vergleichen und Speichern. Der Browser sendet Zeilenumbrüche als \r\n, gespeichert sind sie
+// auch als \n.
+func roundText(s string) string {
+	return strings.TrimSpace(strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(s))
 }
 
 // TerminalVorgaengePunkte: POST /terminal/vorgaenge/punkte – siehe oben. Mit Karte, in „Nur mit Karte“ und ohne den
@@ -137,33 +165,58 @@ func (h *Handler) TerminalVorgaengePunkte(w http.ResponseWriter, r *http.Request
 		fail(err, "punkte des rundgangs lesen")
 		return
 	}
-	var saved []string
-	failed := false
+	var saved, cleared []string
+	failed, gone := false, false
 	for _, s := range points { // nur erlaubte Punkte, nie Kennungen aus der Anfrage
 		version, err := strconv.Atoi(r.PostForm.Get("n:" + s.ID))
 		if err != nil {
 			continue // nicht gezeigt
 		}
-		value := strings.TrimSpace(r.PostForm.Get("v:" + s.ID))
-		if value == strings.TrimSpace(r.PostForm.Get("o:"+s.ID)) {
+		value := roundText(r.PostForm.Get("v:" + s.ID))
+		if value == roundText(r.PostForm.Get("o:"+s.ID)) {
 			continue // nicht geändert
 		}
-		_, err = h.maint.SaveStepWith(r.Context(), maintenance.StepSave{TaskID: it.ID, StepRef: s.ID, Value: value, Done: value != "",
-			UserID: actor.ID, Version: &version, Strict: true, Allow: tree.roundPointHere})
+		now, err := h.maint.SaveStepWith(r.Context(), maintenance.StepSave{TaskID: it.ID, StepRef: s.ID, Value: value, Done: value != "",
+			UserID: actor.ID, Version: &version, Strict: true, Allow: tree.roundPointHere, OnlyOpen: true})
+		if errors.Is(err, maintenance.ErrTaskClosed) || errors.Is(err, maintenance.ErrTaskArchived) {
+			gone = true
+			break
+		}
 		if err != nil {
 			failed = true
 			componentLog("terminal").Info().Err(err).Str("auftrag", it.ID).Msg("punkt am freien terminal nicht gespeichert")
 			continue
 		}
-		saved = append(saved, s.Label)
+		switch {
+		case now != nil && now.Unchanged: // schon gespeichert, z. B. zweimal abgesendet
+		case value == "":
+			cleared = append(cleared, s.Label)
+		default:
+			saved = append(saved, s.Label)
+		}
 	}
-	if len(saved) > 0 {
+	if len(saved)+len(cleared) > 0 {
 		var first, last, uname string
 		_ = h.db.QueryRow(r.Context(), `SELECT first_name, last_name, username FROM users WHERE id = $1::uuid`, uid).Scan(&first, &last, &uname)
 		c.TermName = displayUserName(first, last, uname)
-		h.vorgHistory(r.Context(), historyRef(it.Type), it.ID, "update", "Checkliste", "", strings.Join(saved, ", "),
-			fmt.Sprintf("Am Terminal erfasst (%d Punkte): %s", len(saved), c.note(strings.TrimSpace(actor.FirstName+" "+actor.LastName))),
-			c.actorID(), act.via(), c.TermName, []string{actor.ID})
+		who := c.note(strings.TrimSpace(actor.FirstName + " " + actor.LastName))
+		note := func(labels []string, text string, old bool) {
+			if len(labels) == 0 {
+				return
+			}
+			from, to := "", strings.Join(labels, ", ")
+			if old {
+				from, to = to, ""
+			}
+			h.vorgHistory(r.Context(), historyRef(it.Type), it.ID, "update", "Checkliste", from, to,
+				fmt.Sprintf("%s (%d Punkte): %s", text, len(labels), who), c.actorID(), act.via(), c.TermName, []string{actor.ID})
+		}
+		note(saved, "Am Terminal erfasst", false)
+		note(cleared, "Am Terminal zurückgesetzt", true)
+	}
+	if gone {
+		vorgBack(w, r, "gone")
+		return
 	}
 	if failed {
 		vorgBack(w, r, "teil")

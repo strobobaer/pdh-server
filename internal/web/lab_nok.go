@@ -301,7 +301,7 @@ func (h *Handler) boardLabWarnings(r *http.Request, b *leitstand) []BoardLabWarn
 	return out
 }
 
-// boardLabHints: dieselben Warnhinweise ohne Anmeldung – nur der Name der Anlage, nie Auftrag, Nummer, Werte, Personen
+// boardLabHints: dieselben Warnhinweise ohne Anmeldung – nur der Name der Anlage, nie ihr Ort im Anlagenbaum, Auftrag, Nummer, Werte, Personen
 // oder eine Kennung (Anwender 01.01.2027). sc ist die Sicht der leeren Person: Anlagen im Bau fehlen. Bei einem Fehler nichts.
 func (h *Handler) boardLabHints(ctx context.Context, b *leitstand, sc *deptScope) []string {
 	if h.db == nil {
@@ -312,10 +312,10 @@ func (h *Handler) boardLabHints(ctx context.Context, b *leitstand, sc *deptScope
 		lock = " AND " + lock
 	}
 	rows, err := h.db.Query(ctx, `WITH RECURSIVE tree AS (
-			SELECT id, name::text AS path FROM infrastructure WHERE parent_id IS NULL AND active AND hidden_at IS NULL
-			UNION ALL SELECT i.id, tree.path || ' › ' || i.name FROM infrastructure i JOIN tree ON i.parent_id = tree.id WHERE i.active AND i.hidden_at IS NULL)
-		SELECT DISTINCT tree.path FROM tree JOIN lab_orders o ON o.infrastructure_id = tree.id WHERE TRUE`+labBoardCond(b)+lock+`
-		ORDER BY tree.path LIMIT `+strconv.Itoa(labBoardLimit), args...)
+			SELECT id, name::text FROM infrastructure WHERE parent_id IS NULL AND active AND hidden_at IS NULL
+			UNION ALL SELECT i.id, i.name::text FROM infrastructure i JOIN tree ON i.parent_id = tree.id WHERE i.active AND i.hidden_at IS NULL)
+		SELECT DISTINCT tree.name FROM tree JOIN lab_orders o ON o.infrastructure_id = tree.id WHERE TRUE`+labBoardCond(b)+lock+`
+		ORDER BY tree.name LIMIT `+strconv.Itoa(labBoardLimit), args...)
 	var out []string
 	if err == nil {
 		out, err = pgx.CollectRows(rows, pgx.RowTo[string])

@@ -124,8 +124,8 @@ func (h *Handler) myOpenWorkIn(ctx context.Context, scope *deptScope, uid string
 	return out, rows.Err()
 }
 
-// appAddWait: wartende Vorgänge tragen „wait_until“ (Datum oder null) – Termin der
-// Wiedervorlage; sie sind nicht überfällig. Ausnahme: unterbrochene Wartungen ohne Termin (sqlMaintLate, wait.go).
+// appAddWait: wartende Vorgänge tragen „wait_until“ (Datum oder null) – Termin der Wiedervorlage. Dazu trägt jeder Vorgang
+// „late“: offen und überfällig. Wartende sind es nicht, außer unterbrochenen Wartungen, deren Termin zählt (sqlMaintLate, wait.go).
 func (h *Handler) appAddWait(ctx context.Context, items []map[string]any) {
 	var ids []string
 	for _, it := range items {
@@ -144,7 +144,17 @@ func (h *Handler) appAddWait(ctx context.Context, items []map[string]any) {
 			}
 		}
 	}
+	counts, today := h.maintLate(ctx, ids), listToday().Format("2006-01-02")
+	for _, it := range items {
+		id, _ := it["id"].(string)
+		due, _ := it["due"].(string)
+		status, _ := it["status"].(string)
+		it["late"] = due != "" && due < today && !appClosedStatus[status] && (status != waitStatus || counts[id])
+	}
 }
+
+// appClosedStatus: abgeschlossen, in allen Arten.
+var appClosedStatus = map[string]bool{"resolved": true, "closed": true, "done": true, "skipped": true}
 
 // appAddAssignees: „assignees“ – alle Zuständigen [{id, name}], die Hauptperson zuerst; niemand = [].
 // Eine Abfrage je Vorgangsart, nicht je Vorgang.

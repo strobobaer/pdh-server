@@ -687,7 +687,7 @@ func (h *Handler) workCards(r *http.Request, k workKind, where, order string, cl
 	return out
 }
 
-// workLate: unterbrochene Wartungen ohne Wiedervorlage sind fällig und überfällig wie jede offene.
+// workLate: unterbrochene Wartungen, deren Termin zählt (sqlMaintLate), sind fällig und überfällig wie jede offene.
 func (h *Handler) workLate(ctx context.Context, k workKind, cards []workCard) {
 	if k.Key != "maintenance" {
 		return

@@ -105,7 +105,7 @@ func loadMyCalendar(h *Handler, ctx context.Context, uid string, _ WidgetInstanc
 			continue
 		}
 		sc, sa := sightSQL(scope, s.ref, "t", 2)
-		day := sqlPlanDay("t", "t.due_date") // Wartende am Termin der Wiedervorlage
+		day := sqlPlanDayOf(s.kind, "t", "t.due_date") // Wartende am Termin der Wiedervorlage
 		title := "t.title"
 		if art, ok := vorgnr.ArtOf(s.kind); ok {
 			title = vorgnr.SQLTitle(art, "t", title)

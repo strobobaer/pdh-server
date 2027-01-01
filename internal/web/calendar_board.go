@@ -496,7 +496,7 @@ func (h *Handler) buildCalendar(r *http.Request, board *leitstand) CalendarData 
 		args := []any{from, to, today}
 		sc, sa := sightSQL(scope, refType[s.kind], "t", len(args))
 		args = append(args, sa...)
-		day := sqlPlanDay("t", "COALESCE(t.due_date, t.created_at)") // Wartende am Termin der Wiedervorlage
+		day := sqlPlanDayOf(s.kind, "t", "COALESCE(t.due_date, t.created_at)") // Wartende am Termin der Wiedervorlage
 		titleSQL := "t.title"
 		if art, ok := vorgnr.ArtOf(s.kind); ok && !guest { // ohne Anmeldung keine Vorgangsnummern
 			titleSQL = vorgnr.SQLTitle(art, "t", titleSQL)

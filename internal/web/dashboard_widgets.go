@@ -729,8 +729,8 @@ func loadListMaintenance(h *Handler, ctx context.Context, uid string, _ WidgetIn
 	rows, err := h.db.Query(ctx, `
 		SELECT m.id::text, `+vorgnr.SQL(vorgnr.Wartung, "m")+`, m.title, COALESCE(i.name, ''), m.due_date::date, CASE WHEN `+sqlMaintLate("m")+` THEN 'open' ELSE m.status::text END, m.wait_until, COALESCE(m.priority::text, '')
 		FROM maintenance_tasks m LEFT JOIN infrastructure i ON i.id = m.infrastructure_id
-		WHERE m.status::text IN ('open','in_progress','pending') AND m.archived_at IS NULL AND `+sqlPlanDay("m", "m.due_date::date")+` <= CURRENT_DATE + 7`+cond+`
-		ORDER BY `+urgency.OrderBy("m.priority", sqlPlanDay("m", "m.due_date::date"), "m.created_at", "m.id")+` LIMIT 6`, args...)
+		WHERE m.status::text IN ('open','in_progress','pending') AND m.archived_at IS NULL AND `+sqlPlanDayOf("maintenance", "m", "m.due_date::date")+` <= CURRENT_DATE + 7`+cond+`
+		ORDER BY `+urgency.OrderBy("m.priority", sqlPlanDayOf("maintenance", "m", "m.due_date::date"), "m.created_at", "m.id")+` LIMIT 6`, args...)
 	if err != nil {
 		return nil, err
 	}

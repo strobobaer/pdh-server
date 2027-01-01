@@ -177,7 +177,7 @@ func (h *Handler) maintTab(r *http.Request) *maintTabData {
 	args := []any{first, end}
 	scope, sargs := sightSQL(h.requestScope(r), "maintenance_task", "t", len(args))
 	args = append(args, sargs...)
-	day := sqlPlanDay("t", "t.due_date") // Wartende am Termin der Wiedervorlage
+	day := sqlPlanDayOf("maintenance", "t", "t.due_date") // Wartende am Termin der Wiedervorlage
 	rows, err := h.db.Query(ctx, `
 		SELECT t.id::text, t.title, COALESCE(i.name, ''), COALESCE(t.assigned_to::text, ''), COALESCE(g.name, ''),
 		       COALESCE(p.estimated_min, 0), `+day+`, NOT `+sqlDueCounts("maintenance", "t")+`

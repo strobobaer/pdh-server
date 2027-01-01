@@ -32,6 +32,10 @@ func TestLabShiftPerDepartment(t *testing.T) {
 	plants := map[string]string{"A": e.infra("SA", e.dA, ""), "B": e.infra("SB", e.dB, ""), "unter": e.infra("SU", sub, "")}
 	plants["ohne"] = e.infra("SO", "", "")
 	plants["kind"] = e.infra("SK", "", plants["A"])
+	plants["enkel"] = e.infra("SE", "", plants["kind"]) // erbt über zwei Ebenen
+	if n := e.count(`SELECT COUNT(*) FROM infrastructure WHERE id::text = ANY($1) AND department_id IS NOT NULL`, []string{plants["kind"], plants["enkel"]}); n != 0 {
+		t.Fatal("Unteranlagen haben eine eigene Abteilung – der Test prüft das Erben nicht")
+	}
 	plans := map[string]string{}
 	for k, id := range plants {
 		plans[k] = e.plan("Plan "+k+" ", id, "", false, "each", d10("d"))
@@ -59,7 +63,7 @@ func TestLabShiftPerDepartment(t *testing.T) {
 		e.exec(`UPDATE departments SET shift_model_id = NULLIF($2,'')::uuid WHERE id = $1::uuid`, dept, m)
 	}
 	set(e.dA, three)
-	for k, want := range map[string]bool{"A": false, "unter": false, "kind": false, "B": true, "ohne": true} {
+	for k, want := range map[string]bool{"A": false, "unter": false, "kind": false, "enkel": false, "B": true, "ohne": true} {
 		if !has(k, s3) || has(k, s5) != want {
 			t.Errorf("%s: Schichten der Abteilung A falsch", k)
 		}
@@ -76,7 +80,7 @@ func TestLabShiftPerDepartment(t *testing.T) {
 	}
 	// Auslöser je Plan; die zweite Prüfung unter der Sperre (labFire) rechnet genauso
 	set(e.dB, two)
-	for k, want := range map[string]string{"A": "03:07", "B": "05:09"} {
+	for k, want := range map[string]string{"A": "03:07", "B": "05:09", "kind": "03:07", "enkel": "03:07"} { // mit allen Schichten wäre es überall 05:09
 		list, err := labDueSlots(e.ctx, e.pool, now, plans[k])
 		if err != nil || len(list) != 1 || list[0].Slot.In(workLocation).Format("15:04") != want {
 			t.Fatalf("%s: %v %v, erwartet %s", k, list, err, want)

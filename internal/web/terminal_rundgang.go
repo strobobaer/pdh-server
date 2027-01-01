@@ -20,7 +20,7 @@ const terminalTokenPause = "pause"
 // terminalRound: Stationen eines Rundgangs, die an diesem Terminal liegen.
 type terminalRound struct {
 	Here []string // Anlagen dieser Stationen in der Reihenfolge des Rundgangs
-	Text string   // „Station 3 von 5 hier“
+	Text string   // „Station 3 von 5 hier“; bei Only ohne Nummern und Gesamtzahl
 	Only bool     // nur über „Freier Terminal-Benutzer“ sichtbar: nichts vom Auftrag zeigen, nur die Punkte hier
 }
 
@@ -56,6 +56,18 @@ func (h *Handler) terminalRounds(ctx context.Context, tree terminalPlantTree) (m
 			if tree.ok(s) {
 				t.Here, nos = append(t.Here, s), append(nos, fmt.Sprint(i+1))
 			}
+		}
+		if t.Only { // wie viele Stationen der Rundgang sonst noch hat, geht hier niemanden etwas an
+			t.Text = "Station hier"
+			if len(t.Here) > 1 {
+				var names []string
+				for _, s := range t.Here {
+					names = append(names, tree.Nodes[s].Name)
+				}
+				t.Text = "Stationen hier: " + strings.Join(names, ", ")
+			}
+			out[id] = t
+			continue
 		}
 		word := "Station"
 		if len(nos) > 1 {

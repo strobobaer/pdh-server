@@ -80,10 +80,12 @@ func waitIsDue(status string, until *time.Time, now time.Time) bool {
 // sqlNotWaiting gehört zu jeder Bedingung „überfällig“ (a = Alias der Vorgangstabelle); bei Wartungen sqlDueCounts.
 func sqlNotWaiting(a string) string { return a + `.status::text <> '` + waitStatus + `'` }
 
-// sqlMaintLate: unterbrochene Wartung ohne Wiedervorlage – ihr Termin zählt wie bei jeder offenen (Anwender 01.01.2027).
-// Mit eingetragener Wiedervorlage gilt deren Termin.
+// sqlMaintLate: unterbrochene Wartung, deren Termin zählt wie bei jeder offenen (Anwender 01.01.2027): ohne Wiedervorlage
+// immer, mit Wiedervorlage erst, wenn deren Tag und der Termin vorbei sind. Bis dahin gilt die Wiedervorlage.
+// Enthält den heutigen Ortstag – nie in einer Variable des Pakets ablegen.
 func sqlMaintLate(a string) string {
-	return `(` + a + `.wait_until IS NULL AND ` + maintenance.PausedCond(a) + `)`
+	return `((` + a + `.wait_until IS NULL OR ` + a + `.wait_until < ` + sqlLocalToday() + ` AND ` + a + `.due_date < ` + sqlDayStart(0) + `) AND ` +
+		maintenance.PausedCond(a) + `)`
 }
 
 // sqlDueCounts: wie sqlNotWaiting, für die Art ref (auch „maintenance“): unterbrochene Wartungen zählen mit.
@@ -123,6 +125,14 @@ func (h *Handler) maintLate(ctx context.Context, ids []string) map[string]bool {
 func sqlPlanDay(a, dueExpr string) string {
 	return `(CASE WHEN ` + a + `.status::text = '` + waitStatus + `' AND ` + a + `.wait_until IS NOT NULL THEN GREATEST(` +
 		a + `.wait_until, CURRENT_DATE) ELSE ` + dueExpr + ` END)`
+}
+
+// sqlPlanDayOf: wie sqlPlanDay, für die Art ref: eine unterbrochene Wartung, deren Termin zählt, steht an ihrem Termin.
+func sqlPlanDayOf(ref, a, dueExpr string) string {
+	if ref == "maintenance" || ref == "maintenance_task" {
+		return `(CASE WHEN ` + sqlMaintLate(a) + ` THEN ` + dueExpr + ` ELSE ` + sqlPlanDay(a, dueExpr) + ` END)`
+	}
+	return sqlPlanDay(a, dueExpr)
 }
 
 // waitShortDE: „TT.MM.“, im anderen Jahr mit Jahr.

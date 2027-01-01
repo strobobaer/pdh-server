@@ -17,7 +17,7 @@
   <ul class="vb-list">
   {{range .Items}}<li class="vb-row {{.Group}}{{if .Mine}} mine{{end}}">
     <a class="vb-main" href="{{if or .CanPoints (and (eq .Type "maintenance") (not $.Fn.Wartungen))}}/terminal/info{{else}}/terminal/assistent/{{if eq .Type "maintenance"}}wartung{{else}}vorgaenge{{end}}{{end}}?sel={{.Sel}}"><b>{{.Title}}</b><small>{{if .Path}}{{.Path}}{{end}}{{if .Here}} · {{.Here}}{{end}}{{if .Due}}{{if .Path}} · {{end}}fällig {{.Due}}{{if .Overdue}} (überfällig){{end}}{{end}}{{if .Wait}} · <span class="{{if .WaitDue}}wait-mark{{end}}">{{.Wait}}</span>{{end}}{{if .PeopleNames}} · {{.PeopleNames}}{{end}}</small></a>
-    <span class="v-st {{.Group}}">{{.StatusLabel}}</span>
+    {{if not .Only}}<span class="v-st {{.Group}}">{{.StatusLabel}}</span>{{end}}
     {{if .CanAct}}<div class="vb-act">
       <a class="t-btn" href="{{if and (eq .Type "maintenance") (not $.Fn.Wartungen)}}/terminal/info{{else}}/terminal/assistent/{{if eq .Type "maintenance"}}wartung{{else}}vorgaenge{{end}}{{end}}?sel={{.Sel}}&amp;act=ergaenzen"><i class="ti ti-message-plus" aria-hidden="true"></i> Ergänzen</a>
       {{if .Started}}{{if .Check}}<a class="t-btn warn" href="{{if and (eq .Type "maintenance") (not $.Fn.Wartungen)}}/terminal/info{{else}}/terminal/assistent/{{if eq .Type "maintenance"}}wartung{{else}}vorgaenge{{end}}{{end}}?sel={{.Sel}}&amp;act=unterbrechen"><i class="ti ti-player-pause" aria-hidden="true"></i> Unterbrechen</a>{{else}}<form method="post" action="/terminal/vorgaenge/warten"><input type="hidden" name="type" value="{{.Type}}"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="back" value="/terminal/info">{{template "t-waitq"}}</form>{{end}}
@@ -38,7 +38,7 @@
 {{define "vbar-dialog"}}{{with .Bar.Sel}}<div class="t-dialog" role="dialog" aria-modal="true" aria-label="{{.TypeLabel}}" data-bar-dialog>
   <div class="v-dlg vb-dlg">
     <h2>{{.TypeLabel}}: {{.Title}}</h2>
-    <div class="v-meta">{{if .Path}}{{.Path}} · {{end}}{{if .Here}}{{.Here}} · {{end}}{{.StatusLabel}}{{if .Wait}} · <span class="{{if .WaitDue}}wait-mark{{end}}">{{.Wait}}</span>{{end}}{{if .Due}} · fällig {{.Due}}{{if .Overdue}} (überfällig){{end}}{{end}}{{if .PeopleNames}} · {{.PeopleNames}}{{end}}</div>
+    <div class="v-meta">{{if .Path}}{{.Path}} · {{end}}{{if .Here}}{{.Here}}{{if not .Only}} · {{end}}{{end}}{{.StatusLabel}}{{if .Wait}} · <span class="{{if .WaitDue}}wait-mark{{end}}">{{.Wait}}</span>{{end}}{{if .Due}} · fällig {{.Due}}{{if .Overdue}} (überfällig){{end}}{{end}}{{if .PeopleNames}} · {{.PeopleNames}}{{end}}</div>
     {{if $.Bar.Desc}}<div class="vb-desc">{{$.Bar.Desc}}</div>{{end}}
     {{if $.Bar.Notice}}<div class="t-rznote" id="v-note" role="alert">{{$.Bar.Notice}}</div>{{else}}<div class="t-rznote" id="v-note" role="alert" hidden></div>{{end}}
     {{if $.Bar.Lock}}<div class="t-rznote" role="status"><i class="ti ti-lock" aria-hidden="true"></i> {{$.Bar.Lock}}</div>{{end}}
@@ -51,7 +51,8 @@
         {{if eq .ItemType "checkbox"}}<label class="t-opt"><input type="checkbox" name="v:{{.ID}}" value="1"{{if .Done}} checked{{end}}><span>{{.Label}}{{if .Required}} *{{end}}<small>{{.ChecklistName}}{{if .StationName}} · {{.StationName}}{{end}}</small></span></label>
         {{else}}<label><b>{{.Label}}{{if .Required}} *{{end}}{{if .Unit}} ({{.Unit}}){{end}}</b><small>{{.ChecklistName}}{{if .StationName}} · {{.StationName}}{{end}}</small>
           {{if .Options}}{{$v := .Value}}<select name="v:{{.ID}}"><option value="">–</option>{{range .Options}}<option value="{{.}}"{{if eq . $v}} selected{{end}}>{{.}}</option>{{end}}</select>
-          {{else}}<input type="text" name="v:{{.ID}}" value="{{.Value}}" maxlength="4000" autocomplete="off"{{if eq .ItemType "number"}} inputmode="decimal"{{end}}>{{end}}</label>{{end}}
+          {{else if eq .ItemType "number"}}<input type="text" name="v:{{.ID}}" value="{{.Value}}" maxlength="4000" autocomplete="off" inputmode="decimal">
+          {{else}}<textarea name="v:{{.ID}}" rows="2" maxlength="4000" autocomplete="off">{{.Value}}</textarea>{{end}}</label>{{end}}
         {{if .Description}}<div class="v-meta">{{.Description}}</div>{{end}}
       </div>{{end}}
       <h3>Wer hat geprüft?</h3>

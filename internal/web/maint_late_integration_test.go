@@ -4,6 +4,7 @@ package web
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -25,7 +26,7 @@ func TestPausedCountsOverdue(t *testing.T) {
 	infra := e.id(`SELECT infrastructure_id::text FROM maintenance_tasks WHERE id = $1::uuid`, e.task)
 	e.warm()
 
-	type seen struct{ late, list, stat, widget, mine, board, plant, detail bool }
+	type seen struct{ late, list, stat, widget, mine, board, plant, detail, source, plan, cal, tree bool }
 	look := func() (s seen) {
 		t.Helper()
 		r := e.req("GET", "/maintenance", e.max, nil)
@@ -69,13 +70,25 @@ func TestPausedCountsOverdue(t *testing.T) {
 		s.plant = e.h.watchStatsFor(ctx, []string{infra}, e.h.constructionSight(r))[infra].MaintOverdue > 0
 		w := e.serve("/maintenance/tasks/{id}", e.h.MaintenanceTaskDetail, e.req("GET", "/maintenance/tasks/"+e.task, e.max, nil))
 		s.detail = strings.Contains(w.Body.String(), `<span class="md-red">`)
+		src := plantSources["maintenance"]
+		s.source = e.count(`SELECT COUNT(*) FROM `+src.table+` `+src.alias+` WHERE id = $1::uuid AND `+
+			strings.NewReplacer("{heute}", sqlDayStart(0), "{unterbrochen}", sqlMaintLate(src.alias)).Replace(src.open), e.task) == 1
+		// Kalender, Planer, Protokoll: Tag und „wartet“
+		day := e.id(`SELECT CASE WHEN `+sqlDueCounts("maintenance", "t")+` THEN to_char(`+sqlPlanDayOf("maintenance", "t", "t.due_date")+`, 'YYYY-MM-DD') ELSE 'wartet' END FROM maintenance_tasks t WHERE id = $1::uuid`, e.task)
+		s.plan = day < listToday().Format("2006-01-02")
+		v, err = loadMyCalendar(e.h, ctx, e.max, WidgetInstance{}, can)
+		e.must(err)
+		s.cal = strings.Contains(fmt.Sprintf("%+v", v), "überfällig seit")
+		for _, c := range e.h.workCards(r, workKinds["maintenance"], "r.id = '"+e.task+"'::uuid", "r.id", false) {
+			s.tree = strings.Contains(workLeafLine2("de", c), "überfällig seit")
+		}
 		// eine Regel: SQL und Anzeige
 		if paused := len(e.h.maintPaused(ctx, []string{e.task})) > 0; s.late && !paused {
 			t.Error("maintLate ohne Unterbrechung")
 		}
 		return s
 	}
-	all := seen{true, true, true, true, true, true, true, true}
+	all := seen{true, true, true, true, true, true, true, true, true, true, true, true}
 
 	// „Warten“ ohne Unterbrechung: nicht überfällig
 	e.exec(`UPDATE maintenance_tasks SET status = 'pending' WHERE id = $1::uuid`, e.task)
@@ -92,12 +105,27 @@ func TestPausedCountsOverdue(t *testing.T) {
 	}
 	// Termin in der Zukunft
 	e.exec(`UPDATE maintenance_tasks SET due_date = NOW() + interval '3 days' WHERE id = $1::uuid`, e.task)
-	if s := look(); !s.late || s.list || s.stat || s.widget || s.mine || s.plant || s.detail {
+	if s := look(); !s.late || s.list || s.stat || s.widget || s.mine || s.plant || s.detail || s.source || s.plan || s.cal || s.tree {
 		t.Errorf("Termin erst in drei Tagen: %+v", s)
 	}
 	// eingetragene Wiedervorlage
 	e.exec(`UPDATE maintenance_tasks SET due_date = NOW() - interval '3 days', wait_until = $2::date WHERE id = $1::uuid`, e.task, time.Now().AddDate(0, 0, 5))
 	if s := look(); s != (seen{}) {
 		t.Errorf("mit Wiedervorlage: %+v", s)
+	}
+	// Tag der Wiedervorlage: „Wiedervorlage fällig“, noch nicht überfällig
+	e.exec(`UPDATE maintenance_tasks SET wait_until = `+sqlLocalToday()+` WHERE id = $1::uuid`, e.task)
+	if s := look(); s != (seen{}) {
+		t.Errorf("Wiedervorlage heute: %+v", s)
+	}
+	// Wiedervorlage vorbei: überfällig wie ohne
+	e.exec(`UPDATE maintenance_tasks SET wait_until = `+sqlLocalToday()+` - 1 WHERE id = $1::uuid`, e.task)
+	if s := look(); s != all {
+		t.Errorf("Wiedervorlage vorbei: %+v", s)
+	}
+	// Wiedervorlage vorbei, Termin noch nicht
+	e.exec(`UPDATE maintenance_tasks SET due_date = NOW() + interval '3 days' WHERE id = $1::uuid`, e.task)
+	if s := look(); s != (seen{}) {
+		t.Errorf("Wiedervorlage vorbei, Termin in drei Tagen: %+v", s)
 	}
 }

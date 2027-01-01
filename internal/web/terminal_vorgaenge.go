@@ -96,7 +96,7 @@ type vorgItem struct {
 	// Wartung an einer Station dieses Terminals, deren Bereich woanders liegt (terminal_rundgang.go): Infra ist dann die
 	// Anlage des Auftrags außerhalb des Baums, Stations sind die Anlagen der Stationen hier
 	Stations []string
-	Here     string // „Station 3 von 5 hier“
+	Here     string // „Station 3 von 5 hier“, bei Only „Station hier“
 	Check    bool   // laufende Wartung mit Checkliste: „Unterbrechen“ statt „Warten“
 	// „Freier Terminal-Benutzer“ (terminal_rundgang_punkte.go): Only = nur die Punkte der Stationen hier sind sichtbar,
 	// CanPoints = diese Punkte dürfen ausgefüllt werden
@@ -285,6 +285,7 @@ func (h *Handler) vorgLoad(ctx context.Context, tree terminalPlantTree, k vorgKi
 	}
 	err = h.vorgFillPeople(ctx, k, g.Items)
 	h.roundMask(ctx, tree, g.Items)
+	roundsLast(g.Items)
 	return g, err
 }
 

@@ -22,6 +22,23 @@ const sessionsRoom = 20.0
 // SessionsChoice: gibt es den Schalter bei dieser Art?
 func SessionsChoice(k Kind) bool { return k == KindProtocolMaintenance }
 
+// placeSessions setzt die Abschnitte auf die erste gedruckte Seitenart mit Unterschrift: Was unterschrieben wird, steht davor.
+// Ohne Unterschrift stehen sie auf der ersten Seite. Eine Seite mit Bedingung zählt nicht – fiele sie weg, fehlten auch die Abschnitte.
+func placeSessions(t *protocol.Template, width float64) {
+	signed := func(body []protocol.Element) bool {
+		return slices.ContainsFunc(body, func(e protocol.Element) bool { return e.Type == protocol.ElSignature })
+	}
+	if !signed(t.Body) {
+		for i := range t.More {
+			if p := &t.More[i]; p.When == "" && signed(p.Body) {
+				p.Body = withSessions(p.Body, width-2*p.Margin)
+				return
+			}
+		}
+	}
+	t.Body = withSessions(t.Body, width-2*t.Margin)
+}
+
 // withSessions fügt Überschrift und Tabelle vor der ersten Unterschrift ein, ohne Unterschrift am Ende. body bleibt unverändert.
 func withSessions(body []protocol.Element, width float64) []protocol.Element {
 	y, signed := 0.0, false
@@ -56,8 +73,17 @@ func withSessions(body []protocol.Element, width float64) []protocol.Element {
 
 // WithoutBooked: dieselbe Vorlage ohne die Spalte der gebuchten Zeit; die Notiz bekommt ihren Platz.
 func WithoutBooked(t protocol.Template) protocol.Template {
-	t.Body = slices.Clone(t.Body)
-	for i, e := range t.Body {
+	t.Body = withoutBooked(t.Body)
+	t.More = slices.Clone(t.More)
+	for i := range t.More {
+		t.More[i].Body = withoutBooked(t.More[i].Body)
+	}
+	return t
+}
+
+func withoutBooked(body []protocol.Element) []protocol.Element {
+	body = slices.Clone(body)
+	for i, e := range body {
 		if e.Type != protocol.ElTable || e.Source != SessionsSource {
 			continue
 		}
@@ -75,14 +101,17 @@ func WithoutBooked(t protocol.Template) protocol.Template {
 				cols[j].W += free
 			}
 		}
-		t.Body[i].Columns = cols
+		body[i].Columns = cols
 	}
-	return t
+	return body
 }
 
 // PrintsSessions: druckt die Vorlage die Abschnitte?
 func PrintsSessions(t protocol.Template) bool {
-	return slices.ContainsFunc(t.Body, func(e protocol.Element) bool { return e.Type == protocol.ElTable && e.Source == SessionsSource })
+	has := func(body []protocol.Element) bool {
+		return slices.ContainsFunc(body, func(e protocol.Element) bool { return e.Type == protocol.ElTable && e.Source == SessionsSource })
+	}
+	return has(t.Body) || slices.ContainsFunc(t.More, func(p protocol.PageSet) bool { return has(p.Body) })
 }
 
 // SampleSessions: Beispielzeilen für die Vorschau der Vorlage.
