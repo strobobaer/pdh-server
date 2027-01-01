@@ -6,7 +6,8 @@ package web
 //   - nur in der Gerätesitzung des Terminals,
 //   - nicht in der Betriebsart „Nur mit Karte“, solange keine Person per Karte angemeldet ist,
 //   - nie dort, wo die Kartenperson mit ihren eigenen Rechten entscheidet (Vorgänge mit Karte, HMI „nur mit Karte“),
-//   - nur für Anlagen im Anlagenbaum des Terminals,
+//   - nur für Anlagen im Anlagenbaum des Terminals; an Rundgängen, deren Auftrag woanders liegt, nur die Punkte der
+//     Stationen in diesem Baum (terminal_rundgang_punkte.go, Anwender 01.01.2027),
 //   - nur die Rechte aus terminalFreePerms (kein hmi.control, nichts außerhalb der Terminalfunktionen); seit 0.82.52
 //     gehören die Wartungen der Vorgangsleiste dazu (maintenance.view/edit/complete).
 // Das Recht des Systembenutzers im übrigen PDH bleibt unverändert; terminalFreeCan wird nur von den Terminalwegen

@@ -321,13 +321,14 @@ document.addEventListener('click', function(e){
       ['pointerdown','pointermove','mousemove','click','keydown','wheel','touchstart','touchmove','input','change'].forEach(function(t){
         doc.addEventListener(t, on, {capture:true, passive:true});
       });
+      // Rahmen in Rahmen (Leitstand mit Dashboard-Baustein), auch später geladene
+      if(doc.querySelectorAll) Array.prototype.forEach.call(doc.querySelectorAll('iframe'), hook);
+      doc.addEventListener('load', function(ev){ if(ev.target && ev.target.tagName === 'IFRAME') hook(ev.target); }, true);
     }
     function hook(fr){ // fremde Herkunft: kein Zugriff, dort zählt nur der Klick hinein (blur unten)
       try{ var d = fr.contentDocument; if(d && !d.__pdhInput){ d.__pdhInput = true; listen(d); } }catch(e){}
     }
     listen(document);
-    if(document.querySelectorAll) Array.prototype.forEach.call(document.querySelectorAll('iframe'), hook);
-    document.addEventListener('load', function(ev){ if(ev.target && ev.target.tagName === 'IFRAME') hook(ev.target); }, true);
     if(window.addEventListener) window.addEventListener('blur', function(ev){
       if(!ev || ev.isTrusted !== true) return;
       setTimeout(function(){ var a = document.activeElement; if(a && a.tagName === 'IFRAME') note(ev); }, 0);

@@ -99,7 +99,7 @@
       <option value="weekly"{{if eq $f.Interval "weekly"}} selected{{end}}>{{t "wöchentlich"}}</option>
       <option value="monthly"{{if eq $f.Interval "monthly"}} selected{{end}}>{{t "monatlich"}}</option>
       <option value="days"{{if eq $f.Interval "days"}} selected{{end}}>{{t "alle N Tage"}}</option></select>
-      <span class="rec-sub">{{t "Schichtbeginn: Es zählen die Anfangszeiten aller aktiven Schichtmodelle des Betriebs."}}</span></label>
+      <span class="rec-sub">{{t "Schichtbeginn: Es zählen die Schichten der Abteilung, zu der die Anlage gehört. Ist dort kein Schichtmodell eingetragen, zählen alle aktiven Schichtmodelle."}}</span></label>
     <label class="lb-f"><span>{{t "N Tage"}}</span><input class="form-input" type="number" name="trig_every_days" value="{{$f.EveryDays}}" min="1" max="365"></label>
     <label class="lb-f"><span>{{t "Uhrzeit (nicht bei Schichtbeginn)"}}</span><input class="form-input" type="time" name="trig_at" value="{{$f.At}}"></label>
     <label class="lb-f"><span>{{t "Erster Tag"}}</span><input class="form-input" type="date" name="trig_from" value="{{$f.From}}"></label>

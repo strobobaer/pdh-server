@@ -616,6 +616,36 @@ func TestQRLoginSwitchAndRemove(t *testing.T) {
 	}
 }
 
+// Kachel „Meine verknüpften Handys“: nur die eigenen; ohne Handy der Link zum Einrichten, ausgeschaltet nichts.
+func TestQRLoginPhonesWidget(t *testing.T) {
+	f := newQREnv(t)
+	d, ok := widgetDef("list_qr_phones")
+	if !ok || d.Category != catPersonal {
+		t.Fatalf("Kachel fehlt: %+v", d)
+	}
+	load := func(uid string) []listItem {
+		t.Helper()
+		v, err := d.load(f.h, f.ctx, uid, WidgetInstance{}, func(string) bool { return true })
+		f.must(err)
+		return v.([]listItem)
+	}
+	if l := load(f.uid); len(l) != 1 || l[0].URL != "/zwei-faktor#handy" || l[0].Title != "Noch kein Handy verknüpft" {
+		t.Errorf("ohne Handy: %+v", l)
+	}
+	f.link()
+	if l := load(f.uid); len(l) != 1 || l[0].Title == "Noch kein Handy verknüpft" || !strings.Contains(l[0].Sub, "Verknüpft: ") {
+		t.Errorf("mit Handy: %+v", l)
+	}
+	other, _ := authAccount(f.atEnv, "zz-qr4", "admin", "richtig", false)
+	if l := load(other); len(l) != 1 || l[0].URL != "/zwei-faktor" || l[0].Title != "Noch kein Handy verknüpft" {
+		t.Errorf("andere Person ohne zweiten Faktor: %+v", l)
+	}
+	f.setting(qrLoginSetting, "off")
+	if l := load(f.uid); len(l) != 0 {
+		t.Errorf("ausgeschaltet: %+v", l)
+	}
+}
+
 // Ablehnen nach dem Ende: Ist der PC schon angemeldet, sagt es die Seite deutlich; Abgelaufenes und Ersetztes bleibt es.
 func TestQRLoginRejectTooLate(t *testing.T) {
 	f := newQREnv(t)

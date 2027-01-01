@@ -451,7 +451,7 @@ func (h *Handler) ProtocolPDF(w http.ResponseWriter, r *http.Request) {
 		h.protoOffice(w, r, p, kind)
 		return
 	}
-	name, data, err := h.protoPDF(r.Context(), p)
+	name, data, err := h.protoPDF(r, p)
 	if err != nil {
 		http.Error(w, h.protoMessage(r, err), http.StatusInternalServerError)
 		return
@@ -626,7 +626,7 @@ func (h *Handler) ProtocolBulkPrint(w http.ResponseWriter, r *http.Request) {
 		var name string
 		var data []byte
 		if err == nil {
-			name, data, err = h.protoPDF(r.Context(), p)
+			name, data, err = h.protoPDF(r, p)
 		}
 		if err != nil {
 			http.Error(w, h.protoMessage(r, err), http.StatusNotFound)

@@ -91,6 +91,8 @@ type Overlay struct {
 	Pages    []OverlayPage `json:"pages,omitempty"`
 	// „Alle Seiten drucken“; nil = wie die Basis. Gesperrt zusammen mit dem Seitenaufbau.
 	AllPages *bool `json:"all_pages,omitempty"`
+	// „Abschnitte drucken“; wie AllPages.
+	Sessions *bool `json:"sessions,omitempty"`
 	// Format der Basis, auf dem die eigenen Objekte entstanden sind. Fehlt es, war es A4 hoch: bis 0.82.466 das einzige Format
 	// aller ableitbaren Arten, und so bleiben Abweichungen auf A4 hoch gespeichert wie bisher. Mit eigenem Format gilt dieses.
 	BaseFormat *Format `json:"base_format,omitempty"`
@@ -139,7 +141,7 @@ type OverlayPage struct {
 
 // Empty: weicht nichts ab.
 func (o Overlay) Empty() bool {
-	return o.Format == nil && o.Outputs == nil && o.Header == nil && len(o.Masters) == 0 && o.HeadMode == nil && o.FootMode == nil && len(o.Pages) == 0 && o.AllPages == nil
+	return o.Format == nil && o.Outputs == nil && o.Header == nil && len(o.Masters) == 0 && o.HeadMode == nil && o.FootMode == nil && len(o.Pages) == 0 && o.AllPages == nil && o.Sessions == nil
 }
 
 // sameElem: gleiches Objekt, ohne das Merkmal „gesperrt“ und ohne die Kennung zu vergleichen (der Designer vergibt sie beim
@@ -401,6 +403,9 @@ func CheckLocked(base, def Definition, open Open) []Problem {
 		if base.AllPages != def.AllPages {
 			add("all_pages", "Welche Seiten gedruckt werden, ist mit dem Seitenaufbau von der Firmenvorlage gesperrt.")
 		}
+		if base.Sessions != def.Sessions {
+			add("sessions", "Ob die Abschnitte gedruckt werden, ist mit dem Seitenaufbau von der Firmenvorlage gesperrt.")
+		}
 	}
 	if base.Header.Style != HeaderOff {
 		if def.Header.Style == HeaderOff || def.Header.Style == "" || !hasMandatory(def.Header) {
@@ -480,6 +485,10 @@ func Diff(base, def Definition, open Open) Overlay {
 		a := def.AllPages
 		ov.AllPages = &a
 	}
+	if base.Sessions != def.Sessions {
+		s := def.Sessions
+		ov.Sessions = &s
+	}
 	if !sameJSON(normPages(base.Pages), normPages(def.Pages)) {
 		for i, p := range def.Pages {
 			body := nz(p.Body)
@@ -544,6 +553,9 @@ func Resolve(base Definition, ov Overlay, open Open) Definition {
 	}
 	if ov.AllPages != nil && !IsLocked(base, LockPages, open) {
 		out.AllPages = *ov.AllPages
+	}
+	if ov.Sessions != nil && !IsLocked(base, LockPages, open) {
+		out.Sessions = *ov.Sessions
 	}
 	if ov.Pages != nil {
 		pagesLocked := IsLocked(base, LockPages, open)

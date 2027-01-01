@@ -135,7 +135,7 @@ func (h *Handler) terminalVorgData(r *http.Request, p terminalPage, uid string, 
 		d.More += g.More()
 		for i := range g.Items {
 			it := &g.Items[i]
-			h.leisteRights(r, act, d.ReadOnly, k, it)
+			h.leisteRights(r, &p, act, d.ReadOnly, k, it)
 			j := terminalVorgItemJSON{Sel: it.Sel(), Type: it.Type, ID: it.ID, Title: it.Title, Path: it.Path, Group: it.Group,
 				Status: it.StatusLabel(), Due: it.Due, Overdue: it.Overdue, Wait: it.Wait, WaitDue: it.WaitDue, People: []terminalVorgPersonJSON{}, CanAct: it.CanAct, CanDone: it.CanDone, Here: it.Here, Stations: it.Stations, Check: it.Check}
 			for _, pe := range it.People {
@@ -240,7 +240,7 @@ func (h *Handler) TerminalWizardVorgDetail(d terminalWizardDef) http.HandlerFunc
 		// derselbe Weg wie die Vorgangsleiste: Sicht der Art prüft die Liste; hier das Recht je Zeile für den Grund
 		device := h.terminalScreen(r)
 		readOnly := !act.canWrite(device)
-		h.leisteRights(r, act, readOnly, k, &it)
+		h.leisteRights(r, &p, act, readOnly, k, &it)
 		out := map[string]any{"desc": "", "due": "", "overdue": false, "lock": "", "canAct": it.CanAct, "canDone": it.CanDone}
 		if !it.CanAct {
 			out["lock"] = h.vorgReason(r, readOnly, device, k.EditPerm, it)
@@ -258,7 +258,7 @@ func (h *Handler) TerminalWizardVorgDetail(d terminalWizardDef) http.HandlerFunc
 			}
 			out["desc"] = desc
 			if due != nil {
-				out["due"], out["overdue"] = deDate(*due), status != waitStatus && due.Before(localDayStart(time.Now()))
+				out["due"], out["overdue"] = deDate(*due), (status != waitStatus || h.maintLate(r.Context(), []string{it.ID})[it.ID]) && due.Before(localDayStart(time.Now()))
 			}
 		}
 		w.Header().Set("Cache-Control", "no-store")

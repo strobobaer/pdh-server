@@ -130,6 +130,7 @@ type docSaveIn struct {
 	Size     string             `json:"size"` // Schlüssel aus planSizes (Schichtplan)
 	Mail     *document.MailSpec `json:"mail"`
 	AllPages *bool              `json:"all_pages"` // alle Seiten drucken (fehlt = unverändert)
+	Sessions *bool              `json:"sessions"`  // Abschnitte drucken (fehlt = unverändert)
 }
 
 // mergeDocCanvas setzt die Objekte der Zeichenfläche in den Entwurf (Seiten, Kopf, Fuß, Maße des Masters, Dokumentenkopf) und lässt alles
@@ -177,6 +178,9 @@ func mergeDocCanvas(old document.Definition, in docSaveIn) (document.Definition,
 	def.Pages = pages
 	if in.AllPages != nil {
 		def.AllPages = *in.AllPages
+	}
+	if in.Sessions != nil {
+		def.Sessions = *in.Sessions
 	}
 	if err := setFrameModes(&def, in.formSaveIn); err != nil {
 		return old, err
@@ -485,6 +489,7 @@ func (h *Handler) DesignDocEdit(w http.ResponseWriter, r *http.Request) {
 		boot["fields"], boot["tables"], boot["images"], boot["photos"] = fields, tables, images, photos
 		boot["elements"] = document.ElementsFor(kind)
 		boot["allPages"], boot["pageChoice"] = def.AllPages, document.PagesChoice(kind)
+		boot["sessions"], boot["sessionsChoice"] = def.Sessions, document.SessionsChoice(kind)
 		pageWhen := make([]string, len(def.Pages))
 		for i, pg := range def.Pages {
 			pageWhen[i] = pg.When

@@ -377,6 +377,21 @@ func TestDesignDocPagesRender(t *testing.T) {
 	}
 }
 
+// „Abschnitte drucken“: ohne Angabe (alter Editor, alte Seite) bleibt die Wahl, mit Angabe gilt sie.
+func TestDocMergeSessions(t *testing.T) {
+	old := docSampleDefs()["rich"]
+	old.Sessions = true
+	in := docRoundTrip(t, old)
+	if m, err := mergeDocCanvas(old, in); err != nil || !m.Sessions {
+		t.Fatalf("ohne Angabe: %v %v", err, m.Sessions)
+	}
+	off := false
+	in.Sessions = &off
+	if m, err := mergeDocCanvas(old, in); err != nil || m.Sessions {
+		t.Fatalf("mit Angabe: %v %v", err, m.Sessions)
+	}
+}
+
 // „Alle Seiten drucken“: ohne Angabe bleibt die Wahl, mit Angabe gilt sie; die Objekte eines Wiederholbereichs behalten Spalten und Abstand.
 func TestDocMergeAllPagesAndRepeat(t *testing.T) {
 	old := docSampleDefs()["rich"]

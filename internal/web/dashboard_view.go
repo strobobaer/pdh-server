@@ -111,8 +111,9 @@ func (h *Handler) openItemDetails(ctx context.Context, scope *deptScope, items [
 		return
 	}
 	h.markArchivedDone(ctx, scope, items, ids)
-	marks := h.waitMarks(ctx, ids)
+	marks, late := h.waitMarks(ctx, ids), h.maintLate(ctx, ids)
 	for i := range items {
+		items[i].Late = late[items[i].ID] && !items[i].IsPlanned
 		if until, ok := marks[items[i].ID]; ok && !items[i].IsPlanned {
 			items[i].Wait, items[i].WaitDue = waitBadge(ctxLang(ctx), until, time.Now())
 		}

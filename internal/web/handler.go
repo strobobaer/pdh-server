@@ -345,6 +345,7 @@ type GanttItem struct {
 	StatusText string `json:"-"`
 	Wait       string `json:"-"` // wartet: „Wiedervorlage …“ (Marke)
 	WaitDue    bool   `json:"-"`
+	Late       bool   `json:"-"` // wartet, aber der Termin zählt (unterbrochene Wartung)
 }
 
 type DashStats struct {

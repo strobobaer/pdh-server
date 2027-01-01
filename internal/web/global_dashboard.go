@@ -48,6 +48,8 @@ type GlobalBoardItem struct {
 	// Paused: Wartung unterbrochen; Progress „Station 3/5“. Ohne Person und Notiz (Anwender: der Leitstand nennt sie nicht).
 	Paused   bool   `json:"paused,omitempty"`
 	Progress string `json:"progress,omitempty"`
+	// Late: wartet, aber der Termin zählt (unterbrochene Wartung ohne Wiedervorlage, wait.go)
+	Late bool `json:"late,omitempty"`
 }
 
 type GlobalDashboardData struct {
@@ -73,6 +75,8 @@ type GlobalDashboardData struct {
 	SelfName     string `json:"self_name,omitempty"`
 	// LabWarnings: Warnhinweise aus dem Labor (n.i.O., noch nicht nachgeprüft) – nur mit Anmeldung und lab.view.
 	LabWarnings []BoardLabWarning `json:"lab_warnings,omitempty"`
+	// LabHints: ohne Anmeldung nur die Anlagen mit „Labor n.i.O.“, sonst nichts (boardLabHints).
+	LabHints []string `json:"lab_hints,omitempty"`
 }
 
 func (h *Handler) GlobalDashboardRoutes() chi.Router {
@@ -505,6 +509,9 @@ func (h *Handler) GlobalDashboardData(w http.ResponseWriter, r *http.Request) {
 		uid, role, sightCtx = u.ID, string(u.Role), adminActorCtx(r, u)
 	}
 	sc := h.deptScopeFor(sightCtx, uid, role)
+	if guest {
+		data.LabHints = h.boardLabHints(ctx, board, sc)
+	}
 	if sc != nil {
 		scopeIDs = map[string]*idSight{
 			"fault": h.allowedIDsFor(ctx, sc, "fault"), "ticket": h.allowedIDsFor(ctx, sc, "ticket"),
@@ -572,11 +579,13 @@ func (h *Handler) GlobalDashboardData(w http.ResponseWriter, r *http.Request) {
 			waiting = append(waiting, it.ID)
 		}
 	}
-	marks := h.waitMarks(ctx, waiting)
+	marks, late := h.waitMarks(ctx, waiting), h.maintLate(ctx, waiting)
 	for i := range data.GanttItems {
-		_, data.GanttItems[i].Waiting = marks[data.GanttItems[i].ID]
+		_, wait := marks[data.GanttItems[i].ID]
+		data.GanttItems[i].Waiting = wait && !late[data.GanttItems[i].ID]
 	}
 	for i := range data.Items {
+		data.Items[i].Late = late[data.Items[i].ID]
 		if until, ok := marks[data.Items[i].ID]; ok {
 			data.Items[i].Wait, data.Items[i].WaitDue = waitBadge(ctxLang(ctx), until, time.Now())
 		}
