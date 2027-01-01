@@ -36,7 +36,8 @@
           w.lost = false;
           return;
         }
-        if (w.card && r.status === 403) { w.lost = true; throw fail(LOST); }
+        // 422: Das Terminal arbeitet auch ohne Karte und verlangt eine Person – mit Karte heißt das ebenfalls „Karte weg“
+        if (w.card && (r.status === 403 || (r.status === 422 && !w.whoID))) { w.lost = true; throw fail(LOST); }
         throw fail((d && d.error) || (/^\s*</.test(t) ? '' : t.trim().slice(0, 200)) || 'Die Anmeldung ist abgelaufen.');
       });
     });

@@ -124,6 +124,10 @@ const cases = {
     has('weiter', p.id('cw-msg').textContent, 'Wieder angemeldet'); eq('Text bleibt', p.id('cw-comment').value, 'Filter neu');
     await p.login('Eva Muster'); eq('andere Person: zu', p.isOpen('cw') + ' ' + p.window.pdhCardBusy(), 'false false');
   },
+  'Terminal ohne Kartenpflicht: 422 heißt ebenfalls „Karte weg“': async () => {
+    const p = load(); await card(p); p.id('cw-ck-done').checked = true; p.window.cwPause(); await tick(); await p.last().answer(401, { success: false, code: 'token' });
+    await p.last().answer(422, { error: 'Bitte eine Person wählen oder die Karte vorhalten.' }); has('Bitte', p.id('cw-msg').textContent, 'Karte bitte erneut vorhalten');
+  },
   'andere Person bekommt das Token nicht': async () => {
     const p = load(); await card(p); p.id('cw-ck-done').checked = true; p.window.cwPause(); await tick(); await p.last().answer(401, { success: false, code: 'token' }); const n = p.calls.length;
     await p.last().answer(200, { ok: true, token: 'T9', person: 'u2', card: true }); eq('nichts gesendet', p.calls.length, n);
