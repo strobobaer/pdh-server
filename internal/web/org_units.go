@@ -23,6 +23,7 @@ type deptView struct {
 	ParentID, ParentName                          string
 	IsGlobal                                      bool   // uebergeordnet: Rollen sehen alle Vorgaenge
 	StartPage, IdleTarget                         string // Startseite und Rücksprung (start_page.go): default|dashboard|leitstand, Rücksprung auch off
+	ShiftModelID, ShiftModel                      string // Schichten der Abteilung (leer = wie übergeordnet), heute für „zu jedem Schichtbeginn“ im Labor (lab_trigger.go)
 	MemberCount, RoleCount                        int
 	Depth                                         int // Ebene im Baum (0 = oberste)
 
@@ -85,6 +86,7 @@ type OrgUnitsData struct {
 	Departments []deptView
 	Groups      []groupView
 	Users       []UserOption
+	ShiftModels []UserOption // aktive Schichtmodelle (ID, Name)
 	Message     string
 	Error       string
 	DutyDept    string // Abteilung mit betrieblichen Pflichten: Links zur Meldung
@@ -96,11 +98,13 @@ func (h *Handler) loadDepartments(ctx context.Context) []deptView {
 		SELECT d.id::text, d.name, d.description, COALESCE(d.manager_id::text, ''),
 		       COALESCE(m.first_name || ' ' || m.last_name, ''),
 		       COALESCE(d.parent_id::text, ''), COALESCE(p.name, ''), d.is_global, d.is_test_lab, d.start_page, d.idle_target,
+		       COALESCE(d.shift_model_id::text, ''), COALESCE(sm.name, ''),
 		       (SELECT COUNT(*) FROM users u WHERE u.department_id = d.id AND u.active),
 		       (SELECT COUNT(*) FROM roles r WHERE r.department_id = d.id)
 		  FROM departments d
 		  LEFT JOIN users m ON m.id = d.manager_id
 		  LEFT JOIN departments p ON p.id = d.parent_id
+		  LEFT JOIN shift_models sm ON sm.id = d.shift_model_id
 		 WHERE d.active
 		 ORDER BY lower(d.name)`)
 	if err != nil {
@@ -110,7 +114,7 @@ func (h *Handler) loadDepartments(ctx context.Context) []deptView {
 	var out []deptView
 	for rows.Next() {
 		var d deptView
-		if rows.Scan(&d.ID, &d.Name, &d.Description, &d.ManagerID, &d.ManagerName, &d.ParentID, &d.ParentName, &d.IsGlobal, &d.IsTestLab, &d.StartPage, &d.IdleTarget, &d.MemberCount, &d.RoleCount) == nil {
+		if rows.Scan(&d.ID, &d.Name, &d.Description, &d.ManagerID, &d.ManagerName, &d.ParentID, &d.ParentName, &d.IsGlobal, &d.IsTestLab, &d.StartPage, &d.IdleTarget, &d.ShiftModelID, &d.ShiftModel, &d.MemberCount, &d.RoleCount) == nil {
 			out = append(out, d)
 		}
 	}
@@ -234,10 +238,28 @@ func (h *Handler) OrgUnitsPage(w http.ResponseWriter, r *http.Request) {
 		Departments: h.loadDepartments(ctx),
 		Groups:      h.loadGroups(ctx),
 		Users:       h.userOptions(ctx),
+		ShiftModels: h.shiftModelOptions(ctx),
 		Message:     r.URL.Query().Get("msg"),
 		Error:       r.URL.Query().Get("err"),
 		HomeReauth:  h.adminHomeMode(ctx) == "on",
 	})
+}
+
+// shiftModelOptions: aktive Schichtmodelle zur Auswahl.
+func (h *Handler) shiftModelOptions(ctx context.Context) []UserOption {
+	rows, err := h.db.Query(ctx, `SELECT id::text, name FROM shift_models WHERE active ORDER BY lower(name), id`)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []UserOption
+	for rows.Next() {
+		var o UserOption
+		if rows.Scan(&o.ID, &o.Name) == nil {
+			out = append(out, o)
+		}
+	}
+	return out
 }
 
 // deptDutiesError: An der Abteilung hängen betriebliche Pflichten des Rechtskatasters; die Seite verlinkt sie.
@@ -430,6 +452,19 @@ func (h *Handler) DepartmentSaveWeb(w http.ResponseWriter, r *http.Request) {
 			       start_page = EXCLUDED.start_page, idle_target = EXCLUDED.idle_target
 			RETURNING id::text`,
 			name, desc, manager, nullID(parent), global, lab, startPage, idleTarget).Scan(&id)
+	}
+	// Schichtmodell: nur, wenn das Formular das Feld kennt (alte offene Seiten ändern nichts)
+	if model, ok := r.Form["shift_model_id"]; ok && err == nil {
+		m := strings.TrimSpace(model[0])
+		if m != "" {
+			var known bool
+			if err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM shift_models WHERE id::text = lower($1))`, m).Scan(&known); err == nil && !known {
+				err = errors.New("Das gewählte Schichtmodell gibt es nicht mehr. Bitte die Seite neu laden.")
+			}
+		}
+		if err == nil {
+			_, err = tx.Exec(ctx, `UPDATE departments SET shift_model_id = $2 WHERE id = $1::uuid`, id, nullID(m))
+		}
 	}
 	// Prüfverantwortliche wie angekreuzt (Recht, an die Abteilung gebunden: system.manage_users)
 	if err == nil {

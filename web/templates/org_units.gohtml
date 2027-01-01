@@ -17,12 +17,13 @@
     <div class="rec-row" style="align-items:flex-start">
       <div class="grow">
         <div style="font-weight:500">{{if .Depth}}<span style="color:var(--muted)">{{.Indent}}</span>{{end}}{{.Name}}{{if .IsGlobal}} <span class="badge b-blue" title="Rollen dieser Abteilung sehen die Vorgänge aller Abteilungen">übergeordnet</span>{{end}}{{if .IsTestLab}} <span class="badge b-gray">Interne Prüfstelle</span>{{end}}</div>
+        {{- if .ShiftModel}}<div class="rec-sub">{{t "Schichten der Abteilung"}}: {{.ShiftModel}}</div>{{end}}
         {{- if and .IsTestLab .OfficerNames}}<div class="rec-sub">Prüfverantwortlich: {{join .OfficerNames ", "}}</div>{{end}}
         {{- if and .IsTestLab (not .OfficerNames)}}<div class="rec-sub">Noch niemand prüfverantwortlich – Kalibrierungen tragen nur Messmittel-Administratoren ein.</div>{{end}}
         <div class="rec-sub">{{.MemberCount}} Mitarbeitende{{if .RoleCount}} · {{.RoleCount}} Rolle(n){{end}}{{if .ManagerName}} · Leitung: {{.ManagerName}}{{end}}</div>
         {{if .Description}}<div class="rec-sub">{{.Description}}</div>{{end}}
         <details style="margin-top:6px"><summary class="rec-sub" style="cursor:pointer">Bearbeiten</summary>
-          {{template "org-dept-form" (dict "D" . "Users" $d.Users "All" $d.Departments "Reauth" $d.HomeReauth)}}
+          {{template "org-dept-form" (dict "D" . "Users" $d.Users "All" $d.Departments "Reauth" $d.HomeReauth "Models" $d.ShiftModels)}}
         </details>
       </div>
       <form method="post" action="/admin/departments/{{.ID}}/delete" data-pdh-confirm="Abteilung {{.Name}} entfernen? Mitarbeitende, Rollen und Gruppen verlieren nur die Zuordnung.">{{if $d.HomeReauth}}<input type="password" name="reauth_password" class="form-input" style="width:120px" placeholder="{{t "Kennwort zur Bestätigung"}}" aria-label="{{t "Kennwort zur Bestätigung"}}" autocomplete="current-password">{{end}}
@@ -31,7 +32,7 @@
     </div>
     {{else}}<div class="rec-sub">Noch keine Abteilungen</div>{{end}}
     <details style="margin-top:10px"{{if not .Departments}} open{{end}}><summary style="cursor:pointer;font-size:12px;color:var(--accent)"><i class="ti ti-plus"></i> Abteilung anlegen</summary>
-      {{template "org-dept-form" (dict "D" nil "Users" .Users "All" .Departments "Reauth" .HomeReauth)}}
+      {{template "org-dept-form" (dict "D" nil "Users" .Users "All" .Departments "Reauth" .HomeReauth "Models" .ShiftModels)}}
     </details>
   </div>
 
@@ -63,7 +64,7 @@
 {{end}}
 
 {{define "org-dept-form"}}
-{{$did := ""}}{{$pid := ""}}{{$glob := false}}{{$sp := "default"}}{{$it := "default"}}{{with .D}}{{$did = .ID}}{{$pid = .ParentID}}{{$glob = .IsGlobal}}{{$sp = .StartPage}}{{$it = .IdleTarget}}{{end}}
+{{$did := ""}}{{$pid := ""}}{{$glob := false}}{{$sp := "default"}}{{$it := "default"}}{{$sm := ""}}{{$smName := ""}}{{with .D}}{{$sm = .ShiftModelID}}{{$smName = .ShiftModel}}{{$did = .ID}}{{$pid = .ParentID}}{{$glob = .IsGlobal}}{{$sp = .StartPage}}{{$it = .IdleTarget}}{{end}}
 <form method="post" action="/admin/departments" style="margin-top:8px;display:flex;flex-direction:column;gap:8px">
   {{with .D}}<input type="hidden" name="id" value="{{.ID}}">{{end}}
   <div class="form-group" style="margin:0"><label class="form-label">Name</label><input name="name" class="form-input" maxlength="100" required value="{{with .D}}{{.Name}}{{end}}" placeholder="z. B. Instandhaltung"></div>
@@ -92,6 +93,13 @@
       <option value="leitstand" {{if eq $it "leitstand"}}selected{{end}}>Leitstand</option>
     </select>
     <div class="rec-sub">Gilt nach der Ruhezeit aus den Core-Einstellungen („Auto-Logout“); die Person bleibt angemeldet. Ohne Rücksprung meldet das PDH nach dieser Zeit ab. Personen mit dem Recht „Startseite und Rücksprung selbst wählen“ können es für sich ändern.</div></div>
+  <div class="form-group" style="margin:0"><label class="form-label">{{t "Schichten der Abteilung"}}</label>
+    <select name="shift_model_id" class="form-input">{{$hit := false}}
+      <option value="">{{t "Wie die übergeordnete Abteilung, sonst alle Schichtmodelle"}}</option>
+      {{range .Models}}<option value="{{.ID}}"{{if eq .ID $sm}}{{$hit = true}} selected{{end}}>{{.Name}}</option>{{end}}
+      {{if and $sm (not $hit)}}<option value="{{$sm}}" selected>{{$smName}} {{t "(nicht aktiv)"}}</option>{{end}}
+    </select>
+    <div class="rec-sub">{{t "Gilt für Prüfpläne im Labor mit „zu jedem Schichtbeginn“ an den Anlagen dieser Abteilung. Schichtmodelle pflegst du im Schichtplan."}}</div></div>
   <div class="form-group" style="margin:0"><label class="form-label">Beschreibung</label><input name="description" class="form-input" value="{{with .D}}{{.Description}}{{end}}"></div>{{if .Reauth}}<div class="form-group" style="margin:0"><label class="form-label">{{t "Kennwort zur Bestätigung"}}</label><input type="password" name="reauth_password" class="form-input" autocomplete="current-password" aria-label="{{t "Kennwort zur Bestätigung"}}"><div class="rec-sub">{{t "Nur nötig beim Umhängen oder Löschen im Bereich eines Administrators mit Stammabteilung."}}</div></div>{{end}}
   <div><button type="submit" class="btn btn-primary"><i class="ti ti-device-floppy"></i> Speichern</button></div>
 </form>
