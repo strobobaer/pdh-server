@@ -23,7 +23,7 @@
       {{if .Started}}{{if .Check}}<a class="t-btn warn" href="{{if and (eq .Type "maintenance") (not $.Fn.Wartungen)}}/terminal/info{{else}}/terminal/assistent/{{if eq .Type "maintenance"}}wartung{{else}}vorgaenge{{end}}{{end}}?sel={{.Sel}}&amp;act=unterbrechen"><i class="ti ti-player-pause" aria-hidden="true"></i> Unterbrechen</a>{{else}}<form method="post" action="/terminal/vorgaenge/warten"><input type="hidden" name="type" value="{{.Type}}"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="back" value="/terminal/info">{{template "t-waitq"}}</form>{{end}}
       {{if .CanDone}}<a class="t-btn ok" href="{{if and (eq .Type "maintenance") (not $.Fn.Wartungen)}}/terminal/info{{else}}/terminal/assistent/{{if eq .Type "maintenance"}}wartung{{else}}vorgaenge{{end}}{{end}}?sel={{.Sel}}&amp;act=fertig"><i class="ti ti-check" aria-hidden="true"></i> {{if .Check}}Checkliste{{else}}Fertig melden{{end}}</a>{{end}}
       {{else}}<a class="t-btn primary" href="{{if and (eq .Type "maintenance") (not $.Fn.Wartungen)}}/terminal/info{{else}}/terminal/assistent/{{if eq .Type "maintenance"}}wartung{{else}}vorgaenge{{end}}{{end}}?sel={{.Sel}}&amp;act=start"><i class="ti ti-player-play" aria-hidden="true"></i> Starten</a>{{end}}
-    </div>{{else if .CanPoints}}<div class="vb-act"><a class="t-btn primary" href="/terminal/info?sel={{.Sel}}&amp;act=punkte"><i class="ti ti-list-check" aria-hidden="true"></i> Punkte hier</a></div>
+    </div>{{else if .CanPoints}}<div class="vb-act"><a class="t-btn primary" href="/terminal/info?sel={{.Sel}}&amp;act=punkte"><i class="ti ti-checks" aria-hidden="true"></i> Punkte hier</a></div>
     {{else}}<i class="ti ti-lock" aria-hidden="true"></i>{{end}}
   </li>{{end}}
   {{range .Done}}<li class="vb-row done is-done">
@@ -57,7 +57,7 @@
       <h3>Wer hat geprüft?</h3>
       {{template "vbar-who" $}}
       <button type="submit" class="t-btn primary"><i class="ti ti-device-floppy" aria-hidden="true"></i> Speichern</button>
-    </form>{{else}}<div class="t-empty off"><i class="ti ti-list-check" aria-hidden="true"></i> Keine Punkte zum Ausfüllen</div>{{end}}
+    </form>{{else}}<div class="t-empty off"><i class="ti ti-checks" aria-hidden="true"></i> Keine Punkte zum Ausfüllen</div>{{end}}
     <div class="v-meta">Nur die Punkte der Stationen hier. Starten, Unterbrechen und Abschließen geht mit Karte oder am PC.</div>
     {{end}}
     {{if .CanAct}}
