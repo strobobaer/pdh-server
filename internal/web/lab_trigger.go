@@ -275,14 +275,33 @@ func (h *Handler) runLabTriggers(ctx context.Context, now time.Time) error {
 	return errors.Join(err, evErr)
 }
 
-// labShiftStarts: die Beginnzeiten aller aktiven Schichten (Minuten seit Mitternacht).
-func labShiftStarts(ctx context.Context, q labQuerier) ([]int, error) {
-	rows, err := q.Query(ctx, `SELECT DISTINCT (EXTRACT(HOUR FROM s.start_time) * 60 + EXTRACT(MINUTE FROM s.start_time))::int
-		FROM shift_definitions s JOIN shift_models m ON m.id = s.model_id WHERE s.active AND m.active`)
+// labShiftStarts: die Schichtbeginne je Anlage (Minuten seit Mitternacht). Es gilt das Schichtmodell der Abteilung der Anlage
+// (Anwender 01.01.2027), ohne eigenes das der übergeordneten Abteilung; ist keines eingetragen oder hat es keine aktive
+// Schicht, zählen wie bisher alle aktiven Schichten.
+func labShiftStarts(ctx context.Context, q labQuerier, infras []string) (map[string][]int, error) {
+	rows, err := q.Query(ctx, `WITH RECURSIVE asset AS (SELECT DISTINCT unnest($1::text[])::uuid AS id),
+		act AS (SELECT s.model_id, (EXTRACT(HOUR FROM s.start_time) * 60 + EXTRACT(MINUTE FROM s.start_time))::int AS m
+			FROM shift_definitions s JOIN shift_models x ON x.id = s.model_id WHERE s.active AND x.active),
+		up AS (
+			SELECT a.id AS asset, d.parent_id, d.shift_model_id, 0 AS depth
+				FROM asset a JOIN infrastructure_department i ON i.infrastructure_id = a.id JOIN departments d ON d.id = i.department_id
+			UNION ALL SELECT up.asset, d.parent_id, d.shift_model_id, up.depth + 1 FROM up JOIN departments d ON d.id = up.parent_id WHERE up.depth < 50),
+		pick AS (SELECT DISTINCT ON (asset) asset, shift_model_id FROM up WHERE shift_model_id IN (SELECT model_id FROM act) ORDER BY asset, depth)
+		SELECT DISTINCT a.id::text, act.m FROM asset a LEFT JOIN pick p ON p.asset = a.id JOIN act ON p.asset IS NULL OR act.model_id = p.shift_model_id`, infras)
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, pgx.RowTo[int])
+	defer rows.Close()
+	out := map[string][]int{}
+	for rows.Next() {
+		var id string
+		var m int
+		if err := rows.Scan(&id, &m); err != nil {
+			return nil, err
+		}
+		out[id] = append(out[id], m)
+	}
+	return out, rows.Err()
 }
 
 // labDueSlots: erreichte Zeitpunkte, die noch keinen Auftrag haben. plan: nur dieser Plan (leer = alle); so prüft labFire
@@ -306,13 +325,19 @@ func labDueSlots(ctx context.Context, q labQuerier, now time.Time, plan string) 
 	if err != nil || len(plans) == 0 {
 		return nil, err
 	}
-	starts, err := labShiftStarts(ctx, q)
+	var infras []string
+	for _, p := range plans {
+		if p.kind == "shift" {
+			infras = append(infras, p.infra)
+		}
+	}
+	starts, err := labShiftStarts(ctx, q, infras)
 	if err != nil {
 		return nil, err
 	}
 	var out []labCause
 	for _, p := range plans {
-		slot, ok := labSlot(p.kind, p.every, p.at, starts, p.from, now.In(workLocation))
+		slot, ok := labSlot(p.kind, p.every, p.at, starts[p.infra], p.from, now.In(workLocation))
 		if !ok || !slot.After(p.done) {
 			continue
 		}

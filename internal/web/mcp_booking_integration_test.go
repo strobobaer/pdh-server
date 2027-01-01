@@ -101,8 +101,49 @@ func (k *kiEnv) reject(tool string, args map[string]any, want string) string {
 	return k.fails(tool, args, want)
 }
 
+// mcpOpenMonth setzt den Monatsbeginn für Zeitvorschläge. mcpTestHandler nimmt den Vormonat dazu, damit Abschlüsse mit
+// Minuten auch am Monatsersten früh gehen; die echte Grenze prüfen TestKITimeMonthRule und TestKIFinishNotLastMonth.
+func mcpOpenMonth(t *testing.T, begin func(time.Time) time.Time) {
+	old := timeProposalMonth
+	timeProposalMonth = begin
+	t.Cleanup(func() { timeProposalMonth = old })
+}
+
+// Abschließen mit einer Zeit, die vor dem Monat beginnt: nichts abgeschlossen, kein Vorschlag, Hinweis auf das PDH.
+func TestKIFinishNotLastMonth(t *testing.T) {
+	k := newKIEnv(t, "admin")
+	k.area(mcpAreaMaint)
+	first := time.Now().Truncate(time.Minute).Add(-5 * time.Minute)
+	mcpOpenMonth(t, func(time.Time) time.Time { return first })
+	for before, kind := range []string{"fault", "maintenance"} {
+		id := k.record(kind)
+		tool, args := k.finish(kind, id)
+		args["minutes"] = 20
+		k.reject(tool, args, "Vormonat")
+		delete(args, "minutes")
+		args["minutes"], args["start"] = 2, first.Add(-time.Minute).In(workLocation).Format(mcpTimeLayout)
+		k.reject(tool, args, "Vormonat")
+		var status string
+		k.must(k.pool.QueryRow(k.ctx, `SELECT status::text FROM `+completionKinds[kind].Table+` WHERE id = $1::uuid`, id).Scan(&status))
+		if closedStatus[status] {
+			t.Errorf("%s trotzdem abgeschlossen: %s", kind, status)
+		}
+		if open, err := k.h.mcpBookingOpen(k.ctx, k.me, mcpProposalTime, ""); err != nil || len(open) != before {
+			t.Errorf("%s: Vorschlag angelegt (%v)", kind, err)
+		}
+		args["start"] = first.In(workLocation).Format(mcpTimeLayout) // ab dem Monatsbeginn geht es
+		args["request_id"] = "fm" + k.sfx + kind
+		if kind == "maintenance" {
+			args["start"] = first.Add(2 * time.Minute).In(workLocation).Format(mcpTimeLayout)
+		}
+		if out := k.ok(tool, args); out["closed"] != true {
+			t.Errorf("%s im laufenden Monat: %v", kind, out)
+		}
+	}
+}
+
 // ago: Ortszeit vor n Minuten, wie die Werkzeuge sie erwarten. Für time_book gibt es slot: ago liegt am Monatsersten
-// früh im Vormonat (der Abschluss nimmt die letzten 24 Stunden trotzdem an).
+// früh im Vormonat.
 func (k *kiEnv) ago(n int) string {
 	return time.Now().In(workLocation).Add(-time.Duration(n) * time.Minute).Format(mcpTimeLayout)
 }
@@ -145,6 +186,8 @@ func TestKIRestTimeProposal(t *testing.T) {
 		{k.slot(2), k.slot(0), "Ende muss nach dem Beginn"},
 		{k.slot(0), k.ago(-90), "Zukunft"},
 		{correctMonthStart().Add(-time.Hour).Format(mcpTimeLayout), correctMonthStart().Add(-time.Minute).Format(mcpTimeLayout), "laufenden Monat"},
+		// Nachtschicht, die am Monatsletzten beginnt und am Ersten endet
+		{correctMonthStart().Add(-2 * time.Hour).Format(mcpTimeLayout), correctMonthStart().Format(mcpTimeLayout), "laufenden Monat"},
 	} {
 		k.reject("time_book", map[string]any{"type": "plant", "id": k.infra, "start": c.start, "end": c.end}, c.want)
 	}

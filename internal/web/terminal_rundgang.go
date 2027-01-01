@@ -20,7 +20,8 @@ const terminalTokenPause = "pause"
 // terminalRound: Stationen eines Rundgangs, die an diesem Terminal liegen.
 type terminalRound struct {
 	Here []string // Anlagen dieser Stationen in der Reihenfolge des Rundgangs
-	Text string   // „Station 3 von 5 hier“
+	Text string   // „Station 3 von 5 hier“; bei Only ohne Nummern und Gesamtzahl
+	Only bool     // nur über „Freier Terminal-Benutzer“ sichtbar: nichts vom Auftrag zeigen, nur die Punkte hier
 }
 
 // terminalRounds: offene Rundgänge mit einer Station im Anlagenbaum. Liegt der Bereich des Auftrags in einer Anlage
@@ -40,15 +41,33 @@ func (h *Handler) terminalRounds(ctx context.Context, tree terminalPlantTree) (m
 	}
 	out := map[string]terminalRound{}
 	for id, r := range rounds {
-		if tree.Sight.Locked(r.InfraID) || tree.Round == nil || !tree.Round(r.InfraID, id) {
+		if tree.Sight.Locked(r.InfraID) {
 			continue
 		}
 		var t terminalRound
+		if tree.Round == nil || !tree.Round(r.InfraID, id) {
+			if !tree.FreeRound {
+				continue
+			}
+			t.Only = true
+		}
 		var nos []string
 		for i, s := range r.Stations {
 			if tree.ok(s) {
 				t.Here, nos = append(t.Here, s), append(nos, fmt.Sprint(i+1))
 			}
+		}
+		if t.Only { // wie viele Stationen der Rundgang sonst noch hat, geht hier niemanden etwas an
+			t.Text = "Station hier"
+			if len(t.Here) > 1 {
+				var names []string
+				for _, s := range t.Here {
+					names = append(names, tree.Nodes[s].Name)
+				}
+				t.Text = "Stationen hier: " + strings.Join(names, ", ")
+			}
+			out[id] = t
+			continue
 		}
 		word := "Station"
 		if len(nos) > 1 {
@@ -62,7 +81,7 @@ func (h *Handler) terminalRounds(ctx context.Context, tree terminalPlantTree) (m
 
 // roundSight: Sieht die Karte oder der Terminal-Benutzer Wartungen in der Abteilung des Auftrags? Bei Aufträgen in
 // der eigenen Anlage gilt die Sicht der Vorgangsart (vorgKindVisible, terminalLeisteFill), hier liegt der Bereich woanders.
-// Der „Freie Terminal-Benutzer“ hilft nur in der eigenen Anlage.
+// Der „Freie Terminal-Benutzer“ gibt hier keine Sicht auf den Auftrag, nur die Punkte der eigenen Stationen (FreeRound).
 func (h *Handler) roundSight(r *http.Request, act vorgActor) func(infraID, taskID string) bool {
 	return func(infraID, taskID string) bool {
 		if act.Card != nil && h.cardPersonCan(r.Context(), act.Card, vorgMaintKind.ViewPerm, "maintenance_task", taskID) {
@@ -83,7 +102,7 @@ func roundIDs(m map[string]terminalRound) []string {
 
 // atStation: Auftrag, dessen Bereich nicht zu diesem Terminal gehört, an seiner Station zeigen.
 func (it *vorgItem) atStation(tree terminalPlantTree, r terminalRound) {
-	it.Stations, it.Here, it.Path = r.Here, r.Text, terminalPlantLabel(tree, r.Here[0])
+	it.Stations, it.Here, it.Path, it.Only = r.Here, r.Text, terminalPlantLabel(tree, r.Here[0]), r.Only
 }
 
 // vorgFillMaint: Unterbrechung und Checkliste der Wartungen. Ein Lesefehler lässt nur die Angaben weg.

@@ -146,3 +146,25 @@ func TestClassicPeopleContentUnchanged(t *testing.T) {
 		}
 	}
 }
+
+// „Schichten der Abteilung“ gibt es nur im neuen Rahmen.
+func TestOrgUnitsShiftModelNewFrameOnly(t *testing.T) {
+	c, err := loadTestTemplates(t).Clone()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.ParseFiles(filepath.Join("..", "..", "web", "templates", "org_units.gohtml")); err != nil {
+		t.Fatal(err)
+	}
+	for _, neu := range []bool{false, true} {
+		d := classicPeopleCases(t)["org_units"][0].data.(OrgUnitsData)
+		d.NewFrame = neu
+		var buf bytes.Buffer
+		if err := c.ExecuteTemplate(&buf, "content", d); err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(buf.String(), `name="shift_model_id"`); got != neu {
+			t.Errorf("neuer Rahmen %v: Auswahl %v", neu, got)
+		}
+	}
+}

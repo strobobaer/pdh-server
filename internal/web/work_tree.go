@@ -370,6 +370,12 @@ func workLeafLine2(lang string, c workCard) string {
 		if c.CreatedAgo != "" {
 			parts = append(parts, c.CreatedAgo)
 		}
+	case c.Overdue && c.Due != "" && (c.WaitDue || c.WaitText != ""): // unterbrochene Wartung, deren Termin zählt
+		text := c.WaitText
+		if text == "" {
+			text = tr(lang, "Wiedervorlage fällig")
+		}
+		parts = append(parts, tr(lang, "überfällig seit %s", dayMonth(c.Due)), text)
 	case c.WaitDue:
 		parts = append(parts, tr(lang, "Wiedervorlage fällig"))
 	case c.WaitText != "":

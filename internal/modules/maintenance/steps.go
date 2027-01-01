@@ -742,6 +742,9 @@ func (r *Repository) ResolveStep(ctx context.Context, taskID, ref string) (strin
 // weiter Werte und Fotos an (Nachtragen, wie vorher).
 var ErrTaskArchived = errors.New("Archiviert – zuerst aus dem Archiv zurückholen.")
 
+// ErrTaskClosed: Der Auftrag ist nicht mehr offen (StepSave.OnlyOpen).
+var ErrTaskClosed = errors.New("Der Auftrag ist inzwischen abgeschlossen.")
+
 // StepSave: ein Punkt, wie ihn Assistent, Leitstand, App oder Schnittstelle speichern.
 type StepSave struct {
 	TaskID, StepRef, Value string // StepRef: gespeicherte Kennung, Vorschau-Kennung oder Alias
@@ -761,6 +764,11 @@ type StepSave struct {
 	// MayReset: Darf die Person an dieser Anlage einen Zähler tauschen oder zurücksetzen (bzw. einen
 	// Tausch zurücknehmen)? nil = nein.
 	MayReset func(infraID string) bool
+	// Allow: Darf dieser Punkt (Anlage seiner Station, Anlage seines Messwerts) gespeichert werden? Gefragt wird mit der
+	// aufgelösten Kennung unter der Sperre; nein = ErrStepNotFound. nil = ohne diese Grenze.
+	Allow func(stationInfraID, measureInfraID string) bool
+	// OnlyOpen: nur an einem offenen Auftrag speichern (geprüft unter der Sperre), sonst ErrTaskClosed.
+	OnlyOpen bool
 	// Via: Herkunft (origin_via des Abschnitts: "pdh", "terminal_karte", "terminal_gewaehlt", "leitstand", "app",
 	// "api"); leer = kein Abschnitt, kein Statuswechsel. OpenedAt: Öffnen des Assistenten (SessionStart).
 	Via      string
@@ -882,23 +890,35 @@ func (r *Repository) SaveStepTx(ctx context.Context, tx pgx.Tx, in StepSave) (*T
 	if err := taskWritableTx(ctx, tx, in.TaskID); err != nil {
 		return nil, err
 	}
+	if in.OnlyOpen {
+		var open bool
+		if err := tx.QueryRow(ctx, `SELECT status IN `+openStatuses+` FROM maintenance_tasks WHERE id = $1::uuid`, in.TaskID).Scan(&open); err != nil {
+			return nil, err
+		}
+		if !open {
+			return nil, ErrTaskClosed
+		}
+	}
 	isRef := IsPreviewRef(strings.TrimSpace(in.StepRef))
 	id, viaAlias, err := r.resolveStepTx(ctx, tx, in.TaskID, in.StepRef)
 	if err != nil {
 		return nil, err
 	}
-	var typ, cur, lastBy string
+	var typ, cur, lastBy, station, measured string
 	var curDone bool
 	var version int
 	var min, max *float64
 	if err := tx.QueryRow(ctx, `SELECT item_type, min_value::float8, max_value::float8, value, done, version,
-			COALESCE(COALESCE(updated_by, checked_by)::text, '')
+			COALESCE(COALESCE(updated_by, checked_by)::text, ''), COALESCE(station_infra_id::text, ''), COALESCE(measure_infra_id::text, '')
 		FROM maintenance_task_steps WHERE id=$1::uuid AND task_id=$2::uuid FOR UPDATE`, id, in.TaskID).
-		Scan(&typ, &min, &max, &cur, &curDone, &version, &lastBy); err != nil {
+		Scan(&typ, &min, &max, &cur, &curDone, &version, &lastBy, &station, &measured); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrStepNotFound
 		}
 		return nil, err
+	}
+	if in.Allow != nil && !in.Allow(station, measured) {
+		return nil, ErrStepNotFound
 	}
 	measure, err := stepMeasure(ctx, tx, id)
 	if err != nil {
@@ -931,7 +951,11 @@ func (r *Repository) SaveStepTx(ctx context.Context, tx pgx.Tx, in StepSave) (*T
 		if err := sessionStepTx(ctx, tx, in, time.Now(), true); err != nil {
 			return nil, err
 		}
-		return r.stepTx(ctx, tx, in.TaskID, id)
+		s, err := r.stepTx(ctx, tx, in.TaskID, id)
+		if s != nil {
+			s.Unchanged = true
+		}
+		return s, err
 	}
 	// foreign: Der Punkt trägt jetzt einen Wert oder Haken, und zuletzt hat ihn jemand anderes gespeichert (oder
 	// es ist unbekannt, wer). Ein leerer Punkt – auch ein zurückgesetzter – ist ohne Version nie ein Konflikt.

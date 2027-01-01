@@ -456,6 +456,7 @@ type reportItem struct {
 	people                  []assignees.Person // alle Zuständigen („Stunden je Person“)
 	assigned                bool
 	minutes                 int
+	waiting                 bool // wartet: nicht überfällig (unterbrochene Wartung zählt)
 }
 
 // reportScopeSQL: Bedingung auf r (mit Platzhalter $n) für den Bereich. ref ist die Art der
@@ -507,7 +508,7 @@ func (h *Handler) workItems(ctx context.Context, sel reportSel, typ, where strin
 				(SELECT g.name FROM user_groups g WHERE g.id = r.assigned_group_id), '') || `+assigneeMoreSQL(t.ref, "r")+`,
 			r.assigned_to IS NOT NULL OR r.assigned_group_id IS NOT NULL, `+t.created+`,
 			CASE WHEN r.status::text IN (`+open+`) THEN NULL ELSE `+t.done+` END,
-			COALESCE(to_char(`+sqlPlanDay("r", "r.due_date")+`, 'YYYY-MM-DD'), ''), `+minutes+`
+			COALESCE(to_char(`+sqlPlanDayOf(typ, "r", "r.due_date")+`, 'YYYY-MM-DD'), ''), `+minutes+`, NOT `+sqlDueCounts(typ, "r")+`
 		FROM `+t.table+` r`+join+`
 		WHERE NOT (r.archived_at IS NOT NULL AND r.status::text IN (`+open+`))`+where+scope+`
 		ORDER BY `+t.created+`, r.id LIMIT `+strconv.Itoa(protoMaxRecords+1), args...)
@@ -519,7 +520,7 @@ func (h *Handler) workItems(ctx context.Context, sel reportSel, typ, where strin
 	for rows.Next() {
 		it := reportItem{typ: typ, rec: protocol.Record{RefType: t.ref}}
 		if err := rows.Scan(&it.rec.ID, &it.rec.InfraID, &it.number, &it.title, &it.status, &it.who,
-			&it.assigned, &it.created, &it.done, &it.due, &it.minutes); err != nil {
+			&it.assigned, &it.created, &it.done, &it.due, &it.minutes, &it.waiting); err != nil {
 			return nil, err
 		}
 		it.url = t.url + it.rec.ID
@@ -949,7 +950,7 @@ func weekData(d *protocol.Data, sel reportSel, types []reportType, items []repor
 			status := reportStatus(it.status)
 			if it.done == nil || !it.done.Before(end) {
 				open++
-				if it.due != "" && it.due < cut && it.status != waitStatus {
+				if it.due != "" && it.due < cut && !it.waiting {
 					overdue++
 					status += " · überfällig"
 				}
@@ -1006,9 +1007,9 @@ func (h *Handler) planItems(ctx context.Context, sel reportSel, types []reportTy
 			list = slices.DeleteFunc(list, func(it reportItem) bool { return it.due < first && it.due >= today })
 		default:
 			w := workTables[t.Key]
-			day := sqlPlanDay("r", "r.due_date") + "::date"
+			day := sqlPlanDayOf(t.Key, "r", "r.due_date") + "::date"
 			where := fmt.Sprintf(` AND r.status::text IN ('%[1]s') AND (%[2]s BETWEEN $1::date AND $2::date
-				OR %[2]s < '%[4]s'::date AND r.status::text <> '%[3]s')`, strings.Join(w.open, "','"), day, waitStatus, today)
+				OR %[2]s < '%[4]s'::date AND %[3]s)`, strings.Join(w.open, "','"), day, sqlDueCounts(t.Key, "r"), today)
 			list, err = h.workItems(ctx, sel, t.Key, where, []any{sel.From.Format("2006-01-02"), sel.To.Format("2006-01-02")})
 			if err == nil && t.Key == "maintenance" {
 				var visits []reportItem

@@ -92,7 +92,8 @@ func (h *Handler) workPeekRow(r *http.Request, k workKind, id string) (workPeekD
 		now := time.Now()
 		today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.Local)
 		dl := time.Date(due.Year(), due.Month(), due.Day(), 0, 0, 0, 0, time.Local)
-		d.Due, d.Overdue = dl.Format("02.01.2006"), d.Status != waitStatus && dl.Before(today)
+		d.Due, d.Overdue = dl.Format("02.01.2006"), dl.Before(today) &&
+			(d.Status != waitStatus || k.Key == "maintenance" && h.maintLate(r.Context(), []string{id})[id])
 	}
 	d.WaitText, d.WaitDue = waitLine(ctxLang(r.Context()), d.Status, waitUntil, time.Now())
 	if k.Key == "maintenance" && d.Status == waitStatus && h.frameOf(r) {

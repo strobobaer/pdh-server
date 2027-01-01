@@ -496,12 +496,12 @@ func (h *Handler) buildCalendar(r *http.Request, board *leitstand) CalendarData 
 		args := []any{from, to, today}
 		sc, sa := sightSQL(scope, refType[s.kind], "t", len(args))
 		args = append(args, sa...)
-		day := sqlPlanDay("t", "COALESCE(t.due_date, t.created_at)") // Wartende am Termin der Wiedervorlage
+		day := sqlPlanDayOf(s.kind, "t", "COALESCE(t.due_date, t.created_at)") // Wartende am Termin der Wiedervorlage
 		titleSQL := "t.title"
 		if art, ok := vorgnr.ArtOf(s.kind); ok && !guest { // ohne Anmeldung keine Vorgangsnummern
 			titleSQL = vorgnr.SQLTitle(art, "t", titleSQL)
 		}
-		rs, err := h.db.Query(ctx, `SELECT t.id::text, `+titleSQL+`, `+day+`, t.due_date IS NULL, `+s.people+`, COALESCE(g.name, ''), COALESCE(i.name, ''), t.status::text = 'pending', t.status::text = 'pending' AND t.wait_until IS NOT NULL
+		rs, err := h.db.Query(ctx, `SELECT t.id::text, `+titleSQL+`, `+day+`, t.due_date IS NULL, `+s.people+`, COALESCE(g.name, ''), COALESCE(i.name, ''), NOT `+sqlDueCounts(s.kind, "t")+`, t.status::text = 'pending' AND t.wait_until IS NOT NULL
 			FROM `+s.table+` t LEFT JOIN user_groups g ON g.id = t.assigned_group_id LEFT JOIN infrastructure i ON i.id = t.infrastructure_id
 			WHERE `+s.open+` AND t.archived_at IS NULL
 			  AND (`+day+`::date BETWEEN $1 AND $2

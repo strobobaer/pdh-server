@@ -191,6 +191,8 @@ type Definition struct {
 	// AllPages: alle Seitenarten drucken, jede mit ihrem Master. Fehlt es (alle früheren Revisionen), druckt nur die erste.
 	// Ausfüllformulare drucken immer alle Seiten mit Inhalt (print.go).
 	AllPages bool `json:"all_pages,omitempty"`
+	// Sessions: Abschnitte drucken (nur Wartungsprotokoll, sessions.go). Fehlt es, wird nichts gedruckt.
+	Sessions bool `json:"sessions,omitempty"`
 	Locked  []string   `json:"locked,omitempty"`
 	Plan    *PlanSpec  `json:"plan,omitempty"` // nur Schichtplan (Sonderobjekt „Planraster“)
 	Mail    *MailSpec  `json:"mail,omitempty"` // nur Mail-Vorlagen

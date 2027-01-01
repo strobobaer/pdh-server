@@ -245,6 +245,7 @@ type TaskStep struct {
 	PlausUnchecked  bool             `json:"plaus_unchecked,omitempty"`
 	PlausText       string           `json:"plaus_text,omitempty"`
 	ReadingID       string           `json:"-"` // eben gespeicherter Verlaufseintrag
+	Unchanged       bool             `json:"-"` // Antwort auf das Speichern: derselbe Wert stand schon da, nichts geschrieben
 	ID              string           `json:"id"`
 	TaskID          string           `json:"task_id"`
 	PlanChecklistID string           `json:"plan_checklist_id,omitempty"`

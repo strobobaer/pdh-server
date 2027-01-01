@@ -15,6 +15,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"pdh/internal/modules/document"
 	"pdh/internal/modules/protocol"
 )
 
@@ -97,6 +98,10 @@ func (h *Handler) maintDraft(ctx context.Context, taskID string) (*protocol.Prot
 			executor = msgExecutorUnknown
 		}
 	}
+	sessions, err := h.maintSessionsTable(ctx, taskID)
+	if err != nil {
+		return nil, nil, err
+	}
 	d := protocol.Data{Fields: map[string]string{
 		"title": m.Title, "number": h.recordNumber(ctx, "maintenance_task", taskID), "infra": m.InfraPath, "plan": m.PlanName, "type": m.TypeLabel,
 		"due": m.DueDate.Format("02.01.2006"), "completed": m.CompletedAt.Format("02.01.2006, 15:04 Uhr"),
@@ -107,6 +112,9 @@ func (h *Handler) maintDraft(ctx context.Context, taskID string) (*protocol.Prot
 		"actions":   maintActionTable(m),
 		"parts":     maintPartsTable(m),
 	}}
+	if len(sessions.Rows) > 0 {
+		d.Tables[document.SessionsSource] = sessions
+	}
 	if m.DurationMin > 0 {
 		d.Fields["duration"] = fmt.Sprintf("%d:%02d h", m.DurationMin/60, m.DurationMin%60)
 	}

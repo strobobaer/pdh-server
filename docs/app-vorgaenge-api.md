@@ -25,6 +25,19 @@ Alles hier kommt **zusätzlich**: Bestehende Felder und Wege sind unverändert, 
 - „Meine Vorgänge“ enthält jeden Vorgang, an dem die Person zuständig ist, nicht nur als Hauptperson.
 - Kurze Anzeige wie am PC: „Anna Beispiel +1“.
 
+## 2a. Überfällig (ab Server 0.82.543)
+
+Dieselben drei Antworten tragen je Vorgang
+
+```json
+"late": true
+```
+
+- `late` sagt, ob der Vorgang überfällig ist. Der Server rechnet nach seinem Ortstag; die App rechnet nicht selbst aus `due`.
+- Wartende Vorgänge (`status` = `pending`) sind nicht überfällig. **Ausnahme:** eine unterbrochene Wartung, deren Termin vorbei ist –
+  ohne Wiedervorlage sofort, mit Wiedervorlage ab dem Tag danach. Dann ist `late` wahr, obwohl `status` auf `pending` steht.
+- Alle anderen Felder sind unverändert, auch `due` und `wait_until`. Fehlt `late` (älterer Server), zeigt die App Überfälliges wie bisher.
+
 ## 3. Sich dazunehmen und herausnehmen
 
 | Aufruf | Wirkung |
