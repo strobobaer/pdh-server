@@ -86,6 +86,10 @@ type completionInfo struct {
 	Obligation *completionObligation `json:"obligation,omitempty"`
 	// Aufgabe eines Schärfauftrags: Ergebnis je Werkzeug abfragen (completion_tooling.go)
 	Tooling *completionTooling `json:"tooling,omitempty"`
+	// Wartung mit Checkliste: „Unterbrechen“ anbieten, Übergabe der letzten Person, wer gerade wo arbeitet (maint_pause_info.go)
+	CanPause bool               `json:"can_pause,omitempty"`
+	Pause    *maintPauseView    `json:"pause,omitempty"`
+	Working  []maintWorkingView `json:"working,omitempty"`
 	// Wartung: geplante Dauer laut Plan (Minuten) – Vorschlag im Schritt Zeit
 	DefaultMin int `json:"default_min,omitempty"`
 	// Verschieben auf dem Board (?target=…): Ziel-Spalte und ihr Name
@@ -291,6 +295,13 @@ func (h *Handler) CompletionInfoWeb(w http.ResponseWriter, r *http.Request) {
 		// Schritte aus den faelligen Checklisten des Plans (zusammengefuehrt)
 		info.Checklist, _ = h.maint.Steps(h.stepContext(r), id)
 		maintNeutralSteps(info.Checklist, h.constructionSight(r), tr(h.requestLang(r), constructionNeutralName))
+		if len(info.Checklist) > 0 && info.Target == "" && !closedStatus[status] {
+			info.CanPause = true
+			if info.Pause, info.Working, err = h.maintHandover(r, id, u.ID); err != nil {
+				completionJSON(w, http.StatusInternalServerError, map[string]any{"success": false, "error": h.errText(r, err)})
+				return
+			}
+		}
 		info.DefaultMin = h.maint.Repo().PlannedMinutes(ctx, id)
 		info.Services = h.stepServiceLinks(r, info.Checklist)
 		ob, err := h.completionObligationOf(ctx, id)

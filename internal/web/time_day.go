@@ -179,13 +179,11 @@ func (h *Handler) CompletionTimeDayWeb(w http.ResponseWriter, r *http.Request) {
 	if _, _, ok := h.completionKind(w, r); !ok {
 		return
 	}
-	c := h.boardCompleteClaims(r)
-	if c == nil {
+	if h.boardCompleteClaims(r) == nil {
 		timeJSONErr(w, http.StatusForbidden, tr(h.requestLang(r), uiError("Nicht für das Terminal.").Error()))
 		return
 	}
-	picked, _ := c["picked"].(bool)
-	if via, _ := c["tv"].(string); picked || via == vorgViaGewaehlt {
+	if h.completionPicked(r) {
 		writeJSON(w, http.StatusOK, map[string]bool{"hidden": true})
 		return
 	}

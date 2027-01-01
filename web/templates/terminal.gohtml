@@ -1097,6 +1097,7 @@ connect();
 {{end}}
 {{if and .CardEvents (ne .Mode "schoner") (or .Construction (ne .Mode "assistent"))}}{{template "t-cardbar" .}}{{template "t-cardlogin" .}}{{end}}
 <script src="{{uiURL "pdh-material.js"}}"></script>
+<script src="{{uiURL "pdh-pause.js"}}"></script>
 <script src="{{uiURL "pdh-viewport.js"}}"></script>
 <script src="{{uiURL "pdh-slide-draw.js"}}"></script>
 <script src="{{uiURL "pdh-slides.js"}}"></script>

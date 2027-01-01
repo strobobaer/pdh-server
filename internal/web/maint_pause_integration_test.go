@@ -470,3 +470,71 @@ func TestMaintSessionAutoClose(t *testing.T) {
 		t.Fatal("Abschnitt an einem abgeschlossenen Auftrag")
 	}
 }
+
+// info: GET /complete/maintenance/{id} bzw. …/pause, wie Assistent und Fenster sie laden.
+func (e *pauseEnv) info(uid, path, pattern string, fn http.HandlerFunc) map[string]any {
+	e.t.Helper()
+	w := e.serve(pattern, fn, e.req("GET", "/complete/maintenance/"+e.task+path, uid, nil))
+	if w.Code != 200 {
+		e.t.Fatalf("%s: %d %s", path, w.Code, w.Body.String())
+	}
+	var out map[string]any
+	e.must(json.Unmarshal(w.Body.Bytes(), &out))
+	return dataOf(out)
+}
+
+func TestCompletionInfoPauseBlock(t *testing.T) {
+	e := newPauseEnv(t)
+	wiz := func(uid string) map[string]any {
+		return e.info(uid, "", "/complete/{type}/{id}", e.h.CompletionInfoWeb)
+	}
+	box := func(uid string) map[string]any {
+		return e.info(uid, "/pause", "/complete/{type}/{id}/pause", e.h.MaintPauseInfoWeb)
+	}
+	if d := wiz(e.max); d["can_pause"] != true || d["pause"] != nil || d["working"] != nil {
+		t.Fatalf("frischer Auftrag: %v %v %v", d["can_pause"], d["pause"], d["working"])
+	}
+	e.step(e.max, 0)
+	if d := wiz(e.max); d["working"] != nil {
+		t.Fatalf("sich selbst nennt niemand: %v", d["working"])
+	}
+	working := fmt.Sprint(wiz(e.eva)["working"])
+	if !strings.Contains(working, "Max Muster") || !strings.Contains(working, "station_no:1") {
+		t.Fatalf("wer ist wo: %s", working)
+	}
+	// Vorschlag: Beginn des Abschnitts, nie vor dem Ende des letzten eigenen Eintrags
+	now := time.Now()
+	e.exec(`UPDATE maintenance_task_sessions SET started_at = now() - interval '50 minutes' WHERE task_id = $1::uuid`, e.task)
+	if d := box(e.max); d["suggest_start"] != now.Add(-50*time.Minute).Format("2006-01-02T15:04") || d["station_id"] != e.st1 || d["other"] != nil || len(d["stations"].([]any)) != 2 {
+		t.Fatalf("Vorschlag: %v", d)
+	}
+	e.exec(`INSERT INTO time_entries (user_id, ref_type, ref_id, started_at, ended_at, duration_min) VALUES ($1::uuid, 'maintenance', gen_random_uuid(), now() - interval '60 minutes', now() - interval '20 minutes', 40)`, e.max)
+	d := box(e.max)
+	start, err := time.ParseInLocation("2006-01-02T15:04", fmt.Sprint(d["suggest_start"]), time.Local)
+	e.must(err)
+	if start.Before(now.Add(-20 * time.Minute)) {
+		t.Fatalf("Vorschlag überschneidet den letzten Eintrag: %v", start)
+	}
+	if code, out := e.pause(e.max, map[string]any{"start": d["suggest_start"], "minutes": d["suggest_min"], "note": "Kran gesperrt"}); code != 200 {
+		t.Fatalf("der Vorschlag muss sich buchen lassen: %d %v", code, out)
+	}
+	p, _ := wiz(e.eva)["pause"].(map[string]any)
+	if p["by"] != "Max Muster" || p["note"] != "Kran gesperrt" || p["station_no"] != float64(1) || p["station_count"] != float64(2) {
+		t.Fatalf("Übergabe: %v", p)
+	}
+	// 20 Minuten ohne Punkt: arbeitet nicht mehr „gerade“
+	e.step(e.eva, 3)
+	e.exec(`UPDATE maintenance_task_sessions SET started_at = now() - interval '30 minutes', last_step_at = now() - interval '20 minutes' WHERE task_id = $1::uuid AND ended_at IS NULL`, e.task)
+	if d := wiz(e.max); d["working"] != nil {
+		t.Fatalf("zu lange her: %v", d["working"])
+	}
+	// eine Uhr an einem anderen Vorgang wird vorher genannt
+	e.exec(`INSERT INTO time_entries (user_id, ref_type, ref_id, started_at) VALUES ($1::uuid, 'maintenance', gen_random_uuid(), now())`, e.eva)
+	if d := box(e.eva); d["other"] == nil || d["stops"] != nil {
+		t.Fatalf("andere Uhr: %v", d)
+	}
+	e.exec(`UPDATE maintenance_tasks SET status = 'done' WHERE id = $1::uuid`, e.task)
+	if w := e.serve("/complete/{type}/{id}/pause", e.h.MaintPauseInfoWeb, e.req("GET", "/complete/maintenance/"+e.task+"/pause", e.max, nil)); w.Code != 409 {
+		t.Fatalf("erledigt: %d", w.Code)
+	}
+}

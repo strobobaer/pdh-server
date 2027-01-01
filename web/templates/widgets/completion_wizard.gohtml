@@ -109,6 +109,12 @@ html.pdh-vv .cw-overlay{bottom:auto;top:var(--pdh-vv-top,0px);height:var(--pdh-v
 .cw-ck-conflict div{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
 .cw-ck-plaus{margin-top:var(--sp-2);padding:var(--sp-2) var(--sp-3);border:1px solid var(--err);border-radius:var(--r-m);background:var(--err-soft);color:var(--text);font-size:var(--fs-sm);display:flex;gap:var(--sp-2);align-items:flex-start}.cw-ck-plaus i{color:var(--err)}.cw-ck-plaus.unchecked{border-color:var(--warn);background:var(--warn-soft)}.cw-ck-plaus.unchecked i{color:var(--warn)}
 .cw-ck-in.plaus .form-input{background:var(--err-soft);border-color:var(--err)}
+.cw-hand{border-color:var(--warn);background:var(--warn-soft)}.cw-hand p{margin:0;overflow-wrap:anywhere}.cw-hand p+p{margin-top:var(--sp-1,4px)}
+.cw-ck-stops{display:flex;flex-wrap:wrap;gap:var(--sp-1,4px);margin:var(--sp-2,8px) 0}
+.cw-ck-stops button{border:1px solid var(--border);border-radius:var(--r-m,6px);background:var(--bg3);color:var(--text);font:inherit;font-size:var(--fs-xs,11px);padding:var(--sp-1,4px) var(--sp-2,8px);cursor:pointer}
+.cw-ck-stops button.on{border-color:var(--accent)}.cw-ck-stops button.ok i{color:var(--ok)}
+.cw-ck-here{font-size:var(--fs-xs,11px);color:var(--warn-text,var(--warn))}
+#cp{z-index:601}#cp textarea{width:100%;min-height:72px}#cp .cw-people{max-height:180px}#cp [hidden]{display:none}
 .cw-ck-state{font-size:12px;font-weight:600}.cw-ck-state.ok{color:var(--green)}.cw-ck-state.bad{color:var(--red)}
 .cw-ck-sum button{display:flex;gap:10px;align-items:center;width:100%;text-align:left;padding:8px 10px;border:0;border-bottom:1px solid var(--border);background:none;color:var(--text);font-size:12.5px;cursor:pointer;font-family:var(--font)}
 .cw-ck-sum button:last-child{border-bottom:0}
@@ -166,6 +172,7 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
       </div>
     </div>
     <div class="cw-body">
+      <div class="cw-info cw-hand" id="cw-hand" role="status" hidden></div>
       <!-- 0 Checkliste (nur Wartung mit faelligen Punkten) – ein Punkt je Schritt -->
       <div class="cw-pane" data-step="-1">
         <h3><i class="ti ti-list-check"></i> {{t "Checkliste"}}</h3>
@@ -252,6 +259,7 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
         </div>
         <dl class="cw-sum" id="cw-sum"></dl>
         <p class="hint" id="cw-hint-finish">{{th "<b>Fertig</b> bucht das Material und schließt den Vorgang ab. <b>Geht noch weiter</b> speichert Zeit und Kommentar, der Vorgang bleibt in Bearbeitung."}}</p>
+        <p class="hint" id="cw-hint-pause" style="display:none">{{th "<b>Fertig</b> bucht das Material und schließt den Vorgang ab. <b>Unterbrechen</b> bucht nur deine Zeit und lässt den Auftrag für die nächste Person offen."}}</p>
         <p class="hint" id="cw-hint-wait" style="display:none">{{th "<b>Warten</b> speichert ebenfalls alles und setzt den Vorgang auf „Wartet“ mit Wiedervorlage."}}</p>
         <div class="cw-info" id="cw-wait-box" hidden>
           <label class="form-label" for="cw-wait-until">{{t "Wiedervorlage am"}}</label>
@@ -268,6 +276,7 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
       <button type="button" class="btn" onclick="cwClose()" title="{{t "Abbrechen"}}" aria-label="{{t "Abbrechen"}}"><i class="ti ti-x"></i><span class="cw-lbl"> {{t "Abbrechen"}}</span></button>
       <span class="grow"></span>
       <button type="button" class="btn" id="cw-back" onclick="cwGo(-1)" title="{{t "Zurück"}}" aria-label="{{t "Zurück"}}"><i class="ti ti-arrow-left"></i><span class="cw-lbl"> {{t "Zurück"}}</span></button>
+      <button type="button" class="btn" id="cw-pause" onclick="cwPause()" style="display:none" title="{{t "Unterbrechen"}}" aria-label="{{t "Unterbrechen"}}"><i class="ti ti-player-pause"></i><span class="cw-lbl"> {{t "Unterbrechen"}}</span></button>
       <button type="button" class="btn btn-primary" id="cw-next" onclick="cwGo(1)">{{t "OK – weiter"}} <i class="ti ti-arrow-right"></i></button>
       <button type="button" class="btn cw-more" id="cw-more" onclick="cwSubmit(false)" style="display:none" title="{{t "Geht noch weiter"}}" aria-label="{{t "Geht noch weiter"}}"><i class="ti ti-player-pause"></i><span class="cw-lbl"> {{t "Geht noch weiter"}}</span></button>
       <button type="button" class="btn" id="cw-wait" onclick="cwWait()" style="display:none" title="{{t "Warten"}}" aria-label="{{t "Warten"}}"><i class="ti ti-hourglass"></i><span class="cw-lbl"> <span id="cw-wait-lbl">{{t "Warten"}}</span></span></button>
@@ -277,6 +286,7 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
     </div>
   </div>
 </div>
+{{template "pause-dialog"}}
 <script>
 (function(){
   const $ = id => document.getElementById(id);
@@ -342,6 +352,7 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
     $('cw-wait-until').value = ''; $('cw-wait-reason').value = '';
     $('cw-finish').disabled = $('cw-more').disabled = $('cw-move').disabled = $('cw-wait').disabled = $('cw-waitsave').disabled = false;
     $('cw-check-note').value = ''; $('cw-check-file').value = ''; $('cw-check').hidden = true; toolsSetup(null);
+    $('cw-hand').hidden = true; $('cw-hand').textContent = '';
     $('cw-parts').innerHTML = '<div class="cw-empty">' + {{t "Lädt…"}} + '</div>'; $('cw-mat').hidden = $('cw-mat-note').hidden = true;
     $('cw-sub').textContent = {{t "Lädt…"}};
     $('cw').classList.add('open');
@@ -382,6 +393,7 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
     markWait();
     downSetup(i.downtime);
     toolsSetup(i.tooling);
+    handover(i.pause);
     // Auftrag aus einer Prüfpflicht: Ergebnis abfragen; Dateien nur mit Anmeldung (nicht per Karte)
     $('cw-check').hidden = !i.obligation || isMove();
     $('cw-check-title').textContent = i.obligation ? '– ' + i.obligation.title : '';
@@ -421,6 +433,33 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
     // Abgebrochen (nicht gespeichert): Board legt die Karte zurück
     if(s && !s.ok && s.onCancel){ try{ s.onCancel(); }catch(e){} }
   };
+  // Übergabe: wer zuletzt unterbrochen hat, wo und mit welcher Notiz
+  function handover(p){
+    const box = $('cw-hand');
+    box.hidden = !p; box.textContent = '';
+    if(!p) return;
+    const line = t => { const e = document.createElement('p'); e.textContent = t; box.appendChild(e); };
+    const where = p.station_no ? ', ' + F({{t "Station %d von %d"}}, p.station_no, p.station_count) + (p.station ? ' (' + p.station + ')' : '') : '';
+    line(F(p.auto ? {{t "Von selbst unterbrochen (2 Stunden ohne Punkt): %s, %s"}} : {{t "Unterbrochen von %s, %s"}}, p.by, p.at) + where + '.');
+    if(p.note) line(F({{t "Notiz: %s"}}, p.note));
+  }
+  // Unterbrechen: erst die Eingaben der Checkliste speichern, dann das Fenster (pdh-pause.js)
+  window.cwPause = async function(){
+    const cur = S; if(!cur || cur.busy || !cur.info || !cur.info.can_pause || !window.pdhPause) return;
+    if(cur.ck){
+      ckRead(); cur.busy = true;
+      const err = await ckFlush();
+      cur.busy = false;
+      if(S !== cur) return;
+      if(err){ show(-1); const c = cur.ck.items[cur.ck.idx]; if(!c || !(c.conflict || c.ask)) msg('err', err); return; }
+    }
+    window.pdhPause(cur.type, cur.id, {fetch: api, t: matT, opened: cur.opened, onDone: json => {
+      if(S !== cur) return;
+      cur.ok = true; cwClose();
+      const done = cur.onDone || cur.done;
+      if(typeof done === 'function') done(json); else location.reload();
+    }});
+  };
   function msg(kind, text){ const m = $('cw-msg'); m.className = 'cw-msg ' + kind; m.textContent = text || ''; still = null; }
   // Hinweis auf eine fehlende Angabe: verschwindet, sobald sie da ist (still liefert den Grund neu, '' = erledigt)
   let still = null;
@@ -447,7 +486,9 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
     $('cw-back').style.display = (step > firstStep() || (step === 0 && S.ck) || (step === -1 && S.ck && S.ck.idx > 0)) ? '' : 'none';
     if(step === -1) ckRender();
     $('cw-next').style.display = step < 4 ? '' : 'none';
-    $('cw-more').style.display = step === 4 && !S.target && !waiting ? '' : 'none';
+    const canPause = !!(S.info && S.info.can_pause && window.pdhPause);
+    $('cw-pause').style.display = canPause && !waiting ? '' : 'none';
+    $('cw-more').style.display = step === 4 && !S.target && !waiting && !(S.info && S.info.can_pause) ? '' : 'none';
     $('cw-finish').style.display = step === 4 && !isMove() && !waiting ? '' : 'none';
     $('cw-wait').style.display = step === 4 && canWait && !waiting ? '' : 'none';
     $('cw-waitsave').style.display = waiting ? '' : 'none';
@@ -455,7 +496,8 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
     $('cw-down').hidden = !(step === 4 && !waiting && !isMove() && S.info && S.info.downtime);
     $('cw-hint-wait').style.display = step === 4 && canWait && !waiting ? '' : 'none';
     $('cw-move').style.display = step === 4 && isMove() ? '' : 'none';
-    $('cw-hint-finish').style.display = isMove() || waiting ? 'none' : '';
+    $('cw-hint-finish').style.display = isMove() || waiting || canPause ? 'none' : '';
+    $('cw-hint-pause').style.display = canPause && !waiting ? '' : 'none';
     $('cw-hint-move').style.display = isMove() ? '' : 'none';
     $('cw-finish').disabled = !!(S.info && !S.info.can_finish);
     $('cw-finish').title = S.info && !S.info.can_finish ? {{t "Zum Abschließen fehlt dir die Berechtigung"}} : '';
@@ -887,11 +929,31 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
     }).join('');
     return [...sects].map(([s, n]) => '<div class="grp">' + (n.station ? '<i class="ti ti-map-pin"></i> ' : '') + esc(s) + '</div>' + render(n)).join('');
   }
+  // Fortschritt je Station: antippen springt zum ersten offenen Punkt dort; wer gerade wo ist, steht dabei
+  const ckHere = no => ((S.info && S.info.working) || []).filter(w => w.station_no === no).map(w => w.name);
+  function ckStops(items, cur){
+    const st = ckStations(items);
+    if(st.length < 2) return '';
+    return '<div class="cw-ck-stops" role="group" aria-label="' + {{t "Stationen"}} + '">' + st.map((id, n) => {
+      const all = items.filter(c => c.station_infra_id === id), done = all.filter(ckFilled).length, here = ckHere(n + 1);
+      const title = F({{t "Station %d von %d"}}, n + 1, st.length) + ' · ' + (all[0].station_name || '') + ' · ' + F({{t "%d von %d erfasst"}}, done, all.length) + (here.length ? ' · ' + F({{t "%s gerade hier"}}, here.join(', ')) : '');
+      return '<button type="button" data-stop="' + esc(id) + '" class="' + (id === cur ? 'on ' : '') + (done === all.length ? 'ok' : '') + '" title="' + esc(title) + '" aria-label="' + esc(title) + '"><i class="ti ti-' + (done === all.length ? 'circle-check' : 'circle') + '" aria-hidden="true"></i> ' + (n + 1) + ' <small>' + done + '/' + all.length + '</small>' + (here.length ? ' <i class="ti ti-user" aria-hidden="true"></i>' : '') + '</button>';
+    }).join('') + '</div>';
+  }
+  async function ckStop(id){
+    const ck = S.ck; ckRead();
+    const c = ck.items[ck.idx];
+    if(c){ const err = await ckSave(c); if(!S || S.ck !== ck) return; if(err){ show(-1); if(!c.conflict && !c.ask) msg('err', err); return; } }
+    let k = ck.items.findIndex(x => x.station_infra_id === id && !ckFilled(x));
+    if(k < 0) k = ck.items.findIndex(x => x.station_infra_id === id);
+    if(k >= 0){ ck.idx = k; show(-1); }
+  }
   function ckRender(){
     const box = $('cw-ck'), ck = S.ck; if(!ck) return;
     const n = ck.items.length, filled = ck.items.filter(ckFilled).length;
     let html = '<div class="cw-ck-prog"><b>' + (ck.idx < n ? esc(F({{t "Punkt %d von %d"}}, ck.idx + 1, n)) : esc({{t "Übersicht"}})) + '</b><span>' + esc(F({{t "%d von %d erfasst"}}, filled, n)) + '</span></div>'
-      + '<div class="cw-ck-bar"><i style="width:' + Math.round(filled * 100 / n) + '%"></i></div>';
+      + '<div class="cw-ck-bar"><i style="width:' + Math.round(filled * 100 / n) + '%"></i></div>'
+      + ckStops(ck.items, ck.idx < n ? ck.items[ck.idx].station_infra_id : '');
     if(ck.idx < n){
       const c = ck.items[ck.idx];
       const imgs = (c.ref_images || []).map(i => '<a href="' + esc(i.url) + '" target="_blank" rel="noopener"><img src="' + esc(i.url) + '" alt="' + esc(i.filename) + '" loading="lazy"></a>').join('');
@@ -902,7 +964,7 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
       else input = '<textarea class="form-input" id="cw-ck-val" placeholder="' + {{t "Freitext"}} + '">' + esc(c.value || '') + '</textarea>';
       const docs = (c.doc_images || []).map(i => '<a href="' + esc(i.url) + '" target="_blank" rel="noopener"><img src="' + esc(i.url) + '" alt="' + esc(i.filename) + '"></a>').join('');
       const stations = ckStations(ck.items), sn = stations.indexOf(c.station_infra_id);
-      if(c.station_name) html += '<div class="cw-ck-station"><i class="ti ti-map-pin"></i><div><small>' + esc(F({{t "Station %d von %d"}}, sn + 1, stations.length)) + '</small><b>' + esc(c.station_name) + '</b></div>'
+      if(c.station_name) html += '<div class="cw-ck-station"><i class="ti ti-map-pin"></i><div><small>' + esc(F({{t "Station %d von %d"}}, sn + 1, stations.length)) + '</small><b>' + esc(c.station_name) + '</b>' + (ckHere(sn + 1).length ? '<div class="cw-ck-here"><i class="ti ti-user" aria-hidden="true"></i> ' + esc(F({{t "%s gerade hier"}}, ckHere(sn + 1).join(', '))) + '</div>' : '') + '</div>'
         + (!S.token && typeof pdhCreate === 'function' ? '<button type="button" class="cw-ck-defect" onclick="cwReportDefect()"><i class="ti {{kindIcon "fault"}}"></i>' + {{t "Mangel melden"}} + '</button>' : '') + '</div>';
       const path = [c.checklist_name].concat(c.group_path ? c.group_path.split(' / ') : []).filter(Boolean).join(' › ');
       html += (path ? '<div class="cw-ck-list"><i class="ti ti-list-check"></i>' + esc(path) + '</div>' : '')
@@ -927,6 +989,7 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
     ckState();
     const inp = $('cw-ck-val'); if(inp) inp.focus();
   }
+  $('cw-ck').addEventListener('click', e => { const s = e.target.closest('[data-stop]'); if(s && S && S.ck) ckStop(s.dataset.stop); });
   $('cw-ck').addEventListener('click', e => { const b = e.target.closest('[data-ck]'); if(!b || !S || !S.ck) return; S.ck.idx = +b.dataset.ck; show(-1); });
   // Rückfrage im PDH-Fenster; Terminal und Leitstand laden es nicht, dort fragt der Browser
   const cwAsk = q => window.pdhConfirm ? window.pdhConfirm(q) : Promise.resolve(window.confirm(q));
@@ -1001,7 +1064,17 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
     if(cur.wait){ body.wait_until = cur.wait.wait_until; body.wait_reason = cur.wait.wait_reason; }
     if(wait){ body.wait = true; body.wait_until = until; body.wait_reason = $('cw-wait-reason').value.trim(); }
     try{
-      const res = await api('/complete/' + cur.type + '/' + cur.id, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+      const post = () => api('/complete/' + cur.type + '/' + cur.id, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+      let res = await post();
+      if(res.status === 409 && finish){ // arbeitet noch jemand daran? Nachfragen, dann deren Abschnitte mit schließen
+        const d = await res.clone().json().catch(() => null), open = (d && d.others_open) || [];
+        if(open.length){
+          const yes = await cwAsk(F({{t "%s arbeitet noch an diesem Auftrag. Trotzdem abschließen? Die Zeit bis zum letzten Punkt kommt dort als Vorschlag in die Zeiterfassung."}}, open.join(', ')));
+          if(S !== cur) return;
+          if(!yes){ cur.busy = false; show(4); $('cw-more').disabled = $('cw-move').disabled = $('cw-wait').disabled = $('cw-waitsave').disabled = false; return; }
+          body.close_others = true; res = await post();
+        }
+      }
       const json = await window.pdhMaterial.json(res, matT);
       // gespeichert: kein onCancel mehr; Board bekommt das Ergebnis (auch „gespeichert, nicht verschoben“)
       cur.ok = true;
@@ -1039,4 +1112,46 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
   document.addEventListener('keydown', e => { if(e.key === 'Escape' && S && !document.documentElement.classList.contains('pdh-ask-open')) cwClose(); });
 })();
 </script>
+{{end}}
+
+{{/* Fenster „Unterbrechen“ (pdh-pause.js, maint_pause.go) – steht überall, wo der Assistent steht */}}
+{{define "pause-dialog"}}
+<div class="cw-overlay" id="cp" role="dialog" aria-modal="true" aria-labelledby="cp-title"
+  data-t-range="{{t "%s – %s (%s)"}}" data-t-clock="{{t "Dein Timer läuft seit %s (≈ %s) und wird gestoppt."}}" data-t-work="{{t "Deine Arbeit am Terminal läuft seit %s (≈ %s) und wird beendet."}}"
+  data-t-nobody="{{t "Keine Mitarbeitenden gefunden."}}" data-t-last="{{t "– zuletzt erfasste Station –"}}" data-t-station="{{t "Station %d"}}" data-t-load="{{t "Lädt…"}}"
+  data-t-save="{{t "Speichere…"}}" data-t-need="{{t "Bitte die Zeit angeben (1 bis 1440 Minuten)."}}" data-t-net="{{t "Keine Antwort vom Server. Bitte noch einmal auf „Unterbrechen“ drücken – gebucht wird nur einmal."}}">
+  <div class="cw">
+    <div class="cw-head">
+      <h2 id="cp-title"><i class="ti ti-player-pause"></i> <span>{{t "Wartung unterbrechen"}}</span></h2>
+      <div class="sub" data-cp="title"></div>
+    </div>
+    <div class="cw-body">
+      <div data-cp="body" hidden>
+        <p class="hint">{{t "Deine Punkte sind gespeichert. Jeder, der Wartungen dieser Abteilung durchführen darf, kann an jedem Gerät weitermachen."}}</p>
+        <div class="cw-info run" data-cp="run" hidden><i class="ti ti-player-play"></i> <span data-cp="run-text"></span></div>
+        <div data-cp="time">
+          <div class="cw-time">
+            <div><label class="form-label" for="cp-start">{{t "Beginn"}}</label><input class="form-input" id="cp-start" data-cp="start" type="datetime-local"></div>
+            <div><label class="form-label" for="cp-min">{{t "Dauer (Minuten)"}}</label><input class="form-input" id="cp-min" data-cp="min" type="number" min="1" max="1440" inputmode="numeric"></div>
+          </div>
+          <div class="hint" data-cp="range" role="status"></div>
+        </div>
+        <div class="cw-info" data-cp="other" hidden><i class="ti ti-info-circle"></i> <span data-cp="other-text"></span></div>
+        <label class="form-label" for="cp-note">{{t "Notiz für den Nächsten (freiwillig)"}}</label>
+        <textarea class="form-input" id="cp-note" data-cp="note" maxlength="500" placeholder="{{t "z. B. Station 3 noch gesperrt, Schlüssel liegt im Büro"}}"></textarea>
+        <div data-cp="station-box" style="margin-top:var(--sp-2,8px)"><label class="form-label" for="cp-station">{{t "Unterbrochen bei"}}</label><select class="form-input" id="cp-station" data-cp="station"></select></div>
+        <label class="form-label" for="cp-people-q" style="margin-top:var(--sp-2,8px)">{{t "Wer war noch dabei?"}}</label>
+        <input class="form-input" id="cp-people-q" data-cp="people-q" placeholder="{{t "Name suchen…"}}" autocomplete="off" style="margin-bottom:var(--sp-2,8px)">
+        <div class="cw-list cw-people" data-cp="people"></div>
+        <label style="font-size:var(--fs-sm,12px);color:var(--muted);display:flex;gap:var(--sp-1,4px);align-items:center"><input type="checkbox" data-cp="all" data-saver-ignore> {{t "Alle Abteilungen anzeigen"}}</label>
+      </div>
+      <div class="cw-msg" data-cp="msg" role="status" aria-live="polite"></div>
+    </div>
+    <div class="cw-foot">
+      <button type="button" class="btn" data-cp="cancel" title="{{t "Abbrechen"}}" aria-label="{{t "Abbrechen"}}"><i class="ti ti-x"></i><span class="cw-lbl"> {{t "Abbrechen"}}</span></button>
+      <span class="grow"></span>
+      <button type="button" class="btn btn-primary" data-cp="go"><i class="ti ti-player-pause"></i> {{t "Unterbrechen"}}</button>
+    </div>
+  </div>
+</div>
 {{end}}
