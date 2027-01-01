@@ -39,6 +39,7 @@ type vpAgent struct {
 	log     []string
 	down    bool
 	onStand func() // nach dem Lesen des Standes, vor der Antwort
+	owner   string // Ausgang von „besitzer“: "" = gelingt, sonst die Art des Fehlers
 }
 
 func (a *vpAgent) acc(id string) *vaultpeople.Account {
@@ -120,6 +121,15 @@ func (a *vpAgent) handle(path string, q map[string]json.RawMessage) (int, any) {
 			if x.Registered {
 				return fail("Das Konto ist inzwischen eingerichtet")
 			}
+		case "besitzer":
+			m := a.mem(x.ID)
+			if str("org") != vpOrg || m == nil || m.Status != vaultpeople.StatusConfirmed || !x.TwoFA {
+				return fail("Besitzer wird nur, wer bestätigt ist")
+			}
+			if a.owner != "" {
+				return 502, map[string]any{"ok": false, "error": "Fehler im Tresor", "kind": strings.TrimSpace(a.owner)}
+			}
+			m.Role = vaultpeople.RoleOwner
 		case "loeschen":
 			if x.Enabled {
 				return fail("Gelöscht wird nur ein gesperrtes Konto")

@@ -10,6 +10,20 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.540] – 2027-01-01
+
+### Neu
+
+- Kennwort-Tresor: Auf der Seite einer Person gibt es „Zum Besitzer machen“. Damit bekommt der Tresor auch dann einen neuen Besitzer, wenn der letzte ausgeschieden ist.
+
+### Behoben
+
+- Wird ein Vorgang umgewandelt, den jemand per E-Mail oder Messenger gemeldet hat, führen die Verweise im Posteingang jetzt zum neuen Vorgang, und Antworten per E-Mail kommen dort an.
+
+### Sicherheit
+
+- „Zum Besitzer machen“ dürfen nur Bereichsadministratoren des Kennwort-Tresors ohne Abteilungsgrenze, mit ihrem Kennwort und nie bei sich selbst. Alle Verwalter des Tresors bekommen eine Nachricht, auch bei ungewissem Ausgang. Fehlt der Person danach der zweite Faktor, nimmt das PDH die Rolle wieder zurück oder sperrt das Konto.
+
 ## [0.82.539] – 2027-01-01
 
 ### Neu

@@ -172,6 +172,63 @@ func stockPart(t *testing.T, pool *pgxpool.Pool, qty int) (partID, nodeID string
 	return partID, nodeID
 }
 
+// mailRefs: eine Eingangsmail und eine Messenger-Nachricht zu einem Vorgang.
+func mailRefs(t *testing.T, pool *pgxpool.Pool, refType, refID string) (mailID, outID string) {
+	t.Helper()
+	ctx := context.Background()
+	var box, link string
+	must(t, pool.QueryRow(ctx, `INSERT INTO mailin_mailboxes (address, name) VALUES ('rm-' || $1::text || '@firma.de', 'RM') RETURNING id::text`, suffix()).Scan(&box))
+	must(t, pool.QueryRow(ctx, `INSERT INTO mailin_messages (mailbox_id, internet_id, received_at, status, kind, ref_type, ref_id)
+		VALUES ($1::uuid, '<rm@x>', now(), 'created', 'ticket', $2, $3::uuid) RETURNING id::text`, box, refType, refID).Scan(&mailID))
+	_, err := pool.Exec(ctx, `INSERT INTO messenger_channels (kind) VALUES ('telegram') ON CONFLICT DO NOTHING`)
+	must(t, err)
+	must(t, pool.QueryRow(ctx, `INSERT INTO messenger_links (user_id, channel, address_hash) VALUES ($1::uuid, 'telegram', $2)
+		ON CONFLICT (user_id, channel) DO UPDATE SET last_seen_at = now() RETURNING id::text`, systemUser, suffix()).Scan(&link))
+	must(t, pool.QueryRow(ctx, `INSERT INTO messenger_outbox (link_id, event_kind, ref_type, ref_id, state, dedupe_key)
+		VALUES ($1::uuid, 'alarm', $2, $3::uuid, 'sent', $4) RETURNING id::text`, link, refType, refID, "rm:"+suffix()).Scan(&outID))
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM mailin_mailboxes WHERE id = $1::uuid`, box)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM messenger_links WHERE id = $1::uuid`, link)
+	})
+	return mailID, outID
+}
+
+// Mail-Eingang und Messenger: Der Verweis folgt dem Vorgang, auch zur Rüstzeit. Die Art beim Anlegen bleibt (Bezugscode).
+func TestConvertMovesMailAndMessengerRefs(t *testing.T) {
+	pool := testPool(t)
+	ctx := context.Background()
+	infra := newInfra(t, pool)
+	check := func(mailID, outID, wantType, wantID string) {
+		t.Helper()
+		if n := count(t, pool, `SELECT count(*) FROM mailin_messages WHERE id = $1::uuid AND ref_type = $2 AND ref_id = $3::uuid AND kind = 'ticket'`, mailID, wantType, wantID); n != 1 {
+			t.Errorf("Mail zeigt nicht auf %s", wantType)
+		}
+		if n := count(t, pool, `SELECT count(*) FROM messenger_outbox WHERE id = $1::uuid AND ref_type = $2 AND ref_id = $3::uuid`, outID, wantType, wantID); n != 1 {
+			t.Errorf("Messenger-Nachricht zeigt nicht auf %s", wantType)
+		}
+	}
+	tid := newTicket(t, pool, infra, "Per Mail", "open")
+	mailID, outID := mailRefs(t, pool, "ticket", tid)
+	fid := convert(t, pool, Request{FromKind: KindTicket, FromID: tid, ToKind: KindFault, ActorID: systemUser}).NewID
+	check(mailID, outID, "fault", fid)
+	res := convert(t, pool, Request{FromKind: KindFault, FromID: fid, ToKind: KindSetup, ActorID: systemUser, Need: map[string]string{
+		"infrastructure_id": infra, "started_at": "2026-11-03T06:00:00Z", "closed_at": "2026-11-03T06:45:00Z", "setup_reason_id": setupReason(t, pool)}})
+	check(mailID, outID, "setup", res.NewID)
+
+	// Migration 760: Verweise auf schon umgewandelte Vorgänge nachziehen, beliebig oft
+	for _, table := range []string{"mailin_messages", "messenger_outbox"} {
+		_, err := pool.Exec(ctx, `UPDATE `+table+` SET ref_type = 'ticket', ref_id = $2::uuid WHERE id = ANY($1::uuid[])`, []string{mailID, outID}, tid)
+		must(t, err)
+	}
+	sql, err := os.ReadFile("../../../migrations/760_moved_mail_refs.up.sql")
+	must(t, err)
+	for i := 0; i < 2; i++ {
+		_, err = pool.Exec(ctx, string(sql))
+		must(t, err)
+		check(mailID, outID, "setup", res.NewID)
+	}
+}
+
 func TestConvertTicketToFaultMovesEverything(t *testing.T) {
 	pool := testPool(t)
 	ctx := context.Background()

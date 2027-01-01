@@ -103,6 +103,10 @@ var polyRefs = []polyRef{
 	{"protocol_entries", "ref_type", "ref_id", otherAnchor, false, "zieht mit; andere Zielart: hängt an der Anlage des alten Vorgangs (Sicht)", DelBlock},
 	// Vorgänge eines Wochenberichts bzw. einer Planung: die Sicht folgt dem Vorgang
 	{"protocol_records", "ref_type", "ref_id", otherMove, false, "zieht mit (Sicht auf den Bericht)", DelKeep},
+	// Antworten per Mail oder Messenger finden darüber ihren Vorgang. mailin_messages.kind bleibt die Art beim Anlegen:
+	// Sie gehört zum Buchstaben im Bezugscode der Bestätigung (mailinReplyLookup).
+	{"mailin_messages", "ref_type", "ref_id", otherMove, false, "zieht mit", DelKeep},
+	{"messenger_outbox", "ref_type", "ref_id", otherMove, false, "zieht mit", DelKeep},
 }
 
 // Verhalten eines Bezugs, wenn ein Vorgang endgültig gelöscht wird (DeleteRecord, Importe löschen).
@@ -113,7 +117,7 @@ const (
 	DelNever   = "never"   // gibt es Zeilen, wird der Vorgang nie gelöscht (Zeit, Material – festgeschrieben)
 	DelBlock   = "block"   // Zeilen anderer Module (Alarm, Prüfauftrag, App …): der Vorgang bleibt
 	DelCaller  = "caller"  // der Aufrufer entscheidet (Abgleich-Verknüpfung)
-	DelKeep    = "keep"    // Zeilen bleiben: die Sicht richtet sich dann nach der festgehaltenen Anlage
+	DelKeep    = "keep"    // Zeilen bleiben (Bericht mit festgehaltener Anlage, Protokoll von Mail und Messenger)
 )
 
 // personLocked: Tabellen aus polyRefs mit Zeilen je Person, die nur unter der Sperre der Person
@@ -157,10 +161,6 @@ var Excluded = map[string]string{
 	"device_identities.ref_id":             "Zeile der Geräteart (z. B. Terminal-Gerät), kein Vorgang",
 	"form_instances.ref_id":                "Ausfüllformular an Anlage oder Lagerort (ref_kind), kein Vorgang",
 	"security_uploads_hits.ref_type":       "Zähler je Tag und Art der Dateiabrufe, kein Verweis auf einen Datensatz",
-	"mailin_messages.ref_type":             "Protokoll des Mail-Eingangs: Verweis nur zur Anzeige in der Prüfliste; folgt dem Umwandeln noch nicht (Folgepunkt)",
-	"mailin_messages.ref_id":               "Protokoll des Mail-Eingangs, siehe mailin_messages.ref_type",
-	"messenger_outbox.ref_type":            "Warteschlange der Messenger-Nachrichten: Verweis nur zur Anzeige; folgt dem Umwandeln noch nicht (Folgepunkt)",
-	"messenger_outbox.ref_id":              "Warteschlange der Messenger-Nachrichten, siehe messenger_outbox.ref_type",
 }
 
 // Covered: steht die Spalte in der Liste (behandelt oder ausgenommen)?

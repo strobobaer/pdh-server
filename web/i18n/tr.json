@@ -10125,7 +10125,7 @@
  "Erledigt. Der Abgleich läuft, die Anzeige folgt in wenigen Sekunden.": "Tamam. Eşitleme çalışıyor, gösterim birkaç saniye içinde güncellenir.",
  "Erneut einladen": "Yeniden davet et",
  "Erst danach verschickt das PDH die Einladung.": "PDH daveti ancak bundan sonra gönderir.",
- "Es gibt nur einen Besitzer. Fällt er aus, kann niemand Konten wiederherstellen. Bitte im Tresor einen zweiten ernennen.": "Yalnızca bir sahip var. O olmazsa kimse hesapları kurtaramaz. Lütfen kasada ikinci bir sahip ata.",
+ "Es gibt nur einen Besitzer. Fällt er aus, kann niemand Konten wiederherstellen. Bitte einen zweiten zum Besitzer machen, auf der Seite der Person.": "Yalnızca bir sahip var. O olmazsa kimse hesapları kurtaramaz. Lütfen ikinci bir kişiyi kendi sayfasında sahip yap.",
  "Gehört das Konto im Tresor wirklich dieser Person? Danach sperrt das PDH es, wenn sie ausscheidet.": "Kasadaki hesap gerçekten bu kişiye mi ait? O zaman kişi ayrıldığında PDH hesabı kilitler.",
  "Gerade läuft der Abgleich mit dem Tresor. Bitte gleich noch einmal versuchen.": "Kasayla eşitleme şu anda çalışıyor. Lütfen birazdan yeniden dene.",
  "Gerät verloren? Melde es sofort dem Verwalter. Er kann dich überall abmelden.": "Cihazını mı kaybettin? Hemen yöneticiye bildir. Seni her yerden çıkarabilir.",
@@ -10731,7 +10731,7 @@
  "wartet auf Entscheidung": "karar bekliyor",
  "Das geht nur im Tresor: Ein Hauptverwalter wählt dort bei der Organisation unter Mitglieder „Einladung erneut senden“.": "Bu yalnızca kasada mümkündür: Bir ana yönetici orada kuruluşun Üyeler bölümünde “Daveti yeniden gönder” seçeneğini seçer.",
  "Das Konto gehörte einer Person, für die dir das Recht fehlt. Bitte jemanden fragen, der den Tresor auch für ihre Abteilung verwaltet.": "Hesap, yetkin olmayan bir kişiye aitti. Lütfen kasayı o kişinin bölümü için de yöneten birine sor.",
- "Ausgeschieden, aber der letzte Hauptverwalter mit der Rolle „Besitzer“, der noch Zugang hat. Das PDH sperrt dieses Konto nicht von selbst. Einen neuen Besitzer kann im Tresor nur diese Person selbst ernennen; danach sperrt das PDH ihr Konto. Geht das nicht mehr, das Konto hier sperren: Dann kann niemand mehr Personen bestätigen oder Konten wiederherstellen.": "Ayrıldı, ancak hâlâ erişimi olan “Sahip” rolündeki son ana yönetici. PDH bu hesabı kendiliğinden kilitlemez. Kasada yeni bir sahibi yalnızca bu kişi atayabilir; ardından PDH hesabını kilitler. Bu artık mümkün değilse hesabı burada kilitle: O zaman kimse kişileri onaylayamaz veya hesapları kurtaramaz.",
+ "Ausgeschieden, aber der letzte Hauptverwalter mit der Rolle „Besitzer“, der noch Zugang hat. Das PDH sperrt dieses Konto nicht von selbst. Mach zuerst jemand anderen zum Besitzer: auf der Seite dieser Person mit „Zum Besitzer machen“. Danach sperrt das PDH dieses Konto. Geht das nicht, das Konto hier sperren: Dann kann niemand mehr Personen bestätigen oder Konten wiederherstellen.": "Ayrıldı, ancak hâlâ erişimi olan “Sahip” rolündeki son ana yönetici. PDH bu hesabı kendiliğinden kilitlemez. Önce başka birini sahip yap: onun sayfasında “Sahip yap” ile. Ardından PDH bu hesabı kilitler. Bu mümkün değilse hesabı burada kilitle: O zaman kimse kişileri onaylayamaz veya hesapları kurtaramaz.",
  "Dieses Konto gibt es im Tresor nicht mehr, oder es ist inzwischen vergeben.": "Bu hesap kasada artık yok veya bu arada başkasına atandı.",
  "Zu dieser Adresse gibt es im Tresor schon ein Konto, das das PDH nicht sicher zuordnen kann. Bitte prüfen und zuordnen.": "Bu adres için kasada PDH'nin kesin olarak atayamadığı bir hesap zaten var. Lütfen denetle ve ata.",
  "Zugeordnet. Das PDH sperrt das Konto jetzt.": "Atandı. PDH hesabı şimdi kilitliyor.",
@@ -11283,5 +11283,11 @@
  "Wieder nach Abschluss sortieren": "Yeniden kapanışa göre sırala",
  "Wieder nach Dringlichkeit sortieren": "Yeniden aciliyete göre sırala",
  "Absteigend sortieren": "Azalan sırala",
- "Aufsteigend sortieren": "Artan sırala"
+ "Aufsteigend sortieren": "Artan sırala",
+ "Zum Besitzer machen": "Sahip yap",
+ "Gibt dieser Person im Tresor die Rolle „Besitzer“. Sie sieht dann alle gemeinsamen Kennwörter, bestätigt Personen und kann Konten zurücksetzen, also auch persönliche Tresore öffnen. Zurücknehmen kann das nur ein Besitzer im Tresor.": "Bu kişiye kasada “Sahip” rolünü verir. Kişi bundan sonra tüm ortak parolaları görür, kişileri onaylar ve hesapları sıfırlayabilir, yani kişisel kasaları da açabilir. Bunu yalnızca bir sahip kasada geri alabilir.",
+ "Diese Person wirklich zum Besitzer des Tresors machen?": "Bu kişi gerçekten kasanın sahibi yapılsın mı?",
+ "Zuerst muss die Person im Tresor einen zweiten Faktor einrichten.": "Kişi önce kasada ikinci bir faktör ayarlamalıdır.",
+ "Dafür brauchst du das Recht „Kennwort-Tresor: Bereichsadministrator“ ohne Abteilungsgrenze.": "Bunun için bölüm sınırı olmadan “Parola kasası: alan yöneticisi” yetkisine ihtiyacın var.",
+ "Dich selbst kannst du nicht zum Besitzer machen. Das macht ein anderer Bereichsadministrator.": "Kendini sahip yapamazsın. Bunu başka bir alan yöneticisi yapar."
 }

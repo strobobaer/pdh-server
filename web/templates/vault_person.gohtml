@@ -29,7 +29,7 @@
     {{range .Acts}}<div class="vp-one"><p><b>{{t .Label}}</b>{{with .Text}}<br>{{t .}}{{end}}{{with .Mail}}<br>{{t "Konto im Tresor"}}: <b>{{.}}</b>{{end}}</p>
       {{if .Why}}<button class="btn" type="button" disabled title="{{t .Why}}"><i class="ti {{.Icon}}" aria-hidden="true"></i> {{t .Label}}</button> <span class="vp-note">{{t .Why}}</span>
       {{else if and .Password $.LoginHint}}<p class="vp-warn">{{$.LoginHint}}</p>
-      {{else}}<form method="post" action="/kennwoerter/verwalten/{{$.P.Person}}/{{.Key}}?konto={{.Konto}}" class="vp-form" data-band-action autocomplete="off"{{if .Confirm}} data-pdh-confirm="{{if eq .Key "loeschen" "uebernehmen"}}{{askNamed (t .Confirm) $.P.Name}}{{else}}{{t .Confirm}}{{end}}"{{end}}>
+      {{else}}<form method="post" action="/kennwoerter/verwalten/{{$.P.Person}}/{{.Key}}?konto={{.Konto}}" class="vp-form" data-band-action autocomplete="off"{{if .Confirm}} data-pdh-confirm="{{if eq .Key "loeschen" "uebernehmen" "besitzer"}}{{askNamed (t .Confirm) $.P.Name}}{{else}}{{t .Confirm}}{{end}}"{{end}}>
         {{if and .Password $.NeedPassword}}<label>{{t "Dein Kennwort"}}<input type="password" name="password" class="form-input" autocomplete="current-password" required></label>{{end}}
         <div><button class="btn{{if .Danger}} btn-danger{{end}}" type="submit"{{if $.Mirror}} disabled{{end}}><i class="ti {{.Icon}}" aria-hidden="true"></i> {{t .Label}}</button></div>
       </form>{{end}}</div>{{end}}

@@ -224,7 +224,11 @@ func (h *Handler) vaultAccountDo(ctx context.Context, account, action string) er
 	if token == "" {
 		return errVaultNoAdmin
 	}
-	return h.vaultAgent(ctx, "/account", map[string]any{"admin_token": token, "account": account, "action": action}, nil)
+	body := map[string]any{"admin_token": token, "account": account, "action": action}
+	if action == "besitzer" { // die Rolle gilt in der Organisation, nicht am Konto
+		body["org"] = h.vaultPeopleLoad(ctx).Org
+	}
+	return h.vaultAgent(ctx, "/account", body, nil)
 }
 
 // vaultStand liest den Stand und vergleicht ihn einmal je Version mit der Verwaltungsschnittstelle.
