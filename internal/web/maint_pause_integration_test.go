@@ -190,7 +190,9 @@ func TestPauseStopsOtherClock(t *testing.T) {
 	e.step(e.max, 0)
 	other := e.id(`INSERT INTO maintenance_tasks (title, infrastructure_id, due_date, status, created_by) SELECT 'Andere ' || $2::text, infrastructure_id, due_date, 'open', created_by
 		FROM maintenance_tasks WHERE id = $1::uuid RETURNING id::text`, e.task, e.sfx)
-	t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM maintenance_tasks WHERE id = $1::uuid`, other) })
+	t.Cleanup(func() {
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM maintenance_tasks WHERE id = $1::uuid`, other)
+	})
 	run := e.id(`INSERT INTO time_entries (user_id, ref_type, ref_id, started_at) VALUES ($1::uuid, 'maintenance', $2::uuid, now() - interval '60 minutes') RETURNING id::text`, e.max, other)
 	code, out := e.pause(e.max, map[string]any{"minutes": 20})
 	if code != 200 || dataOf(out)["stopped"] != "" {

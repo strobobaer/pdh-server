@@ -32,7 +32,9 @@ func TestPausedShown(t *testing.T) {
 	detail := func(uid string) string {
 		return page(uid, "/maintenance/tasks/"+e.task, "/maintenance/tasks/{id}", e.h.MaintenanceTaskDetail)
 	}
-	rounds := func(uid string) string { return page(uid, "/maintenance?view=rounds", "/maintenance", e.h.MaintenancePage) }
+	rounds := func(uid string) string {
+		return page(uid, "/maintenance?view=rounds", "/maintenance", e.h.MaintenancePage)
+	}
 	list := func(uid string) string { return page(uid, "/maintenance", "/maintenance", e.h.MaintenancePage) }
 	e.exec(`UPDATE users SET ui_frame = 'new' WHERE id = ANY($1::uuid[])`, []string{e.max, e.eva})
 	old := e.person("pzold", "maintenance.view")
