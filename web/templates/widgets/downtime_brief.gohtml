@@ -11,7 +11,7 @@
     <dt>{{t "Dauer nach Uhrzeit"}}</dt><dd>{{t $e.Duration}}</dd>
     {{with $e.Who}}<dt>{{t "Erfasst von"}}</dt><dd>{{.}}</dd>{{end}}
     {{if $e.FaultTitle}}<dt>{{t "Störung"}}</dt><dd><a href="/faults/{{$e.FaultID}}">{{$e.FaultTitle}}</a></dd>{{end}}
-    <dt>{{t "Herkunft"}}</dt><dd>{{t $e.OriginLabel}}</dd>
+    <dt>{{t "Herkunft"}}</dt><dd>{{template "origin-logo" $e.Logo}}{{t $e.OriginLabel}}</dd>
     {{with $e.Note}}<dt>{{t "Notiz"}}</dt><dd>{{.}}</dd>{{end}}
   </dl>
   {{if .Groups}}<template class="wa-brief-ribbon">{{range .Groups}}{{template "frame-ribbon-group" .}}{{end}}</template>{{end}}

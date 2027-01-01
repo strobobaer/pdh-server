@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"pdh/internal/core/duedate"
 	"pdh/internal/core/users"
+	"pdh/internal/core/vorgnr"
 	"pdh/internal/modules/maintenance"
 )
 
@@ -496,7 +497,11 @@ func (h *Handler) buildCalendar(r *http.Request, board *leitstand) CalendarData 
 		sc, sa := sightSQL(scope, refType[s.kind], "t", len(args))
 		args = append(args, sa...)
 		day := sqlPlanDay("t", "COALESCE(t.due_date, t.created_at)") // Wartende am Termin der Wiedervorlage
-		rs, err := h.db.Query(ctx, `SELECT t.id::text, t.title, `+day+`, t.due_date IS NULL, `+s.people+`, COALESCE(g.name, ''), COALESCE(i.name, ''), t.status::text = 'pending', t.status::text = 'pending' AND t.wait_until IS NOT NULL
+		titleSQL := "t.title"
+		if art, ok := vorgnr.ArtOf(s.kind); ok {
+			titleSQL = vorgnr.SQLTitle(art, "t", titleSQL)
+		}
+		rs, err := h.db.Query(ctx, `SELECT t.id::text, `+titleSQL+`, `+day+`, t.due_date IS NULL, `+s.people+`, COALESCE(g.name, ''), COALESCE(i.name, ''), t.status::text = 'pending', t.status::text = 'pending' AND t.wait_until IS NOT NULL
 			FROM `+s.table+` t LEFT JOIN user_groups g ON g.id = t.assigned_group_id LEFT JOIN infrastructure i ON i.id = t.infrastructure_id
 			WHERE `+s.open+` AND t.archived_at IS NULL
 			  AND (`+day+`::date BETWEEN $1 AND $2
@@ -654,7 +659,7 @@ func (h *Handler) buildCalendar(r *http.Request, board *leitstand) CalendarData 
 		}
 		// Erst filtern, dann begrenzen: höchstens calendarProjectLimit sichtbare Projekte (nicht so
 		// viele vor dem Filter, sonst fielen sichtbare hinter unsichtbaren weg).
-		if rs, err := h.db.Query(ctx, `SELECT p.id::text, p.name, COALESCE(p.start_date, p.created_at::date), COALESCE(p.end_date, p.start_date, p.created_at::date),
+		if rs, err := h.db.Query(ctx, `SELECT p.id::text, `+vorgnr.SQLTitle(vorgnr.Projekt, "p", "p.name")+`, COALESCE(p.start_date, p.created_at::date), COALESCE(p.end_date, p.start_date, p.created_at::date),
 				ARRAY_REMOVE(ARRAY[p.responsible_to::text] || ARRAY(SELECT ra.user_id::text FROM record_assignees ra
 					WHERE ra.ref_type = 'project' AND ra.ref_id = p.id AND ra.user_id IS DISTINCT FROM p.responsible_to ORDER BY ra.position), NULL)
 			FROM projects p WHERE p.status NOT IN ('completed', 'cancelled')

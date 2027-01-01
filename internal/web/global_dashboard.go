@@ -15,6 +15,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"pdh/internal/core/urgency"
+	"pdh/internal/core/vorgnr"
 	"pdh/pkg/appsettings"
 )
 
@@ -22,6 +23,7 @@ type GlobalBoardItem struct {
 	ID               string `json:"id"`
 	TypeKey          string `json:"type_key"`
 	Type             string `json:"type"`
+	Number           string `json:"number"` // Vorgangsnummer („ST-0012“)
 	Title            string `json:"title"`
 	Description      string `json:"description"`
 	Status           string `json:"status"`     // Anzeige (deutsch)
@@ -443,7 +445,7 @@ func (h *Handler) GlobalDashboardData(w http.ResponseWriter, r *http.Request) {
 	data.Guest = guest
 
 	rows, err := h.db.Query(ctx, `
-		SELECT item.id, item.ref_type, item.title, item.description, item.status, COALESCE(latest.action, ''), item.priority,
+		SELECT item.id, item.ref_type, item.number, item.title, item.description, item.status, COALESCE(latest.action, ''), item.priority,
 		       item.due_date, item.assignee, item.creator, item.created_at, item.detail_url, COALESCE(item.infrastructure_id::text, ''),
 		       item.done
 		FROM (`+boardItemUnion(
@@ -513,7 +515,7 @@ func (h *Handler) GlobalDashboardData(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var item GlobalBoardItem
 		var createdAt time.Time
-		if err := rows.Scan(&item.ID, &item.TypeKey, &item.Title, &item.Description, &item.Status, &item.LastAction, &item.Priority,
+		if err := rows.Scan(&item.ID, &item.TypeKey, &item.Number, &item.Title, &item.Description, &item.Status, &item.LastAction, &item.Priority,
 			&item.DueDate, &item.Assignee, &item.Creator, &createdAt, &item.DetailURL, &item.InfrastructureID, &item.Done); err != nil {
 			log.Error().Err(err).Msg("leitstand: /global/data zeile lesen fehlgeschlagen")
 			http.Error(w, "Aufgaben konnten nicht gelesen werden", http.StatusInternalServerError)
@@ -677,7 +679,7 @@ func isGlobalBoardDepartment(department string) bool {
 // f, t, m, t) gibt der Aufrufer vor; die Sicht prüft er selbst.
 func boardItemUnion(faultWhere, ticketWhere, maintWhere, taskWhere string) string {
 	return `
-			SELECT f.id::text AS id, 'fault'::text AS ref_type, f.title, COALESCE(f.description, '') AS description, f.status::text AS status,
+			SELECT f.id::text AS id, 'fault'::text AS ref_type, ` + vorgnr.SQL(vorgnr.Stoerung, "f") + ` AS number, f.title, COALESCE(f.description, '') AS description, f.status::text AS status,
 			       f.severity::text AS priority, COALESCE(f.due_date::date::text, '') AS due_date,
 			       COALESCE(u.first_name || ' ' || u.last_name, g.name, '') || ` + assigneeMoreSQL("fault", "f") + ` AS assignee,
 			       COALESCE((SELECT cu.first_name || ' ' || cu.last_name FROM users cu WHERE cu.id = f.created_by), '') AS creator,
@@ -686,7 +688,7 @@ func boardItemUnion(faultWhere, ticketWhere, maintWhere, taskWhere string) strin
 			FROM faults f LEFT JOIN users u ON u.id = f.assigned_to LEFT JOIN user_groups g ON g.id = f.assigned_group_id
 			WHERE ` + faultWhere + `
 			UNION ALL
-			SELECT t.id::text, 'ticket', t.title, COALESCE(t.description, ''), t.status::text, t.priority::text,
+			SELECT t.id::text, 'ticket', ` + vorgnr.SQL(vorgnr.Ticket, "t") + `, t.title, COALESCE(t.description, ''), t.status::text, t.priority::text,
 			       COALESCE(t.due_date::date::text, ''),
 			       COALESCE(u.first_name || ' ' || u.last_name, g.name, '') || ` + assigneeMoreSQL("ticket", "t") + `,
 			       COALESCE((SELECT cu.first_name || ' ' || cu.last_name FROM users cu WHERE cu.id = t.created_by), ''),
@@ -694,7 +696,7 @@ func boardItemUnion(faultWhere, ticketWhere, maintWhere, taskWhere string) strin
 			FROM tickets t LEFT JOIN users u ON u.id = t.assigned_to LEFT JOIN user_groups g ON g.id = t.assigned_group_id
 			WHERE ` + ticketWhere + `
 			UNION ALL
-			SELECT m.id::text, 'maintenance', m.title, COALESCE(m.description, ''), m.status::text, m.priority::text,
+			SELECT m.id::text, 'maintenance', ` + vorgnr.SQL(vorgnr.Wartung, "m") + `, m.title, COALESCE(m.description, ''), m.status::text, m.priority::text,
 			       m.due_date::date::text,
 			       COALESCE(u.first_name || ' ' || u.last_name, g.name, '') || ` + assigneeMoreSQL("maintenance_task", "m") + `,
 			       COALESCE((SELECT cu.first_name || ' ' || cu.last_name FROM users cu WHERE cu.id = m.created_by), ''),
@@ -702,7 +704,7 @@ func boardItemUnion(faultWhere, ticketWhere, maintWhere, taskWhere string) strin
 			FROM maintenance_tasks m LEFT JOIN users u ON u.id = m.assigned_to LEFT JOIN user_groups g ON g.id = m.assigned_group_id
 			WHERE ` + maintWhere + `
 			UNION ALL
-			SELECT t.id::text, 'task', t.title, COALESCE(t.description, ''), t.status::text, t.priority::text,
+			SELECT t.id::text, 'task', ` + vorgnr.SQL(vorgnr.Aufgabe, "t") + `, t.title, COALESCE(t.description, ''), t.status::text, t.priority::text,
 			       COALESCE(t.due_date::text, ''),
 			       COALESCE((SELECT au.first_name || ' ' || au.last_name FROM users au WHERE au.id = t.assigned_to),
 			           (SELECT g.name FROM user_groups g WHERE g.id = t.assigned_group_id), '') || ` + assigneeMoreSQL("task", "t") + `,

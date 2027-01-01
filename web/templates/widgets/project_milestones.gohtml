@@ -125,14 +125,14 @@
 {{if .TaskErr}}<p class="ms-empty">{{t "Die Aufgaben ließen sich nicht laden."}}</p>
 {{else}}
 {{if .LinkedN}}<div class="ms-linked"><span class="ms-linked-h">{{t "Verknüpfte Aufgaben"}}</span>
-  <ul>{{range .Tasks}}{{if .Linked}}<li><span class="msp-dot s-{{.Status}}" aria-hidden="true"></span><a href="/tasks/{{.ID}}">{{.Title}}</a> <span class="ms-dates">{{.StatusLabel}}{{if .Range}} · {{.Range}}{{end}}</span></li>{{end}}{{end}}</ul></div>{{end}}
+  <ul>{{range .Tasks}}{{if .Linked}}<li><span class="msp-dot s-{{.Status}}" aria-hidden="true"></span><a href="/tasks/{{.ID}}">{{with .Nr}}<span class="rec-nr">{{.}}</span> {{end}}{{.Title}}</a> <span class="ms-dates">{{.StatusLabel}}{{if .Range}} · {{.Range}}{{end}}</span></li>{{end}}{{end}}</ul></div>{{end}}
 {{if .CanEdit}}
 <details class="ms-link">
   <summary>{{t "Aufgaben verknüpfen"}}</summary>
   <form hx-post="/projects/{{.ProjectID}}/milestones/{{.MID}}/tasks" hx-target="#ms-pane" hx-swap="outerHTML" aria-label="{{t "Aufgaben verknüpfen"}}">
     {{if .Tasks}}
     <fieldset class="ms-pick"><legend>{{t "Aufgaben des Projekts"}}</legend>
-      {{range .Tasks}}<label><input type="checkbox" name="task_id" value="{{.ID}}"{{if .Linked}} checked{{end}}> <span>{{.Title}} <span class="ms-dates">{{.StatusLabel}}</span></span></label>{{end}}
+      {{range .Tasks}}<label><input type="checkbox" name="task_id" value="{{.ID}}"{{if .Linked}} checked{{end}}> <span>{{with .Nr}}<span class="rec-nr">{{.}}</span> {{end}}{{.Title}} <span class="ms-dates">{{.StatusLabel}}</span></span></label>{{end}}
     </fieldset>
     <label class="ms-check"><input type="checkbox" name="auto" value="1"{{if .Auto}} checked{{end}}> <span>{{t "Automatisch erreicht, wenn alle verknüpften Aufgaben erledigt sind (ohne verknüpfte Aufgabe von Hand)"}}</span></label>
     {{template "icon-button" (dict "Action" "save" "ShowLabel" true "Type" "submit")}}

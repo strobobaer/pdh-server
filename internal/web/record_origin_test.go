@@ -118,7 +118,7 @@ func TestDashboardOriginRender(t *testing.T) {
 		}
 		return buf.String()
 	}
-	out := render("stat_tickets", statData{Value: "12", Sub: "0 kritisch", Color: "blue", URL: "/tickets", Origins: "davon 3 aus SAP PM"})
+	out := render("stat_tickets", statData{Value: "12", Sub: "0 kritisch", Color: "blue", URL: "/tickets", Origins: []originPart{{Text: "3 aus SAP PM"}}})
 	if !strings.Contains(out, "davon 3 aus SAP PM") {
 		t.Errorf("Kachel ohne Herkunftszeile:\n%s", out)
 	}

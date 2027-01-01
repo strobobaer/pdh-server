@@ -710,16 +710,33 @@
     try { btn.focus(); } catch (e) { /* ohne Fokus */ }
   }
 
-  // Ersatz für den Auto-Logout (pdh-boot idleMinutes), wenn der Schoner nicht starten darf: abmelden nach der
-  // Wartezeit ohne Bedienung in einem PDH-Fenster, nicht solange Werkzeuge der Administratoren offen sind.
+  // Rücksprung nach Leerlauf (pdh-boot idleTarget, wie in pdh-app.js): Ziel oder ''. Nie aus der lokalen Sperre heraus –
+  // dort führt der Weg weiter über die Abmeldung, sonst läge die Seite danach offen.
+  function jumpTarget() {
+    return boot.idleTarget && Number(boot.idleJumpMinutes) > 0 && !boot.isOverride && !localLock && !active ? String(boot.idleTarget) : '';
+  }
+
+  // Ersatz für den Auto-Logout (pdh-boot idleMinutes), wenn der Schoner nicht starten darf: nach der Wartezeit ohne
+  // Bedienung in einem PDH-Fenster abmelden, nicht solange Werkzeuge der Administratoren offen sind – oder, wenn für die
+  // Abteilung bzw. Person ein Rücksprung gilt, angemeldet dorthin springen.
   function legacyLogout() {
-    var mins = Number(boot.idleMinutes);
+    var target = jumpTarget();
+    var mins = Number(target ? boot.idleJumpMinutes : boot.idleMinutes);
     if (!(mins > 0) || boot.isSystemUser) {
       return;
     }
     var left = mins * 60000 - (Date.now() - lastActive);
     if (left > 0) {
       window.setTimeout(legacyLogout, Math.min(left, 60000));
+      return;
+    }
+    if (target) {
+      if (location.pathname === target.split(/[?#]/)[0]) { // schon dort: von vorn warten
+        lastActive = Date.now();
+        window.setTimeout(legacyLogout, 60000);
+        return;
+      }
+      window.location.assign(target);
       return;
     }
     adminToolsBusy().then(function (busy) {

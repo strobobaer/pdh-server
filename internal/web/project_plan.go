@@ -11,6 +11,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
+
+	"pdh/internal/core/vorgnr"
 )
 
 // Zeitplan am Projekt und Verknüpfung Meilenstein ↔ Aufgaben (Meilensteine Paket 2, Migration 355).
@@ -47,7 +49,7 @@ func msTaskLock(cs constructionSight, n int) (string, []any) {
 }
 
 type planTask struct {
-	ID, Title        string
+	ID, Nr, Title    string // Nr = Vorgangsnummer („AU-0012“)
 	Status           string // open | running | waiting | overdue | done
 	StatusLabel      string
 	StartISO, DueISO string
@@ -60,7 +62,7 @@ type planTask struct {
 // projectTasksFor: die zählenden Aufgaben eines Projekts, die die Person sehen darf.
 func projectTasksFor(ctx context.Context, q msQuerier, cs constructionSight, projectID, lang string) ([]planTask, error) {
 	lock, largs := msTaskLock(cs, 1)
-	rows, err := q.Query(ctx, `SELECT t.id::text, t.title, t.status::text,
+	rows, err := q.Query(ctx, `SELECT t.id::text, `+vorgnr.SQL(vorgnr.Aufgabe, "t")+`, t.title, t.status::text,
 			COALESCE(to_char(t.start_date, 'YYYY-MM-DD'), ''), COALESCE(to_char(t.due_date, 'YYYY-MM-DD'), '')
 		  FROM tasks t WHERE t.project_id = $1::uuid AND `+msCountableTask+lock+`
 		 ORDER BY COALESCE(t.start_date, t.due_date) NULLS LAST, t.due_date NULLS LAST, t.created_at, t.id`,
@@ -74,7 +76,7 @@ func projectTasksFor(ctx context.Context, q msQuerier, cs constructionSight, pro
 	for rows.Next() {
 		var t planTask
 		var status string
-		if err := rows.Scan(&t.ID, &t.Title, &status, &t.StartISO, &t.DueISO); err != nil {
+		if err := rows.Scan(&t.ID, &t.Nr, &t.Title, &status, &t.StartISO, &t.DueISO); err != nil {
 			return nil, err
 		}
 		t.Status, t.StatusLabel = planTaskState(status, t.DueISO, today)

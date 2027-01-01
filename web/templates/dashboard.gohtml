@@ -56,7 +56,7 @@
 <script>
 var dashGanttItems = [
 {{range .GanttItems}}
-  {id:'{{.ID}}', refType:'{{if .IsPlanned}}maintenance{{else}}{{.RefType}}{{end}}', name:'{{if .IsPlanned}}geplant · {{end}}{{.Title}}', start:'{{.StartISO}}', end:'{{.EndISO}}',
+  {id:'{{.ID}}', refType:'{{if .IsPlanned}}maintenance{{else}}{{.RefType}}{{end}}', name:'{{if .IsPlanned}}geplant · {{end}}{{with .Number}}{{.}} · {{end}}{{.Title}}', start:'{{.StartISO}}', end:'{{.EndISO}}',
    planned: {{if .IsPlanned}}true{{else}}false{{end}},
    provisional: {{if .IsProvisional}}true{{else}}false{{end}}, done: {{if .IsDone}}true{{else}}false{{end}},
    running: {{if .IsRunning}}true{{else}}false{{end}}, unassigned: {{if .IsUnassigned}}true{{else}}false{{end}},
