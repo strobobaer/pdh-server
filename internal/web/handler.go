@@ -192,6 +192,8 @@ type BaseData struct {
 	NewFrame bool
 	// TwoFactorHint: eben angemeldet, ohne zweiten Faktor (nur neuer Rahmen)
 	TwoFactorHint bool
+	// QRPhone: installierte Webseite auf einem verknüpften Handy – „Am PC anmelden“ im Benutzermenü (qr_login_phone.go)
+	QRPhone bool
 	Rail     areaView     // Bereiche, Reiter, Favoriten – nur im neuen Rahmen gefüllt (nav_areas.go)
 	Ribbon   []ribbonTab  // Menüband – nur im neuen Rahmen (ribbon.go)
 	Proto    *protoFrame  // Protokoll-Seiten: Stand für das Menüband (protocol_pages.go)
@@ -2413,6 +2415,13 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/login/2fa", h.LoginTwoFactorPost)
 	r.Post("/login/passkey/start", h.LoginPasskeyStart) // Anmelden mit Passkey (passkey_login.go)
 	r.Post("/login/passkey", h.LoginPasskeyPost)
+	r.Post("/login/qr/start", h.LoginQRStart) // QR-Code statt Code (qr_login_pc.go)
+	r.Get("/login/qr/status", h.LoginQRStatus)
+	r.Post("/login/qr", h.LoginQRPost)
+	r.Get("/am-pc-anmelden", h.QRApprovePage) // am Handy bestätigen (qr_login_phone.go)
+	r.Post("/am-pc-anmelden", h.QRApproveScan)
+	r.Post("/am-pc-anmelden/bestaetigen", h.QRApproveConfirm)
+	r.Post("/am-pc-anmelden/ablehnen", h.QRApproveReject)
 	r.Post("/session/aktiv", h.SessionActive) // gleitende Frist der installierten Web-App
 	r.Get("/zwei-faktor", h.TwoFactorPage)    // eigener zweiter Faktor, Schalter, Zurücksetzen (twofa_page.go)
 	r.Post("/zwei-faktor/einrichten", h.TwoFactorSetup)
@@ -2424,6 +2433,9 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/zwei-faktor/passkey/einrichten", h.PasskeySetup) // passkey_page.go
 	r.Post("/zwei-faktor/passkey/bestaetigen", h.PasskeyConfirm)
 	r.Post("/zwei-faktor/passkey/{id}/entfernen", h.PasskeyRemove)
+	r.Post("/zwei-faktor/handy/verknuepfen", h.QRPhoneLink) // qr_login_phone.go
+	r.Post("/zwei-faktor/handy/{art}/{id}/entfernen", h.QRPhoneRemove)
+	r.Post("/zwei-faktor/qr-schalter", h.QRSwitchSave)
 
 	// Bildschirmschoner (screensaver.go): ohne Sitzungsprüfung (saverPublicPath), eigene Prüfung mit dem Ausweis
 	r.Get("/schoner", h.SaverPage)
@@ -2757,6 +2769,7 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 	if b.NewFrame && !u.IsSystemUser {
 		b.TimeRunning = h.timeRunningFor(r.Context(), u.ID)
 		b.TwoFactorHint = twoFactorHintFor(r, u.ID) && page != "two_factor"
+		b.QRPhone = pwaClient(r) && qrPhoneMarked(r)
 	}
 	b.reqPath, b.reqQuery = r.URL.Path, r.URL.Query()
 	if b.NewFrame {

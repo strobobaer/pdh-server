@@ -86,6 +86,8 @@ type pendingLogin struct {
 	Next  string
 	Enrol string // Kennung des Schlüssels beim Pflicht-Einrichten (totpPrint); "" = Code eines eingerichteten Faktors
 	Via   string // "" = Kennwort, viaNextcloud = Start aus Nextcloud
+	Bind  string // Prüfsumme der Zufallskennung dieser halben Anmeldung (QR-Code, qr_login.go); "" = älterer Ausweis
+	IAT   int64  // Ausstellungszeit des Ausweises
 }
 
 const viaNextcloud = "nextcloud"
@@ -105,7 +107,7 @@ func (h *Handler) startSecondStep(w http.ResponseWriter, r *http.Request, u *use
 	tok := ""
 	if err == nil {
 		tok, err = jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
-			"sub": u.ID, "next": next, "enrol": print, "via": via, "iat": u.TokenIAT(now), "exp": now.Add(twoFATTL).Unix(),
+			"sub": u.ID, "next": next, "enrol": print, "via": via, "sid": ssoRandom(16), "iat": u.TokenIAT(now), "exp": now.Add(twoFATTL).Unix(),
 		}).SignedString(h.twoFAKey())
 	}
 	if err != nil {
@@ -140,7 +142,10 @@ func (h *Handler) secondStepUser(r *http.Request) *pendingLogin {
 	if err != nil || u == nil || !u.Active || u.TokenStale(int64(iat)) {
 		return nil
 	}
-	p := &pendingLogin{User: u}
+	p := &pendingLogin{User: u, IAT: int64(iat)}
+	if sid, _ := claims["sid"].(string); sid != "" {
+		p.Bind = qrHash("browser", sid)
+	}
 	p.Via, _ = claims["via"].(string)
 	denied := false
 	if p.Via == viaNextcloud {
@@ -228,6 +233,7 @@ func (h *Handler) twoFAData(r *http.Request, p *pendingLogin, errText string) (L
 	if p.Enrol == "" {
 		rp, ok := h.passkeyRPFor(r)
 		d.Passkey = ok && h.passkeyExists(r.Context(), p.User.ID, rp.ID)
+		d.QRLogin = h.qrOffered(r, p)
 		return d, nil
 	}
 	secret, err := h.totpShown(r.Context(), p.User.ID, p.Enrol)

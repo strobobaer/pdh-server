@@ -66,6 +66,15 @@ func i18nKeys(t *testing.T) map[string][]string {
 			add(strings.ReplaceAll(m[1], `\"`, `"`), f)
 		}
 	}
+	for _, m := range qrPhoneTexts { // Anmeldung per QR-Code: Seite am Handy
+		add(m, "qrPhoneTexts")
+	}
+	for _, k := range []string{"qr-handy", "qr-weg", "qr-an", "qr-ab", "qr-seite"} {
+		add(twoFactorMsgs[k], "twoFactorMsgs")
+	}
+	for _, m := range []string{msgQRRejected, msgQRWrong, msgQRExpired, msgQRNextPasskey, msgQRNext, msgPasskeyBadQR} {
+		add(m, "qr_login_pc.go")
+	}
 	for _, m := range netEditTexts { // Konstanten der Karte „Adresse bearbeiten“
 		add(m, "netEditTexts")
 	}
