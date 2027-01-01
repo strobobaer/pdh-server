@@ -72,6 +72,14 @@ func OthersOpenTx(ctx context.Context, tx pgx.Tx, taskID, userID string) (yes bo
 	return yes, err
 }
 
+// PauseLaterTx: Der letzte Abschnitt ist unterbrochen, es läuft aber noch die Uhr oder Terminal-Arbeit einer anderen
+// Person. Der Auftrag bleibt, wie er ist, und geht auf „wartet“, sobald dort nichts mehr läuft (Lauf in
+// internal/web/maint_session_job.go). Jeder Statuswechsel und jeder neue Abschnitt hebt das auf.
+func PauseLaterTx(ctx context.Context, tx pgx.Tx, taskID string) error {
+	_, err := tx.Exec(ctx, `UPDATE maintenance_tasks SET pause_due = true WHERE id = $1::uuid AND status IN ('open', 'in_progress')`, taskID)
+	return err
+}
+
 // Session: ein Abschnitt. UserName nur bei Sessions und PauseInfos.
 type Session struct {
 	ID, TaskID, UserID, UserName         string
@@ -381,8 +389,14 @@ func sessionStepTx(ctx context.Context, tx pgx.Tx, in StepSave, now time.Time, s
 			WHERE task_id = $1::uuid AND user_id = $2::uuid AND ended_at IS NULL`, in.TaskID, in.UserID, now)
 		return err
 	}
-	if _, _, err := TouchSessionTx(ctx, tx, in.TaskID, in.UserID, in.Via, SessionStart(in.OpenedAt, now), now); err != nil {
+	_, opened, err := TouchSessionTx(ctx, tx, in.TaskID, in.UserID, in.Via, SessionStart(in.OpenedAt, now), now)
+	if err != nil {
 		return err
+	}
+	if opened { // es geht weiter: Die frühere Unterbrechung zieht den Auftrag nicht mehr auf „wartet“
+		if _, err := tx.Exec(ctx, `UPDATE maintenance_tasks SET pause_due = false WHERE id = $1::uuid AND pause_due`, in.TaskID); err != nil {
+			return err
+		}
 	}
 	if TaskStatus(status) == TaskInProgress {
 		return nil
@@ -391,7 +405,7 @@ func sessionStepTx(ctx context.Context, tx pgx.Tx, in StepSave, now time.Time, s
 		WHERE id = $1::uuid AND status IN ('open','pending')`, in.TaskID); err != nil {
 		return err
 	}
-	_, err := tx.Exec(ctx, `INSERT INTO record_history (ref_type, ref_id, action, field_name, old_value, new_value, message, created_by)
+	_, err = tx.Exec(ctx, `INSERT INTO record_history (ref_type, ref_id, action, field_name, old_value, new_value, message, created_by)
 		VALUES ('maintenance_task', $1::uuid, 'status', 'status', $2, 'in_progress', 'In Arbeit: Punkt der Checkliste erfasst', $3::uuid)`, in.TaskID, status, in.UserID)
 	return err
 }

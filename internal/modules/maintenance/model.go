@@ -416,6 +416,9 @@ type CompleteTaskInput struct {
 	// RefuseOthers: nicht abschließen, solange jemand anderes einen offenen Abschnitt hat (ErrOthersWorking) – geprüft
 	// unter der Sperre des Auftrags
 	RefuseOthers bool `json:"-"`
+	// Action: Maßnahme der abschließenden Person, in derselben Transaktion wie der Abschluss; leer = keine. Wird er
+	// abgelehnt, steht auch sie nicht da.
+	Action string `json:"-"`
 }
 
 type UpdateTaskInput struct {

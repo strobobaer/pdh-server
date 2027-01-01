@@ -464,9 +464,9 @@ func TestMaintSessionAutoClose(t *testing.T) {
 	if p := info[e.task]; !p.Paused || !p.Auto {
 		t.Fatalf("Schild: %+v", p)
 	}
-	// Auftrag auf einem anderen Weg abgeschlossen: der Lauf räumt den offenen Abschnitt gleich auf
+	// Auftrag auf einem anderen Weg abgeschlossen: der Lauf räumt den offenen Abschnitt nach 10 Minuten auf
 	e.step(e.max, 1)
-	e.exec(`UPDATE maintenance_tasks SET status = 'done' WHERE id = $1::uuid`, e.task)
+	e.exec(`UPDATE maintenance_tasks SET status = 'done', completed_at = now() - interval '11 minutes', updated_at = now() - interval '11 minutes' WHERE id = $1::uuid`, e.task)
 	tick()
 	if e.last(e.max).EndedAt == nil || e.taskStatus() != "done" {
 		t.Fatal("Abschnitt an einem abgeschlossenen Auftrag")

@@ -438,8 +438,12 @@ func (r *Repository) deleteTask(ctx context.Context, id string, keepLinked bool)
 // ── Massnahmen ───────────────────────────────────────────────
 
 func (r *Repository) AddAction(ctx context.Context, taskID, description, userID string) (*TaskAction, error) {
+	return addAction(ctx, r.db, taskID, description, userID)
+}
+
+func addAction(ctx context.Context, q querier, taskID, description, userID string) (*TaskAction, error) {
 	a := &TaskAction{TaskID: taskID, Description: description, CreatedBy: userID}
-	err := r.db.QueryRow(ctx, `INSERT INTO maintenance_task_actions (task_id, description, created_by)
+	err := q.QueryRow(ctx, `INSERT INTO maintenance_task_actions (task_id, description, created_by)
 		VALUES ($1::uuid, $2, $3::uuid) RETURNING id::text, created_at`, taskID, description, userID).Scan(&a.ID, &a.CreatedAt)
 	return a, err
 }

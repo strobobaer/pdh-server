@@ -26,6 +26,11 @@ const (
 	maintSessionEvery = 5 * time.Minute
 )
 
+// maintJustDone: Der Abschluss ist gespeichert, seine Abschnitte beendet gleich danach der Abschlussweg selbst
+// (maintFinishSessions: eigene Buchung, Zeit bis jetzt, Nachricht an die anderen). Der Lauf ist nur das Netz darunter
+// und hält sich so lange heraus.
+const maintJustDone = `(t.status IN ('done','skipped') AND GREATEST(t.completed_at, t.updated_at) > now() - interval '10 minutes')`
+
 // StartMaintSessionCloser: alle 5 Minuten vergessene Abschnitte schließen (nur am aktiven Server, cmd/server/main.go).
 func (h *Handler) StartMaintSessionCloser(ctx context.Context) {
 	if h.db == nil || h.maint == nil {
@@ -59,7 +64,7 @@ func (h *Handler) maintSessionTick(ctx context.Context, now time.Time) (int, err
 		return 0, nil
 	}
 	ids, err := h.queryStrings(ctx, `SELECT DISTINCT s.task_id::text FROM maintenance_task_sessions s JOIN maintenance_tasks t ON t.id = s.task_id
-		WHERE s.ended_at IS NULL AND (s.last_step_at < $1 AND NOT `+maintenance.RunningCond("s.task_id", "s.user_id")+` OR t.status IN ('done','skipped')) ORDER BY 1 LIMIT 500`, now.Add(-maintSessionIdle))
+		WHERE s.ended_at IS NULL AND (s.last_step_at < $1 AND NOT `+maintenance.RunningCond("s.task_id", "s.user_id")+` OR t.status IN ('done','skipped')) AND NOT COALESCE(`+maintJustDone+`, false) ORDER BY 1 LIMIT 500`, now.Add(-maintSessionIdle))
 	if err != nil {
 		return 0, err
 	}
@@ -72,7 +77,45 @@ func (h *Handler) maintSessionTick(ctx context.Context, now time.Time) (int, err
 			errs = append(errs, fmt.Errorf("auftrag %s: %w", id, err))
 		}
 	}
+	due, err := h.queryStrings(ctx, `SELECT t.id::text FROM maintenance_tasks t WHERE t.pause_due AND NOT `+maintenance.RunningCond("t.id", "")+` ORDER BY 1 LIMIT 500`)
+	if err != nil {
+		return closed, errors.Join(append(errs, err)...)
+	}
+	for _, id := range due {
+		if err := h.maintPauseDue(ctx, id); err != nil {
+			errs = append(errs, fmt.Errorf("auftrag %s: %w", id, err))
+		}
+	}
 	return closed, errors.Join(errs...)
+}
+
+// maintPauseDue holt „wartet“ nach: Beim Unterbrechen lief am Auftrag noch die Uhr oder Terminal-Arbeit einer anderen
+// Person (maintenance.PauseLaterTx), inzwischen nicht mehr. Die Übergabe steht am letzten Abschnitt.
+func (h *Handler) maintPauseDue(ctx context.Context, taskID string) error {
+	return h.timeWriter().InTx(ctx, func(tx pgx.Tx) error {
+		if err := maintenance.LockTask(ctx, tx, taskID); err != nil {
+			return err
+		}
+		var status string
+		err := tx.QueryRow(ctx, `SELECT status::text FROM maintenance_tasks WHERE id = $1::uuid AND pause_due FOR NO KEY UPDATE`, taskID).Scan(&status)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		open, err := maintenance.OpenSessionsTx(ctx, tx, taskID)
+		if err != nil || len(open) > 0 {
+			return err
+		}
+		if works, err := maintenance.RunningTx(ctx, tx, taskID, ""); err != nil || works {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE maintenance_tasks SET status = 'pending', updated_at = NOW() WHERE id = $1::uuid`, taskID); err != nil {
+			return err
+		}
+		return writeHistory(ctx, tx, "maintenance_task", taskID, "status", "status", status, string(maintenance.TaskPending), "Unterbrochen – inzwischen arbeitet niemand mehr daran", "")
+	})
 }
 
 func (h *Handler) maintCloseIdle(ctx context.Context, taskID string, now time.Time) (int, error) {
@@ -80,7 +123,7 @@ func (h *Handler) maintCloseIdle(ctx context.Context, taskID string, now time.Ti
 	err := h.timeWriter().InTx(ctx, func(tx pgx.Tx) error {
 		n = 0
 		c, err := h.sessionCloserTx(ctx, tx, taskID)
-		if err != nil || c == nil {
+		if err != nil || c == nil || c.justDone {
 			return err
 		}
 		left := 0
@@ -105,8 +148,10 @@ func (h *Handler) maintCloseIdle(ctx context.Context, taskID string, now time.Ti
 		if c.closed || left > 0 || n == 0 || c.status == string(maintenance.TaskPending) {
 			return nil
 		}
-		if works, err := maintenance.RunningTx(ctx, tx, taskID, ""); err != nil || works {
+		if works, err := maintenance.RunningTx(ctx, tx, taskID, ""); err != nil {
 			return err
+		} else if works {
+			return maintenance.PauseLaterTx(ctx, tx, taskID)
 		}
 		if _, err := tx.Exec(ctx, `UPDATE maintenance_tasks SET status = 'pending', updated_at = NOW() WHERE id = $1::uuid`, taskID); err != nil {
 			return err
@@ -256,6 +301,9 @@ func (h *Handler) maintEndOwn(ctx context.Context, taskID, userID string, own ma
 		if err := maintenance.LockTask(ctx, tx, taskID); err != nil {
 			return err
 		}
+		if err := timeLockPeople(ctx, tx, []string{userID}); err != nil { // vor den Zeilen; erst darunter zählt die freie Lücke
+			return err
+		}
 		s, err := maintenance.OpenSessionTx(ctx, tx, taskID, userID)
 		if err != nil || s == nil {
 			return err
@@ -366,6 +414,7 @@ type sessionCloser struct {
 	taskID, title string
 	status        string
 	closed        bool // der Auftrag ist abgeschlossen
+	justDone      bool // … und zwar eben erst (maintJustDone)
 	open          []*maintenance.Session
 }
 
@@ -375,7 +424,7 @@ func (h *Handler) sessionCloserTx(ctx context.Context, tx pgx.Tx, taskID string)
 		return nil, err
 	}
 	c := &sessionCloser{h: h, tx: tx, taskID: taskID}
-	err := tx.QueryRow(ctx, `SELECT title, status::text FROM maintenance_tasks WHERE id = $1::uuid FOR NO KEY UPDATE`, taskID).Scan(&c.title, &c.status)
+	err := tx.QueryRow(ctx, `SELECT t.title, t.status::text, COALESCE(`+maintJustDone+`, false) FROM maintenance_tasks t WHERE t.id = $1::uuid FOR NO KEY UPDATE`, taskID).Scan(&c.title, &c.status, &c.justDone)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}

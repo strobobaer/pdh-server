@@ -240,10 +240,7 @@ func (h *Handler) applyGlobalBoardAction(r *http.Request, in GlobalBoardActionIn
 			if err := h.maintNobodyElse(ctx, in.ID, actorID); err != nil {
 				return err
 			}
-			if _, err := h.maint.AddAction(ctx, in.ID, in.Comment, actorID); err != nil {
-				return err
-			}
-			return h.maint.CompleteTaskValidated(ctx, in.ID, actorID, &maintenance.CompleteTaskInput{Notes: in.Comment, RefuseOthers: true}, in.NoPartsNeeded)
+			return h.maint.CompleteTaskValidated(ctx, in.ID, actorID, &maintenance.CompleteTaskInput{Notes: in.Comment, Action: in.Comment, RefuseOthers: true}, in.NoPartsNeeded)
 		case "task":
 			parts, err := h.tasks.GetPendingParts(ctx, in.ID)
 			if err != nil {

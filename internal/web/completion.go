@@ -382,6 +382,8 @@ type completionRequest struct {
 	ComponentOutcome string `json:"component_outcome"`
 	// Wartung: abschließen, obwohl andere noch daran arbeiten (Rückfrage others_open)
 	CloseOthers bool `json:"close_others"`
+
+	action string // Wartung aus der App: Maßnahme, die erst mit dem Abschluss gespeichert wird (CompleteTaskInput.Action)
 }
 
 // completionProposedKey: nur der KI-Zugang setzt ihn (mcpFinish) – er hat die Zeit schon geprüft und schlägt sie
@@ -460,7 +462,7 @@ func (h *Handler) completionFinish(ctx context.Context, k completionKind, id str
 	case "task":
 		return h.tasks.Resolve(ctx, id, in.Comment, in.RootCause, uid, in.NoParts)
 	case "maintenance":
-		return h.maint.CompleteTaskValidated(ctx, id, uid, &maintenance.CompleteTaskInput{Notes: in.Comment, DurationMin: sessionMin,
+		return h.maint.CompleteTaskValidated(ctx, id, uid, &maintenance.CompleteTaskInput{Notes: in.Comment, Action: in.action, DurationMin: sessionMin,
 			CheckResult: in.CheckResult, CheckNote: in.CheckNote, RefuseOthers: !in.CloseOthers}, in.NoParts)
 	}
 	return nil

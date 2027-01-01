@@ -383,6 +383,11 @@ func (s *Service) completeTx(ctx context.Context, taskID, userID string, in *Com
 			return nil, ErrOthersWorking
 		}
 	}
+	if a := strings.TrimSpace(in.Action); a != "" {
+		if _, err := addAction(ctx, tx, taskID, a, userID); err != nil {
+			return nil, err
+		}
+	}
 	// Abgleich mit dem Plan, Pflichtprüfung und „erledigt“ unter derselben Sperre: Leert jemand gerade einen
 	// Pflichtpunkt, wird der Abschluss abgelehnt statt mit altem Stand durchzugehen.
 	if err := s.repo.EnsureStepsTx(ctx, tx, taskID); err != nil {

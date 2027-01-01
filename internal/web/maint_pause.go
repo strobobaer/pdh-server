@@ -309,6 +309,10 @@ func (h *Handler) maintPauseTx(ctx context.Context, tx pgx.Tx, j maintPauseJob, 
 	newStatus := status
 	if len(open) == 0 && !running {
 		newStatus, res.Waiting = string(maintenance.TaskPending), true
+	} else if len(open) == 0 {
+		if err := maintenance.PauseLaterTx(ctx, tx, j.TaskID); err != nil {
+			return res, err
+		}
 	}
 	if newStatus != status {
 		if _, err := tx.Exec(ctx, `UPDATE maintenance_tasks SET status = 'pending', updated_at = NOW() WHERE id = $1::uuid`, j.TaskID); err != nil {

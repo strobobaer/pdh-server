@@ -46,7 +46,7 @@ Arbeitet an einer Wartung noch jemand anderes, kommt beim Abschließen 409 mit `
 der anderen Person endet ohne Buchung, ihre Zeit kommt als Vorschlag in die Zeiterfassung.
 
 Der ältere Kurzweg `POST /work/{type}/{id}/finish` verhält sich ab Server 0.82.538 genauso: 409 `app_conflict` mit `others_open`,
-bevor etwas gespeichert ist; bestätigen mit `close_others: true`. Ältere Apps kennen das Feld nicht und zeigen nur den Satz –
+und nichts ist gespeichert, auch `text` nicht; bestätigen mit `close_others: true`. Ältere Apps kennen das Feld nicht und zeigen nur den Satz –
 dann am PC oder mit der neuen App abschließen. `/finish` erfasst keine Zeit: Die Zeit des eigenen Abschnitts kommt als Vorschlag,
 der Hinweis darauf steht in `hint`.
 

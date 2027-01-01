@@ -87,8 +87,37 @@ func TestAppPauseRound(t *testing.T) {
 		t.Errorf("Scan ohne „unterbrochen“: %v", rs)
 	}
 
-	// eine andere Person arbeitet noch: erst nachfragen
 	s.do(path+"/steps/"+steps[1], map[string]any{"value": "", "done": true}, 200, "")
+	// Kurzweg: Die andere Person beginnt erst zwischen Vorprüfung und Abschluss – 409, und der Text steht nirgends
+	bg := context.Background()
+	tx, err := s.pool.Begin(bg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(bg) }()
+	if err := maintenance.LockTask(bg, tx, id); err != nil {
+		t.Fatal(err)
+	}
+	late := make(chan map[string]any, 1)
+	go func() {
+		late <- s.do(path+"/finish", map[string]any{"text": "Kurzweg geprüft", "no_parts": true}, 409, "")
+	}()
+	waitAdvisory(t, bg, s.pool)
+	if _, err := tx.Exec(bg, `INSERT INTO maintenance_task_sessions (task_id, user_id, started_at, last_step_at) VALUES ($1::uuid, $2::uuid, now(), now())`, id, s.other); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(bg); err != nil {
+		t.Fatal(err)
+	}
+	if m := <-late; m["others_open"] == nil {
+		t.Errorf("Rückfrage unter der Sperre: %v", m)
+	}
+	if n := s.count(`SELECT COUNT(*) FROM maintenance_task_actions WHERE task_id = $1::uuid`, id); n != 0 {
+		t.Errorf("%d Maßnahmen trotz Ablehnung", n)
+	}
+	s.exec(`DELETE FROM maintenance_task_sessions WHERE task_id = $1::uuid AND user_id = $2::uuid`, id, s.other)
+
+	// eine andere Person arbeitet noch: erst nachfragen
 	s.exec(`INSERT INTO maintenance_task_sessions (task_id, user_id, started_at, last_step_at) VALUES ($1::uuid, $2::uuid, now() - interval '5 minutes', now())`, id, s.other)
 	if w, _ := s.lib(path, 200)["sessions_open"].([]any); len(w) != 1 {
 		t.Errorf("wer arbeitet gerade: %v", w)

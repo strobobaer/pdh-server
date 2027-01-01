@@ -406,7 +406,8 @@ func (h *Handler) AppWorkStepAPI(w http.ResponseWriter, r *http.Request) {
 // der Abschluss-Assistent: ein nicht leerer Text wird zuerst als Maßnahme eingetragen
 // (completionAddAction), dann completionFinish (ohne Zeitbuchung). Die Prüfungen des
 // Moduls (Maßnahme, Material, Ursache, Pflichtpunkte) kommen als 422 mit ihrer Meldung.
-// Scheitert der Abschluss, bleibt die Maßnahme stehen (wie im Assistenten) und die
+// Scheitert der Abschluss, bleibt die Maßnahme stehen (wie im Assistenten; nicht, wenn
+// an der Wartung noch jemand arbeitet – dort steht sie erst mit dem Abschluss) und die
 // Once wird freigegeben; ein erneuter Versuch trägt denselben Text nicht noch einmal
 // ein (appSameActionRecent).
 func (h *Handler) AppWorkFinishAPI(w http.ResponseWriter, r *http.Request) {
@@ -466,23 +467,33 @@ func (h *Handler) AppWorkFinishAPI(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 			text = crewText(ctx, text)
+			done := &completionRequest{Comment: text, NoParts: in.NoParts, RootCause: cause, CloseOthers: in.CloseOthers}
 			if text != "" {
 				dup, err := h.appSameActionRecent(ctx, k, id, uid, text)
 				if err != nil {
 					return err
 				}
-				if !dup {
+				switch {
+				case dup:
+				case k.Type == "maintenance":
+					done.action = text // in der Transaktion des Abschlusses
+				default:
 					if err := h.completionAddAction(ctx, k, id, text, uid); err != nil {
 						return err
 					}
 				}
 			}
-			if err := h.completionFinish(ctx, k, id, &completionRequest{Comment: text, NoParts: in.NoParts, RootCause: cause, CloseOthers: in.CloseOthers}, uid, 0); err != nil {
+			if err := h.completionFinish(ctx, k, id, done, uid, 0); err != nil {
 				if errors.Is(err, maintenance.ErrOthersWorking) { // kam zwischen Prüfung und Abschluss dazu
 					if oerr := othersOpen(); oerr != nil {
 						return oerr
 					}
 					return errRecordChanged
+				}
+				if done.action != "" && maintenance.IsInputError(err) { // Angabe fehlt: Der Text bleibt wie bei den anderen Arten
+					if aerr := h.completionAddAction(ctx, k, id, done.action, uid); aerr != nil {
+						return aerr
+					}
 				}
 				return err
 			}
