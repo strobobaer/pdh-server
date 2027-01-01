@@ -558,6 +558,16 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     `pdh-passkey.js`); offen Browserprüfung und Probe mit iPhone, Android und Windows Hello. Dauerregeln: erlaubte
     Adressen nur über `passkeyRPFor` (nie aus dem Host-Kopf), jede Prüfung eines zweiten Faktors hinter `factorBrake`,
     Zurücksetzen und Ersatzcode nehmen die Passkeys mit.
+    **Anmeldung per QR-Code** (Entwurf und Plan `2027-01-01-qr-anmeldung`, Schnittstelle `docs/app-qr-anmeldung-api.md`):
+    Server, Anmeldeseite und installierte Webseite mit 0.82.542 gebaut (Migration 770, `qr_login*.go`, `pdh-qr-login.js`,
+    Schalter `security.qr_login` ab Werk aus); offen Browserprüfung am Testverbund, Probe mit echten Handys und der App-Teil
+    (andere Sitzung). Der QR-Code ersetzt nur den zweiten Faktor. Dauerregeln: Geeignet sind App-Geräte nur über
+    `qrAppReady` (persönlich, mit zweitem Faktor, selbst verknüpft mit Authenticator-Code – nie Team-Geräte); Gerät, Status
+    und Frist werden in derselben Transaktion unter Sperre geprüft (`clock_timestamp()`, nie `now()`); wer Handys entfernt oder
+    den zweiten Faktor zurücksetzt, verwirft offene Anfragen (`qrDropOpen`). Der PC meldet sich nur über die eigene Seite an
+    (POST mit Herkunftsprüfung), nie durch die Adresse. Ablehnen im Web geht aus jeder Sitzung des Kontos (bewusst: es sperrt nur).
+    Offen beim Anwender: Widget für verknüpfte Handys oder Ausnahme; höchstens 20 QR-Codes in gut 10 Minuten, neuer Code nach
+    einem Fehlschlag nur per Knopf.
 
 23. **Werkzeugarchiv** (Bereich „Werkzeuge“; Entwurf `2026-12-28-werkzeugarchiv-design.md`, Antworten in Abschnitt 17, Festlegungen aus
     der Prüfung in 18): Paket 1 und 2 (Akte, Einsatzstellen, Wechsel, Reihenerfassung, „geschärft zurück“, Ausmustern, Laufleistung,
