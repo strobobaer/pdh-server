@@ -498,7 +498,7 @@ func (h *Handler) buildCalendar(r *http.Request, board *leitstand) CalendarData 
 		args = append(args, sa...)
 		day := sqlPlanDay("t", "COALESCE(t.due_date, t.created_at)") // Wartende am Termin der Wiedervorlage
 		titleSQL := "t.title"
-		if art, ok := vorgnr.ArtOf(s.kind); ok {
+		if art, ok := vorgnr.ArtOf(s.kind); ok && !guest { // ohne Anmeldung keine Vorgangsnummern
 			titleSQL = vorgnr.SQLTitle(art, "t", titleSQL)
 		}
 		rs, err := h.db.Query(ctx, `SELECT t.id::text, `+titleSQL+`, `+day+`, t.due_date IS NULL, `+s.people+`, COALESCE(g.name, ''), COALESCE(i.name, ''), t.status::text = 'pending', t.status::text = 'pending' AND t.wait_until IS NOT NULL
@@ -657,9 +657,13 @@ func (h *Handler) buildCalendar(r *http.Request, board *leitstand) CalendarData 
 				args = append(args, largs...)
 			}
 		}
+		nameSQL := "p.name"
+		if !guest { // ohne Anmeldung keine Vorgangsnummern
+			nameSQL = vorgnr.SQLTitle(vorgnr.Projekt, "p", nameSQL)
+		}
 		// Erst filtern, dann begrenzen: höchstens calendarProjectLimit sichtbare Projekte (nicht so
 		// viele vor dem Filter, sonst fielen sichtbare hinter unsichtbaren weg).
-		if rs, err := h.db.Query(ctx, `SELECT p.id::text, `+vorgnr.SQLTitle(vorgnr.Projekt, "p", "p.name")+`, COALESCE(p.start_date, p.created_at::date), COALESCE(p.end_date, p.start_date, p.created_at::date),
+		if rs, err := h.db.Query(ctx, `SELECT p.id::text, `+nameSQL+`, COALESCE(p.start_date, p.created_at::date), COALESCE(p.end_date, p.start_date, p.created_at::date),
 				ARRAY_REMOVE(ARRAY[p.responsible_to::text] || ARRAY(SELECT ra.user_id::text FROM record_assignees ra
 					WHERE ra.ref_type = 'project' AND ra.ref_id = p.id AND ra.user_id IS DISTINCT FROM p.responsible_to ORDER BY ra.position), NULL)
 			FROM projects p WHERE p.status NOT IN ('completed', 'cancelled')

@@ -680,6 +680,7 @@
         // pdh-app.js ist auf dieser Seite aus – deshalb hier wie er nach seiner Wartezeit abmelden.
         stopped = true;
         if (localLock) { giveUp(); }
+        mayJump = r.status === 409; // 403 (Kurz-, Override-, Geräte-, Terminalsitzung): immer abmelden
         legacyLogout();
       } else {
         failed();
@@ -710,15 +711,17 @@
     try { btn.focus(); } catch (e) { /* ohne Fokus */ }
   }
 
-  // Rücksprung nach Leerlauf (pdh-boot idleTarget, wie in pdh-app.js): Ziel oder ''. Nie aus der lokalen Sperre heraus –
+  // Rücksprung nach Leerlauf (pdh-boot idleTarget, wie in pdh-app.js): Ziel oder ''. Nur wenn der Schoner inzwischen
+  // ausgeschaltet ist (409), nie für Anmeldungen ohne Schoner (403) und nie aus der lokalen Sperre heraus –
   // dort führt der Weg weiter über die Abmeldung, sonst läge die Seite danach offen.
+  var mayJump = false;
   function jumpTarget() {
-    return boot.idleTarget && Number(boot.idleJumpMinutes) > 0 && !boot.isOverride && !localLock && !active ? String(boot.idleTarget) : '';
+    return mayJump && boot.idleTarget && Number(boot.idleJumpMinutes) > 0 && !boot.isOverride && !localLock && !active ? String(boot.idleTarget) : '';
   }
 
   // Ersatz für den Auto-Logout (pdh-boot idleMinutes), wenn der Schoner nicht starten darf: nach der Wartezeit ohne
-  // Bedienung in einem PDH-Fenster abmelden, nicht solange Werkzeuge der Administratoren offen sind – oder, wenn für die
-  // Abteilung bzw. Person ein Rücksprung gilt, angemeldet dorthin springen.
+  // Bedienung in einem PDH-Fenster abmelden oder, wenn ein Rücksprung gilt (jumpTarget), angemeldet dorthin springen.
+  // Beides nicht, solange Werkzeuge der Administratoren offen sind.
   function legacyLogout() {
     var target = jumpTarget();
     var mins = Number(target ? boot.idleJumpMinutes : boot.idleMinutes);
@@ -730,13 +733,9 @@
       window.setTimeout(legacyLogout, Math.min(left, 60000));
       return;
     }
-    if (target) {
-      if (location.pathname === target.split(/[?#]/)[0]) { // schon dort: von vorn warten
-        lastActive = Date.now();
-        window.setTimeout(legacyLogout, 60000);
-        return;
-      }
-      window.location.assign(target);
+    if (target && location.pathname === target.split(/[?#]/)[0]) { // schon dort: von vorn warten
+      lastActive = Date.now();
+      window.setTimeout(legacyLogout, 60000);
       return;
     }
     adminToolsBusy().then(function (busy) {
@@ -745,7 +744,7 @@
         window.setTimeout(legacyLogout, 60000);
         return;
       }
-      window.location.assign('/logout'); // wie der bisherige Auto-Logout
+      window.location.assign(target || '/logout'); // wie der bisherige Auto-Logout
     });
   }
 

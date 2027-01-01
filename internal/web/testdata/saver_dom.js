@@ -355,25 +355,45 @@ const cases = {
     eq('nach 30 min', a.assigned, '/logout');
     eq('nur ein Versuch', a.starts().length, 1);
   },
-  'start 403 mit Rücksprung: springt zum Ziel statt abzumelden': async () => {
-    const a = open('A', { start: 403, idleMinutes: 0, idleTarget: '/global', idleJumpMinutes: 20 });
+  'start 409 mit Rücksprung: springt zum Ziel statt abzumelden': async () => {
+    const a = open('A', { start: 409, idleMinutes: 0, idleTarget: '/global', idleJumpMinutes: 20 });
     await until(a, 70000);
     await step(17 * 60000);
     eq('vor 20 min', a.assigned, null);
     await step(3 * 60000 + 2000);
     eq('nach 20 min', a.assigned, '/global');
   },
-  'start 403 mit Rücksprung, schon am Ziel: bleibt angemeldet': async () => {
-    const a = open('A', { start: 403, idleMinutes: 30, idleTarget: '/tickets', idleJumpMinutes: 20 });
+  'start 403 mit Rücksprung (Kurz-, Override-, Geräte-, Terminalsitzung): meldet ab, springt nie': async () => {
+    const a = open('A', { start: 403, idleMinutes: 30, idleTarget: '/global', idleJumpMinutes: 20 });
+    await until(a, 70000);
+    await step(27 * 60000);
+    eq('kein Sprung nach 20 min', a.assigned, null);
+    await step(3 * 60000 + 2000);
+    eq('nach 30 min', a.assigned, '/logout');
+  },
+  'start 409 mit Rücksprung und Administrator-Werkzeugen: wartet, dann Sprung': async () => {
+    let busy = false;
+    const a = open('A', { start: 409, idleMinutes: 30, idleTarget: '/global', idleJumpMinutes: 5, isAdmin: true, adminBusy: () => busy });
+    await until(a, 70000);
+    eq('Start', a.starts().length, 1);
+    busy = true;
+    await step(10 * 60000);
+    eq('Werkzeuge offen: bleibt', a.assigned, null);
+    busy = false;
+    await step(6 * 60000);
+    eq('danach Sprung', a.assigned, '/global');
+  },
+  'start 409 mit Rücksprung, schon am Ziel: bleibt angemeldet': async () => {
+    const a = open('A', { start: 409, idleMinutes: 30, idleTarget: '/tickets', idleJumpMinutes: 20 });
     await until(a, 70000);
     await step(65 * 60000);
     eq('weder Sprung noch Abmeldung', a.assigned, null);
   },
-  'start 403 aus der lokalen Sperre: nie Rücksprung, sondern Abmelden': async () => {
+  'start 409 aus der lokalen Sperre: nie Rücksprung, sondern Abmelden': async () => {
     let status = 503;
     const a = open('A', { start: () => status, idleMinutes: 30, idleTarget: '/global', idleJumpMinutes: 20 });
     await until(a, 130000, () => a.local());
-    status = 403;
+    status = 409;
     await step(32 * 60000);
     eq('Abmelden', a.assigned, '/logout');
   },

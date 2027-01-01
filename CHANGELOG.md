@@ -18,11 +18,11 @@ im Kapitel „Versionen & Updates“ an.
 - Anlagen-Historie: Die CSV-Datei hat eine Spalte „Nummer“, und die Suche findet Vorgangsnummern.
 
 ### Geändert
-- Die Vorgangsnummer steht jetzt auch in den Kacheln der Startseite, im Leitstand, im Kalender, in der Anlagen-Historie, in der Vorgangsliste der Anlage, im Projektbaum, im Zeitplan, bei den Meilensteinen und in der Prüfliste des Mail-Eingangs.
+- Die Vorgangsnummer steht jetzt auch in den Kacheln der Startseite, im Leitstand (nur für Angemeldete), im Kalender, in der Anlagen-Historie, in der Vorgangsliste der Anlage, im Projektbaum, im Zeitplan, bei den Meilensteinen und in der Prüfliste des Mail-Eingangs.
 - Das Logo des Fremdsystems steht jetzt auch in den Kacheln mit den Zahlen offener Tickets und Störungen, bei den Stillständen, in der Kurzansicht und im Lesebereich.
 
 ### Behoben
-- Rücksprung nach Ruhe: Darf der eingeschaltete Bildschirmschoner für eine Anmeldung nicht starten, springt das PDH jetzt zum eingestellten Ziel, statt die Person abzumelden.
+- Rücksprung nach Ruhe: Wird der Bildschirmschoner ausgeschaltet, während eine Seite offen ist, springt sie nach der Ruhezeit jetzt zum eingestellten Ziel, statt die Person abzumelden.
 
 ## [0.82.536] – 2026-12-31
 

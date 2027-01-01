@@ -241,7 +241,9 @@ func TestInfraCommentRefsNeedViewRight(t *testing.T) {
 	histHas(t, got, true, "HT-Ticket")
 	histHas(t, got, false, "HF-Stoerung", "HA-Aufgabe", "HW-Wartung")
 	page := histDetailPage(e, ticketU, root)
-	histHas(t, page, true, "Ticket: HT-Ticket")
+	if !regexp.MustCompile(`Ticket: TK-\d+ · HT-Ticket`).MatchString(page) {
+		t.Error("Bezugsauswahl ohne „Ticket: Nummer · Titel“")
+	}
 	histHas(t, page, false, "HF-Stoerung", "HA-Aufgabe", "HW-Wartung")
 
 	faultU := e.recordsViewer("Willi", "faults.view")

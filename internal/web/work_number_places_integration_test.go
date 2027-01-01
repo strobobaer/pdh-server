@@ -7,6 +7,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -152,18 +153,55 @@ func TestWorkNumberPlaces(t *testing.T) {
 	has("Kalender", names, nrP+" · NRPROJEKT"+e.sfx)
 
 	// Leitstand-Daten
-	rec := httptest.NewRecorder()
-	rq := httptest.NewRequest("GET", "/global/data", nil)
-	rq.RemoteAddr = "10.10.20.5:4000"
-	e.h.GlobalDashboardData(rec, rq)
-	var d GlobalDashboardData
-	e.must(json.Unmarshal(rec.Body.Bytes(), &d))
-	found := false
-	for _, it := range d.Items {
-		found = found || it.ID == tA && it.Number == nrA && it.Title == "NRTICKET"+e.sfx
+	// (angemeldet mit, als Gast ohne Vorgangsnummer – auch im Zeitstrahl und im Kalender)
+	for _, c := range []struct {
+		who  *users.User
+		want string
+	}{{u, nrA}, {nil, ""}} {
+		rec, rq := httptest.NewRecorder(), httptest.NewRequest("GET", "/global/data", nil)
+		rq.RemoteAddr = "10.10.20.5:4000"
+		if c.who != nil {
+			rq.AddCookie(&http.Cookie{Name: "pdh_token", Value: adminGateToken(e.h, c.who.ID, string(c.who.Role))})
+		}
+		e.h.GlobalDashboardData(rec, rq)
+		var d GlobalDashboardData
+		e.must(json.Unmarshal(rec.Body.Bytes(), &d))
+		items, bars := 0, 0
+		for _, it := range d.Items {
+			if it.ID == tA {
+				items++
+				if it.Number != c.want || it.Title != "NRTICKET"+e.sfx {
+					t.Errorf("Leitstand, Gast %v: %q %q", d.Guest, it.Number, it.Title)
+				}
+			}
+			if d.Guest && it.Number != "" {
+				t.Errorf("Gast sieht die Nummer %q", it.Number)
+			}
+		}
+		for _, g := range d.GanttItems {
+			if g.ID == tA {
+				bars++
+				if g.Number != c.want {
+					t.Errorf("Zeitstrahl, Gast %v: %q", d.Guest, g.Number)
+				}
+			}
+			if d.Guest && g.Number != "" {
+				t.Errorf("Gast sieht die Nummer %q im Zeitstrahl", g.Number)
+			}
+		}
+		if d.Guest != (c.who == nil) || items != 1 || bars != 1 {
+			t.Errorf("Leitstand: Gast %v, %d Zeilen, %d Balken", d.Guest, items, bars)
+		}
 	}
-	if !found {
-		t.Error("Leitstand ohne Vorgangsnummer")
+	gq := httptest.NewRequest("GET", "/global/calendar?days=14", nil)
+	gq.RemoteAddr = "10.10.20.5:4000"
+	cal, err := json.Marshal(e.h.buildCalendar(gq, &leitstand{Types: []string{"ticket", "project"}}))
+	e.must(err)
+	has("Kalender als Gast", string(cal), "NRPROJEKT"+e.sfx, "NRTICKET"+e.sfx)
+	for _, nr := range []string{nrA, nrP} {
+		if strings.Contains(string(cal), nr) {
+			t.Errorf("Kalender als Gast nennt %s", nr)
+		}
 	}
 
 	// Prüfliste der Mails: Nummer nur mit Sicht auf den Vorgang

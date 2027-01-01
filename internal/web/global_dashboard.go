@@ -62,7 +62,7 @@ type GlobalDashboardData struct {
 	// des Kartenfeldes steht PlaceText (msgBoardPlace, auth_card.go).
 	Place     bool   `json:"place"`
 	PlaceText string `json:"place_text"`
-	// Guest: ohne Anmeldung – Beschreibung, Zuständige und Ersteller fehlen (board_security.go).
+	// Guest: ohne Anmeldung – Vorgangsnummer, Beschreibung, Zuständige und Ersteller fehlen (board_security.go).
 	Guest bool `json:"guest"`
 	// ReporterMode: wer meldet beim Anlegen? "self" (angemeldet oder Kurzsitzung: die Person im Token),
 	// "card" (Karte scannen), "pick" (Auswahl, nur mit der Rückfall-Einstellung), "login" (anmelden).
@@ -443,6 +443,11 @@ func (h *Handler) GlobalDashboardData(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data.Guest = guest
+	if guest { // Gäste: keine Vorgangsnummern
+		for i := range data.GanttItems {
+			data.GanttItems[i].Number = ""
+		}
+	}
 
 	rows, err := h.db.Query(ctx, `
 		SELECT item.id, item.ref_type, item.number, item.title, item.description, item.status, COALESCE(latest.action, ''), item.priority,
@@ -529,8 +534,8 @@ func (h *Handler) GlobalDashboardData(w http.ResponseWriter, r *http.Request) {
 		if !boardShows(item.TypeKey, item.ID) {
 			continue
 		}
-		if guest { // Gäste: keine Beschreibung, keine Namen
-			item.Description, item.Assignee, item.Creator = "", "", ""
+		if guest { // Gäste: keine Vorgangsnummer, keine Beschreibung, keine Namen
+			item.Number, item.Description, item.Assignee, item.Creator = "", "", "", ""
 		}
 		item.StatusKey = item.Status
 		item.Status = globalStatusLabel(item.Status)

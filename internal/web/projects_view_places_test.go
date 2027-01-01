@@ -429,7 +429,7 @@ func TestCalendarProjectLimitAfterFilter(t *testing.T) {
 	p.exec(`UPDATE projects SET start_date = CURRENT_DATE - 300, end_date = CURRENT_DATE + 30, status = 'active' WHERE id = $1::uuid`, p.other)
 	p.exec(`UPDATE projects SET start_date = CURRENT_DATE - 1, end_date = CURRENT_DATE + 30, status = 'active' WHERE id = $1::uuid`, p.mine)
 	d := p.h.buildCalendar(p.reqFor(p.none, "/calendar?set=1&show=project&days=14"), nil)
-	if len(d.ProjectRows) != 1 || d.ProjectRows[0].Name != p.mineName {
+	if len(d.ProjectRows) != 1 || !strings.HasSuffix(d.ProjectRows[0].Name, " · "+p.mineName) {
 		var s []string
 		for _, r := range d.ProjectRows {
 			s = append(s, r.Name)
