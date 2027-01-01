@@ -11350,5 +11350,15 @@
  "Das Handy bestätigt keine Anmeldungen am PC mehr.": "Телефонот повеќе не потврдува најави на компјутер.",
  "Verknüpfen geht nur am Handy im installierten PDH.": "Поврзувањето работи само на телефонот во инсталираниот PDH.",
  "Der Passkey wurde nicht angenommen. Nimm den QR-Code oder den Code aus der App.": "Пристапниот клуч не е прифатен. Користи го QR-кодот или кодот од апликацијата.",
- "Zu spät: Der PC ist bereits angemeldet. Warst du das nicht, beende alle Anmeldungen deines Kontos und ändere sofort dein Kennwort.": "Предоцна: компјутерот е веќе најавен. Ако не си бил ти, заврши ги сите најави на твојата сметка и веднаш смени ја лозинката."
+ "Zu spät: Der PC ist bereits angemeldet. Warst du das nicht, beende alle Anmeldungen deines Kontos und ändere sofort dein Kennwort.": "Предоцна: компјутерот е веќе најавен. Ако не си бил ти, заврши ги сите најави на твојата сметка и веднаш смени ја лозинката.",
+ "Vorher Rücksprung nach (Minuten, 0 = aus)": "Претходно враќање по (минути, 0 = исклучено)",
+ "Der Rücksprung führt zum Ziel, das für die Abteilung oder die Person eingestellt ist (Dashboard oder Leitstand). Er muss kürzer sein als die Wartezeit und kommt nicht, solange auf der Seite etwas nicht gespeichert ist. Der Bildschirmschoner kommt deshalb nicht später.": "Враќањето води до страницата поставена за одделот или лицето (контролна табла или контролен центар). Мора да биде пократко од времето на чекање и не се случува додека нешто на страницата не е зачувано. Заштитникот на екранот поради тоа не се вклучува подоцна.",
+ "Der Rücksprung muss vor dem Bildschirmschoner kommen: eine kürzere Zeit als die Wartezeit eintragen.": "Враќањето мора да биде пред заштитникот на екранот: внеси пократко време од времето на чекање.",
+ "Die Zeit beginnt im Vormonat. Über die KI wird nur im laufenden Monat gebucht – bitte direkt im PDH abschließen bzw. eintragen. Nichts geändert.": "Времето почнува во претходниот месец. Преку ВИ се книжи само во тековниот месец – заврши или внеси директно во PDH. Ништо не е променето.",
+ "Meine verknüpften Handys": "Моите поврзани телефони",
+ "Deine Handys, mit denen du dich am PC per QR-Code anmeldest – nur für dich sichtbar": "Твоите телефони за најава на компјутер со QR-код – видливи само за тебе",
+ "Die Anmeldung per QR-Code ist nicht eingeschaltet.": "Најавата со QR-код не е вклучена.",
+ "Noch kein Handy verknüpft": "Сè уште нема поврзан телефон",
+ "Hier einrichten": "Постави тука",
+ "Zuerst die Zwei-Faktor-Anmeldung einrichten": "Прво постави двофакторска најава"
 }

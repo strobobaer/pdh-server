@@ -161,6 +161,7 @@ var widgetDefs = []WidgetDef{
 	{Type: "shift_grid", Name: "Schichtplan", icon: "ti-calendar-week", Category: catLists, Size: 4, Perm: "shifts.view", Refresh: 600, Desc: "Der Schichtplan wie im Planer: Schichten × Tage mit den Namen, darunter Sonderdienste und Bereitschaft (mit Telefon) – Woche, Schichtmodell und Feldhöhe oben wählen", load: loadNone},
 	{Type: "team_shifts", Name: "Schichtplan Team", icon: "ti-calendar-user", Category: catLists, Size: 4, Perm: "shifts.view", Refresh: 600, Desc: "Wer aus deiner Abteilung in den nächsten 7 Tagen welche Schicht hat – mit Urlaub und Abwesenheit", load: loadTeamShifts},
 	{Type: "my_shifts", Name: "Meine Schichten", icon: "ti-calendar-time", Category: catPersonal, Size: 2, Refresh: 600, Desc: "Deine Schichten der nächsten 7 Tage", load: loadMyShifts},
+	{Type: "list_qr_phones", Name: "Meine verknüpften Handys", icon: "ti-device-mobile-check", Category: catPersonal, Size: 1, Refresh: 600, Empty: "Die Anmeldung per QR-Code ist nicht eingeschaltet.", Desc: "Deine Handys, mit denen du dich am PC per QR-Code anmeldest – nur für dich sichtbar", load: loadListQRPhones},
 	{Type: "documents", Name: "Dokumente", icon: "ti-files", Category: catLists, Size: 2, Config: "docs", Desc: "Bilder, PDF, Word- und Excel-Dateien anzeigen – mehrere wechseln sich ab", load: loadDisplayDocs},
 	{Type: "note", Name: "Notizzettel", icon: "ti-note", Category: catPersonal, Size: 1, Config: "note", Desc: "Eine persönliche Notiz, nur für dich sichtbar", load: loadNote},
 }

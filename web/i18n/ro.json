@@ -11350,5 +11350,15 @@
  "Das Handy bestätigt keine Anmeldungen am PC mehr.": "Telefonul nu mai confirmă conectări pe PC.",
  "Verknüpfen geht nur am Handy im installierten PDH.": "Asocierea merge doar pe telefon, în PDH-ul instalat.",
  "Der Passkey wurde nicht angenommen. Nimm den QR-Code oder den Code aus der App.": "Cheia de acces nu a fost acceptată. Folosește codul QR sau codul din aplicație.",
- "Zu spät: Der PC ist bereits angemeldet. Warst du das nicht, beende alle Anmeldungen deines Kontos und ändere sofort dein Kennwort.": "Prea târziu: PC-ul este deja autentificat. Dacă nu ai fost tu, închide toate sesiunile contului tău și schimbă-ți imediat parola."
+ "Zu spät: Der PC ist bereits angemeldet. Warst du das nicht, beende alle Anmeldungen deines Kontos und ändere sofort dein Kennwort.": "Prea târziu: PC-ul este deja autentificat. Dacă nu ai fost tu, închide toate sesiunile contului tău și schimbă-ți imediat parola.",
+ "Vorher Rücksprung nach (Minuten, 0 = aus)": "Întâi revenire după (minute, 0 = oprit)",
+ "Der Rücksprung führt zum Ziel, das für die Abteilung oder die Person eingestellt ist (Dashboard oder Leitstand). Er muss kürzer sein als die Wartezeit und kommt nicht, solange auf der Seite etwas nicht gespeichert ist. Der Bildschirmschoner kommt deshalb nicht später.": "Revenirea duce la pagina setată pentru departament sau persoană (panou de control sau panou central). Trebuie să fie mai scurtă decât timpul de așteptare și nu are loc cât timp ceva de pe pagină nu este salvat. Protectorul de ecran nu pornește mai târziu din această cauză.",
+ "Der Rücksprung muss vor dem Bildschirmschoner kommen: eine kürzere Zeit als die Wartezeit eintragen.": "Revenirea trebuie să aibă loc înaintea protectorului de ecran: introdu un timp mai scurt decât timpul de așteptare.",
+ "Die Zeit beginnt im Vormonat. Über die KI wird nur im laufenden Monat gebucht – bitte direkt im PDH abschließen bzw. eintragen. Nichts geändert.": "Timpul începe în luna precedentă. Prin IA se înregistrează doar în luna curentă – finalizează sau introdu direct în PDH. Nimic nu a fost modificat.",
+ "Meine verknüpften Handys": "Telefoanele mele asociate",
+ "Deine Handys, mit denen du dich am PC per QR-Code anmeldest – nur für dich sichtbar": "Telefoanele tale pentru conectarea la PC prin cod QR – vizibile doar pentru tine",
+ "Die Anmeldung per QR-Code ist nicht eingeschaltet.": "Conectarea prin cod QR nu este activată.",
+ "Noch kein Handy verknüpft": "Niciun telefon asociat încă",
+ "Hier einrichten": "Configurează aici",
+ "Zuerst die Zwei-Faktor-Anmeldung einrichten": "Configurează întâi autentificarea cu doi factori"
 }

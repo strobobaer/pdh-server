@@ -11350,5 +11350,15 @@
  "Das Handy bestätigt keine Anmeldungen am PC mehr.": "The phone no longer confirms sign-ins on the PC.",
  "Verknüpfen geht nur am Handy im installierten PDH.": "Linking only works on the phone in the installed PDH.",
  "Der Passkey wurde nicht angenommen. Nimm den QR-Code oder den Code aus der App.": "The passkey was not accepted. Use the QR code or the code from the app.",
- "Zu spät: Der PC ist bereits angemeldet. Warst du das nicht, beende alle Anmeldungen deines Kontos und ändere sofort dein Kennwort.": "Too late: The PC is already signed in. If this was not you, end all sign-ins of your account and change your password immediately."
+ "Zu spät: Der PC ist bereits angemeldet. Warst du das nicht, beende alle Anmeldungen deines Kontos und ändere sofort dein Kennwort.": "Too late: The PC is already signed in. If this was not you, end all sign-ins of your account and change your password immediately.",
+ "Vorher Rücksprung nach (Minuten, 0 = aus)": "Return to start first after (minutes, 0 = off)",
+ "Der Rücksprung führt zum Ziel, das für die Abteilung oder die Person eingestellt ist (Dashboard oder Leitstand). Er muss kürzer sein als die Wartezeit und kommt nicht, solange auf der Seite etwas nicht gespeichert ist. Der Bildschirmschoner kommt deshalb nicht später.": "The return goes to the page set for the department or the person (dashboard or control board). It must be shorter than the waiting time and does not happen while something on the page is unsaved. The screensaver does not start any later because of it.",
+ "Der Rücksprung muss vor dem Bildschirmschoner kommen: eine kürzere Zeit als die Wartezeit eintragen.": "The return must happen before the screensaver: enter a shorter time than the waiting time.",
+ "Die Zeit beginnt im Vormonat. Über die KI wird nur im laufenden Monat gebucht – bitte direkt im PDH abschließen bzw. eintragen. Nichts geändert.": "The time starts in the previous month. The AI only books in the current month – please finish or enter it directly in the PDH. Nothing changed.",
+ "Meine verknüpften Handys": "My linked phones",
+ "Deine Handys, mit denen du dich am PC per QR-Code anmeldest – nur für dich sichtbar": "Your phones for signing in on the PC by QR code – visible only to you",
+ "Die Anmeldung per QR-Code ist nicht eingeschaltet.": "Sign-in by QR code is not switched on.",
+ "Noch kein Handy verknüpft": "No phone linked yet",
+ "Hier einrichten": "Set up here",
+ "Zuerst die Zwei-Faktor-Anmeldung einrichten": "Set up two-factor sign-in first"
 }

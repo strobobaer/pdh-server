@@ -145,6 +145,18 @@ func (h *Handler) mcpColleagues(ctx context.Context, ids []string, self string) 
 
 var errMCPColleague = uiError("Eine der eingetragenen Personen gibt es nicht, sie ist gesperrt oder es ist die eigene Person.")
 
+var errMCPTimeMonth = uiError("Die Zeit beginnt im Vormonat. Über die KI wird nur im laufenden Monat gebucht – bitte direkt im PDH abschließen bzw. eintragen. Nichts geändert.")
+
+// timeProposalMonthBad: Ein Vorschlag beginnt nie vor dem Monat, in dem er entstand – auch nicht die Nachtschicht am
+// Monatsersten und auch nicht beim Abschließen (Anwender 01.01.2027), selbst wenn die Person im PDH mehr darf.
+// Ein Vorschlag vom Monatsletzten bleibt nach Mitternacht gültig.
+func timeProposalMonthBad(start, asked time.Time) bool {
+	return start.Before(timeProposalMonth(asked))
+}
+
+// timeProposalMonth: Beginn des Monats; nur Tests setzen ihn um (sonst wären sie am Monatsersten nachts rot).
+var timeProposalMonth = monthStart
+
 // timeProposalCheck: alles außer der Überschneidung. asked: wann der Vorschlag entstand; leer = er entsteht gerade.
 // Danach richtet sich die Monatsgrenze – sonst verfiele ein Vorschlag vom Monatsletzten vor „Gültig bis“. Wer von
 // „war dabei“ inzwischen fehlt, ist beim Vorschlagen ein Fehler, beim Bestätigen steht er nur nicht mehr in people.
@@ -163,14 +175,12 @@ func (h *Handler) timeProposalCheck(r *http.Request, t timeProposal, asked time.
 	if err := timecheck.Validate(t.Start, &end); err != nil {
 		return nil, nil, errors.New(h.errText(r, err))
 	}
-	// Nur der laufende Monat, auch wenn die Person im PDH mehr darf; die letzten 24 Stunden bleiben wie im
-	// Assistenten offen (Nachtschicht am Monatsersten, Bestätigung nach Mitternacht).
 	fresh := asked.IsZero()
 	if fresh {
 		asked = time.Now()
 	}
-	if t.Start.Before(monthStart(asked)) && asked.Sub(t.Start) > 24*time.Hour {
-		return nil, nil, uiError("Über die KI wird nur im laufenden Monat gebucht. Ältere Zeiten bitte im PDH klären.")
+	if timeProposalMonthBad(t.Start, asked) {
+		return nil, nil, errMCPTimeMonth
 	}
 	in, err := h.timeProposalInput(r, t)
 	if err != nil {

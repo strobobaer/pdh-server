@@ -22,6 +22,8 @@ func TestParseSaverSettings(t *testing.T) {
 	get := func(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
 	if s := parseSaverSettings(get(nil)); s.On || s.IdleMin != 10 || s.LockMin != 60 || s.PassHours != 12 || !s.Wake {
 		t.Fatalf("Vorgaben: %+v", s)
+	} else if s.JumpMin != 0 {
+		t.Fatalf("Rücksprung ist ab Werk nicht aus: %+v", s)
 	}
 	s := parseSaverSettings(get(map[string]string{"screensaver.on": "true", "screensaver.idle_minutes": "0",
 		"screensaver.lock_minutes": "999", "screensaver.pass_hours": "x", "screensaver.wake": "false"}))
@@ -89,6 +91,36 @@ func TestSaverBootOffWhereNotAllowed(t *testing.T) {
 	d = BaseData{Page: "tickets", IdleTimeoutMinutes: 30}
 	if b := h.saverBootFor(saverReq("GET", "/tickets", person), &d); b.On {
 		t.Error("Schoner aus, aber On")
+	}
+}
+
+// Rücksprung vor dem Schoner: nur mit Ziel, nur kürzer als die wirksame Wartezeit; die Zeit des Schoners bleibt gleich.
+func TestSaverBootJump(t *testing.T) {
+	h := &Handler{}
+	person := &users.User{ID: "u1", Role: "viewer"}
+	for _, c := range []struct {
+		name         string
+		jump, logout int
+		target, page string
+		want         int
+	}{
+		{"ab Werk aus", 0, 30, "/", "tickets", 0},
+		{"Dashboard", 4, 30, "/", "tickets", 240},
+		{"Leitstand", 4, 30, "/leitstand", "tickets", 240},
+		{"kein Ziel", 4, 30, "", "tickets", 0},
+		{"Auto-Logout kommt vorher", 4, 3, "/", "tickets", 0},
+		{"gleich lang", 4, 4, "/", "tickets", 0},
+		{"am Leitstand selbst", 4, 30, "/leitstand", "leitstand", 0},
+	} {
+		h.saverCache.set(saverSettings{On: true, IdleMin: 10, LockMin: 60, PassHours: 12, JumpMin: c.jump})
+		d := BaseData{Page: c.page, IdleTimeoutMinutes: c.logout, IdleTarget: c.target}
+		b := h.saverBootFor(saverReq("GET", "/"+c.page, person), &d)
+		if b.Jump != c.want {
+			t.Errorf("%s: Rücksprung %d, want %d", c.name, b.Jump, c.want)
+		}
+		if b.On && b.Idle != min(600, c.logout*60) {
+			t.Errorf("%s: Wartezeit %d verändert", c.name, b.Idle)
+		}
 	}
 }
 
@@ -212,7 +244,7 @@ func TestSaverAdminRoutesGuarded(t *testing.T) {
 func TestSaverCardRenders(t *testing.T) {
 	d := UICatalogData{BaseData: frameTestData(false).BaseData}
 	d.SaverCard = saverCardData{CanEdit: true,
-		Settings: saverSettings{On: true, IdleMin: 15, LockMin: 60, PassHours: 12, Wake: true},
+		Settings: saverSettings{On: true, IdleMin: 15, LockMin: 60, PassHours: 12, Wake: true, JumpMin: 5},
 		Profiles: []saverProfile{{ID: "p-def", Name: "Allgemein", IsDefault: true, Devices: 2},
 			{ID: "p-h2", Name: "Halle 2", DepartmentID: "d1", DepartmentName: "Halle", Devices: 1}},
 		Departments: []saverDeptOption{{ID: "d1", Name: "Halle"}, {ID: "d2", Name: "Lager"}},
@@ -223,7 +255,7 @@ func TestSaverCardRenders(t *testing.T) {
 	if card == "" {
 		t.Fatal("Karte „Bildschirmschoner“ fehlt")
 	}
-	for _, want := range []string{`action="/admin/gestaltung/schoner"`, `name="on" value="1" checked`, `name="idle_minutes" value="15"`,
+	for _, want := range []string{`action="/admin/gestaltung/schoner"`, `name="on" value="1" checked`, `name="idle_minutes" value="15"`, `name="jump_minutes" value="5" min="0" max="119"`,
 		`min="1" max="120"`, `name="lock_minutes"`, `min="5" max="480"`, `name="pass_hours"`, `min="1" max="24"`, `name="wake" value="1" checked`,
 		`action="/admin/gestaltung/schoner/profil"`, "Halle 2", "Allgemein", "ohne Abteilung: zeigt nur Folien ohne Daten",
 		`action="/admin/gestaltung/schoner/profil/p-h2/delete"`, `action="/admin/gestaltung/schoner/geraet/dev1"`,

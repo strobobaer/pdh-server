@@ -547,6 +547,7 @@ func TestKIRestBrokenForm(t *testing.T) {
 // Die Monatsgrenze zählt am Vorschlag: Was „Gültig bis“ verspricht, lässt sich bis dahin auch buchen.
 func TestKIRestMonthEndProposal(t *testing.T) {
 	k := newKIEnv(t, "admin")
+	mcpOpenMonth(t, monthStart) // die echte Grenze
 	k.area(mcpAreaTime)
 	first := correctMonthStart()
 	for _, c := range []struct {

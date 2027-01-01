@@ -89,7 +89,8 @@ func TestSaverSettingsSaveHistory(t *testing.T) {
 	}
 	// ungültige Eingaben: 400, nichts gespeichert, kein 500
 	for _, bad := range []url.Values{{"idle_minutes": {"0"}}, {"idle_minutes": {"abc"}}, {"idle_minutes": {"121"}},
-		{"lock_minutes": {"4"}}, {"pass_hours": {"25"}}} {
+		{"lock_minutes": {"4"}}, {"pass_hours": {"25"}},
+		{"jump_minutes": {"-1"}}, {"jump_minutes": {"10"}}, {"jump_minutes": {"5"}, "idle_minutes": {"5"}}} {
 		if c, body := save(admin, bad); c != http.StatusBadRequest {
 			t.Errorf("%v: HTTP %d %q, want 400", bad, c, body)
 		}
@@ -121,6 +122,15 @@ func TestSaverSettingsSaveHistory(t *testing.T) {
 	save(admin, url.Values{"on": {"1"}, "idle_minutes": {"15"}})
 	if n := mustInt(e, `SELECT count(*) FROM record_history WHERE ref_type = 'screensaver' AND created_by = $1::uuid`, admin); n != 1 {
 		t.Fatalf("Verlauf nach unveränderter Speicherung: %d, want 1", n)
+	}
+	// Rücksprung vorher: gespeichert, fehlt er im Formular, bleibt er; eine zu kurze Wartezeit wird abgelehnt
+	save(admin, url.Values{"on": {"1"}, "jump_minutes": {"5"}})
+	save(admin, url.Values{"on": {"1"}, "idle_minutes": {"12"}})
+	if s := e.saverH().currentSaverSettings(e.ctx); s.JumpMin != 5 || s.IdleMin != 12 {
+		t.Fatalf("Rücksprung: %+v", s)
+	}
+	if c, _ := save(admin, url.Values{"on": {"1"}, "idle_minutes": {"4"}}); c != http.StatusBadRequest {
+		t.Errorf("Wartezeit kürzer als der Rücksprung: HTTP %d, want 400", c)
 	}
 	// Ausschalten
 	save(admin, url.Values{"idle_minutes": {"15"}, "wake": {"1"}})

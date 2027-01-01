@@ -2,10 +2,14 @@
 
 Migrationen 780–789. Grundlage: Auswahlfragen zu den Paketen vom 01.01.2027.
 
-## 1. Ruhe am PC: erst Rücksprung, dann Schoner – nicht gebaut
+## 1. Ruhe am PC: erst Rücksprung, dann Schoner
 Heute sperrt bzw. meldet der Bildschirmschoner ab (bei ungespeicherten Eingaben sperrt er), und seine Zeit liegt nie
 über der Zeit des Rücksprungs. Ein Rücksprung davor hieße: Sperre später als eingestellt oder ungespeicherte Eingaben
-weg. Deshalb bleibt es, wie es ist; die Frage geht zurück an den Anwender.
+weg. Entschieden 01.01.2027: eigener, kürzerer Rücksprung (`screensaver.jump_minutes`, Vorgabe 0 = aus, kürzer als die
+Wartezeit). Gesprungen wird nur ohne nicht gespeicherte Arbeit und nur mit eingestelltem Ziel. Die Ruhezeit läuft über
+den Seitenwechsel weiter (Vermerk `pdh-saver-sprung` im sessionStorage des Tabs), damit der Schoner nie später kommt. Der
+Leitstand hat keinen Schoner: Nach einem Sprung dorthin zählt `watchJumped` weiter und öffnet am Ende die Startseite, auf
+der der Schoner sofort entscheidet (abmelden oder sperren).
 
 ## 2. Leitstand ohne Anmeldung
 Eigenes Feld `lab_hints` (nur Name der Anlage) mit eigener Abfrage, nur für Gäste. `lab_warnings` bleibt Angemeldeten
@@ -22,7 +26,7 @@ Terminals. Kein Abschluss, kein Unterbrechen, keine Zeit, keine Notizen, keine a
 
 ## 5. Unterbrochene Wartungen sind überfällig
 Eine Regel `maintenance.PausedCond` / `sqlMaintDueCounts`: unterbrochen und ohne Wiedervorlage zählt wie offen. Mit
-eingetragener Wiedervorlage gilt weiter deren Termin. Listen, Leitstand, Widgets, Kalender, Planer, Terminal, Ampel,
+eingetragener Wiedervorlage erst, wenn auch deren Tag vorbei ist. Listen, Leitstand, Widgets, Kalender, Planer, Terminal, Ampel,
 Copilot und Berichte fragen dieselbe Regel.
 
 ## 6. Abschnitte im Wartungsprotokoll
@@ -31,4 +35,10 @@ Druckvorlage vor der Unterschrift eingefügt und steht nicht im Katalog. Gebucht
 den Regeln der Karte „Abschnitte“ (`protoForView`), nie in gespeicherten Daten, im Anhang oder im freigegebenen PDF.
 
 ## Nur prüfen
-Tresor (niemand macht sich selbst zum Besitzer) und KI-Zeitvorschlag am Monatsersten: fehlende Tests ergänzen.
+Tresor (niemand macht sich selbst zum Besitzer): fehlende Tests ergänzen.
+
+## Zweite Antworten vom 01.01.2027
+- KI am Monatsersten: auch beim Abschließen kein Vorschlag mit Beginn im Vormonat (`timeProposalMonthBad`); dann wird auch
+  nicht abgeschlossen. Ein Vorschlag vom Monatsletzten bleibt nach Mitternacht gültig.
+- Zeit je Abschnitt im abgelegten PDF: bleibt weg.
+- QR-Anmeldung: Widget `list_qr_phones` „Meine verknüpften Handys“ (`qr_login_widget.go`), nur die eigenen.

@@ -1,6 +1,6 @@
 // Bildschirmschoner im Rahmen (Weg 1): Leerlauf zählen, alle PDH-Fenster desselben Browsers über den Kanal
 // BroadcastChannel('pdh-saver') abstimmen, beim Ablauf abmelden oder – mit nicht gespeicherter Arbeit – sperren.
-// Werte nur aus pdh-boot (saver: {on, idle, wake, lock}). Steht in beiden Rahmen im Kopf (ui-head, direkt nach
+// Werte nur aus pdh-boot (saver: {on, idle, wake, lock, jump}). Steht in beiden Rahmen im Kopf (ui-head, direkt nach
 // pdh-boot und htmx) vor allen übrigen Skripten, weil es die Hülle um EventSource anlegt (window.__pdhStreams) –
 // auch Seiten-Skripte mitten im Inhalt öffnen Ströme –, damit beim Anspringen alle Live-Verbindungen zugehen.
 // Beim Laden gibt es noch kein <body>: document.body erst beim Anspringen.
@@ -172,11 +172,69 @@
     } catch (e) { /* kein sessionStorage */ }
   }
 
+  // Rücksprung vor dem Schoner (cfg.jump, Ziel boot.idleTarget): Die Ruhezeit läuft über den Seitenwechsel weiter,
+  // sonst käme der Schoner später als eingestellt. Der Vermerk steht nur in diesem Tab: {at: letzte Bedienung,
+  // since: geschrieben, idle: Wartezeit des Schoners in ms, user}. Nach einer neuen Anmeldung gilt er nicht.
+  var JUMP_KEY = 'pdh-saver-sprung', JUMP_MAX_MS = 600000;
+  function putJump(at, idle) {
+    try {
+      window.sessionStorage.setItem(JUMP_KEY, JSON.stringify({ at: at, since: Date.now(), idle: idle, user: boot.userKey || '' }));
+      return window.sessionStorage.getItem(JUMP_KEY) !== null;
+    } catch (e) { return false; }
+  }
+  function takeJump() {
+    try {
+      var raw = window.sessionStorage.getItem(JUMP_KEY), now = Date.now();
+      window.sessionStorage.removeItem(JUMP_KEY);
+      var j = raw ? JSON.parse(raw) : null;
+      if (!j || sent || !boot.userKey || j.user !== boot.userKey || !(j.at > 0) || j.at > now || !(j.idle > 0) ||
+          !(now - j.since >= 0 && now - j.since < JUMP_MAX_MS)) { return null; }
+      return j;
+    } catch (e) { return null; }
+  }
+  var jumped = embedded ? null : takeJump();
+
+  // Am Ziel ohne Schoner (Leitstand): bis zum Ende der Wartezeit weiterzählen, dann zur Startseite – dort springt der
+  // Schoner sofort an und entscheidet wie immer (abmelden oder sperren). Bedienung hier und in anderen Fenstern zählt.
+  function watchJumped(j) {
+    var at = j.at, x = -1, y = -1, gone = false;
+    var on = function (ev) {
+      if (!ev || ev.isTrusted !== true) { return; }
+      if (ev.type === 'pointermove') {
+        if (x >= 0 && Math.abs(ev.clientX - x) <= 10 && Math.abs(ev.clientY - y) <= 10) { return; }
+        x = ev.clientX;
+        y = ev.clientY;
+      }
+      at = Date.now();
+      putJump(at, j.idle); // gleich: der nächste Klick kann die Seite wechseln
+    };
+    ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart', 'touchmove', 'input', 'change'].forEach(function (t) {
+      window.addEventListener(t, on, { capture: true, passive: true });
+    });
+    if (channel) {
+      channel.onmessage = function (ev) {
+        var m = ev.data || {};
+        if (m.t === 'aktiv' && Number(m.at) > at) { at = Math.min(Number(m.at), Date.now()); }
+      };
+    }
+    putJump(at, j.idle);
+    window.setInterval(function () {
+      if (gone) { return; }
+      if (document.fullscreenElement) { at = Date.now(); }
+      putJump(at, j.idle); // lädt die Seite von selbst neu, zählt sie weiter
+      if (Date.now() - at >= j.idle) {
+        gone = true;
+        window.location.replace('/');
+      }
+    }, 1000);
+  }
+
   var idleMs = Number(cfg.idle) * 1000;
   if (cfg.on !== true || embedded || !(idleMs > 0)) {
     // Eingebettet zählt das oberste Fenster. Sonst läuft hier kein Schoner: pdhSaverActive bleibt ungesetzt, damit
     // der Auto-Logout von pdh-app.js an bleibt (pdhSaverOn).
     if (embedded) { window.pdhSaverActive = function () { return false; }; }
+    if (jumped && window.location.pathname !== '/') { watchJumped(jumped); }
     return;
   }
 
@@ -207,7 +265,7 @@
     return a[0].toString(36) + a[1].toString(36);
   };
   var myId = rnd();
-  var lastActive = Date.now(), lastSent = 0, retryAt = 0, failDelay = 0, frageSeen = 0;
+  var lastActive = jumped ? jumped.at : Date.now(), lastSent = 0, retryAt = 0, failDelay = 0, frageSeen = 0;
   var peers = {};
   var PEER_MS = 70000; // Fenster im Hintergrund melden sich gedrosselt höchstens einmal je Minute
   var deciding = false, myQ = '', answers = [];
@@ -295,6 +353,15 @@
     lastActive = now;
     // höchstens alle 5 s – während ein Fenster gerade fragt, sofort (die Bedienung bricht den Start ab)
     if (now - lastSent >= 5000 || now - frageSeen < 10000) { beat(now); }
+  }
+
+  // Rücksprung fällig: nur ohne nicht gespeicherte Arbeit, nicht am Ziel, vor Ablauf der Wartezeit und solange kein
+  // Fenster über den Schoner entscheidet. lastActive kennt auch die Bedienung der anderen Fenster.
+  var jumpMs = Number(cfg.jump) * 1000, jumpTried = 0;
+  function jumpDue(now) {
+    return jumpMs > 0 && !!boot.idleTarget && window.location.pathname !== boot.idleTarget && now - lastActive >= jumpMs &&
+      now - lastActive < idleMs && !deciding && !starting && now - frageSeen >= 10000 && now - jumpTried >= 60000 &&
+      !dirtyNoted && !checkDirty(now);
   }
 
   // Video, Vollbild, Ziehen und Druck halten den Schoner auf wie eine Bedienung.
@@ -851,6 +918,11 @@
     if (now - lastActive < idleMs) {
       resetFails(); // Bedienung: die Fehler in Folge zählen neu
     }
+    if (jumpDue(now)) {
+      jumpTried = now;
+      if (putJump(lastActive, idleMs)) { window.location.assign(boot.idleTarget); }
+      return;
+    }
     // Eigener Auslöser der 60-s-Grenze: auch eine hängende Folgeanfrage hält die lokale Ebene nicht länger auf.
     if (tryFirst && now - tryFirst >= 60000 && (deciding || failN > 0)) {
       goLocal(tryGesperrt);
@@ -922,6 +994,7 @@
   });
   window.addEventListener('pageshow', function (ev) {
     if (ev.persisted) {
+      if (!active) { lastActive = Date.now(); } // zurückgeblättert: wie eine neu geladene Seite
       beat(Date.now());
       checkDirty(Date.now()); // aus dem Zwischenspeicher zurück: Eingaben wieder hinterlegen
     }

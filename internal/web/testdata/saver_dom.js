@@ -44,12 +44,15 @@ function field(f, init) {
 }
 
 // Fenster öffnen. o: { idle (s), idleMinutes, isAdmin, start (Status von /schoner/start), adminBusy (() => bool), noBody,
+//   jump (s bis zum Rücksprung), path, tab (sessionStorage der Seite davor), board (Seite ohne Schoner: Leitstand),
 //   session (Sitzung gültig: bool oder () => bool, Vorgabe ja), guest (Seite ohne Anmeldung), loginMark (Zeit im sessionStorage) }
 function open(name, o) {
   o = Object.assign({ idle: 60, idleMinutes: 30, start: 200 }, o);
   const n = ++seq;
   let cnt = 0;
   const w = { name, o, asleep: false, timers: [], inbox: [], chans: [], calls: [], events: [], fields: [], winL: {}, docL: {}, replaced: null, assigned: null, held: [] };
+  w.tab = o.tab || new Map(); // sessionStorage: bleibt beim Seitenwechsel im selben Tab (o.tab = w.tab der Seite davor)
+  if (o.loginMark) w.tab.set('pdh-saver-anmeldung', String(o.loginMark));
   const body = el('body', w), main = el('main', w);
   body.appendChild(main);
   w.main = main;
@@ -65,11 +68,11 @@ function open(name, o) {
     contains: () => true,
   };
   const timer = (every) => (f, ms) => { const t = { at: clock + (ms || 0), f, every: every ? Math.max(ms || 0, 1) : 0 }; w.timers.push(t); return t; };
-  const location = { origin: 'http://pdh.test', pathname: '/tickets', replace: u => { w.replaced = u; }, assign: u => { w.assigned = u; } };
+  const location = { origin: 'http://pdh.test', pathname: o.path || '/tickets', replace: u => { w.replaced = u; }, assign: u => { w.assigned = u; } };
   const win = w.win = {
-    PDH_BOOT: { saver: { on: !o.guest, idle: o.idle, wake: 'egal', lock: 600 }, idleMinutes: o.idleMinutes, idleTarget: o.idleTarget || '', idleJumpMinutes: o.idleJumpMinutes || 0, isAdmin: !!o.isAdmin, userKey: o.guest ? '' : (o.userKey || 'p1') },
+    PDH_BOOT: { saver: { on: !o.guest && !o.board, idle: o.board ? 0 : o.idle, wake: 'egal', lock: 600, jump: o.jump || undefined }, idleMinutes: o.idleMinutes, idleTarget: o.idleTarget || '', idleJumpMinutes: o.idleJumpMinutes || 0, isAdmin: !!o.isAdmin, userKey: o.guest ? '' : (o.userKey || 'p1') },
     crypto: { getRandomValues: a => { a[0] = 50000000 + n * 100000 + (cnt++); a[1] = 0; return a; } },
-    localStorage: storage(local), sessionStorage: storage(new Map(o.loginMark ? [['pdh-saver-anmeldung', String(o.loginMark)]] : [])), location,
+    localStorage: storage(local), sessionStorage: storage(w.tab), location,
     setTimeout: timer(false), setInterval: timer(true),
     clearTimeout: t => { w.timers = w.timers.filter(x => x !== t); }, clearInterval: t => { w.timers = w.timers.filter(x => x !== t); },
     addEventListener: (t, f) => { (w.winL[t] = w.winL[t] || []).push(f); },
@@ -792,6 +795,88 @@ const cases = {
     await until(a, 70000);
     await step(500);
     eq('gesperrt', a.win.pdhSaverLocked(), true);
+  },
+  // Rücksprung vor dem Schoner: der Schoner kommt trotzdem genau nach der Wartezeit seit der letzten Bedienung
+  'Rücksprung: springt, Schoner nicht später': async () => {
+    const a = open('A', { jump: 20, idleTarget: '/' });
+    const t0 = clock;
+    await step(19000);
+    eq('noch nicht', a.assigned, null);
+    await step(2000);
+    eq('gesprungen', a.assigned, '/');
+    wins = wins.filter(x => x !== a);
+    await step(2000); // Laden der neuen Seite
+    const b = open('B', { jump: 20, idleTarget: '/', path: '/', tab: a.tab });
+    await until(b, 70000);
+    eq('kein zweiter Sprung', b.assigned, null);
+    eq('Schoner nach 60 s', Math.abs(b.starts()[0].at - t0 - 62000) <= 2500, true);
+    eq('Vermerk weg', b.tab.has('pdh-saver-sprung'), false);
+  },
+  'Rücksprung: ab Werk aus, ohne Ziel nichts': async () => {
+    const a = open('A', { idleTarget: '/' }), b = open('B', { jump: 20 });
+    await step(50000);
+    eq('ohne Zeit', a.assigned, null);
+    eq('ohne Ziel', b.assigned, null);
+  },
+  'Rücksprung: nicht mit ungespeicherter Eingabe, Sperre wie eingestellt': async () => {
+    const a = open('A', { jump: 20, idleTarget: '/' });
+    a.type(field(), 'halb getippt');
+    await until(a, 70000);
+    eq('kein Sprung', a.assigned, null);
+    eq('gesperrt', a.starts()[0].body.gesperrt, true);
+  },
+  'Rücksprung: Bedienung in einem anderen Fenster hält auf': async () => {
+    const a = open('A', { jump: 20, idleTarget: '/' }), b = open('B', { idle: 60 });
+    for (let i = 0; i < 6; i++) { await step(8000); b.fire('keydown'); }
+    eq('kein Sprung', a.assigned, null);
+  },
+  'Rücksprung zum Leitstand: danach zur Startseite, Schoner dort sofort': async () => {
+    const a = open('A', { jump: 20, idleTarget: '/leitstand' });
+    const t0 = clock;
+    await step(21000);
+    eq('gesprungen', a.assigned, '/leitstand');
+    wins = wins.filter(x => x !== a);
+    let l = open('L', { board: true, path: '/leitstand', tab: a.tab });
+    await step(15000);
+    wins = wins.filter(x => x !== l); // der Leitstand lädt sich von selbst neu: zählt weiter
+    l = open('L2', { board: true, path: '/leitstand', tab: l.tab });
+    await step(22000);
+    eq('noch am Leitstand', l.replaced, null);
+    await step(3000);
+    eq('zur Startseite', l.replaced, '/');
+    wins = wins.filter(x => x !== l);
+    const b = open('B', { jump: 20, idleTarget: '/leitstand', path: '/', tab: l.tab });
+    await until(b, 10000);
+    eq('nicht zurückgesprungen', b.assigned, null);
+    eq('Schoner', Math.abs(b.starts()[0].at - t0 - 62000) <= 4000, true);
+  },
+  'Leitstand nach dem Sprung: Bedienung zählt neu; ohne Sprung bleibt er stehen': async () => {
+    const a = open('A', { jump: 20, idleTarget: '/leitstand' });
+    await step(21000);
+    wins = [];
+    const l = open('L', { board: true, path: '/leitstand', tab: a.tab }), m = open('M', { board: true, path: '/leitstand' });
+    await step(30000);
+    l.fire('keydown');
+    await step(55000);
+    eq('bedient', l.replaced, null);
+    await step(6000);
+    eq('wieder Ruhe', l.replaced, '/');
+    eq('selbst geöffnet', m.replaced, null);
+  },
+  'Rücksprung: nach neuer Anmeldung, für eine andere Person und zu alt gilt der Vermerk nicht': async () => {
+    const mark = () => new Map([['pdh-saver-sprung', JSON.stringify({ at: clock - 50000, since: clock - 1000, idle: 60000, user: 'p1' })]]);
+    const old = new Map([['pdh-saver-sprung', JSON.stringify({ at: clock - 7200000, since: clock - 7100000, idle: 60000, user: 'p1' })]]);
+    const a = open('A', { tab: mark(), loginMark: clock - 1000 });
+    await step(20000);
+    eq('Anmeldung', a.starts().length, 0);
+    wins = [];
+    const b = open('B', { tab: mark(), userKey: 'p2' });
+    await step(20000);
+    eq('andere Person', b.starts().length, 0);
+    wins = [];
+    const c = open('C', { tab: old });
+    await step(20000);
+    eq('zu alt', c.starts().length, 0);
   },
   'start beim Laden (ohne body): Ebene nach DOMContentLoaded': async () => {
     const a = open('A'), b = open('B', { noBody: true });

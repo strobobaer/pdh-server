@@ -30,6 +30,7 @@ const (
 	keySaverLock = "screensaver.lock_minutes"
 	keySaverPass = "screensaver.pass_hours"
 	keySaverWake = "screensaver.wake"
+	keySaverJump = "screensaver.jump_minutes"
 
 	saverCacheTTL    = 60 * time.Second
 	saverCacheErrTTL = 10 * time.Second // nach einem Lesefehler: aus, bald neu versuchen
@@ -38,7 +39,7 @@ const (
 	saverCardTarget  = "/admin/gestaltung?schoner=gespeichert#schoner"
 )
 
-var saverSettingKeys = []string{keySaverOn, keySaverIdle, keySaverLock, keySaverPass, keySaverWake}
+var saverSettingKeys = []string{keySaverOn, keySaverIdle, keySaverLock, keySaverPass, keySaverWake, keySaverJump}
 
 type saverSettings struct {
 	On        bool
@@ -46,6 +47,7 @@ type saverSettings struct {
 	LockMin   int  // 5–480, Vorgabe 60
 	PassHours int  // 1–24, Vorgabe 12
 	Wake      bool // Vorgabe true
+	JumpMin   int  // 0–119, Vorgabe 0 = kein Rücksprung vor dem Schoner
 }
 
 // saverBoot: Eintrag "saver" in pdh-boot (pdh-saver.js).
@@ -53,7 +55,8 @@ type saverBoot struct {
 	On   bool `json:"on"`
 	Idle int  `json:"idle"` // Sekunden = min(Wartezeit, Auto-Logout)
 	Wake bool `json:"wake"`
-	Lock int  `json:"lock"` // Sekunden
+	Lock int  `json:"lock"`           // Sekunden
+	Jump int  `json:"jump,omitempty"` // Sekunden bis zum Rücksprung vor dem Schoner (Ziel: idleTarget); fehlt = keiner
 }
 
 // saverLimit: Grenzen und Vorgabe einer Zahl der Einstellung.
@@ -67,6 +70,7 @@ var (
 	saverIdleLimit = saverLimit{keySaverIdle, 10, 1, 120, "Wartezeit: 1 bis 120 Minuten."}
 	saverLockLimit = saverLimit{keySaverLock, 60, 5, 480, "Sperre hält höchstens: 5 bis 480 Minuten."}
 	saverPassLimit = saverLimit{keySaverPass, 12, 1, 24, "Ausweis gilt höchstens: 1 bis 24 Stunden."}
+	saverJumpLimit = saverLimit{keySaverJump, 0, 0, 119, "Rücksprung vorher: 0 bis 119 Minuten (0 = aus)."}
 )
 
 // read: unbekannt oder leer → Vorgabe, sonst auf die Grenzen geklemmt.
@@ -85,13 +89,15 @@ func parseSaverSettings(get func(string) string) saverSettings {
 		wake = true
 	}
 	return saverSettings{On: on, Wake: wake, IdleMin: saverIdleLimit.read(get(keySaverIdle)),
-		LockMin: saverLockLimit.read(get(keySaverLock)), PassHours: saverPassLimit.read(get(keySaverPass))}
+		LockMin: saverLockLimit.read(get(keySaverLock)), PassHours: saverPassLimit.read(get(keySaverPass)),
+		JumpMin: saverJumpLimit.read(get(keySaverJump))}
 }
 
 // values: die Einstellung als Einträge in app_settings.
 func (s saverSettings) values() map[string]string {
 	return map[string]string{keySaverOn: strconv.FormatBool(s.On), keySaverIdle: strconv.Itoa(s.IdleMin),
-		keySaverLock: strconv.Itoa(s.LockMin), keySaverPass: strconv.Itoa(s.PassHours), keySaverWake: strconv.FormatBool(s.Wake)}
+		keySaverLock: strconv.Itoa(s.LockMin), keySaverPass: strconv.Itoa(s.PassHours), keySaverWake: strconv.FormatBool(s.Wake),
+		keySaverJump: strconv.Itoa(s.JumpMin)}
 }
 
 // summary: Klartext für den Verlauf.
@@ -103,7 +109,11 @@ func (s saverSettings) summary() string {
 	if s.Wake {
 		wake = "Bildschirm wach halten"
 	}
-	return fmt.Sprintf("%s, Wartezeit %d min, Sperre höchstens %d min, Ausweis höchstens %d h, %s", state, s.IdleMin, s.LockMin, s.PassHours, wake)
+	jump := ""
+	if s.JumpMin > 0 {
+		jump = fmt.Sprintf(", Rücksprung nach %d min", s.JumpMin)
+	}
+	return fmt.Sprintf("%s, Wartezeit %d min%s, Sperre höchstens %d min, Ausweis höchstens %d h, %s", state, s.IdleMin, jump, s.LockMin, s.PassHours, wake)
 }
 
 // saverSettingsCache: Zwischenspeicher der Einstellung je Server. gen zählt jedes set/clear: Ein Leser merkt sich
@@ -242,7 +252,13 @@ func (h *Handler) saverBootFor(r *http.Request, d *BaseData) saverBoot {
 	if d.IdleTimeoutMinutes > 0 {
 		idle = min(idle, d.IdleTimeoutMinutes*60)
 	}
-	return saverBoot{On: true, Idle: idle, Wake: s.Wake, Lock: s.LockMin * 60}
+	b := saverBoot{On: true, Idle: idle, Wake: s.Wake, Lock: s.LockMin * 60}
+	// Rücksprung vorher nur mit Ziel (start_page.go) und nur, wenn er vor dem Schoner liegt. Die Zeit des Schoners
+	// läuft über den Sprung weiter (pdh-saver.js).
+	if d.IdleTarget != "" && s.JumpMin*60 < idle {
+		b.Jump = s.JumpMin * 60
+	}
+	return b
 }
 
 // ── Karte unter Verwaltung → Gestaltung ──────────────────────
@@ -367,7 +383,7 @@ func (h *Handler) saverChanged() {
 	h.saverSlidesChanged()
 }
 
-// SaverSettingsSave: POST /admin/gestaltung/schoner – on=1, idle_minutes, lock_minutes, pass_hours, wake=1.
+// SaverSettingsSave: POST /admin/gestaltung/schoner – on=1, idle_minutes, jump_minutes, lock_minutes, pass_hours, wake=1.
 // Fehlende Zahlen bleiben, wie sie sind; ungültige lehnt der Server ab (400), gespeichert wird dann nichts.
 func (h *Handler) SaverSettingsSave(w http.ResponseWriter, r *http.Request) {
 	if !h.saverAdminAllowed(w, r) {
@@ -403,7 +419,7 @@ func (h *Handler) SaverSettingsSave(w http.ResponseWriter, r *http.Request) {
 	for _, f := range []struct {
 		l   saverLimit
 		dst *int
-	}{{saverIdleLimit, &next.IdleMin}, {saverLockLimit, &next.LockMin}, {saverPassLimit, &next.PassHours}} {
+	}{{saverIdleLimit, &next.IdleMin}, {saverLockLimit, &next.LockMin}, {saverPassLimit, &next.PassHours}, {saverJumpLimit, &next.JumpMin}} {
 		v := strings.TrimSpace(r.PostFormValue(strings.TrimPrefix(f.l.key, "screensaver.")))
 		if v == "" {
 			continue
@@ -414,6 +430,10 @@ func (h *Handler) SaverSettingsSave(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		*f.dst = n
+	}
+	if next.JumpMin >= next.IdleMin {
+		saverFail(w, http.StatusBadRequest, "Der Rücksprung muss vor dem Bildschirmschoner kommen: eine kürzere Zeit als die Wartezeit eintragen.")
+		return
 	}
 	for k, v := range next.values() {
 		if _, err := tx.Exec(ctx, `INSERT INTO app_settings (key, value, updated_at) VALUES ($1, $2, NOW())

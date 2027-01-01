@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -22,6 +23,7 @@ import (
 )
 
 func mcpTestHandler(t *testing.T, e *atEnv) *Handler {
+	mcpOpenMonth(t, func(a time.Time) time.Time { return monthStart(a).AddDate(0, -1, 0) })
 	return &Handler{db: e.pool, rbac: e.rb, users: users.NewService(users.NewRepository(e.pool), "test-secret", 1), jwtSecret: "test-geheim", tmpl: loadTestTemplates(t)}
 }
 
