@@ -189,11 +189,11 @@
   // neu lädt) und gilt nicht für eine andere Person oder nach einer neuen Anmeldung (auch login.gohtml löscht ihn).
   // Am Leitstand läuft sonst kein Schoner. Nach einem Sprung dorthin läuft er mit den Werten aus dem Vermerk, und der
   // Vermerk bleibt (used), solange der Leitstand offen ist.
-  var JUMP_KEY = 'pdh-saver-sprung', USED_MAX_MS = 600000, JUMP_REST_MS = 30000;
+  var JUMP_KEY = 'pdh-saver-sprung', JUMP_REST_MS = 30000;
   var onBoard = window.location.pathname === '/leitstand';
   function putJump(at, used) {
     try {
-      window.sessionStorage.setItem(JUMP_KEY, JSON.stringify({ at: at, since: Date.now(), user: boot.userKey || '',
+      window.sessionStorage.setItem(JUMP_KEY, JSON.stringify({ at: at, user: boot.userKey || '',
         idle: cfg.idle, wake: cfg.wake, lock: cfg.lock, used: used === true }));
       return window.sessionStorage.getItem(JUMP_KEY) !== null;
     } catch (e) { return false; }
@@ -206,7 +206,7 @@
       var raw = window.sessionStorage.getItem(JUMP_KEY), now = Date.now();
       var j = raw ? JSON.parse(raw) : null;
       if (!j || sent || !boot.userKey || j.user !== boot.userKey || !(j.at > 0) || !(j.idle > 0) ||
-          (j.used && !(onBoard && now - j.since < USED_MAX_MS))) {
+          (j.used && !onBoard)) { // bedient: gilt am Leitstand weiter, auch nach langer Zeit (Schoner dann sofort)
         dropJump();
         return null;
       }
@@ -1077,7 +1077,6 @@
     if (ev.persisted) {
       going = false;
       dropJump();
-      if (!active) { lastActive = Date.now(); } // zurückgeblättert: wie eine neu geladene Seite
       beat(Date.now());
       checkDirty(Date.now()); // aus dem Zwischenspeicher zurück: Eingaben wieder hinterlegen
     }

@@ -187,9 +187,9 @@ async function jumpTo(target) {
 }
 // Eingebetteter Rahmen derselben Herkunft mit eigenen Feldern; Ereignisse darin erreichen die Hülle nicht
 function frameIn(w) {
-  const ls = {}, fields = [];
-  const doc = { addEventListener: (t, f) => { (ls[t] = ls[t] || []).push(f); }, querySelectorAll: s => (s === 'input, select, textarea' ? fields : []) };
-  const fr = { tagName: 'IFRAME', contentDocument: doc, contentWindow: {}, fields,
+  const ls = {}, fields = [], inner = [];
+  const doc = { addEventListener: (t, f) => { (ls[t] = ls[t] || []).push(f); }, querySelectorAll: s => (s === 'input, select, textarea' ? fields : s === 'iframe' ? inner : []) };
+  const fr = { tagName: 'IFRAME', contentDocument: doc, contentWindow: {}, fields, inner,
     fire: (type, extra) => { (ls[type] || []).forEach(f => f(Object.assign({ type, isTrusted: true, target: { ownerDocument: doc }, clientX: 0, clientY: 0 }, extra))); } };
   fr.win = fr.contentWindow;
   w.frames.push(fr);
@@ -906,6 +906,23 @@ const cases = {
     await until(l, 15000);
     eq('Ruhe seit der Bedienung', Math.abs(l.starts()[0].at - t1 - 62000) <= 2500, true);
   },
+  'Leitstand nach dem Sprung: Bedienung im Rahmen im Rahmen zählt': async () => {
+    const l = board('L', await jumpTo('/leitstand')), fr = frameIn(l);
+    const deep = frameIn({ frames: fr.inner });
+    watchInput(l);
+    await step(25000);
+    deep.fire('keydown');
+    await step(50000);
+    eq('bedient', l.starts().length, 0);
+  },
+  'Rücksprung: Zurückblättern setzt die Ruhe nicht zurück': async () => {
+    const a = open('A', { jump: 20, idleTarget: '/' });
+    await step(21000);
+    eq('Sprung', a.assigned, '/');
+    a.fire('pageshow', { persisted: true });
+    await until(a, 45000);
+    eq('Ruhe läuft weiter', a.starts().length, 1);
+  },
   'Leitstand nach dem Sprung: Ungespeichertes im Rahmen sperrt, nichts verworfen': async () => {
     const l = board('L', await jumpTo('/leitstand')), fr = frameIn(l), f = field();
     watchInput(l);
@@ -1065,8 +1082,11 @@ const cases = {
     await step(20000);
     eq('andere Person', b.starts().length, 0);
     wins = [];
-    const c = board('C', mark({ used: true, since: clock - 700000 }));
-    eq('am Leitstand bedient, lange her', c.win.PDH_BOOT.saver.on + '/' + c.tab.has(JUMP), 'false/false');
+    const c = board('C', mark({ used: true, at: clock - 700000, since: clock - 700000 }));
+    eq('am Leitstand bedient, lange her', c.win.PDH_BOOT.saver.on + '/' + c.tab.has(JUMP), 'true/true');
+    await until(c, 5000);
+    eq('Schoner sofort', c.starts().length, 1);
+    wins = [];
     const d = open('D', { tab: mark({ used: true }) });
     await step(20000);
     eq('bedient und weitergegangen', d.starts().length, 0);
