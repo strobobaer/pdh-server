@@ -37,7 +37,7 @@ func TestPauseScriptBehaviour(t *testing.T) {
 		t.Fatal(err)
 	}
 	ui := filepath.Join("..", "..", "web", "static", "ui")
-	if out, err := exec.Command(node, filepath.Join("testdata", "pause_dom.js"), filepath.Join(ui, "pdh-pause.js"), filepath.Join(ui, "pdh-material.js"), f).CombinedOutput(); err != nil {
+	if out, err := exec.Command(node, filepath.Join("testdata", "pause_dom.js"), filepath.Join(ui, "pdh-pause.js"), filepath.Join(ui, "pdh-material.js"), f, filepath.Join(ui, "pdh-card-work.js")).CombinedOutput(); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
 }

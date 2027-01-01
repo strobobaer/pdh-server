@@ -24,6 +24,7 @@ eq('nicht gefunden', TW.vorgFind(vorg, 'task:zz'), null);
 eq('Aktionen offen', TW.vorgActs(it({}), vorg).map(a => a.id + (a.on ? '+' : '-')), ['start+', 'ergaenzen+']);
 eq('Aktionen wartend: kein Fertig melden', TW.vorgActs(it({ group: 'wait' }), vorg).map(a => a.id), ['start', 'ergaenzen']);
 eq('Aktionen in Arbeit', TW.vorgActs(it({ group: 'work' }), vorg).map(a => a.id), ['warten', 'beenden', 'ergaenzen']);
+eq('Checkliste: Unterbrechen statt Warten', TW.vorgActs(it({ group: 'work', check: true }), vorg).map(a => a.id + '/' + (a.label || '')), ['unterbrechen/', 'beenden/Checkliste', 'ergaenzen/']);
 eq('wartend: Weiter arbeiten', TW.vorgActs(it({ group: 'wait' }), vorg)[0].label, 'Weiter arbeiten');
 eq('nur Ansicht: alles aus', TW.vorgActs(it({}), Object.assign({}, vorg, { readOnly: true })).map(a => a.on), [false, false]);
 eq('ohne Recht: aus', TW.vorgActs(it({ group: 'work', canAct: false, canDone: false }), vorg).map(a => a.on), [false, false, false]);
@@ -37,6 +38,8 @@ for (const fn of ['vorgaenge', 'wartung']) {
   eq('Schritte Starten (immer Person)', d.steps({ act: 'start' }, env(true)), ['vorgang', 'aktion', 'personen']);
   eq('Schritte Fertig ohne Karte', d.steps({ act: 'beenden' }, env(false)), ['vorgang', 'aktion', 'personen']);
   eq('Schritte Fertig mit Karte', d.steps({ act: 'beenden' }, env(true)), ['vorgang', 'aktion']);
+  eq('Schritte Unterbrechen', [d.steps({ act: 'unterbrechen' }, env(false)), d.steps({ act: 'unterbrechen' }, env(true))], [['vorgang', 'aktion', 'personen'], ['vorgang', 'aktion']]);
+  eq('Senden Unterbrechen', [d.submit({ act: 'unterbrechen', sel: 'maintenance:m1', who: 'p1', person: '' }).url, d.submit({ act: 'unterbrechen', sel: 'maintenance:m1', who: 'p1', person: '' }).fields], ['/terminal/vorgaenge/unterbrechen', [['type', 'maintenance'], ['id', 'm1'], ['who', 'p1']]]);
   eq('Schritte Ergänzen ohne Karte', d.steps({ act: 'ergaenzen' }, env(false)), ['vorgang', 'aktion', 'text', 'personen']);
   eq('Schritte Ergänzen mit Karte', d.steps({ act: 'ergaenzen' }, env(true)), ['vorgang', 'aktion', 'text']);
   eq('Schritte ohne Wahl', d.steps({ act: '' }, env(false)), ['vorgang', 'aktion']);

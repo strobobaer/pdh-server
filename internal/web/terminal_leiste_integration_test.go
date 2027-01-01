@@ -511,7 +511,7 @@ func TestLeisteWartungMitCheckliste(t *testing.T) {
 	if body := x.bar("", x.devCookie); !strings.Contains(body, open[0].Title) {
 		t.Fatalf("fällige Wartung %q nicht in der Leiste", open[0].Title)
 	}
-	// starten (offen → in Arbeit), warten, wieder starten
+	// starten (offen → in Arbeit); „warten“ gibt es mit Checkliste nicht, dort wird unterbrochen (terminal_rundgang_integration_test.go)
 	if rec := x.postBar("/terminal/vorgaenge/start", "maintenance", task, url.Values{"people": {x.anna, x.berta}}); rec.Code != http.StatusSeeOther {
 		t.Fatalf("start: %d %s", rec.Code, rec.Body.String())
 	}
@@ -530,14 +530,8 @@ func TestLeisteWartungMitCheckliste(t *testing.T) {
 	if h := x.lastHistory("maintenance_task", task); h.Via != vorgViaGewaehlt || h.People != 2 || !strings.Contains(h.Msg, "gestartet") {
 		t.Errorf("Verlauf Start: %+v", h)
 	}
-	if rec := x.postBar("/terminal/vorgaenge/warten", "maintenance", task, nil); rec.Code != http.StatusSeeOther || x.status("maintenance_tasks", task) != "pending" {
+	if rec := x.postBar("/terminal/vorgaenge/warten", "maintenance", task, nil); rec.Code != http.StatusConflict || x.status("maintenance_tasks", task) != "in_progress" {
 		t.Fatalf("warten: %d %s", rec.Code, x.status("maintenance_tasks", task))
-	}
-	if body := x.bar("", x.devCookie); !strings.Contains(body, "Wartet") {
-		t.Error("Leiste zeigt „Wartet“ nicht")
-	}
-	if rec := x.postBar("/terminal/vorgaenge/start", "maintenance", task, url.Values{"people": {x.anna}}); rec.Code != http.StatusSeeOther {
-		t.Fatalf("erneut starten: %d", rec.Code)
 	}
 	// Fertig melden: Person nötig, dann der Assistent mit Checkliste
 	if rec := x.postBar("/terminal/vorgaenge/beenden", "maintenance", task, nil); rec.Code != http.StatusUnprocessableEntity {

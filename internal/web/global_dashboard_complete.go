@@ -132,6 +132,9 @@ func (h *Handler) boardCompleteClaims(r *http.Request) jwt.MapClaims {
 	base := "/complete/" + typ + "/" + id
 	// dazu die Meldungen dieses Vorgangs (Lesebereich: lesen, ergänzen, weitere laden)
 	feed := "/work/" + typ + "/" + id + "/feed"
+	if only, _ := claims["only"].(string); only != "" && r.URL.Path != base+"/"+only { // nur „Unterbrechen“ (terminal_rundgang.go)
+		return nil
+	}
 	day := r.Method == http.MethodGet && r.URL.Path == base+"/time-day" // Vorschau zu Überschneidungen (CompletionTimeDayWeb)
 	if !ok || (r.URL.Path != base && !strings.HasPrefix(r.URL.Path, base+"/steps/") && r.URL.Path != feed && !day && r.URL.Path != base+"/pause") {
 		return nil
@@ -141,6 +144,23 @@ func (h *Handler) boardCompleteClaims(r *http.Request) jwt.MapClaims {
 		return nil
 	}
 	return claims
+}
+
+// boardTokenEnded: Die Anfrage des Assistenten trägt ein echtes Token für eine Fertigmeldung, das nicht (mehr) gilt –
+// abgelaufen, verbraucht oder die Karte ist abgemeldet. Sie läuft dann nie unter der Sitzung des Geräts weiter,
+// sondern bekommt 401; der Assistent holt am Terminal ein neues Token und behält die Eingaben.
+func (h *Handler) boardTokenEnded(r *http.Request) bool {
+	raw, ok := strings.CutPrefix(strings.TrimSpace(r.Header.Get("Authorization")), "Bearer ")
+	if !ok || !strings.HasPrefix(r.URL.Path, "/complete/") {
+		return false
+	}
+	token, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"}), jwt.WithoutClaimsValidation()).Parse(raw,
+		func(*jwt.Token) (interface{}, error) { return []byte(h.jwtSecret), nil })
+	if err != nil || !token.Valid {
+		return false
+	}
+	claims, ok := token.Claims.(jwt.MapClaims)
+	return ok && claims["scope"] == boardCompleteScope
 }
 
 // boardCompleteUser: Person hinter einem gueltigen Leitstand-Token, sofern

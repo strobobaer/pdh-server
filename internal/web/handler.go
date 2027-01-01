@@ -4195,6 +4195,11 @@ func (h *Handler) authMiddleware(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
+		if h.boardTokenEnded(r) {
+			completionJSON(w, http.StatusUnauthorized, map[string]any{"success": false, "code": "token",
+				"error": tr(h.requestLang(r), "Die Anmeldung ist abgelaufen. Bitte neu anmelden bzw. den Assistenten neu öffnen.")})
+			return
+		}
 		// PDH-Sitzung am Terminal: jede Terminalseite beendet sie (terminal_pdh.go)
 		if h.pdhHandoffLeave(w, r) {
 			return

@@ -23,6 +23,7 @@ var terminalWizardWritePaths = []string{
 	"/terminal/vorgaenge/warten",
 	"/terminal/vorgaenge/beenden",
 	"/terminal/vorgaenge/ergaenzen",
+	"/terminal/vorgaenge/unterbrechen",
 	"/terminal/zeit/buchen",
 	"/terminal/zeit/arbeit/start",
 	"/terminal/zeit/arbeit/stop",

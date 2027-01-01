@@ -119,6 +119,9 @@
     }).catch(function (e) { if (S === cur) say('err', e.message); });
   };
 
+  // schließt das Fenster ohne Speichern (andere Person am Terminal, pdh-card-work.js); nie, solange es speichert
+  window.pdhPauseClose = function () { if (S && !S.busy) close(false); };
+
   function send() {
     var cur = S;
     if (!cur || cur.busy || !cur.info) return;

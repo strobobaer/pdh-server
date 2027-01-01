@@ -22,6 +22,7 @@ const (
 
 type terminalMaintItem struct {
 	ID, Title, Path, Due, Status string
+	Here, Station                string // Rundgang: „Station 3 von 5 hier“ und die Anlage dieser Station
 	Overdue                      bool
 }
 
@@ -60,9 +61,15 @@ func (h *Handler) TerminalWartungPage(w http.ResponseWriter, r *http.Request) {
 		for id := range tree.Nodes {
 			ids = append(ids, id)
 		}
-		rows, err := h.db.Query(r.Context(), `SELECT id::text, title, status::text, due_date, infrastructure_id::text
-			FROM maintenance_tasks WHERE infrastructure_id = ANY($1::uuid[]) AND archived_at IS NULL AND status IN ('open','in_progress','pending')
-			ORDER BY `+urgency.OrderBy("priority", "due_date", "created_at", "id")+` LIMIT $2`, ids, terminalMaintScan)
+		rounds, err := h.terminalRounds(r.Context(), tree)
+		if err != nil {
+			componentLog("terminal").Error().Err(err).Msg("rundgänge lesen")
+			http.Error(w, "Die Daten konnten nicht geladen werden.", http.StatusInternalServerError)
+			return
+		}
+		rows, err := h.db.Query(r.Context(), `SELECT id::text, title, status::text, due_date, COALESCE(infrastructure_id::text, '')
+			FROM maintenance_tasks WHERE (infrastructure_id = ANY($1::uuid[]) OR id = ANY($3::uuid[])) AND archived_at IS NULL AND status IN ('open','in_progress','pending')
+			ORDER BY `+urgency.OrderBy("priority", "due_date", "created_at", "id")+` LIMIT $2`, ids, terminalMaintScan, roundIDs(rounds))
 		if err != nil {
 			componentLog("terminal").Error().Err(err).Msg("wartungen lesen")
 			http.Error(w, "Die Daten konnten nicht geladen werden.", http.StatusInternalServerError)
@@ -93,7 +100,13 @@ func (h *Handler) TerminalWartungPage(w http.ResponseWriter, r *http.Request) {
 			}
 			it.Due, it.Overdue = deDate(due), it.Status != waitStatus && due.Before(today)
 			it.Status = statusLabel(it.Status)
-			it.Path = terminalPlantLabel(tree, infra)
+			if tree.ok(infra) {
+				it.Path = terminalPlantLabel(tree, infra)
+			} else {
+				round := rounds[it.ID]
+				it.Station, it.Here = round.Here[0], round.Text
+				it.Path = terminalPlantLabel(tree, it.Station)
+			}
 			m.Items = append(m.Items, it)
 		}
 	}

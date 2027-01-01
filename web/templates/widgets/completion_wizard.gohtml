@@ -316,7 +316,9 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
   function clearMat(){ if(window.pdhMaterial) window.pdhMaterial($('cw-mat'), null); $('cw-parts').textContent = ''; }
   // Anfragen des Assistenten: mit Sitzung – oder im Leitstand mit dem
   // zweckgebundenen RFID-Token (opts.token, gilt nur fuer diesen Vorgang)
+  // oder am Terminal mit opts.fetch, das ein abgelaufenes Token erneuert (pdh-card-work.js)
   function api(url, o){
+    if(S && S.fetch) return S.fetch(url, o);
     o = Object.assign({credentials: 'same-origin'}, o || {});
     if(S && S.token) o.headers = Object.assign({}, o.headers || {}, {'Authorization': 'Bearer ' + S.token});
     return fetch(url, o);
@@ -342,7 +344,7 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
       if(S.onCancel){ try{ S.onCancel(); }catch(e){} }
     }
     S = {type, id, step: 0, info: null, parts: [], done: done || null, busy: false, token: opts.token || '', who: opts.who || '', pre: opts.pre || [],
-      target: opts.target || '', wait: opts.wait || null, opened: new Date().toISOString(), onDone: typeof opts.onDone === 'function' ? opts.onDone : null, onCancel: typeof opts.onCancel === 'function' ? opts.onCancel : null, ok: false};
+      target: opts.target || '', wait: opts.wait || null, fetch: opts.fetch || null, opened: new Date().toISOString(), onDone: typeof opts.onDone === 'function' ? opts.onDone : null, onCancel: typeof opts.onCancel === 'function' ? opts.onCancel : null, ok: false};
     clearMat();
     $('cw-msg').textContent = ''; $('cw-msg').className = 'cw-msg';
     $('cw-noparts').checked = false; $('cw-comment').value = typeof opts.comment === 'string' ? opts.comment : ''; $('cw-cause').value = '';
@@ -413,6 +415,11 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
       const items = i.checklist.map(c => Object.assign({}, c, {confirmed: c.value, saved: ckKey(c)}));
       let idx = items.findIndex(c => c.required && !ckFilled(c));
       if(idx < 0) idx = items.findIndex(c => !ckFilled(c));
+      // am Terminal einer Station (opts.stations) bzw. mit ?station=: zuerst deren offene Punkte
+      const at = opts.stations && opts.stations.length ? opts.stations : [new URLSearchParams(location.search).get('station')];
+      const here = f => items.findIndex(c => c.station_infra_id && at.includes(c.station_infra_id) && !ckFilled(c) && f(c));
+      const hi = here(c => c.required), hj = hi < 0 ? here(() => true) : hi;
+      if(hj >= 0) idx = hj;
       S.ck = {items, idx: idx < 0 ? items.length : idx};
       $('cw-step-ck').style.display = ''; numberSteps();
       show(-1);
@@ -443,6 +450,7 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
     line(F(p.auto ? {{t "Von selbst unterbrochen (2 Stunden ohne Punkt): %s, %s"}} : {{t "Unterbrochen von %s, %s"}}, p.by, p.at) + where + '.');
     if(p.note) line(F({{t "Notiz: %s"}}, p.note));
   }
+  window.cwCanPause = () => !!(S && !S.busy && !S.ok && S.info && S.info.can_pause);
   // Unterbrechen: erst die Eingaben der Checkliste speichern, dann das Fenster (pdh-pause.js)
   window.cwPause = async function(){
     const cur = S; if(!cur || cur.busy || !cur.info || !cur.info.can_pause || !window.pdhPause) return;

@@ -1,9 +1,10 @@
 // Verhalten von pdh-pause.js und der Wartungs-Teile des Assistenten (TestPauseScriptBehaviour).
-// Aufruf: node pause_dom.js <pdh-pause.js> <pdh-material.js> <fixtures.json>. Das HTML stammt aus den echten Vorlagen.
+// Aufruf: node pause_dom.js <pdh-pause.js> <pdh-material.js> <fixtures.json> <pdh-card-work.js>. Das HTML stammt aus den echten Vorlagen.
 'use strict';
 const fs = require('fs');
 const dom = require('./script_dom.js'), tick = dom.tick;
 const pauseJS = fs.readFileSync(process.argv[2], 'utf8'), matJS = fs.readFileSync(process.argv[3], 'utf8');
+const cardJS = fs.readFileSync(process.argv[5], 'utf8');
 const fx = JSON.parse(fs.readFileSync(process.argv[4], 'utf8'));
 
 function load() {
@@ -19,12 +20,15 @@ function load() {
   const clearTimeout = x => { p.timers = p.timers.filter(y => y !== x); };
   p.wait = ms => { const due = p.timers.filter(x => x.ms <= ms); p.timers = p.timers.filter(x => x.ms > ms); due.forEach(x => x.f()); return tick(); };
   window.fetch = (url, opt) => new Promise((ok, no) => {
-    p.calls.push({ url: decodeURIComponent(url), method: (opt && opt.method) || 'GET', auth: opt && opt.headers && opt.headers.Authorization, body: opt && opt.body ? JSON.parse(opt.body) : null, net: () => { no(new Error('net')); return tick(); },
+    p.calls.push({ url: decodeURIComponent(url), method: (opt && opt.method) || 'GET', auth: opt && opt.headers && opt.headers.Authorization, body: !opt || !opt.body ? null : opt.body[0] === '{' ? JSON.parse(opt.body) : opt.body, net: () => { no(new Error('net')); return tick(); },
       answer: (status, b) => { const text = JSON.stringify(b), res = () => ({ ok: status < 400, status, url, headers: { get: () => 'application/json' }, clone: res, text: async () => text, json: async () => JSON.parse(text) }); ok(res()); return tick(); } });
   });
   new Function('window', 'document', 'setTimeout', 'clearTimeout', matJS)(window, document, setTimeout, clearTimeout);
   new Function('window', 'document', 'setTimeout', pauseJS)(window, document, setTimeout);
   new Function('window', 'document', 'setTimeout', 'clearTimeout', 'fetch', 'pdhMaterial', 'cwClose', 'location', 'cwGo', fx.wizardJS)(window, document, setTimeout, clearTimeout, window.fetch, window.pdhMaterial, () => window.cwClose(), location, d => window.cwGo(d));
+  new Function('window', 'document', 'setTimeout', cardJS)(window, document, setTimeout);
+  p.login = who => { let n = body.querySelector('[data-card-name]'); if (!n) { n = document.createElement('b'); n.setAttribute('data-card-name', ''); body.appendChild(n); } n.textContent = who || ''; body.fire('pdh-card-login', { detail: !!who }); return tick(); };
+  p.ask = text => { const b = body.querySelectorAll('button').find(x => x.textContent === text); if (!b) throw new Error('Knopf fehlt: ' + text); b.click(); return tick(); };
   p.window = window;
   p.id = id => document.getElementById(id);
   p.at = n => p.id('cp').querySelector('[data-cp="' + n + '"]');
@@ -107,6 +111,45 @@ const cases = {
       else { eq('wieder bedienbar', p.id('cw-finish').disabled, false); eq('offen', p.isOpen('cw'), true); }
     }
   },
+  'Karte: abgelaufenes Token still erneuern': async () => {
+    const p = load(); await card(p); p.id('cw-ck-done').checked = true; p.window.cwPause(); await tick();
+    eq('mit erstem Token', p.last().auth, 'Bearer T1'); await p.last().answer(401, { success: false, code: 'token', error: 'abgelaufen' });
+    eq('neues Token', p.last().url, '/terminal/vorgaenge/beenden'); eq('für den Auftrag', p.last().body, 'type=maintenance&id=m1'); await p.last().answer(200, { ok: true, token: 'T2', person: 'u1', card: true });
+    has('wiederholt', p.last().url, '/steps/b'); eq('mit neuem Token', p.last().auth, 'Bearer T2');
+  },
+  'Karte abgemeldet: Eingaben bleiben, Karte erneut vorhalten': async () => {
+    const p = load(); await card(p); p.id('cw-comment').value = 'Filter neu'; await p.login('');
+    has('Bitte', p.id('cw-msg').textContent, 'Karte bitte erneut vorhalten'); eq('offen', p.isOpen('cw'), true); eq('beschäftigt', p.window.pdhCardBusy(), true); eq('keine Frage', p.window.pdhCardHold(() => {}), false);
+    await p.login('Max Muster'); eq('holt Token', p.last().url, '/terminal/vorgaenge/beenden'); await p.last().answer(200, { ok: true, token: 'T2', person: 'u1', card: true });
+    has('weiter', p.id('cw-msg').textContent, 'Wieder angemeldet'); eq('Text bleibt', p.id('cw-comment').value, 'Filter neu');
+    await p.login('Eva Muster'); eq('andere Person: zu', p.isOpen('cw') + ' ' + p.window.pdhCardBusy(), 'false false');
+  },
+  'andere Person bekommt das Token nicht': async () => {
+    const p = load(); await card(p); p.id('cw-ck-done').checked = true; p.window.cwPause(); await tick(); await p.last().answer(401, { success: false, code: 'token' }); const n = p.calls.length;
+    await p.last().answer(200, { ok: true, token: 'T9', person: 'u2', card: true }); eq('nichts gesendet', p.calls.length, n);
+  },
+  'andere Karte: erst Unterbrechen anbieten': async () => {
+    const p = load(); await card(p); let went = 0; const go = () => { went++; return Promise.resolve(); };
+    eq('übernommen', p.window.pdhCardHold(go), true); eq('wartet', went, 0); await p.ask('Im Rundgang bleiben'); eq('bleibt', went + ' ' + p.isOpen('cw'), '0 true');
+    p.window.pdhCardHold(go); await p.ask('Unterbrechen'); eq('Fenster', p.isOpen('cp'), true); await p.last().answer(200, { success: true, data: INFO }); eq('noch nicht', went, 0);
+    p.at('go').click(); await tick(); await p.last().answer(200, { success: true, message: 'Unterbrochen', data: {} }); await p.wait(900); await tick(); eq('danach die andere Karte', went, 1); eq('gemeldet', p.done, 'Unterbrochen');
+  },
+  'andere Karte: ohne Unterbrechen wechseln': async () => {
+    const p = load(); await card(p); let went = 0; p.window.pdhCardHold(() => { went++; return p.login('Eva Muster'); }); await p.ask('Ohne Unterbrechen wechseln'); eq('gewechselt', went + ' ' + p.isOpen('cw'), '1 false');
+  },
+  'nur Unterbrechen-Token': async () => {
+    const p = load(); p.window.pdhCardComplete('maintenance', 'm1', () => p.done.push('zu'), { token: 'T1', who: 'Max Muster', person: 'u1', card: true, only: 'pause' }); await p.last().answer(401, { success: false, code: 'token' });
+    eq('neues Token', p.last().url, '/terminal/vorgaenge/unterbrechen'); await p.last().answer(200, { ok: true, token: 'T2', person: 'u1', card: true }); await p.last().answer(200, { success: true, data: INFO }); eq('Zeitraum', p.at('range').textContent, '08:10 – 10:42 (2:32 h)');
+  },
+  'Terminal: Sprung zur Station hier': async () => {
+    const p = load(); await wizard(p, { checklist: [step('a', 's1'), step('b', 's2'), step('c', 's2', { done: true, value: 'erledigt' })] }, { stations: ['s2'] }); has('Punkt der Station', p.id('cw-ck').textContent, 'Punkt 2 von 3');
+  },
+};
+// Assistent am Terminal mit Karte
+const card = async p => {
+  p.window.pdhCardComplete('maintenance', 'm1', j => p.done.push(j.message), { token: 'T1', who: 'Max Muster', person: 'u1', card: true, pre: [], stations: [] });
+  await p.last().answer(200, { success: true, data: { Type: 'maintenance', Label: 'Wartung', Title: 'Rundgang', can_finish: true, can_wait: true, can_pause: true, suggest_start: '2027-01-01T08:00', booked_min: 5, parts_url: '', colleagues: [],
+    checklist: [step('a', 's1', { done: true, value: 'erledigt' }), step('b', 's2'), step('c', 's2')] } });
 };
 (async () => {
   for (name of Object.keys(cases)) { try { await cases[name](); } catch (e) { fails.push(name + ': ' + e.stack); } }

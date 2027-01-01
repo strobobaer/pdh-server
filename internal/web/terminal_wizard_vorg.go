@@ -28,21 +28,24 @@ type terminalVorgPersonJSON struct {
 }
 
 type terminalVorgItemJSON struct {
-	Sel     string                   `json:"sel"`
-	Type    string                   `json:"type"`
-	ID      string                   `json:"id"`
-	Title   string                   `json:"title"`
-	Path    string                   `json:"path"`
-	Group   string                   `json:"group"` // open | work | wait
-	Status  string                   `json:"status"`
-	Due     string                   `json:"due,omitempty"`
-	Overdue bool                     `json:"overdue,omitempty"`
-	Wait    string                   `json:"wait,omitempty"` // „Wiedervorlage …“
-	WaitDue bool                     `json:"waitDue,omitempty"`
-	People  []terminalVorgPersonJSON `json:"people"`
-	Mine    bool                     `json:"mine"`
-	CanAct  bool                     `json:"canAct"`
-	CanDone bool                     `json:"canDone"`
+	Sel      string                   `json:"sel"`
+	Type     string                   `json:"type"`
+	ID       string                   `json:"id"`
+	Title    string                   `json:"title"`
+	Path     string                   `json:"path"`
+	Group    string                   `json:"group"` // open | work | wait
+	Status   string                   `json:"status"`
+	Due      string                   `json:"due,omitempty"`
+	Overdue  bool                     `json:"overdue,omitempty"`
+	Wait     string                   `json:"wait,omitempty"` // „Wiedervorlage …“
+	WaitDue  bool                     `json:"waitDue,omitempty"`
+	People   []terminalVorgPersonJSON `json:"people"`
+	Mine     bool                     `json:"mine"`
+	CanAct   bool                     `json:"canAct"`
+	CanDone  bool                     `json:"canDone"`
+	Here     string                   `json:"here,omitempty"` // Rundgang: „Station 3 von 5 hier“
+	Stations []string                 `json:"stations,omitempty"`
+	Check    bool                     `json:"check,omitempty"` // laufende Wartung mit Checkliste: Unterbrechen statt Warten
 }
 
 type terminalVorgWizData struct {
@@ -133,7 +136,7 @@ func (h *Handler) terminalVorgData(r *http.Request, p terminalPage, uid string, 
 			it := &g.Items[i]
 			h.leisteRights(r, act, d.ReadOnly, k, it)
 			j := terminalVorgItemJSON{Sel: it.Sel(), Type: it.Type, ID: it.ID, Title: it.Title, Path: it.Path, Group: it.Group,
-				Status: it.StatusLabel(), Due: it.Due, Overdue: it.Overdue, Wait: it.Wait, WaitDue: it.WaitDue, People: []terminalVorgPersonJSON{}, CanAct: it.CanAct, CanDone: it.CanDone}
+				Status: it.StatusLabel(), Due: it.Due, Overdue: it.Overdue, Wait: it.Wait, WaitDue: it.WaitDue, People: []terminalVorgPersonJSON{}, CanAct: it.CanAct, CanDone: it.CanDone, Here: it.Here, Stations: it.Stations, Check: it.Check}
 			for _, pe := range it.People {
 				j.People = append(j.People, terminalVorgPersonJSON{ID: pe.ID, Name: pe.Name})
 				if act.Card != nil && pe.ID == act.Card.ID && it.Group != "open" {
@@ -170,7 +173,7 @@ func (h *Handler) terminalVorgFill(r *http.Request, p terminalPage, uid string, 
 		for _, it := range v.Items {
 			if it.Sel == sel {
 				v.Sel, v.Miss = sel, false
-				if act := r.URL.Query().Get("act"); act == "start" || act == "ergaenzen" || act == "fertig" {
+				if act := r.URL.Query().Get("act"); act == "start" || act == "ergaenzen" || act == "fertig" || act == "unterbrechen" {
 					v.Act = act
 				}
 			}

@@ -116,6 +116,7 @@ type terminalPlantTree struct {
 	Root  string
 	Nodes map[string]terminalNode // Name, Parent
 	Kids  map[string][]string     // Kinder je Knoten, nach Name
+	Sight constructionSight       // Sicht auf Anlagen im Bau, mit der der Baum entstand
 }
 
 func (t terminalPlantTree) ok(id string) bool { _, in := t.Nodes[id]; return in }
@@ -123,6 +124,7 @@ func (t terminalPlantTree) ok(id string) bool { _, in := t.Nodes[id]; return in 
 func (h *Handler) terminalPlantTree(r *http.Request, rootID, rootName string) terminalPlantTree {
 	t := terminalPlantTree{Root: rootID, Nodes: map[string]terminalNode{rootID: {Name: rootName}}, Kids: map[string][]string{}}
 	sight := h.terminalSight(r)
+	t.Sight = sight
 	if sight.Locked(rootID) {
 		t.Nodes = map[string]terminalNode{}
 		return t

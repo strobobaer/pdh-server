@@ -16,12 +16,12 @@
   <h3><i class="ti {{.Kind.Icon}}" aria-hidden="true"></i> {{.Kind.Plural}} <span class="t-mcount">{{.Total}}</span></h3>
   <ul class="vb-list">
   {{range .Items}}<li class="vb-row {{.Group}}{{if .Mine}} mine{{end}}">
-    <a class="vb-main" href="{{if and (eq .Type "maintenance") (not $.Fn.Wartungen)}}/terminal/info{{else}}/terminal/assistent/{{if eq .Type "maintenance"}}wartung{{else}}vorgaenge{{end}}{{end}}?sel={{.Sel}}"><b>{{.Title}}</b><small>{{if .Path}}{{.Path}}{{end}}{{if .Due}}{{if .Path}} · {{end}}fällig {{.Due}}{{if .Overdue}} (überfällig){{end}}{{end}}{{if .Wait}} · <span class="{{if .WaitDue}}wait-mark{{end}}">{{.Wait}}</span>{{end}}{{if .PeopleNames}} · {{.PeopleNames}}{{end}}</small></a>
+    <a class="vb-main" href="{{if and (eq .Type "maintenance") (not $.Fn.Wartungen)}}/terminal/info{{else}}/terminal/assistent/{{if eq .Type "maintenance"}}wartung{{else}}vorgaenge{{end}}{{end}}?sel={{.Sel}}"><b>{{.Title}}</b><small>{{if .Path}}{{.Path}}{{end}}{{if .Here}} · {{.Here}}{{end}}{{if .Due}}{{if .Path}} · {{end}}fällig {{.Due}}{{if .Overdue}} (überfällig){{end}}{{end}}{{if .Wait}} · <span class="{{if .WaitDue}}wait-mark{{end}}">{{.Wait}}</span>{{end}}{{if .PeopleNames}} · {{.PeopleNames}}{{end}}</small></a>
     <span class="v-st {{.Group}}">{{.StatusLabel}}</span>
     {{if .CanAct}}<div class="vb-act">
       <a class="t-btn" href="{{if and (eq .Type "maintenance") (not $.Fn.Wartungen)}}/terminal/info{{else}}/terminal/assistent/{{if eq .Type "maintenance"}}wartung{{else}}vorgaenge{{end}}{{end}}?sel={{.Sel}}&amp;act=ergaenzen"><i class="ti ti-message-plus" aria-hidden="true"></i> Ergänzen</a>
-      {{if .Started}}<form method="post" action="/terminal/vorgaenge/warten"><input type="hidden" name="type" value="{{.Type}}"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="back" value="/terminal/info">{{template "t-waitq"}}</form>
-      {{if .CanDone}}<a class="t-btn ok" href="{{if and (eq .Type "maintenance") (not $.Fn.Wartungen)}}/terminal/info{{else}}/terminal/assistent/{{if eq .Type "maintenance"}}wartung{{else}}vorgaenge{{end}}{{end}}?sel={{.Sel}}&amp;act=fertig"><i class="ti ti-check" aria-hidden="true"></i> Fertig melden</a>{{end}}
+      {{if .Started}}{{if .Check}}<a class="t-btn warn" href="{{if and (eq .Type "maintenance") (not $.Fn.Wartungen)}}/terminal/info{{else}}/terminal/assistent/{{if eq .Type "maintenance"}}wartung{{else}}vorgaenge{{end}}{{end}}?sel={{.Sel}}&amp;act=unterbrechen"><i class="ti ti-player-pause" aria-hidden="true"></i> Unterbrechen</a>{{else}}<form method="post" action="/terminal/vorgaenge/warten"><input type="hidden" name="type" value="{{.Type}}"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="back" value="/terminal/info">{{template "t-waitq"}}</form>{{end}}
+      {{if .CanDone}}<a class="t-btn ok" href="{{if and (eq .Type "maintenance") (not $.Fn.Wartungen)}}/terminal/info{{else}}/terminal/assistent/{{if eq .Type "maintenance"}}wartung{{else}}vorgaenge{{end}}{{end}}?sel={{.Sel}}&amp;act=fertig"><i class="ti ti-check" aria-hidden="true"></i> {{if .Check}}Checkliste{{else}}Fertig melden{{end}}</a>{{end}}
       {{else}}<a class="t-btn primary" href="{{if and (eq .Type "maintenance") (not $.Fn.Wartungen)}}/terminal/info{{else}}/terminal/assistent/{{if eq .Type "maintenance"}}wartung{{else}}vorgaenge{{end}}{{end}}?sel={{.Sel}}&amp;act=start"><i class="ti ti-player-play" aria-hidden="true"></i> Starten</a>{{end}}
     </div>{{else}}<i class="ti ti-lock" aria-hidden="true"></i>{{end}}
   </li>{{end}}
@@ -37,15 +37,15 @@
 {{define "vbar-dialog"}}{{with .Bar.Sel}}<div class="t-dialog" role="dialog" aria-modal="true" aria-label="{{.TypeLabel}}" data-bar-dialog>
   <div class="v-dlg vb-dlg">
     <h2>{{.TypeLabel}}: {{.Title}}</h2>
-    <div class="v-meta">{{if .Path}}{{.Path}} · {{end}}{{.StatusLabel}}{{if .Wait}} · <span class="{{if .WaitDue}}wait-mark{{end}}">{{.Wait}}</span>{{end}}{{if .Due}} · fällig {{.Due}}{{if .Overdue}} (überfällig){{end}}{{end}}{{if .PeopleNames}} · {{.PeopleNames}}{{end}}</div>
+    <div class="v-meta">{{if .Path}}{{.Path}} · {{end}}{{if .Here}}{{.Here}} · {{end}}{{.StatusLabel}}{{if .Wait}} · <span class="{{if .WaitDue}}wait-mark{{end}}">{{.Wait}}</span>{{end}}{{if .Due}} · fällig {{.Due}}{{if .Overdue}} (überfällig){{end}}{{end}}{{if .PeopleNames}} · {{.PeopleNames}}{{end}}</div>
     {{if $.Bar.Desc}}<div class="vb-desc">{{$.Bar.Desc}}</div>{{end}}
     {{if $.Bar.Notice}}<div class="t-rznote" id="v-note" role="alert">{{$.Bar.Notice}}</div>{{else}}<div class="t-rznote" id="v-note" role="alert" hidden></div>{{end}}
     {{if $.Bar.Lock}}<div class="t-rznote" role="status"><i class="ti ti-lock" aria-hidden="true"></i> {{$.Bar.Lock}}</div>{{end}}
     {{if .CanAct}}
     <div class="l-row">
       <a class="t-btn{{if eq $.Bar.Act "ergaenzen"}} primary{{end}}" href="{{if and (eq .Type "maintenance") (not $.Fn.Wartungen)}}/terminal/info{{else}}/terminal/assistent/{{if eq .Type "maintenance"}}wartung{{else}}vorgaenge{{end}}{{end}}?sel={{.Sel}}&amp;act=ergaenzen"><i class="ti ti-message-plus" aria-hidden="true"></i> Ergänzen</a>
-      {{if .Started}}<form method="post" action="/terminal/vorgaenge/warten"><input type="hidden" name="type" value="{{.Type}}"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="back" value="/terminal/info">{{template "t-waitq"}}</form>
-      {{if .CanDone}}<a class="t-btn ok{{if eq $.Bar.Act "fertig"}} on{{end}}" href="{{if and (eq .Type "maintenance") (not $.Fn.Wartungen)}}/terminal/info{{else}}/terminal/assistent/{{if eq .Type "maintenance"}}wartung{{else}}vorgaenge{{end}}{{end}}?sel={{.Sel}}&amp;act=fertig"><i class="ti ti-check" aria-hidden="true"></i> Fertig melden</a>{{end}}
+      {{if .Started}}{{if .Check}}<a class="t-btn warn" href="{{if and (eq .Type "maintenance") (not $.Fn.Wartungen)}}/terminal/info{{else}}/terminal/assistent/{{if eq .Type "maintenance"}}wartung{{else}}vorgaenge{{end}}{{end}}?sel={{.Sel}}&amp;act=unterbrechen"><i class="ti ti-player-pause" aria-hidden="true"></i> Unterbrechen</a>{{else}}<form method="post" action="/terminal/vorgaenge/warten"><input type="hidden" name="type" value="{{.Type}}"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="back" value="/terminal/info">{{template "t-waitq"}}</form>{{end}}
+      {{if .CanDone}}<a class="t-btn ok{{if eq $.Bar.Act "fertig"}} on{{end}}" href="{{if and (eq .Type "maintenance") (not $.Fn.Wartungen)}}/terminal/info{{else}}/terminal/assistent/{{if eq .Type "maintenance"}}wartung{{else}}vorgaenge{{end}}{{end}}?sel={{.Sel}}&amp;act=fertig"><i class="ti ti-check" aria-hidden="true"></i> {{if .Check}}Checkliste{{else}}Fertig melden{{end}}</a>{{end}}
       {{else}}<a class="t-btn{{if eq $.Bar.Act "start"}} primary{{end}}" href="{{if and (eq .Type "maintenance") (not $.Fn.Wartungen)}}/terminal/info{{else}}/terminal/assistent/{{if eq .Type "maintenance"}}wartung{{else}}vorgaenge{{end}}{{end}}?sel={{.Sel}}&amp;act=start"><i class="ti ti-player-play" aria-hidden="true"></i> Starten</a>{{end}}
     </div>
     {{if eq $.Bar.Act "ergaenzen"}}
@@ -69,7 +69,14 @@
       <input type="hidden" name="type" value="{{.Type}}"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="back" value="/terminal/info">
       <h3>Wer meldet fertig?</h3>
       {{template "vbar-who" $}}
-      <button type="submit" class="t-btn ok"><i class="ti ti-check" aria-hidden="true"></i> Weiter zum Abschluss</button>
+      <button type="submit" class="t-btn ok"><i class="ti ti-check" aria-hidden="true"></i> {{if .Check}}Weiter zur Checkliste{{else}}Weiter zum Abschluss{{end}}</button>
+    </form>
+    {{else if eq $.Bar.Act "unterbrechen"}}
+    <form method="post" action="/terminal/vorgaenge/unterbrechen" class="vb-form" data-fin data-back="/terminal/info">
+      <input type="hidden" name="type" value="{{.Type}}"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="back" value="/terminal/info">
+      <h3>Wer unterbricht?</h3>
+      {{template "vbar-who" $}}
+      <button type="submit" class="t-btn primary"><i class="ti ti-player-pause" aria-hidden="true"></i> Weiter zu Zeit und Notiz</button>
     </form>
     {{end}}
     {{end}}
@@ -1051,8 +1058,8 @@ connect();
 <div class="t-rz">
   <h2 class="t-rzh">Offene Wartungen <span class="t-mcount">{{.Maint.Total}}</span></h2>
   {{if .Maint.Items}}<ul class="t-list t-mlist">
-    {{range .Maint.Items}}<li class="t-mrow"><div class="m-t"><b>{{.Title}}</b><span class="ti-meta{{if .Overdue}} late{{end}}">{{if .Path}}{{.Path}} · {{end}}fällig {{.Due}}{{if .Overdue}} (überfällig){{end}} · {{.Status}}</span></div>
-      <form method="post" action="/terminal/pdh"><input type="hidden" name="next" value="/maintenance/tasks/{{.ID}}"><button type="submit" class="t-btn primary"><i class="ti ti-external-link" aria-hidden="true"></i> Öffnen</button></form></li>{{end}}
+    {{range .Maint.Items}}<li class="t-mrow"><div class="m-t"><b>{{.Title}}</b><span class="ti-meta{{if .Overdue}} late{{end}}">{{if .Path}}{{.Path}} · {{end}}{{if .Here}}{{.Here}} · {{end}}fällig {{.Due}}{{if .Overdue}} (überfällig){{end}} · {{.Status}}</span></div>
+      <form method="post" action="/terminal/pdh"><input type="hidden" name="next" value="/maintenance/tasks/{{.ID}}{{if .Station}}?station={{.Station}}{{end}}"><button type="submit" class="t-btn primary"><i class="ti ti-external-link" aria-hidden="true"></i> Öffnen</button></form></li>{{end}}
   </ul>
   {{if .Maint.More}}<div class="t-more">… und {{.Maint.More}} weitere – in PDH unter Wartung</div>{{end}}
   {{else}}<div class="t-empty"><i class="ti ti-circle-check" aria-hidden="true"></i> Keine offenen Wartungen</div>{{end}}
@@ -1098,6 +1105,7 @@ connect();
 {{if and .CardEvents (ne .Mode "schoner") (or .Construction (ne .Mode "assistent"))}}{{template "t-cardbar" .}}{{template "t-cardlogin" .}}{{end}}
 <script src="{{uiURL "pdh-material.js"}}"></script>
 <script src="{{uiURL "pdh-pause.js"}}"></script>
+<script src="{{uiURL "pdh-card-work.js"}}"></script>
 <script src="{{uiURL "pdh-viewport.js"}}"></script>
 <script src="{{uiURL "pdh-slide-draw.js"}}"></script>
 <script src="{{uiURL "pdh-slides.js"}}"></script>

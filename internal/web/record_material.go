@@ -195,6 +195,9 @@ func (h *Handler) boardToken(r *http.Request) (typ, id, uid string, ok bool) {
 	if scope != boardCompleteScope || !middleware.ScopedTokenAllows(scope, ref, r.Method, r.URL.Path) {
 		return "", "", "", false
 	}
+	if only, _ := claims["only"].(string); only != "" { // nur „Unterbrechen“ am Terminal
+		return "", "", "", false
+	}
 	if tv, _ := claims["tv"].(string); tv != "" && !h.terminalTokenValid(r, claims) {
 		return "", "", "", false
 	}
