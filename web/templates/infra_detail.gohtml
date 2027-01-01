@@ -100,6 +100,8 @@
   {{if .GaugeTab}}<a class="rec-tab" data-tab="gauges" href="?tab=gauges"><i class="ti ti-ruler-measure"></i> {{t "Messmittel"}}</a>{{end}}
   {{- if .ToolingTab}}
   <a class="rec-tab" data-tab="werkzeuge" href="?tab=werkzeuge"><i class="ti ti-blade"></i> {{t "Werkzeuge"}}</a>{{end}}
+  {{- if .LabTab}}
+  <a class="rec-tab" data-tab="labor" href="?tab=labor"><i class="ti ti-flask"></i> {{t "Laborprüfungen"}}</a>{{end}}
   {{if .ReadingsTab}}<a class="rec-tab" data-tab="readings" href="?tab=readings"><i class="ti ti-chart-line"></i> {{t "Messwerte"}}</a>{{end}}
   {{if .CompanyTab}}<a class="rec-tab" data-tab="firma" href="?tab=firma"><i class="ti ti-building"></i> Firma</a>{{end}}
   <a class="rec-tab" data-tab="links" href="?tab=links"><i class="ti ti-link"></i> Verknüpfungen{{if .LinkCount}} <b>{{.LinkCount}}</b>{{end}}</a>
@@ -544,6 +546,12 @@
 <div class="rec-pane" data-pane="werkzeuge">
   <div class="card"><div class="card-title"><span><i class="ti ti-blade" aria-hidden="true"></i> {{t "Werkzeuge an dieser Anlage"}}</span></div>
   <div hx-get="/infrastructure/{{.Node.ID}}/werkzeuge" hx-trigger="load" hx-swap="innerHTML"><p class="rec-sub">{{t "Wird geladen …"}}</p></div></div>
+</div>
+{{end}}
+{{- if .LabTab}}{{/* Laborprüfungen samt Unteranlagen und Warnhinweisen (lab_nok.go) */}}
+<div class="rec-pane" data-pane="labor">
+  <div class="card"><div class="card-title"><span><i class="ti ti-flask" aria-hidden="true"></i> {{t "Laborprüfungen an dieser Anlage"}}</span></div>
+  <div hx-get="/infrastructure/{{.Node.ID}}/labor" hx-trigger="load" hx-swap="innerHTML"><p class="rec-sub">{{t "Wird geladen …"}}</p></div></div>
 </div>
 {{end}}
 {{if .CompanyTab}}

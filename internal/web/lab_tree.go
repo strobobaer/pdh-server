@@ -42,6 +42,7 @@ type labFrame struct {
 	ID     string // gewählter Eintrag (Detail bzw. aufgeklappte Zeile)
 	Name   string // dessen Nummer bzw. Name für die Lösch-Nachfrage
 	CanNew workAct
+	Apply  workAct // „Prüfung beantragen“
 	Order  labOrderActs
 	Plan   labPlanActs
 }
@@ -49,7 +50,8 @@ type labFrame struct {
 // labOrderActs: was die Person am gewählten Prüfauftrag darf (je Taste OK oder Grund).
 type labOrderActs struct {
 	Open, Values, Import, Evaluate, Approve, Reject, Reopen, Protocol, Delete workAct
-	Propose                                                                   bool // Vier-Augen: „Zur Freigabe vorschlagen“ statt „Bewerten“
+	Accept, Decline, Deliver, Recheck, Ticket                                 workAct // Ablauf (lab_flow.go, lab_nok.go)
+	Propose                                                                   bool    // Vier-Augen: „Zur Freigabe vorschlagen“ statt „Bewerten“
 }
 
 type labPlanActs struct {
@@ -176,6 +178,10 @@ func labTabMatch(o labOrderRec, tab string) bool {
 	switch tab {
 	case "offen":
 		return o.Status != "done" && o.Status != "rejected"
+	case "antrag":
+		return o.Status == "applied"
+	case "probe":
+		return o.Status == "requested"
 	case "freigabe":
 		return o.Status == "review"
 	case "ok":
@@ -279,7 +285,7 @@ func buildLabOrderTree(in labTreeInput) treeView {
 			l.StatusLabel, l.StatusTone = tr(in.Lang, o.ResultLabel), "err"
 		case o.Status == "done" && o.Result == "ok":
 			l.StatusLabel, l.StatusTone = tr(in.Lang, o.ResultLabel), "ok"
-		case o.Status == "review":
+		case o.Status == "review", o.Status == "applied":
 			l.StatusTone = "warn"
 		}
 		found = found || o.ID == in.SelID
@@ -460,6 +466,43 @@ func buildLabOrderActs(c labActCtx, o *labOrderRec, missing int, userID string) 
 	return a
 }
 
+// flowActs ergänzt die Tasten des Ablaufs; v = Ablauf des gewählten Auftrags (nil = keiner gewählt oder nicht lesbar).
+func (a *labOrderActs) flowActs(c labActCtx, o *labOrderRec, v *labFlowView) {
+	if o == nil || v == nil {
+		pick := a.Open
+		if pick.OK {
+			pick = workAct{Why: tr(c.lang, "Der Ablauf des Auftrags konnte nicht geladen werden.")}
+		}
+		a.Accept, a.Decline, a.Deliver, a.Recheck, a.Ticket = pick, pick, pick, pick, pick
+		return
+	}
+	a.Accept = c.act(permLabTest, o.Status == "applied", "Der Auftrag ist kein offener Antrag.")
+	a.Decline = c.act(permLabTest, o.Status == "applied" || o.Status == "requested", "Ablehnen geht nur, solange keine Probe da ist.")
+	switch {
+	case o.Status != "requested":
+		a.Deliver = workAct{Why: tr(c.lang, "Es ist keine Probe angefordert.")}
+	case !v.MayDeliver:
+		a.Deliver = workAct{Why: tr(c.lang, "Melden darf, wer prüft oder zu den Angesprochenen gehört.")}
+	default:
+		a.Deliver = workAct{OK: true}
+	}
+	nok := o.Status == "done" && o.Result == "nok"
+	a.Recheck = c.act(permLabTest, nok, "Eine Nachprüfung gibt es nur zu einem n.i.O. bewerteten Auftrag.")
+	if a.Recheck.OK && !v.MayRecheck {
+		a.Recheck = workAct{Why: tr(c.lang, "Zu diesem Auftrag läuft schon eine Nachprüfung.")}
+	}
+	a.Ticket = c.act(permLabTest, nok, "Ein Ticket gibt es nur zu einem n.i.O. bewerteten Auftrag.")
+	switch {
+	case !a.Ticket.OK || v.MayTicket:
+	case v.F.Ticket != "":
+		a.Ticket = workAct{Why: tr(c.lang, "Zu diesem Auftrag gibt es schon ein Ticket.")}
+	case !v.F.OnTicket:
+		a.Ticket = workAct{Why: tr(c.lang, "Am Prüfplan ist das Ticket bei n.i.O. abgeschaltet.")}
+	default:
+		a.Ticket = workAct{Why: tr(c.lang, "Dafür fehlt dir das Recht für Tickets an dieser Anlage.")}
+	}
+}
+
 func buildLabPlanActs(c labActCtx, p *labPlanRec) labPlanActs {
 	if p == nil {
 		pick := workAct{Why: tr(c.lang, "Erst einen Prüfplan wählen – in der Liste oder links im Baum.")}
@@ -473,6 +516,8 @@ func buildLabPlanActs(c labActCtx, p *labPlanRec) labPlanActs {
 		create = workAct{Why: permWhy(c.lang, c.label(permLabTest), false, nil)}
 	case !p.Active:
 		create = workAct{Why: tr(c.lang, "Der Prüfplan ist abgeschaltet.")}
+	case p.NoManual:
+		create = workAct{Why: tr(c.lang, "Dieser Prüfplan ist nicht für das Anlegen von Hand freigegeben.")}
 	}
 	return labPlanActs{
 		Open:   workAct{OK: true},
@@ -503,14 +548,18 @@ func (h *Handler) labCanNew(r *http.Request, lang, perm string) workAct {
 
 // labOrderFrame: Tasten der Auftragsseiten; o = gewählter Auftrag (nil = keiner).
 func (h *Handler) labOrderFrame(r *http.Request, lang, page string, o *labOrderRec) *labFrame {
-	f := &labFrame{Page: page, CanNew: h.labCanNew(r, lang, permLabTest)}
+	f := &labFrame{Page: page, CanNew: h.labCanNew(r, lang, permLabTest), Apply: h.labCanNew(r, lang, permLabRequest)}
 	id, missing, uid := "", 0, ""
+	var flow *labFlowView
 	if o != nil {
 		id, f.ID, f.Name = o.ID, o.ID, o.Number
 		missing = h.labBriefFor(r, *o).Missing
 		uid = getUser(r).ID
+		flow = h.labFlowFor(r, lang, o.ID)
 	}
-	f.Order = buildLabOrderActs(h.labActCtxFor(r, lang, labOrderRef, id), o, missing, uid)
+	c := h.labActCtxFor(r, lang, labOrderRef, id)
+	f.Order = buildLabOrderActs(c, o, missing, uid)
+	f.Order.flowActs(c, o, flow)
 	return f
 }
 
@@ -598,6 +647,7 @@ func (h *Handler) attachLabPlanDetail(r *http.Request, b *BaseData, page string,
 const (
 	labOrderBandGroup = "Prüfauftrag" // aria-label der Gruppen, die die Kurzansicht tauscht
 	labPlanBandGroup  = "Prüfplan"
+	labFlowBandGroup  = "Ablauf"
 )
 
 // labDetailTabs: die Reiter der Auftragsseite (lab_detail.gohtml).
@@ -636,6 +686,11 @@ func labPageActs(b *BaseData) pageActs {
 		if f.Plans {
 			base = "/lab/plans"
 		} else {
+			apply := ribbonItem{Key: "lab-apply", Label: l("Prüfung beantragen"), Icon: "ti-send"}
+			if f.Apply.OK {
+				apply.Href = "/lab/apply"
+			}
+			a.Band = append(a.Band, ribbonGroup{Label: l("Labor"), Items: []ribbonItem{stockGate(b.Lang, apply, f.Apply)}})
 			a.Band = append(a.Band, listBandGroup(b, listURL(base, b.reqQuery, map[string]string{"export": "csv", "sel": "", "open": ""})))
 		}
 		a.Band = append(a.Band, listGroupingGroup(b, base, b.reqQuery.Get("gruppe") != "keine"))
@@ -695,6 +750,12 @@ func labOrderBand(b *BaseData, f *labFrame, a *pageActs) {
 		item("lab-protocol", "Protokoll erzeugen", "ti-file-type-pdf", "/protocol", false, o.Protocol),
 		del)
 	a.Band = append(a.Band, ribbonGroup{Label: l(labOrderBandGroup), Items: acts})
+	flow := []ribbonItem{item("lab-accept", "Antrag annehmen", "ti-check", "?tab=overview#ablauf", false, o.Accept),
+		item("lab-decline", "Ablehnen", "ti-x", "?tab=overview#ablauf", false, o.Decline),
+		item("lab-deliver", "Probe geliefert", "ti-package-import", "/deliver", true, o.Deliver),
+		item("lab-recheck", "Nachprüfung", "ti-repeat", "/recheck", true, o.Recheck),
+		item("lab-ticket", "Ticket anlegen", "ti-ticket", "/ticket", true, o.Ticket)}
+	a.Band = append(a.Band, ribbonGroup{Label: l(labFlowBandGroup), Items: flow})
 	var tabs []ribbonItem
 	for _, t := range labDetailTabs {
 		act := o.Open
@@ -735,7 +796,7 @@ func labPlanBand(b *BaseData, f *labFrame, a *pageActs) {
 func labBriefGroups(b *BaseData) []ribbonGroup {
 	var out []ribbonGroup
 	for _, g := range labPageActs(b).Band {
-		if g.Label == tr(b.Lang, labOrderBandGroup) || g.Label == tr(b.Lang, labPlanBandGroup) || g.Label == tr(b.Lang, "Reiter") {
+		if g.Label == tr(b.Lang, labOrderBandGroup) || g.Label == tr(b.Lang, labFlowBandGroup) || g.Label == tr(b.Lang, labPlanBandGroup) || g.Label == tr(b.Lang, "Reiter") {
 			out = append(out, g)
 		}
 	}

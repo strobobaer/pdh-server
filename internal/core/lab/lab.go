@@ -47,6 +47,7 @@ type Feature struct {
 	Formula                   string
 	GaugeRequired             bool
 	Mode                      string // "" = Auswertungsart des Plans bzw. Auftrags
+	Source                    string // Zuordnung einer Verbindung, aus der sich der Messwert übernehmen lässt ("" = keine)
 }
 
 // Numeric: Merkmal mit Zahlenwert (Messwert oder berechnet).

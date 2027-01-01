@@ -27,6 +27,7 @@ const (
 	Tooling         = "tooling_use"    // Werkzeugwechsel nach Tagen (Werkzeugarchiv)
 	ToolingReturn   = "tooling_return" // erwartete Rückkehr vom Schärfdienst
 	LegalDuty       = "legal_duty"     // betriebliche Pflicht ohne Anlage (Rechtskataster)
+	LabOrder        = "lab_order"      // Prüfauftrag im Labor
 	WaitTicket      = "wait_ticket"    // Wiedervorlage
 	WaitTask        = "wait_task"
 	WaitMaintenance = "wait_maintenance"
@@ -34,7 +35,7 @@ const (
 
 // allKinds: Reihenfolge der Läufe.
 var allKinds = []string{Ticket, Task, Maintenance, Obligation, Gauge, Loan, Milestone, KVP, KVPFeedback, KVPAction, Document, Tooling,
-	ToolingReturn, LegalDuty, WaitTicket, WaitTask, WaitMaintenance}
+	ToolingReturn, LegalDuty, LabOrder, WaitTicket, WaitTask, WaitMaintenance}
 
 func paket1(refType string) bool {
 	return refType == Ticket || refType == Task || refType == Maintenance
@@ -155,6 +156,11 @@ var kinds = map[string]kind{
 		manual: "true", people: `SELECT created_by FROM tooling_orders WHERE id = $1::uuid`},
 	LegalDuty: {table: "legal_duties", due: "x.next_due", derived: true, dateOnly: true,
 		open: `x.scope = 'company' AND x.ended_at IS NULL`, assignees: assignees.LegalDuty, history: selfHistory(LegalDuty)},
+	// Zuständig ist eine Gruppe bzw. Abteilung, keine Person: Abwesenheiten zählen nicht
+	LabOrder: {table: "lab_orders", due: "x.due_on", dateOnly: true,
+		write: `due_on = $2, updated_at = now()`, cols: []string{"due_on"},
+		open:   `x.status NOT IN ('done', 'rejected')`,
+		people: `SELECT NULL::uuid WHERE $1::uuid IS NOT NULL`, history: selfHistory(LabOrder)},
 	Loan: {table: "bm_loans", key: "movement_id", due: "x.due_on", dateOnly: true,
 		write: `due_on = $2, reminded_for = NULL, overdue_on = NULL`, cols: []string{"due_on"},
 		open:   `EXISTS (SELECT 1 FROM bm_issues i WHERE i.movement_id = x.movement_id AND i.kind = 'issue' AND i.storno_movement_id IS NULL AND i.superseded_at IS NULL)`,

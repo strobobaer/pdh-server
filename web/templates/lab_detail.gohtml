@@ -6,7 +6,7 @@
   {{if not (and .NewFrame .New)}}<div style="display:flex;gap:var(--sp-2);align-items:center;flex-wrap:wrap">
     {{if not .NewFrame}}<a class="btn btn-small" href="/lab"><i class="ti ti-arrow-left" aria-hidden="true"></i> {{t "Prüfaufträge"}}</a>{{end}}
     {{if .New}}
-      {{if not .NewFrame}}<h1 style="font-size:var(--fs-xl);margin:0">{{t "Neuer Prüfauftrag"}}</h1>{{end}}
+      {{if not .NewFrame}}<h1 style="font-size:var(--fs-xl);margin:0">{{if .Apply}}{{t "Prüfung beantragen"}}{{else}}{{t "Neuer Prüfauftrag"}}{{end}}</h1>{{end}}
     {{else}}
       {{if .NewFrame}}<h2 class="wt-dtitle">{{.O.Number}} · {{.O.Title}}</h2>{{else}}<h1 style="font-size:var(--fs-xl);margin:0">{{.O.Number}} · {{.O.Title}}</h1>{{end}}
       <span class="badge {{.O.StatusClass}}">{{t .O.StatusLabel}}</span>
@@ -18,16 +18,23 @@
   {{with .Err}}<div data-answer="err" class="alert alert-error" role="alert">{{.}}</div>{{end}}
 
   {{if .New}}
-  <form method="post" action="/lab" class="card" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:var(--sp-3);align-items:start">
+  {{if .Apply}}<p class="rec-sub" style="margin:0">{{t "Der Antrag geht an das Labor. Es nimmt ihn an und fordert die Probe an oder lehnt ihn mit einem Grund ab."}}</p>
+  {{if not .Plans}}<div class="alert alert-info">{{t "Es gibt keinen Prüfplan, nach dem du eine Prüfung beantragen kannst. Am Prüfplan muss „Antrag der Produktion“ eingeschaltet sein."}}</div>{{end}}{{end}}
+  <form{{if .NewFrame}} data-free-day{{end}} method="post" action="{{if .Apply}}/lab/apply{{else}}/lab{{end}}" class="card" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:var(--sp-3);align-items:start">
     <label class="lb-f"><span>{{t "Prüfplan"}}</span><select class="form-input" name="plan_id" required><option value="">{{t "bitte wählen"}}</option>
       {{range .Plans}}<option value="{{.Value}}"{{if eq .Value $d.O.PlanID}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
     <label class="lb-f"><span>{{t "Bezeichnung (sonst Name des Plans)"}}</span><input class="form-input" name="title" maxlength="200"></label>
     <div class="lb-f"><span>{{t "Anlage"}}</span>
-      {{template "infra-tree-picker" (dict "Compact" true "TargetID" "lab-new-infra" "SelectedLabelID" "lab-new-infra-label" "Label" (t "Anlage") "Name" "infrastructure_id" "Value" "" "SelectedLabel" "")}}</div>
+      {{template "infra-tree-picker" (dict "Compact" true "TargetID" "lab-new-infra" "SelectedLabelID" "lab-new-infra-label" "Label" (t "Anlage") "Name" "infrastructure_id" "Value" .O.InfraID "SelectedLabel" .InfraPath "EmptyLabel" (and .NewFrame (t "wie der Prüfplan")))}}</div>
     <label class="lb-f"><span>{{t "Charge"}}</span><input class="form-input" name="charge" maxlength="120"></label>
     <label class="lb-f"><span>{{t "Anzahl Stücke"}}</span><input class="form-input" type="number" name="pieces" value="1" data-pp-default min="1" max="100"></label>
     <label class="lb-f"><span>{{t "Fällig am"}}</span><input class="form-input" type="date" name="due_on" min="{{.Today}}"></label>
-    <div class="lb-btns" style="grid-column:1/-1"><button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy" aria-hidden="true"></i> {{t "Anlegen"}}</button></div>
+    {{if .Apply}}<label class="lb-f" style="grid-column:1/-1"><span>{{t "Grund oder Hinweis an das Labor"}}</span><textarea class="form-input" name="note" rows="3" maxlength="1000"></textarea></label>
+    {{else if .NewFrame}}<label class="lb-f"><span>{{t "Probe"}}</span><select class="form-input" name="sample_mode" data-lab-mode>
+      <option value="">{{t "liegt vor – gleich prüfen"}}</option><option value="ask">{{t "anfordern"}}</option></select></label>
+    <label class="lb-f" data-lab-sample><span>{{t "Probe anfordern bei"}}</span><select class="form-input" name="sample"><option value="">{{t "wie am Prüfplan"}}</option>
+      {{range .Targets}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select></label>{{end}}
+    <div class="lb-btns" style="grid-column:1/-1"><button class="btn btn-primary" type="submit"><i class="ti {{if .Apply}}ti-send{{else}}ti-device-floppy{{end}}" aria-hidden="true"></i> {{if .Apply}}{{t "Antrag stellen"}}{{else}}{{t "Anlegen"}}{{end}}</button></div>
   </form>
   {{else}}
 
@@ -45,10 +52,11 @@
   {{if eq .Tab "overview"}}
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:var(--sp-3);align-items:start">
       <div class="card">{{template "lab-brief" .Brief}}
-        {{if .O.RejectReason}}<p class="alert alert-error">{{t "Zuletzt zurückgewiesen:"}} {{.O.RejectReason}}</p>{{end}}
+        {{if .O.RejectReason}}<p class="alert alert-error">{{if eq .O.Status "rejected"}}{{t "Abgelehnt:"}}{{else}}{{t "Zuletzt zurückgewiesen:"}}{{end}} {{.O.RejectReason}}</p>{{end}}
         {{if .O.ProposedBy}}<p class="rec-sub">{{t "Vorgeschlagen von"}} {{.O.ProposedBy}} {{.O.ProposedText}}{{if .O.EvaluatedBy}} · {{t "Freigegeben von"}} {{.O.EvaluatedBy}} {{.O.EvaluatedText}}{{end}}</p>
         {{else if .O.EvaluatedBy}}<p class="rec-sub">{{t "Bewertet von"}} {{.O.EvaluatedBy}} {{.O.EvaluatedText}}</p>{{end}}
       </div>
+      {{with .Flow}}{{template "lab-flow" (dict "F" . "ID" $d.O.ID)}}{{end}}
       <div class="card" id="bewertung"{{if and .NewFrame .Verdicts}} style="grid-column:1/-1"{{end}}>
         <h2 style="font-size:var(--fs-lg);margin:0 0 var(--sp-2)">{{t "Bewertung"}}</h2>
         {{template "lab-verdicts" .}}
@@ -65,19 +73,21 @@
 
   {{else if eq .Tab "values"}}
     <form method="post" action="/lab/{{.O.ID}}/values" class="card">
+      {{if .Take}}<button type="submit" class="sr-only" tabindex="-1" aria-hidden="true"></button>{{/* Eingabetaste speichert, statt den ersten „Übernehmen“-Knopf zu drücken */}}{{end}}
       <div class="lb-scroll"><table class="lb-table lab-matrix">
         <thead><tr><th>{{t "Stück"}}</th>{{range .Features}}<th>{{.Name}}{{if .Unit}} [{{.Unit}}]{{end}}
           {{if or .LowerText .UpperText}}<br><span class="rec-sub">{{.LowerText}} … {{.UpperText}}</span>{{end}}</th>{{end}}</tr>
           {{if $d.MayEdit}}<tr><th class="rec-sub">{{t "Messmittel"}}</th>{{range .Features}}<th>{{if .GaugeRequired}}<input class="form-input" name="g_{{.ID}}" value="{{index $d.GaugeMarks .ID}}" placeholder="{{t "Nummer"}}" maxlength="40" style="width:8em"><input type="hidden" name="og_{{.ID}}" value="{{index $d.GaugeMarks .ID}}">{{end}}</th>{{end}}</tr>{{end}}
         </thead>
-        <tbody>{{range .Rows}}{{$row := .}}<tr><th>{{.Piece}}</th>
+        <tbody>{{range .Rows}}{{$row := .}}<tr><th>{{.Piece}}{{if $d.Take}} <button class="btn btn-small" type="submit" name="take" value="{{.Piece}}" title="{{t "Werte aus den Verbindungen in die leeren Felder dieses Stücks übernehmen"}}"><i class="ti ti-plug-connected" aria-hidden="true"></i> {{t "Übernehmen"}}</button>{{end}}</th>
           {{range .Cells}}<td class="{{.CellClass}}">
             {{if and .Input $d.MayEdit}}<input type="hidden" name="o_{{$row.Piece}}_{{.FeatureID}}" value="{{.Value}}"><input class="form-input" name="v_{{$row.Piece}}_{{.FeatureID}}" value="{{.Value}}" inputmode="{{if eq .Kind "text"}}text{{else}}decimal{{end}}" style="min-width:5em"{{if .Err}} aria-invalid="true"{{end}}>
             {{else}}{{.Value}}{{end}}
             {{if .Err}}<div class="rec-sub">{{.Err}}</div>{{end}}</td>{{end}}</tr>{{end}}</tbody>
       </table></div>
       {{if .MayEdit}}<p><button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy" aria-hidden="true"></i> {{t "Werte speichern"}}</button></p>
-      <p class="rec-sub">{{t "i.O./n.i.O.-Merkmale: 1 oder 0 (auch ja/nein). Berechnete Merkmale rechnen sich selbst. Dezimalkomma ist erlaubt."}}</p>{{end}}
+      <p class="rec-sub">{{t "i.O./n.i.O.-Merkmale: 1 oder 0 (auch ja/nein). Berechnete Merkmale rechnen sich selbst. Dezimalkomma ist erlaubt."}}</p>
+      {{if .Take}}<p class="rec-sub">{{t "„Übernehmen“ füllt die leeren Felder des Stücks mit dem letzten Wert der Verbindung. Der Wert muss nach der Probe angekommen sein und gilt nur für ein Stück."}}</p>{{end}}{{end}}
     </form>
 
   {{else if eq .Tab "import"}}
@@ -121,6 +131,36 @@
   {{end}}
   </div></div>
   {{end}}
+</div>
+{{end}}
+
+{{/* Ablauf: Anlass, Probe, Antrag annehmen oder ablehnen, Folgen bei n.i.O. (lab_flow.go, lab_nok.go) – nur neuer Rahmen */}}
+{{define "lab-flow"}}{{$v := .F}}{{$id := .ID}}
+<div class="card" id="ablauf">
+  <h2 style="font-size:var(--fs-lg);margin:0 0 var(--sp-2)">{{t "Ablauf"}}</h2>
+  {{if $v.Warn}}<p class="alert alert-error" role="status"><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{t "Warnhinweis an der Anlage: bleibt, bis eine Nachprüfung i.O. ist."}}</p>{{end}}
+  <dl class="w11-props">
+    <dt>{{t "Anlass"}}</dt><dd>{{t $v.TrigLabel}}</dd>
+    {{with $v.F.Reason}}<dt>{{t "Grund"}}</dt><dd style="white-space:pre-line">{{.}}</dd>{{end}}
+    {{with $v.SampleName}}<dt>{{t "Probe bringt"}}</dt><dd>{{.}}</dd>{{end}}
+    {{with $v.DeliveredText}}<dt>{{t "Probe geliefert"}}</dt><dd>{{.}}</dd>{{end}}
+    {{with $v.LabGroupName}}<dt>{{t "Laborgruppe"}}</dt><dd>{{.}}</dd>{{end}}
+    {{if $v.F.Origin}}<dt>{{t "Nachprüfung zu"}}</dt><dd>{{if $v.OriginSeen}}<a href="/lab/{{$v.F.Origin}}">{{$v.F.OriginNumber}}</a>{{else}}{{$v.F.OriginNumber}}{{end}}</dd>{{end}}
+    {{if $v.Rechecks}}<dt>{{t "Nachprüfungen"}}</dt><dd>{{range $i, $o := $v.Rechecks}}{{if $i}}, {{end}}<a href="/lab/{{$o.ID}}">{{$o.Number}}</a> ({{t (or $o.ResultLabel $o.StatusLabel)}}){{end}}</dd>{{end}}
+    {{if $v.F.Ticket}}<dt>{{t "Ticket"}}</dt><dd>{{if $v.TicketSeen}}<a href="/tickets/{{$v.F.Ticket}}">{{$v.F.TicketNumber}}</a>{{else}}{{$v.F.TicketNumber}}{{end}}</dd>{{end}}
+  </dl>
+  {{if $v.MayAccept}}<form method="post" action="/lab/{{$id}}/accept" style="display:flex;gap:var(--sp-2);flex-wrap:wrap;align-items:flex-end;margin-top:var(--sp-2)">
+    <label class="lb-f"><span>{{t "Probe anfordern bei"}}</span><select class="form-input" name="sample"><option value="">{{t "niemand festgelegt"}}</option>
+      {{range $v.Targets}}<option value="{{.Value}}"{{if eq .Value $v.F.Sample.Value}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+    <label class="lb-f" style="flex-direction:row;gap:var(--sp-2);align-items:center"><input type="checkbox" name="present" value="1"> <span>{{t "Probe liegt schon vor"}}</span></label>
+    <button class="btn btn-primary" type="submit"><i class="ti ti-check" aria-hidden="true"></i> {{t "Antrag annehmen"}}</button></form>{{end}}
+  {{if $v.MayDecline}}<form method="post" action="/lab/{{$id}}/decline" style="display:flex;gap:var(--sp-1);flex-wrap:wrap;margin-top:var(--sp-2)">
+    <input class="form-input" name="reason" placeholder="{{t "Grund der Ablehnung"}}" aria-label="{{t "Grund der Ablehnung"}}" maxlength="1000" required style="flex:1 1 12em"><button class="btn" type="submit"><i class="ti ti-x" aria-hidden="true"></i> {{t "Ablehnen"}}</button></form>{{end}}
+  {{if or $v.MayDeliver $v.MayRecheck $v.MayTicket}}<div style="display:flex;gap:var(--sp-2);flex-wrap:wrap;margin-top:var(--sp-2)">
+    {{if $v.MayDeliver}}<form method="post" action="/lab/{{$id}}/deliver"><button class="btn btn-primary" type="submit"><i class="ti ti-package-import" aria-hidden="true"></i> {{t "Probe geliefert"}}</button></form>{{end}}
+    {{if $v.MayTicket}}<form method="post" action="/lab/{{$id}}/ticket"><button class="btn btn-primary" type="submit" title="{{t "Legt ein Ticket an der Anlage an, mit den Merkmalen, die nicht in Ordnung sind."}}"><i class="ti ti-ticket" aria-hidden="true"></i> {{t "Vorgeschlagenes Ticket anlegen"}}</button></form>{{end}}
+    {{if $v.MayRecheck}}<form method="post" action="/lab/{{$id}}/recheck"><button class="btn" type="submit"><i class="ti ti-repeat" aria-hidden="true"></i> {{t "Nachprüfung anlegen"}}</button></form>{{end}}
+  </div>{{end}}
 </div>
 {{end}}
 

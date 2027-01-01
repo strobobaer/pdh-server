@@ -66,6 +66,8 @@ type GlobalDashboardData struct {
 	// "card" (Karte scannen), "pick" (Auswahl, nur mit der Rückfall-Einstellung), "login" (anmelden).
 	ReporterMode string `json:"reporter_mode"`
 	SelfName     string `json:"self_name,omitempty"`
+	// LabWarnings: Warnhinweise aus dem Labor (n.i.O., noch nicht nachgeprüft) – nur mit Anmeldung und lab.view.
+	LabWarnings []BoardLabWarning `json:"lab_warnings,omitempty"`
 }
 
 func (h *Handler) GlobalDashboardRoutes() chi.Router {
@@ -470,6 +472,9 @@ func (h *Handler) GlobalDashboardData(w http.ResponseWriter, r *http.Request) {
 		if b := h.boardBySlug(r, slug); b != nil {
 			board = b
 		}
+	}
+	if !guest {
+		data.LabWarnings = h.boardLabWarnings(r, board)
 	}
 	boardIDs := h.boardAllowedIDs(ctx, board)
 	boardShows := func(kind, id string) bool { return boardShowsKind(board, boardIDs, kind, id) }

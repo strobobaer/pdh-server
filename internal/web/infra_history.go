@@ -40,6 +40,7 @@ var infraHistoryModules = []infraHistoryModule{
 	{"action", "Maßnahmen", "ti-list-check", "d-blue"},
 	{"part", "Ersatzteile", "ti-package", "d-amber"},
 	{"comment", "Kommentare", "ti-message", "d-blue"},
+	{"lab", "Laborprüfungen", "ti-flask", "d-blue"}, // nur neuer Rahmen (lab_nok.go)
 }
 
 // Icon: Vorgangsarten zeigen ihr Symbol aus dem Register (recordIcon), die übrigen Module das feste.
@@ -340,6 +341,12 @@ WITH RECURSIVE` + infraScopeCTE + `,` + infraHistoryTreeCTE(p+1) + `,` + infraSt
 		       mv.parent_title, mv.net_qty, sp.unit, false, mv.kinds
 		FROM moves mv JOIN spare_parts sp ON sp.id = mv.part_id
 		UNION ALL
+		SELECT 'lab', lo.id::text, lo.number || ' · ' || lo.title, lo.plan_name || ' ' || lo.charge,
+		       'lab_' || CASE WHEN lo.status = 'done' THEN COALESCE(lo.result, '') ELSE lo.status END, lo.created_at, lo.evaluated_at, '/lab/' || lo.id,
+		       lo.created_by, lo.infrastructure_id, '', NULL, '', false, ARRAY['lab_order']::text[]
+		FROM lab_orders lo WHERE lo.infrastructure_id IN (SELECT id FROM scope) AND ` + labHistoryCond(allowed) + `
+		  AND (NOT $` + strconv.Itoa(p+2) + `::bool OR lo.infrastructure_id::text = ANY($` + strconv.Itoa(p+3) + `::text[]))
+		UNION ALL
 		SELECT 'comment', c.id::text, '', c.text, '', c.created_at, NULL,
 		       COALESCE(CASE c.ref_type
 		         WHEN 'fault' THEN '/faults/' || c.ref_id
@@ -369,14 +376,14 @@ WITH RECURSIVE` + infraScopeCTE + `,` + infraHistoryTreeCTE(p+1) + `,` + infraSt
 		  AND ($4::date IS NULL OR e.occurred_at >= $4::date)
 		  AND ($5::date IS NULL OR e.occurred_at < $5::date + 1)
 		  AND ($6::text = ''
-		       OR e.module NOT IN ('fault', 'ticket', 'task', 'maintenance', 'project', 'setup')
-		       OR (($6::text = 'closed') = (e.status IN ('resolved', 'closed', 'done', 'skipped', 'completed', 'fault'))))
+		       OR e.module NOT IN ('fault', 'ticket', 'task', 'maintenance', 'project', 'setup', 'lab')
+		       OR (($6::text = 'closed') = (e.status IN ('resolved', 'closed', 'done', 'skipped', 'completed', 'fault', 'lab_ok', 'lab_nok', 'lab_rejected'))))
 		  AND e.kinds <@ ` + infraKindsLiteral(allowed) + `
 	)`
 }
 
 // infraHistoryModuleKind: die Art der vorgangsbezogenen Module (wie in infraRecordViewPerm).
-var infraHistoryModuleKind = map[string]string{"fault": "fault", "ticket": "ticket", "task": "task", "maintenance": "maintenance_task", setupRef: "setup"}
+var infraHistoryModuleKind = map[string]string{"fault": "fault", "ticket": "ticket", "task": "task", "maintenance": "maintenance_task", setupRef: "setup", "lab": labOrderRef}
 
 // infraHiddenProjectsLiteral: die nicht sichtbaren Projekte als SQL-Liste (nie NULL, leer =
 // ARRAY[]). Die IDs stammen aus der Datenbank und werden trotzdem als UUID geprüft; eine ungültige
@@ -438,7 +445,7 @@ func infraHistorySQL(vs *deptScope, hidden, allowed []string) string {
 func infraKindsLiteral(kinds []string) string {
 	q := make([]string, 0, len(kinds))
 	for _, k := range kinds {
-		if _, ok := infraRecordViewPerm[k]; ok || k == "project" || k == "clean" {
+		if _, ok := infraRecordViewPerm[k]; ok || k == "project" || k == "clean" || k == labOrderRef {
 			q = append(q, `'`+k+`'`)
 		}
 	}
@@ -459,6 +466,7 @@ func (h *Handler) infraHistoryAllowedKinds(r *http.Request, infraID string) []st
 	if visible["setup"] {
 		out = append(out, "clean")
 	}
+	out = append(out, h.labHistoryKinds(r)...)
 	sort.Strings(out)
 	return out
 }
@@ -765,6 +773,8 @@ func (h *Handler) loadInfraHistoryFor(ctx context.Context, r *http.Request, infr
 			e.StatusLabel, e.StatusClass = statusLabel(status), statusClass(status)
 			if e.Module == setupRef {
 				e.StatusLabel = setupStatusText(status)
+			} else if e.Module == "lab" {
+				e.StatusLabel, e.StatusClass = labHistoryStatus(status)
 			}
 		}
 		e.DateLabel = e.OccurredAt.Local().Format("02.01.2006 15:04")

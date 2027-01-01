@@ -26,8 +26,8 @@ import (
 //	lab_palette.go   Strg+K
 //
 // Die Abteilung eines Auftrags ist die seiner Anlage, die eines Plans die eigene, sonst die seiner Anlage;
-// ohne Abteilung sieht ihn jeder mit dem Recht. Teil 2 (Antrag, Anforderung der Probe, Auslöser,
-// Folgen bei n.i.O.) hat seine Spalten in Migration 273, aber noch keine Logik.
+// ohne Abteilung sieht ihn jeder mit dem Recht. Teil 2 (0.82.537) steht in lab_flow.go (Antrag, Anforderung der
+// Probe), lab_trigger.go (Auslöser), lab_conn.go (Werte aus Verbindungen) und lab_nok.go (Folgen bei n.i.O.).
 
 const (
 	labOrderRef = "lab_order"
@@ -186,14 +186,20 @@ func (h *Handler) labLockScope(r *http.Request) *deptScope {
 	return &deptScope{All: true, Blocked: idList(cs.Blocked), Broken: cs.Broken}
 }
 
-type labTabDef struct{ Key, Label, Icon, Cond string }
+// labTabDef: New = nur im neuen Rahmen.
+type labTabDef struct {
+	Key, Label, Icon, Cond string
+	New                    bool
+}
 
 var labTabDefs = []labTabDef{
-	{"", "Alle", "ti-list", `true`},
-	{"offen", "Offen", "ti-flask", `o.status NOT IN ('done', 'rejected')`},
-	{"freigabe", "Zur Freigabe", "ti-user-check", `o.status = 'review'`},
-	{"ok", "i.O.", "ti-circle-check", `o.status = 'done' AND o.result = 'ok'`},
-	{"nok", "n.i.O.", "ti-alert-triangle", `o.status = 'done' AND o.result = 'nok'`},
+	{"", "Alle", "ti-list", `true`, false},
+	{"offen", "Offen", "ti-flask", `o.status NOT IN ('done', 'rejected')`, false},
+	{"antrag", "Anträge", "ti-send", `o.status = 'applied'`, true},
+	{"probe", "Probe angefordert", "ti-package-import", `o.status = 'requested'`, true},
+	{"freigabe", "Zur Freigabe", "ti-user-check", `o.status = 'review'`, false},
+	{"ok", "i.O.", "ti-circle-check", `o.status = 'done' AND o.result = 'ok'`, false},
+	{"nok", "n.i.O.", "ti-alert-triangle", `o.status = 'done' AND o.result = 'nok'`, false},
 }
 
 func labFilterFrom(q url.Values, nodes []InfraNodeView) labFilter {
@@ -279,7 +285,7 @@ func loadLabOrderTx(ctx context.Context, tx pgx.Tx, id string) (labOrderRec, err
 	return scanLabOrder(tx.QueryRow(ctx, labSelect+` WHERE o.id = $1::uuid`, id))
 }
 
-func (h *Handler) labTabs(ctx context.Context, f labFilter, q url.Values) []ListTab {
+func (h *Handler) labTabs(ctx context.Context, f labFilter, q url.Values, newFrame bool) []ListTab {
 	where, args := f.where(false)
 	parts := make([]string, 0, len(labTabDefs))
 	for _, d := range labTabDefs {
@@ -301,6 +307,9 @@ func (h *Handler) labTabs(ctx context.Context, f labFilter, q url.Values) []List
 	}
 	tabs := make([]ListTab, 0, len(labTabDefs))
 	for i, d := range labTabDefs {
+		if d.New && !newFrame {
+			continue
+		}
 		tabs = append(tabs, ListTab{Key: d.Key, Label: d.Label, Icon: d.Icon, URL: listURL("/lab", clean, map[string]string{"tab": d.Key}), Count: counts[i], Active: f.tab == d.Key})
 	}
 	return tabs
@@ -444,7 +453,7 @@ func (h *Handler) LabPage(w http.ResponseWriter, r *http.Request) {
 		d.InfraLabel = paths[f.infra]
 	}
 	d.ExportURL = listURL(d.BaseURL, q, map[string]string{"export": "csv", "sel": ""})
-	d.Tabs = h.labTabs(ctx, f, q)
+	d.Tabs = h.labTabs(ctx, f, q, bd.NewFrame)
 	rows, err := h.loadLabOrders(ctx, f, labShowLimit+1)
 	if err != nil {
 		componentLog("labor").Error().Err(err).Msg("prüfaufträge laden")

@@ -28,6 +28,7 @@ type labPlanRec struct {
 	Features, Orders              int
 	ModeLabel                     string
 	Frame                         bool // Zeile im neuen Rahmen
+	NoManual                      bool // nicht für das Anlegen von Hand freigegeben (Auslöser)
 }
 
 // labFeatureForm: eine Zeile des Merkmal-Formulars (Texte, wie sie im Feld stehen).
@@ -35,6 +36,7 @@ type labFeatureForm struct {
 	Name, Key, Kind, Unit, Nominal, Lower, Upper, Decimals, Formula, Mode string
 	Gauge                                                                 bool
 	KindLabel                                                             string
+	Source                                                                string // Zuordnung einer Verbindung (lab_conn.go)
 }
 
 // LabPlanData: Seite „Prüfpläne“ (Liste) und Formular eines Plans.
@@ -56,13 +58,20 @@ type LabPlanData struct {
 	Groups                    []listGroup[labPlanRec]
 	Grouped                   bool
 	Node, NodeLabel, ResetURL string // neuer Rahmen: gewählter Knoten des Baums (?ort=)
+
+	Flow       labPlanFlow // Auslöser, Probe und Folgen (lab_trigger.go, nur neuer Rahmen)
+	Targets    []partnerOption
+	LabGroups  []partnerOption
+	Sources    []partnerOption // Verbindungswerte der Anlage
+	SampleName string
+	GroupName  string
 }
 
 // labPlanSelect: Auswahl eines Plans; die Zahl der Aufträge zählt nur die für die Person sichtbaren
 // (sightPH = Nummer des Platzhalters mit Sight.Arg()).
 func labPlanSelect(sightPH int, lockCond string) string {
 	return `SELECT p.id::text, p.name, p.description, COALESCE(p.infrastructure_id::text, ''), COALESCE(p.department_id::text, ''),
-		COALESCE(p.drive_id::text, ''), COALESCE(d.name, ''), p.drive_subfolder, p.eval_mode, p.four_eyes, p.active, p.min_cpk,
+		COALESCE(p.drive_id::text, ''), COALESCE(d.name, ''), p.drive_subfolder, p.eval_mode, p.four_eyes, p.active, p.min_cpk, NOT p.trig_manual,
 		(SELECT COUNT(*) FROM lab_plan_features f WHERE f.plan_id = p.id),
 		(SELECT COUNT(*) FROM lab_orders o WHERE o.plan_id = p.id AND ` + labOrderVisibleSQL("o", sightPH) + lockCond + `)
 	FROM lab_plans p LEFT JOIN network_drives d ON d.id = p.drive_id`
@@ -71,7 +80,7 @@ func labPlanSelect(sightPH int, lockCond string) string {
 func scanLabPlan(row pgxRowScanner) (labPlanRec, error) {
 	var p labPlanRec
 	err := row.Scan(&p.ID, &p.Name, &p.Description, &p.InfraID, &p.DeptID, &p.DriveID, &p.DriveName, &p.Subfolder, &p.EvalMode,
-		&p.FourEyes, &p.Active, &p.MinCpk, &p.Features, &p.Orders)
+		&p.FourEyes, &p.Active, &p.MinCpk, &p.NoManual, &p.Features, &p.Orders)
 	p.ModeLabel = labModeLabels[p.EvalMode]
 	return p, err
 }
@@ -265,7 +274,7 @@ func (h *Handler) LabPlanPage(w http.ResponseWriter, r *http.Request) {
 	d.MinCpkText = labFmtNum(d.P.MinCpk, 0, false)
 	for _, f := range feats {
 		d.Rows = append(d.Rows, labFeatureForm{Name: f.Name, Key: f.Key, Kind: f.Kind, Unit: f.Unit, Nominal: labFormNum(f.Nominal),
-			Lower: labFormNum(f.Lower), Upper: labFormNum(f.Upper), Decimals: strconv.Itoa(f.Decimals), Formula: f.Formula, Mode: f.Mode, Gauge: f.GaugeRequired, KindLabel: labKindLabels[f.Kind]})
+			Lower: labFormNum(f.Lower), Upper: labFormNum(f.Upper), Decimals: strconv.Itoa(f.Decimals), Formula: f.Formula, Mode: f.Mode, Gauge: f.GaugeRequired, KindLabel: labKindLabels[f.Kind], Source: f.Source})
 	}
 	if d.CanEdit {
 		for i := 0; i < 3 && len(d.Rows) < lab.MaxFeatures; i++ { // leere Zeilen zum Ergänzen
@@ -274,6 +283,7 @@ func (h *Handler) LabPlanPage(w http.ResponseWriter, r *http.Request) {
 		d.Drives, d.Depts = h.labPlanOptions2(r, d.P.DriveID)
 	}
 	if d.NewFrame {
+		h.labPlanFlowView(r, &d)
 		if creating {
 			h.attachLabPlanDetail(r, &d.BaseData, "new", nil)
 		} else {
@@ -314,6 +324,7 @@ type labPlanFormValues struct {
 	fourEyes                                  bool
 	minCpk                                    float64
 	feats                                     []lab.Feature
+	flow                                      *labPlanFlow // nil = nicht im Formular (klassischer Rahmen): Gespeichertes bleibt
 }
 
 func labParseOptNum(s string) (*float64, error) {
@@ -385,7 +396,11 @@ func labPlanFormFrom(r *http.Request) (labPlanFormValues, string) {
 		if i < len(kinds) && kinds[i] != "" {
 			kind = kinds[i]
 		}
-		ft := lab.Feature{Name: name, Key: key, Kind: kind, Unit: get("f_unit", i), Formula: get("f_formula", i), Mode: get("f_mode", i)}
+		src := get("f_source", i)
+		if src != "" && !isUUIDString(src) {
+			return f, "„" + name + "“: Die Quelle ist ungültig"
+		}
+		ft := lab.Feature{Source: src, Name: name, Key: key, Kind: kind, Unit: get("f_unit", i), Formula: get("f_formula", i), Mode: get("f_mode", i)}
 		if ft.Key == "" {
 			ft.Key = labKeyFrom(name)
 			for n := 2; used[ft.Key]; n++ { // automatische Kürzel nie doppelt
@@ -419,6 +434,16 @@ func labPlanFormFrom(r *http.Request) (labPlanFormValues, string) {
 	}
 	if err := lab.ValidateFeatures(f.feats); err != nil {
 		return f, err.Error()
+	}
+	if r.FormValue("flow") == "1" {
+		flow, msg := labPlanFlowFrom(r)
+		if msg == "" && f.infra == "" && flow.Auto() {
+			msg = "Auslöser: Automatische Prüfaufträge brauchen eine Anlage am Prüfplan"
+		}
+		if msg != "" {
+			return f, msg
+		}
+		f.flow = &flow
 	}
 	return f, ""
 }
@@ -510,6 +535,43 @@ func (h *Handler) LabPlanSaveWeb(w http.ResponseWriter, r *http.Request) {
 		}
 		return ""
 	}
+	// Quellen der Merkmale: schon gespeicherte bleiben erlaubt, neue nur mit Recht an der Anlage der Verbindung
+	oldSource, kept := map[string]string{}, map[string]bool{}
+	if !creating {
+		cur, err := loadLabFeatures(ctx, h.db, "lab_plan_features", "plan_id", id)
+		if err != nil {
+			fail(plainErr(err))
+			return
+		}
+		var curInfra string
+		if err := h.db.QueryRow(ctx, `SELECT COALESCE(infrastructure_id::text, '') FROM lab_plans WHERE id = $1::uuid`, id).Scan(&curInfra); err != nil {
+			fail(plainErr(err))
+			return
+		}
+		for _, ft := range cur {
+			oldSource[ft.Key] = ft.Source
+			if curInfra == f.infra { // mit neuer Anlage wird jede Quelle neu geprüft
+				kept[ft.Source] = true
+			}
+		}
+	}
+	if f.flow == nil { // klassischer Rahmen: Quellen stehen nicht im Formular und bleiben am Kürzel
+		for i := range f.feats {
+			if f.feats[i].Kind == lab.KindMeasure {
+				f.feats[i].Source = oldSource[f.feats[i].Key]
+				kept[f.feats[i].Source] = true
+			}
+		}
+	} else {
+		if msg := h.labSourceCheck(r, f.infra, f.feats, kept); msg != "" {
+			fail(msg)
+			return
+		}
+		if !labTargetExists(ctx, h.db, f.flow.Sample) || !labTargetExists(ctx, h.db, labTarget{Group: f.flow.LabGroup}) {
+			fail("Die gewählte Gruppe oder Abteilung gibt es nicht mehr")
+			return
+		}
+	}
 	uid := getUser(r).ID
 	tx, err := h.db.Begin(ctx)
 	if err != nil {
@@ -528,7 +590,8 @@ func (h *Handler) LabPlanSaveWeb(w http.ResponseWriter, r *http.Request) {
 			f.name, f.desc, f.infra, f.dept, f.drive, f.sub, f.fourEyes, f.mode, f.minCpk, uid).Scan(&id)
 	} else {
 		var locked, curDrive, curSub string
-		if err = tx.QueryRow(ctx, `SELECT id::text, COALESCE(department_id::text,''), COALESCE(infrastructure_id::text,''), COALESCE(drive_id::text,''), drive_subfolder FROM lab_plans WHERE id = $1::uuid FOR UPDATE`, id).Scan(&locked, &oldDept, &oldInfra, &curDrive, &curSub); err != nil {
+		var wasActive bool
+		if err = tx.QueryRow(ctx, `SELECT id::text, COALESCE(department_id::text,''), COALESCE(infrastructure_id::text,''), COALESCE(drive_id::text,''), drive_subfolder, active FROM lab_plans WHERE id = $1::uuid FOR UPDATE`, id).Scan(&locked, &oldDept, &oldInfra, &curDrive, &curSub, &wasActive); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				http.NotFound(w, r)
 				return
@@ -544,10 +607,17 @@ func (h *Handler) LabPlanSaveWeb(w http.ResponseWriter, r *http.Request) {
 			fail(msg)
 			return
 		}
+		active := wasActive // das klassische Formular kennt den Schalter nicht: Gespeichertes bleibt
+		if f.flow != nil || r.FormValue("inactive") != "" {
+			active = r.FormValue("inactive") == ""
+		}
 		_, err = tx.Exec(ctx, `UPDATE lab_plans SET name = $2, description = $3, infrastructure_id = NULLIF($4,'')::uuid, department_id = NULLIF($5,'')::uuid,
 				drive_id = NULLIF($6,'')::uuid, drive_subfolder = $7, four_eyes = $8, eval_mode = $9, min_cpk = $10, active = $11,
 				updated_at = NOW(), updated_by = NULLIF($12,'')::uuid WHERE id = $1::uuid`,
-			id, f.name, f.desc, f.infra, f.dept, f.drive, f.sub, f.fourEyes, f.mode, f.minCpk, r.FormValue("inactive") == "", uid)
+			id, f.name, f.desc, f.infra, f.dept, f.drive, f.sub, f.fourEyes, f.mode, f.minCpk, active, uid)
+		if err == nil && (oldInfra != f.infra || (active && !wasActive)) { // andere Anlage oder wieder eingeschaltet: Anlässe zählen erst ab jetzt
+			_, err = tx.Exec(ctx, `UPDATE lab_plans SET trig_since = NOW(), trig_slot = NULL WHERE id = $1::uuid`, id)
+		}
 		if err == nil {
 			_, err = tx.Exec(ctx, `DELETE FROM lab_plan_features WHERE plan_id = $1::uuid`, id)
 		}
@@ -556,9 +626,12 @@ func (h *Handler) LabPlanSaveWeb(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			break
 		}
-		_, err = tx.Exec(ctx, `INSERT INTO lab_plan_features (plan_id, position, key, name, kind, unit, nominal, lower_limit, upper_limit, decimals, formula, gauge_required, eval_mode)
-			VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
-			id, i, ft.Key, ft.Name, ft.Kind, ft.Unit, ft.Nominal, ft.Lower, ft.Upper, ft.Decimals, ft.Formula, ft.GaugeRequired, ft.Mode)
+		_, err = tx.Exec(ctx, `INSERT INTO lab_plan_features (plan_id, position, key, name, kind, unit, nominal, lower_limit, upper_limit, decimals, formula, gauge_required, eval_mode, source_mapping_id)
+			VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, NULLIF($14,'')::uuid)`,
+			id, i, ft.Key, ft.Name, ft.Kind, ft.Unit, ft.Nominal, ft.Lower, ft.Upper, ft.Decimals, ft.Formula, ft.GaugeRequired, ft.Mode, ft.Source)
+	}
+	if err == nil && f.flow != nil {
+		err = labPlanFlowSave(ctx, tx, id, *f.flow)
 	}
 	// Abteilung festhalten: sie wird beim Anlegen gesetzt und nur geändert, wenn jemand Abteilung oder Anlage
 	// des Plans selbst ändert – ein Wechsel der Anlagenabteilung erweitert die Sicht nie.

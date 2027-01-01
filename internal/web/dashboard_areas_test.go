@@ -21,6 +21,7 @@ var areaWidgets = []struct{ typ, perm string }{
 	{"list_setups", "setup.view"},
 	{"list_projects", "projects.view"},
 	{"list_lab", "lab.view"},
+	{"list_lab_flow", "lab.view"},
 	{"list_obligations", "infrastructure.view|infrastructure.edit|infrastructure.obligations"},
 	{"list_it", "it.view|it.edit"},
 	{"list_purchases", "procurement.view"},

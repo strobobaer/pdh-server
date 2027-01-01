@@ -29,7 +29,7 @@ type labQuerier interface {
 // loadLabFeatures: die Merkmale eines Plans (table lab_plan_features, col plan_id) oder Auftrags
 // (lab_order_features, order_id) in der Reihenfolge des Plans.
 func loadLabFeatures(ctx context.Context, q labQuerier, table, col, id string) ([]lab.Feature, error) {
-	rows, err := q.Query(ctx, `SELECT id::text, key, name, kind, unit, nominal, lower_limit, upper_limit, decimals, formula, gauge_required, eval_mode
+	rows, err := q.Query(ctx, `SELECT id::text, key, name, kind, unit, nominal, lower_limit, upper_limit, decimals, formula, gauge_required, eval_mode, COALESCE(source_mapping_id::text, '')
 		FROM `+table+` WHERE `+col+` = $1::uuid ORDER BY position, name`, id)
 	if err != nil {
 		return nil, err
@@ -38,7 +38,7 @@ func loadLabFeatures(ctx context.Context, q labQuerier, table, col, id string) (
 	var out []lab.Feature
 	for rows.Next() {
 		var f lab.Feature
-		if err := rows.Scan(&f.ID, &f.Key, &f.Name, &f.Kind, &f.Unit, &f.Nominal, &f.Lower, &f.Upper, &f.Decimals, &f.Formula, &f.GaugeRequired, &f.Mode); err != nil {
+		if err := rows.Scan(&f.ID, &f.Key, &f.Name, &f.Kind, &f.Unit, &f.Nominal, &f.Lower, &f.Upper, &f.Decimals, &f.Formula, &f.GaugeRequired, &f.Mode, &f.Source); err != nil {
 			return nil, err
 		}
 		out = append(out, f)
@@ -90,6 +90,9 @@ type labItem struct {
 	// Keep: das Messmittel dieser Zelle bleibt, wie es gespeichert ist (reine Wertkorrektur) – es wird
 	// dann nicht neu geprüft, auch wenn es inzwischen gesperrt oder nicht mehr sichtbar ist.
 	Keep bool
+	// Source, SourceAt: Herkunft dieses Werts, wenn sie von der des Speicherns abweicht („conn“: aus einer Verbindung).
+	Source   string
+	SourceAt *time.Time
 }
 
 // labGaugeOK: darf mit diesem Messmittel gemessen werden? Gesperrt (Frist abgelaufen), extern oder
@@ -259,12 +262,16 @@ func labWriteValues(ctx context.Context, tx pgx.Tx, orderID string, feats []lab.
 		if p.num != nil {
 			raw = strconv.FormatFloat(*p.num, 'f', -1, 64)
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO lab_values (order_id, feature_id, piece, raw, num, ok, within, error, gauge_id, gauge_number, source, updated_by)
-			VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, $7, '', NULLIF($8,'')::uuid, $9, $10, NULLIF($11,'')::uuid)
+		src := source
+		if p.item.Source != "" {
+			src = p.item.Source
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO lab_values (order_id, feature_id, piece, raw, num, ok, within, error, gauge_id, gauge_number, source, updated_by, source_at)
+			VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, $7, '', NULLIF($8,'')::uuid, $9, $10, NULLIF($11,'')::uuid, $12)
 			ON CONFLICT (order_id, feature_id, piece) DO UPDATE SET raw = EXCLUDED.raw, num = EXCLUDED.num, ok = EXCLUDED.ok,
 				within = EXCLUDED.within, error = '', gauge_id = EXCLUDED.gauge_id, gauge_number = EXCLUDED.gauge_number,
-				source = EXCLUDED.source, updated_by = EXCLUDED.updated_by, updated_at = NOW()`,
-			orderID, p.f.ID, p.item.Piece, raw, p.num, p.ok, within, p.gauge.ID, p.gauge.Number, source, uid); err != nil {
+				source = EXCLUDED.source, source_at = EXCLUDED.source_at, updated_by = EXCLUDED.updated_by, updated_at = NOW()`,
+			orderID, p.f.ID, p.item.Piece, raw, p.num, p.ok, within, p.gauge.ID, p.gauge.Number, src, uid, p.item.SourceAt); err != nil {
 			componentLog("labor").Error().Err(err).Msg("wert speichern")
 			return 0, []string{database.UserError(err).Error()}
 		}
@@ -475,6 +482,16 @@ func (h *Handler) LabValuesWeb(w http.ResponseWriter, r *http.Request) {
 			items = append(items, it)
 		}
 	}
+	var got, why []string
+	if piece := labTakePiece(r, pieces); piece > 0 { // „Übernehmen“ an einem Stück: Werte aus Verbindungen
+		var take []labItem
+		if take, got, why, err = h.labTake(r, tx, id, piece, feats, old, r.PostForm); err != nil {
+			componentLog("labor").Error().Err(err).Msg("werte übernehmen")
+			labBack(w, r, id, "values", "", plainErr(err))
+			return
+		}
+		items = labMergeTake(items, take)
+	}
 	uid := getUser(r).ID
 	n, errs := labWriteValues(ctx, tx, id, feats, pieces, items, "manual", uid, h.labGaugeSightFor(r))
 	if len(errs) > 0 {
@@ -515,7 +532,7 @@ func (h *Handler) LabValuesWeb(w http.ResponseWriter, r *http.Request) {
 		n += int(tag.RowsAffected())
 	}
 	if n > 0 {
-		if _, err = tx.Exec(ctx, `UPDATE lab_orders SET updated_at = NOW(), updated_by = NULLIF($2,'')::uuid WHERE id = $1::uuid`, id, uid); err != nil {
+		if _, err = tx.Exec(ctx, `UPDATE lab_orders SET status = CASE WHEN status = 'delivered' THEN 'in_test' ELSE status END, updated_at = NOW(), updated_by = NULLIF($2,'')::uuid WHERE id = $1::uuid`, id, uid); err != nil {
 			labBack(w, r, id, "values", "", plainErr(err))
 			return
 		}
@@ -525,6 +542,17 @@ func (h *Handler) LabValuesWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch {
+	case len(why) > 0:
+		text := "Nicht übernommen: " + strings.Join(why, "; ") + "."
+		if len(got) > 0 {
+			text = "Übernommen: " + strings.Join(got, ", ") + ". " + text
+		}
+		if len(conflicts) > 0 {
+			text += " Nicht gespeichert, weil inzwischen geändert: " + strings.Join(conflicts, "; ") + "."
+		}
+		labBack(w, r, id, "values", "", text)
+	case len(got) > 0 && len(conflicts) == 0:
+		labBack(w, r, id, "values", "Übernommen: "+strings.Join(got, ", "), "")
 	case len(conflicts) > 0:
 		labBack(w, r, id, "values", "", fmt.Sprintf("%d Felder gespeichert. Nicht gespeichert, weil sie inzwischen von jemand anderem geändert wurden: %s. Die Tabelle zeigt den neuen Stand.", n, strings.Join(conflicts, "; ")))
 	case n == 0:
@@ -976,7 +1004,7 @@ func (h *Handler) LabImportApplyWeb(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if _, err = tx.Exec(ctx, `UPDATE lab_orders SET updated_at = NOW(), updated_by = NULLIF($2,'')::uuid WHERE id = $1::uuid`, id, getUser(r).ID); err == nil {
+	if _, err = tx.Exec(ctx, `UPDATE lab_orders SET status = CASE WHEN status = 'delivered' THEN 'in_test' ELSE status END, updated_at = NOW(), updated_by = NULLIF($2,'')::uuid WHERE id = $1::uuid`, id, getUser(r).ID); err == nil {
 		err = tx.Commit(ctx)
 		if err == nil || !labImportRestoreOnCommitErr(err) {
 			keep = false // gespeichert oder unklar: die Kennung bleibt verbraucht

@@ -46,3 +46,19 @@
   <template class="wa-brief-ribbon">{{range .Groups}}{{template "frame-ribbon-group" .}}{{end}}</template>
 </div>
 {{end}}
+
+{{/* Reiter „Laborprüfungen“ der Anlage (lab_nok.go, nur neuer Rahmen): Fragment /infrastructure/{id}/labor. */}}
+{{define "lab-infra"}}
+{{with .Err}}<div data-answer="err" class="alert alert-error" role="alert">{{.}}</div>{{end}}
+{{range .Warns}}<p class="alert alert-error"><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{t "Laborprüfung n.i.O. – noch nicht nachgeprüft"}}: <a href="/lab/{{.ID}}">{{.Number}} · {{.Title}}</a>{{with .InfraPath}} · {{.}}{{end}}</p>{{end}}
+{{if or .CanApply .CanNew}}<p style="display:flex;gap:var(--sp-2);flex-wrap:wrap">
+  {{if .CanApply}}<a class="btn btn-small" href="/lab/apply?anlage={{.InfraID}}"><i class="ti ti-send" aria-hidden="true"></i> {{t "Prüfung beantragen"}}</a>{{end}}
+  {{if .CanNew}}<a class="btn btn-small" href="/lab/new?anlage={{.InfraID}}"><i class="ti ti-plus" aria-hidden="true"></i> {{t "Neuer Prüfauftrag"}}</a>{{end}}
+  <a class="btn btn-small" href="/lab?anlage={{.InfraID}}"><i class="ti ti-list" aria-hidden="true"></i> {{t "In der Liste öffnen"}}</a></p>{{end}}
+{{if .Rows}}<div style="overflow-x:auto"><table><thead><tr><th>{{t "Prüfauftrag"}}</th><th>{{t "Prüfplan"}}</th><th>{{t "Anlage"}}</th><th>{{t "Zustand"}}</th><th>{{t "Ergebnis"}}</th><th>{{t "Fällig"}}</th></tr></thead>
+  <tbody>{{range .Rows}}<tr><td><a href="/lab/{{.ID}}">{{.Number}} · {{.Title}}</a></td><td>{{.PlanName}}</td><td>{{.InfraPath}}</td>
+    <td><span class="badge {{.StatusClass}}">{{t .StatusLabel}}</span></td><td>{{if .ResultLabel}}<span class="badge {{if eq .Result "ok"}}b-green{{else}}b-red{{end}}">{{t .ResultLabel}}</span>{{end}}</td>
+    <td>{{.DueText}}{{if .Overdue}} <span class="badge b-red">{{t "überfällig"}}</span>{{end}}</td></tr>{{end}}</tbody></table></div>
+  {{if .More}}<p class="rec-sub">{{t "Es werden die neuesten 50 gezeigt – alle stehen in der Liste der Prüfaufträge."}}</p>{{end}}
+{{else if not .Err}}<p class="rec-sub">{{t "An dieser Anlage gibt es noch keine Laborprüfungen."}}</p>{{end}}
+{{end}}

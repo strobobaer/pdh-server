@@ -474,7 +474,7 @@ func TestInfraHistoryFilterBoxesNeedViewRight(t *testing.T) {
 	// Wer alles sehen darf, bekommt alle Haken.
 	admin := e.infraViewer("Ada", "Alle")
 	e.grant(admin, permProjectsView, "")
-	if got := histPageModules(e, admin, root); len(got) != len(infraHistoryModules) {
+	if got := histPageModules(e, admin, root); len(got) != len(infraHistoryModules)-1 { // „Laborprüfungen“ gibt es nur im neuen Rahmen
 		t.Errorf("alle Rechte: %d von %d Haken", len(got), len(infraHistoryModules))
 	}
 }
