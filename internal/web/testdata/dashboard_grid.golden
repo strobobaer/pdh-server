@@ -354,6 +354,9 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       <div class="dw-cat-item" data-type="my_shifts" data-name="Meine Schichten" data-icon="ti-calendar-time" data-size="2" data-refresh="600" data-config="" data-dev="">
         <i class="ti ti-calendar-time"></i><div><b>Meine Schichten</b><small>Deine Schichten der nächsten 7 Tage</small></div>
         <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Meine Schichten hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
+      </div><div class="dw-cat-item" data-type="list_qr_phones" data-name="Meine verknüpften Handys" data-icon="ti-device-mobile-check" data-size="1" data-refresh="600" data-config="" data-dev="">
+        <i class="ti ti-device-mobile-check"></i><div><b>Meine verknüpften Handys</b><small>Deine Handys, mit denen du dich am PC per QR-Code anmeldest – nur für dich sichtbar</small></div>
+        <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Meine verknüpften Handys hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
       </div><div class="dw-cat-item" data-type="note" data-name="Notizzettel" data-icon="ti-note" data-size="1" data-refresh="0" data-config="note" data-dev="">
         <i class="ti ti-note"></i><div><b>Notizzettel</b><small>Eine persönliche Notiz, nur für dich sichtbar</small></div>
         <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Notizzettel hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
@@ -1303,6 +1306,9 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       <div class="dw-cat-item" data-type="my_shifts" data-name="Meine Schichten" data-icon="ti-calendar-time" data-size="2" data-refresh="600" data-config="" data-dev="">
         <i class="ti ti-calendar-time"></i><div><b>Meine Schichten</b><small>Deine Schichten der nächsten 7 Tage</small></div>
         <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Meine Schichten hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
+      </div><div class="dw-cat-item" data-type="list_qr_phones" data-name="Meine verknüpften Handys" data-icon="ti-device-mobile-check" data-size="1" data-refresh="600" data-config="" data-dev="">
+        <i class="ti ti-device-mobile-check"></i><div><b>Meine verknüpften Handys</b><small>Deine Handys, mit denen du dich am PC per QR-Code anmeldest – nur für dich sichtbar</small></div>
+        <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Meine verknüpften Handys hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
       </div><div class="dw-cat-item" data-type="note" data-name="Notizzettel" data-icon="ti-note" data-size="1" data-refresh="0" data-config="note" data-dev="">
         <i class="ti ti-note"></i><div><b>Notizzettel</b><small>Eine persönliche Notiz, nur für dich sichtbar</small></div>
         <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Notizzettel hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
