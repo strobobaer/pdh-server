@@ -43,7 +43,7 @@ type leisteView struct {
 	Desc, Lock               string
 	Pick                     []vorgPick
 	Points                   []*maintenance.TaskStep // Punkte der Stationen hier (Act „punkte“)
-	NeedWho                  bool // ohne Karte: eine Person wählen
+	NeedWho                  bool                    // ohne Karte: eine Person wählen
 }
 
 // Has: gibt es etwas Offenes? (gerade Gelöstes zählt nicht)

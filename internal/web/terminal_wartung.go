@@ -77,9 +77,9 @@ func (h *Handler) TerminalWartungPage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		type row struct {
-			it    terminalMaintItem
-			due   time.Time
-			infra string
+			it     terminalMaintItem
+			due    time.Time
+			infra  string
 			counts bool // der Termin zählt: nicht wartend oder unterbrochen
 		}
 		var all []row
