@@ -194,8 +194,10 @@ func loadListFaults(h *Handler, ctx context.Context, uid string, inst WidgetInst
 	}
 	marks := h.waitMarks(ctx, waiting)
 	var paused map[string]maintenance.PauseInfo
+	var late map[string]bool
 	if k.Key == "maintenance" {
 		paused = h.maintPaused(ctx, waiting)
+		late = h.maintLate(ctx, waiting)
 	}
 	today := localDayStart(time.Now())
 	// Fertigstellen: nur mit dem Recht der Art (der Abschluss-Assistent prüft je Vorgang noch einmal)
@@ -234,7 +236,7 @@ func loadListFaults(h *Handler, ctx context.Context, uid string, inst WidgetInst
 		}
 		if r.due != nil {
 			it.Due, it.DueClass = r.due.Format("02.01."), "b-gray"
-			if r.status != waitStatus {
+			if r.status != waitStatus || late[r.id] {
 				if r.due.Before(today) {
 					it.DueClass = "b-red"
 				} else if r.due.Format("2006-01-02") == today.Format("2006-01-02") {

@@ -180,7 +180,7 @@ func (h *Handler) maintTab(r *http.Request) *maintTabData {
 	day := sqlPlanDay("t", "t.due_date") // Wartende am Termin der Wiedervorlage
 	rows, err := h.db.Query(ctx, `
 		SELECT t.id::text, t.title, COALESCE(i.name, ''), COALESCE(t.assigned_to::text, ''), COALESCE(g.name, ''),
-		       COALESCE(p.estimated_min, 0), `+day+`, t.status::text = 'pending' 
+		       COALESCE(p.estimated_min, 0), `+day+`, NOT `+sqlDueCounts("maintenance", "t")+`
 		FROM maintenance_tasks t
 		LEFT JOIN infrastructure i ON i.id = t.infrastructure_id
 		LEFT JOIN user_groups g ON g.id = t.assigned_group_id

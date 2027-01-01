@@ -331,7 +331,7 @@ func (h *Handler) planMaintRows(ctx context.Context, from, to, now time.Time, de
 	if cond != "" {
 		cond = " AND " + cond
 	}
-	rows, err := h.db.Query(ctx, `SELECT t.due_date, t.title, i.name, t.status::text = 'pending', t.wait_until
+	rows, err := h.db.Query(ctx, `SELECT t.due_date, t.title, i.name, NOT `+sqlDueCounts("maintenance", "t")+`, t.wait_until
 		FROM maintenance_tasks t JOIN infrastructure i ON i.id = t.infrastructure_id
 		WHERE t.status::text IN ('open', 'in_progress', 'pending') AND t.archived_at IS NULL
 		  AND i.active AND i.hidden_at IS NULL

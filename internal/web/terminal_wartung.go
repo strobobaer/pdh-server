@@ -68,8 +68,8 @@ func (h *Handler) TerminalWartungPage(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Die Daten konnten nicht geladen werden.", http.StatusInternalServerError)
 			return
 		}
-		rows, err := h.db.Query(r.Context(), `SELECT id::text, title, status::text, due_date, COALESCE(infrastructure_id::text, '')
-			FROM maintenance_tasks WHERE (infrastructure_id = ANY($1::uuid[]) OR id = ANY($3::uuid[])) AND archived_at IS NULL AND status IN ('open','in_progress','pending')
+		rows, err := h.db.Query(r.Context(), `SELECT id::text, title, status::text, due_date, COALESCE(infrastructure_id::text, ''), `+sqlDueCounts("maintenance", "m")+`
+			FROM maintenance_tasks m WHERE (infrastructure_id = ANY($1::uuid[]) OR id = ANY($3::uuid[])) AND archived_at IS NULL AND status IN ('open','in_progress','pending')
 			ORDER BY `+urgency.OrderBy("priority", "due_date", "created_at", "id")+` LIMIT $2`, ids, terminalMaintScan, roundIDs(rounds))
 		if err != nil {
 			componentLog("terminal").Error().Err(err).Msg("wartungen lesen")
@@ -80,11 +80,12 @@ func (h *Handler) TerminalWartungPage(w http.ResponseWriter, r *http.Request) {
 			it    terminalMaintItem
 			due   time.Time
 			infra string
+			counts bool // der Termin zählt: nicht wartend oder unterbrochen
 		}
 		var all []row
 		for rows.Next() {
 			var x row
-			if rows.Scan(&x.it.ID, &x.it.Title, &x.it.Status, &x.due, &x.infra) == nil {
+			if rows.Scan(&x.it.ID, &x.it.Title, &x.it.Status, &x.due, &x.infra, &x.counts) == nil {
 				all = append(all, x)
 			}
 		}
@@ -99,7 +100,7 @@ func (h *Handler) TerminalWartungPage(w http.ResponseWriter, r *http.Request) {
 			if len(m.Items) >= terminalMaintShow {
 				continue
 			}
-			it.Due, it.Overdue = deDate(due), it.Status != waitStatus && due.Before(today)
+			it.Due, it.Overdue = deDate(due), x.counts && due.Before(today)
 			it.Status = statusLabel(it.Status)
 			if tree.ok(infra) {
 				it.Path = terminalPlantLabel(tree, infra)

@@ -353,7 +353,7 @@ func (h *Handler) vorgLoadOne(ctx context.Context, tree terminalPlantTree, typ, 
 	return items[0], true, nil
 }
 
-// vorgFillWait: Wiedervorlage der wartenden Vorgänge; sie sind nie überfällig.
+// vorgFillWait: Wiedervorlage der wartenden Vorgänge; überfällig ist davon nur eine unterbrochene Wartung.
 func (h *Handler) vorgFillWait(ctx context.Context, items []vorgItem) {
 	var ids []string
 	for _, it := range items {
@@ -361,12 +361,12 @@ func (h *Handler) vorgFillWait(ctx context.Context, items []vorgItem) {
 			ids = append(ids, it.ID)
 		}
 	}
-	marks := h.waitMarks(ctx, ids)
+	marks, late := h.waitMarks(ctx, ids), h.maintLate(ctx, ids)
 	for i := range items {
 		if until, ok := marks[items[i].ID]; ok {
 			items[i].Wait, items[i].WaitDue = waitBadge(ctxLang(ctx), until, time.Now())
 		}
-		if items[i].Group == "wait" {
+		if items[i].Group == "wait" && !late[items[i].ID] {
 			items[i].Overdue = false
 		}
 	}

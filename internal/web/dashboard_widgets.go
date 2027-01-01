@@ -495,7 +495,7 @@ func loadStatMaintenance(h *Handler, ctx context.Context, uid string, _ WidgetIn
 	// due_date ist ein Zeitpunkt – fällig ist alles bis einschließlich heute (Chip „Fällig“)
 	today := listToday() // beide Grenzen vom selben Tag (Mitternacht)
 	err := h.db.QueryRow(ctx, `SELECT COUNT(*), COUNT(*) FILTER (WHERE due_date < `+sqlDayAt(today, 0)+`) FROM maintenance_tasks r
-		WHERE status::text IN ('open','in_progress') AND due_date < `+sqlDayAt(today, 1)+` AND archived_at IS NULL`+cond, args...).Scan(&due, &overdue)
+		WHERE (status::text IN ('open','in_progress') OR `+sqlMaintLate("r")+`) AND due_date < `+sqlDayAt(today, 1)+` AND archived_at IS NULL`+cond, args...).Scan(&due, &overdue)
 	return statData{Value: fmt.Sprint(due), Sub: tr(ctxLang(ctx), "%d überfällig", overdue), Color: "amber", URL: "/maintenance?tab=items&chip=due", Alert: overdue > 0}, err
 }
 
@@ -680,6 +680,9 @@ func loadListMine(h *Handler, ctx context.Context, uid string, _ WidgetInstance,
 		}
 	}
 	marks := h.waitMarks(ctx, waiting)
+	for id := range h.maintLate(ctx, waiting) { // unterbrochene Wartung: ihr Termin zählt
+		delete(marks, id)
+	}
 	for _, w := range rows {
 		k, id, title, status, due := w.Type, w.ID, w.Title, w.Status, w.Due
 		if !can(perm[k]) {
@@ -724,7 +727,7 @@ func loadListMine(h *Handler, ctx context.Context, uid string, _ WidgetInstance,
 func loadListMaintenance(h *Handler, ctx context.Context, uid string, _ WidgetInstance, _ func(string) bool) (any, error) {
 	cond, args := sightSQL(h.scopeForUserID(ctx, uid), "maintenance_task", "m", 0)
 	rows, err := h.db.Query(ctx, `
-		SELECT m.id::text, `+vorgnr.SQL(vorgnr.Wartung, "m")+`, m.title, COALESCE(i.name, ''), m.due_date::date, m.status::text, m.wait_until, COALESCE(m.priority::text, '')
+		SELECT m.id::text, `+vorgnr.SQL(vorgnr.Wartung, "m")+`, m.title, COALESCE(i.name, ''), m.due_date::date, CASE WHEN `+sqlMaintLate("m")+` THEN 'open' ELSE m.status::text END, m.wait_until, COALESCE(m.priority::text, '')
 		FROM maintenance_tasks m LEFT JOIN infrastructure i ON i.id = m.infrastructure_id
 		WHERE m.status::text IN ('open','in_progress','pending') AND m.archived_at IS NULL AND `+sqlPlanDay("m", "m.due_date::date")+` <= CURRENT_DATE + 7`+cond+`
 		ORDER BY `+urgency.OrderBy("m.priority", sqlPlanDay("m", "m.due_date::date"), "m.created_at", "m.id")+` LIMIT 6`, args...)

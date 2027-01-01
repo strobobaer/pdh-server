@@ -242,7 +242,10 @@ func (h *Handler) MaintenancePage(w http.ResponseWriter, r *http.Request) {
 				openTasks = append(openTasks, p.OpenTaskID)
 			}
 		}
-		waiting := h.waitMarks(ctx, openTasks) // Wartende sind nie überfällig
+		waiting := h.waitMarks(ctx, openTasks) // Wartende sind nie überfällig, unterbrochene schon
+		for id := range h.maintLate(ctx, openTasks) {
+			delete(waiting, id)
+		}
 		for _, p := range plans {
 			if !planScope.OK(p.ID) {
 				continue
@@ -437,7 +440,7 @@ func (h *Handler) maintYearRows(ctx context.Context, data *MaintenancePageData, 
 	for _, m := range marks {
 		markIDs = append(markIDs, m.TaskID)
 	}
-	waiting := h.waitMarks(ctx, markIDs)
+	waiting, late := h.waitMarks(ctx, markIDs), h.maintLate(ctx, markIDs)
 	for _, p := range plans {
 		if !scope.OK(p.ID) {
 			continue
@@ -472,7 +475,9 @@ func (h *Handler) maintYearRows(ctx context.Context, data *MaintenancePageData, 
 				due := m.Due
 				openDue = &due
 				day, mark := m.Due, yearMark{Kind: kind, TaskID: m.TaskID}
-				if until, ok := waiting[m.TaskID]; ok {
+				if late[m.TaskID] { // unterbrochen: der Termin zählt
+					mark.Note = "unterbrochen"
+				} else if until, ok := waiting[m.TaskID]; ok {
 					// wartet: nie überfällig; im angezeigten Jahr am Termin der Wiedervorlage
 					mark.Kind, mark.Note = "open", "wartet"
 					if until != nil {
@@ -862,7 +867,11 @@ func (h *Handler) MaintenanceTaskDetail(w http.ResponseWriter, r *http.Request) 
 		DueDate: deDate(t.DueDate), DueDateISO: t.DueDate.Local().Format("2006-01-02"), Notes: t.Notes,
 		CreatedAt: t.CreatedAt.Local().Format("02.01.2006 15:04"), GroupName: t.GroupName, IsOpen: t.IsOpen(),
 	}
-	v.Overdue = v.IsOpen && recordOverdue(string(t.Status), localDate(t.DueDate), time.Now())
+	status := string(t.Status)
+	if status == waitStatus && h.maintLate(ctx, []string{id})[id] {
+		status = "open" // unterbrochen: der Termin zählt
+	}
+	v.Overdue = v.IsOpen && recordOverdue(status, localDate(t.DueDate), time.Now())
 	if t.StartedAt != nil {
 		v.StartedAt = t.StartedAt.Local().Format("02.01.2006 15:04")
 	}

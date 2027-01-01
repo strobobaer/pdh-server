@@ -203,7 +203,7 @@ type plantSource struct {
 var plantSources = map[string]plantSource{
 	"fault": {"fault", "wf", "faults", `status IN ('detected','analyzing','in_progress','pending') AND archived_at IS NULL`,
 		[]string{"faults.view", "faults.edit", "faults.resolve"}},
-	"maintenance": {"maintenance_task", "wm", "maintenance_tasks", `status::text IN ('open','in_progress') AND archived_at IS NULL AND due_date < {heute}`,
+	"maintenance": {"maintenance_task", "wm", "maintenance_tasks", `(status::text IN ('open','in_progress') OR ` + sqlMaintLate("wm") + `) AND archived_at IS NULL AND due_date < {heute}`,
 		[]string{"maintenance.view", "maintenance.edit", "maintenance.complete"}},
 	"ticket": {"ticket", "wt", "tickets", `status::text IN ('open','in_progress','pending') AND archived_at IS NULL`,
 		[]string{"tickets.view", "tickets.edit", "tickets.resolve"}},
@@ -261,7 +261,7 @@ func (h *Handler) sightIDs(ctx context.Context, s *deptScope, ref string, ids []
 // plantOpen: die offenen Vorgänge einer Quelle an den Knoten. Tickets samt denen der Meldungen an der
 // Anlage (infra_nok_tickets), auch wenn das Ticket inzwischen woanders liegt – wie im Aggregat.
 func (h *Handler) plantOpen(ctx context.Context, src plantSource, nodes []string) ([]string, error) {
-	q := `SELECT id::text FROM ` + src.table + ` WHERE infrastructure_id = ANY($1::uuid[]) AND ` + strings.ReplaceAll(src.open, "{heute}", sqlDayStart(0))
+	q := `SELECT id::text FROM ` + src.table + ` ` + src.alias + ` WHERE infrastructure_id = ANY($1::uuid[]) AND ` + strings.ReplaceAll(src.open, "{heute}", sqlDayStart(0))
 	if src.ref == "ticket" {
 		q += ` UNION SELECT y.id::text FROM infra_nok_tickets x JOIN tickets y ON y.id = x.ticket_id
 			WHERE x.kind = '' AND x.infrastructure_id = ANY($1::uuid[])

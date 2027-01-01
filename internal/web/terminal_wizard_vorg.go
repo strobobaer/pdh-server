@@ -258,7 +258,7 @@ func (h *Handler) TerminalWizardVorgDetail(d terminalWizardDef) http.HandlerFunc
 			}
 			out["desc"] = desc
 			if due != nil {
-				out["due"], out["overdue"] = deDate(*due), status != waitStatus && due.Before(localDayStart(time.Now()))
+				out["due"], out["overdue"] = deDate(*due), (status != waitStatus || h.maintLate(r.Context(), []string{it.ID})[it.ID]) && due.Before(localDayStart(time.Now()))
 			}
 		}
 		w.Header().Set("Cache-Control", "no-store")

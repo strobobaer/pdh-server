@@ -55,6 +55,16 @@ func RunningCond(task, user string) string {
 			AND rw.started_at > now() - interval '` + runningFor + `'` + who("rw") + `))`
 }
 
+// PausedCond: SQL-Bedingung „der Auftrag ist unterbrochen“, gleichbedeutend mit PauseInfo.Paused. t = Alias der
+// Tabelle maintenance_tasks.
+func PausedCond(t string) string {
+	return `(` + t + `.status::text = 'pending'
+		AND COALESCE((SELECT pl.end_kind IN ('` + EndPaused + `', '` + EndAuto + `') FROM maintenance_task_sessions pl
+			WHERE pl.task_id = ` + t + `.id AND pl.ended_at IS NOT NULL ORDER BY pl.ended_at DESC, pl.id DESC LIMIT 1), false)
+		AND NOT EXISTS (SELECT 1 FROM maintenance_task_sessions po WHERE po.task_id = ` + t + `.id AND po.ended_at IS NULL)
+		AND NOT ` + RunningCond(t+".id", "") + `)`
+}
+
 // RunningTx: läuft am Auftrag eine Uhr oder Terminal-Arbeit (userID leer = irgendeiner Person)?
 func RunningTx(ctx context.Context, tx pgx.Tx, taskID, userID string) (yes bool, err error) {
 	q, args := RunningCond("$1::uuid", ""), []any{taskID}

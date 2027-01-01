@@ -17,6 +17,7 @@ import (
 
 	"pdh/internal/core/duedate"
 	"pdh/internal/core/waitdate"
+	"pdh/internal/modules/maintenance"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -76,8 +77,46 @@ func waitIsDue(status string, until *time.Time, now time.Time) bool {
 	return status == waitStatus && until != nil && !until.IsZero() && !until.After(localDate(now))
 }
 
-// sqlNotWaiting gehört zu jeder Bedingung „überfällig“ (a = Alias der Vorgangstabelle).
+// sqlNotWaiting gehört zu jeder Bedingung „überfällig“ (a = Alias der Vorgangstabelle); bei Wartungen sqlDueCounts.
 func sqlNotWaiting(a string) string { return a + `.status::text <> '` + waitStatus + `'` }
+
+// sqlMaintLate: unterbrochene Wartung ohne Wiedervorlage – ihr Termin zählt wie bei jeder offenen (Anwender 01.01.2027).
+// Mit eingetragener Wiedervorlage gilt deren Termin.
+func sqlMaintLate(a string) string {
+	return `(` + a + `.wait_until IS NULL AND ` + maintenance.PausedCond(a) + `)`
+}
+
+// sqlDueCounts: wie sqlNotWaiting, für die Art ref (auch „maintenance“): unterbrochene Wartungen zählen mit.
+func sqlDueCounts(ref, a string) string {
+	if ref == "maintenance" || ref == "maintenance_task" {
+		return `(` + sqlNotWaiting(a) + ` OR ` + sqlMaintLate(a) + `)`
+	}
+	return sqlNotWaiting(a)
+}
+
+// maintLate: die unter den Aufträgen ids, für die sqlMaintLate gilt. Ein Lesefehler lässt nur die Kennzeichnung weg.
+func (h *Handler) maintLate(ctx context.Context, ids []string) map[string]bool {
+	out := map[string]bool{}
+	if h.db == nil || len(ids) == 0 {
+		return out
+	}
+	rows, err := h.db.Query(ctx, `SELECT m.id::text FROM maintenance_tasks m WHERE m.id::text = ANY($1) AND m.archived_at IS NULL AND `+sqlMaintLate("m"), ids)
+	if err != nil {
+		componentLog("wartung").Warn().Err(err).Msg("unterbrochene aufträge lesen")
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		if rows.Scan(&id) == nil {
+			out[id] = true
+		}
+	}
+	if err := rows.Err(); err != nil {
+		componentLog("wartung").Warn().Err(err).Msg("unterbrochene aufträge lesen")
+	}
+	return out
+}
 
 // sqlPlanDay: Tag, an dem ein Vorgang in Kalender, Planer und Terminal steht: wartend am
 // Termin der Wiedervorlage (vergangene unter heute), sonst am bisherigen Tag (dueExpr, DATE).

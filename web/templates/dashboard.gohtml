@@ -62,7 +62,7 @@ var dashGanttItems = [
    running: {{if .IsRunning}}true{{else}}false{{end}}, unassigned: {{if .IsUnassigned}}true{{else}}false{{end}},
    upcoming: {{if .IsUpcoming}}true{{else}}false{{end}}, later: {{if .IsLater}}true{{else}}false{{end}},
    color:'{{.Color}}', url:'{{.DetailURL}}', dueEndpoint:'{{.DueDateEndpoint}}',
-   wait:'{{.Wait}}', waitDue: {{if .WaitDue}}true{{else}}false{{end}},
+   wait:'{{.Wait}}', waitDue: {{if .WaitDue}}true{{else}}false{{end}}, late: {{if .Late}}true{{else}}false{{end}},
    prio:'{{.Priority}}', creator:'{{.Creator}}', assignee:'{{.Assignee}}', st:'{{.StatusKey}}', stl:'{{.StatusText}}', archived: {{if .Archived}}true{{else}}false{{end}}},
 {{end}}
 ];
@@ -135,7 +135,7 @@ var DV_LABEL = {fault:'Störung', ticket:'Ticket', maintenance:'Wartung', task:'
 // Text des Fertigstellen-Knopfs je Art (wie im Arbeitsbereich)
 var DV_DONE = {fault:'Beheben', ticket:'Abschließen', maintenance:'Durchführen', task:'Erledigen'};
 function dvToday(){ return formatDateISO(new Date()); }
-function dvOverdue(t){ return !t.done && !t.provisional && t.st !== 'pending' && t.end < dvToday(); }
+function dvOverdue(t){ return !t.done && !t.provisional && (t.st !== 'pending' || t.late) && t.end < dvToday(); }
 function dvFilter(boxId, storageKey, onChange, withLater){
   var state = {fault:true, ticket:true, maintenance:true, task:true, overdue:false, unassigned:false, later:false};
   try{ Object.assign(state, JSON.parse(localStorage.getItem(storageKey) || '{}')); }catch(e){}

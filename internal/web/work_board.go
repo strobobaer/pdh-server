@@ -681,9 +681,30 @@ func (h *Handler) workCards(r *http.Request, k workKind, where, order string, cl
 	h.workOriginTexts(r, k, out)
 	h.workPlannedFlags(ctx, k, out)
 	if !closed {
+		h.workLate(ctx, k, out)
 		h.workPauseFlags(r, k, out)
 	}
 	return out
+}
+
+// workLate: unterbrochene Wartungen ohne Wiedervorlage sind fällig und überfällig wie jede offene.
+func (h *Handler) workLate(ctx context.Context, k workKind, cards []workCard) {
+	if k.Key != "maintenance" {
+		return
+	}
+	var ids []string
+	for _, c := range cards {
+		if c.Status == waitStatus {
+			ids = append(ids, c.ID)
+		}
+	}
+	late, today := h.maintLate(ctx, ids), localDayStart(time.Now())
+	for i := range cards {
+		if c := &cards[i]; late[c.ID] && !c.dueAt.IsZero() {
+			dl := time.Date(c.dueAt.Year(), c.dueAt.Month(), c.dueAt.Day(), 0, 0, 0, 0, time.Local)
+			c.Overdue, c.DueNow = dl.Before(today), !dl.After(today)
+		}
+	}
 }
 
 // taskWeekEnd: Sonntag der Woche von day (Woche ab Montag).

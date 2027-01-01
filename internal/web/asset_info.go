@@ -286,12 +286,12 @@ func (h *Handler) assetOpenItems(ctx context.Context, k copilotKind, cond string
 	}
 	scopeCond, scopeArgs := sightSQL(scope, k.ScopeRef, "r", 1)
 	q := fmt.Sprintf(`SELECT r.id::text, r.%s, r.status::text, %s,
-			COALESCE(to_char(r.due_date, 'DD.MM.YYYY'), ''), COALESCE(r.due_date < NOW() AND r.status::text <> 'pending', false),
+			COALESCE(to_char(r.due_date, 'DD.MM.YYYY'), ''), COALESCE(r.due_date < NOW() AND %s, false),
 			COALESCE(r.infrastructure_id::text, ''), COALESCE(i.name, '')
 		FROM %s r LEFT JOIN infrastructure i ON i.id = r.infrastructure_id
 		WHERE %s AND %s AND r.archived_at IS NULL%s
 		ORDER BY %s LIMIT %d`,
-		k.TitleCol, prio, k.Table, cond, copilotOpenCond, scopeCond, urgency.OrderBy(prio, "r.due_date", "r.created_at", "r.id"), assetOpenLimit+1)
+		k.TitleCol, prio, sqlDueCounts(k.Key, "r"), k.Table, cond, copilotOpenCond, scopeCond, urgency.OrderBy(prio, "r.due_date", "r.created_at", "r.id"), assetOpenLimit+1)
 	rows, err := h.db.Query(ctx, q, append([]any{arg}, scopeArgs...)...)
 	if err != nil {
 		componentLog("asset-info").Warn().Err(err).Str("art", k.Key).Msg("offene vorgaenge nicht ladbar")

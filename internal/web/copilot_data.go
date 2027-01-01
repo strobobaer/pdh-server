@@ -181,7 +181,7 @@ func copilotTools() []faults.CopilotTool {
 				"asset":      map[string]any{"type": "string", "description": "Name (oder Teil davon) einer Anlage – Unteranlagen zählen mit"},
 				"since_days": map[string]any{"type": "integer", "description": "nur in den letzten N Tagen angelegt"},
 				"mine":       map[string]any{"type": "boolean", "description": "nur, wo die fragende Person zugewiesen oder verantwortlich ist"},
-				"overdue":    map[string]any{"type": "boolean", "description": "nur überfällige (Fälligkeit überschritten, nicht erledigt; wartende zählen nicht)"},
+				"overdue":    map[string]any{"type": "boolean", "description": "nur überfällige (Fälligkeit überschritten, nicht erledigt; wartende zählen nicht, unterbrochene Wartungen schon)"},
 				"limit":      map[string]any{"type": "integer", "description": "Standard 20, max. 50"},
 			}, Required: []string{"type"}},
 		{Name: "asset_overview", Description: "Überblick über eine Anlage: Pfad, Stammdaten, Unteranlagen, offene Störungen/Tickets/Wartungen, letzte gelöste Störungen mit Lösung, anstehende Wartungen, aktuelle Messwerte aus dem Import und eingebaute Ersatzteile.",
@@ -558,7 +558,7 @@ func (d *copilotData) listRecords(ctx context.Context, typ, status, asset string
 		dueCol = "r.end_date"
 	}
 	if overdue {
-		w += " AND " + dueCol + " < CURRENT_DATE AND r.status::text <> 'pending' AND " + copilotOpenCond
+		w += " AND " + dueCol + " < CURRENT_DATE AND " + sqlDueCounts(k.Key, "r") + " AND " + copilotOpenCond
 	}
 	prio := "''"
 	if k.PrioCol != "" {
@@ -933,7 +933,7 @@ func (d *copilotData) dueMaintenance(ctx context.Context, days int, asset string
 		args = append(args, d.assetSubtreeIDs(ctx, asset))
 		w += fmt.Sprintf(" AND r.infrastructure_id::text = ANY($%d)", len(args))
 	}
-	rows, err := d.h.db.Query(ctx, `SELECT r.id::text, r.title, coalesce(i.name,''), to_char(r.due_date,'DD.MM.YYYY'), r.due_date < CURRENT_DATE AND r.status::text <> 'pending',
+	rows, err := d.h.db.Query(ctx, `SELECT r.id::text, r.title, coalesce(i.name,''), to_char(r.due_date,'DD.MM.YYYY'), r.due_date < CURRENT_DATE AND `+sqlDueCounts("maintenance", "r")+`,
 		CASE WHEN r.status::text = 'pending' THEN coalesce(to_char(r.wait_until,'DD.MM.YYYY'),'ohne Termin') ELSE '' END,
 		coalesce((SELECT string_agg(u.first_name||' '||u.last_name, ', ' ORDER BY ra.position) FROM record_assignees ra JOIN users u ON u.id = ra.user_id WHERE ra.ref_type = 'maintenance_task' AND ra.ref_id = r.id),'')
 		FROM maintenance_tasks r LEFT JOIN infrastructure i ON i.id = r.infrastructure_id `+w+` ORDER BY `+urgency.OrderBy("r.priority", "r.due_date", "r.created_at", "r.id")+` LIMIT 40`, args...)
