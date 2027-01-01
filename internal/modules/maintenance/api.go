@@ -395,7 +395,7 @@ func (h *Handler) SaveStep(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, mayReset := h.measureAccess(r)
 	s, err := h.svc.SaveStepWith(ctx, StepSave{TaskID: chi.URLParam(r, "id"), StepRef: chi.URLParam(r, "stepID"),
-		Value: in.Value, Done: in.Done, UserID: uid(r), Version: in.Version,
+		Value: in.Value, Done: in.Done, UserID: uid(r), Version: in.Version, Via: "api",
 		MeterReset: in.Reset, Note: in.Note, ConfirmRise: in.Confirm, ConfirmPlausible: in.ConfirmPlausible, MayReset: mayReset})
 	if err != nil {
 		fail(w, err)

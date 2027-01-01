@@ -332,7 +332,7 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
       if(S.onCancel){ try{ S.onCancel(); }catch(e){} }
     }
     S = {type, id, step: 0, info: null, parts: [], done: done || null, busy: false, token: opts.token || '', who: opts.who || '', pre: opts.pre || [],
-      target: opts.target || '', wait: opts.wait || null, onDone: typeof opts.onDone === 'function' ? opts.onDone : null, onCancel: typeof opts.onCancel === 'function' ? opts.onCancel : null, ok: false};
+      target: opts.target || '', wait: opts.wait || null, opened: new Date().toISOString(), onDone: typeof opts.onDone === 'function' ? opts.onDone : null, onCancel: typeof opts.onCancel === 'function' ? opts.onCancel : null, ok: false};
     clearMat();
     $('cw-msg').textContent = ''; $('cw-msg').className = 'cw-msg';
     $('cw-noparts').checked = false; $('cw-comment').value = typeof opts.comment === 'string' ? opts.comment : ''; $('cw-cause').value = '';
@@ -708,7 +708,7 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
     try{
       const res = await api('/complete/' + S.type + '/' + S.id + '/steps/' + encodeURIComponent(c.id), {method: 'POST', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({value: c.item_type === 'checkbox' ? '' : String(c.value || '').trim(), done: !!c.done, version: c.version == null ? 0 : c.version,
-          reset: !!c.reset, note: (c.reset || c.sure) ? (c.note || '') : '', confirm: !!c.sure && !c.plaus, confirm_plausible: !!c.sure && !!c.plaus})});
+          reset: !!c.reset, note: (c.reset || c.sure) ? (c.note || '') : '', confirm: !!c.sure && !c.plaus, confirm_plausible: !!c.sure && !!c.plaus, opened_at: S.opened})});
       if(res.status === 409){
         const d = await res.clone().json().catch(() => null);
         if(d && d.conflict && d.data){

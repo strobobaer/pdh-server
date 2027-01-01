@@ -1157,6 +1157,7 @@ func (h *Handler) CompletionStepWeb(w http.ResponseWriter, r *http.Request) {
 		Note             string `json:"note"`
 		Confirm          bool   `json:"confirm"`
 		ConfirmPlausible bool   `json:"confirm_plausible"`
+		OpenedAt         string `json:"opened_at"` // Öffnen des Assistenten = Beginn des Abschnitts (RFC 3339)
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 16<<10)).Decode(&in); err != nil {
 		completionJSON(w, http.StatusBadRequest, map[string]any{"success": false, "error": tr(lang, "ungültige Daten")})
@@ -1171,6 +1172,7 @@ func (h *Handler) CompletionStepWeb(w http.ResponseWriter, r *http.Request) {
 	step, err := h.maint.SaveStepWith(h.stepContext(r), maintenance.StepSave{TaskID: id, StepRef: chi.URLParam(r, "stepID"),
 		Value: in.Value, Done: in.Done, UserID: getUser(r).ID, Version: in.Version,
 		MeterReset: in.Reset, Note: in.Note, ConfirmRise: in.Confirm, ConfirmPlausible: in.ConfirmPlausible, MayReset: h.mayResetMeter(r),
+		Via: h.completionVia(r), OpenedAt: parseOpenedAt(in.OpenedAt),
 		Strict: true}) // ohne Version (vor dem Update geöffnete Seite): Wert einer anderen Person → 409
 	var conflict *maintenance.StepConflict
 	var lower *readings.LowerError

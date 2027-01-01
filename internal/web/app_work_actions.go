@@ -372,7 +372,7 @@ func (h *Handler) AppWorkStepAPI(w http.ResponseWriter, r *http.Request) {
 				return appForbiddenErr{msgConstructionLocked}
 			}
 			_, err := h.maint.SaveStepWith(maintenance.WithPrevHidden(ctx, h.prevHidden(r)), maintenance.StepSave{TaskID: id, StepRef: stepID, Value: in.Value, Done: in.Done,
-				UserID: uid, Version: in.Version, MeterReset: in.Reset, Note: in.Note, ConfirmRise: in.Confirm,
+				UserID: uid, Version: in.Version, Via: "app", MeterReset: in.Reset, Note: in.Note, ConfirmRise: in.Confirm,
 				PlausMarkOnly: true, // die App kann die Rückfrage „Wert stimmt“ noch nicht: nur kennzeichnen
 				MayReset:      h.mayResetMeter(r)})
 			if errors.Is(err, maintenance.ErrStepNotFound) {

@@ -245,7 +245,8 @@ func (k kind) children() []child {
 		out = append(out, own("fault_analyses", "z.id"))
 	case "maintenance_task":
 		out = append(out, own("maintenance_task_steps", "z.id, z.value, z.done, z.checked_at"), own("task_checklist_logs", "z.id, z.checked, z.text_value, z.number_value, z.selected, z.ok, z.note"),
-			own("asset_readings", "z.id, z.value, z.voided_at"), own("protocols", "z.id, z.state, z.version"))
+			own("asset_readings", "z.id, z.value, z.voided_at"), own("protocols", "z.id, z.state, z.version"),
+			own("maintenance_task_sessions", "z.id, z.end_kind, z.note"))
 	}
 	return out
 }
@@ -302,6 +303,9 @@ func DirectTimes(alias, id string) string { return timecheck.DirectAssetTimes(al
 func (k kind) query() string {
 	running := exists("time_entries", "z.ref_type::text = '"+k.ref+"' AND z.ref_id = r.id AND z.ended_at IS NULL") + " OR " +
 		exists("work_sessions", "z.ref_type = '"+k.ref+"' AND z.ref_id = r.id AND z.time_entry_id IS NULL")
+	if k.name == "maintenance_task" { // offener Abschnitt: seine Zeit ist noch nicht gebucht
+		running += " OR " + exists("maintenance_task_sessions", "z.task_id = r.id AND z.ended_at IS NULL")
+	}
 	cases := func(list [][2]string) string {
 		var b strings.Builder
 		b.WriteString("CASE")
