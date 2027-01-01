@@ -388,6 +388,7 @@ func (h *Handler) zeitCtxFor(r *http.Request, p terminalPage, uid string) (*zeit
 	}
 	c.Act = act
 	c.Tree = h.terminalPlantTree(r, p.InfraID, p.Name)
+	c.Tree.Round = h.roundSight(r, act)
 	var first, last, uname string
 	_ = h.db.QueryRow(r.Context(), `SELECT first_name, last_name, username FROM users WHERE id = $1::uuid`, uid).Scan(&first, &last, &uname)
 	c.TermName = displayUserName(first, last, uname)

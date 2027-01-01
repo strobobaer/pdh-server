@@ -227,7 +227,12 @@ func TestFirstStepOpensSession(t *testing.T) {
 	}
 	_, err = e.pool.Exec(e.ctx, `UPDATE maintenance_tasks SET status='pending' WHERE id=$1::uuid`, task)
 	e.must(err)
-	save(3, eva, "pdh", nil) // unveränderter Punkt zählt auch als Arbeit
+	save(3, eva, "pdh", nil) // Wiederholung ohne Änderung: kein Weitermachen
+	if e.status(task) != "pending" {
+		t.Fatal("ein unveränderter Punkt holt den Auftrag nicht aus „wartet“")
+	}
+	_, err = e.svc.SaveStepWith(e.ctx, StepSave{TaskID: task, StepRef: rows[3].ID, Done: false, UserID: eva, Via: "pdh"}) // geändert
+	e.must(err)
 	if e.status(task) != "in_progress" {
 		t.Fatal("aus „wartet“ geht es beim nächsten Punkt auf „in Arbeit“")
 	}

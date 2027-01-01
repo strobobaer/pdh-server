@@ -16,9 +16,10 @@ im Kapitel „Versionen & Updates“ an.
 - Wartung: Wartungen und Rundgänge mit Checkliste lassen sich jederzeit unterbrechen. Das PDH bucht die Zeit bis dahin, und der Auftrag bleibt für die nächste Person offen.
 - Wartung: Beim Unterbrechen kannst du eine Notiz für den Nächsten schreiben. Weitermachen geht an jedem Gerät, genau am nächsten offenen Punkt.
 - Wartung: Im Auftrag zeigt die Karte „Abschnitte“, wer wann an welcher Station gearbeitet hat, mit Notiz und gebuchter Zeit.
-- Wartung: Wer das Unterbrechen vergisst, verliert keine Zeit: Nach 2 Stunden ohne neuen Punkt steht sie unbestätigt in den Zeitbuchungen.
+- Wartung: Wer das Unterbrechen vergisst oder ohne Zeit abschließt, verliert keine Zeit: Sie steht unbestätigt in den Zeitbuchungen. War ein Teil schon gebucht, kommt jede freie Lücke als eigener Vorschlag.
+- Wartung: Läuft beim Unterbrechen deine Zeit an einem anderen Vorgang, wird sie beendet und voll gebucht.
 - Dashboard: Das Widget „Unterbrochene Wartungen“ zeigt Rundgänge und Wartungen, die jemand unterbrochen hat.
-- Terminal: Das Terminal zeigt auch Rundgänge, die nur mit einer Station durch seine Anlage führen („Station 3 von 5 hier“), und öffnet die Checkliste gleich an dieser Station.
+- Terminal: Das Terminal zeigt auch Rundgänge, die nur mit einer Station durch seine Anlage führen („Station 3 von 5 hier“), und öffnet die Checkliste gleich an dieser Station. Gezeigt werden sie nur, wenn die Karte oder das Terminal Wartungen der Abteilung sehen darf.
 - PDH-App: Der Server liefert der App jetzt Stationen, Übergabe-Notiz und „Unterbrechen“ für Rundgänge. Sichtbar wird das mit der nächsten App-Version.
 
 ### Geändert

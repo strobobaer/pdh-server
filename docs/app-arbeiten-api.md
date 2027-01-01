@@ -45,6 +45,11 @@ Arbeitet an einer Wartung noch jemand anderes, kommt beim Abschließen 409 mit `
 `others_open: ["Eva Muster (Station 2)"]`. Nachfragen und mit `close_others: true` und neuer Kennung erneut senden: Der Abschnitt
 der anderen Person endet ohne Buchung, ihre Zeit kommt als Vorschlag in die Zeiterfassung.
 
+Der ältere Kurzweg `POST /work/{type}/{id}/finish` verhält sich ab Server 0.82.538 genauso: 409 `app_conflict` mit `others_open`,
+bevor etwas gespeichert ist; bestätigen mit `close_others: true`. Ältere Apps kennen das Feld nicht und zeigen nur den Satz –
+dann am PC oder mit der neuen App abschließen. `/finish` erfasst keine Zeit: Die Zeit des eigenen Abschnitts kommt als Vorschlag,
+der Hinweis darauf steht in `hint`.
+
 ## 3a. Rundgang: Stationen, Unterbrechen, Weitermachen (ab Server 0.82.538)
 
 Alles hier kommt zusätzlich. Ein älterer Server kennt `/pause` nicht (404 ohne `code`) und liefert die Felder nicht.
@@ -53,8 +58,8 @@ Alles hier kommt zusätzlich. Ein älterer Server kennt `/pause` nicht (404 ohne
 `checked_at` (oder `null`) und `filled` (erfasst), dazu:
 
 - `stations`: `[{"id","no","name","done","total"}]` in der Reihenfolge des Rundgangs; ohne Rundgang `[]`.
-- `pause`: letzte Unterbrechung `{"by","at","station","station_no","station_count","note","auto"}` oder `null`. `auto`: nach zwei
-  Stunden ohne Punkt von selbst unterbrochen. `at` ist fertiger Text („10:42“, an anderen Tagen „31.12. 10:42“).
+- `pause`: letzte Unterbrechung `{"by","at","station","station_no","station_count","note","note_by","auto"}` oder `null`. `auto`: nach zwei
+  Stunden ohne Punkt von selbst unterbrochen; die Notiz davor bleibt stehen, `note_by` nennt dann, wer sie schrieb (fehlt, wenn `by`). `at` ist fertiger Text („10:42“, an anderen Tagen „31.12. 10:42“).
 - `sessions_open`: wer außer der angemeldeten Person gerade daran arbeitet `[{"name","station_no"}]`. Lesen ändert nichts.
 
 Der erste gespeicherte Punkt (`POST …/steps/{stepID}`, immer mit `version`) beginnt den Abschnitt der Person. Weitermachen heißt

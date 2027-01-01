@@ -70,7 +70,7 @@
     </div>{{with .Pause}}
     <div class="card md-pause">
       <div class="wait-line"><span class="wait-mark pause-mark"><i class="ti ti-player-pause" aria-hidden="true"></i> {{.Text}}</span><span>{{.By}} · {{.At}}{{with .Station}} · {{.}}{{end}}</span></div>
-      {{with .Note}}<p class="md-notes">{{.}}</p>{{end}}
+      {{if .Note}}<p class="md-notes">{{with .NoteBy}}{{.}}: {{end}}{{.Note}}</p>{{end}}
     </div>{{end}}
     {{else}}
     <div class="card md-done">

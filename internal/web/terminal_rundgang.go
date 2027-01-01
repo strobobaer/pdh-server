@@ -24,7 +24,8 @@ type terminalRound struct {
 }
 
 // terminalRounds: offene Rundgänge mit einer Station im Anlagenbaum. Liegt der Bereich des Auftrags in einer Anlage
-// im Bau, die die Person nicht sieht, fehlt er.
+// im Bau, die die Person nicht sieht, oder fehlt das Ansichtsrecht für den Auftrag (tree.Round), fehlt er: Titel und
+// Zuständige einer fremden Abteilung stehen sonst am Bildschirm.
 func (h *Handler) terminalRounds(ctx context.Context, tree terminalPlantTree) (map[string]terminalRound, error) {
 	if h.db == nil {
 		return nil, nil
@@ -39,7 +40,7 @@ func (h *Handler) terminalRounds(ctx context.Context, tree terminalPlantTree) (m
 	}
 	out := map[string]terminalRound{}
 	for id, r := range rounds {
-		if tree.Sight.Locked(r.InfraID) {
+		if tree.Sight.Locked(r.InfraID) || tree.Round == nil || !tree.Round(r.InfraID, id) {
 			continue
 		}
 		var t terminalRound
@@ -57,6 +58,18 @@ func (h *Handler) terminalRounds(ctx context.Context, tree terminalPlantTree) (m
 		out[id] = t
 	}
 	return out, nil
+}
+
+// roundSight: Sieht die Karte oder der Terminal-Benutzer Wartungen in der Abteilung des Auftrags? Bei Aufträgen in
+// der eigenen Anlage gilt die Sicht der Vorgangsart (vorgKindVisible, terminalLeisteFill), hier liegt der Bereich woanders.
+// Der „Freie Terminal-Benutzer“ hilft nur in der eigenen Anlage.
+func (h *Handler) roundSight(r *http.Request, act vorgActor) func(infraID, taskID string) bool {
+	return func(infraID, taskID string) bool {
+		if act.Card != nil && h.cardPersonCan(r.Context(), act.Card, vorgMaintKind.ViewPerm, "maintenance_task", taskID) {
+			return true
+		}
+		return infraID != "" && h.terminalRoleCan(r, act.TermUID, vorgMaintKind.ViewPerm, infraID)
+	}
 }
 
 // roundIDs: Kennungen der Aufträge für eine Abfrage.

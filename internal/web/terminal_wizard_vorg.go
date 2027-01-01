@@ -118,6 +118,7 @@ func (h *Handler) terminalVorgData(r *http.Request, p terminalPage, uid string, 
 		d.ReadOnly, d.Why = true, "Wartungen zeigt das Terminal nur mit Karte – bitte mit der Karte anmelden."
 	}
 	tree := h.terminalPlantTree(r, p.InfraID, p.Name)
+	tree.Round = h.roundSight(r, act)
 	for _, typ := range kinds {
 		k, ok := vorgKindOf(typ)
 		if !ok {
@@ -219,6 +220,8 @@ func (h *Handler) TerminalWizardVorgDetail(d terminalWizardDef) http.HandlerFunc
 			return
 		}
 		tree := h.terminalPlantTree(r, p.InfraID, p.Name)
+		act, _ := h.vorgActorFor(r, uid)
+		tree.Round = h.roundSight(r, act)
 		it, okOne, err := h.vorgLoadOne(r.Context(), tree, typ, id)
 		if err != nil {
 			componentLog("terminal").Error().Err(err).Msg("vorgang lesen")
@@ -229,7 +232,6 @@ func (h *Handler) TerminalWizardVorgDetail(d terminalWizardDef) http.HandlerFunc
 			terminalWizSend(w, http.StatusNotFound, terminalWizReply{Step: "vorgang", Reload: true, Error: vorgNotices["gone"]})
 			return
 		}
-		act, _ := h.vorgActorFor(r, uid)
 		k := vorgMustKind(typ)
 		if !h.vorgKindVisible(r, p, uid, act, k) { // dieselbe Sicht wie die Liste
 			terminalWizSend(w, http.StatusNotFound, terminalWizReply{Step: "vorgang", Reload: true, Error: vorgNotices["gone"]})

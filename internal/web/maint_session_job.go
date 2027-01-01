@@ -18,7 +18,8 @@ import (
 
 // Abschnitte einer Wartung, die niemand selbst beendet hat: vergessen zu unterbrechen (2 Stunden ohne Punkt) oder der
 // Auftrag ist inzwischen abgeschlossen. Die Zeit vom Beginn bis zum letzten Punkt kommt als gelber Eintrag zum
-// Bestätigen, eingepasst in die freie Lücke – sie geht nicht verloren und wird nie ungefragt gültig.
+// Bestätigen, je freier Lücke einer (proposeGapsTx) – sie geht nicht verloren und wird nie ungefragt gültig. Läuft am
+// Auftrag noch die Uhr oder Terminal-Arbeit der Person, arbeitet sie daran: Der Abschnitt bleibt offen.
 
 const (
 	maintSessionIdle  = 2 * time.Hour // Entscheidung des Anwenders vom 05.12.2026
@@ -58,7 +59,7 @@ func (h *Handler) maintSessionTick(ctx context.Context, now time.Time) (int, err
 		return 0, nil
 	}
 	ids, err := h.queryStrings(ctx, `SELECT DISTINCT s.task_id::text FROM maintenance_task_sessions s JOIN maintenance_tasks t ON t.id = s.task_id
-		WHERE s.ended_at IS NULL AND (s.last_step_at < $1 OR t.status IN ('done','skipped')) ORDER BY 1 LIMIT 500`, now.Add(-maintSessionIdle))
+		WHERE s.ended_at IS NULL AND (s.last_step_at < $1 AND NOT `+maintenance.RunningCond("s.task_id", "s.user_id")+` OR t.status IN ('done','skipped')) ORDER BY 1 LIMIT 500`, now.Add(-maintSessionIdle))
 	if err != nil {
 		return 0, err
 	}
@@ -88,13 +89,24 @@ func (h *Handler) maintCloseIdle(ctx context.Context, taskID string, now time.Ti
 				left++
 				continue
 			}
-			if _, err := c.close(ctx, s, maintenance.EndAuto, "", "Nicht unterbrochen – Abschnitt von selbst geschlossen"); err != nil {
+			if !c.closed {
+				if works, err := maintenance.RunningTx(ctx, tx, taskID, s.UserID); err != nil {
+					return err
+				} else if works {
+					left++
+					continue
+				}
+			}
+			if _, err := c.close(ctx, s, s.LastStepAt, maintenance.EndAuto, "", "Nicht unterbrochen – Abschnitt von selbst geschlossen"); err != nil {
 				return err
 			}
 			n++
 		}
 		if c.closed || left > 0 || n == 0 || c.status == string(maintenance.TaskPending) {
 			return nil
+		}
+		if works, err := maintenance.RunningTx(ctx, tx, taskID, ""); err != nil || works {
+			return err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE maintenance_tasks SET status = 'pending', updated_at = NOW() WHERE id = $1::uuid`, taskID); err != nil {
 			return err
@@ -107,62 +119,82 @@ func (h *Handler) maintCloseIdle(ctx context.Context, taskID string, now time.Ti
 	return n, nil
 }
 
-// maintCloseSessions: nach einem gespeicherten Abschluss. Der Abschnitt der Person selbst endet mit ihrer Buchung
-// (ownEntry); hat der Weg keine Zeit erfasst (proposeOwn, z. B. App), kommt sie als Vorschlag. Die Abschnitte anderer
-// enden mit einem Zeitvorschlag an diese Personen. Liefert, wer einen Vorschlag bekommen hat.
-func (h *Handler) maintCloseSessions(ctx context.Context, taskID, finisher, ownEntry string, proposeOwn bool, now time.Time) (proposed []string, err error) {
+// maintOwnTime: was die abschließende Person beim Abschluss gebucht hat.
+type maintOwnTime struct {
+	Entry    string    // ihre Zeitbuchung, leer = keine
+	RunStart time.Time // die Buchung war ihre laufende Uhr mit diesem Beginn
+	Proposed bool      // KI-Zugang: Die Zeit wartet schon dort als Vorschlag
+}
+
+// maintCloseSessions: nach einem gespeicherten Abschluss. Der Abschnitt der Person selbst endet mit ihrer Buchung; hat
+// sie keine erfasst, kommt die Zeit als Vorschlag, ebenso die Zeit vor einer erst später gestarteten Uhr. Die
+// Abschnitte anderer enden mit einem Zeitvorschlag an diese Personen. Liefert, wer einen bekommen hat, und den eigenen.
+func (h *Handler) maintCloseSessions(ctx context.Context, taskID, finisher string, own maintOwnTime, now time.Time) (proposed []string, mine gapProposal, err error) {
 	err = h.timeWriter().InTx(ctx, func(tx pgx.Tx) error {
-		proposed = nil
+		proposed, mine = nil, gapProposal{}
 		c, err := h.sessionCloserTx(ctx, tx, taskID)
 		if err != nil || c == nil {
 			return err
 		}
 		for _, s := range c.open {
-			if s.UserID == finisher && (ownEntry != "" || !proposeOwn) {
-				if err := maintenance.EndSessionTx(ctx, tx, s.ID, maintenance.SessionEnd{Kind: maintenance.EndFinished, TimeEntryID: ownEntry, At: now}); err != nil {
+			if s.UserID == finisher && (own.Entry != "" || own.Proposed) {
+				if err := maintenance.EndSessionTx(ctx, tx, s.ID, maintenance.SessionEnd{Kind: maintenance.EndFinished, TimeEntryID: own.Entry, At: now}); err != nil {
 					return err
+				}
+				if !own.RunStart.IsZero() {
+					if mine, err = c.propose(ctx, s, s.StartedAt, own.RunStart, ""); err != nil {
+						return err
+					}
 				}
 				continue
 			}
-			kind, from, msg := maintenance.EndClosedByOther, finisher, "Auftrag abgeschlossen, Abschnitt mit geschlossen"
+			until, kind, from, msg := s.LastStepAt, maintenance.EndClosedByOther, finisher, "Auftrag abgeschlossen, Abschnitt mit geschlossen"
 			if s.UserID == finisher {
 				kind, from, msg = maintenance.EndFinished, "", "Abgeschlossen ohne Zeit"
+				if now.Sub(s.LastStepAt) < maintSessionIdle { // sie arbeitete bis eben daran
+					until = now
+				}
 			}
-			booked, err := c.close(ctx, s, kind, from, msg)
+			p, err := c.close(ctx, s, until, kind, from, msg)
 			if err != nil {
 				return err
 			}
-			if booked && s.UserID != finisher {
+			if s.UserID == finisher {
+				mine = p
+			} else if p.ID != "" {
 				proposed = append(proposed, s.UserID)
 			}
 		}
 		return nil
 	})
-	return proposed, err
+	return proposed, mine, err
 }
 
 // msgOthersWorking ohne Namen: Die Antwort geht auch an den KI-Zugang; die Namen stehen in others_open.
 const msgOthersWorking = "An diesem Auftrag arbeitet noch jemand. Trotzdem abschließen?"
 
 // maintFinishSessions: maintCloseSessions samt Nachricht an die Personen, deren Abschnitt mit geschlossen wurde.
-// Der Abschluss ist schon gespeichert – ein Fehler hier wird nur protokolliert.
-func (h *Handler) maintFinishSessions(ctx context.Context, k completionKind, id, title, ownEntry string, proposeOwn bool, u *users.User) {
+// Der Abschluss ist schon gespeichert – ein Fehler hier wird nur protokolliert (der Lauf holt es nach). Liefert den
+// Hinweis auf den eigenen Zeitvorschlag, "" ohne.
+func (h *Handler) maintFinishSessions(ctx context.Context, k completionKind, id, title string, own maintOwnTime, u *users.User) string {
+	lang := ctxLang(ctx)
 	ctx = context.WithoutCancel(ctx)
-	people, err := h.maintCloseSessions(ctx, id, u.ID, ownEntry, proposeOwn, time.Now())
+	people, mine, err := h.maintCloseSessions(ctx, id, u.ID, own, time.Now())
 	if err != nil {
 		componentLog("wartung").Warn().Err(err).Str("id", id).Msg("abschnitte nach dem abschluss beenden")
-		return
+		return ""
 	}
 	if len(people) > 0 {
 		h.completionNotifyShared(ctx, k, id, people, fmt.Sprintf("⏱ %s hat %s „%s“ abgeschlossen, während du noch daran gearbeitet hast. Deine Zeit bis zum letzten Punkt bitte bestätigen: /time",
 			strings.TrimSpace(u.FirstName+" "+u.LastName), k.Label, title))
 	}
+	return mine.ownText(lang)
 }
 
 // maintOthersWorking: „Eva Muster (Station 4)“ für jede andere Person mit offenem Abschnitt. Die Station nur mit
-// Nummer: Ihr Name könnte eine Anlage im Bau verraten.
+// Nummer: Ihr Name könnte eine Anlage im Bau verraten. Am Leitstand ohne Namen der Person.
 func (h *Handler) maintOthersWorking(r *http.Request, taskID, self string) ([]string, error) {
-	lang := ctxLang(r.Context())
+	lang, named := ctxLang(r.Context()), h.completionVia(r) != vorgViaLeitstand
 	info, err := h.maint.Repo().PauseInfos(r.Context(), []string{taskID})
 	if err != nil {
 		return nil, err
@@ -173,6 +205,9 @@ func (h *Handler) maintOthersWorking(r *http.Request, taskID, self string) ([]st
 			continue
 		}
 		name := s.UserName
+		if !named {
+			name = tr(lang, "Eine andere Person")
+		}
 		if p, err := h.maintProgress(r.Context(), taskID, s.UserID); err != nil {
 			return nil, err
 		} else if p.StationNo > 0 {
@@ -183,7 +218,8 @@ func (h *Handler) maintOthersWorking(r *http.Request, taskID, self string) ([]st
 	return out, nil
 }
 
-// maintNobodyElse: Wege ohne Rückfrage (Board, Leitstand-Schnellweg) schließen keine Abschnitte anderer.
+// maintNobodyElse: Wege ohne Rückfrage (Board, Leitstand-Schnellweg) schließen keine Abschnitte anderer. Nur die
+// Vorprüfung, damit nichts geschrieben wird; verbindlich prüft der Abschluss unter der Sperre (RefuseOthers).
 func (h *Handler) maintNobodyElse(ctx context.Context, taskID, self string) error {
 	var busy bool
 	if err := h.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM maintenance_task_sessions
@@ -191,7 +227,7 @@ func (h *Handler) maintNobodyElse(ctx context.Context, taskID, self string) erro
 		return err
 	}
 	if busy {
-		return uiError("An diesem Auftrag arbeitet noch jemand – bitte über „Fertigstellen“ abschließen.")
+		return maintenance.ErrOthersWorking
 	}
 	return nil
 }
@@ -213,8 +249,10 @@ func (h *Handler) maintProgress(ctx context.Context, taskID, userID string) (p m
 
 // maintEndOwn beendet den eigenen offenen Abschnitt, wenn die Person ihre Zeit auf einem anderen Weg gebucht hat
 // („Warten“, Verschieben auf dem Board): Ihre Zeit ist erfasst, der Abschnitt darf sie nicht noch einmal vorschlagen.
-func (h *Handler) maintEndOwn(ctx context.Context, taskID, userID, entryID string, now time.Time) error {
-	return h.timeWriter().InTx(ctx, func(tx pgx.Tx) error {
+// Nur was vor einer später gestarteten Uhr lag, kommt als Vorschlag.
+func (h *Handler) maintEndOwn(ctx context.Context, taskID, userID string, own maintOwnTime, now time.Time) (mine gapProposal, err error) {
+	err = h.timeWriter().InTx(ctx, func(tx pgx.Tx) error {
+		mine = gapProposal{}
 		if err := maintenance.LockTask(ctx, tx, taskID); err != nil {
 			return err
 		}
@@ -226,9 +264,99 @@ func (h *Handler) maintEndOwn(ctx context.Context, taskID, userID, entryID strin
 		if err != nil {
 			return err
 		}
-		return maintenance.EndSessionTx(ctx, tx, s.ID, maintenance.SessionEnd{Kind: maintenance.EndPaused, StationInfraID: prog.StationID,
-			StationName: prog.StationName, TimeEntryID: entryID, At: now})
+		if err := maintenance.EndSessionTx(ctx, tx, s.ID, maintenance.SessionEnd{Kind: maintenance.EndPaused, StationInfraID: prog.StationID,
+			StationName: prog.StationName, TimeEntryID: own.Entry, At: now}); err != nil || own.RunStart.IsZero() {
+			return err
+		}
+		c := &sessionCloser{h: h, tx: tx, taskID: taskID}
+		if err := tx.QueryRow(ctx, `SELECT title FROM maintenance_tasks WHERE id = $1::uuid`, taskID).Scan(&c.title); err != nil {
+			return err
+		}
+		mine, err = c.propose(ctx, s, s.StartedAt, own.RunStart, "")
+		return err
 	})
+	return mine, err
+}
+
+// gapProposal: Zeitvorschläge für eine Strecke, die niemand gebucht hat.
+type gapProposal struct {
+	ID      string // der längste Vorschlag, leer = keiner
+	Minutes int    // zusammen vorgeschlagen
+	Want    int    // ganze Strecke
+	Cut     bool   // ein Teil war schon gebucht
+}
+
+// ownText: Hinweis für die Person selbst, "" ohne Vorschlag.
+func (p gapProposal) ownText(lang string) string {
+	switch {
+	case p.ID == "":
+		return ""
+	case p.Cut:
+		return tr(lang, "Nicht gebuchte Zeit (%s von %s, der Rest war schon gebucht) steht als Vorschlag in deinen Zeitbuchungen – bitte bestätigen.", durationText(p.Minutes), durationText(p.Want))
+	}
+	return tr(lang, "Nicht gebuchte Zeit (%s) steht als Vorschlag in deinen Zeitbuchungen – bitte bestätigen.", durationText(p.Minutes))
+}
+
+// historyText: derselbe Stand für den Verlauf (deutsch).
+func (p gapProposal) historyText() string {
+	switch {
+	case p.Want == 0:
+		return ""
+	case p.ID == "":
+		return " – keine Zeit zum Bestätigen, sie war schon gebucht"
+	case p.Cut:
+		return fmt.Sprintf(" – Zeit zum Bestätigen angelegt (%s von %s, der Rest war schon gebucht)", durationText(p.Minutes), durationText(p.Want))
+	}
+	return " – Zeit zum Bestätigen angelegt"
+}
+
+// proposeGapsTx legt für from–to je freier Lücke ab einer Minute einen gelben Eintrag an: Was zwischen anderen
+// Buchungen liegt, geht nicht verloren, und eine Kürzung steht dabei. e trägt Person, Vorgang, Text und von wem der
+// Vorschlag kommt. Die Person ist gesperrt. Eine Ablehnung der Schreibstelle hält den Aufrufer nicht auf.
+func (h *Handler) proposeGapsTx(ctx context.Context, tx pgx.Tx, e timecheck.Entry, from, to time.Time) (p gapProposal, err error) {
+	if to.Sub(from) < time.Minute {
+		return p, nil
+	}
+	p.Want = int(to.Sub(from) / time.Minute)
+	busy, err := timecheck.Busy(ctx, tx, e.UserID, from, to)
+	if err != nil {
+		return p, err
+	}
+	gaps := timecheck.FreeGaps(busy, from, to, time.Minute)
+	var free time.Duration
+	for _, g := range gaps {
+		free += g.End.Sub(g.Start)
+	}
+	p.Cut = to.Sub(from)-free >= time.Minute
+	e.Pending = true
+	if p.Cut {
+		e.Description += " – nur die freie Zeit, der Rest war schon gebucht"
+	}
+	e.Description += " – bitte bestätigen"
+	var longest time.Duration
+	for _, g := range gaps {
+		end := g.End
+		e.StartedAt, e.EndedAt = g.Start, &end
+		res, err := h.timeWriter().Create(ctx, tx, e, timecheck.Opts{Mode: timecheck.FitGap, ActorID: e.UserID})
+		var refused *database.Refusal
+		if errors.As(err, &refused) {
+			componentLog("wartung").Warn().Err(err).Str("auftrag", e.RefID).Msg("zeitvorschlag abgelehnt")
+			p.Cut = true
+			continue
+		}
+		if err != nil {
+			return p, err
+		}
+		if res.Skipped {
+			p.Cut = true
+			continue
+		}
+		p.Minutes += res.Minutes
+		if d := g.End.Sub(g.Start); d > longest {
+			longest, p.ID = d, res.ID
+		}
+	}
+	return p, nil
 }
 
 // sessionCloser: offene Abschnitte eines Auftrags unter den Sperren Auftrag → Personen (sortiert) → Zeilen.
@@ -270,38 +398,29 @@ func (h *Handler) sessionCloserTx(ctx context.Context, tx pgx.Tx, taskID string)
 	return c, err
 }
 
-// close beendet einen Abschnitt beim letzten Punkt und legt die Zeit als gelben Eintrag an (auf die freie Lücke
-// gekürzt; nichts frei oder keine Minute = kein Eintrag). from = wer sie vorschlägt, leer = das PDH.
-func (c *sessionCloser) close(ctx context.Context, s *maintenance.Session, kind, from, msg string) (booked bool, err error) {
-	entry := ""
-	if s.LastStepAt.Sub(s.StartedAt) >= time.Minute {
-		end := s.LastStepAt
-		res, err := c.h.timeWriter().Create(ctx, c.tx, timecheck.Entry{UserID: s.UserID, RefType: completionKinds["maintenance"].RefType, RefID: c.taskID,
-			Description: "Wartung: " + c.title + " – bitte bestätigen", StartedAt: s.StartedAt, EndedAt: &end, Pending: true, PendingFrom: from},
-			timecheck.Opts{Mode: timecheck.FitGap, ActorID: s.UserID})
-		var refused *database.Refusal
-		switch {
-		case errors.As(err, &refused): // der Abschnitt muss trotzdem enden
-			componentLog("wartung").Warn().Err(err).Str("auftrag", c.taskID).Msg("zeitvorschlag eines abschnitts abgelehnt")
-		case err != nil:
-			return false, err
-		default:
-			entry = res.ID
-		}
+// propose: Zeitvorschlag für einen Teil des Abschnitts. by = wer ihn vorschlägt, leer = das PDH.
+func (c *sessionCloser) propose(ctx context.Context, s *maintenance.Session, from, to time.Time, by string) (gapProposal, error) {
+	return c.h.proposeGapsTx(ctx, c.tx, timecheck.Entry{UserID: s.UserID, RefType: completionKinds["maintenance"].RefType, RefID: c.taskID,
+		Description: "Wartung: " + c.title, PendingFrom: by}, from, to)
+}
+
+// close beendet einen Abschnitt bei until (meist der letzte Punkt) und legt die Zeit bis dahin zum Bestätigen an.
+// from = wer sie vorschlägt, leer = das PDH.
+func (c *sessionCloser) close(ctx context.Context, s *maintenance.Session, until time.Time, kind, from, msg string) (gapProposal, error) {
+	p, err := c.propose(ctx, s, s.StartedAt, until, from)
+	if err != nil {
+		return p, err
 	}
 	prog, err := maintProgressTx(ctx, c.tx, c.taskID, s.UserID, "")
 	if err != nil {
-		return false, err
+		return p, err
 	}
 	if err := maintenance.EndSessionTx(ctx, c.tx, s.ID, maintenance.SessionEnd{Kind: kind, StationInfraID: prog.StationID, StationName: prog.StationName,
-		TimeEntryID: entry, At: s.LastStepAt}); err != nil {
-		return false, err
-	}
-	if entry != "" {
-		msg += " – Zeit zum Bestätigen angelegt"
+		TimeEntryID: p.ID, At: until}); err != nil {
+		return p, err
 	}
 	_, err = c.tx.Exec(ctx, `INSERT INTO record_history (ref_type, ref_id, action, field_name, old_value, new_value, message, created_by, origin_via, place, people_ids)
 		VALUES ('maintenance_task', $1::uuid, 'session_closed', '', '', '', $2, $3, $4, '', ARRAY[$5::uuid])`,
-		c.taskID, msg, nullID(from), s.OriginVia, s.UserID)
-	return entry != "", err
+		c.taskID, msg+p.historyText(), nullID(from), s.OriginVia, s.UserID)
+	return p, err
 }

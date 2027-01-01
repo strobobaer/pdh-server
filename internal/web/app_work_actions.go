@@ -50,6 +50,11 @@ type appForbiddenErr struct{ msg string }
 
 func (e appForbiddenErr) Error() string { return e.msg }
 
+// appOthersErr: An der Wartung arbeiten noch andere (→ 409 app_conflict mit others_open).
+type appOthersErr struct{ names []string }
+
+func (appOthersErr) Error() string { return msgOthersWorking }
+
 // appNoteKey: Zeiger auf einen Hinweis, den ein schreibender Weg für die Antwort hinterlässt (Feld "hint").
 type appNoteKey struct{}
 
@@ -194,6 +199,11 @@ func (h *Handler) appWorkRunErr(w http.ResponseWriter, err error, kind, id strin
 	var fe appForbiddenErr
 	if errors.As(err, &fe) {
 		appJSONErr(w, http.StatusForbidden, "app_no_permission", fe.msg)
+		return
+	}
+	var oe appOthersErr // andere arbeiten noch daran: nachfragen, dann mit close_others
+	if errors.As(err, &oe) {
+		terminalJSON(w, http.StatusConflict, map[string]any{"error": msgOthersWorking, "code": "app_conflict", "others_open": oe.names})
 		return
 	}
 	var ce appConflictErr // inzwischen abgeschlossen oder geändert
@@ -409,6 +419,8 @@ func (h *Handler) AppWorkFinishAPI(w http.ResponseWriter, r *http.Request) {
 				// Stillstandszeit einer Störung (Minuten, leer/0 = keine) und optional der Grund (resolve_downtime.go)
 				DowntimeMinutes  int    `json:"downtime_minutes"`
 				DowntimeReasonID string `json:"downtime_reason_id"`
+				// Wartung: abschließen, obwohl andere noch daran arbeiten (wie …/complete)
+				CloseOthers bool `json:"close_others"`
 			}
 			if err := appDecode(body, &in); err != nil {
 				return err
@@ -440,6 +452,19 @@ func (h *Handler) AppWorkFinishAPI(w http.ResponseWriter, r *http.Request) {
 					return appInputErr{msg}
 				}
 			}
+			othersOpen := func() error {
+				if k.Type != "maintenance" || in.CloseOthers {
+					return nil
+				}
+				others, err := h.maintOthersWorking(r, id, uid)
+				if err != nil || len(others) == 0 {
+					return err
+				}
+				return appOthersErr{others}
+			}
+			if err := othersOpen(); err != nil { // vor dem ersten Schreiben
+				return err
+			}
 			text = crewText(ctx, text)
 			if text != "" {
 				dup, err := h.appSameActionRecent(ctx, k, id, uid, text)
@@ -452,12 +477,20 @@ func (h *Handler) AppWorkFinishAPI(w http.ResponseWriter, r *http.Request) {
 					}
 				}
 			}
-			if err := h.completionFinish(ctx, k, id, &completionRequest{Comment: text, NoParts: in.NoParts, RootCause: cause}, uid, 0); err != nil {
+			if err := h.completionFinish(ctx, k, id, &completionRequest{Comment: text, NoParts: in.NoParts, RootCause: cause, CloseOthers: in.CloseOthers}, uid, 0); err != nil {
+				if errors.Is(err, maintenance.ErrOthersWorking) { // kam zwischen Prüfung und Abschluss dazu
+					if oerr := othersOpen(); oerr != nil {
+						return oerr
+					}
+					return errRecordChanged
+				}
 				return err
 			}
 			if k.Type == "maintenance" { // die App erfasst beim Abschließen keine Zeit: Abschnitte kommen als Zeitvorschlag
 				title, _, _ := h.completionRecord(ctx, k, id)
-				h.maintFinishSessions(ctx, k, id, title, "", true, getUser(r))
+				if note := h.maintFinishSessions(ctx, k, id, title, maintOwnTime{}, getUser(r)); note != "" {
+					appSetNote(ctx, note)
+				}
 			}
 			// Ende = jetzt; scheitert das Anlegen, bleibt der Abschluss gültig (Hinweis "hint" der Antwort)
 			if _, note := h.completionDowntimeCreate(context.WithoutCancel(ctx), h.requestLang(r), dtPlan, id, uid, time.Now()); note != "" {

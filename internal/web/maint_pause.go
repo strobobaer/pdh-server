@@ -171,7 +171,7 @@ func (h *Handler) maintPause(r *http.Request, k completionKind, id string, in ma
 	mu.Lock()
 	defer mu.Unlock()
 	job := maintPauseJob{TaskID: id, RefType: k.RefType, Desc: desc, Via: via, Place: place, User: u, Crew: crew, Colleagues: colleagues,
-		Start: start, End: end, Opened: parseOpenedAt(in.OpenedAt), In: in, Lang: lang}
+		Start: start, End: end, Opened: parseOpenedAt(in.OpenedAt), In: in, Lang: lang, Picked: h.completionPicked(r)}
 	err = h.timeWriter().InTx(ctx, func(tx pgx.Tx) error {
 		var err error
 		res, err = h.maintPauseTx(ctx, tx, job, now)
@@ -233,6 +233,7 @@ type maintPauseJob struct {
 	Start, End                              time.Time // leer = keine Minuten angegeben
 	Opened                                  *time.Time
 	In                                      maintPauseRequest
+	Picked                                  bool // am Terminal nur gewählt: ihre übrigen Zeiten bleiben unberührt und ungenannt
 }
 
 // maintPauseTx: Unterbrechen in einer Transaktion – ganz oder gar nicht. Reihenfolge der Sperren: Einmal-Kennung,
@@ -280,14 +281,15 @@ func (h *Handler) maintPauseTx(ctx context.Context, tx pgx.Tx, j maintPauseJob, 
 		if err != nil {
 			return res, err
 		}
-		if last != nil && j.Opened != nil && last.EndedAt.After(*j.Opened) {
+		// nur selbst unterbrochen heißt erledigt: Nach dem Lauf „2 Stunden ohne Punkt“ geht es normal weiter
+		if last != nil && last.EndKind == maintenance.EndPaused && j.Opened != nil && last.EndedAt.After(*j.Opened) {
 			return res, &pauseRefused{tr(j.Lang, "Schon unterbrochen um %s.", last.EndedAt.In(time.Local).Format("15:04"))}
 		}
 		if s, _, err = maintenance.TouchSessionTx(ctx, tx, j.TaskID, uid, j.Via, maintenance.SessionStart(j.Opened, now), now); err != nil {
 			return res, err
 		}
 	}
-	entryID, err := h.pauseTimeTx(ctx, tx, j, now, &res)
+	entryID, err := h.pauseTimeTx(ctx, tx, j, s.StartedAt, now, &res)
 	if err != nil {
 		return res, err
 	}
@@ -300,8 +302,12 @@ func (h *Handler) maintPauseTx(ctx context.Context, tx pgx.Tx, j maintPauseJob, 
 	if err != nil {
 		return res, err
 	}
+	running, err := maintenance.RunningTx(ctx, tx, j.TaskID, "") // Uhr oder Terminal-Arbeit einer anderen Person
+	if err != nil {
+		return res, err
+	}
 	newStatus := status
-	if len(open) == 0 {
+	if len(open) == 0 && !running {
 		newStatus, res.Waiting = string(maintenance.TaskPending), true
 	}
 	if newStatus != status {
@@ -320,15 +326,18 @@ func (h *Handler) maintPauseTx(ctx context.Context, tx pgx.Tx, j maintPauseJob, 
 }
 
 // pauseTimeTx bucht die Zeit des Abschnitts genau einmal: eigene Uhr an diesem Auftrag stoppen, sonst laufende
-// Terminal-Arbeit an diesem Auftrag beenden, sonst die angegebenen Minuten. Läuft die Uhr der Person an einem
-// anderen Vorgang, endet sie dabei (Entscheidung des Anwenders vom 05.12.2026; das Fenster sagt es vorher).
-func (h *Handler) pauseTimeTx(ctx context.Context, tx pgx.Tx, j maintPauseJob, now time.Time, res *maintPauseResult) (entryID string, err error) {
+// Terminal-Arbeit an diesem Auftrag beenden, sonst die angegebenen Minuten (pauseOwnTimeTx). from = Beginn des
+// Abschnitts: Begann die Uhr erst später, kommt die Zeit davor als Vorschlag.
+func (h *Handler) pauseTimeTx(ctx context.Context, tx pgx.Tx, j maintPauseJob, from, now time.Time, res *maintPauseResult) (entryID string, err error) {
 	tw, uid := h.timeWriter(), j.User.ID
 	var runID, workID string
+	var running *time.Time
 	err = tx.QueryRow(ctx, `SELECT COALESCE((SELECT t.id::text FROM time_entries t WHERE t.user_id = $1::uuid AND t.ref_type::text = $2::text AND t.ref_id = $3::uuid
 			AND t.ended_at IS NULL ORDER BY t.started_at DESC LIMIT 1), ''),
-		COALESCE((SELECT w.id::text FROM work_sessions w WHERE w.user_id = $1::uuid AND w.ref_type = $2::text AND w.ref_id = $3::uuid AND w.ended_at IS NULL LIMIT 1), '')`,
-		uid, j.RefType, j.TaskID).Scan(&runID, &workID)
+		COALESCE((SELECT w.id::text FROM work_sessions w WHERE w.user_id = $1::uuid AND w.ref_type = $2::text AND w.ref_id = $3::uuid AND w.ended_at IS NULL LIMIT 1), ''),
+		COALESCE((SELECT MAX(t.started_at) FROM time_entries t WHERE t.user_id = $1::uuid AND t.ref_type::text = $2::text AND t.ref_id = $3::uuid AND t.ended_at IS NULL),
+			(SELECT MAX(w.started_at) FROM work_sessions w WHERE w.user_id = $1::uuid AND w.ref_type = $2::text AND w.ref_id = $3::uuid AND w.ended_at IS NULL))`,
+		uid, j.RefType, j.TaskID).Scan(&runID, &workID, &running)
 	if err != nil {
 		return "", err
 	}
@@ -367,15 +376,16 @@ func (h *Handler) pauseTimeTx(ctx context.Context, tx pgx.Tx, j maintPauseJob, n
 	case j.Start.IsZero():
 		return "", errPauseNoTime
 	default:
-		end := j.End
-		out, err := tw.Create(ctx, tx, timecheck.Entry{UserID: uid, RefType: j.RefType, RefID: j.TaskID, Description: j.Desc, StartedAt: j.Start, EndedAt: &end},
-			timecheck.Opts{Mode: timecheck.Strict, ActorID: uid, StopRunning: true})
+		if entryID, err = h.pauseOwnTimeTx(ctx, tx, j, now, res); err != nil {
+			return "", err
+		}
+	}
+	if running != nil { // die Uhr verdeckt die Zeit davor nicht
+		p, err := h.proposeGapsTx(ctx, tx, timecheck.Entry{UserID: uid, RefType: j.RefType, RefID: j.TaskID, Description: j.Desc}, from, *running)
 		if err != nil {
 			return "", err
 		}
-		h.timeTitles(ctx, &out)
-		entryID, res.Note = out.ID, timeNote(j.Lang, out)
-		res.start, res.end, res.Minutes = out.StartedAt, *out.EndedAt, out.Minutes
+		res.Note = joinText(res.Note, p.ownText(j.Lang))
 	}
 	if !res.end.After(res.start) { // keine eigene Zeit übrig: nichts zu teilen
 		return entryID, nil
@@ -396,6 +406,89 @@ func (h *Handler) pauseTimeTx(ctx context.Context, tx pgx.Tx, j maintPauseJob, n
 	}
 	return entryID, nil
 }
+
+// pauseOwnTimeTx bucht die angegebenen Minuten. Läuft eine Zeit der Person an einem anderen Vorgang, endet sie dabei
+// (Entscheidung des Anwenders vom 05.12.2026; das Fenster sagt es vorher), verliert aber nie etwas, was danach kam:
+//   - vor dem Beginn dieser Zeit gestartet: sie endet beim Beginn,
+//   - später gestartet: sie wird bis jetzt voll gebucht, und die Zeit hier endet davor.
+//
+// Hat sich die Person nicht ausgewiesen (Picked), bleibt die andere Zeit unberührt; eine Überschneidung wird
+// abgelehnt wie im Abschluss-Assistenten.
+func (h *Handler) pauseOwnTimeTx(ctx context.Context, tx pgx.Tx, j maintPauseJob, now time.Time, res *maintPauseResult) (string, error) {
+	tw, uid, end := h.timeWriter(), j.User.ID, j.End
+	var all timecheck.Result
+	var later *time.Time // Beginn der anderen Zeit, wenn sie in diese hineinragt
+	if !j.Picked {
+		clock, work, err := runningElsewhereTx(ctx, tx, uid)
+		if err != nil {
+			return "", err
+		}
+		if clock != nil && !clock.Before(j.Start) {
+			if all.Stopped, err = tw.StopRunning(ctx, tx, uid, now); err != nil {
+				return "", err
+			}
+			later = clock
+		}
+		if work != nil {
+			at := now
+			if work.Before(j.Start) {
+				at = j.Start
+			} else if later == nil || work.Before(*later) {
+				later = work
+			}
+			st, _, err := h.workStopForStart(ctx, tx, uid, at)
+			if err != nil {
+				return "", err
+			}
+			if st != nil {
+				res.work, _ = st.Detail.(*zeitStopped)
+				all.Stopped = append(all.Stopped, *st)
+			}
+		}
+		if later != nil && later.Before(end) {
+			end = *later
+		} else {
+			later = nil
+		}
+	}
+	note := ""
+	if end.Sub(j.Start) >= time.Minute {
+		out, err := tw.Create(ctx, tx, timecheck.Entry{UserID: uid, RefType: j.RefType, RefID: j.TaskID, Description: j.Desc, StartedAt: j.Start, EndedAt: &end},
+			timecheck.Opts{Mode: timecheck.Strict, ActorID: uid, StopRunning: !j.Picked})
+		if err != nil {
+			return "", err
+		}
+		out.Stopped = append(all.Stopped, out.Stopped...)
+		all = out
+		res.start, res.end, res.Minutes = out.StartedAt, *out.EndedAt, out.Minutes
+		if later != nil {
+			note = tr(j.Lang, "Hier gebucht bis %s – danach lief deine Zeit an einem anderen Vorgang.", clockOrDay(end, now))
+		}
+	} else {
+		note = tr(j.Lang, "Hier ist keine Zeit gebucht – deine Zeit an einem anderen Vorgang lief schon seit %s.", clockOrDay(end, now))
+		if len(j.Colleagues) > 0 {
+			note += " " + tr(j.Lang, "Auch für die anderen ist keine Zeit gebucht.")
+		}
+	}
+	// Die andere Zeit endete beim Beginn, diese hier aber schon vor einer Weile: den Rest nennen, nie still weglassen
+	if later == nil && len(all.Stopped) > 0 && all.Stopped[len(all.Stopped)-1].EndedAt.Before(end) && now.Sub(end) >= 2*time.Minute {
+		note = tr(j.Lang, "Die Zeit danach (%s–%s) ist nicht gebucht – bitte in den Zeitbuchungen nachtragen.", clockOrDay(end, now), clockOrDay(now, now))
+	}
+	h.timeTitles(ctx, &all)
+	res.Note = joinText(timeNote(j.Lang, all), note)
+	return all.ID, nil
+}
+
+// runningElsewhereTx: Beginn der jüngsten laufenden Uhr und der laufenden Terminal-Arbeit der Person. Aufgerufen, wenn
+// an diesem Auftrag nichts läuft; die Person ist gesperrt.
+func runningElsewhereTx(ctx context.Context, tx pgx.Tx, userID string) (clock, work *time.Time, err error) {
+	err = tx.QueryRow(ctx, `SELECT (SELECT MAX(started_at) FROM time_entries WHERE user_id = $1::uuid AND ended_at IS NULL),
+		(SELECT MAX(started_at) FROM work_sessions WHERE user_id = $1::uuid AND ended_at IS NULL)`, userID).Scan(&clock, &work)
+	return clock, work, err
+}
+
+// joinText verbindet zwei Sätze; leere fallen weg.
+func joinText(a, b string) string { return strings.TrimSpace(a + " " + b) }
 
 // maintProgress: Stand der Checkliste beim Unterbrechen.
 type maintProgress struct {

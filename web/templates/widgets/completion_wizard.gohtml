@@ -448,8 +448,10 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
     if(!p) return;
     const line = t => { const e = document.createElement('p'); e.textContent = t; box.appendChild(e); };
     const where = p.station_no ? ', ' + F({{t "Station %d von %d"}}, p.station_no, p.station_count) + (p.station ? ' (' + p.station + ')' : '') : '';
-    line(F(p.auto ? {{t "Von selbst unterbrochen (2 Stunden ohne Punkt): %s, %s"}} : {{t "Unterbrochen von %s, %s"}}, p.by, p.at) + where + '.');
-    if(p.note) line(F({{t "Notiz: %s"}}, p.note));
+    // am Leitstand ohne Namen
+    line((p.by ? F(p.auto ? {{t "Von selbst unterbrochen (2 Stunden ohne Punkt): %s, %s"}} : {{t "Unterbrochen von %s, %s"}}, p.by, p.at)
+      : F(p.auto ? {{t "Von selbst unterbrochen (2 Stunden ohne Punkt): %s"}} : {{t "Unterbrochen: %s"}}, p.at)) + where + '.');
+    if(p.note) line(p.note_by ? F({{t "Notiz von %s: %s"}}, p.note_by, p.note) : F({{t "Notiz: %s"}}, p.note));
   }
   window.cwCanPause = () => !!(S && !S.busy && !S.ok && S.info && S.info.can_pause);
   // Unterbrechen: erst die Eingaben der Checkliste speichern, dann das Fenster (pdh-pause.js)

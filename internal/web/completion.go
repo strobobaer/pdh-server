@@ -461,7 +461,7 @@ func (h *Handler) completionFinish(ctx context.Context, k completionKind, id str
 		return h.tasks.Resolve(ctx, id, in.Comment, in.RootCause, uid, in.NoParts)
 	case "maintenance":
 		return h.maint.CompleteTaskValidated(ctx, id, uid, &maintenance.CompleteTaskInput{Notes: in.Comment, DurationMin: sessionMin,
-			CheckResult: in.CheckResult, CheckNote: in.CheckNote}, in.NoParts)
+			CheckResult: in.CheckResult, CheckNote: in.CheckNote, RefuseOthers: !in.CloseOthers}, in.NoParts)
 	}
 	return nil
 }
@@ -871,9 +871,11 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if k.Type == "maintenance" && !in.Finish && ownEntry != "" { // Zeit ist gebucht: der eigene Abschnitt endet damit
-		if err := h.maintEndOwn(context.WithoutCancel(ctx), id, u.ID, ownEntry, now); err != nil {
+		mine, err := h.maintEndOwn(context.WithoutCancel(ctx), id, u.ID, maintOwnTime{Entry: ownEntry, RunStart: runStart}, now)
+		if err != nil {
 			componentLog("wartung").Warn().Err(err).Str("id", id).Msg("eigenen abschnitt beenden")
 		}
+		note = joinText(note, mine.ownText(lang))
 	}
 	if in.Wait {
 		moved = false     // Zeit und Kommentar gespeichert: nichts mehr zurücknehmen
@@ -914,7 +916,7 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if k.Type == "maintenance" { // Abschnitte beenden; scheitert das, holt es der Lauf nach (maint_session_job.go)
-		h.maintFinishSessions(ctx, k, id, title, ownEntry, false, u)
+		note = joinText(note, h.maintFinishSessions(ctx, k, id, title, maintOwnTime{Entry: ownEntry, RunStart: runStart, Proposed: completionTimeProposed(ctx)}, u))
 	}
 	if boardCompleteFrom(ctx) && !h.terminalCompletionNote(r, k, id, "resolved") {
 		h.logBoardCompletion(context.WithoutCancel(ctx), k.Type, id, in.Comment, u.ID)

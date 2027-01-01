@@ -428,6 +428,7 @@ func (h *Handler) TerminalVorgaengePage(w http.ResponseWriter, r *http.Request) 
 	}
 	v.ReadOnly = !act.canWrite(device)
 	tree := h.terminalPlantTree(r, p.InfraID, p.Name)
+	tree.Round = h.roundSight(r, act)
 	for _, k := range vorgKinds {
 		visible := false
 		switch k.Type {
@@ -565,6 +566,7 @@ func (h *Handler) vorgGate(w http.ResponseWriter, r *http.Request, perms func(vo
 		return nil, false
 	}
 	tree := h.terminalPlantTree(r, p.InfraID, p.Name)
+	tree.Round = h.roundSight(r, act)
 	it, found, err := h.vorgLoadOne(r.Context(), tree, k.Type, r.FormValue("id"))
 	if err != nil {
 		componentLog("terminal").Error().Err(err).Msg("vorgang lesen")

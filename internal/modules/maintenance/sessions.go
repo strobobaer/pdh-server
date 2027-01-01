@@ -33,6 +33,45 @@ const openedMax = 12 * time.Hour
 // ErrSessionClosed: Der Abschnitt ist schon beendet (zweites Gerät, Lauf nach 2 Stunden).
 var ErrSessionClosed = errors.New("Der Abschnitt ist schon beendet.")
 
+// ErrOthersWorking: Der Abschluss soll keine Abschnitte anderer mit schließen (CompleteTaskInput.RefuseOthers), und
+// jemand arbeitet noch daran.
+var ErrOthersWorking = errors.New("An diesem Auftrag arbeitet noch jemand – bitte über „Fertigstellen“ abschließen.")
+
+// runningFor: Eine laufende Uhr oder Terminal-Arbeit, die länger offen ist, gilt als vergessen (timecheck.StaleAfter).
+const runningFor = "18 hours"
+
+// RunningCond: SQL-Bedingung „an diesem Auftrag läuft eine Uhr oder Arbeit am Terminal“. task und user sind Spalten
+// oder Parameter vom Typ uuid; user leer = irgendeine Person.
+func RunningCond(task, user string) string {
+	who := func(alias string) string {
+		if user == "" {
+			return ""
+		}
+		return " AND " + alias + ".user_id = " + user
+	}
+	return `(EXISTS (SELECT 1 FROM time_entries rt WHERE rt.ref_type::text = 'maintenance' AND rt.ref_id = ` + task + ` AND rt.ended_at IS NULL
+			AND rt.started_at > now() - interval '` + runningFor + `'` + who("rt") + `)
+		OR EXISTS (SELECT 1 FROM work_sessions rw WHERE rw.ref_type = 'maintenance' AND rw.ref_id = ` + task + ` AND rw.ended_at IS NULL
+			AND rw.started_at > now() - interval '` + runningFor + `'` + who("rw") + `))`
+}
+
+// RunningTx: läuft am Auftrag eine Uhr oder Terminal-Arbeit (userID leer = irgendeiner Person)?
+func RunningTx(ctx context.Context, tx pgx.Tx, taskID, userID string) (yes bool, err error) {
+	q, args := RunningCond("$1::uuid", ""), []any{taskID}
+	if userID != "" {
+		q, args = RunningCond("$1::uuid", "$2::uuid"), append(args, userID)
+	}
+	err = tx.QueryRow(ctx, `SELECT `+q, args...).Scan(&yes)
+	return yes, err
+}
+
+// OthersOpenTx: hat außer userID noch jemand einen offenen Abschnitt am Auftrag? Der Aufrufer hält LockTask.
+func OthersOpenTx(ctx context.Context, tx pgx.Tx, taskID, userID string) (yes bool, err error) {
+	err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM maintenance_task_sessions
+		WHERE task_id = $1::uuid AND user_id::text <> $2::text AND ended_at IS NULL)`, taskID, userID).Scan(&yes)
+	return yes, err
+}
+
 // Session: ein Abschnitt. UserName nur bei Sessions und PauseInfos.
 type Session struct {
 	ID, TaskID, UserID, UserName         string
@@ -181,7 +220,8 @@ type PauseInfo struct {
 	Paused, Auto            bool // „unterbrochen“ bzw. „unterbrochen (automatisch)“
 	By, ByID                string
 	StationID, StationName  string
-	Note                    string
+	Note                    string // Übergabe; bleibt auch nach einem von selbst geschlossenen Abschnitt ohne Notiz
+	NoteBy                  string // wer sie geschrieben hat, wenn nicht By
 	At                      time.Time
 	StationNo, StationCount int
 	Filled, Total           int
@@ -193,13 +233,13 @@ func (p PauseInfo) HasStation() bool { return p.StationNo > 0 && p.StationCount 
 
 // PauseInfos: je Auftrag der Stand (eine Abfrage je Liste, nicht je Karte).
 // Paused = Status „wartet“ UND kein offener Abschnitt UND der letzte beendete Abschnitt war unterbrochen oder von
-// selbst geschlossen. Aufträge ohne Abschnitt fehlen in der Antwort.
+// selbst geschlossen UND keine Uhr oder Terminal-Arbeit läuft daran. Aufträge ohne Abschnitt fehlen in der Antwort.
 func (r *Repository) PauseInfos(ctx context.Context, taskIDs []string) (map[string]PauseInfo, error) {
 	out := map[string]PauseInfo{}
 	if len(taskIDs) == 0 {
 		return out, nil
 	}
-	rows, err := r.db.Query(ctx, `SELECT `+sessionCols+`, COALESCE(NULLIF(TRIM(u.first_name || ' ' || u.last_name), ''), u.username), t.status::text
+	rows, err := r.db.Query(ctx, `SELECT `+sessionCols+`, COALESCE(NULLIF(TRIM(u.first_name || ' ' || u.last_name), ''), u.username), t.status::text, `+RunningCond("s.task_id", "")+`
 		FROM maintenance_task_sessions s JOIN maintenance_tasks t ON t.id = s.task_id JOIN users u ON u.id = s.user_id
 		WHERE s.task_id = ANY($1::uuid[]) AND (s.ended_at IS NULL OR s.id = (SELECT l.id FROM maintenance_task_sessions l
 			WHERE l.task_id = s.task_id AND l.ended_at IS NOT NULL ORDER BY l.ended_at DESC, l.id DESC LIMIT 1))
@@ -212,7 +252,8 @@ func (r *Repository) PauseInfos(ctx context.Context, taskIDs []string) (map[stri
 	for rows.Next() {
 		var s Session
 		var status string
-		if err := rows.Scan(append(s.dest(), &s.UserName, &status)...); err != nil {
+		var running bool
+		if err := rows.Scan(append(s.dest(), &s.UserName, &status, &running)...); err != nil {
 			return nil, err
 		}
 		p, seen := out[s.TaskID]
@@ -222,7 +263,7 @@ func (r *Repository) PauseInfos(ctx context.Context, taskIDs []string) (map[stri
 		if s.EndedAt == nil {
 			p.Working = append(p.Working, s)
 		} else {
-			p.Paused = status == string(TaskPending) && (s.EndKind == EndPaused || s.EndKind == EndAuto)
+			p.Paused = status == string(TaskPending) && !running && (s.EndKind == EndPaused || s.EndKind == EndAuto)
 			p.Auto = s.EndKind == EndAuto
 			p.By, p.ByID, p.At, p.Note = s.UserName, s.UserID, *s.EndedAt, s.Note
 			p.StationID, p.StationName = s.StationInfraID, s.StationName
@@ -235,6 +276,9 @@ func (r *Repository) PauseInfos(ctx context.Context, taskIDs []string) (map[stri
 	rows.Close()
 	if len(ids) == 0 {
 		return out, nil
+	}
+	if err := r.keptNotes(ctx, ids, out); err != nil {
+		return nil, err
 	}
 	sums, err := r.StepSummaries(ctx, ids)
 	if err != nil {
@@ -260,6 +304,41 @@ func (r *Repository) PauseInfos(ctx context.Context, taskIDs []string) (map[stri
 	return out, nil
 }
 
+// keptNotes: Endete der letzte Abschnitt von selbst und ohne Notiz, gilt die Übergabe davor weiter – niemand hat
+// inzwischen selbst unterbrochen.
+func (r *Repository) keptNotes(ctx context.Context, ids []string, out map[string]PauseInfo) error {
+	var auto []string
+	for _, id := range ids {
+		if p := out[id]; p.Auto && p.Note == "" {
+			auto = append(auto, id)
+		}
+	}
+	if len(auto) == 0 {
+		return nil
+	}
+	rows, err := r.db.Query(ctx, `SELECT DISTINCT ON (s.task_id) s.task_id::text, s.note, s.user_id::text, COALESCE(NULLIF(TRIM(u.first_name || ' ' || u.last_name), ''), u.username)
+		FROM maintenance_task_sessions s JOIN users u ON u.id = s.user_id
+		WHERE s.task_id = ANY($1::uuid[]) AND s.ended_at IS NOT NULL AND s.end_kind <> 'auto'
+		ORDER BY s.task_id, s.ended_at DESC, s.id DESC`, auto)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, note, uid, name string
+		if err := rows.Scan(&id, &note, &uid, &name); err != nil {
+			return err
+		}
+		if p := out[id]; note != "" {
+			if p.Note = note; uid != p.ByID {
+				p.NoteBy = name
+			}
+			out[id] = p
+		}
+	}
+	return rows.Err()
+}
+
 // stationOrder: Anlagen der Stationen je Auftrag in der Reihenfolge des Rundgangs (gespeicherte Punkte).
 func (r *Repository) stationOrder(ctx context.Context, taskIDs []string) (map[string][]string, error) {
 	rows, err := r.db.Query(ctx, `SELECT task_id::text, station_infra_id::text FROM maintenance_task_steps
@@ -282,7 +361,9 @@ func (r *Repository) stationOrder(ctx context.Context, taskIDs []string) (map[st
 // sessionStepTx: Folge eines gespeicherten Punkts – der Abschnitt der Person beginnt oder läuft weiter, und ein
 // offener oder wartender Auftrag geht auf „in Arbeit“ (wer erfasst, arbeitet). Nur für offene Aufträge: Das
 // Nachtragen an einem erledigten Auftrag ist keine neue Arbeit. Der Aufrufer hält LockTask und die Auftragszeile.
-func sessionStepTx(ctx context.Context, tx pgx.Tx, in StepSave, now time.Time) error {
+// same: Der Punkt stand schon genau so da (Wiederholung, z. B. aus der Warteschlange der App) – das setzt nur einen
+// offenen Abschnitt fort, beginnt keinen neuen und ändert den Status nicht.
+func sessionStepTx(ctx context.Context, tx pgx.Tx, in StepSave, now time.Time, same bool) error {
 	if in.Via == "" || in.UserID == "" { // ohne Herkunft (KI-Zugang, ältere Wege): kein Abschnitt
 		return nil
 	}
@@ -294,6 +375,11 @@ func sessionStepTx(ctx context.Context, tx pgx.Tx, in StepSave, now time.Time) e
 	case TaskOpen, TaskPending, TaskInProgress:
 	default:
 		return nil
+	}
+	if same {
+		_, err := tx.Exec(ctx, `UPDATE maintenance_task_sessions SET last_step_at = GREATEST(last_step_at, $3)
+			WHERE task_id = $1::uuid AND user_id = $2::uuid AND ended_at IS NULL`, in.TaskID, in.UserID, now)
+		return err
 	}
 	if _, _, err := TouchSessionTx(ctx, tx, in.TaskID, in.UserID, in.Via, SessionStart(in.OpenedAt, now), now); err != nil {
 		return err

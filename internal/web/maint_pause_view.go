@@ -91,11 +91,12 @@ type maintPauseBox struct {
 	By, At  string
 	Station string // Name der Station, im Bau neutral
 	Note    string
+	NoteBy  string // wer die Notiz schrieb, wenn nicht By
 }
 
 func (h *Handler) maintPauseBoxOf(r *http.Request, p maintenance.PauseInfo) *maintPauseBox {
 	return &maintPauseBox{Text: maintPauseText(ctxLang(r.Context()), p), By: p.By, At: clockOrDay(p.At, time.Now()),
-		Station: h.maintStationName(r, p.StationID, p.StationName), Note: p.Note}
+		Station: h.maintStationName(r, p.StationID, p.StationName), Note: p.Note, NoteBy: p.NoteBy}
 }
 
 // maintSessionRow: eine Zeile der Karte „Abschnitte“.

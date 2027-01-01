@@ -374,6 +374,15 @@ func (s *Service) completeTx(ctx context.Context, taskID, userID string, in *Com
 	if !open {
 		return nil, inputErr("Der Auftrag ist bereits abgeschlossen")
 	}
+	if in.RefuseOthers { // unter der Sperre: Wer eben einen Punkt gespeichert hat, steht hier schon drin
+		busy, err := OthersOpenTx(ctx, tx, taskID, userID)
+		if err != nil {
+			return nil, err
+		}
+		if busy {
+			return nil, ErrOthersWorking
+		}
+	}
 	// Abgleich mit dem Plan, Pflichtprüfung und „erledigt“ unter derselben Sperre: Leert jemand gerade einen
 	// Pflichtpunkt, wird der Abschluss abgelehnt statt mit altem Stand durchzugehen.
 	if err := s.repo.EnsureStepsTx(ctx, tx, taskID); err != nil {

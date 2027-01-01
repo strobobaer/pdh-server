@@ -17,12 +17,13 @@ const maintWorkingFor = 15 * time.Minute
 
 // maintPauseView: letzte Unterbrechung eines Auftrags (Übergabe).
 type maintPauseView struct {
-	By           string `json:"by"`
+	By           string `json:"by"` // leer, wenn sich niemand ausgewiesen hat (Leitstand)
 	At           string `json:"at"` // 15:04, an anderen Tagen mit Datum
 	Station      string `json:"station,omitempty"`
 	StationNo    int    `json:"station_no,omitempty"`
 	StationCount int    `json:"station_count,omitempty"`
 	Note         string `json:"note,omitempty"`
+	NoteBy       string `json:"note_by,omitempty"` // wer die Notiz schrieb, wenn nicht by
 	Auto         bool   `json:"auto,omitempty"`
 }
 
@@ -42,18 +43,25 @@ func clockOrDay(t, now time.Time) string {
 }
 
 // maintHandover: Übergabe und wer gerade arbeitet. Der Name der Station bleibt für Personen ohne Sicht auf eine
-// Anlage im Bau neutral.
+// Anlage im Bau neutral. Am Leitstand hat sich niemand ausgewiesen: dort ohne Namen und ohne Notiz (Entscheidung des
+// Anwenders vom 05.12.2026).
 func (h *Handler) maintHandover(r *http.Request, taskID, self string) (*maintPauseView, []maintWorkingView, error) {
 	ctx, now := r.Context(), time.Now()
 	infos, err := h.maint.Repo().PauseInfos(ctx, []string{taskID})
 	if err != nil {
 		return nil, nil, err
 	}
-	p := infos[taskID]
+	p, named := infos[taskID], h.completionVia(r) != vorgViaLeitstand
 	var view *maintPauseView
 	if !p.At.IsZero() {
 		view = &maintPauseView{By: p.By, At: clockOrDay(p.At, now), Station: h.maintStationName(r, p.StationID, p.StationName),
-			StationNo: p.StationNo, StationCount: p.StationCount, Note: p.Note, Auto: p.Auto}
+			StationNo: p.StationNo, StationCount: p.StationCount, Note: p.Note, NoteBy: p.NoteBy, Auto: p.Auto}
+	}
+	if !named {
+		if view != nil {
+			view.By, view.Note, view.NoteBy = "", "", ""
+		}
+		return view, nil, nil
 	}
 	var working []maintWorkingView
 	for _, s := range p.Working {
@@ -151,16 +159,16 @@ func (h *Handler) maintPauseInfo(r *http.Request, k completionKind, id string, o
 	}
 	info.StationID = prog.StationID
 	// laufende Uhr und Terminal-Arbeit an diesem Auftrag, an einem anderen, eigener Abschnitt, letztes eigenes Ende
-	var clock, work, session, lastEnd *time.Time
-	var other bool
+	var clock, work, other, session, ownEnd, lastEnd *time.Time
 	err = h.db.QueryRow(ctx, `SELECT
 		(SELECT MAX(started_at) FROM time_entries WHERE user_id = $1::uuid AND ended_at IS NULL AND ref_type::text = $2::text AND ref_id = $3::uuid),
 		(SELECT MAX(started_at) FROM work_sessions WHERE user_id = $1::uuid AND ended_at IS NULL AND ref_type = $2::text AND ref_id = $3::uuid),
-		EXISTS (SELECT 1 FROM time_entries WHERE user_id = $1::uuid AND ended_at IS NULL AND NOT (ref_type::text = $2::text AND ref_id IS NOT DISTINCT FROM $3::uuid))
-			OR EXISTS (SELECT 1 FROM work_sessions WHERE user_id = $1::uuid AND ended_at IS NULL AND NOT (ref_type = $2::text AND ref_id IS NOT DISTINCT FROM $3::uuid)),
+		LEAST((SELECT MAX(started_at) FROM time_entries WHERE user_id = $1::uuid AND ended_at IS NULL AND NOT (ref_type::text = $2::text AND ref_id IS NOT DISTINCT FROM $3::uuid)),
+			(SELECT MAX(started_at) FROM work_sessions WHERE user_id = $1::uuid AND ended_at IS NULL AND NOT (ref_type = $2::text AND ref_id IS NOT DISTINCT FROM $3::uuid))),
 		(SELECT MAX(started_at) FROM maintenance_task_sessions WHERE user_id = $1::uuid AND task_id = $3::uuid AND ended_at IS NULL),
-		(SELECT MAX(ended_at) FROM time_entries WHERE user_id = $1::uuid AND ended_at <= $4 AND NOT pending)`,
-		u.ID, k.RefType, id, now).Scan(&clock, &work, &other, &session, &lastEnd)
+		(SELECT MAX(ended_at) FROM maintenance_task_sessions WHERE user_id = $1::uuid AND task_id = $3::uuid),
+		(SELECT MAX(ended_at) FROM time_entries WHERE user_id = $1::uuid AND ended_at <= $4)`,
+		u.ID, k.RefType, id, now).Scan(&clock, &work, &other, &session, &ownEnd, &lastEnd)
 	if err != nil {
 		return fail(err)
 	}
@@ -173,26 +181,48 @@ func (h *Handler) maintPauseInfo(r *http.Request, k completionKind, id string, o
 	if running != nil {
 		info.Since, info.SinceMin = clockOrDay(*running, now), int(now.Sub(*running).Minutes())
 	}
-	// Eine am Terminal nur gewählte Person hat sich nicht ausgewiesen: von ihren übrigen Zeiten nichts sagen
 	picked := h.completionPicked(r)
-	switch {
-	case info.Stops != "":
-	case picked:
-		info.Other = tr(lang, "Läuft noch eine Zeit an einem anderen Vorgang, wird sie dabei beendet.")
-	case other:
-		info.Other = tr(lang, "Deine Zeit an einem anderen Vorgang läuft noch. Sie wird dabei beendet.")
-	}
 	start := maintenance.SessionStart(opened, now)
-	if session != nil {
+	switch {
+	case session != nil:
 		start = *session
+	case ownEnd != nil && ownEnd.After(start): // neuer Abschnitt: nie in den letzten eigenen hinein (TouchSessionTx)
+		start = *ownEnd
 	}
-	if lastEnd != nil && !picked && lastEnd.After(start) {
-		start = lastEnd.Add(time.Minute - time.Nanosecond) // auf die nächste volle Minute, nie in den letzten Eintrag
+	began := start
+	if session == nil && ownEnd != nil && start.Equal(*ownEnd) {
+		start = nextMinute(start)
+	}
+	if lastEnd != nil && !picked && lastEnd.After(start.Truncate(time.Minute)) { // nie in den letzten Eintrag
+		start = nextMinute(*lastEnd)
 	}
 	start = start.Truncate(time.Minute)
 	info.SuggestStart = start.In(time.Local).Format("2006-01-02T15:04")
-	info.SuggestMin = max(0, min(int(now.Sub(start).Minutes()), 24*60))
+	end := now
+	// Eine am Terminal nur gewählte Person hat sich nicht ausgewiesen: von ihren übrigen Zeiten nichts sagen und nichts
+	// daran ändern (pauseOwnTimeTx)
+	switch {
+	case running != nil:
+		if running.Sub(began) >= time.Minute {
+			info.Other = tr(lang, "Die Zeit davor (%s–%s) kommt als Vorschlag in deine Zeitbuchungen, soweit sie noch nicht gebucht ist.", clockOrDay(began, now), clockOrDay(*running, now))
+		}
+	case picked:
+		info.Other = tr(lang, "Läuft noch eine Zeit an einem anderen Vorgang, bleibt sie bestehen. Die Zeit hier darf sich nicht mit ihr überschneiden.")
+	case other != nil && !other.Before(start):
+		info.Other, end = tr(lang, "Deine Zeit an einem anderen Vorgang läuft seit %s. Sie wird beendet und bis jetzt gebucht; hier zählt nur die Zeit davor.", clockOrDay(*other, now)), *other
+	case other != nil:
+		info.Other = tr(lang, "Deine Zeit an einem anderen Vorgang läuft seit %s. Sie endet beim Beginn dieser Zeit.", clockOrDay(*other, now))
+	}
+	info.SuggestMin = max(0, min(int(end.Sub(start).Minutes()), 24*60))
+	if end.Before(now) { // auch ohne freie Minute davor lässt sich unterbrechen
+		info.SuggestMin = max(1, info.SuggestMin)
+	}
 	return info, http.StatusOK, nil
+}
+
+// nextMinute: auf die nächste volle Minute – das Fenster kennt keine Sekunden.
+func nextMinute(t time.Time) time.Time {
+	return t.Add(time.Minute - time.Nanosecond).Truncate(time.Minute)
 }
 
 // completionPicked: Das Token gehört einer Person, die am Terminal nur gewählt wurde (kein Nachweis durch Karte oder

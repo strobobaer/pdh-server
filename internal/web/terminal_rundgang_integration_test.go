@@ -120,6 +120,36 @@ func TestTerminalRoundRights(t *testing.T) {
 	}
 }
 
+// Titel und Zuständige eines Rundgangs aus einer fremden Abteilung zeigt das Terminal nur mit Ansichtsrecht dort –
+// des Terminals oder der Karte.
+func TestTerminalRoundSight(t *testing.T) {
+	x := newRoundEnv(t, false)
+	view := func(uid, dept string) { // "" = überall
+		x.e.exec(`DELETE FROM user_permissions WHERE user_id = $1::uuid AND permission_id = (SELECT id FROM permissions WHERE key = 'maintenance.view')`, uid)
+		x.e.grant(uid, "maintenance.view", dept, true)
+		x.e.warm()
+	}
+	shown := func() bool { return strings.Contains(x.bar("", x.devCookie), "RG-Rundgang") }
+	view(x.term, x.dept)
+	if shown() {
+		t.Error("Ansichtsrecht nur in der eigenen Abteilung: der fremde Rundgang darf nicht dastehen")
+	}
+	view(x.term, "")
+	if !shown() {
+		t.Error("mit Ansichtsrecht überall fehlt der Rundgang")
+	}
+	view(x.term, x.dept)
+	view(x.card, x.otherDept)
+	x.pdhEnv.card(x.card)
+	if !shown() {
+		t.Error("mit Ansichtsrecht der Karte fehlt der Rundgang")
+	}
+	view(x.card, x.dept)
+	if shown() {
+		t.Error("Karte ohne Sicht auf die fremde Abteilung")
+	}
+}
+
 func TestTerminalRoundPause(t *testing.T) {
 	x := newRoundEnv(t, true)
 	x.pdhEnv.card(x.card)

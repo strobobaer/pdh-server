@@ -413,6 +413,9 @@ type CompleteTaskInput struct {
 	// Auftrag aus einer Prüfpflicht: Ergebnis ("ok" oder "defects", Pflicht) und Notiz zum Nachweis
 	CheckResult string `json:"check_result"`
 	CheckNote   string `json:"check_note"`
+	// RefuseOthers: nicht abschließen, solange jemand anderes einen offenen Abschnitt hat (ErrOthersWorking) – geprüft
+	// unter der Sperre des Auftrags
+	RefuseOthers bool `json:"-"`
 }
 
 type UpdateTaskInput struct {

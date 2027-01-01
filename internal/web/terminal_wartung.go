@@ -57,6 +57,7 @@ func (h *Handler) TerminalWartungPage(w http.ResponseWriter, r *http.Request) {
 	if h.terminalMaintTile(person) {
 		m.LoggedIn, m.Person = true, strings.TrimSpace(person.FirstName+" "+person.LastName)
 		tree := h.terminalPlantTree(r, p.InfraID, p.Name)
+		tree.Round = h.roundSight(r, vorgActor{TermUID: uid, Card: person})
 		ids := make([]string, 0, len(tree.Nodes))
 		for id := range tree.Nodes {
 			ids = append(ids, id)

@@ -23,6 +23,7 @@ func TestAppPauseRound(t *testing.T) {
 	}
 	r := s.router.(chi.Router)
 	r.With(s.h.AppAuth).Get("/api/app/v1/work/{type}/{id}/pause", s.h.AppPauseInfoAPI)
+	r.With(s.h.AppAuth, s.h.AppWrite).Post("/api/app/v1/work/{type}/{id}/finish", s.h.AppWorkFinishAPI)
 	r.With(s.h.AppAuth).Get("/api/app/v1/scan", s.h.AppScanAPI)
 	r.With(s.h.AppAuth, s.h.AppWrite).Post("/api/app/v1/work/{type}/{id}/pause", s.h.AppPauseAPI)
 	r.With(s.h.AppAuth, s.h.AppWrite).Post("/api/app/v1/work/{type}/{id}/steps/{stepID}", s.h.AppWorkStepAPI)
@@ -91,6 +92,13 @@ func TestAppPauseRound(t *testing.T) {
 	s.exec(`INSERT INTO maintenance_task_sessions (task_id, user_id, started_at, last_step_at) VALUES ($1::uuid, $2::uuid, now() - interval '5 minutes', now())`, id, s.other)
 	if w, _ := s.lib(path, 200)["sessions_open"].([]any); len(w) != 1 {
 		t.Errorf("wer arbeitet gerade: %v", w)
+	}
+	// der ältere Kurzweg fragt genauso nach und speichert vorher nichts
+	if m := s.do(path+"/finish", map[string]any{"text": "Kurzweg geprüft", "no_parts": true}, 409, ""); m["code"] != "app_conflict" || len(m["others_open"].([]any)) != 1 {
+		t.Errorf("Rückfrage beim Kurzweg: %v", m)
+	}
+	if n := s.count(`SELECT COUNT(*) FROM maintenance_task_actions WHERE task_id = $1::uuid`, id); n != 0 {
+		t.Errorf("%d Maßnahmen trotz Rückfrage", n)
 	}
 	body := map[string]any{"finish": true, "no_parts": true, "minutes": 1, "start": time.Now().Add(-2 * time.Hour).Format("2006-01-02T15:04"), "comment": "Alles geprüft"}
 	if m := s.do(path+"/complete", body, 409, ""); m["code"] != "app_conflict" || len(m["others_open"].([]any)) != 1 {

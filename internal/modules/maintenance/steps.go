@@ -928,7 +928,7 @@ func (r *Repository) SaveStepTx(ctx context.Context, tx pgx.Tx, in StepSave) (*T
 		inRange = MeasureInRange(value, min, max)
 	}
 	if value == cur && done == curDone { // derselbe Wert: gilt, am Punkt nichts schreiben
-		if err := sessionStepTx(ctx, tx, in, time.Now()); err != nil {
+		if err := sessionStepTx(ctx, tx, in, time.Now(), true); err != nil {
 			return nil, err
 		}
 		return r.stepTx(ctx, tx, in.TaskID, id)
@@ -987,7 +987,7 @@ func (r *Repository) SaveStepTx(ctx context.Context, tx pgx.Tx, in StepSave) (*T
 	if tag.RowsAffected() != 1 { // unter FOR UPDATE nicht zu erwarten – lieber melden als still verlieren
 		return nil, r.conflictTx(ctx, tx, in.TaskID, id)
 	}
-	if err := sessionStepTx(ctx, tx, in, time.Now()); err != nil {
+	if err := sessionStepTx(ctx, tx, in, time.Now(), false); err != nil {
 		return nil, err
 	}
 	s, err := r.stepTx(ctx, tx, in.TaskID, id)

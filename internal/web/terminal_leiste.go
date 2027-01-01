@@ -74,6 +74,7 @@ func (h *Handler) terminalLeisteFill(r *http.Request, p *terminalPage, uid strin
 	}
 	b.ReadOnly = !act.canWrite(device)
 	tree := h.terminalPlantTree(r, p.InfraID, p.Name)
+	tree.Round = h.roundSight(r, act)
 	visible := map[string]bool{}
 	for _, k := range leisteKinds() {
 		switch k.Type {
