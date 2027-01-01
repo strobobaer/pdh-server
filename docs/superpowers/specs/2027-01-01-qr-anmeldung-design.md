@@ -1,6 +1,6 @@
 # Anmeldung per QR-Code statt 2FA-Code – Entwurf
 
-Stand: 01.01.2027 · Status: zur Bestätigung durch den Anwender
+Stand: 01.01.2027 · Status: vom Anwender am 01.01.2027 bestätigt
 
 ## 1. Absicht
 
