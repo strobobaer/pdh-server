@@ -8914,6 +8914,15 @@ curl -fsS -X PUT "https://api.cloudflare.com/client/v4/zones/$CF_ZONE/dns_record
   <div class="hb-howto"><b><i class="ti ti-info-circle"></i> Stand</b>
     Der <b>Zugang</b> (Telefon anfragen, freigeben, sperren, Einstellungen) und die <b>Arbeit mit der App</b> (Vorgänge, Scannen, Störung melden, auch ohne Verbindung) sind da. Weitere Funktionen (zum Beispiel Mitteilungen aufs Telefon) folgen mit späteren Paketen.</div>
   {{template "hb-fig-app"}}
+  <div class="hb-howto" id="hb-app-setup"><b><i class="ti ti-link"></i> So verbindest du dein Telefon per QR-Code</b>
+    <ol class="hb-steps">
+      <li>Am PC im Benutzermenü <b>App installieren</b> öffnen und <b>QR-Code anzeigen</b> drücken. Du brauchst das Recht „App: nutzen“.</li>
+      <li>Auf dem Telefon die App öffnen (ab Version 1.7), <b>QR-Code scannen</b> drücken und den Code scannen. Liest du ihn mit der Kamera des Telefons, öffnet sich eine Seite; dort <b>App jetzt verbinden</b> drücken.</li>
+      <li>In der App <b>App einrichten</b> drücken. Fertig: Die App arbeitet mit deinem Konto und deinen Rechten, der PC zeigt „Das Telefon ist verbunden.“</li>
+    </ol>
+    <p>Der Code gilt zehn Minuten und nur für ein Telefon. Zeige ihn niemandem: Wer ihn scannt, arbeitet in der App mit deinem Konto. Du bekommst eine Nachricht, sobald ein Telefon verbunden wurde. Warst du das nicht, ändere dein Kennwort und lass das Telefon unter <b>App-Geräte</b> sperren.</p>
+    <p>Soll weiterhin jedes Telefon einzeln freigegeben werden, stellt die Administration unter <b>Verwaltung → App-Geräte → Einstellungen für die App</b> den Punkt <b>Telefon per QR-Code selbst einrichten</b> auf „Nein“. Team-Geräte brauchen immer eine Freigabe.</p>
+  </div>
   <div class="hb-howto"><b><i class="ti ti-users"></i> Einmal vorbereiten</b>
     <ol class="hb-steps">
       <li>Unter <b>Verwaltung → Abteilungen &amp; Gruppen</b> (oder am Benutzer) die Personen, die Telefone freigeben sollen, zur Gruppe <b>„App-Administratoren“</b> hinzufügen. Ohne Mitglieder meldet das APP-Ticket niemanden.</li>
@@ -8975,10 +8984,10 @@ curl -fsS -X PUT "https://api.cloudflare.com/client/v4/zones/$CF_ZONE/dns_record
   </div>
   <div class="hb-howto"><b><i class="ti ti-qrcode"></i> So installierst du die App</b>
     <ol class="hb-steps">
-      <li>Oben rechts im Benutzermenü <b>App installieren</b> wählen (nur mit dem Recht „App: nutzen“ und sobald eine Store-Adresse eingetragen oder die App-Datei für Android abgelegt ist; sonst steht auf der Seite „Die App ist noch nicht verfügbar.“).</li>
+      <li>Oben rechts im Benutzermenü <b>App installieren</b> wählen (nur mit dem Recht „App: nutzen“). Laden lässt sich die App, sobald eine Store-Adresse eingetragen oder die App-Datei für Android abgelegt ist.</li>
       <li>Den QR-Code mit der Kamera des Telefons scannen, die Seite öffnen und die App aus dem Store installieren; bei Bedarf stehen die Store-Knöpfe auch auf der Seite.</li>
       <li>Android ohne Store: Auf der geöffneten Seite <b>App für Android herunterladen</b> drücken und die Datei öffnen. Android fragt beim ersten Mal, ob der Browser Apps installieren darf; das erlauben. Danach zur Seite zurückgehen und <b>In der App öffnen</b> drücken. Der QR-Code gilt eine Stunde.</li>
-      <li>In der App den Zugang anfragen; der Code, den das Telefon zeigt, geht an die App-Administratoren (siehe oben).</li>
+      <li>Danach das Telefon per QR-Code verbinden (siehe oben). Ist das ausgeschaltet, in der App den Zugang anfragen; der Code, den das Telefon zeigt, geht an die App-Administratoren.</li>
     </ol>
   </div>
   <div class="hb-howto"><b><i class="ti ti-brand-android"></i> So legst du die App für Android auf dem Server ab</b>

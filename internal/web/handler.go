@@ -147,6 +147,7 @@ type BaseData struct {
 	CanPrinters            bool         // Nav-Link "Drucker" (printers.manage)
 	CanKioskTerminals      bool         // Nav-Link "Kiosk-Terminals" (hmi.manage)
 	CanAppUse              bool         // app.use
+	AppSelfSetup           bool         // Telefon per QR-Code selbst einrichten (app_setup_code.go)
 	AppStoreSet            bool         // die App lässt sich installieren: Store-Adresse oder APK auf dem Server (nur bei CanAppUse gefüllt)
 	CanPrint               bool         // direkt auf eingerichtete Drucker drucken (printers.use)
 	CanCleanup             bool         // Nav-Link "Bereinigung"
@@ -1923,6 +1924,8 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/app/settings", h.AppSettingsSaveWeb)
 	r.Post("/app/package", h.AppPackageSaveWeb)
 	r.Get("/app/install", h.AppInstallPage)
+	r.Post("/app/install/code", h.AppSetupCodeWeb) // Telefon verbinden (app_setup_code.go)
+	r.Get("/app/install/code/{id}", h.AppSetupCodeStatusWeb)
 	r.Post("/users/{id}/devices/{dev}/revoke", h.TerminalDeviceRevokeWeb)
 	r.Post("/users/{id}/devices/{dev}/delete", h.TerminalDeviceDeleteWeb)
 	r.Get("/admin/org-units", h.OrgUnitsPage)
@@ -2780,7 +2783,7 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 		b.UserKey = openedUserKey(u.ID)
 	}
 	if b.CanAppUse && h.db != nil {
-		b.AppStoreSet = h.appStoreConfigured(r.Context())
+		b.AppStoreSet, b.AppSelfSetup = h.appInstallState(r.Context())
 	}
 	b.PushEnabled = h.pushEnabledFor(r.Context())
 	if lt := h.liveTranslateFor(r.Context(), u.ID); lt.On {

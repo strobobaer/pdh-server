@@ -10,6 +10,21 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.544] – 2027-01-01
+
+### Neu
+
+- PDH-App: Dein Telefon richtest du jetzt selbst ein. Öffne am PC im Benutzermenü „App installieren“, zeige den QR-Code an und scanne ihn in der App (ab App-Version 1.7). Sie ist dann für dein Konto eingerichtet, ohne Adresse, Anfrage und Freigabe.
+- App-Geräte: In den Einstellungen für die App lässt sich das Einrichten per QR-Code ausschalten. Dann braucht wieder jedes Telefon eine Freigabe.
+
+### Geändert
+
+- „App installieren“ steht auch dann im Benutzermenü, wenn noch keine App zum Herunterladen hinterlegt ist.
+
+### Sicherheit
+
+- Das Einrichten per QR-Code ist nach dem Update eingeschaltet. Es gilt für alle mit dem Recht „App: nutzen“, und das Telefon bekommt nur die Rechte dieser Person. Der Code gilt zehn Minuten und für ein Telefon. Die Person bekommt eine Nachricht, und das Telefon steht unter „App-Geräte“, wo es sich sperren lässt.
+
 ## [0.82.541] – 2027-01-01
 
 ### Behoben

@@ -21,7 +21,7 @@ import (
 //	POST /app/devices/{id}/revoke  Gerät sperren
 //	POST /app/settings             App-Einstellungen speichern (nur Administrator mit system.server_config)
 //	POST /app/package              APK für Android ablegen (app_package.go)
-//	GET  /app/install              QR-Code, Store-Knöpfe und APK (app.use)
+//	GET  /app/install              Telefon verbinden (app_setup_code.go), QR-Code, Store-Knöpfe und APK (app.use)
 //
 // Sichtbarkeit: ein Gerät zeigt die Liste nur, wenn der Handelnde app.admin in der
 // Abteilung des Benutzers hat (appAdminIn). Sperren zusätzlich nur, wenn seine Rolle
@@ -50,6 +50,7 @@ type appSettingsForm struct {
 	StoreIOS      string
 	StoreAndroid  string
 	Team          bool // Team-Geräte erlaubt (app_crew.go)
+	SelfSetup     bool // Einrichten per QR-Code ohne Freigabe (app_setup_code.go)
 }
 
 type appDevicesPageData struct {
@@ -156,6 +157,7 @@ func (h *Handler) loadAppSettingsForm(ctx context.Context) appSettingsForm {
 		StoreIOS:      h.appSetting(ctx, keyAppStorePrefix+"ios", ""),
 		StoreAndroid:  h.appSetting(ctx, keyAppStorePrefix+"android", ""),
 		Team:          h.appTeamOn(ctx),
+		SelfSetup:     h.appSelfSetupOn(ctx),
 	}
 }
 
@@ -211,6 +213,10 @@ type endedApp struct{ ID, Name string }
 // oder warten; danach lehnt sie ab, weil die Anmeldungen der Person inzwischen beendet sind.
 func endAppDevices(ctx context.Context, tx pgx.Tx, uid, by string) ([]endedApp, error) {
 	if _, err := tx.Exec(ctx, `SELECT 1 FROM users WHERE id = $1::uuid FOR NO KEY UPDATE`, uid); err != nil {
+		return nil, err
+	}
+	// Ein noch offener Einrichtungscode (app_setup_code.go) gilt dann auch nicht mehr.
+	if _, err := tx.Exec(ctx, `DELETE FROM app_setup_codes WHERE user_id = $1::uuid AND used_at IS NULL`, uid); err != nil {
 		return nil, err
 	}
 	rows, err := tx.Query(ctx, `UPDATE app_devices SET revoked_at = now(), revoked_by = NULLIF($2, '')::uuid
@@ -346,6 +352,7 @@ func (h *Handler) AppSettingsSaveWeb(w http.ResponseWriter, r *http.Request) {
 		StoreIOS:      strings.TrimSpace(r.FormValue("store_ios")),
 		StoreAndroid:  strings.TrimSpace(r.FormValue("store_android")),
 		Team:          r.FormValue("team") == "1",
+		SelfSetup:     r.FormValue("self_setup") != "0",
 	}
 	bad := func(msg string) { h.renderAppDevices(w, r, http.StatusUnprocessableEntity, &f, tr(lang, msg)) }
 	addrs, ok := appCleanAddresses(f.Addresses)
@@ -388,6 +395,9 @@ func (h *Handler) AppSettingsSaveWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	if err == nil {
 		err = put(keyAppTeam, map[bool]string{true: "1", false: "0"}[f.Team])
+	}
+	if err == nil {
+		err = put(keyAppSelfSetup, map[bool]string{true: "1", false: "0"}[f.SelfSetup])
 	}
 	for _, p := range []struct{ platform, latest, store string }{{"ios", f.LatestIOS, f.StoreIOS}, {"android", f.LatestAndroid, f.StoreAndroid}} {
 		if err != nil {
@@ -448,6 +458,7 @@ type appInstallPageData struct {
 	Package    *appPackage // APK auf diesem Server
 	PackageURL string
 	Available  bool // Store-Adresse gesetzt oder APK abgelegt
+	SelfSetup  bool // Telefon per QR-Code verbinden (app_setup_code.go)
 }
 
 // AppInstallPage: GET /app/install – QR-Code zur Einrichtungsseite, Store-Knöpfe.
@@ -457,10 +468,11 @@ func (h *Handler) AppInstallPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d := &appInstallPageData{
-		BaseData: h.baseData(r, "app_install", "App installieren", ""),
-		SetupURL: h.publicBaseURL(r) + "/app/setup",
-		IOS:      appStoreLink(h.appSetting(r.Context(), keyAppStorePrefix+"ios", "")),
-		Android:  appStoreLink(h.appSetting(r.Context(), keyAppStorePrefix+"android", "")),
+		BaseData:  h.baseData(r, "app_install", "App installieren", ""),
+		SetupURL:  h.publicBaseURL(r) + "/app/setup",
+		IOS:       appStoreLink(h.appSetting(r.Context(), keyAppStorePrefix+"ios", "")),
+		Android:   appStoreLink(h.appSetting(r.Context(), keyAppStorePrefix+"android", "")),
+		SelfSetup: h.appSelfSetupOn(r.Context()),
 	}
 	d.ShownURL = d.SetupURL
 	if d.Package = h.appPackage(r.Context()); d.Package != nil {

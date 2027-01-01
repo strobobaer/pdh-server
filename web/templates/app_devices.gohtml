@@ -92,6 +92,14 @@
         </select>
       </div>
       <div class="wide">
+        <label class="form-label" for="app-self-setup">{{t "Telefon per QR-Code selbst einrichten"}}</label>
+        <select class="form-input" id="app-self-setup" name="self_setup">
+          <option value="1"{{if .Form.SelfSetup}} selected{{end}}>{{t "Ja – wer am PC angemeldet ist, verbindet sein Telefon selbst"}}</option>
+          <option value="0"{{if not .Form.SelfSetup}} selected{{end}}>{{t "Nein – jedes Telefon braucht eine Freigabe"}}</option>
+        </select>
+        <p class="rec-sub">{{t "Das Telefon bekommt nur die Rechte der angemeldeten Person. Es steht danach oben in der Liste und lässt sich dort sperren."}}</p>
+      </div>
+      <div class="wide">
         <label class="form-label" for="app-team">{{t "Team-Geräte erlauben"}}</label>
         <select class="form-input" id="app-team" name="team">
           <option value="0"{{if not .Form.Team}} selected{{end}}>{{t "Nein – jedes Telefon gehört einer Person"}}</option>

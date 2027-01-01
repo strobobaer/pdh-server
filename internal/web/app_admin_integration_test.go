@@ -743,6 +743,7 @@ func TestAppRevokeAndSettings(t *testing.T) {
 			_, _ = e.pool.Exec(e.ctx, `DELETE FROM app_settings WHERE key = $1`, k)
 		}
 		menu := `href="/app/install" class="menu-item"`
+		e.setting(keyAppSelfSetup, "0") // sonst steht die Seite zum Verbinden immer im Menü (app_setup_code_integration_test.go)
 		const unavailable = "Die App ist noch nicht verfügbar."
 		req := withUser(httptest.NewRequest("GET", "/", nil), tgtA)
 		if b := e.h.baseData(req, "dashboard", "Dashboard", ""); !b.CanAppUse || b.AppStoreSet {

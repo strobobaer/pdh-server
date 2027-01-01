@@ -22,6 +22,7 @@ h1{font-size:21px;font-weight:600;line-height:1.3;margin-bottom:10px}
 .btn:hover{opacity:.9}
 .btn.alt{background:transparent;color:var(--text);border-color:var(--border)}
 .btn.alt:hover{border-color:var(--accent);color:var(--accent);opacity:1}
+[hidden]{display:none}
 .sep{margin:22px 0 4px;font-size:12px;color:var(--muted)}
 </style>
 <style>{{.Brand.ThemeCSS}}</style>
@@ -42,6 +43,12 @@ html[data-style="fiori"] .btn{border-radius:8px;font-weight:700}
 <main class="card">
   {{if .Brand.AppLogo}}<img class="logo" src="{{.Brand.AppLogo}}" alt="{{.Brand.AppName}}">{{end}}
   <p class="name">{{.Brand.AppName}}</p>
+  <section id="app-connect" data-host="{{.Host}}" hidden>
+    <h1>{{t "PDH-App verbinden"}}</h1>
+    <p class="text">{{t "Ist die App schon auf diesem Telefon? Dann drücke den Knopf: Sie richtet sich für das Konto ein, das am PC angemeldet ist."}}</p>
+    <a class="btn" href="#">{{t "App jetzt verbinden"}}</a>
+    <p class="sep">{{t "Noch keine App?"}}</p>
+  </section>
   <h1>{{t "PDH-App installieren"}}</h1>
   {{if or .IOS .Android .Package}}
   <p class="text">{{if .Package}}{{t "Android: Lade die App herunter und öffne die Datei. Fragt Android nach, erlaube die Installation aus dieser Quelle. Komm danach hierher zurück und drücke den Knopf unten – die App verbindet sich dann mit diesem Server."}}{{else}}{{t "Installiere die App aus dem Store und öffne sie danach hier mit dem Knopf unten – sie verbindet sich dann mit diesem Server."}}{{end}}</p>
@@ -58,5 +65,6 @@ html[data-style="fiori"] .btn{border-radius:8px;font-weight:700}
   <p class="text">{{t "Die App ist noch nicht verfügbar."}}</p>
   {{end}}
 </main>
+<script src="{{uiURL "pdh-app-setup.js"}}"></script>
 </body>
 </html>
