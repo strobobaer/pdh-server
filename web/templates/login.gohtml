@@ -104,7 +104,8 @@ html[data-style="fiori"] .sso-btn:hover,html[data-style="fiori"] .sso-btn:focus-
   <p class="hint">{{t "Administratoren richten jetzt den zweiten Faktor ein. Öffne Microsoft Authenticator, tippe auf „Konto hinzufügen“ und scanne den Code."}}</p>
   {{with .QR}}<img src="{{.}}" alt="{{t "QR-Code für die Authenticator-App"}}" style="display:block;width:200px;height:200px;margin:0 auto 10px;image-rendering:pixelated">{{end}}
   <p class="hint" style="margin:0 0 14px;text-align:center">{{t "Oder tippe diesen Schlüssel ein:"}}<br><code style="font-size:14px;color:var(--text);user-select:all">{{.Secret}}</code></p>
-  {{else}}<p class="hint">{{t "Gib den 6-stelligen Code aus deiner Authenticator-App ein. Ohne Telefon geht auch ein Ersatzcode."}}</p>{{end}}
+  {{else}}<p class="hint">{{if .QRLogin}}{{t "Scanne den QR-Code mit deinem verknüpften Handy oder gib den Code aus deiner Authenticator-App ein. Ohne Telefon geht auch ein Ersatzcode."}}{{else}}{{t "Gib den 6-stelligen Code aus deiner Authenticator-App ein. Ohne Telefon geht auch ein Ersatzcode."}}{{end}}</p>{{end}}
+  {{if and .QRLogin (eq .Mode "2fa")}}{{template "qr-login" .}}{{end}}
   <form method="POST" action="/login/2fa">
     <div class="form-group">
       <label for="tfa-code">{{t "Code"}}</label>
@@ -258,6 +259,7 @@ html[data-style="fiori"] .sso-btn:hover,html[data-style="fiori"] .sso-btn:focus-
   {{end}}
   <script src="{{uiURL "pdh-pwa.js"}}"></script>
   {{if .Passkey}}<script src="{{uiURL "pdh-passkey.js"}}"></script>{{end}}
+  {{if and .QRLogin (eq .Mode "2fa")}}<script src="{{uiURL "pdh-qr-login.js"}}"></script>{{end}}
   <script>
     // Augen-Knopf an jedem Kennwortfeld: Kennwort anzeigen bzw. verbergen.
     (function(){
@@ -319,6 +321,22 @@ html[data-style="fiori"] .sso-btn:hover,html[data-style="fiori"] .sso-btn:focus-
   </form>
 </div>
 <p class="hint" id="pk-away" style="margin:14px 0 0;text-align:center" hidden>{{t "Mit Passkey (Face ID, Fingerabdruck, Windows Hello) geht es nur über die öffentliche Adresse mit https."}}</p>{{end}}
+{{/* QR-Code statt Code (qr_login_pc.go, pdh-qr-login.js). Der QR-Code bleibt schwarz auf weiß (Lesbarkeit). */}}
+{{define "qr-login"}}<form method="POST" action="/login/qr" id="qr-login"{{if .Error}} data-error{{end}} hidden
+  data-open="{{t "Im PDH am Handy: Benutzermenü → „Am PC anmelden“, scannen und diese Zahl eintippen."}}" data-scanned="{{t "Am Handy geöffnet. Tippe dort diese Zahl ein und bestätige."}}" data-approved="{{t "Bestätigt – du wirst angemeldet …"}}"
+  data-rejected="{{t "Die Anmeldung wurde am Handy abgelehnt."}} {{template "qr-next" .}}" data-wrong="{{t "Am Handy wurde die falsche Zahl eingegeben."}} {{template "qr-next" .}}" data-expired="{{t "Der QR-Code ist abgelaufen."}} {{template "qr-next" .}}"
+  data-many="{{t "Zu viele QR-Codes in kurzer Zeit. Nimm den Code aus der App oder warte zehn Minuten."}}" data-fail="{{t "Der QR-Code geht gerade nicht. Nimm den Code aus der App."}}" data-login="{{t "Die Anmeldung ist abgelaufen. Bitte melde dich erneut an."}}" data-left="{{t "Gültig noch"}}">
+  <input type="hidden" name="id">
+  <div data-qr-view hidden style="text-align:center">
+    <img data-qr-img alt="{{t "QR-Code zum Anmelden mit dem Handy"}}" style="display:block;width:200px;height:200px;margin:0 auto 8px;image-rendering:pixelated">
+    <div data-qr-number aria-label="{{t "Zahl zum Eintippen am Handy"}}" style="font-size:34px;font-weight:700;letter-spacing:.12em;line-height:1.2"></div>
+    <div class="hint" data-qr-left style="margin:0"></div>
+  </div>
+  <p class="hint" data-qr-msg role="status" style="margin:8px 0;text-align:center"></p>
+  <button type="button" class="sso-btn" data-qr-new hidden><span>{{t "Neuer QR-Code"}}</span></button>
+  <div class="sso-or"><div></div>{{t "ODER"}}<div></div></div>
+</form>{{end}}
+{{define "qr-next"}}{{if .Passkey}}{{t "Nimm einen neuen QR-Code, deinen Passkey oder den Code aus der App."}}{{else}}{{t "Nimm einen neuen QR-Code oder den Code aus der App."}}{{end}}{{end}}
 {{define "sso-buttons"}}<div class="sso-list">{{$n := .Next}}{{range .SSO}}<a class="sso-btn" data-sso-provider="{{.ID}}" href="/login/sso/start?p={{.ID}}{{if $n}}&amp;next={{urlquery $n}}{{end}}">{{template "sso-icon" .Kind}}<span>{{t "Mit %s anmelden" .Label}}</span></a>{{end}}</div>{{end}}
 {{define "sso-icon"}}{{if eq . "entra"}}<svg viewBox="0 0 18 18" aria-hidden="true" fill="currentColor"><rect x="1" y="1" width="7.5" height="7.5"/><rect x="9.5" y="1" width="7.5" height="7.5" opacity=".75"/><rect x="1" y="9.5" width="7.5" height="7.5" opacity=".75"/><rect x="9.5" y="9.5" width="7.5" height="7.5" opacity=".5"/></svg>{{else}}<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/></svg>{{end}}{{end}}
 {{define "login-rules"}}{{if .}}<div class="hint-inline" style="font-size:12px;margin-bottom:4px">{{t "Das Passwort braucht:"}}</div><ul class="rules">{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}{{end}}

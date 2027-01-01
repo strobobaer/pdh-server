@@ -34,6 +34,10 @@ func scanTarget(code string, kind func(id string) string) string {
 
 // ScanWeb: GET /scan?code=
 func (h *Handler) ScanWeb(w http.ResponseWriter, r *http.Request) {
+	if code := r.URL.Query().Get("code"); qrCodeHash(code) != "" { // QR-Code der Anmeldung am PC (qr_login_phone.go)
+		http.Redirect(w, r, qrPhonePath, http.StatusSeeOther) // dort neu scannen: Aus einer Adresse gilt der Code nicht
+		return
+	}
 	target := scanTarget(r.URL.Query().Get("code"), func(id string) string { return h.assetKindOf(r.Context(), id) })
 	if strings.HasPrefix(target, "/a/") { // Anlage oder IT-Asset: mit Auswahl Kommentar / Fertigmelden / Neu (scan_widget.go)
 		target += "?scan=1"

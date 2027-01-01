@@ -48,6 +48,7 @@ type TwoFactorData struct {
 	Codes                                    []string
 	Accounts                                 []twoFactorAccount
 	passkeyPageData
+	qrPageData
 }
 
 var twoFactorMsgs = map[string]string{
@@ -75,6 +76,12 @@ var twoFactorMsgs = map[string]string{
 	"pk-app":     "Zum Einrichten brauchst du den Code aus der App. Dein Ersatzcode ist nicht verbraucht.",
 	"pk-alt":     "Die Anfrage ist abgelaufen. Bitte versuche es noch einmal.",
 	"pk-fehler":  "Das Gerät hat den Passkey nicht bestätigt. Bitte erneut versuchen.",
+	// Anmeldung per QR-Code (qr_login_phone.go)
+	"qr-handy": "Dieses Handy ist verknüpft. Im Benutzermenü steht jetzt „Am PC anmelden“.",
+	"qr-weg":   "Das Handy bestätigt keine Anmeldungen am PC mehr.",
+	"qr-an":    "Die Anmeldung per QR-Code ist eingeschaltet.",
+	"qr-ab":    "Die Anmeldung per QR-Code ist ausgeschaltet.",
+	"qr-seite": "Verknüpfen geht nur am Handy im installierten PDH.",
 }
 
 // twoFactorActor: die Person mit einer eigenen Anmeldung im Browser (keine Terminal-, Geräte-, Kurz- oder
@@ -179,8 +186,15 @@ func (h *Handler) twoFactorData(r *http.Request) (TwoFactorData, error) {
 		if d.passkeyPageData, err = h.passkeyPage(r, u.ID); err != nil {
 			return d, err
 		}
+		if own {
+			if d.qrPageData, err = h.qrPage(r, u); err != nil {
+				return d, err
+			}
+		}
 	}
-	d.ShowSwitch = h.hasPermEverywhere(r, permTwoFactorSwitch)
+	if d.ShowSwitch = h.hasPermEverywhere(r, permTwoFactorSwitch); d.ShowSwitch {
+		d.QROn = h.qrLoginOn(ctx)
+	}
 	d.MaySwitch = d.ShowSwitch && own && active && tfaIsFull(ctx, u.ID)
 	d.AdminOnly = !d.SwitchOn && !h.actorIsAdmin(r) // einschalten nur Administratoren
 	d.ShowAccounts = h.hasPermEverywhere(r, permTwoFactorReset)

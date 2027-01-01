@@ -17,7 +17,7 @@
 .tfa table{width:100%;border-collapse:collapse;font-size:var(--fs-sm)}
 .tfa th,.tfa td{text-align:left;padding:var(--sp-1) var(--sp-2);border-bottom:1px solid var(--border);overflow-wrap:anywhere}
 .tfa td form{margin:0;align-items:center}
-.tfa .tfa-proof{width:11em}
+.tfa .tfa-proof{width:13em}
 .tfa-list{list-style:none;margin:0;padding:0}
 .tfa-list li{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;justify-content:space-between;padding:var(--sp-2) 0;border-top:1px solid var(--border);overflow-wrap:anywhere}
 .tfa-list form{margin:0;align-items:center}
@@ -82,7 +82,6 @@
       <button class="btn btn-primary" type="submit">{{t "Jetzt am Gerät bestätigen"}}</button>
       <p class="tfa-note" data-pk-msg role="status" hidden></p>
     </form>
-    <script src="{{uiURL "pdh-passkey.js"}}"></script>
     {{else if .PasskeyHere}}
     <form method="post" action="/zwei-faktor/passkey/einrichten">
       {{if .NeedPassword}}<label>{{t "Kennwort"}}<input class="form-input" type="password" name="password" required autocomplete="current-password"></label>{{end}}
@@ -103,6 +102,31 @@
   </section>
   {{end}}
 
+  {{if and .Active .CanEnrol .QROn}}
+  <section class="card" id="handy">
+    <h2>{{t "Mit dem Handy am PC anmelden"}}</h2>
+    <p>{{t "Am PC erscheint nach dem Kennwort ein QR-Code. Dein verknüpftes Handy scannt ihn, du tippst die Zahl vom PC ein und bestätigst mit Gesicht, Finger oder PIN. Den Code aus der App brauchst du dann nicht."}}</p>
+    {{if .QRThis}}<p class="tfa-note">{{t "Dieses Handy ist verknüpft."}} <a href="/am-pc-anmelden">{{t "Am PC anmelden"}}</a></p>
+    {{else if not .QRInstalled}}<p class="tfa-note">{{t "Zum Verknüpfen öffne diese Seite am Handy im installierten PDH (im Browser: „Zum Startbildschirm“)."}}</p>
+    {{else if not .QRPasskey}}<p class="tfa-note">{{t "Richte zuerst oben einen Passkey für dieses Handy ein."}}</p>
+    {{else if .QRAsk}}
+    <form method="post" action="/zwei-faktor/handy/verknuepfen" id="pk-confirm" data-ask="{{.QRAsk}}" data-cancel="{{t "Abgebrochen. Drücke den Knopf noch einmal."}}" data-fail="{{t "Das hat nicht geklappt. Bitte erneut versuchen."}}" data-none="{{t "Dieser Browser oder diese Adresse kann keine Passkeys. Öffne das PDH mit https in einem aktuellen Browser."}}">
+      <input type="hidden" name="stand" value="{{.QRStand}}"><input type="hidden" name="antwort">
+      <button class="btn btn-primary" type="submit">{{t "Dieses Handy verknüpfen"}}</button>
+      <p class="tfa-note" data-pk-msg role="status" hidden></p>
+    </form>
+    {{end}}
+    {{if .QRPhones}}
+    <ul class="tfa-list">{{range .QRPhones}}<li>
+      <div><b>{{.Name}}</b> <span class="tfa-note">{{if .App}}{{t "PDH-App"}}{{else}}{{t "Installierte Webseite"}}{{end}}</span><br>
+        <span class="tfa-note">{{t "Verknüpft"}}: {{.Created.Local.Format "02.01.2006"}}{{if not .App}} · {{t "Zuletzt benutzt"}}: {{with .LastUsed}}{{.Local.Format "02.01.2006 15:04"}}{{else}}{{t "noch nie"}}{{end}}{{end}}</span></div>
+      <form method="post" action="/zwei-faktor/handy/{{.Kind}}/{{.ID}}/entfernen" data-pdh-confirm="{{t "Handy „%s“ entfernen? Es bestätigt dann keine Anmeldungen am PC mehr." .Name}}">{{if $.NeedPassword}}<input class="form-input tfa-proof" type="password" name="proof" required autocomplete="off" placeholder="{{t "Kennwort oder Code"}}" aria-label="{{t "Kennwort oder Code aus der App"}}">{{end}}<button class="btn btn-small" type="submit">{{t "Entfernen"}}</button></form>
+    </li>{{end}}</ul>
+    <p class="tfa-note">{{t "Handy verloren? Entferne oben auch den Passkey des Handys – das beendet alle anderen Anmeldungen. Bei der PDH-App lass das Gerät sperren."}}</p>
+    {{end}}
+  </section>
+  {{end}}
+
   {{if .ShowSwitch}}
   <section class="card">
     <h2>{{t "Regel für alle"}}</h2>
@@ -115,6 +139,17 @@
       <input type="hidden" name="on" value="{{if .SwitchOn}}0{{else}}1{{end}}">
       {{if and .SwitchOn .NeedPassword}}<label>{{t "Kennwort oder Code aus der App"}}<input class="form-input" type="password" name="proof" required autocomplete="off"></label>{{end}}
       <button class="btn btn-primary" type="submit">{{if .SwitchOn}}{{t "Ausschalten"}}{{else}}{{t "Einschalten"}}{{end}}</button>
+    </form>
+    {{else}}<p class="tfa-note">{{t "Dafür musst du selbst mit Zwei-Faktor angemeldet sein."}}</p>{{end}}
+  </section>
+  <section class="card" id="qr-schalter">
+    <h2>{{t "Anmeldung per QR-Code"}}</h2>
+    <p>{{if .QROn}}<b>{{t "Eingeschaltet."}}</b>{{else}}<b>{{t "Ausgeschaltet."}}</b>{{end}} {{t "Eingeschaltet kann jede Person mit Zwei-Faktor ihr Handy verknüpfen und damit Anmeldungen am PC bestätigen."}}</p>
+    {{if .MaySwitch}}
+    <form method="post" action="/zwei-faktor/qr-schalter" data-pdh-confirm="{{if .QROn}}{{t "Anmeldung per QR-Code für alle ausschalten?"}}{{else}}{{t "Anmeldung per QR-Code für alle einschalten?"}}{{end}}">
+      <input type="hidden" name="on" value="{{if .QROn}}0{{else}}1{{end}}">
+      {{if and (not .QROn) .NeedPassword}}<label>{{t "Kennwort oder Code aus der App"}}<input class="form-input" type="password" name="proof" required autocomplete="off"></label>{{end}}
+      <button class="btn btn-primary" type="submit">{{if .QROn}}{{t "Ausschalten"}}{{else}}{{t "Einschalten"}}{{end}}</button>
     </form>
     {{else}}<p class="tfa-note">{{t "Dafür musst du selbst mit Zwei-Faktor angemeldet sein."}}</p>{{end}}
   </section>
@@ -135,4 +170,5 @@
   </section>
   {{end}}
 </div>
+{{if or .PasskeyAsk .QRAsk}}<script src="{{uiURL "pdh-passkey.js"}}"></script>{{end}}
 {{end}}
