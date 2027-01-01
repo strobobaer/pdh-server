@@ -457,6 +457,8 @@ ti-slice
 ti-slideshow
 ti-sparkles
 ti-spiral
+ti-sort-ascending
+ti-sort-descending
 ti-square
 ti-square-check
 ti-square-filled
