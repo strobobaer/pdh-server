@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -151,6 +152,28 @@ func loadLabFlow(ctx context.Context, q rowQuerier, id string) (labFlowRec, erro
 		f.TicketNumber = vorgNr("ticket", *ticketNo)
 	}
 	return f, err
+}
+
+var labNumberRe = regexp.MustCompile(`LA-[0-9]+`)
+
+// labReasonFor: der Grund eines Auftrags, wie r ihn sehen darf. Bei einer Nachprüfung nennt er den geprüften Auftrag („Nachprüfung
+// zu LA-…“, so bis Migration 741 gespeichert) – nur mit Leserecht dort; gibt es den nicht mehr, entfällt er.
+func (h *Handler) labReasonFor(r *http.Request, f labFlowRec) (string, error) {
+	number := labNumberRe.FindString(f.Reason)
+	if f.Trig != "recheck" || number == "" {
+		return f.Reason, nil
+	}
+	var id string
+	if err := h.db.QueryRow(r.Context(), `SELECT id::text FROM lab_orders WHERE number = $1`, number).Scan(&id); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			err = nil
+		}
+		return "", err
+	}
+	if !h.labCan(r, permLabView, id) {
+		return "", nil
+	}
+	return f.Reason, nil
 }
 
 // labTrigLabels: Anlass eines Auftrags.
@@ -554,6 +577,9 @@ func (h *Handler) labFlowFor(r *http.Request, lang, id string) *labFlowView {
 	v.MayDeliver = f.Status == "requested" && h.labMayDeliver(r, id, f.Sample)
 	if v.MayAccept {
 		v.Targets = h.labTargetOptions(ctx, lang)
+	}
+	if v.F.Reason, err = h.labReasonFor(r, f); err != nil {
+		componentLog("labor").Error().Err(err).Msg("grund laden")
 	}
 	v.OriginSeen = f.Origin != "" && h.labCan(r, permLabView, f.Origin)
 	if f.Origin != "" && !v.OriginSeen { // auch nicht verraten, dass es den Ursprungsauftrag gibt

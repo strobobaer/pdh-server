@@ -354,6 +354,14 @@ func TestLabRecheckChainSettled(t *testing.T) {
 	if n := warns(ids); n != 0 {
 		t.Errorf("Löschen des i.O. belebt %d Warnungen wieder", n)
 	}
+	for _, id := range ids[1:2] { // … und eine neue Nachprüfung gibt es trotzdem nicht
+		if w := e.post(e.h.LabRecheckWeb, id, "recheck", u, url.Values{}); !strings.Contains(locQuery(w, "fehler"), "nicht mehr nötig") {
+			t.Errorf("Nachprüfung nach gelöschtem i.O.: %s", w.Header().Get("Location"))
+		}
+		if v := e.h.labFlowFor(e.req("GET", "/", u, nil), "de", id); v == nil || v.MayRecheck {
+			t.Error("Knopf „Nachprüfung anlegen“ nach gelöschtem i.O.")
+		}
+	}
 	open := chain("nok", "nok") // nicht erledigt: die Warnung bleibt auch nach dem Löschen des Ursprungs
 	del(open[0])
 	if n := warns(open); n != 1 {
@@ -409,6 +417,106 @@ func TestLabLinkedRecordsHidden(t *testing.T) {
 		if p := page(next, tab, plain); strings.Contains(p, number) || strings.Contains(p, "Nachprüfung zu") || strings.Contains(p, "<dd>Nachprüfung</dd>") {
 			t.Errorf("%s verrät den Ursprungsauftrag", tab)
 		}
+	}
+}
+
+// Nachprüfung 1: Der Zeitpunkt kam aus einer alten Einstellung – auch wenn er nach trig_since liegt, entsteht kein Auftrag.
+func TestLabIntervalChangedUnderLock(t *testing.T) {
+	e := newLabFlowEnv(t)
+	plant := e.infra("LI", e.dA, "")
+	now := time.Date(2026, 12, 30, 12, 0, 0, 0, workLocation)
+	for name, change := range map[string]string{
+		"uhrzeit": `trig_at = '09:00'`, "abstand": `trig_interval = 'days', trig_every_days = 7`, "aus": `trig_interval = ''`,
+	} {
+		plan := e.plan("Plan Slot "+name+" ", plant, "", false, "each", d10("d"))
+		e.exec(`UPDATE lab_plans SET trig_interval = 'daily', trig_at = '06:00', trig_from = '2026-12-25', trig_since = $2 WHERE id = $1::uuid`, plan, now.AddDate(0, 0, -5))
+		list, err := labDueSlots(e.ctx, e.pool, now, plan)
+		if err != nil || len(list) != 1 {
+			t.Fatalf("%s: Zeitpunkte %v %v", name, list, err)
+		}
+		orders := func() int {
+			return e.count(`SELECT COUNT(*) FROM lab_orders WHERE plan_id = $1::uuid`, plan)
+		}
+		e.exec(`UPDATE lab_plans SET `+change+` WHERE id = $1::uuid`, plan)
+		e.must(e.h.labFire(e.ctx, list[0], now))
+		if orders() != 0 {
+			t.Errorf("%s: Auftrag aus der alten Einstellung", name)
+		}
+		e.exec(`UPDATE lab_plans SET trig_interval = 'daily', trig_every_days = 1, trig_at = '06:00' WHERE id = $1::uuid`, plan)
+		e.must(e.h.labFire(e.ctx, list[0], now))
+		e.must(e.h.labFire(e.ctx, list[0], now))
+		if n := orders(); n != 1 {
+			t.Errorf("%s: gültiger Zeitpunkt ergibt %d Aufträge", name, n)
+		}
+	}
+}
+
+// Nachprüfungen 3 und 4: gespeicherter Grund, alte und neue Einträge der Historie und die n.i.O.-Nachricht nennen eine andere
+// Prüfung der Reihe nur mit Leserecht genau dort.
+func TestLabChainTextsNeedSight(t *testing.T) {
+	e := newLabFlowEnv(t)
+	plant := e.infra("LT", e.dA, "")
+	plan := e.plan("Plan Texte ", plant, "", false, "each", d10("d"))
+	boss, plain := e.person("ltboss", "lab.view"), e.person("ltplain", "lab.view@"+e.dA)
+	e.frameNew(boss, plain)
+	e.inRepoRoot()
+	g := e.group("Labor T", boss, plain)
+	order := func(dept, origin, reason, status, at string) (id, number string) {
+		id = e.id(`INSERT INTO lab_orders (plan_id, plan_name, title, infrastructure_id, status, result, evaluated_at, created_at, trig, trig_reason, origin_order_id, sample_group_id, lab_group_id)
+			VALUES ($1::uuid, 'x', $2, $3::uuid, $4::text, CASE WHEN $4::text = 'done' THEN 'nok' END, NOW(), $5::timestamptz, CASE WHEN $6::text = '' THEN 'manual' ELSE 'recheck' END, $7, NULLIF($6::text,'')::uuid, $8::uuid, $8::uuid) RETURNING id::text`,
+			plan, "Texte "+e.sfx, plant, status, at, origin, reason, g)
+		e.exec(`UPDATE lab_orders SET dept_ids = ARRAY[$2::uuid] WHERE id = $1::uuid`, id, dept)
+		return id, e.orderCol(id, "number")
+	}
+	hist := func(id, action, text, at string) {
+		e.exec(`INSERT INTO record_history (ref_type, ref_id, action, message, created_at) VALUES ($1, $2::uuid, $3, $4, $5::timestamptz)`, labOrderRef, id, action, text, at)
+	}
+	root, rootNo := order(e.dA, "", "", "done", "2026-12-30 08:00+01")
+	_, seenNo := order(e.dA, root, "", "rejected", "2026-12-30 09:00+01")
+	// offen und in der fremden Abteilung
+	_, lockedNo := order(e.dB, root, "", "requested", "2026-12-30 10:00+01")
+	hist(root, "recheck", "Nachprüfung "+seenNo+" angelegt", "2026-12-30 09:00:01+01") // alte Fassung, mit Nummer
+	hist(root, "recheck", "Nachprüfung "+lockedNo+" angelegt", "2026-12-30 10:00:01+01")
+	hist(root, "recheck", "Nachprüfung angelegt", "2026-12-30 09:00+01") // neue Fassung, über den Zeitpunkt
+	hist(root, "recheck", "Nachprüfung angelegt", "2026-12-30 10:00+01")
+	page := func(id, tab, uid string) string {
+		t.Helper()
+		w := e.serve("/lab/{id}", e.h.LabOrderPage, e.req("GET", "/lab/"+id+"?tab="+tab, uid, nil))
+		if w.Code != http.StatusOK {
+			t.Fatalf("Seite: %d", w.Code)
+		}
+		return w.Body.String()
+	}
+	if p := page(root, "history", boss); !strings.Contains(p, lockedNo) || !strings.Contains(p, seenNo) || strings.Count(p, "Nachprüfung angelegt") != 2 {
+		t.Error("mit Recht fehlen Einträge")
+	}
+	if p := page(root, "history", plain); strings.Contains(p, lockedNo) || !strings.Contains(p, seenNo) || strings.Count(p, "Nachprüfung angelegt") != 1 {
+		t.Error("Historie: gesperrte Nachprüfung genannt oder sichtbare verschwiegen")
+	}
+	// n.i.O.-Nachricht am Ursprung
+	e.exec(`INSERT INTO lab_notices (order_id, kind) VALUES ($1::uuid, 'nok')`, root)
+	e.h.labSendNotices(root)
+	if e.told(boss, "Nachprüfung ist angefordert") != 1 || e.told(plain, "Nachprüfung ist angefordert") != 0 || e.told(plain, "/lab/"+root) != 1 {
+		t.Error("n.i.O.-Nachricht verrät die gesperrte Nachprüfung oder fehlt")
+	}
+	// Grund und alter Eintrag einer Nachprüfung, deren Ursprung gesperrt ist
+	child, _ := order(e.dA, root, "Nachprüfung zu "+rootNo, "requested", "2026-12-30 11:00+01")
+	hist(child, "created", "Nachprüfung zu "+rootNo+" angelegt", "2026-12-30 11:00:01+01")
+	for _, tab := range []string{"overview", "history"} {
+		if p := page(child, tab, plain); !strings.Contains(p, "Nachprüfung zu "+rootNo) {
+			t.Errorf("%s: mit Recht am Ursprung fehlt der Text", tab)
+		}
+	}
+	e.exec(`UPDATE lab_orders SET dept_ids = ARRAY[$2::uuid] WHERE id = $1::uuid`, root, e.dB)
+	for _, tab := range []string{"overview", "history"} {
+		if p := page(child, tab, plain); strings.Contains(p, rootNo) {
+			t.Errorf("%s verrät den Ursprung", tab)
+		}
+	}
+	e.exec(`INSERT INTO lab_notices (order_id, kind) VALUES ($1::uuid, 'ask')`, child)
+	e.h.labSendNotices(child)
+	if e.told(boss, "Nachprüfung zu "+rootNo) != 1 || e.told(plain, rootNo) != 1 || e.told(plain, "/lab/"+child) != 1 {
+		t.Error("Probenanforderung: Grund ohne Recht am Ursprung, oder Nachricht fehlt") // die eine Nennung ist die n.i.O.-Nachricht von oben
 	}
 }
 

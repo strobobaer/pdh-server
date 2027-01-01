@@ -265,7 +265,7 @@ type labCause struct {
 
 func (h *Handler) runLabTriggers(ctx context.Context, now time.Time) error {
 	h.labSendNotices("") // Nachrichten, deren Versand abgebrochen ist
-	slots, err := h.labDueSlots(ctx, now)
+	slots, err := labDueSlots(ctx, h.db, now, "")
 	events, evErr := h.labEventCauses(ctx, now)
 	for _, c := range append(slots, events...) {
 		if err := h.labFire(ctx, c, now); err != nil {
@@ -276,8 +276,8 @@ func (h *Handler) runLabTriggers(ctx context.Context, now time.Time) error {
 }
 
 // labShiftStarts: die Beginnzeiten aller aktiven Schichten (Minuten seit Mitternacht).
-func (h *Handler) labShiftStarts(ctx context.Context) ([]int, error) {
-	rows, err := h.db.Query(ctx, `SELECT DISTINCT (EXTRACT(HOUR FROM s.start_time) * 60 + EXTRACT(MINUTE FROM s.start_time))::int
+func labShiftStarts(ctx context.Context, q labQuerier) ([]int, error) {
+	rows, err := q.Query(ctx, `SELECT DISTINCT (EXTRACT(HOUR FROM s.start_time) * 60 + EXTRACT(MINUTE FROM s.start_time))::int
 		FROM shift_definitions s JOIN shift_models m ON m.id = s.model_id WHERE s.active AND m.active`)
 	if err != nil {
 		return nil, err
@@ -285,26 +285,28 @@ func (h *Handler) labShiftStarts(ctx context.Context) ([]int, error) {
 	return pgx.CollectRows(rows, pgx.RowTo[int])
 }
 
-func (h *Handler) labDueSlots(ctx context.Context, now time.Time) ([]labCause, error) {
-	rows, err := h.db.Query(ctx, `SELECT p.id::text, p.infrastructure_id::text, p.trig_interval, p.trig_every_days,
+// labDueSlots: erreichte Zeitpunkte, die noch keinen Auftrag haben. plan: nur dieser Plan (leer = alle); so prüft labFire
+// einen Zeitpunkt unter der Sperre noch einmal mit der jetzigen Einstellung.
+func labDueSlots(ctx context.Context, q labQuerier, now time.Time, plan string) ([]labCause, error) {
+	rows, err := q.Query(ctx, `SELECT p.id::text, p.infrastructure_id::text, p.trig_interval, p.trig_every_days,
 			COALESCE((EXTRACT(HOUR FROM p.trig_at) * 60 + EXTRACT(MINUTE FROM p.trig_at))::int, 360), COALESCE(p.trig_from, p.trig_since::date), GREATEST(p.trig_slot, p.trig_since)
 		FROM lab_plans p WHERE p.active AND p.trig_interval <> '' AND p.infrastructure_id IS NOT NULL AND p.trig_since IS NOT NULL
-			AND NOT `+readings.SourceRestingSQL("p.infrastructure_id"))
+			AND ($1::text = '' OR p.id::text = $1::text) AND NOT `+readings.SourceRestingSQL("p.infrastructure_id"), plan)
 	if err != nil {
 		return nil, err
 	}
-	type plan struct {
+	type due struct {
 		id, infra, kind string
 		every, at       int
 		from, done      time.Time
 	}
-	plans, err := pgx.CollectRows(rows, func(x pgx.CollectableRow) (p plan, err error) {
+	plans, err := pgx.CollectRows(rows, func(x pgx.CollectableRow) (p due, err error) {
 		return p, x.Scan(&p.id, &p.infra, &p.kind, &p.every, &p.at, &p.from, &p.done)
 	})
 	if err != nil || len(plans) == 0 {
 		return nil, err
 	}
-	starts, err := h.labShiftStarts(ctx)
+	starts, err := labShiftStarts(ctx, q)
 	if err != nil {
 		return nil, err
 	}
@@ -380,10 +382,8 @@ var labEventLocks = map[string]string{
 // können sich nicht mehr ändern. Nein heißt: Der nächste Lauf sieht nach.
 func labCauseHolds(ctx context.Context, tx pgx.Tx, c labCause, now time.Time) (bool, error) {
 	if c.Kind == "interval" {
-		var ok bool
-		err := tx.QueryRow(ctx, `SELECT COALESCE(active AND trig_interval <> '' AND infrastructure_id = $2::uuid AND $3::timestamptz > GREATEST(trig_slot, trig_since), false)
-			FROM lab_plans WHERE id = $1::uuid`, c.Plan, c.Infra, c.Slot).Scan(&ok)
-		return ok, err
+		list, err := labDueSlots(ctx, tx, now, c.Plan)
+		return err == nil && slices.ContainsFunc(list, func(x labCause) bool { return x.Infra == c.Infra && x.Slot.Equal(c.Slot) }), err
 	}
 	var one int
 	if err := tx.QueryRow(ctx, labEventLocks[c.Kind], c.Source).Scan(&one); err != nil {

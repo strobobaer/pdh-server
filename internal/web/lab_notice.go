@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"time"
 
@@ -91,6 +92,7 @@ func (h *Handler) labNoticeSend(ctx context.Context, n labNotice) (string, error
 	var to labTarget
 	var extra []string
 	var text string
+	tail := func(*http.Request) (string, error) { return "", nil } // was nicht jeder Empfänger sehen darf
 	valid := true
 	switch n.Kind {
 	case "applied":
@@ -106,15 +108,28 @@ func (h *Handler) labNoticeSend(ctx context.Context, n labNotice) (string, error
 		if to = f.Sample; to.Empty() { // niemand festgelegt: wenigstens das Labor weiß davon
 			to = labTarget{Group: f.LabGroup}
 		}
-		text = "Probe angefordert: " + head + labLine(f.Reason) + "\nBitte die Probe ins Labor bringen und im Auftrag „Probe geliefert“ melden."
+		text = "Probe angefordert: " + head
+		tail = func(r *http.Request) (string, error) {
+			reason, err := h.labReasonFor(r, f)
+			return labLine(reason) + "\nBitte die Probe ins Labor bringen und im Auftrag „Probe geliefert“ melden.", err
+		}
 	case "delivered":
 		valid = f.Status == "delivered"
 		to, text = labTarget{Group: f.LabGroup}, "Probe geliefert: "+head+"\nDie Prüfung kann beginnen."
 	case "nok":
 		valid = f.Status == "done" && f.Result == "nok"
 		to, text = labTarget{Group: f.LabGroup}, "Prüfung n.i.O.: "+head
+		var open []string // laufende Nachprüfungen der Reihe: nur, wer eine davon sehen darf, erfährt davon
 		if f.RecheckOpen {
-			text += "\nEine Nachprüfung ist angefordert."
+			if open, err = h.labFamilyOpen(ctx, n.Order); err != nil {
+				return "", err
+			}
+		}
+		tail = func(r *http.Request) (string, error) {
+			if slices.ContainsFunc(open, func(id string) bool { return h.labCan(r, permLabView, id) }) {
+				return "\nEine Nachprüfung ist angefordert.", nil
+			}
+			return "", nil
 		}
 		if f.InfraID != "" && valid {
 			var resp string
@@ -131,7 +146,7 @@ func (h *Handler) labNoticeSend(ctx context.Context, n labNotice) (string, error
 		_, err := h.db.Exec(ctx, `DELETE FROM lab_notices WHERE id = $1::uuid`, n.ID)
 		return "", err
 	}
-	if err := h.labNotify(ctx, n, f, to, extra, text); err != nil {
+	if err := h.labNotify(ctx, n, f, to, extra, text, tail); err != nil {
 		return "", err
 	}
 	var count int
@@ -170,10 +185,20 @@ func (h *Handler) labNoticeSend(ctx context.Context, n labNotice) (string, error
 	})
 }
 
-// labNotify schickt text (samt Anlage und Verweis) an die Mitglieder von to und an extra – nur an aktive Personen, die den
+// labFamilyOpen: die offenen anderen Aufträge derselben Reihe.
+func (h *Handler) labFamilyOpen(ctx context.Context, id string) ([]string, error) {
+	rows, err := h.db.Query(ctx, `SELECT x.id::text FROM lab_orders o JOIN lab_orders x ON `+labFamilySQL("o", "x")+`
+		WHERE o.id = $1::uuid AND x.status NOT IN ('done', 'rejected')`, id)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+// labNotify schickt text (samt tail für diesen Empfänger, Anlage und Verweis) an die Mitglieder von to und an extra – nur an aktive Personen, die den
 // Auftrag sehen dürfen, nie an die handelnde. Den Namen der Anlage bekommt nur, wer die Anlage sieht. Der Antragsteller
 // erfährt Annahme und Ablehnung seines Antrags immer; ohne Recht am Auftrag nur diesen Text.
-func (h *Handler) labNotify(ctx context.Context, n labNotice, f labFlowRec, to labTarget, extra []string, text string) error {
+func (h *Handler) labNotify(ctx context.Context, n labNotice, f labFlowRec, to labTarget, extra []string, text string, tail func(*http.Request) (string, error)) error {
 	ids, err := labTargetMembers(ctx, h.db, to)
 	if err != nil {
 		return err
@@ -196,6 +221,11 @@ func (h *Handler) labNotify(ctx context.Context, n labNotice, f labFlowRec, to l
 		body := text
 		switch {
 		case h.labCan(r, permLabView, n.Order):
+			more, err := tail(r)
+			if err != nil {
+				return err
+			}
+			body += more
 			if infra != "" && h.canViewRec(r, "infrastructure", f.InfraID) {
 				body += "\nAnlage: " + infra
 			}

@@ -40,10 +40,11 @@ func labFamilyOpenSQL(a string) string {
 	return `EXISTS (SELECT 1 FROM lab_orders lf WHERE ` + labFamilySQL(a, "lf") + ` AND lf.status NOT IN ('done', 'rejected'))`
 }
 
-// labSettledSQL: das letzte Ergebnis der Reihe ist i.O. – dann braucht ein früheres n.i.O. keine Nachprüfung mehr.
+// labSettledSQL: das letzte Ergebnis der Reihe ist i.O. – dann braucht ein früheres n.i.O. keine Nachprüfung mehr. Das gilt
+// auch, wenn dieses i.O. gelöscht wurde (warn_settled).
 func labSettledSQL(a string) string {
-	return `COALESCE((SELECT ls.result = 'ok' FROM lab_orders ls WHERE (ls.id = ` + labRootSQL(a) + ` OR ls.origin_order_id = ` + labRootSQL(a) + `)
-		AND ls.status = 'done' ORDER BY ls.evaluated_at DESC NULLS LAST, ls.created_at DESC LIMIT 1), false)`
+	return `(` + a + `.warn_settled OR COALESCE((SELECT ls.result = 'ok' FROM lab_orders ls WHERE (ls.id = ` + labRootSQL(a) + ` OR ls.origin_order_id = ` + labRootSQL(a) + `)
+		AND ls.status = 'done' ORDER BY ls.evaluated_at DESC NULLS LAST, ls.created_at DESC LIMIT 1), false))`
 }
 
 // labRecheckTx legt zu einem n.i.O. bewerteten Auftrag die Nachprüfung an: gleiche Merkmale, Abteilung und Folgen, Probe

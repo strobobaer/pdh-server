@@ -331,7 +331,7 @@ func (h *Handler) labDetailData(r *http.Request, id, tab string) (LabDetailData,
 		d.Files = h.labFiles(ctx, id)
 	}
 	if d.Tab == "history" {
-		d.Events = h.labEvents(ctx, id, h.labHiddenActions(r, id))
+		d.Events = h.labEvents(r, id, h.labHiddenActions(r, id))
 	}
 	return d, true
 }
@@ -363,28 +363,43 @@ func (h *Handler) labHiddenActions(r *http.Request, id string) []string {
 	if v == nil || !v.TicketSeen {
 		hide = append(hide, "ticket")
 	}
-	if v == nil || len(v.Rechecks) == 0 {
-		hide = append(hide, "recheck")
-	}
 	return hide
 }
 
-func (h *Handler) labEvents(ctx context.Context, id string, hide []string) []labEvent {
-	rows, err := h.db.Query(ctx, `SELECT rh.created_at, rh.message, COALESCE(TRIM(u.first_name || ' ' || u.last_name), '')
-		FROM record_history rh LEFT JOIN users u ON u.id = rh.created_by
+// labEvents: der Verlauf ohne die Einträge hide. Einträge über eine andere Prüfung der Reihe („Nachprüfung angelegt“, früher mit
+// Nummer; „Nachprüfung zu LA-… angelegt“) sieht nur, wer genau diese Prüfung sehen darf. Ohne Nummer gehören Eintrag und
+// Nachprüfung über den gemeinsamen Zeitpunkt ihrer Transaktion zusammen; ist sie nicht (mehr) zu finden, entfällt der Eintrag.
+func (h *Handler) labEvents(r *http.Request, id string, hide []string) []labEvent {
+	ctx := r.Context()
+	rows, err := h.db.Query(ctx, `SELECT rh.created_at, rh.message, COALESCE(TRIM(u.first_name || ' ' || u.last_name), ''),
+			(rh.action = 'recheck' OR (rh.action = 'created' AND rh.message LIKE 'Nachprüfung zu %')),
+			COALESCE((SELECT x.id::text FROM lab_orders x WHERE rh.action IN ('recheck', 'created') AND CASE WHEN rh.message ~ 'LA-[0-9]+' THEN x.number = substring(rh.message FROM 'LA-[0-9]+')
+				ELSE x.trig = 'recheck' AND x.created_at = rh.created_at AND `+labFamilySQL("o", "x")+` END LIMIT 1), '')
+		FROM record_history rh JOIN lab_orders o ON o.id = rh.ref_id LEFT JOIN users u ON u.id = rh.created_by
 		WHERE rh.ref_type = $1 AND rh.ref_id = $2::uuid AND rh.action <> ALL($3::text[]) ORDER BY rh.created_at DESC LIMIT 200`, labOrderRef, id, hide)
 	if err != nil {
 		componentLog("labor").Warn().Err(err).Msg("verlauf laden")
 		return nil
 	}
-	defer rows.Close()
-	var out []labEvent
-	for rows.Next() {
-		var e labEvent
+	type event struct {
+		labEvent
+		linked bool
+		other  string
+	}
+	list, err := pgx.CollectRows(rows, func(x pgx.CollectableRow) (e event, err error) {
 		var at time.Time
-		if rows.Scan(&at, &e.Text, &e.By) == nil {
-			e.When = at.In(workLocation).Format("02.01.2006 15:04")
-			out = append(out, e)
+		err = x.Scan(&at, &e.Text, &e.By, &e.linked, &e.other)
+		e.When = at.In(workLocation).Format("02.01.2006 15:04")
+		return e, err
+	})
+	if err != nil {
+		componentLog("labor").Warn().Err(err).Msg("verlauf laden")
+		return nil
+	}
+	var out []labEvent
+	for _, e := range list {
+		if !e.linked || e.other != "" && h.labCan(r, permLabView, e.other) {
+			out = append(out, e.labEvent)
 		}
 	}
 	return out
