@@ -1046,7 +1046,7 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
       meta.appendChild(a);
     }
     if(item.status) meta.appendChild(makeEl('span', 'et-status', item.status));
-    if(item.wait) meta.appendChild(makeEl('span', item.wait_due ? 'wait-mark' : 'wait-note', item.wait, 'ti-hourglass'));
+    if(item.wait) meta.appendChild(makeEl('span', item.wait_due || item.paused ? 'wait-mark' : 'wait-note', item.wait, item.paused ? 'ti-player-pause' : 'ti-hourglass'));
     tile.appendChild(meta);
     tile.setAttribute('aria-expanded', isSelected ? 'true' : 'false');
     tile.addEventListener('click', function(){ if(itemKey(item) === selectedKey) closeEditPanel(); else selectItem(item); });
@@ -1162,7 +1162,7 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
       tr.appendChild(makeCell(item.creator || '—'));
       tr.appendChild(makeCell(item.assignee || '—'));
       const stCell = makeCell(item.status || '—');
-      if(item.wait) stCell.append(' ', makeEl('span', item.wait_due ? 'wait-mark' : 'wait-note', item.wait));
+      if(item.wait) stCell.append(' ', makeEl('span', item.wait_due || item.paused ? 'wait-mark' : 'wait-note', item.wait));
       tr.appendChild(stCell);
       tr.setAttribute('aria-expanded', isSelected ? 'true' : 'false');
       tr.addEventListener('click', function(){ if(itemKey(item) === selectedKey) closeEditPanel(); else selectItem(item); });
@@ -1493,7 +1493,7 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
       const kind = box.dataset.lsList;
       // in der Liste steht gerade Gelöstes hinter den offenen
       let list = open.concat(items.filter(function(i){ return i.done; })).filter(function(i){ return i.type_key === kind; });
-      if(kind === 'maintenance') list = list.filter(function(i){ return i.status_key === 'pending' ? i.wait_due : (!i.due_date || i.due_date <= todayStr); });
+      if(kind === 'maintenance') list = list.filter(function(i){ return i.status_key === 'pending' ? i.wait_due || i.paused : (!i.due_date || i.due_date <= todayStr); });
       if(!list.length){ const e = document.createElement('div'); e.className = 'empty'; e.textContent = kind === 'fault' ? 'Keine offenen Störungen.' : 'Keine Wartung fällig.'; box.replaceChildren(e); return; }
       box.replaceChildren.apply(box, list.slice(0, 8).map(function(i){
         const b = document.createElement('button'); b.type = 'button'; b.className = 'ls-li' + (over(i) ? ' over' : '') + (i.done ? ' is-done' : '');

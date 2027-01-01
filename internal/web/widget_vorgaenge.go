@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"pdh/internal/core/urgency"
+	"pdh/internal/modules/maintenance"
 )
 
 // Widget „Aktuelle Störungen“ (Type list_faults): im Einstellungsbereich (Config-Art „vorg“) wählt
@@ -187,6 +188,10 @@ func loadListFaults(h *Handler, ctx context.Context, uid string, inst WidgetInst
 		return nil, err
 	}
 	marks := h.waitMarks(ctx, waiting)
+	var paused map[string]maintenance.PauseInfo
+	if k.Key == "maintenance" {
+		paused = h.maintPaused(ctx, waiting)
+	}
 	today := localDayStart(time.Now())
 	// Fertigstellen: nur mit dem Recht der Art (der Abschluss-Assistent prüft je Vorgang noch einmal)
 	// Wie im Leitstand (work_row_acts.go): ohne Recht bleibt der Knopf sichtbar, aber ausgegraut; „Zuweisen“
@@ -205,6 +210,9 @@ func loadListFaults(h *Handler, ctx context.Context, uid string, inst WidgetInst
 		sub := tr(lang, statusLabel(r.status)) + " · " + timeAgo(r.at)
 		if until, ok := marks[r.id]; ok {
 			text, _ := waitBadge(lang, until, time.Now())
+			if p, ok := paused[r.id]; ok {
+				text = pauseWaitText(maintPauseText(lang, p), text, until)
+			}
 			sub += " · " + text
 		}
 		if r.infra != "" {

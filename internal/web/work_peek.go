@@ -25,6 +25,7 @@ type workPeekData struct {
 	URL                                    string // Detailseite
 	WaitText, WaitReason                   string // Wartet (wait.go)
 	WaitDue                                bool
+	Paused                                 bool // Wartung unterbrochen (WaitText nennt es dann)
 	Planned                                bool // geplant in produktionsfreier Zeit
 }
 
@@ -81,6 +82,12 @@ func (h *Handler) workPeekRow(r *http.Request, k workKind, id string) (workPeekD
 		d.Due, d.Overdue = dl.Format("02.01.2006"), d.Status != waitStatus && dl.Before(today)
 	}
 	d.WaitText, d.WaitDue = waitLine(ctxLang(r.Context()), d.Status, waitUntil, time.Now())
+	if k.Key == "maintenance" && d.Status == waitStatus && h.frameOf(r) {
+		if p, ok := h.maintPaused(r.Context(), []string{id})[id]; ok {
+			d.Paused = true
+			d.WaitText = pauseWaitText(maintPauseText(ctxLang(r.Context()), p), d.WaitText, waitUntil)
+		}
+	}
 	d.Created, d.CreatedAt = timeAgo(created), created
 	return d, nil
 }

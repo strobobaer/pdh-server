@@ -107,6 +107,7 @@ type maintPlanRow struct {
 	Filled, Total int
 	Percent       int
 	OpenStatus    string
+	Pause         *maintPauseBox // offener Rundgang unterbrochen (nur neuer Rahmen)
 }
 
 type yearMark struct {
@@ -281,6 +282,10 @@ func (h *Handler) MaintenancePage(w http.ResponseWriter, r *http.Request) {
 		if view == "rounds" && len(openIDs) > 0 {
 			// Stand des offenen Rundgangs (z. B. unterbrochen bei Station 3)
 			sums, _ := repo.StepSummaries(ctx, openIDs)
+			var paused map[string]maintenance.PauseInfo
+			if h.frameOf(r) {
+				paused = h.maintPaused(ctx, openIDs)
+			}
 			for i := range data.Plans {
 				pr := &data.Plans[i]
 				if s, ok := sums[pr.Plan.OpenTaskID]; ok {
@@ -291,6 +296,9 @@ func (h *Handler) MaintenancePage(w http.ResponseWriter, r *http.Request) {
 				}
 				if t, err := repo.GetTaskByID(ctx, pr.Plan.OpenTaskID); err == nil && t != nil {
 					pr.OpenStatus = string(t.Status)
+				}
+				if p, ok := paused[pr.Plan.OpenTaskID]; ok {
+					pr.Pause = h.maintPauseBoxOf(r, p)
 				}
 			}
 		}
@@ -822,6 +830,10 @@ type MaintenanceTaskDetailData struct {
 	NextOrderOn string // Tag, an dem sein Auftrag entsteht
 	ProtocolURL string
 	Stop        *plannedStopView // „Anlage steht dafür“
+	// nur neuer Rahmen (maint_pause_view.go)
+	Pause       *maintPauseBox
+	Sessions    []maintSessionRow
+	SessionsErr bool // Abschnitte nicht lesbar: sagen statt weglassen
 }
 
 type MaintenanceTaskDetailView struct {
@@ -912,6 +924,13 @@ func (h *Handler) MaintenanceTaskDetail(w http.ResponseWriter, r *http.Request) 
 	data.Stop = h.plannedStopFor(r, "maintenance", id, data.RecArchived)
 	if data.NewFrame {
 		data.Overhaul = h.overhaulFor(r, overhaulMaint, id, data.RecArchived)
+		if p, ok := h.maintPaused(ctx, []string{id})[id]; ok && v.IsOpen {
+			data.Pause = h.maintPauseBoxOf(r, p)
+		}
+		if data.Sessions, err = h.maintSessionRows(r, id); err != nil {
+			componentLog("wartung").Warn().Err(err).Msg("abschnitte lesen")
+			data.SessionsErr = true
+		}
 	}
 	h.render(w, "maintenance_detail", data)
 }

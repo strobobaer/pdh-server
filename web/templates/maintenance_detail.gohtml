@@ -67,7 +67,11 @@
         {{if .StepCount}}<div class="md-bar"><i style="width:{{.Progress}}%"></i></div>{{end}}
       </div>
       <button type="button" class="btn cw-finish md-do-btn" onclick="pdhComplete('maintenance','{{.Task.ID}}')"><i class="ti ti-player-play"></i> {{if .FilledCount}}Weiter durchführen{{else}}Wartung durchführen{{end}}</button>
-    </div>
+    </div>{{with .Pause}}
+    <div class="card md-pause">
+      <div class="wait-line"><span class="wait-mark pause-mark"><i class="ti ti-player-pause" aria-hidden="true"></i> {{.Text}}</span><span>{{.By}} · {{.At}}{{with .Station}} · {{.}}{{end}}</span></div>
+      {{with .Note}}<p class="md-notes">{{.}}</p>{{end}}
+    </div>{{end}}
     {{else}}
     <div class="card md-done">
       <div class="md-done-head"><i class="ti ti-{{if eq .Task.Status "skipped"}}player-skip-forward{{else}}circle-check{{end}}"></i>
@@ -111,7 +115,11 @@
         <button type="button" class="btn" onclick="mdAddList()"><i class="ti ti-plus"></i> Checkliste ergänzen</button>
       </div>
       {{end}}
-    </div>
+    </div>{{if or .Sessions .SessionsErr}}
+    <div class="card" id="md-sessions"><div class="card-title"><i class="ti ti-player-pause" aria-hidden="true"></i> {{t "Abschnitte"}}</div>
+      {{if .SessionsErr}}<p class="rec-sub">{{t "Die Abschnitte konnten nicht geladen werden."}}</p>{{end}}
+      {{range .Sessions}}<div class="md-line"><span><b>{{.Who}}</b> · {{.From}}{{with .To}} – {{.}}{{end}}{{with .Station}} · <i class="ti ti-map-pin" aria-hidden="true"></i> {{.}}{{end}}{{with .Note}}<br><small>{{.}}</small>{{end}}</span><span style="text-align:right">{{.Kind}}{{with .Booked}}<br><small>{{t "gebucht"}} {{.}}</small>{{end}}</span></div>{{end}}
+    </div>{{end}}
 
     {{if .Task.Description}}
     <div class="card"><div class="card-title"><i class="ti ti-file-description"></i> Beschreibung</div><p class="md-notes">{{.Task.Description}}</p></div>
@@ -206,6 +214,7 @@
 .md-req{color:var(--amber)}
 .md-muted{color:var(--muted)}
 .md-do{display:flex;gap:14px;align-items:center;border-color:rgba(16,185,129,.4)}
+.md-pause{border-color:var(--warn)}
 .md-do-text{flex:1;display:grid;gap:4px}
 .md-do-text b{font-size:15px}
 .md-do-text span{font-size:12px;color:var(--muted)}

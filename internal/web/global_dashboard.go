@@ -43,6 +43,9 @@ type GlobalBoardItem struct {
 	// Wait: wartet – „Wiedervorlage …“; WaitDue ab dem Termin
 	Wait    string `json:"wait,omitempty"`
 	WaitDue bool   `json:"wait_due,omitempty"`
+	// Paused: Wartung unterbrochen; Progress „Station 3/5“. Ohne Person und Notiz (Anwender: der Leitstand nennt sie nicht).
+	Paused   bool   `json:"paused,omitempty"`
+	Progress string `json:"progress,omitempty"`
 }
 
 type GlobalDashboardData struct {
@@ -565,6 +568,7 @@ func (h *Handler) GlobalDashboardData(w http.ResponseWriter, r *http.Request) {
 			data.Items[i].Wait, data.Items[i].WaitDue = waitBadge(ctxLang(ctx), until, time.Now())
 		}
 	}
+	h.boardPauseFlags(ctx, data.Items, marks)
 
 	placeOK, _ := h.boardPlaceOK(r)
 	userRows, err := h.db.Query(ctx, `SELECT id::text, first_name, last_name, COALESCE(department, '') FROM users WHERE active = true AND is_system_user = false ORDER BY last_name, first_name`)

@@ -167,6 +167,8 @@ type workCard struct {
 	// Wartet (wait.go): Zeile „Wiedervorlage 23.12.“ bzw. „ohne Wiedervorlage“, Termin erreicht
 	WaitText, WaitReason string
 	WaitDue              bool
+	Paused               bool       // Wartung unterbrochen (maint_pause_view.go); WaitText nennt es dann
+	waitUntil            *time.Time // Termin der Wiedervorlage
 	CreatedAgo           string
 	dueAt, createdAt     time.Time   // für die Dringlichkeit (internal/core/urgency); dueAt leer = ohne Termin
 	Origin               string      // Herkunft (Tickets, Störungen; record_origin.go)
@@ -657,6 +659,7 @@ func (h *Handler) workCards(r *http.Request, k workKind, where, order string, cl
 		}
 		if !closed {
 			c.WaitText, c.WaitDue = waitLine(ctxLang(ctx), c.Status, waitUntil, now)
+			c.waitUntil = waitUntil
 		}
 		c.New = !closed && (c.Status == "detected" || (c.Status == "open" && c.Unassigned))
 		c.StatusLabel, c.StatusClass = k.statusText(c.Status), statusClass(c.Status)
@@ -670,6 +673,9 @@ func (h *Handler) workCards(r *http.Request, k workKind, where, order string, cl
 	}
 	h.workOriginTexts(r, k, out)
 	h.workPlannedFlags(ctx, k, out)
+	if !closed {
+		h.workPauseFlags(r, k, out)
+	}
 	return out
 }
 

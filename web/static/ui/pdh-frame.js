@@ -103,6 +103,10 @@
       var p = splitRef(arg);
       if (p && window.pdhWait) window.pdhWait.open(p[0], p[1]);
     },
+    'rec-pause': function (arg) {
+      var p = splitRef(arg);
+      if (p && typeof window.pdhPause === 'function') window.pdhPause(p[0], p[1]);
+    },
     'rec-edit': function () {
       if (typeof window.mdToggleEdit === 'function') window.mdToggleEdit();
       else if (typeof window.recTab === 'function') window.recTab('edit');

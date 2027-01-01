@@ -1479,6 +1479,7 @@ li.wt-leaf.is-done:not(.on) > .wt-row,
 .wait-box [data-wait-msg]{width:100%;color:var(--err)}
 .wait-mark{display:inline-flex;align-items:center;gap:var(--sp-1);padding:0 var(--sp-2);border-radius:var(--r-s);background:var(--warn-soft);border:1px solid var(--warn);color:var(--text);font-weight:600;white-space:nowrap}
 .wait-note{color:var(--muted);white-space:nowrap}
+.pause-mark{white-space:normal}
 .wait-inline{flex-basis:100%;display:flex;flex-wrap:wrap;gap:var(--sp-3);margin-top:var(--sp-2)}
 .wait-inline[hidden]{display:none}
 .wait-line{display:flex;flex-wrap:wrap;gap:var(--sp-1);align-items:center}

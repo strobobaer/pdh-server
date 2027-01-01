@@ -56,7 +56,7 @@ var overviewDefaultTypes = map[string][]string{
 	"material":   {"stat_stock", "stat_purchases", "list_stock", "list_purchases", "quickstart"},
 	"messmittel": {"stat_gauges", "list_gauges", "quickstart"},
 	"labor":      {"stat_lab", "list_lab", "quickstart"},
-	"planung":    {"stat_maintenance", "stat_my_hours", "my_calendar", "list_maintenance", "my_shifts", "list_projects", "list_milestones", "list_overhauls", "list_budget", "list_resources"},
+	"planung":    {"stat_maintenance", "stat_my_hours", "my_calendar", "list_maintenance", "list_maint_paused", "my_shifts", "list_projects", "list_milestones", "list_overhauls", "list_budget", "list_resources"},
 	"wissen":     {"quickstart", "stat_obligations", "list_obligations", "list_legal", "list_legal_company"},
 	"daten":      {"quickstart", "chart_trend"},
 	"dienste":    {"quickstart", "list_vault"},
