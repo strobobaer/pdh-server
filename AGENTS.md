@@ -899,9 +899,11 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
    vorher Wartung im Verbund einschalten). Weiter: Datenschutz/Betriebsrat (noch zu klären) vor Telegram-/Mail-Einsatz und Personenauswertungen;
    Telegram-Bot-Token und Mail-Eingang einrichten.
 6. **Nummern:** 0.90.0 vergibt nur der Anwender.
-7. Fragen aus den Paketen vom 01.01.2027 (als Auswahl stellen): Rücksprung nach Leerlauf vor oder nach dem Bildschirmschoner? Warnhinweis „Labor n.i.O.“ am Leitstand ohne Anmeldung?
-   „Schichtbeginn“ als Auslöser je Anlage/Abteilung? Tresor-Bereichsadministrator selbst Besitzer? „Freier Terminal-Benutzer“ bei Rundgängen außerhalb? Unterbrochene Aufträge überfällig?
-   Abschnitte je Station ins Protokoll-PDF? Darf die KI am Monatsersten eine Nachtschicht vom Vortag vorschlagen?
+7. Antworten vom 01.01.2027 (Umsetzung als Paket 0.82.543): nach Ruhe **erst Rücksprung**, dann Bildschirmschoner; „Labor n.i.O.“ am
+   Leitstand ohne Anmeldung **nur als Hinweis ohne Details**; „Schichtbeginn“ nach den Schichten der **Abteilung der Anlage**; Tresor:
+   niemand macht sich selbst zum Besitzer (so lassen); „Freier Terminal-Benutzer“ gilt bei Rundgängen außerhalb **nur für die eigene
+   Station**; unterbrochene Wartungen **zählen als überfällig**; Abschnitte je Station im Protokoll-PDF als **Schalter, ab Werk aus**; die KI
+   schlägt am Monatsersten **keine** Nachtschicht des Vormonats vor.
 
 ### Abnahmen an echten Systemen (zählen nach 0.90.0, kein Blocker)
 
