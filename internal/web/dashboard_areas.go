@@ -88,6 +88,7 @@ func loadListDowntimes(h *Handler, ctx context.Context, uid string, _ WidgetInst
 		return nil, err
 	}
 	entries = slices.DeleteFunc(entries, func(e downtimeEntry) bool { return !e.Running() })
+	h.downtimeLogos(ctx, uid, entries)
 	if len(entries) == 0 {
 		return []listItem(nil), nil
 	}
@@ -108,8 +109,12 @@ func loadListDowntimes(h *Handler, ctx context.Context, uid string, _ WidgetInst
 		if e.Planned {
 			kind = tr(lang, "Geplant")
 		}
-		out = append(out, listItem{Icon: recordIcon("downtime"), Title: title, Sub: joinSub(paths[e.InfraID], e.StartText(), kind),
-			URL: "/downtime?open=" + e.ID, Badge: e.ProdDuration(), BadgeClass: "b-red"})
+		it := listItem{Icon: recordIcon("downtime"), Title: title, Sub: joinSub(paths[e.InfraID], e.StartText(), kind),
+			URL: "/downtime?open=" + e.ID, Badge: e.ProdDuration(), BadgeClass: "b-red"}
+		if e.Logo != nil {
+			it.Origin, it.OriginLogo = e.Logo.Name, e.Logo
+		}
+		out = append(out, it)
 	}
 	return out, nil
 }
@@ -197,7 +202,7 @@ func loadListProjects(h *Handler, ctx context.Context, uid string, _ WidgetInsta
 	today := time.Now().In(workLocation).Format("2006-01-02")
 	var out []listItem
 	for _, p := range open[:min(len(open), widgetRows)] {
-		it := listItem{Icon: recordIcon("project"), Title: p.Name, Sub: joinSub(tr(lang, p.StatusLabel), p.InfraName), URL: "/projects/" + p.ID}
+		it := listItem{Icon: recordIcon("project"), Nr: vorgNr("project", p.Number), Title: p.Name, Sub: joinSub(tr(lang, p.StatusLabel), p.InfraName), URL: "/projects/" + p.ID}
 		if p.EndDateISO != "" {
 			it.Badge, it.BadgeClass = p.EndDate, "b-gray"
 			if p.EndDateISO < today {

@@ -9,7 +9,6 @@ import (
 	"net/url"
 	"strings"
 	"testing"
-	"time"
 )
 
 func TestZeitAnlageRechtAbteilung(t *testing.T) {
@@ -25,13 +24,15 @@ func TestZeitAnlageRechtAbteilung(t *testing.T) {
 	z.e.grant(u, "infrastructure.view", deptA, true)
 	z.e.warm()
 	c := z.pdhCookie(u, "viewer")
-	slot := 0
+	slot := 0 // je gelungene Buchung ein eigener Platz im laufenden Monat (monthSlot)
 	manual := func(infra string) (int, string) {
-		slot++
 		f := url.Values{"target_kind": {"plant"}, "infrastructure_id": {infra}, "description": {"Rundgang"},
-			"started_at": {time.Now().Add(-time.Duration(2*slot) * time.Hour).Format("2006-01-02T15:04")},
-			"ended_at":   {time.Now().Add(-time.Duration(2*slot-1) * time.Hour).Format("2006-01-02T15:04")}}
+			"started_at": {local(monthSlot(slot))},
+			"ended_at":   {local(monthSlot(slot + 1))}}
 		rec := z.timeReq(mux, "POST", "/time/manual-web", f, c)
+		if rec.Code == 204 {
+			slot++
+		}
 		return rec.Code, rec.Body.String()
 	}
 	if code, body := manual(plantA); code != 204 {

@@ -726,7 +726,7 @@
     });
     // Filter über Links: der gewählte Link nennt, wonach (Rolle, Art, Zustand …)
     main.querySelectorAll('a.active[href*="?"],a.on[href*="?"],a.btn-primary[href*="?"],a[aria-current][href*="?"]').forEach(function (a) {
-      if (a.closest('.rec-tabs,[role=tablist],.list-tabs') || a.pathname !== W.location.pathname || !seen(a)) return;
+      if (a.closest('.rec-tabs,[role=tablist],.list-tabs,th[aria-sort]') || a.pathname !== W.location.pathname || !seen(a)) return;
       var hit = false;
       new URLSearchParams(a.search).forEach(function (v, k) { if (v && !/^(tab|view|v|ansicht|page|seite|sort|dir|edit|neu|new|id|sel)$/.test(k) && !named[k] && url.get(k) === v) hit = true; });
       if (hit) addLink(a);

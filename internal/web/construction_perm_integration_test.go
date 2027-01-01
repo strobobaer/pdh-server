@@ -327,6 +327,19 @@ func TestConstructionTimeEntryAccess(t *testing.T) {
 		routes(h).ServeHTTP(rec, req)
 		return rec
 	}
+	// inMonth: Buchung in den laufenden Monat holen – eigene ohne Verwaltungsrecht ändert die Person nur dort. back legt sie
+	// zurück, damit sie der laufenden Zeit weiter unten nicht im Weg ist.
+	inMonth := func(id string) (back func()) {
+		t.Helper()
+		var st, en time.Time
+		e.must(e.pool.QueryRow(e.ctx, `SELECT started_at, ended_at FROM time_entries WHERE id = $1::uuid`, id).Scan(&st, &en))
+		set := func(from, to time.Time) {
+			e.exec(`UPDATE time_entries SET started_at = $2, ended_at = $3 WHERE id = $1::uuid`, id, from, to)
+		}
+		b := monthSlot(0)
+		set(b, b.Add(time.Minute))
+		return func() { set(st, en) }
+	}
 	hidden := func(name string, rec *httptest.ResponseRecorder) {
 		t.Helper()
 		if rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), errTimeEntryHidden) {
@@ -361,9 +374,11 @@ func TestConstructionTimeEntryAccess(t *testing.T) {
 	if rec := edit(h, member, e1, "Mitglied"); rec.Code != http.StatusOK || desc(e1) != "Mitglied" {
 		t.Errorf("Bearbeiten Mitglied: HTTP %d %s", rec.Code, rec.Body.String())
 	}
+	back := inMonth(e2)
 	if rec := edit(h, owner, e2, "selbst"); rec.Code != http.StatusOK || desc(e2) != "selbst" {
 		t.Errorf("Bearbeiten Person selbst: HTTP %d %s", rec.Code, rec.Body.String())
 	}
+	back()
 
 	// Löschen auf der Seite
 	d1, d2 := viaRec(s, false, false), viaRec(s, false, false)
@@ -416,6 +431,8 @@ func TestConstructionTimeEntryAccess(t *testing.T) {
 	hb := newH()
 	hb.construction = &constructionCache{load: func(context.Context) (*constructionSnapshot, error) { return nil, errors.New("kaputt") }}
 	hidden("Ladefehler, überall", edit(hb, boss, e1, "fremd"))
+	e.exec(`DELETE FROM time_entries WHERE id = $1::uuid`, run) // läuft noch und belegte den Platz
+	inMonth(e1)
 	if rec := edit(hb, owner, e1, "selbst trotz Ladefehler"); rec.Code != http.StatusOK {
 		t.Errorf("Ladefehler, Person selbst: HTTP %d %s", rec.Code, rec.Body.String())
 	}

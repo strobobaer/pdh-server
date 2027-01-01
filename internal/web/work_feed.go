@@ -190,6 +190,7 @@ func (h *Handler) loadWorkFeed(r *http.Request, k workKind, id string, n map[str
 		return d, errFeedNotFound
 	}
 	d.workPeekData = peek
+	h.peekOrigin(r, &d.workPeekData)
 	d.Lang = h.requestLang(r)
 	d.PostURL = "/work/" + k.Key + "/" + id + "/feed"
 	if rowLayout(r) && len(rowTabKeys[k.Key]) > 0 && r.URL.Query().Get("view") == "" { // aufgeklappte Listenzeile: das Layout bleibt beim Absenden

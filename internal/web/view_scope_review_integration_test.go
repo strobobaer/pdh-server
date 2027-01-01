@@ -63,13 +63,15 @@ func TestReviewMaskedEditKeepsText(t *testing.T) {
 	u := w.person("zrve")
 	secret := "ZRVBLEIBT" + w.sfx
 	id := pendingSuggestion(w, u, secret)
-	form := url.Values{"description": {"Montage"}, "started_at": {tdAt(2, 8, 0).Format("2006-01-02T15:04")},
-		"ended_at": {tdAt(2, 9, 30).Format("2006-01-02T15:04")}}
+	// im laufenden Monat, von einer auf zwei Minuten: geht ohne weiteres Recht auch am Monatsersten
+	b := monthSlot(0)
+	w.exec(`UPDATE time_entries SET started_at = $2, ended_at = $3, duration_min = 1 WHERE id = $1::uuid`, id, b, b.Add(time.Minute))
+	form := url.Values{"description": {"Montage"}, "started_at": {local(b)}, "ended_at": {local(b.Add(2 * time.Minute))}}
 	rec := w.req(u, "POST", "/time/"+id+"/edit-web", form)
 	var desc string
 	var minutes int
 	w.must(w.pool.QueryRow(w.ctx, `SELECT description, duration_min FROM time_entries WHERE id = $1::uuid`, id).Scan(&desc, &minutes))
-	if rec.Code != http.StatusOK || minutes != 90 {
+	if rec.Code != http.StatusOK || minutes != 2 {
 		t.Fatalf("Speichern: %d, %d Minuten, %s", rec.Code, minutes, rec.Body.String())
 	}
 	if desc != secret {

@@ -75,6 +75,7 @@ func (h *Handler) WorkBrief(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	h.peekOrigin(r, &peek)
 	b := h.baseData(r, k.Page, k.Title, k.Context)
 	d := workBriefData{workPeekData: peek, Lang: b.Lang}
 	d.Desc, d.More = h.workBriefDesc(r.Context(), k, id)

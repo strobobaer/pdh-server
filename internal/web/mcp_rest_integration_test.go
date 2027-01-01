@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"pdh/internal/modules/faults"
 	"pdh/internal/modules/inventory"
@@ -29,6 +30,7 @@ type kiEnv struct {
 	infra string
 	users []string
 	parts []string
+	first time.Time // slotAt: Minute 0 dieses Tests
 }
 
 func newKIEnv(t *testing.T, role string) *kiEnv {

@@ -316,7 +316,8 @@ type DashboardData struct {
 // zusammengeführt aus Aufgaben, Tickets, Wartungsaufträgen und Störungen.
 type GanttItem struct {
 	ID              string `json:"id"`
-	RefType         string `json:"ref_type"` // "task" | "ticket" | "maintenance" | "fault"
+	RefType         string `json:"ref_type"`         // "task" | "ticket" | "maintenance" | "fault"
+	Number          string `json:"number,omitempty"` // Vorgangsnummer („ST-0012“), leer bei geplanten Terminen
 	Title           string `json:"title"`
 	StartISO        string `json:"start_iso"`      // YYYY-MM-DD
 	EndISO          string `json:"end_iso"`        // YYYY-MM-DD (echt oder vorläufig)
@@ -3267,7 +3268,7 @@ func (h *Handler) buildDashboardGantt(ctx context.Context, now time.Time) []Gant
 				color = "#9d7fc9" // Aufgabe (Standardfarbe) - synchron mit dem Leitstand-Zeitstrahl
 			}
 			items = append(items, GanttItem{
-				ID: t.ID, RefType: "task", Title: t.Title,
+				ID: t.ID, RefType: "task", Number: vorgNr("task", t.Number), Title: t.Title,
 				StartISO: start.Format("2006-01-02"), EndISO: end.Format("2006-01-02"),
 				IsProvisional: provisional, IsDone: isDone, IsRunning: t.Status == "in_progress", Color: color,
 				IsLater:         !isDone && t.DueDate != nil && taskIsLater(*t.DueDate, now),
@@ -3302,7 +3303,7 @@ func (h *Handler) buildDashboardGantt(ctx context.Context, now time.Time) []Gant
 				provisional = false
 			}
 			items = append(items, GanttItem{
-				ID: t.ID, RefType: "ticket", Title: t.Title,
+				ID: t.ID, RefType: "ticket", Number: vorgNr("ticket", t.Number), Title: t.Title,
 				StartISO: start.Format("2006-01-02"), EndISO: end.Format("2006-01-02"),
 				IsProvisional: provisional, IsDone: isDone, IsRunning: t.Status == "in_progress", Color: "#4b9fc4", // synchron mit dem Leitstand-Zeitstrahl
 				DetailURL:       "/tickets/" + t.ID,
@@ -3329,7 +3330,7 @@ func (h *Handler) buildDashboardGantt(ctx context.Context, now time.Time) []Gant
 				}
 			}
 			items = append(items, GanttItem{
-				ID: m.ID, RefType: "maintenance", Title: m.Title,
+				ID: m.ID, RefType: "maintenance", Number: vorgNr("maintenance", m.Number), Title: m.Title,
 				StartISO: start.Format("2006-01-02"), EndISO: end.Format("2006-01-02"),
 				IsProvisional: false, IsDone: isDone, IsRunning: m.Status == maintenance.TaskInProgress, Color: "#c99a3c", // synchron mit dem Leitstand-Zeitstrahl
 				IsUpcoming:      maintUpcoming(m, now),
@@ -3363,7 +3364,7 @@ func (h *Handler) buildDashboardGantt(ctx context.Context, now time.Time) []Gant
 				provisional = false
 			}
 			items = append(items, GanttItem{
-				ID: f.ID, RefType: "fault", Title: f.Title,
+				ID: f.ID, RefType: "fault", Number: vorgNr("fault", f.Number), Title: f.Title,
 				StartISO: start.Format("2006-01-02"), EndISO: end.Format("2006-01-02"),
 				IsProvisional: provisional, IsDone: isDone, IsRunning: f.Status == "in_progress", Color: "#3fae86", // synchron mit dem Leitstand-Zeitstrahl
 				DetailURL:       "/faults/" + f.ID,

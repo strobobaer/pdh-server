@@ -105,6 +105,7 @@ func TestTimeDayRunningAndTerminal(t *testing.T) {
 func TestTimeDayFreeMatchesCheck(t *testing.T) {
 	w := newTWEnv(t)
 	u := w.person("ztdf")
+	w.anyMonth(u)
 	w.entry(u, "A", tdAt(2, 8, 0), tptr(tdAt(2, 9, 30)))
 	w.entry(u, "B", tdAt(2, 11, 0), tptr(tdAt(2, 11, 50)))
 	d := tdAt(2, 0, 0)
@@ -160,6 +161,7 @@ func TestTimeDayNoDatabaseText(t *testing.T) {
 func TestTimeDayGapAfterSeconds(t *testing.T) {
 	w := newTWEnv(t)
 	u := w.person("ztds")
+	w.anyMonth(u)
 	w.entry(u, "Stopp", tdAt(2, 9, 0), tptr(tdAt(2, 10, 15).Add(42*time.Second)))
 	d := tdAt(2, 0, 0)
 	got := w.day(u, d)
@@ -187,8 +189,7 @@ func TestTimeDayDST(t *testing.T) {
 	w := newTWEnv(t)
 	u := w.person("ztdd")
 	// die Tage liegen vor dem laufenden Monat: nur mit „Zeiten aller sehen“ noch buchbar
-	w.grant(u, "timetracking.view_all", "", true)
-	w.warm()
+	w.anyMonth(u)
 	utc := func(y int, mo time.Month, d, h, mi int) time.Time { return time.Date(y, mo, d, h, mi, 0, 0, time.UTC) }
 	// 25.10.2026: 02:40 MESZ (00:40 UTC) bis 02:10 MEZ (01:10 UTC) – 30 Minuten über die doppelte Stunde.
 	// 29.03.2026: 01:30 MEZ (00:30 UTC) bis 03:30 MESZ (01:30 UTC) – 1 Stunde über die fehlende Stunde.
@@ -224,6 +225,7 @@ func TestTimeDayDST(t *testing.T) {
 func TestTimeDayGapUntilMidnightBooks(t *testing.T) {
 	w := newTWEnv(t)
 	u := w.person("ztdm")
+	w.anyMonth(u)
 	w.entry(u, "Spät", tdAt(2, 22, 0), tptr(tdAt(2, 23, 30)))
 	d := tdAt(2, 0, 0)
 	got := w.day(u, d)

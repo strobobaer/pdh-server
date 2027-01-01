@@ -13,7 +13,7 @@ import (
 func kindSymbolRow(t *testing.T, body, title string) string {
 	t.Helper()
 	for _, tr := range strings.Split(body, "<tr") {
-		if strings.Contains(tr, ">"+title+"</a>") || strings.Contains(tr, ">"+title+"</td>") {
+		if strings.Contains(tr, ">"+title+"</a>") || strings.Contains(tr, " · "+title+"</a>") || strings.Contains(tr, ">"+title+"</td>") {
 			return tr
 		}
 	}

@@ -308,9 +308,9 @@ func (e *rcWeb) undoHook(hook func(uid string, n int) error) {
 	})
 }
 
-// undoMinutesBody: 20 Minuten ab gestern 9:00 mit einer Mitwirkenden, ohne Abschluss.
+// undoMinutesBody: 20 Minuten in den letzten 24 Stunden mit einer Mitwirkenden, ohne Abschluss.
 func undoMinutesBody(mate string) string {
-	return completionBody(map[string]any{"comment": "gemacht", "minutes": 20, "start": yesterdayAt(9, 0).Format("2006-01-02T15:04"),
+	return completionBody(map[string]any{"comment": "gemacht", "minutes": 20, "start": recentSlot(0).Format("2006-01-02T15:04"),
 		"finish": false, "colleagues": []string{mate}})
 }
 

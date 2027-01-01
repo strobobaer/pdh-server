@@ -248,7 +248,7 @@ func TestKIRestRecheckedInBooking(t *testing.T) {
 				k.warm()
 				var id string
 				if kind == "time" {
-					id = k.proposal("time_book", map[string]any{"type": "fault", "id": f, "start": k.ago(120), "end": k.ago(110)})
+					id = k.proposal("time_book", map[string]any{"type": "fault", "id": f, "start": k.slot(0), "end": k.slot(1)})
 				} else {
 					id = k.proposal("stock_propose", map[string]any{"kind": "out", "ref_type": "fault", "ref_id": f, "items": []map[string]any{{"part_id": part, "place_id": node, "qty": 1}}})
 				}
@@ -296,8 +296,8 @@ func TestKIRestAdminHomeInBooking(t *testing.T) {
 	k.adminMode("on")
 	t.Cleanup(func() { k.adminMode("off") })
 	k.warm()
-	stock, clock := out(fB, partB, nodeB), k.proposal("time_book", map[string]any{"type": "fault", "id": fB, "start": k.ago(120), "end": k.ago(110)})
-	k.reject("time_book", map[string]any{"type": "fault", "id": fA, "start": k.ago(90), "end": k.ago(80)}, "")
+	stock, clock := out(fB, partB, nodeB), k.proposal("time_book", map[string]any{"type": "fault", "id": fB, "start": k.slot(0), "end": k.slot(1)})
+	k.reject("time_book", map[string]any{"type": "fault", "id": fA, "start": k.slot(2), "end": k.slot(3)}, "")
 	for name, id := range map[string]string{"Material": stock, "Zeit": clock} {
 		k.exec(`UPDATE users SET department_id = $2::uuid WHERE id = $1::uuid`, k.me, dB)
 		k.warm()
@@ -525,7 +525,7 @@ func TestKIRestBrokenForm(t *testing.T) {
 	k := newKIEnv(t, "admin")
 	k.area(mcpAreaTime, mcpAreaStock)
 	part, node := k.part("Form", "", 5)
-	clock := k.proposal("time_book", map[string]any{"type": "plant", "id": k.infra, "start": k.ago(120), "end": k.ago(110)})
+	clock := k.proposal("time_book", map[string]any{"type": "plant", "id": k.infra, "start": k.slot(0), "end": k.slot(1)})
 	stock := k.proposal("stock_propose", map[string]any{"kind": "in", "items": []map[string]any{{"part_id": part, "place_id": node, "qty": 1}}})
 	for name, body := range map[string]string{"ungültig": "ganz=1&person=%zz", "abgeschnitten": "person=" + k.me, "leer": ""} {
 		for _, id := range []string{clock, stock} {
@@ -558,7 +558,7 @@ func TestKIRestMonthEndProposal(t *testing.T) {
 		{"am Monatsletzten vorgeschlagen", first.AddDate(0, 0, -10), first.Add(-time.Hour), 303},
 		{"im neuen Monat vorgeschlagen", first.AddDate(0, 0, -9), first.Add(time.Minute), 409},
 	} {
-		id := k.proposal("time_book", map[string]any{"type": "other", "text": c.name, "start": k.ago(60), "end": k.ago(50)})
+		id := k.proposal("time_book", map[string]any{"type": "other", "text": c.name, "start": k.slot(0), "end": k.slot(1)})
 		k.exec(`UPDATE mcp_proposals SET created_at = $2, payload = jsonb_set(jsonb_set(payload, '{time,start}', to_jsonb($3::text)), '{time,end}', to_jsonb($4::text)) WHERE id = $1::uuid`,
 			id, c.asked, c.start.Format(time.RFC3339), c.start.Add(30*time.Minute).Format(time.RFC3339))
 		page := k.page(k.me, id, 200)
@@ -576,7 +576,7 @@ func TestKIRestColleagueGone(t *testing.T) {
 	k.area(mcpAreaTime)
 	a, b := k.person("ki-weg", "technician"), k.person("ki-da", "technician")
 	f := k.fault("Zu dritt")
-	id := k.proposal("time_book", map[string]any{"type": "fault", "id": f, "start": k.ago(120), "end": k.ago(110), "colleagues": []string{a, b}})
+	id := k.proposal("time_book", map[string]any{"type": "fault", "id": f, "start": k.slot(0), "end": k.slot(1), "colleagues": []string{a, b}})
 	seen := k.page(k.me, id, 200)
 	if strings.Count(seen, `name="person"`) != 2 {
 		t.Fatal("Personen fehlen")
@@ -592,7 +592,7 @@ func TestKIRestColleagueGone(t *testing.T) {
 		t.Errorf("%d: ich %d, da %d, weg %d", code, k.times(k.me), k.times(b), k.times(a))
 	}
 	// beim Vorschlagen bleibt es ein Fehler – die KI fragt nach
-	k.reject("time_book", map[string]any{"type": "fault", "id": f, "start": k.ago(90), "end": k.ago(80), "confirm_same_day": true, "colleagues": []string{a}}, "gesperrt")
+	k.reject("time_book", map[string]any{"type": "fault", "id": f, "start": k.slot(2), "end": k.slot(3), "confirm_same_day": true, "colleagues": []string{a}}, "gesperrt")
 }
 
 // ── Checkliste ──────────────────────────────────────────────
@@ -695,7 +695,7 @@ func TestKIRestReasonsTranslated(t *testing.T) {
 	f := k.fault("Belt")
 	take := map[string]any{"kind": "out", "ref_type": "fault", "ref_id": f, "items": []map[string]any{{"part_id": part, "place_id": node, "qty": 3}}}
 	stock := k.proposal("stock_propose", take)
-	clock := k.proposal("time_book", map[string]any{"type": "fault", "id": f, "start": k.ago(120), "end": k.ago(110)})
+	clock := k.proposal("time_book", map[string]any{"type": "fault", "id": f, "start": k.slot(0), "end": k.slot(1)})
 	k.exec(`UPDATE users SET language = 'en' WHERE id = $1::uuid`, k.me)
 	msg := regexp.MustCompile(`(?s)class="kib-msg".*?</div>`)
 	reason := func(id string) string {

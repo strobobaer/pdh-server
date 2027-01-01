@@ -102,6 +102,9 @@ func i18nKeys(t *testing.T) map[string][]string {
 	for _, k := range []string{"Ticket", "Störung", "Aufgabe", "Wartung", "Rüstzeit"} { // Arten in "Mir zugewiesen"
 		add(k, "listMine")
 	}
+	for _, tip := range []string{"Wieder nach Abschluss sortieren", "Wieder nach Dringlichkeit sortieren", "Absteigend sortieren", "Aufsteigend sortieren"} { // work_sort.go
+		add(tip, "workSortHead")
+	}
 	for _, g := range navDefaultGroups {
 		add(g.Label, "navDefaultGroups")
 	}

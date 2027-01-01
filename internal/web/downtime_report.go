@@ -466,6 +466,7 @@ func (h *Handler) downtimeFramed(w http.ResponseWriter, r *http.Request, d *Down
 			downtimeCSV(w, shown, d.Lang)
 			return paths, false
 		}
+		h.downtimeLogos(r.Context(), getUser(r).ID, shown)
 		if fr.Grouped {
 			d.Groups = labGroups(places, shown, func(e downtimeEntry) string { return places.orderNode(e.InfraID) }, d.Lang)
 			for i := range d.Groups {

@@ -119,7 +119,7 @@
 {{/* Zeile wie in der Störungsliste (wa-row, widgets/work_board.gohtml): Anlage oben, Grund als Titel. */}}
 {{define "downtime-row"}}<tr class="{{.RowClass}}" data-wa-row="{{.ID}}" data-wa-brief="/downtime/{{.ID}}/brief" data-wa-feed="downtime" tabindex="0" aria-expanded="false">
   <td><div class="wa-main">
-    <div class="rec-sub wa-row-top"><span class="act-dot {{.Dot}}" title="{{t .StateKey}}"></span>{{if .InfraPath}}<span class="wa-row-infra" title="{{.InfraPath}}">{{.InfraPath}}</span>{{end}} <span class="badge b-gray" title="{{t "Herkunft"}}">{{t .OriginLabel}}</span>{{if .Planned}} <span class="badge b-blue">{{t "geplant"}}</span>{{end}}</div>
+    <div class="rec-sub wa-row-top"><span class="act-dot {{.Dot}}" title="{{t .StateKey}}"></span>{{if .InfraPath}}<span class="wa-row-infra" title="{{.InfraPath}}">{{.InfraPath}}</span>{{end}} <span class="badge b-gray" title="{{t "Herkunft"}}">{{template "origin-logo" .Logo}}{{t .OriginLabel}}</span>{{if .Planned}} <span class="badge b-blue">{{t "geplant"}}</span>{{end}}</div>
     <div class="wa-title">{{.Reason}}</div>
     {{with .Note}}<div class="rec-sub dt-note" title="{{.}}">{{.}}</div>{{end}}
     <div class="rec-sub">{{.Ago}}{{if .FaultTitle}} · <i class="ti {{kindIcon "fault"}}" aria-hidden="true"></i> {{t "Störung"}}: <a href="/faults/{{.FaultID}}">{{.FaultTitle}}</a>{{end}}</div></div></td>

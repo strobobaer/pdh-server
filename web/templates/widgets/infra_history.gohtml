@@ -83,7 +83,7 @@
   <div class="ih-icon {{.Dot}}"><i class="ti {{.Icon}}"></i></div>
   <div class="ih-body">
     <div class="ih-head">
-      <a href="{{.DetailURL}}" class="ih-title">{{if eq .Module "action"}}Maßnahme · {{.ParentTitle}}: {{.Title}}{{else}}{{.Title}}{{end}}</a>
+      <a href="{{.DetailURL}}" class="ih-title">{{if eq .Module "action"}}Maßnahme · {{.ParentTitle}}{{with .Nr}} <span class="rec-nr">{{.}}</span>{{end}}: {{.Title}}{{else}}{{with .Nr}}<span class="rec-nr">{{.}}</span> {{end}}{{.Title}}{{end}}</a>
       {{if .QtyLabel}}<span class="badge b-amber">{{.QtyLabel}}</span>{{end}}
       {{if .StatusLabel}}<span class="badge {{.StatusClass}}">{{.StatusLabel}}</span>{{end}}
     </div>

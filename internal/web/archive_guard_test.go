@@ -465,15 +465,12 @@ func TestErledigtStillEditable(t *testing.T) {
 	g.h.hasPermHook = func(_ *http.Request, p string) bool { return p != "timetracking.view_all" }
 	entry := g.timeEntry("ticket", g.done["ticket"])
 	// im laufenden Monat: ältere eigene Zeiten ändert nur die vorgesetzte Person oder die Verwaltung
-	start := time.Now().In(workLocation).Add(-2 * time.Hour).Truncate(time.Minute)
-	if start.Before(correctMonthStart()) {
-		start = correctMonthStart()
-	}
-	_, err := g.pool.Exec(g.ctx, `UPDATE time_entries SET started_at = $2, ended_at = $3 WHERE id = $1::uuid`, entry, start, start.Add(time.Hour))
+	start := time.Now().Truncate(time.Minute) // auch am Monatsersten früh im Monat
+	_, err := g.pool.Exec(g.ctx, `UPDATE time_entries SET started_at = $2, ended_at = $3 WHERE id = $1::uuid`, entry, start, start.Add(time.Minute))
 	g.must(err)
 	local := func(t time.Time) string { return t.In(workLocation).Format("2006-01-02T15:04") }
 	w := g.call(g.h.TimeEditWeb, "POST", "/time/"+entry+"/edit-web", map[string]string{"id": entry},
-		url.Values{"started_at": {local(start)}, "ended_at": {local(start.Add(45 * time.Minute))}}, "")
+		url.Values{"started_at": {local(start)}, "ended_at": {local(start.Add(2 * time.Minute))}}, "")
 	if w.Code != http.StatusOK {
 		t.Errorf("Zeit an erledigtem Vorgang ändern: %d %s", w.Code, w.Body.String())
 	}

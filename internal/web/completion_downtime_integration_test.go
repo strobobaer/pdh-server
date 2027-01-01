@@ -45,11 +45,11 @@ func (e *cdEnv) fault(withInfra bool) string {
 	return id
 }
 
-// body: Antwort des Assistenten mit eigener Buchungsstunde (keine Überschneidung zwischen den Störungen).
+// body: Antwort des Assistenten mit eigenem Platz für die Zeit (keine Überschneidung zwischen den Störungen).
 func (e *cdEnv) body(extra map[string]any) string {
 	e.slot++
 	m := map[string]any{"comment": "Pumpe getauscht", "minutes": 5, "no_parts": true, "finish": true,
-		"start": time.Now().Add(-time.Duration(e.slot+1) * 2 * time.Hour).Format("2006-01-02T15:04")}
+		"start": recentSlot(e.slot).Format("2006-01-02T15:04")}
 	for k, v := range extra {
 		m[k] = v
 	}

@@ -11120,5 +11120,9 @@
  "Ungültige Angabe in der Adresse: %s. Dafür gilt die Vorgabe.": "Valoare nevalidă în adresă: %s. Se aplică în schimb valoarea implicită.",
  "„Von“ lag nach „Bis“. Die beiden Tage sind getauscht.": "„De la” era după „Până la”. Cele două zile au fost inversate.",
  "Der Zeitraum umfasst höchstens fünf Jahre und beginnt deshalb am %s.": "Perioada cuprinde cel mult cinci ani și începe de aceea la %s.",
- "Nimmst du einen anderen Namen als bisher, braucht jedes Terminal ein neues Geheimnis. Drücke dann nach dem Einschalten bei jedem Terminal „Erneuern“. Es holt das neue Geheimnis im Haus über https oder über das Tailnet ab; bis dahin kommt es über Cloudflare nicht herein.": "Dacă folosești alt nume decât până acum, fiecare terminal are nevoie de un secret nou. După pornire, apasă „Reînnoiește” la fiecare terminal. Acesta preia noul secret în firmă prin https sau prin Tailnet; până atunci nu poate intra prin Cloudflare."
+ "Nimmst du einen anderen Namen als bisher, braucht jedes Terminal ein neues Geheimnis. Drücke dann nach dem Einschalten bei jedem Terminal „Erneuern“. Es holt das neue Geheimnis im Haus über https oder über das Tailnet ab; bis dahin kommt es über Cloudflare nicht herein.": "Dacă folosești alt nume decât până acum, fiecare terminal are nevoie de un secret nou. După pornire, apasă „Reînnoiește” la fiecare terminal. Acesta preia noul secret în firmă prin https sau prin Tailnet; până atunci nu poate intra prin Cloudflare.",
+ "Wieder nach Abschluss sortieren": "Sortează din nou după finalizare",
+ "Wieder nach Dringlichkeit sortieren": "Sortează din nou după urgență",
+ "Absteigend sortieren": "Sortează descrescător",
+ "Aufsteigend sortieren": "Sortează crescător"
 }

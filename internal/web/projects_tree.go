@@ -87,9 +87,9 @@ func projectKeepFilters(r *http.Request, target string) string {
 	return labLink(target, ref.Query(), projectFilterKeys)
 }
 
-// projectMatches: Suche (?q=) in Name und Beschreibung.
+// projectMatches: Suche (?q=) in Nummer, Name und Beschreibung.
 func projectMatches(v ProjectView, q string) bool {
-	return q == "" || strings.Contains(strings.ToLower(v.Name+"\n"+v.Description), strings.ToLower(q))
+	return q == "" || strings.Contains(strings.ToLower(vorgNr("project", v.Number)+"\n"+v.Name+"\n"+v.Description), strings.ToLower(q))
 }
 
 // hideLockedInfra: Namen gesperrter Anlagen im Bau nie zeigen.
@@ -162,7 +162,7 @@ func buildProjectTree(in projectTreeInput) treeView {
 	for _, p := range in.Projects {
 		node := in.Places.orderNode(p.InfraID)
 		l := treeLeaf{ID: p.ID, Title: p.Name, Icon: recordIcon("project"), IconTone: "muted",
-			Note: fmt.Sprintf(tr(in.Lang, "%d von %d Aufgaben erledigt"), p.TasksDone, p.TaskCount),
+			Note: joinSub(vorgNr("project", p.Number), fmt.Sprintf(tr(in.Lang, "%d von %d Aufgaben erledigt"), p.TasksDone, p.TaskCount)),
 			URL:  link("ort", node, "open", p.ID), Overdue: p.TasksOverdue > 0,
 			StatusLabel: tr(in.Lang, p.StatusLabel),
 			StatusTone:  map[string]string{"b-green": "ok", "b-amber": "warn"}[p.StatusClass]}

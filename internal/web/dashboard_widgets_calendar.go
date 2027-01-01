@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"pdh/internal/core/users"
+	"pdh/internal/core/vorgnr"
 )
 
 // Widgets „Mein Kalender“ und „Schichtplan Team“ (dashboard_widgets.go).
@@ -105,7 +106,11 @@ func loadMyCalendar(h *Handler, ctx context.Context, uid string, _ WidgetInstanc
 		}
 		sc, sa := sightSQL(scope, s.ref, "t", 2)
 		day := sqlPlanDay("t", "t.due_date") // Wartende am Termin der Wiedervorlage
-		rs, err := h.db.Query(ctx, `SELECT t.id::text, t.title, `+day+`, t.status::text = 'pending' FROM `+s.table+` t
+		title := "t.title"
+		if art, ok := vorgnr.ArtOf(s.kind); ok {
+			title = vorgnr.SQLTitle(art, "t", title)
+		}
+		rs, err := h.db.Query(ctx, `SELECT t.id::text, `+title+`, `+day+`, t.status::text = 'pending' FROM `+s.table+` t
 			WHERE `+s.open+` AND t.archived_at IS NULL AND `+day+` IS NOT NULL AND `+day+`::date <= $2 AND `+s.mine+sc+`
 			ORDER BY `+day+` LIMIT 50`, append([]any{uid, to}, sa...)...)
 		if err != nil {

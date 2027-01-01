@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"pdh/internal/core/urgency"
+	"pdh/internal/core/vorgnr"
 )
 
 // Widget „Aktuelle Störungen“ (Type list_faults): im Einstellungsbereich (Config-Art „vorg“) wählt
@@ -156,7 +157,11 @@ func loadListFaults(h *Handler, ctx context.Context, uid string, inst WidgetInst
 	days := widgetDays(inst.Config)
 	cond, args := sightSQL(h.scopeForUserID(ctx, uid), k.Ref, "r", 0)
 	// Dringlichkeit (internal/core/urgency): hoch/kritisch zuerst, dann Fälligkeit, dann Anlagedatum
-	rows, err := h.db.Query(ctx, fmt.Sprintf(`SELECT r.id::text, r.title::text, r.status::text, %s::text, COALESCE(i.name, ''), %s, r.due_date::date,
+	nr := "''"
+	if art, ok := vorgnr.ArtOf(k.Key); ok {
+		nr = vorgnr.SQL(art, "r")
+	}
+	rows, err := h.db.Query(ctx, fmt.Sprintf(`SELECT r.id::text, `+nr+`, r.title::text, r.status::text, %s::text, COALESCE(i.name, ''), %s, r.due_date::date,
 		%s, COALESCE((SELECT a.action FROM global_dashboard_actions a WHERE a.ref_type = '%s' AND a.ref_id = r.id ORDER BY a.created_at DESC LIMIT 1), ''), %s
 		%s ORDER BY %s LIMIT %d`,
 		k.Prio, k.At, k.who(), k.Key, plannedColumn(k.Key, "r."), k.from(cond, days), urgency.OrderBy(k.Prio, "r.due_date", k.At, "r.id"), wvLimit), args...)
@@ -164,16 +169,16 @@ func loadListFaults(h *Handler, ctx context.Context, uid string, inst WidgetInst
 		return nil, err
 	}
 	type row struct {
-		id, title, status, prio, infra, who, last string
-		at                                        time.Time
-		due                                       *time.Time
-		planned                                   bool
+		id, nr, title, status, prio, infra, who, last string
+		at                                            time.Time
+		due                                           *time.Time
+		planned                                       bool
 	}
 	var got []row
 	var waiting []string
 	for rows.Next() {
 		var r row
-		if err := rows.Scan(&r.id, &r.title, &r.status, &r.prio, &r.infra, &r.at, &r.due, &r.who, &r.last, &r.planned); err != nil {
+		if err := rows.Scan(&r.id, &r.nr, &r.title, &r.status, &r.prio, &r.infra, &r.at, &r.due, &r.who, &r.last, &r.planned); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -210,7 +215,7 @@ func loadListFaults(h *Handler, ctx context.Context, uid string, inst WidgetInst
 		if r.infra != "" {
 			sub = r.infra + " · " + sub
 		}
-		it := listItem{Icon: recordIcon(k.Icon), Title: r.title, Sub: sub, URL: k.URL + r.id, FeedKind: k.Key, FeedID: r.id, Status: r.status,
+		it := listItem{Icon: recordIcon(k.Icon), Nr: r.nr, Title: r.title, Sub: sub, URL: k.URL + r.id, FeedKind: k.Key, FeedID: r.id, Status: r.status,
 			Planned: r.planned, Who: r.who, Last: r.last, StatusText: tr(lang, statusLabel(r.status)), Infra: r.infra, RowDone: rowDone}
 		if rowDone != rowBtnNone && r.who == "" {
 			rowAssign = rowBtnOff

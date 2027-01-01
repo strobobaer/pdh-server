@@ -76,6 +76,7 @@ func infraDepths(flat []InfraNodeView) map[string]int {
 func (a *workArea) groupItems(nodes []InfraNodeView) {
 	a.Groups = groupByInfra(a.Items, nodes)
 	for i := range a.Groups {
+		a.Sort.sortCards(a.Groups[i].Items, a.Kind) // Wahl am Spaltenkopf gilt innerhalb der Anlage
 		if a.Groups[i].Key != "" {
 			a.Groups[i].URL = a.infraURL(a.Groups[i].Key)
 		}

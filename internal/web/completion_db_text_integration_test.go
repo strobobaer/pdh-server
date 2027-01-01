@@ -24,7 +24,7 @@ func TestCompletionNoDBText(t *testing.T) {
 	who := e.person("cdper", permWorkBoardMove, "faults.edit", "faults.resolve", "tickets.edit", "tickets.resolve", "tasks.edit", "maintenance.edit", "maintenance.complete")
 	e.warm()
 	const refusal = "Am Lagerort läuft gerade eine Inventur."
-	slot := 0 // Stunde gestern je Durchlauf
+	slot := 0 // eigener Platz je Durchlauf (recentSlot)
 	for code, want := range map[string]string{"40P01": database.GeneralText, "P0001": refusal} {
 		// verdeckte Bewegungen: schon die Verbrauchsbuchung scheitert
 		h := e.brokenHandler("cd"+strings.ToLower(code), `
@@ -41,10 +41,10 @@ func TestCompletionNoDBText(t *testing.T) {
 		rt.Post("/tickets/{id}/resolve-web", h.TicketResolve)
 		for _, k := range matKinds {
 			// Zeit 1: Der Abschluss scheitert erst nach dem Speichern der Zeit (die bleibt, „Gespeichert, aber noch
-			// nicht abgeschlossen“). Jeder Durchlauf bucht deshalb in seiner eigenen Stunde gestern – vorher alle
+			// nicht abgeschlossen“). Jeder Durchlauf bucht deshalb an seinem eigenen Platz – vorher alle
 			// „jetzt“, und ab dem zweiten lehnte die Zeiterfassung die Überschneidung zu Recht ab.
 			slot++
-			done := map[string]any{"minutes": 5, "comment": "fertig gemacht", "root_cause": "x", "finish": true, "start": yesterdayAt(slot, 0).Format("2006-01-02T15:04")}
+			done := map[string]any{"minutes": 5, "comment": "fertig gemacht", "root_cause": "x", "finish": true, "start": recentSlot(slot).Format("2006-01-02T15:04")}
 			id := e.record(k, "", who)
 			e.rawReservation(k, id, p, node)
 			type way struct {

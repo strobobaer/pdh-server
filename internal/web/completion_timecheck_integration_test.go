@@ -62,10 +62,20 @@ func (e *rcWeb) tcTicket() string {
 	return tk
 }
 
-// yesterdayAt: gestern um h:m in der Ortszeit des Servers (so liest der Assistent „start“).
-func yesterdayAt(h, m int) time.Time {
-	d := time.Now().AddDate(0, 0, -1)
-	return time.Date(d.Year(), d.Month(), d.Day(), h, m, 0, 0, time.Local)
+// recentSlot: Beginn der i-ten Buchung im Assistenten (i von 0 bis 40) – alle 30 Minuten eine, die jüngste vor
+// anderthalb Stunden, alle in den letzten 24 Stunden. So weit zurück bucht der Assistent auch am Monatsersten für
+// den Vormonat; „gestern um neun“ läge am Ersten ab neun Uhr davor. Uhrzeiten, die der Assistent in der doppelten
+// Stunde der Zeitumstellung anders läse, fallen aus.
+func recentSlot(i int) time.Time {
+	const form = "2006-01-02T15:04"
+	for t := time.Now().Truncate(time.Minute).Add(-90 * time.Minute); ; t = t.Add(-30 * time.Minute) {
+		if p, err := time.ParseInLocation(form, t.In(time.Local).Format(form), time.Local); err != nil || !p.Equal(t) {
+			continue
+		}
+		if i--; i < 0 {
+			return t
+		}
+	}
 }
 
 func completionBody(v map[string]any) string {
@@ -73,15 +83,15 @@ func completionBody(v map[string]any) string {
 	return string(b)
 }
 
-// Die Kollegin hat schon 10:00–11:00 gebucht: Der Assistent lehnt mit dem Satz ab (409) und schreibt nichts –
+// Die Kollegin hat in dieser Stunde schon gebucht: Der Assistent lehnt mit dem Satz ab (409) und schreibt nichts –
 // keine Zeit, keine Maßnahme, der Vorgang bleibt in seiner Spalte. Ohne die Kollegin gelingt derselbe Schritt.
 func TestCompletionColleagueOverlapWaits(t *testing.T) {
 	e := rcWebSetup(t)
 	tk := e.tcTicket()
 	mate := e.tcMate("Kora", "Kollegin")
-	at10 := yesterdayAt(10, 0)
-	e.tcBooked(mate, at10, at10.Add(time.Hour))
-	body := map[string]any{"comment": "Auf Teile gewartet", "minutes": 60, "start": at10.Format("2006-01-02T15:04"),
+	at := recentSlot(1)
+	e.tcBooked(mate, at, at.Add(time.Hour))
+	body := map[string]any{"comment": "Auf Teile gewartet", "minutes": 60, "start": at.Format("2006-01-02T15:04"),
 		"colleagues": []string{mate}, "target": "pending", "wait_until": "2099-01-02"}
 	w := e.call(e.h.CompletionWeb, completionBody(body), "application/json", map[string]string{"type": "ticket", "id": tk})
 	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "Bei Kora Kollegin überschneidet sich die Zeit mit einer Buchung von") {
@@ -115,9 +125,9 @@ func TestCompletionColleagueOverlapWaits(t *testing.T) {
 func TestCompletionOwnOverlap(t *testing.T) {
 	e := rcWebSetup(t)
 	tk := e.tcTicket()
-	at10 := yesterdayAt(10, 0)
-	e.tcBooked(e.uid, at10, at10.Add(time.Hour))
-	body := map[string]any{"comment": "gemacht", "minutes": 30, "start": at10.Add(30 * time.Minute).Format("2006-01-02T15:04"), "finish": false}
+	at := recentSlot(1)
+	e.tcBooked(e.uid, at, at.Add(time.Hour))
+	body := map[string]any{"comment": "gemacht", "minutes": 30, "start": at.Add(30 * time.Minute).Format("2006-01-02T15:04"), "finish": false}
 	w := e.call(e.h.CompletionWeb, completionBody(body), "application/json", map[string]string{"type": "ticket", "id": tk})
 	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "Die Zeit überschneidet sich mit deiner Buchung von") {
 		t.Fatalf("eigene Überschneidung: %d %s, erwartet 409 mit dem Satz", w.Code, w.Body.String())

@@ -168,6 +168,20 @@ func local(t time.Time) string { return t.In(time.Local).Format("2006-01-02T15:0
 // base: volle Stunde vor drei Tagen – Platz für Buchungen ohne Überschneidung mit „jetzt“.
 func twBase() time.Time { return time.Now().Add(-72 * time.Hour).Truncate(time.Hour) }
 
+// monthSlot: Beginn einer Buchung von einer Minute, die sicher im laufenden Monat liegt – auch am Monatsersten um
+// 00:00 (Beginn und Ende dürfen bis zu 5 Minuten in der Zukunft liegen). i von 0 bis 3, ohne Überschneidung.
+func monthSlot(i int) time.Time {
+	return time.Now().Truncate(time.Minute).Add(time.Duration(i) * time.Minute)
+}
+
+// anyMonth: Die Person darf eigene Zeiten auch vor dem laufenden Monat ändern („Zeiten aller sehen“). Für Tests,
+// die Tage oder Stunden in der Vergangenheit brauchen und nicht dieses Recht prüfen – sonst wären sie am Monatsanfang rot.
+func (w *twEnv) anyMonth(uid string) {
+	w.t.Helper()
+	w.grant(uid, "timetracking.view_all", "", true)
+	w.warm()
+}
+
 func tptr(t time.Time) *time.Time { return &t }
 
 func TestTimeStartWebStopsRunning(t *testing.T) {
@@ -243,6 +257,7 @@ func TestTimeStartWebTwice(t *testing.T) {
 func TestTimeManualWebOverlap(t *testing.T) {
 	w := newTWEnv(t)
 	u := w.person("twmo")
+	w.anyMonth(u)
 	b := twBase()
 	w.entry(u, "Vorher", b, tptr(b.Add(time.Hour)))
 	form := func(s, e time.Time) url.Values {
@@ -267,6 +282,7 @@ func TestTimeManualWebOverlap(t *testing.T) {
 func TestTimeEditWebOverlap(t *testing.T) {
 	w := newTWEnv(t)
 	u := w.person("twed")
+	w.anyMonth(u)
 	b := twBase()
 	a := w.entry(u, "A", b, tptr(b.Add(time.Hour)))
 	w.entry(u, "B", b.Add(2*time.Hour), tptr(b.Add(3*time.Hour)))
@@ -312,6 +328,7 @@ func TestTimeEditWebOtherPersonText(t *testing.T) {
 func TestTimeEditWebKeepsSeconds(t *testing.T) {
 	w := newTWEnv(t)
 	u := w.person("twks")
+	w.anyMonth(u)
 	b := twBase()
 	cut := b.Add(time.Hour + 30*time.Second)
 	w.entry(u, "davor", b, tptr(cut))
@@ -439,6 +456,7 @@ func TestTimeRefusalHtmxReadable(t *testing.T) {
 func TestTimeRefusalNeverDatabaseText(t *testing.T) {
 	w := newTWEnv(t)
 	u := w.person("twnd")
+	w.anyMonth(u)
 	b := twBase()
 	a := w.entry(u, "A", b, tptr(b.Add(time.Hour)))
 	w.entry(u, "B", b.Add(2*time.Hour), tptr(b.Add(3*time.Hour)))
@@ -482,6 +500,7 @@ func TestTimeRefusalNeverDatabaseText(t *testing.T) {
 func TestTimeEditWebFits(t *testing.T) {
 	w := newTWEnv(t)
 	u := w.person("twfit")
+	w.anyMonth(u)
 	b := twBase()
 	w.entry(u, "A", b.Add(2*time.Hour), tptr(b.Add(210*time.Minute)))
 	bid := w.entry(u, "B", b, tptr(b.Add(time.Hour)))
@@ -511,6 +530,7 @@ func TestTimeEditWebFits(t *testing.T) {
 func TestTimeEditWebNoGap(t *testing.T) {
 	w := newTWEnv(t)
 	u := w.person("twnog")
+	w.anyMonth(u)
 	b := twBase()
 	a := w.entry(u, "A", b, tptr(b.Add(time.Hour)))
 	w.entry(u, "B", b.Add(2*time.Hour), tptr(b.Add(3*time.Hour)))
@@ -540,6 +560,7 @@ func TestTimeEditWebNoGap(t *testing.T) {
 func TestTimeEditWebHtmxErrorStays500(t *testing.T) {
 	w := newTWEnv(t)
 	u := w.person("tw500")
+	w.anyMonth(u)
 	b := twBase()
 	a := w.entry(u, "A", b, tptr(b.Add(time.Hour)))
 	w.h.time.Writer().SetAfterWrite(func(context.Context, pgx.Tx, string, time.Time, time.Time) error {
@@ -589,6 +610,7 @@ func TestTimeEditWebArchivedHistoryFitted(t *testing.T) {
 func TestTimeStartWebActivityAfterCommit(t *testing.T) {
 	w := newTWEnv(t)
 	u := w.person("twact")
+	w.anyMonth(u)
 	act := w.id(`INSERT INTO cost_activities (number, name, created_by) VALUES ('F11', 'Nachsetzen', $1::uuid) RETURNING id::text`, u)
 	t.Cleanup(func() {
 		bg := context.Background()

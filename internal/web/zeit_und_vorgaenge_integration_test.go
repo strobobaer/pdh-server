@@ -88,11 +88,13 @@ func TestZeitVorgaengeTimeEditInfra(t *testing.T) {
 	e.warm()
 	h := &Handler{db: e.pool, rbac: e.rb, time: timetracking.NewService(timetracking.NewRepository(e.pool))}
 	pathA := h.infraPath(e.ctx, infraA)
+	// je eine Minute im laufenden Monat: eigene Zeiten ändert die Person ohne weiteres Recht nur dort (auch am Ersten früh)
+	first := monthSlot(0)
 	plant := e.id(`INSERT INTO time_entries (user_id, ref_type, ref_id, description, started_at, ended_at, duration_min, infrastructure_id, target_kind)
-		VALUES ($1::uuid, 'production', $2::uuid, $3, NOW() - interval '2 hours', NOW() - interval '1 hour', 60, $2::uuid, 'plant') RETURNING id::text`,
-		uid, infraA, "Anlage: "+pathA+" – Werkzeug")
+		VALUES ($1::uuid, 'production', $2::uuid, $3, $4, $5, 1, $2::uuid, 'plant') RETURNING id::text`,
+		uid, infraA, "Anlage: "+pathA+" – Werkzeug", first, first.Add(time.Minute))
 	vorgang := e.id(`INSERT INTO time_entries (user_id, ref_type, ref_id, description, started_at, ended_at, duration_min)
-		VALUES ($1::uuid, 'ticket', gen_random_uuid(), 'Ticket', NOW() - interval '4 hours', NOW() - interval '3 hours', 60) RETURNING id::text`, uid) // vor der Anlagen-Buchung: keine Überschneidung (Zeit 1)
+		VALUES ($1::uuid, 'ticket', gen_random_uuid(), 'Ticket', $2, $3, 1) RETURNING id::text`, uid, first.Add(time.Minute), first.Add(2*time.Minute)) // nach der Anlagen-Buchung: keine Überschneidung (Zeit 1)
 	t.Cleanup(func() { e.exec(`DELETE FROM time_entries WHERE user_id = $1::uuid`, uid) })
 	r := chi.NewRouter()
 	r.Post("/time/{id}/edit-web", h.TimeEditWeb)
