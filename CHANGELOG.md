@@ -10,6 +10,16 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.541] – 2027-01-01
+
+### Behoben
+
+- Anmeldeseite: Bei einem dunklen Farbschema standen Benutzername, Passwort und 2FA-Code weiß auf weiß und waren nicht zu lesen.
+
+### Geändert
+
+- Die Anmeldeseite richtet sich nun wie die übrigen Seiten nach Hell oder Dunkel (Wahl im Browser, sonst wie das Gerät).
+
 ## [0.82.540] – 2027-01-01
 
 ### Neu

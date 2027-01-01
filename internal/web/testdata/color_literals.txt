@@ -35,7 +35,7 @@ web/templates/inventory_scan_detail.gohtml 4
 web/templates/kanban_card.gohtml 1
 web/templates/kiosk_terminals.gohtml 1
 web/templates/label_designer.gohtml 10
-web/templates/login.gohtml 30
+web/templates/login.gohtml 2
 web/templates/m365.gohtml 5
 web/templates/maint_lock.gohtml 40
 web/templates/maintenance.gohtml 2
