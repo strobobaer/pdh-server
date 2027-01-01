@@ -2418,9 +2418,9 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/login/qr/start", h.LoginQRStart) // QR-Code statt Code (qr_login_pc.go)
 	r.Get("/login/qr/status", h.LoginQRStatus)
 	r.Post("/login/qr", h.LoginQRPost)
-	r.Get(qrPhonePath, h.QRApprovePage) // am Handy bestätigen (qr_login_phone.go)
-	r.Post(qrPhonePath+"/bestaetigen", h.QRApproveConfirm)
-	r.Post(qrPhonePath+"/ablehnen", h.QRApproveReject)
+	r.Get("/am-pc-anmelden", h.QRApprovePage) // am Handy bestätigen (qr_login_phone.go)
+	r.Post("/am-pc-anmelden/bestaetigen", h.QRApproveConfirm)
+	r.Post("/am-pc-anmelden/ablehnen", h.QRApproveReject)
 	r.Post("/session/aktiv", h.SessionActive) // gleitende Frist der installierten Web-App
 	r.Get("/zwei-faktor", h.TwoFactorPage)    // eigener zweiter Faktor, Schalter, Zurücksetzen (twofa_page.go)
 	r.Post("/zwei-faktor/einrichten", h.TwoFactorSetup)
