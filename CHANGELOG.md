@@ -10,6 +10,27 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.538] – 2027-01-01
+
+### Neu
+- Wartung: Wartungen und Rundgänge mit Checkliste lassen sich jederzeit unterbrechen. Das PDH bucht die Zeit bis dahin, und der Auftrag bleibt für die nächste Person offen.
+- Wartung: Beim Unterbrechen kannst du eine Notiz für den Nächsten schreiben. Weitermachen geht an jedem Gerät, genau am nächsten offenen Punkt.
+- Wartung: Im Auftrag zeigt die Karte „Abschnitte“, wer wann an welcher Station gearbeitet hat, mit Notiz und gebuchter Zeit.
+- Wartung: Wer das Unterbrechen vergisst, verliert keine Zeit: Nach 2 Stunden ohne neuen Punkt steht sie unbestätigt in den Zeitbuchungen.
+- Dashboard: Das Widget „Unterbrochene Wartungen“ zeigt Rundgänge und Wartungen, die jemand unterbrochen hat.
+- Terminal: Das Terminal zeigt auch Rundgänge, die nur mit einer Station durch seine Anlage führen („Station 3 von 5 hier“), und öffnet die Checkliste gleich an dieser Station.
+
+### Geändert
+- Wartung: In Listen, Board, Baum und am Leitstand steht bei einem unterbrochenen Auftrag „unterbrochen“ mit der Station. Der Leitstand zeigt dabei keinen Namen und keine Notiz.
+- Wartung: Arbeiten mehrere an einem Auftrag, zeigt der Assistent, wer gerade wo ist, und fragt nach, bevor jemand für alle abschließt.
+- Terminal: Wartungen mit Checkliste haben „Unterbrechen“ statt „Warten“ und „Checkliste“ statt „Fertig melden“.
+- Terminal: Läuft die Anmeldung mit Karte ab, während du eine Checkliste ausfüllst, bleiben die Eingaben stehen, bis du die Karte erneut vorhältst.
+- Terminal: Hält jemand anderes seine Karte vor, bietet das Terminal zuerst an, den laufenden Rundgang zu unterbrechen.
+
+### Sicherheit
+- Wartung: Einen Auftrag weiterführen darf jetzt jede Person, die in seiner Abteilung „Wartung abschließen“ hat, auch ohne Zuweisung. Am Terminal genügt dieses Recht auch zum Starten und Ergänzen.
+- Terminal: Eine abgelaufene Fertigmeldung wird immer abgewiesen und läuft nie mit den Rechten des Terminals weiter.
+
 ## [0.82.536] – 2026-12-31
 
 ### Geändert
