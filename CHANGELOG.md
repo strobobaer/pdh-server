@@ -10,7 +10,7 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.540] – 2027-01-01
+## [0.82.537] – 2027-01-01
 
 ### Neu
 - Vorgangslisten: Ein Klick auf die Spaltenüberschrift sortiert nach Nummer, Zuständig, Status, Priorität oder Termin, ein zweiter dreht die Richtung um, ein dritter stellt „Dringendes zuerst“ wieder her (neue Oberfläche, auch unter Erledigt und Archiv).
