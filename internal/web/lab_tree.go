@@ -754,7 +754,7 @@ func labOrderBand(b *BaseData, f *labFrame, a *pageActs) {
 		item("lab-decline", "Ablehnen", "ti-x", "?tab=overview#ablauf", false, o.Decline),
 		item("lab-deliver", "Probe geliefert", "ti-package-import", "/deliver", true, o.Deliver),
 		item("lab-recheck", "Nachprüfung", "ti-repeat", "/recheck", true, o.Recheck),
-		item("lab-ticket", "Ticket anlegen", "ti-ticket", "/ticket", true, o.Ticket)}
+		item("lab-ticket", "Ticket anlegen", recordIcon("ticket"), "/ticket", true, o.Ticket)}
 	a.Band = append(a.Band, ribbonGroup{Label: l(labFlowBandGroup), Items: flow})
 	var tabs []ribbonItem
 	for _, t := range labDetailTabs {

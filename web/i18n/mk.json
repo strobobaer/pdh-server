@@ -11213,5 +11213,8 @@
  "Die Prüfaufträge konnten nicht geladen werden.": "Налозите не можеа да се вчитаат.",
  "alle %d Tage um %s": "на секои %d дена во %s",
  "eingetragene Quelle (kein Zugang)": "внесен извор (без пристап)",
- "%s um %s": "%s во %s"
+ "%s um %s": "%s во %s",
+ "Bewertet": "Оценето",
+ "In Prüfung": "Во испитување",
+ "Dieser Prüfplan ist nicht für das Anlegen von Hand freigegeben.": "Овој план за испитување не е овозможен за рачно создавање."
 }

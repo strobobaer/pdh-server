@@ -11213,5 +11213,8 @@
  "Die Prüfaufträge konnten nicht geladen werden.": "Test siparişleri yüklenemedi.",
  "alle %d Tage um %s": "her %d günde bir saat %s",
  "eingetragene Quelle (kein Zugang)": "girilmiş kaynak (erişim yok)",
- "%s um %s": "%s, saat %s"
+ "%s um %s": "%s, saat %s",
+ "Bewertet": "Değerlendirildi",
+ "In Prüfung": "Testte",
+ "Dieser Prüfplan ist nicht für das Anlegen von Hand freigegeben.": "Bu test planı elle sipariş oluşturmaya açık değil."
 }

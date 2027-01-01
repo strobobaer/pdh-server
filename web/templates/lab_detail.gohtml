@@ -158,7 +158,7 @@
     <input class="form-input" name="reason" placeholder="{{t "Grund der Ablehnung"}}" aria-label="{{t "Grund der Ablehnung"}}" maxlength="1000" required style="flex:1 1 12em"><button class="btn" type="submit"><i class="ti ti-x" aria-hidden="true"></i> {{t "Ablehnen"}}</button></form>{{end}}
   {{if or $v.MayDeliver $v.MayRecheck $v.MayTicket}}<div style="display:flex;gap:var(--sp-2);flex-wrap:wrap;margin-top:var(--sp-2)">
     {{if $v.MayDeliver}}<form method="post" action="/lab/{{$id}}/deliver"><button class="btn btn-primary" type="submit"><i class="ti ti-package-import" aria-hidden="true"></i> {{t "Probe geliefert"}}</button></form>{{end}}
-    {{if $v.MayTicket}}<form method="post" action="/lab/{{$id}}/ticket"><button class="btn btn-primary" type="submit" title="{{t "Legt ein Ticket an der Anlage an, mit den Merkmalen, die nicht in Ordnung sind."}}"><i class="ti ti-ticket" aria-hidden="true"></i> {{t "Vorgeschlagenes Ticket anlegen"}}</button></form>{{end}}
+    {{if $v.MayTicket}}<form method="post" action="/lab/{{$id}}/ticket"><button class="btn btn-primary" type="submit" title="{{t "Legt ein Ticket an der Anlage an, mit den Merkmalen, die nicht in Ordnung sind."}}"><i class="ti {{kindIcon "ticket"}}" aria-hidden="true"></i> {{t "Vorgeschlagenes Ticket anlegen"}}</button></form>{{end}}
     {{if $v.MayRecheck}}<form method="post" action="/lab/{{$id}}/recheck"><button class="btn" type="submit"><i class="ti ti-repeat" aria-hidden="true"></i> {{t "Nachprüfung anlegen"}}</button></form>{{end}}
   </div>{{end}}
 </div>

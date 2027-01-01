@@ -170,15 +170,14 @@ func (h *Handler) labSourceUsers(ctx context.Context, by string, args ...string)
 	if h.db == nil || len(args) == 0 || !bareUUIDRe.MatchString(args[0]) {
 		return nil, nil
 	}
-	cond, params := "", []any{args[0]}
-	switch {
+	cond, params := "", []any(nil)
+	switch { // Text und Werte immer zusammen
 	case by == "mapping":
-		cond = `m.id = $1::uuid`
+		cond, params = `m.id = $1::uuid`, []any{args[0]}
 	case by == "connection":
-		cond = `m.connection_id = $1::uuid`
+		cond, params = `m.connection_id = $1::uuid`, []any{args[0]}
 	case by == "source-prefix" && len(args) > 1:
-		cond = `m.connection_id = $1::uuid AND left(m.source_ref, length($2::text)) = $2::text`
-		params = append(params, args[1])
+		cond, params = `m.connection_id = $1::uuid AND left(m.source_ref, length($2::text)) = $2::text`, []any{args[0], args[1]}
 	default:
 		return nil, nil
 	}

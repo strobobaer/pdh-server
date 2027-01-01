@@ -11213,5 +11213,8 @@
  "Die Prüfaufträge konnten nicht geladen werden.": "Comenzile de testare nu au putut fi încărcate.",
  "alle %d Tage um %s": "la fiecare %d zile la ora %s",
  "eingetragene Quelle (kein Zugang)": "sursă introdusă (fără acces)",
- "%s um %s": "%s la ora %s"
+ "%s um %s": "%s la ora %s",
+ "Bewertet": "Evaluat",
+ "In Prüfung": "În testare",
+ "Dieser Prüfplan ist nicht für das Anlegen von Hand freigegeben.": "Acest plan de testare nu permite crearea manuală."
 }
