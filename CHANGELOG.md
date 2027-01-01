@@ -16,7 +16,7 @@ im Kapitel „Versionen & Updates“ an.
 - Labor: Die Produktion kann eine Prüfung beantragen. Das Labor nimmt den Antrag an und fordert die Probe an oder lehnt ihn mit einem Grund ab; die Beteiligten bekommen eine Nachricht.
 - Labor: Am Prüfplan steht, welche Gruppe oder Abteilung die Probe bringt. Ist die Probe da, meldet „Probe geliefert“ das dem Labor.
 - Labor: Prüfaufträge entstehen auf Wunsch von selbst – täglich, zu jedem Schichtbeginn, wöchentlich, monatlich oder alle N Tage sowie nach dem Rüsten, nach einer Wartung, nach einer Störung und nach dem Anlauf aus einem Stillstand.
-- Labor: Messwerte lassen sich auf Knopfdruck aus einer Verbindung übernehmen, zum Beispiel von einer Waage.
+- Labor: Messwerte lassen sich auf Knopfdruck aus einer Verbindung übernehmen, zum Beispiel von einer Waage. Denselben Wert übernimmt das PDH nur nach Rückfrage ein zweites Mal.
 - Labor: Ist eine Prüfung n.i.O., zeigt das PDH einen Warnhinweis an der Anlage, legt die Nachprüfung an, benachrichtigt die Zuständigen und schlägt ein Ticket vor. Jede Folge lässt sich am Prüfplan abschalten.
 - Anlagen: neuer Reiter „Laborprüfungen“ mit allen Prüfungen der Anlage und ihrer Unteranlagen; in der Historie der Anlage stehen sie ebenfalls.
 - Leitstand, Schnellübersicht und „Übersicht Anlagen“ zeigen n.i.O.-Ergebnisse aus dem Labor, die noch nicht nachgeprüft sind.
@@ -27,7 +27,8 @@ im Kapitel „Versionen & Updates“ an.
 - Prüfpläne lassen sich abschalten, ohne sie zu löschen.
 
 ### Sicherheit
-- Labor: Beantragen, Annehmen, Ablehnen und „Probe geliefert“ prüfen das Recht in der Abteilung des Auftrags; Nachrichten bekommt nur, wer den Prüfauftrag sehen darf.
+- Labor: Beantragen, Annehmen, Ablehnen und „Probe geliefert“ prüfen das Recht in der Abteilung des Auftrags; Nachrichten bekommt nur, wer den Prüfauftrag sehen darf; wer einen Antrag gestellt hat, erfährt Annahme oder Ablehnung immer.
+- Leitstand: Für Administratoren mit Stammabteilung gilt die Grenze ihrer Abteilung jetzt auch auf der Tafel.
 
 ## [0.82.536] – 2026-12-31
 

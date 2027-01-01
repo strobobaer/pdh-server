@@ -2,6 +2,8 @@ package web
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"math"
 	"net/http"
@@ -18,14 +20,19 @@ import (
 
 // Labor: Messwerte aus Verbindungen übernehmen (Waage, Messgerät …). Am Merkmal des Prüfplans steht eine Zuordnung der
 // Anlage; übernommen wird nur auf Knopfdruck, je Stück, nur in leere Felder und nur ein Wert, der nach der Probe ankam.
+//
+// Derselbe Gerätewert zählt nie still zweimal: Ein Wert, der von dieser Quelle schon einmal übernommen wurde – auch in einem
+// anderen Auftrag oder mit neuem Zeitstempel –, kommt nur mit ausdrücklicher Bestätigung („Gleichen Wert nochmal
+// übernehmen“). Gemerkt wird das je Verbindung und Quelle (lab_source_takes), nicht je Zuordnung.
 
-// labTakePiece: das Stück, für das „Übernehmen“ gedrückt wurde (0 = keines).
-func labTakePiece(r *http.Request, pieces int) int {
-	n, err := strconv.Atoi(strings.TrimSpace(r.PostFormValue("take")))
-	if err != nil || n < 1 || n > pieces {
-		return 0
+// labTakePiece liest „Stück“ oder „Stück:Kennung“ (Bestätigung genau der gezeigten gleichen Werte).
+func labTakePiece(v string, pieces int) (piece int, again string, ok bool) {
+	s, again, _ := strings.Cut(strings.TrimSpace(v), ":")
+	n, err := strconv.Atoi(s)
+	if err != nil || n < 1 || n > pieces || len(again) > 64 {
+		return 0, "", false
 	}
-	return n
+	return n, again, true
 }
 
 // labConnRaw: der Rohwert der Verbindung als Eingabe (auch 1.2e-3); ok = false: keine Zahl.
@@ -37,39 +44,107 @@ func labConnRaw(v string) (string, bool) {
 		}
 		return strconv.FormatFloat(f, 'f', -1, 64), true
 	}
-	_, err := lab.ParseNumber(v)
-	return v, err == nil
+	n, err := lab.ParseNumber(v) // mit Dezimalkomma
+	if err != nil {
+		return v, false
+	}
+	return strconv.FormatFloat(n, 'f', -1, 64), true
 }
 
-// labTake liest für das Stück die Werte aller Merkmale mit Quelle, deren Feld leer ist. got: übernommene Werte samt Stand
-// (Anzeige), why: Gründe, warum ein Feld leer blieb. Der Aufrufer hält den Auftrag gesperrt.
-func (h *Handler) labTake(r *http.Request, tx pgx.Tx, id string, piece int, feats []lab.Feature, old labValueSet, form url.Values) (items []labItem, got, why []string, err error) {
+// labTakeRow: ein übernommener Gerätewert für lab_source_takes.
+type labTakeRow struct {
+	Conn, Ref, Value, Feature string
+	At                        time.Time
+	Piece                     int
+}
+
+// labTaken: das Ergebnis von „Übernehmen“. Got: übernommene Werte samt Stand (Anzeige), Why: Gründe, warum ein Feld leer
+// blieb. Handled: Felder, die das Speichern von Hand nicht mehr anfasst (übernommen oder Konflikt). Again: Wert des Knopfs
+// „Gleichen Wert nochmal übernehmen“.
+type labTaken struct {
+	Items    []labItem
+	Takes    []labTakeRow
+	Got, Why []string
+	Handled  map[string]bool
+	Again    string
+}
+
+func labCellKey(key string, piece int) string { return strconv.Itoa(piece) + "/" + key }
+
+// labTakeLock sperrt die Gerätewerte der Merkmale (immer in derselben Reihenfolge): Zwei Aufträge übernehmen nicht
+// gleichzeitig denselben Wert.
+func labTakeLock(ctx context.Context, tx pgx.Tx, feats []lab.Feature) error {
+	ids := []string{}
+	for _, f := range feats {
+		if f.Kind == lab.KindMeasure && f.Source != "" {
+			ids = append(ids, f.Source)
+		}
+	}
+	rows, err := tx.Query(ctx, `SELECT DISTINCT 'lab_take:' || connection_id::text || ':' || source_ref FROM import_mappings WHERE id = ANY($1::uuid[]) ORDER BY 1`, ids)
+	if err != nil {
+		return err
+	}
+	keys, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	for _, k := range keys {
+		if err == nil {
+			_, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))`, k)
+		}
+	}
+	return err
+}
+
+// labTake liest für das Stück die Werte aller Merkmale mit Quelle, deren Feld leer ist. again bestätigt gleiche Werte.
+// Der Aufrufer hält den Auftrag gesperrt.
+func (h *Handler) labTake(r *http.Request, tx pgx.Tx, id string, piece int, again string, feats []lab.Feature, old labValueSet, form url.Values) (labTaken, error) {
 	ctx := r.Context()
+	out := labTaken{Handled: map[string]bool{}}
 	var since time.Time
 	var infra string
-	if err = tx.QueryRow(ctx, `SELECT COALESCE(infrastructure_id::text, ''), GREATEST(created_at, delivered_at) FROM lab_orders WHERE id = $1::uuid`, id).Scan(&infra, &since); err != nil {
-		return
+	if err := tx.QueryRow(ctx, `SELECT COALESCE(infrastructure_id::text, ''), GREATEST(created_at, delivered_at) FROM lab_orders WHERE id = $1::uuid`, id).Scan(&infra, &since); err != nil {
+		return out, err
 	}
+	if err := labTakeLock(ctx, tx, feats); err != nil {
+		return out, err
+	}
+	type found struct {
+		f    lab.Feature
+		item labItem
+		row  labTakeRow
+		got  string
+	}
+	accept := func(x found) {
+		out.Items, out.Takes, out.Got = append(out.Items, x.item), append(out.Takes, x.row), append(out.Got, x.got)
+		out.Handled[labCellKey(x.f.Key, piece)] = true
+	}
+	var twice []found
+	seen := map[string]bool{}
 	for _, f := range feats {
 		if f.Kind != lab.KindMeasure || f.Source == "" {
 			continue
 		}
-		if strings.TrimSpace(form.Get("v_"+strconv.Itoa(piece)+"_"+f.ID)) != "" {
+		cell := strconv.Itoa(piece) + "_" + f.ID
+		if strings.TrimSpace(form.Get("v_"+cell)) != "" {
 			continue // schon ausgefüllt
 		}
-		refuse := func(text string) { why = append(why, fmt.Sprintf("Stück %d, %s: %s", piece, f.Name, text)) }
-		var value, mInfra string
+		refuse := func(text string) { out.Why = append(out.Why, labTakeWhy(piece, f, text)) }
+		// Nur leere Felder, oder solche, deren gespeicherten Wert die Person gesehen und selbst geleert hat
+		if cur := strings.TrimSpace(labCellDisplay(f, old.Cells[f.Key][piece-1])); cur != "" && cur != strings.TrimSpace(form.Get("o_"+cell)) {
+			refuse("inzwischen steht dort ein Wert von jemand anderem (jetzt „" + cur + "“), er bleibt stehen")
+			out.Handled[labCellKey(f.Key, piece)] = true
+			continue
+		}
+		var value, mInfra, conn, ref string
 		var at *time.Time
 		var within, resting bool
-		qerr := tx.QueryRow(ctx, `SELECT COALESCE(m.last_value, ''), m.last_received_at, m.infrastructure_id::text,
+		qerr := tx.QueryRow(ctx, `SELECT COALESCE(m.last_value, ''), m.last_received_at, m.infrastructure_id::text, m.connection_id::text, m.source_ref,
 				COALESCE(`+readings.SourceWithinSQL("m.infrastructure_id", "NULLIF($2,'')::uuid")+` OR `+readings.SourceWithinSQL("NULLIF($2,'')::uuid", "m.infrastructure_id")+`, false), `+readings.SourceRestingSQL("m.infrastructure_id")+`
-			FROM import_mappings m WHERE m.id = $1::uuid`, f.Source, infra).Scan(&value, &at, &mInfra, &within, &resting)
+			FROM import_mappings m WHERE m.id = $1::uuid`, f.Source, infra).Scan(&value, &at, &mInfra, &conn, &ref, &within, &resting)
 		if qerr != nil {
 			if qerr == pgx.ErrNoRows {
 				refuse("die Quelle gibt es nicht mehr")
 				continue
 			}
-			return nil, nil, nil, qerr
+			return out, qerr
 		}
 		switch { // Quelle unter oder über der Anlage des Auftrags: ein Ereignis an einer Unteranlage nutzt die Waage der Linie
 		case !within:
@@ -93,44 +168,66 @@ func (h *Handler) labTake(r *http.Request, tx pgx.Tx, id string, piece int, feat
 			refuse("der Wert der Verbindung ist keine Zahl")
 			continue
 		}
-		var used int
-		if err = tx.QueryRow(ctx, `SELECT COALESCE(MIN(piece), 0) FROM lab_values WHERE order_id = $1::uuid AND feature_id = $2::uuid AND source = 'conn' AND source_at = $3 AND piece <> $4`,
-			id, f.ID, *at, piece).Scan(&used); err != nil {
-			return nil, nil, nil, err
-		}
-		if used > 0 {
-			refuse(fmt.Sprintf("dieser Messwert steht schon bei Stück %d – bitte neu messen", used))
-			continue
-		}
 		it := labItem{Piece: piece, Key: f.Key, Raw: raw, Source: "conn", SourceAt: at}
 		if prev := old.Gauge[f.Key][piece-1]; prev != "" {
 			it.Gauge, it.Keep = prev, true
 		} else {
 			it.Gauge = strings.TrimSpace(form.Get("g_" + f.ID))
 		}
-		items = append(items, it)
 		shown := raw
 		if n, perr := lab.ParseNumber(raw); perr == nil {
 			shown = labFmtNum(n, f.Decimals, false)
 		}
-		got = append(got, fmt.Sprintf("%s %s (Stand %s)", f.Name, strings.TrimSpace(shown+" "+f.Unit), at.In(workLocation).Format("02.01. 15:04:05")))
+		x := found{f: f, item: it, row: labTakeRow{Conn: conn, Ref: ref, Value: raw, Feature: f.ID, At: *at, Piece: piece},
+			got: fmt.Sprintf("%s %s (Stand %s)", f.Name, strings.TrimSpace(shown+" "+f.Unit), at.In(workLocation).Format("02.01. 15:04:05"))}
+		var used bool // dasselbe Feld darf seinen Wert noch einmal holen
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM lab_source_takes WHERE connection_id = $1::uuid AND md5(source_ref) = md5($2::text) AND source_ref = $2::text AND value = $3
+			AND (order_id, feature_id, piece) IS DISTINCT FROM ($4::uuid, $5::uuid, $6::int))`, conn, ref, raw, id, f.ID, piece).Scan(&used); err != nil {
+			return out, err
+		}
+		same := conn + "|" + ref + "|" + raw
+		if used || seen[same] {
+			twice = append(twice, x)
+			continue
+		}
+		seen[same] = true
+		accept(x)
 	}
-	return
+	if len(twice) == 0 {
+		return out, nil
+	}
+	var list []string
+	for _, x := range twice { // die Bestätigung gilt nur für genau diese Werte
+		list = append(list, x.f.ID+"="+x.row.Value)
+	}
+	sum := sha256.Sum256([]byte(strings.Join(list, "|")))
+	key := hex.EncodeToString(sum[:8])
+	for _, x := range twice {
+		if again == key {
+			accept(x)
+			continue
+		}
+		out.Why = append(out.Why, labTakeWhy(piece, x.f, "derselbe Wert wurde von dieser Quelle schon einmal übernommen – "+x.got))
+	}
+	if again != key {
+		out.Again = strconv.Itoa(piece) + ":" + key
+	}
+	return out, nil
 }
 
-// labMergeTake: übernommene Werte ersetzen ein gleichzeitig geleertes Feld.
-func labMergeTake(items, take []labItem) []labItem {
-	out := make([]labItem, 0, len(items)+len(take))
-	for _, it := range items {
-		drop := false
-		for _, t := range take {
-			drop = drop || (t.Key == it.Key && t.Piece == it.Piece)
-		}
-		if !drop {
-			out = append(out, it)
+func labTakeWhy(piece int, f lab.Feature, text string) string {
+	return fmt.Sprintf("Stück %d, %s: %s", piece, f.Name, text)
+}
+
+// labTakesRemember hält die übernommenen Gerätewerte fest (in der Transaktion, die sie speichert).
+func labTakesRemember(ctx context.Context, tx pgx.Tx, order string, takes []labTakeRow) error {
+	for _, t := range takes {
+		if _, err := tx.Exec(ctx, `INSERT INTO lab_source_takes (connection_id, source_ref, value, source_at, order_id, feature_id, piece)
+			VALUES ($1::uuid, $2, $3, $4, $5::uuid, $6::uuid, $7)`, t.Conn, t.Ref, t.Value, t.At, order, t.Feature, t.Piece); err != nil {
+			return err
 		}
 	}
-	return append(out, take...)
+	return nil
 }
 
 // labSourceCheck: dürfen diese Zuordnungen am Plan stehen? kept = schon gespeicherte Quellen (die bleiben auch ohne

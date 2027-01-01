@@ -428,6 +428,15 @@ func (h *Handler) LabValuesWeb(w http.ResponseWriter, r *http.Request) {
 	// Nur geänderte Felder schreiben: das Formular schickt den angezeigten Wert (o_…) und das angezeigte
 	// Messmittel (og_…) mit. Gleicher Wert = unverändert (Quelle, Person und Messmittel bleiben). Weicht
 	// der gespeicherte Stand vom angezeigten ab, hat jemand anderes inzwischen geändert: nicht überschreiben.
+	// „Übernehmen“ an einem Stück: diese Felder füllt die Verbindung (oder sie bleiben bei einem Konflikt, wie sie sind)
+	var take labTaken
+	if piece, again, ok := labTakePiece(r.PostFormValue("take"), pieces); ok {
+		if take, err = h.labTake(r, tx, id, piece, again, feats, old, r.PostForm); err != nil {
+			componentLog("labor").Error().Err(err).Msg("werte übernehmen")
+			labBack(w, r, id, "values", "", plainErr(err))
+			return
+		}
+	}
 	var items []labItem
 	var conflicts []string
 	gaugeOnly := map[string][]int{} // Merkmal-ID → Stücke, deren Messmittel mit der Spalte wechselt
@@ -441,7 +450,7 @@ func (h *Handler) LabValuesWeb(w http.ResponseWriter, r *http.Request) {
 		gaugeChanged := f.Kind == lab.KindMeasure && sub != "" && !strings.EqualFold(sub, og)
 		for p := 1; p <= pieces; p++ {
 			name := "v_" + strconv.Itoa(p) + "_" + f.ID
-			if _, sent := r.PostForm[name]; !sent {
+			if _, sent := r.PostForm[name]; !sent || take.Handled[labCellKey(f.Key, p)] {
 				continue
 			}
 			raw := strings.TrimSpace(r.PostFormValue(name))
@@ -482,20 +491,16 @@ func (h *Handler) LabValuesWeb(w http.ResponseWriter, r *http.Request) {
 			items = append(items, it)
 		}
 	}
-	var got, why []string
-	if piece := labTakePiece(r, pieces); piece > 0 { // „Übernehmen“ an einem Stück: Werte aus Verbindungen
-		var take []labItem
-		if take, got, why, err = h.labTake(r, tx, id, piece, feats, old, r.PostForm); err != nil {
-			componentLog("labor").Error().Err(err).Msg("werte übernehmen")
-			labBack(w, r, id, "values", "", plainErr(err))
-			return
-		}
-		items = labMergeTake(items, take)
-	}
+	items = append(items, take.Items...)
+	got, why := take.Got, take.Why
 	uid := getUser(r).ID
 	n, errs := labWriteValues(ctx, tx, id, feats, pieces, items, "manual", uid, h.labGaugeSightFor(r))
 	if len(errs) > 0 {
 		labBack(w, r, id, "values", "", strings.Join(errs, " · "))
+		return
+	}
+	if err = labTakesRemember(ctx, tx, id, take.Takes); err != nil {
+		labBack(w, r, id, "values", "", plainErr(err))
 		return
 	}
 	// neues Messmittel einer Spalte für Stücke, deren Wert unverändert blieb
@@ -549,6 +554,10 @@ func (h *Handler) LabValuesWeb(w http.ResponseWriter, r *http.Request) {
 		}
 		if len(conflicts) > 0 {
 			text += " Nicht gespeichert, weil inzwischen geändert: " + strings.Join(conflicts, "; ") + "."
+		}
+		if take.Again != "" {
+			http.Redirect(w, r, "/lab/"+id+"?tab=values&nochmal="+url.QueryEscape(take.Again)+"&fehler="+url.QueryEscape(text), http.StatusSeeOther)
+			return
 		}
 		labBack(w, r, id, "values", "", text)
 	case len(got) > 0 && len(conflicts) == 0:

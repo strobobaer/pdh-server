@@ -24,8 +24,7 @@ import (
 //	lab_trigger.go  Aufträge von selbst (Intervall, nach Rüsten, Wartung, Störung, Anlauf)
 //	lab_nok.go      Folgen bei n.i.O. (Nachprüfung, Warnhinweis, Ticket, Nachricht), Reiter an der Anlage
 //	lab_conn.go     Werte aus Verbindungen übernehmen
-//
-// Nachrichten gehen erst nach dem Commit hinaus und nur an Personen, die den Auftrag sehen dürfen.
+//	lab_notice.go   Nachrichten: im Schritt vermerkt, nach dem Commit verschickt, nach einem Abbruch nachgeholt
 
 var (
 	errLabNoPlan     = errors.New("Den Prüfplan gibt es nicht oder er ist abgeschaltet")
@@ -132,6 +131,8 @@ type labFlowRec struct {
 	OnTicket, OnWarn         bool
 	OnRecheck, OnNotify      bool
 	DeliveredAt, EvaluatedAt *time.Time
+	Result, RejectReason     string
+	RecheckOpen              bool // in der Reihe läuft noch eine andere Prüfung
 }
 
 func loadLabFlow(ctx context.Context, q rowQuerier, id string) (labFlowRec, error) {
@@ -140,10 +141,12 @@ func loadLabFlow(ctx context.Context, q rowQuerier, id string) (labFlowRec, erro
 	err := q.QueryRow(ctx, `SELECT o.trig, o.trig_reason, COALESCE(o.sample_group_id::text,''), COALESCE(o.sample_department_id::text,''), COALESCE(o.lab_group_id::text,''),
 			COALESCE(o.applied_by::text,''), COALESCE(o.infrastructure_id::text,''), o.number, o.title, o.status,
 			COALESCE(o.origin_order_id::text,''), COALESCE(oo.number,''), COALESCE(o.ticket_id::text,''), t.number,
-			o.on_nok_ticket, o.on_nok_warn, o.on_nok_recheck, o.on_nok_notify, o.delivered_at, o.evaluated_at
+			o.on_nok_ticket, o.on_nok_warn, o.on_nok_recheck, o.on_nok_notify, o.delivered_at, o.evaluated_at,
+			COALESCE(o.result,''), o.reject_reason, `+labFamilyOpenSQL("o")+`
 		FROM lab_orders o LEFT JOIN lab_orders oo ON oo.id = o.origin_order_id LEFT JOIN tickets t ON t.id = o.ticket_id WHERE o.id = $1::uuid`, id).
 		Scan(&f.Trig, &f.Reason, &f.Sample.Group, &f.Sample.Dept, &f.LabGroup, &f.AppliedBy, &f.InfraID, &f.Number, &f.Title, &f.Status,
-			&f.Origin, &f.OriginNumber, &f.Ticket, &ticketNo, &f.OnTicket, &f.OnWarn, &f.OnRecheck, &f.OnNotify, &f.DeliveredAt, &f.EvaluatedAt)
+			&f.Origin, &f.OriginNumber, &f.Ticket, &ticketNo, &f.OnTicket, &f.OnWarn, &f.OnRecheck, &f.OnNotify, &f.DeliveredAt, &f.EvaluatedAt,
+			&f.Result, &f.RejectReason, &f.RecheckOpen)
 	if ticketNo != nil {
 		f.TicketNumber = vorgNr("ticket", *ticketNo)
 	}
@@ -308,15 +311,7 @@ func (h *Handler) LabApplyWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	h.addHistory(ctx, labOrderRef, id, "applied", "", "", "", "Prüfung beantragt"+labColon(note), uid)
-	f, err := loadLabFlow(ctx, h.db, id)
-	if err != nil {
-		componentLog("labor").Error().Err(err).Msg("antrag melden")
-	}
-	n := h.labNotify(ctx, id, f.InfraID, labTarget{Group: f.LabGroup}, nil, uid, "Prüfung beantragt: "+joinSub(number, f.Title)+labLine(note)+"\nBitte im Labor annehmen oder ablehnen.")
-	text := "Antrag " + number + " gestellt"
-	if n == 0 {
-		text += ". Am Prüfplan ist keine Laborgruppe erreichbar – bitte dem Labor selbst Bescheid geben"
-	}
+	text := "Antrag " + number + " gestellt" + h.labSendNotices(id)["applied"]
 	target := "/lab/" + id + "?msg="
 	if !h.labCan(r, permLabView, id) { // beantragen darf auch, wer die Aufträge nicht sieht
 		target = "/lab/apply?msg="
@@ -379,6 +374,9 @@ func (h *Handler) labCreate(r *http.Request, in labNew, perm, flag, flagWhy stri
 	if id, number, err = labInsertOrder(ctx, tx, in); err == nil && in.Due != nil {
 		err = rememberDay(ctx, tx, duedate.LabOrder, id, check, in.UID)
 	}
+	if kind := map[string]string{"applied": "applied", "requested": "ask"}[in.Status]; err == nil && kind != "" {
+		err = labNoticeAdd(ctx, tx, id, kind, in.UID)
+	}
 	if err == nil {
 		err = tx.Commit(ctx)
 	}
@@ -390,67 +388,6 @@ func (h *Handler) labCreate(r *http.Request, in labNew, perm, flag, flagWhy stri
 		return "", "", plainErr(err), 0
 	}
 	return id, number, "", 0
-}
-
-// ── Nachrichten ──────────────────────────────────────────
-
-// labNotify schickt text (samt Anlage und Verweis) an die Mitglieder von to und an extra – nur an Personen, die den
-// Auftrag sehen dürfen, nie an except. Den Namen der Anlage bekommt nur, wer die Anlage sieht. Zahl der Empfänger.
-func (h *Handler) labNotify(ctx context.Context, orderID, infraID string, to labTarget, extra []string, except, text string) int {
-	ids, err := labTargetMembers(ctx, h.db, to)
-	if err != nil {
-		componentLog("labor").Error().Err(err).Msg("empfänger laden")
-	}
-	infra := ""
-	if infraID != "" {
-		_ = h.db.QueryRow(ctx, `SELECT name FROM infrastructure WHERE id = $1::uuid`, infraID).Scan(&infra)
-	}
-	n := 0
-	for _, uid := range uniqueStrings(append(slices.Clone(ids), extra...)) {
-		if uid == "" || uid == except {
-			continue
-		}
-		r, ok := h.toolingAsUser(ctx, uid)
-		if !ok || !h.labCan(r, permLabView, orderID) {
-			continue
-		}
-		body := text
-		if infra != "" && h.canViewRec(r, "infrastructure", infraID) {
-			body += "\nAnlage: " + infra
-		}
-		h.systemNotify(ctx, []string{uid}, body+"\n/lab/"+orderID)
-		n++
-	}
-	return n
-}
-
-// labAskSample: die Probe ist angefordert – Nachricht an die Zuständigen und Eintrag im Verlauf. Zurück: Zusatz für
-// die Meldung auf der Seite.
-func (h *Handler) labAskSample(ctx context.Context, id, uid string) string {
-	f, err := loadLabFlow(ctx, h.db, id)
-	if err != nil {
-		componentLog("labor").Error().Err(err).Msg("probe anfordern")
-		return ""
-	}
-	to := f.Sample
-	name := h.labTargetName(ctx, "de", to)
-	if to.Empty() { // niemand festgelegt: wenigstens das Labor weiß davon
-		to = labTarget{Group: f.LabGroup}
-	}
-	n := h.labNotify(ctx, id, f.InfraID, to, nil, uid, "Probe angefordert: "+joinSub(f.Number, f.Title)+labLine(f.Reason)+
-		"\nBitte die Probe ins Labor bringen und im Auftrag „Probe geliefert“ melden.")
-	hist := "Probe angefordert"
-	if name != "" {
-		hist += " bei " + name
-	}
-	h.addHistory(ctx, labOrderRef, id, "requested", "", "", "", fmt.Sprintf("%s (%d Personen benachrichtigt)", hist, n), uid)
-	switch {
-	case f.Sample.Empty():
-		return " – es ist niemand festgelegt, der die Probe bringt. Bitte selbst Bescheid geben"
-	case n == 0:
-		return " – niemand aus „" + name + "“ kann den Auftrag sehen, es ging keine Nachricht hinaus"
-	}
-	return fmt.Sprintf(" bei %s (%d Personen benachrichtigt)", name, n)
 }
 
 // ── Annehmen, Ablehnen, Probe geliefert ─────────────────
@@ -566,23 +503,20 @@ func (h *Handler) labStep(w http.ResponseWriter, r *http.Request, step string) {
 		err = writeHistory(ctx, tx, labOrderRef, id, step, "", "", "", hist, uid)
 	}
 	if err == nil {
+		err = labNoticeAdd(ctx, tx, id, map[string]string{"accept": "accepted", "decline": "declined", "deliver": "delivered"}[step], uid)
+	}
+	if err == nil && ask {
+		err = labNoticeAdd(ctx, tx, id, "ask", uid)
+	}
+	if err == nil {
 		err = tx.Commit(ctx)
 	}
 	if err != nil {
 		refuse(plainErr(err))
 		return
 	}
-	head := joinSub(f.Number, f.Title)
-	switch step {
-	case "accept":
-		h.labNotify(ctx, id, f.InfraID, labTarget{}, []string{f.AppliedBy}, uid, "Dein Antrag ist angenommen: "+head)
-		if ask {
-			msg += ". Probe angefordert" + h.labAskSample(ctx, id, uid)
-		}
-	case "decline":
-		h.labNotify(ctx, id, f.InfraID, labTarget{}, []string{f.AppliedBy}, uid, "Prüfung abgelehnt: "+head+labLine("Grund: "+reason))
-	case "deliver":
-		h.labNotify(ctx, id, f.InfraID, labTarget{Group: f.LabGroup}, nil, uid, "Probe geliefert: "+head+"\nDie Prüfung kann beginnen.")
+	if sent := h.labSendNotices(id); ask {
+		msg += ". Probe angefordert" + sent.Ask()
 	}
 	labBack(w, r, id, "", msg, "")
 }
@@ -622,15 +556,17 @@ func (h *Handler) labFlowFor(r *http.Request, lang, id string) *labFlowView {
 		v.Targets = h.labTargetOptions(ctx, lang)
 	}
 	v.OriginSeen = f.Origin != "" && h.labCan(r, permLabView, f.Origin)
+	if f.Origin != "" && !v.OriginSeen { // auch nicht verraten, dass es den Ursprungsauftrag gibt
+		v.TrigLabel = ""
+	}
 	v.TicketSeen = f.Ticket != "" && h.canViewRec(r, "ticket", f.Ticket)
-	var result string
-	var open bool
-	if err := h.db.QueryRow(ctx, `SELECT COALESCE(o.result,''), `+labWarnSQL("o")+`, `+labFamilyOpenSQL("o")+` FROM lab_orders o WHERE o.id = $1::uuid`, id).Scan(&result, &v.Warn, &open); err != nil {
+	var settled bool
+	if err := h.db.QueryRow(ctx, `SELECT `+labWarnSQL("o")+`, `+labSettledSQL("o")+` FROM lab_orders o WHERE o.id = $1::uuid`, id).Scan(&v.Warn, &settled); err != nil {
 		componentLog("labor").Error().Err(err).Msg("folgen laden")
 		return v
 	}
-	nok := f.Status == "done" && result == "nok"
-	v.MayRecheck = test && nok && !open
+	nok := f.Status == "done" && f.Result == "nok"
+	v.MayRecheck = test && nok && !f.RecheckOpen && !settled
 	v.MayTicket = nok && f.OnTicket && f.Ticket == "" && h.labMayTicket(r, id, f.InfraID)
 	rows, err := h.db.Query(ctx, labSelect+` WHERE o.origin_order_id = $1::uuid ORDER BY o.created_at`, id)
 	if err != nil {

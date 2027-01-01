@@ -490,10 +490,11 @@ func (h *Handler) GlobalDashboardData(w http.ResponseWriter, r *http.Request) {
 	// im Bau fallen weg (Projektmodus B1, Schlusskorrektur C2).
 	var scopeIDs map[string]*idSight
 	uid, role := "", ""
+	sightCtx := ctx // handelnde Person: die Stammabteilung eines Administrators gilt auch auf der Tafel
 	if u := h.sessionUser(r); u != nil {
-		uid, role = u.ID, string(u.Role)
+		uid, role, sightCtx = u.ID, string(u.Role), adminActorCtx(r, u)
 	}
-	sc := h.deptScopeFor(ctx, uid, role)
+	sc := h.deptScopeFor(sightCtx, uid, role)
 	if sc != nil {
 		scopeIDs = map[string]*idSight{
 			"fault": h.allowedIDsFor(ctx, sc, "fault"), "ticket": h.allowedIDsFor(ctx, sc, "ticket"),

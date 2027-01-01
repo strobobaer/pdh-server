@@ -66,7 +66,7 @@ func TestLabTargetFrom(t *testing.T) {
 }
 
 func TestLabConnRaw(t *testing.T) {
-	for v, want := range map[string]string{"10.5": "10.5", " 1.2e-3 ": "0.0012", "7": "7", "10,5": "10,5"} {
+	for v, want := range map[string]string{"10.5": "10.5", " 1.2e-3 ": "0.0012", "7": "7", "10,5": "10.5"} {
 		if got, ok := labConnRaw(v); !ok || got != want {
 			t.Errorf("%q: %q %v", v, got, ok)
 		}

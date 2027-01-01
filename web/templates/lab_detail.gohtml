@@ -74,6 +74,8 @@
   {{else if eq .Tab "values"}}
     <form method="post" action="/lab/{{.O.ID}}/values" class="card">
       {{if .Take}}<button type="submit" class="sr-only" tabindex="-1" aria-hidden="true"></button>{{/* Eingabetaste speichert, statt den ersten „Übernehmen“-Knopf zu drücken */}}{{end}}
+      {{with .TakeAgain}}<p style="display:flex;gap:var(--sp-2);flex-wrap:wrap;align-items:center"><button class="btn" type="submit" name="take" value="{{.}}"><i class="ti ti-repeat" aria-hidden="true"></i> {{t "Gleichen Wert nochmal übernehmen"}} ({{t "Stück"}} {{$d.TakeAgainPiece}})</button>
+        <span class="rec-sub">{{t "Nur wenn das Teil wirklich neu gemessen wurde und denselben Wert hat."}}</span></p>{{end}}
       <div class="lb-scroll"><table class="lb-table lab-matrix">
         <thead><tr><th>{{t "Stück"}}</th>{{range .Features}}<th>{{.Name}}{{if .Unit}} [{{.Unit}}]{{end}}
           {{if or .LowerText .UpperText}}<br><span class="rec-sub">{{.LowerText}} … {{.UpperText}}</span>{{end}}</th>{{end}}</tr>
@@ -87,7 +89,7 @@
       </table></div>
       {{if .MayEdit}}<p><button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy" aria-hidden="true"></i> {{t "Werte speichern"}}</button></p>
       <p class="rec-sub">{{t "i.O./n.i.O.-Merkmale: 1 oder 0 (auch ja/nein). Berechnete Merkmale rechnen sich selbst. Dezimalkomma ist erlaubt."}}</p>
-      {{if .Take}}<p class="rec-sub">{{t "„Übernehmen“ füllt die leeren Felder des Stücks mit dem letzten Wert der Verbindung. Der Wert muss nach der Probe angekommen sein und gilt nur für ein Stück."}}</p>{{end}}{{end}}
+      {{if .Take}}<p class="rec-sub">{{t "„Übernehmen“ füllt die leeren Felder des Stücks mit dem letzten Wert der Verbindung. Der Wert muss nach der Probe angekommen sein. Wurde derselbe Wert schon einmal übernommen, fragt PDH nach."}}</p>{{end}}{{end}}
     </form>
 
   {{else if eq .Tab "import"}}
@@ -140,14 +142,14 @@
   <h2 style="font-size:var(--fs-lg);margin:0 0 var(--sp-2)">{{t "Ablauf"}}</h2>
   {{if $v.Warn}}<p class="alert alert-error" role="status"><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{t "Warnhinweis an der Anlage: bleibt, bis eine Nachprüfung i.O. ist."}}</p>{{end}}
   <dl class="w11-props">
-    <dt>{{t "Anlass"}}</dt><dd>{{t $v.TrigLabel}}</dd>
+    {{with $v.TrigLabel}}<dt>{{t "Anlass"}}</dt><dd>{{t .}}</dd>{{end}}
     {{with $v.F.Reason}}<dt>{{t "Grund"}}</dt><dd style="white-space:pre-line">{{.}}</dd>{{end}}
     {{with $v.SampleName}}<dt>{{t "Probe bringt"}}</dt><dd>{{.}}</dd>{{end}}
     {{with $v.DeliveredText}}<dt>{{t "Probe geliefert"}}</dt><dd>{{.}}</dd>{{end}}
     {{with $v.LabGroupName}}<dt>{{t "Laborgruppe"}}</dt><dd>{{.}}</dd>{{end}}
-    {{if $v.F.Origin}}<dt>{{t "Nachprüfung zu"}}</dt><dd>{{if $v.OriginSeen}}<a href="/lab/{{$v.F.Origin}}">{{$v.F.OriginNumber}}</a>{{else}}{{$v.F.OriginNumber}}{{end}}</dd>{{end}}
+    {{if $v.OriginSeen}}<dt>{{t "Nachprüfung zu"}}</dt><dd><a href="/lab/{{$v.F.Origin}}">{{$v.F.OriginNumber}}</a></dd>{{end}}
     {{if $v.Rechecks}}<dt>{{t "Nachprüfungen"}}</dt><dd>{{range $i, $o := $v.Rechecks}}{{if $i}}, {{end}}<a href="/lab/{{$o.ID}}">{{$o.Number}}</a> ({{t (or $o.ResultLabel $o.StatusLabel)}}){{end}}</dd>{{end}}
-    {{if $v.F.Ticket}}<dt>{{t "Ticket"}}</dt><dd>{{if $v.TicketSeen}}<a href="/tickets/{{$v.F.Ticket}}">{{$v.F.TicketNumber}}</a>{{else}}{{$v.F.TicketNumber}}{{end}}</dd>{{end}}
+    {{if $v.TicketSeen}}<dt>{{t "Ticket"}}</dt><dd><a href="/tickets/{{$v.F.Ticket}}">{{$v.F.TicketNumber}}</a></dd>{{end}}
   </dl>
   {{if $v.MayAccept}}<form method="post" action="/lab/{{$id}}/accept" style="display:flex;gap:var(--sp-2);flex-wrap:wrap;align-items:flex-end;margin-top:var(--sp-2)">
     <label class="lb-f"><span>{{t "Probe anfordern bei"}}</span><select class="form-input" name="sample"><option value="">{{t "niemand festgelegt"}}</option>

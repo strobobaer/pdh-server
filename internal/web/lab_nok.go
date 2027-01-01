@@ -3,7 +3,6 @@ package web
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"strings"
 
@@ -29,9 +28,10 @@ func labFamilySQL(a, b string) string {
 	return b + `.id <> ` + a + `.id AND (` + b + `.id = ` + labRootSQL(a) + ` OR ` + b + `.origin_order_id = ` + labRootSQL(a) + `)`
 }
 
-// labWarnSQL: der Auftrag warnt – n.i.O. bewertet, Warnhinweis gewünscht und in der Reihe nichts später bewertet.
+// labWarnSQL: der Auftrag warnt – n.i.O. bewertet, Warnhinweis gewünscht und in der Reihe nichts später bewertet
+// (warn_settled: das spätere i.O. wurde gelöscht, die Warnung bleibt erledigt).
 func labWarnSQL(a string) string {
-	return `(` + a + `.status = 'done' AND ` + a + `.result = 'nok' AND ` + a + `.on_nok_warn AND NOT EXISTS (SELECT 1 FROM lab_orders lw WHERE ` +
+	return `(` + a + `.status = 'done' AND ` + a + `.result = 'nok' AND ` + a + `.on_nok_warn AND NOT ` + a + `.warn_settled AND NOT EXISTS (SELECT 1 FROM lab_orders lw WHERE ` +
 		labFamilySQL(a, "lw") + ` AND lw.status = 'done' AND lw.evaluated_at > ` + a + `.evaluated_at))`
 }
 
@@ -40,70 +40,77 @@ func labFamilyOpenSQL(a string) string {
 	return `EXISTS (SELECT 1 FROM lab_orders lf WHERE ` + labFamilySQL(a, "lf") + ` AND lf.status NOT IN ('done', 'rejected'))`
 }
 
+// labSettledSQL: das letzte Ergebnis der Reihe ist i.O. – dann braucht ein früheres n.i.O. keine Nachprüfung mehr.
+func labSettledSQL(a string) string {
+	return `COALESCE((SELECT ls.result = 'ok' FROM lab_orders ls WHERE (ls.id = ` + labRootSQL(a) + ` OR ls.origin_order_id = ` + labRootSQL(a) + `)
+		AND ls.status = 'done' ORDER BY ls.evaluated_at DESC NULLS LAST, ls.created_at DESC LIMIT 1), false)`
+}
+
 // labRecheckTx legt zu einem n.i.O. bewerteten Auftrag die Nachprüfung an: gleiche Merkmale, Abteilung und Folgen, Probe
-// angefordert. Leere Kennung = es läuft schon eine. Der Aufrufer hält den Auftrag gesperrt.
-func labRecheckTx(ctx context.Context, tx pgx.Tx, id, uid string) (newID, number string, err error) {
+// angefordert, samt Verlauf und Nachricht. creator = Anleger ("" = das PDH), actor = handelnde Person. why: warum keine
+// entsteht. Der Aufrufer hält den Auftrag gesperrt.
+func labRecheckTx(ctx context.Context, tx pgx.Tx, id, creator, actor string) (newID, number, why string, err error) {
 	// Sperre am Ursprung: nie zwei Nachprüfungen gleichzeitig
 	var root string
 	if err = tx.QueryRow(ctx, `SELECT `+labRootSQL("o")+`::text FROM lab_orders o WHERE o.id = $1::uuid`, id).Scan(&root); err != nil {
-		return "", "", err
+		return
 	}
 	if _, err = tx.Exec(ctx, `SELECT 1 FROM lab_orders WHERE id = $1::uuid FOR UPDATE`, root); err != nil {
-		return "", "", err
+		return
 	}
-	var open bool
-	if err = tx.QueryRow(ctx, `SELECT `+labFamilyOpenSQL("o")+` FROM lab_orders o WHERE o.id = $1::uuid`, id).Scan(&open); err != nil || open {
-		return "", "", err
+	var open, settled bool
+	if err = tx.QueryRow(ctx, `SELECT `+labFamilyOpenSQL("o")+`, `+labSettledSQL("o")+` FROM lab_orders o WHERE o.id = $1::uuid`, id).Scan(&open, &settled); err != nil {
+		return
+	}
+	switch {
+	case open:
+		return "", "", "Zu diesem Auftrag läuft schon eine Nachprüfung.", nil
+	case settled:
+		return "", "", "Eine spätere Prüfung dieser Reihe ist i.O. – eine Nachprüfung ist nicht mehr nötig.", nil
 	}
 	err = tx.QueryRow(ctx, `INSERT INTO lab_orders (plan_id, plan_name, title, infrastructure_id, dept_ids, pieces, charge, four_eyes, eval_mode, min_cpk, drive_id, drive_subfolder,
-			created_by, updated_by, status, trig, trig_reason, origin_order_id, sample_group_id, sample_department_id, lab_group_id,
+			created_by, updated_by, status, trig, origin_order_id, sample_group_id, sample_department_id, lab_group_id,
 			on_nok_ticket, on_nok_warn, on_nok_recheck, on_nok_notify)
 		SELECT o.plan_id, o.plan_name, o.title, o.infrastructure_id, o.dept_ids, o.pieces, o.charge, o.four_eyes, o.eval_mode, o.min_cpk, o.drive_id, o.drive_subfolder,
-			NULLIF($2,'')::uuid, NULLIF($2,'')::uuid, 'requested', 'recheck', 'Nachprüfung zu ' || o.number, $3::uuid, o.sample_group_id, o.sample_department_id, o.lab_group_id,
+			NULLIF($2,'')::uuid, NULLIF($2,'')::uuid, 'requested', 'recheck', $3::uuid, o.sample_group_id, o.sample_department_id, o.lab_group_id,
 			o.on_nok_ticket, o.on_nok_warn, o.on_nok_recheck, o.on_nok_notify
-		FROM lab_orders o WHERE o.id = $1::uuid RETURNING id::text, number`, id, uid, root).Scan(&newID, &number)
+		FROM lab_orders o WHERE o.id = $1::uuid RETURNING id::text, number`, id, creator, root).Scan(&newID, &number)
 	if err != nil {
-		return "", "", err
+		return
 	}
-	_, err = tx.Exec(ctx, `INSERT INTO lab_order_features (order_id, position, key, name, kind, unit, nominal, lower_limit, upper_limit, decimals, formula, gauge_required, eval_mode, source_mapping_id)
+	if _, err = tx.Exec(ctx, `INSERT INTO lab_order_features (order_id, position, key, name, kind, unit, nominal, lower_limit, upper_limit, decimals, formula, gauge_required, eval_mode, source_mapping_id)
 		SELECT $1::uuid, position, key, name, kind, unit, nominal, lower_limit, upper_limit, decimals, formula, gauge_required, eval_mode, source_mapping_id
-		FROM lab_order_features WHERE order_id = $2::uuid`, newID, id)
-	return newID, number, err
+		FROM lab_order_features WHERE order_id = $2::uuid`, newID, id); err != nil {
+		return
+	}
+	// Im Verlauf ohne die Nummer des anderen Auftrags: Den nennt die Karte „Ablauf“, und nur, wer ihn sehen darf.
+	if err = writeHistory(ctx, tx, labOrderRef, id, "recheck", "", "", "", "Nachprüfung angelegt", actor); err != nil {
+		return
+	}
+	if err = writeHistory(ctx, tx, labOrderRef, newID, "created", "", "", "", "Prüfauftrag "+number+" angelegt", actor); err != nil {
+		return
+	}
+	err = labNoticeAdd(ctx, tx, newID, "ask", actor)
+	return
 }
 
-// labAfterNok: nach dem Commit einer n.i.O.-Bewertung – Nachprüfung anfordern (next) und benachrichtigen.
-func (h *Handler) labAfterNok(ctx context.Context, id, next, nextNumber, uid string) {
-	f, err := loadLabFlow(ctx, h.db, id)
-	if err != nil {
-		componentLog("labor").Error().Err(err).Msg("folgen bei n.i.o.")
-		return
+// labBeforeDelete bereitet das Löschen vor: Die Nachprüfungen eines Ursprungsauftrags bleiben eine Reihe (die älteste wird
+// ihr Anfang), und eine Warnung, die dieser Auftrag mit i.O. beendet hat, bleibt erledigt. Der Aufrufer hält erst die
+// Nachprüfungen, dann den Auftrag gesperrt – wie beim Anlegen einer Nachprüfung.
+func labBeforeDelete(ctx context.Context, tx pgx.Tx, id string) error {
+	if _, err := tx.Exec(ctx, `UPDATE lab_orders x SET warn_settled = true FROM lab_orders o WHERE o.id = $1::uuid AND `+labFamilySQL("o", "x")+`
+		AND x.status = 'done' AND x.result = 'nok' AND NOT x.warn_settled AND o.status = 'done' AND o.result = 'ok' AND o.evaluated_at > x.evaluated_at`, id); err != nil {
+		return err
 	}
-	if next != "" {
-		h.addHistory(ctx, labOrderRef, id, "recheck", "", "", "", "Nachprüfung "+nextNumber+" angelegt", uid)
-		h.addHistory(ctx, labOrderRef, next, "created", "", "", "", "Nachprüfung zu "+f.Number+" angelegt", uid)
-		h.labAskSample(ctx, next, uid)
+	var first string
+	err := tx.QueryRow(ctx, `SELECT id::text FROM lab_orders WHERE origin_order_id = $1::uuid ORDER BY created_at, id LIMIT 1`, id).Scan(&first)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
 	}
-	if !f.OnNotify {
-		return
+	if err == nil {
+		_, err = tx.Exec(ctx, `UPDATE lab_orders SET origin_order_id = CASE WHEN id = $2::uuid THEN NULL ELSE $2::uuid END WHERE origin_order_id = $1::uuid`, id, first)
 	}
-	var resp []string
-	if f.InfraID != "" {
-		var to string
-		err := pgx.BeginFunc(ctx, h.db, func(tx pgx.Tx) (err error) {
-			to, err = nokAssignee(ctx, tx, f.InfraID)
-			return err
-		})
-		if err != nil {
-			componentLog("labor").Error().Err(err).Msg("zuständige person der anlage")
-		}
-		resp = append(resp, to)
-	}
-	text := "Prüfung n.i.O.: " + joinSub(f.Number, f.Title)
-	if nextNumber != "" {
-		text += "\nNachprüfung " + nextNumber + " ist angefordert."
-	}
-	n := h.labNotify(ctx, id, f.InfraID, labTarget{Group: f.LabGroup}, resp, uid, text)
-	h.addHistory(ctx, labOrderRef, id, "notified", "", "", "", fmt.Sprintf("n.i.O. gemeldet (%d Personen benachrichtigt)", n), uid)
+	return err
 }
 
 // LabRecheckWeb: POST /lab/{id}/recheck – Nachprüfung von Hand anlegen.
@@ -128,10 +135,7 @@ func (h *Handler) LabRecheckWeb(w http.ResponseWriter, r *http.Request) {
 			refuse = "Eine Nachprüfung gibt es nur zu einem n.i.O. bewerteten Auftrag."
 			return nil
 		}
-		next, number, err = labRecheckTx(ctx, tx, id, uid)
-		if err == nil && next == "" {
-			refuse = "Zu diesem Auftrag läuft schon eine Nachprüfung."
-		}
+		next, number, refuse, err = labRecheckTx(ctx, tx, id, uid, uid)
 		return err
 	})
 	switch {
@@ -146,8 +150,7 @@ func (h *Handler) LabRecheckWeb(w http.ResponseWriter, r *http.Request) {
 		labBack(w, r, id, "", "", refuse)
 		return
 	}
-	h.addHistory(ctx, labOrderRef, id, "recheck", "", "", "", "Nachprüfung "+number+" angelegt", uid)
-	labBack(w, r, next, "", "Nachprüfung "+number+" angelegt. Probe angefordert"+h.labAskSample(ctx, next, uid), "")
+	labBack(w, r, next, "", "Nachprüfung "+number+" angelegt. Probe angefordert"+h.labSendNotices(next).Ask(), "")
 }
 
 // labMayTicket: Ticket aus dem Ergebnis – wer prüft, die Anlage sieht und dort Tickets sieht oder bearbeitet.
@@ -243,7 +246,7 @@ func (h *Handler) LabTicketWeb(w http.ResponseWriter, r *http.Request) {
 		if _, err = tx.Exec(ctx, `UPDATE lab_orders SET ticket_id = $2::uuid, updated_at = NOW(), updated_by = NULLIF($3,'')::uuid WHERE id = $1::uuid`, id, t.ID, uid); err != nil {
 			return err
 		}
-		return writeHistory(ctx, tx, labOrderRef, id, "ticket", "", "", "", "Ticket "+vorgNr("ticket", t.Number)+" angelegt", uid)
+		return writeHistory(ctx, tx, labOrderRef, id, "ticket", "", "", "", "Ticket angelegt", uid) // die Nummer nennt die Karte „Ablauf“
 	})
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
@@ -280,7 +283,7 @@ func (h *Handler) boardLabWarnings(r *http.Request, b *leitstand) []BoardLabWarn
 	if u == nil || h.db == nil {
 		return nil
 	}
-	ur, ok := h.toolingAsUser(r.Context(), u.ID)
+	ur, ok := h.toolingAsUser(adminActorCtx(r, u), u.ID) // die Stammabteilung eines Administrators gilt auch hier
 	if !ok || !h.hasPerm(ur, permLabView) {
 		return nil
 	}

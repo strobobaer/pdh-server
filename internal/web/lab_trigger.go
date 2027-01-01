@@ -20,7 +20,8 @@ import (
 // der Anlage des Plans (samt Unteranlagen) ein Rüstvorgang, eine Wartung, eine Störung oder ein Stillstand endet. Ein
 // automatischer Auftrag fordert die Probe gleich an. Wartet von demselben Plan an derselben Anlage noch eine Probe, entsteht
 // kein zweiter Auftrag; der weitere Anlass steht dann im Verlauf des wartenden. Nach einem Ausfall wird ein Intervall einmal nachgeholt,
-// nicht für jeden verpassten Zeitpunkt.
+// nicht für jeden verpassten Zeitpunkt. Ein Vorgang löst je Ende einmal aus: Wird nur die Zeit berichtigt, bleibt es dabei; erst
+// ein Wiederöffnen gibt ihn für das nächste Ende frei (reopened_at, gesetzt von der Datenbank, Migration 741).
 
 const (
 	labTriggerEvery = time.Minute
@@ -263,6 +264,7 @@ type labCause struct {
 }
 
 func (h *Handler) runLabTriggers(ctx context.Context, now time.Time) error {
+	h.labSendNotices("") // Nachrichten, deren Versand abgebrochen ist
 	slots, err := h.labDueSlots(ctx, now)
 	events, evErr := h.labEventCauses(ctx, now)
 	for _, c := range append(slots, events...) {
@@ -317,11 +319,16 @@ func (h *Handler) labDueSlots(ctx context.Context, now time.Time) ([]labCause, e
 	return out, nil
 }
 
-// labEventCauses: beendete Vorgänge an den Anlagen der Pläne, die noch nicht verarbeitet sind.
 func (h *Handler) labEventCauses(ctx context.Context, now time.Time) ([]labCause, error) {
-	rows, err := h.db.Query(ctx, `WITH RECURSIVE sub AS (
+	return labEventsOpen(ctx, h.db, now, "", "")
+}
+
+// labEventsOpen: beendete Vorgänge an den Anlagen der Pläne, die noch nicht verarbeitet sind. plan, source: nur dieser Plan
+// und Vorgang (leer = alle); so prüft labFire einen Anlass unter der Sperre noch einmal mit denselben Regeln.
+func labEventsOpen(ctx context.Context, q labQuerier, now time.Time, plan, source string) ([]labCause, error) {
+	rows, err := q.Query(ctx, `WITH RECURSIVE sub AS (
 			SELECT p.id AS plan_id, p.infrastructure_id AS id FROM lab_plans p
-				WHERE p.active AND p.infrastructure_id IS NOT NULL AND p.trig_since IS NOT NULL AND (p.trig_ev_setup OR p.trig_ev_maint OR p.trig_ev_fault OR p.trig_ev_start)
+				WHERE p.active AND p.infrastructure_id IS NOT NULL AND p.trig_since IS NOT NULL AND ($3::text = '' OR p.id::text = $3::text) AND (p.trig_ev_setup OR p.trig_ev_maint OR p.trig_ev_fault OR p.trig_ev_start)
 			UNION SELECT s.plan_id, i.id FROM sub s JOIN infrastructure i ON i.parent_id = s.id WHERE i.active),
 		ev AS (
 			SELECT 'setup' AS kind, x.id, x.infrastructure_id, x.ended_at AS done, x.number FROM setup_times x
@@ -334,11 +341,11 @@ func (h *Handler) labEventCauses(ctx context.Context, now time.Time) ([]labCause
 				WHERE x.archived_at IS NULL AND x.ended_at > $1)
 		SELECT s.plan_id::text, ev.kind, ev.infrastructure_id::text, ev.id::text, ev.done, ev.number
 		FROM ev JOIN sub s ON s.id = ev.infrastructure_id JOIN lab_plans p ON p.id = s.plan_id
-		WHERE ev.done > p.trig_since AND ev.done <= $2
+		WHERE ev.done > p.trig_since AND ev.done <= $2 AND ($4::text = '' OR ev.id::text = $4::text)
 			AND CASE ev.kind WHEN 'setup' THEN p.trig_ev_setup WHEN 'maint' THEN p.trig_ev_maint WHEN 'fault' THEN p.trig_ev_fault ELSE p.trig_ev_start END
-			AND NOT EXISTS (SELECT 1 FROM lab_trigger_runs g WHERE g.plan_id = p.id AND g.source_kind = ev.kind AND g.source_id = ev.id AND g.finished_at = ev.done)
+			AND NOT EXISTS (SELECT 1 FROM lab_trigger_runs g WHERE g.plan_id = p.id AND g.source_kind = ev.kind AND g.source_id = ev.id AND g.reopened_at IS NULL)
 			AND NOT `+readings.SourceRestingSQL("ev.infrastructure_id")+`
-		ORDER BY ev.done, ev.id LIMIT 500`, now.Add(-labEventMaxAge), now)
+		ORDER BY ev.done, ev.id LIMIT 500`, now.Add(-labEventMaxAge), now, plan, source)
 	if err != nil {
 		return nil, err
 	}
@@ -361,37 +368,69 @@ func (h *Handler) labEventCauses(ctx context.Context, now time.Time) ([]labCause
 	})
 }
 
-// labFire legt zu einem Anlass den Auftrag an. Unter der Sperre des Plans wird noch einmal geprüft, ob der Anlass zählt.
+// labEventLocks: sperrt den Vorgang, damit er zwischen Prüfung und Auftrag weder geändert noch wieder geöffnet wird.
+var labEventLocks = map[string]string{
+	"setup": `SELECT 1 FROM setup_times WHERE id = $1::uuid FOR SHARE SKIP LOCKED`,
+	"maint": `SELECT 1 FROM maintenance_tasks WHERE id = $1::uuid FOR SHARE SKIP LOCKED`,
+	"fault": `SELECT 1 FROM faults WHERE id = $1::uuid FOR SHARE SKIP LOCKED`,
+	"start": `SELECT 1 FROM downtimes WHERE id = $1::uuid FOR SHARE SKIP LOCKED`,
+}
+
+// labCauseHolds: zählt der Anlass noch? Der Aufrufer hält den Plan gesperrt: Anlage, Auslöser und Beginn (trig_since)
+// können sich nicht mehr ändern. Nein heißt: Der nächste Lauf sieht nach.
+func labCauseHolds(ctx context.Context, tx pgx.Tx, c labCause, now time.Time) (bool, error) {
+	if c.Kind == "interval" {
+		var ok bool
+		err := tx.QueryRow(ctx, `SELECT COALESCE(active AND trig_interval <> '' AND infrastructure_id = $2::uuid AND $3::timestamptz > GREATEST(trig_slot, trig_since), false)
+			FROM lab_plans WHERE id = $1::uuid`, c.Plan, c.Infra, c.Slot).Scan(&ok)
+		return ok, err
+	}
+	var one int
+	if err := tx.QueryRow(ctx, labEventLocks[c.Kind], c.Source).Scan(&one); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return false, nil
+		}
+		return false, err
+	}
+	list, err := labEventsOpen(ctx, tx, now, c.Plan, c.Source)
+	for _, x := range list {
+		if x.Kind == c.Kind && x.Infra == c.Infra && x.Finished.Equal(c.Finished) {
+			return true, err
+		}
+	}
+	return false, err
+}
+
+// labFire legt zu einem Anlass den Auftrag an. Sperren: Plan, Vorgang, wartender Auftrag.
 func (h *Handler) labFire(ctx context.Context, c labCause, now time.Time) error {
 	created, number := "", ""
 	err := pgx.BeginFunc(ctx, h.db, func(tx pgx.Tx) error {
 		var pieces int
-		err := tx.QueryRow(ctx, `SELECT auto_pieces FROM lab_plans WHERE id = $1::uuid AND active AND trig_since IS NOT NULL
-				AND CASE $2::text WHEN 'interval' THEN trig_interval <> '' AND $3::timestamptz > GREATEST(trig_slot, trig_since)
-					WHEN 'setup' THEN trig_ev_setup WHEN 'maint' THEN trig_ev_maint WHEN 'fault' THEN trig_ev_fault ELSE trig_ev_start END
-			FOR UPDATE SKIP LOCKED`, c.Plan, c.Kind, c.Slot).Scan(&pieces)
+		err := tx.QueryRow(ctx, `SELECT auto_pieces FROM lab_plans WHERE id = $1::uuid FOR UPDATE SKIP LOCKED`, c.Plan).Scan(&pieces)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return nil // inzwischen erledigt, geändert oder gerade gesperrt: der nächste Lauf sieht nach
+			return nil // gelöscht oder gerade gesperrt: der nächste Lauf sieht nach
 		}
 		if err != nil {
+			return err
+		}
+		if ok, err := labCauseHolds(ctx, tx, c, now); err != nil || !ok {
 			return err
 		}
 		if c.Kind == "interval" {
 			_, err = tx.Exec(ctx, `UPDATE lab_plans SET trig_slot = $2 WHERE id = $1::uuid`, c.Plan, c.Slot)
-		} else {
-			tag, xerr := tx.Exec(ctx, `INSERT INTO lab_trigger_runs (plan_id, source_kind, source_id, finished_at) VALUES ($1::uuid, $2, $3::uuid, $4) ON CONFLICT DO NOTHING`,
+		} else { // dasselbe Ende nach einem Wiederöffnen: der alte Vermerk gilt wieder
+			_, err = tx.Exec(ctx, `INSERT INTO lab_trigger_runs (plan_id, source_kind, source_id, finished_at) VALUES ($1::uuid, $2, $3::uuid, $4)
+				ON CONFLICT (plan_id, source_kind, source_id, finished_at) DO UPDATE SET reopened_at = NULL, order_id = NULL, created_at = NOW()`,
 				c.Plan, c.Kind, c.Source, c.Finished)
-			if err = xerr; err == nil && tag.RowsAffected() == 0 {
-				return nil
-			}
 		}
 		if err != nil {
 			return err
 		}
-		// Es wartet noch eine Probe: kein zweiter Auftrag, der Anlass steht im Verlauf
+		// Es wartet noch eine Probe: kein zweiter Auftrag, der Anlass steht im Verlauf. Gesperrt, damit der Auftrag nicht
+		// gleichzeitig abgelehnt oder geliefert wird; war das schneller, entsteht ein neuer.
 		var waiting string
 		err = tx.QueryRow(ctx, `SELECT id::text FROM lab_orders WHERE plan_id = $1::uuid AND infrastructure_id = $2::uuid AND status = 'requested'
-			AND trig IN ('interval', 'setup', 'maint', 'fault', 'start') ORDER BY created_at LIMIT 1`, c.Plan, c.Infra).Scan(&waiting)
+			AND trig IN ('interval', 'setup', 'maint', 'fault', 'start') ORDER BY created_at LIMIT 1 FOR UPDATE`, c.Plan, c.Infra).Scan(&waiting)
 		if err == nil {
 			if err = writeHistory(ctx, tx, labOrderRef, waiting, "trigger", "", "", "", "Weiterer Anlass: "+c.Reason+" – kein neuer Auftrag, die Probe steht noch aus", ""); err != nil {
 				return err
@@ -410,6 +449,9 @@ func (h *Handler) labFire(ctx context.Context, c labCause, now time.Time) error 
 		if err = labRunOrder(ctx, tx, c, created); err != nil {
 			return err
 		}
+		if err = labNoticeAdd(ctx, tx, created, "ask", ""); err != nil {
+			return err
+		}
 		return writeHistory(ctx, tx, labOrderRef, created, "created", "", "", "", "Prüfauftrag "+number+" automatisch angelegt: "+c.Reason, "")
 	})
 	if errors.Is(err, errLabNoFeatures) { // Plan ohne Merkmale: nichts anzulegen, kein Dauerfehler
@@ -418,7 +460,7 @@ func (h *Handler) labFire(ctx context.Context, c labCause, now time.Time) error 
 	if err != nil || created == "" {
 		return err
 	}
-	h.labAskSample(ctx, created, "")
+	h.labSendNotices(created)
 	return nil
 }
 

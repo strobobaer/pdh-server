@@ -71,6 +71,7 @@ type LabDetailData struct {
 	Targets                                    []partnerOption // Auswahl „Probe anfordern bei“
 	Flow                                       *labFlowView    // Karte „Ablauf“ (nur neuer Rahmen)
 	Take                                       bool            // Werte aus Verbindungen übernehmen (lab_conn.go)
+	TakeAgain, TakeAgainPiece                  string          // Rückfrage „Gleichen Wert nochmal übernehmen“ (Stück:Kennung)
 }
 
 // labBriefFor: Kurzansicht samt der erlaubten Aktionen für die angemeldete Person.
@@ -233,7 +234,7 @@ func (h *Handler) LabCreateWeb(w http.ResponseWriter, r *http.Request) {
 	_ = h.db.QueryRow(ctx, `SELECT plan_name FROM lab_orders WHERE id = $1::uuid`, id).Scan(&planName)
 	h.addHistory(ctx, labOrderRef, id, "created", "", "", "", "Prüfauftrag "+number+" nach Plan „"+planName+"“ angelegt", uid)
 	if ask {
-		labBack(w, r, id, "", "Prüfauftrag "+number+" angelegt. Probe angefordert"+h.labAskSample(ctx, id, uid), "")
+		labBack(w, r, id, "", "Prüfauftrag "+number+" angelegt. Probe angefordert"+h.labSendNotices(id).Ask(), "")
 		return
 	}
 	http.Redirect(w, r, "/lab/"+id+"?tab=values&msg="+url.QueryEscape("Prüfauftrag "+number+" angelegt"), http.StatusSeeOther)
@@ -322,12 +323,15 @@ func (h *Handler) labDetailData(r *http.Request, id, tab string) (LabDetailData,
 		for _, f := range feats {
 			d.Take = d.Take || f.Source != ""
 		}
+		if p, again, ok := labTakePiece(q.Get("nochmal"), o.Pieces); ok && again != "" && d.Take {
+			d.TakeAgain, d.TakeAgainPiece = q.Get("nochmal"), strconv.Itoa(p)
+		}
 	}
 	if d.Tab == "protocol" || d.Tab == "overview" {
 		d.Files = h.labFiles(ctx, id)
 	}
 	if d.Tab == "history" {
-		d.Events = h.labEvents(ctx, id)
+		d.Events = h.labEvents(ctx, id, h.labHiddenActions(r, id))
 	}
 	return d, true
 }
@@ -352,10 +356,23 @@ func (h *Handler) labFiles(ctx context.Context, id string) []labFile {
 	return out
 }
 
-func (h *Handler) labEvents(ctx context.Context, id string) []labEvent {
+// labHiddenActions: Einträge des Verlaufs, die auf einen Vorgang hinweisen, den die Person nicht sehen darf.
+func (h *Handler) labHiddenActions(r *http.Request, id string) []string {
+	v := h.labFlowFor(r, "de", id)
+	hide := []string{}
+	if v == nil || !v.TicketSeen {
+		hide = append(hide, "ticket")
+	}
+	if v == nil || len(v.Rechecks) == 0 {
+		hide = append(hide, "recheck")
+	}
+	return hide
+}
+
+func (h *Handler) labEvents(ctx context.Context, id string, hide []string) []labEvent {
 	rows, err := h.db.Query(ctx, `SELECT rh.created_at, rh.message, COALESCE(TRIM(u.first_name || ' ' || u.last_name), '')
 		FROM record_history rh LEFT JOIN users u ON u.id = rh.created_by
-		WHERE rh.ref_type = $1 AND rh.ref_id = $2::uuid ORDER BY rh.created_at DESC LIMIT 200`, labOrderRef, id)
+		WHERE rh.ref_type = $1 AND rh.ref_id = $2::uuid AND rh.action <> ALL($3::text[]) ORDER BY rh.created_at DESC LIMIT 200`, labOrderRef, id, hide)
 	if err != nil {
 		componentLog("labor").Warn().Err(err).Msg("verlauf laden")
 		return nil
@@ -551,7 +568,7 @@ func (h *Handler) labDecide(w http.ResponseWriter, r *http.Request, step string)
 			return
 		}
 		if _, err = tx.Exec(ctx, `UPDATE lab_orders SET status = 'in_test', result = NULL, proposed_result = NULL, proposed_by = NULL, proposed_at = NULL,
-			evaluated_by = NULL, evaluated_at = NULL, updated_at = NOW(), updated_by = NULLIF($2,'')::uuid WHERE id = $1::uuid`, id, uid); err != nil {
+			evaluated_by = NULL, evaluated_at = NULL, warn_settled = false, updated_at = NOW(), updated_by = NULLIF($2,'')::uuid WHERE id = $1::uuid`, id, uid); err != nil {
 			refuse(plainErr(err))
 			return
 		}
@@ -560,7 +577,10 @@ func (h *Handler) labDecide(w http.ResponseWriter, r *http.Request, step string)
 	if nok { // Nachprüfung in derselben Transaktion, ohne Anleger (Vier-Augen zählt sonst gegen die prüfende Person)
 		var f labFlowRec
 		if f, err = loadLabFlow(ctx, tx, id); err == nil && f.OnRecheck {
-			next, nextNumber, err = labRecheckTx(ctx, tx, id, "")
+			next, nextNumber, _, err = labRecheckTx(ctx, tx, id, "", uid)
+		}
+		if err == nil && f.OnNotify {
+			err = labNoticeAdd(ctx, tx, id, "nok", uid)
 		}
 		if err != nil {
 			refuse(plainErr(err))
@@ -576,7 +596,10 @@ func (h *Handler) labDecide(w http.ResponseWriter, r *http.Request, step string)
 	}
 	h.addHistory(ctx, labOrderRef, id, step, "", "", "", history, uid)
 	if nok {
-		h.labAfterNok(ctx, id, next, nextNumber, uid)
+		h.labSendNotices(id)
+		if next != "" {
+			h.labSendNotices(next)
+		}
 	}
 	labBack(w, r, id, "", msg, "")
 }
@@ -658,6 +681,11 @@ func (h *Handler) LabDeleteWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(ctx)
+	// erst die Nachprüfungen, dann der Auftrag (Reihenfolge wie labRecheckTx)
+	if _, err = tx.Exec(ctx, `SELECT 1 FROM lab_orders WHERE origin_order_id = $1::uuid ORDER BY id FOR UPDATE`, id); err != nil {
+		labBack(w, r, id, "", "", plainErr(err))
+		return
+	}
 	var number string
 	if err = tx.QueryRow(ctx, `SELECT number FROM lab_orders WHERE id = $1::uuid FOR UPDATE`, id).Scan(&number); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -686,6 +714,9 @@ func (h *Handler) LabDeleteWeb(w http.ResponseWriter, r *http.Request) {
 	err = qerr
 	if err == nil {
 		_, err = tx.Exec(ctx, `DELETE FROM record_history WHERE ref_type = $1 AND ref_id = $2::uuid`, labOrderRef, id)
+	}
+	if err == nil {
+		err = labBeforeDelete(ctx, tx, id)
 	}
 	if err == nil {
 		_, err = tx.Exec(ctx, `DELETE FROM lab_orders WHERE id = $1::uuid`, id)
