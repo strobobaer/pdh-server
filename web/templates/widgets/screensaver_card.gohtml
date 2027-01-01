@@ -20,7 +20,7 @@
     <label class="uc-saver-num"><span>{{t "Ausweis gilt höchstens (Stunden)"}}</span>
       <input class="form-input" type="number" name="pass_hours" value="{{.Settings.PassHours}}" min="1" max="24" required></label>
     <label class="uc-saver-check"><input type="checkbox" name="wake" value="1"{{if .Settings.Wake}} checked{{end}}> {{t "Bildschirm wach halten"}}</label>
-    <p class="rule">{{t "Der Rücksprung führt zum Ziel, das für die Abteilung oder die Person eingestellt ist (Dashboard oder Leitstand). Er muss kürzer sein als die Wartezeit und kommt nicht, solange auf der Seite etwas nicht gespeichert ist. Der Bildschirmschoner kommt deshalb nicht später."}}</p>
+    <p class="rule">{{t "Der Rücksprung führt zum Ziel, das für die Abteilung oder die Person eingestellt ist (Dashboard oder Leitstand). Er muss kürzer sein als die Wartezeit und kommt nicht, solange auf der Seite etwas nicht gespeichert ist. Zum Leitstand springt das PDH nur im neuen Rahmen. Der Bildschirmschoner kommt deshalb nicht später."}}</p>
     <p class="rule">{{t "Die Wartezeit ist nie länger als der Auto-Logout. Am anderen Server des Verbunds gilt eine Änderung nach spätestens einer Minute."}}</p>
     <div><button type="submit" class="btn btn-primary"><i class="ti ti-device-floppy"></i> {{t "Speichern"}}</button></div>
   </form>

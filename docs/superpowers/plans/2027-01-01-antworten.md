@@ -7,9 +7,12 @@ Heute sperrt bzw. meldet der Bildschirmschoner ab (bei ungespeicherten Eingaben 
 über der Zeit des Rücksprungs. Ein Rücksprung davor hieße: Sperre später als eingestellt oder ungespeicherte Eingaben
 weg. Entschieden 01.01.2027: eigener, kürzerer Rücksprung (`screensaver.jump_minutes`, Vorgabe 0 = aus, kürzer als die
 Wartezeit). Gesprungen wird nur ohne nicht gespeicherte Arbeit und nur mit eingestelltem Ziel. Die Ruhezeit läuft über
-den Seitenwechsel weiter (Vermerk `pdh-saver-sprung` im sessionStorage des Tabs), damit der Schoner nie später kommt. Der
-Leitstand hat keinen Schoner: Nach einem Sprung dorthin zählt `watchJumped` weiter und öffnet am Ende die Startseite, auf
-der der Schoner sofort entscheidet (abmelden oder sperren).
+den Seitenwechsel weiter (Vermerk `pdh-saver-sprung` im sessionStorage des Tabs), damit der Schoner nie später kommt. Ist
+sie beim Laden schon um, kommt der Schoner sofort; weniger als 30 s vor Ablauf oder ohne Antwort des Servers wird nicht
+gesprungen. Der Vermerk bleibt bis zur ersten echten Bedienung am Ziel (Vollbild, Video, Fokus eines Rahmens und ein ruhender
+Zeiger zählen nicht). Der Leitstand hat sonst keinen Schoner: Nach einem Sprung dorthin läuft er auf der Hülle mit den Werten
+aus dem Vermerk, sieht Bedienung und Ungespeichertes auch im eingebetteten Rahmen und legt seine Ebene über beides. Im
+klassischen Rahmen kein Sprung zum Leitstand (`/global/` lädt `pdh-saver.js` nicht).
 
 ## 2. Leitstand ohne Anmeldung
 Eigenes Feld `lab_hints` (nur Name der Anlage) mit eigener Abfrage, nur für Gäste. `lab_warnings` bleibt Angemeldeten

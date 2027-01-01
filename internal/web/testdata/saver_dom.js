@@ -4,6 +4,7 @@
 // bekommen weder Zeitgeber noch Nachrichten (wie Edge „schlafende Tabs“ bzw. eingefrorene Hintergrund-Tabs).
 'use strict';
 const fs = require('fs');
+const path = require('path');
 const script = fs.readFileSync(process.argv[2], 'utf8');
 
 let clock, skew, wins, local, seq, sent;
@@ -50,7 +51,7 @@ function open(name, o) {
   o = Object.assign({ idle: 60, idleMinutes: 30, start: 200 }, o);
   const n = ++seq;
   let cnt = 0;
-  const w = { name, o, asleep: false, timers: [], inbox: [], chans: [], calls: [], events: [], fields: [], winL: {}, docL: {}, replaced: null, assigned: null, held: [] };
+  const w = { name, o, asleep: false, timers: [], inbox: [], chans: [], calls: [], events: [], fields: [], frames: [], stops: 0, winL: {}, docL: {}, replaced: null, assigned: null, held: [] };
   w.tab = o.tab || new Map(); // sessionStorage: bleibt beim Seitenwechsel im selben Tab (o.tab = w.tab der Seite davor)
   if (o.loginMark) w.tab.set('pdh-saver-anmeldung', String(o.loginMark));
   const body = el('body', w), main = el('main', w);
@@ -63,7 +64,7 @@ function open(name, o) {
     addEventListener: (t, f) => { (w.docL[t] = w.docL[t] || []).push(f); },
     removeEventListener: () => {},
     dispatchEvent: ev => { w.events.push(ev.detail && ev.detail.t); return true; },
-    querySelectorAll: sel => (sel === 'input, select, textarea' ? w.fields : []),
+    querySelectorAll: sel => (sel === 'input, select, textarea' ? w.fields : sel === 'iframe' ? w.frames : []),
     createElement: t => el(t, w),
     contains: () => true,
   };
@@ -79,7 +80,7 @@ function open(name, o) {
     removeEventListener: () => {},
     EventSource: function () {},
     performance: { now: () => clock - 1e12 },
-    onbeforeunload: null,
+    onbeforeunload: null, stop: () => { w.stops++; },
   };
   win.top = win;
   class Chan {
@@ -171,6 +172,35 @@ async function step(ms) {
 async function until(w, ms, pred) {
   const end = clock + ms;
   while (clock < end && !(pred ? pred() : w.starts().length)) await step(100);
+}
+
+const JUMP = 'pdh-saver-sprung';
+// Leitstand im neuen Rahmen: Seite ohne eigenen Schoner
+const board = (name, tab) => open(name, { board: true, path: '/leitstand', tab });
+// Seite, die nach 20 s zum Ziel springt; liefert den sessionStorage des Tabs, das Ziel ist noch nicht geladen
+async function jumpTo(target) {
+  const a = open('S', { jump: 20, idleTarget: target });
+  await step(21000);
+  eq('Sprung', a.assigned, target);
+  wins = wins.filter(x => x !== a);
+  return a.tab;
+}
+// Eingebetteter Rahmen derselben Herkunft mit eigenen Feldern; Ereignisse darin erreichen die Hülle nicht
+function frameIn(w) {
+  const ls = {}, fields = [];
+  const doc = { addEventListener: (t, f) => { (ls[t] = ls[t] || []).push(f); }, querySelectorAll: s => (s === 'input, select, textarea' ? fields : []) };
+  const fr = { tagName: 'IFRAME', contentDocument: doc, contentWindow: {}, fields,
+    fire: (type, extra) => { (ls[type] || []).forEach(f => f(Object.assign({ type, isTrusted: true, target: { ownerDocument: doc }, clientX: 0, clientY: 0 }, extra))); } };
+  fr.win = fr.contentWindow;
+  w.frames.push(fr);
+  return fr;
+}
+// pdhWatchInput aus pdh-app.js (Eingaben in eingebetteten Rahmen), verbunden wie dort: nur mit laufendem Schoner
+const app = fs.readFileSync(path.join(path.dirname(process.argv[2]), 'pdh-app.js'), 'utf8').replace(/\r/g, '');
+const watchSrc = (app.match(/\n  function pdhWatchInput\(note\)\{[\s\S]*?\n  \}\n/) || [])[0];
+function watchInput(w) {
+  if (!w.win.PDH_BOOT.saver.on || typeof w.win.pdhSaverActive !== 'function') return;
+  new Function('window', 'document', 'setTimeout', 'note', watchSrc + 'pdhWatchInput(note);')(w.win, w.doc, w.win.setTimeout, w.win.pdhSaverInput);
 }
 
 const fails = [];
@@ -810,7 +840,9 @@ const cases = {
     await until(b, 70000);
     eq('kein zweiter Sprung', b.assigned, null);
     eq('Schoner nach 60 s', Math.abs(b.starts()[0].at - t0 - 62000) <= 2500, true);
-    eq('Vermerk weg', b.tab.has('pdh-saver-sprung'), false);
+    eq('Vermerk bleibt bis zum Verwerfen', b.tab.has(JUMP), true);
+    await step(500);
+    eq('Vermerk weg', b.tab.has(JUMP), false);
   },
   'Rücksprung: ab Werk aus, ohne Ziel nichts': async () => {
     const a = open('A', { idleTarget: '/' }), b = open('B', { jump: 20 });
@@ -830,42 +862,201 @@ const cases = {
     for (let i = 0; i < 6; i++) { await step(8000); b.fire('keydown'); }
     eq('kein Sprung', a.assigned, null);
   },
-  'Rücksprung zum Leitstand: danach zur Startseite, Schoner dort sofort': async () => {
+  // Der Leitstand selbst hat keinen Schoner; nach einem Sprung dorthin läuft er auf der Hülle
+  'Rücksprung zum Leitstand: Schoner dort zur gewohnten Zeit, auch nach Neuladen': async () => {
     const a = open('A', { jump: 20, idleTarget: '/leitstand' });
     const t0 = clock;
     await step(21000);
     eq('gesprungen', a.assigned, '/leitstand');
     wins = wins.filter(x => x !== a);
-    let l = open('L', { board: true, path: '/leitstand', tab: a.tab });
+    let l = board('L', a.tab);
     await step(15000);
     wins = wins.filter(x => x !== l); // der Leitstand lädt sich von selbst neu: zählt weiter
-    l = open('L2', { board: true, path: '/leitstand', tab: l.tab });
-    await step(22000);
-    eq('noch am Leitstand', l.replaced, null);
-    await step(3000);
-    eq('zur Startseite', l.replaced, '/');
-    wins = wins.filter(x => x !== l);
-    const b = open('B', { jump: 20, idleTarget: '/leitstand', path: '/', tab: l.tab });
-    await until(b, 10000);
-    eq('nicht zurückgesprungen', b.assigned, null);
-    eq('Schoner', Math.abs(b.starts()[0].at - t0 - 62000) <= 4000, true);
+    l = board('L2', l.tab);
+    eq('alter Auto-Logout aus', l.win.PDH_BOOT.saver.on, true);
+    await until(l, 40000);
+    eq('Schoner', Math.abs(l.starts()[0].at - t0 - 62000) <= 2500, true);
+    eq('alles gespeichert: abmelden', l.starts()[0].body.gesperrt, false);
+    await step(500);
+    eq('verworfen', l.replaced, '/schoner');
+    eq('Vermerk weg', l.tab.has(JUMP), false);
   },
-  'Leitstand nach dem Sprung: Bedienung zählt neu; ohne Sprung bleibt er stehen': async () => {
-    const a = open('A', { jump: 20, idleTarget: '/leitstand' });
-    await step(21000);
-    wins = [];
-    const l = open('L', { board: true, path: '/leitstand', tab: a.tab }), m = open('M', { board: true, path: '/leitstand' });
-    await step(30000);
+  'Leitstand nach dem Sprung: Bedienung zählt neu; selbst geöffnet bleibt er stehen': async () => {
+    const tab = await jumpTo('/leitstand');
+    const l = board('L', tab), m = board('M');
+    await step(20000);
+    m.asleep = true;
     l.fire('keydown');
+    const t1 = clock;
     await step(55000);
-    eq('bedient', l.replaced, null);
-    await step(6000);
-    eq('wieder Ruhe', l.replaced, '/');
-    eq('selbst geöffnet', m.replaced, null);
+    eq('bedient', l.starts().length, 0);
+    await until(l, 10000);
+    eq('wieder Ruhe', Math.abs(l.starts()[0].at - t1 - 62000) <= 2500, true);
+    eq('selbst geöffnet', m.starts().length + '/' + m.win.PDH_BOOT.saver.on, '0/false');
   },
-  'Rücksprung: nach neuer Anmeldung, für eine andere Person und zu alt gilt der Vermerk nicht': async () => {
-    const mark = () => new Map([['pdh-saver-sprung', JSON.stringify({ at: clock - 50000, since: clock - 1000, idle: 60000, user: 'p1' })]]);
-    const old = new Map([['pdh-saver-sprung', JSON.stringify({ at: clock - 7200000, since: clock - 7100000, idle: 60000, user: 'p1' })]]);
+  // Fund 1: gearbeitet wird im eingebetteten Rahmen; die Hülle selbst bekommt davon nichts mit
+  'Leitstand nach dem Sprung: Bedienung im eingebetteten Rahmen zählt': async () => {
+    const l = board('L', await jumpTo('/leitstand')), fr = frameIn(l);
+    watchInput(l);
+    await step(25000);
+    fr.fire('keydown');
+    const t1 = clock;
+    await step(50000);
+    eq('bedient', l.starts().length + '/' + l.replaced, '0/null');
+    await until(l, 15000);
+    eq('Ruhe seit der Bedienung', Math.abs(l.starts()[0].at - t1 - 62000) <= 2500, true);
+  },
+  'Leitstand nach dem Sprung: Ungespeichertes im Rahmen sperrt, nichts verworfen': async () => {
+    const l = board('L', await jumpTo('/leitstand')), fr = frameIn(l), f = field();
+    watchInput(l);
+    fr.fields.push(f);
+    f.value = 'halb getippt';
+    fr.fire('input', { target: f });
+    await until(l, 70000);
+    eq('gesperrt', l.starts()[0].body.gesperrt, true);
+    await step(500);
+    eq('Ebene', !!l.layer() + '/' + l.main.inert, 'true/true');
+    eq('nichts verworfen', l.replaced + '/' + l.assigned, 'null/null');
+  },
+  'Ungespeichertes: Rahmen mit eigener Prüfung zählt, fremde Herkunft nicht, Fehler als ja': async () => {
+    const a = open('A'), fr = frameIn(a);
+    a.frames.push({ get contentDocument() { throw new Error('fremd'); } }, { contentDocument: null });
+    eq('sauber', a.win.pdhSaverDirty(), false);
+    fr.win.pdhDirtyChecks = [() => true];
+    eq('eigene Prüfung', a.win.pdhSaverDirty(), true);
+    fr.win.pdhDirtyChecks = [() => { throw new Error('x'); }];
+    eq('Fehler', a.win.pdhSaverDirty(), true);
+  },
+  'Rücksprung: nicht mit Ungespeichertem in einem Rahmen': async () => {
+    const a = open('A', { jump: 20, idleTarget: '/' });
+    frameIn(a).fields.push(field(undefined, { value: 'x' }));
+    await until(a, 70000);
+    eq('kein Sprung', a.assigned, null);
+    eq('gesperrt', a.starts()[0].body.gesperrt, true);
+  },
+  // Fund 3: Zielseite lädt erst nach Ablauf
+  'Rücksprung: Zielseite lädt zu spät: Schoner sofort': async () => {
+    for (const path of ['/', '/leitstand']) {
+      const tab = await jumpTo(path);
+      wins = [];
+      await step(3600000);
+      const b = path === '/' ? open('B', { path, tab }) : board('B', tab);
+      await until(b, 5000);
+      eq('sofort ' + path, b.starts().length, 1);
+    }
+  },
+  'Rücksprung: Uhr zurückgestellt: Schoner sofort': async () => {
+    const tab = await jumpTo('/');
+    wins = [];
+    skew = -3600000;
+    const b = open('B', { path: '/', tab });
+    await until(b, 5000);
+    eq('sofort', b.starts().length, 1);
+  },
+  'Rücksprung: knapp vor Ablauf nicht mehr': async () => {
+    const a = open('A', { jump: 20, idleTarget: '/' });
+    a.timers.forEach(t => { t.at += 31000; }); // gedrosselt: erster Takt erst nach 32 s
+    await until(a, 70000);
+    eq('kein Sprung', a.assigned, null);
+    eq('Schoner', a.starts().length, 1);
+  },
+  'Rücksprung: PDH antwortet nicht oder Anmeldung vorbei: nicht springen': async () => {
+    const a = open('A', { jump: 20, idleTarget: '/', session: false });
+    await step(50000);
+    eq('ohne Anmeldung', a.assigned, null);
+    wins = [];
+    const b = open('B', { jump: 20, idleTarget: '/', adminHang: true });
+    await step(50000);
+    eq('keine Antwort', b.assigned, null);
+  },
+  'Rücksprung: Eingabe, während die Anfrage läuft: nicht springen': async () => {
+    const a = open('A', { jump: 20, idleTarget: '/', holdSession: true });
+    await step(21000);
+    a.fire('keydown');
+    await a.release();
+    eq('kein Sprung', a.assigned, null);
+  },
+  // Fund 4: Vollbild, Video und Fokus eines Rahmens zählen nach dem Sprung nicht
+  'Leitstand nach dem Sprung: Vollbild hält die Sperre nicht auf': async () => {
+    for (const touched of [false, true]) {
+      const l = board('L', await jumpTo('/leitstand'));
+      if (touched) l.fire('keydown');
+      let out = 0;
+      l.doc.fullscreenElement = {};
+      l.doc.exitFullscreen = () => { out++; l.doc.fullscreenElement = null; };
+      await until(l, 70000);
+      await step(500);
+      eq('Schoner, bedient ' + touched, l.starts().length, 1);
+      eq('Vollbild beendet', out, 1);
+      wins = [];
+    }
+  },
+  'Rücksprung: Zeiger in Ruhe, Fokus im Rahmen und Skripte zählen am Ziel nicht': async () => {
+    const tab = await jumpTo('/');
+    const t0 = clock;
+    wins = [];
+    const b = open('B', { path: '/', tab });
+    watchInput(b);
+    b.frames.push({ tagName: 'IFRAME', contentDocument: null });
+    for (let i = 0; i < 3; i++) {
+      await step(8000);
+      b.doc.activeElement = b.frames[0];
+      b.fire('blur');
+      b.fireDoc('focusin', { target: b.frames[0] });
+      b.fire('pointermove', { clientX: 400, clientY: 300 });
+      b.fireDoc('pointermove', { clientX: 400, clientY: 300 });
+      b.fire('keydown', { isTrusted: false });
+    }
+    await until(b, 30000);
+    eq('nicht später', b.starts()[0].at - t0 <= 42500, true);
+    wins = [];
+    const c = open('C', { path: '/', tab: await jumpTo('/') });
+    await step(20000);
+    c.fire('pointermove', { clientX: 400, clientY: 300 });
+    c.fire('pointermove', { clientX: 450, clientY: 300 });
+    await step(50000);
+    eq('echte Bewegung zählt', c.starts().length, 0);
+    eq('Vermerk weg', c.tab.has(JUMP), false);
+  },
+  // Fund 6
+  'Rücksprung: Bedienung, während der Sprung läuft: hier bleiben, Ruhe ab jetzt': async () => {
+    const a = open('A', { jump: 20, idleTarget: '/' });
+    await step(21000);
+    eq('unterwegs', a.assigned, '/');
+    a.fire('pointerdown');
+    eq('angehalten', a.stops, 1);
+    // war die neue Seite schon unterwegs: sie zählt ab der Bedienung, nicht ab dem Laden
+    eq('Vermerk ab jetzt', JSON.parse(a.tab.get(JUMP)).at, clock);
+    const t1 = clock, tab = new Map(a.tab);
+    await step(4000);
+    eq('Vermerk weg', a.tab.has(JUMP), false);
+    wins = [];
+    const b = open('B', { path: '/', tab });
+    await until(b, 70000);
+    eq('nicht später', b.starts()[0].at - t1 <= 62500, true);
+  },
+  'Rücksprung: Seite kommt nicht an: Schoner zur gewohnten Zeit': async () => {
+    const a = open('A', { jump: 20, idleTarget: '/' });
+    const t0 = clock;
+    await until(a, 70000);
+    eq('unterwegs', a.assigned, '/');
+    eq('Schoner', Math.abs(a.starts()[0].at - t0 - 62000) <= 2500, true);
+    eq('Sprung angehalten', a.stops >= 1, true);
+  },
+  'Rücksprung: anderes Fenster wird bedient, während das Ziel lädt: kein Schoner': async () => {
+    const a = open('A', { jump: 20, idleTarget: '/' }), b = open('B');
+    await step(21000);
+    eq('unterwegs', a.assigned, '/');
+    wins = [b];
+    await step(38000);
+    b.fire('keydown');
+    await step(6000);
+    const c = open('C', { path: '/', tab: a.tab });
+    await step(10000);
+    eq('kein Start', c.starts().length + b.starts().length, 0);
+  },
+  'Rücksprung: nach neuer Anmeldung und für eine andere Person gilt der Vermerk nicht': async () => {
+    const mark = m => new Map([[JUMP, JSON.stringify(Object.assign({ at: clock - 50000, since: clock - 1000, idle: 60, wake: 'egal', lock: 600, user: 'p1' }, m))]]);
     const a = open('A', { tab: mark(), loginMark: clock - 1000 });
     await step(20000);
     eq('Anmeldung', a.starts().length, 0);
@@ -874,9 +1065,20 @@ const cases = {
     await step(20000);
     eq('andere Person', b.starts().length, 0);
     wins = [];
-    const c = open('C', { tab: old });
+    const c = board('C', mark({ used: true, since: clock - 700000 }));
+    eq('am Leitstand bedient, lange her', c.win.PDH_BOOT.saver.on + '/' + c.tab.has(JUMP), 'false/false');
+    const d = open('D', { tab: mark({ used: true }) });
     await step(20000);
-    eq('zu alt', c.starts().length, 0);
+    eq('bedient und weitergegangen', d.starts().length, 0);
+  },
+  'Rücksprung: nach dem Entsperren ist der Vermerk erledigt': async () => {
+    const b = open('B', { path: '/', tab: await jumpTo('/') });
+    b.type(field(), 'x');
+    await until(b, 70000);
+    await step(300);
+    b.fire('message', { source: b.layer().children[0].contentWindow, origin: 'http://pdh.test', data: { pdhSaver: 'entsperrt' } });
+    eq('offen', !!b.layer(), false);
+    eq('Vermerk weg', b.tab.has(JUMP), false);
   },
   'start beim Laden (ohne body): Ebene nach DOMContentLoaded': async () => {
     const a = open('A'), b = open('B', { noBody: true });

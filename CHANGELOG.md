@@ -17,7 +17,7 @@ im Kapitel „Versionen & Updates“ an.
 - Wartungsprotokoll: Im Designer gibt es den Haken „Abschnitte drucken“ (ab Werk aus). Dann steht im PDF, wer wann an welcher Station gearbeitet hat, samt Notiz; im Entwurf dazu die gebuchte Zeit, die du sehen darfst.
 - Leitstand: Auch ohne Anmeldung steht an der Anlage der Hinweis „Labor n.i.O.“, ohne Werte, Auftrag und Personen.
 - Abteilungen: Unter „Schichten der Abteilung“ wählst du das Schichtmodell, nach dem sich Prüfpläne im Labor richten.
-- Bildschirmschoner: Mit „Vorher Rücksprung nach“ springt das PDH bei Ruhe zuerst zum Dashboard oder Leitstand, danach kommt der Schoner zur gewohnten Zeit. Ab Werk ist das aus; mit ungespeicherten Eingaben bleibt die Seite offen.
+- Bildschirmschoner: Mit „Vorher Rücksprung nach“ springt das PDH bei Ruhe zuerst zum Dashboard oder Leitstand, danach kommt der Schoner zur gewohnten Zeit. Ab Werk ist das aus; mit ungespeicherten Eingaben bleibt die Seite offen. Zum Leitstand springt es nur im neuen Rahmen.
 - Startseite: Das Widget „Meine verknüpften Handys“ zeigt, mit welchen Handys du dich am PC per QR-Code anmelden kannst. Ohne Handy führt es zum Einrichten.
 - PDH-App: Die Schnittstelle sagt bei jedem Vorgang, ob er überfällig ist, auch bei unterbrochenen Wartungen.
 

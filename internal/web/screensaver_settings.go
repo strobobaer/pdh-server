@@ -254,8 +254,9 @@ func (h *Handler) saverBootFor(r *http.Request, d *BaseData) saverBoot {
 	}
 	b := saverBoot{On: true, Idle: idle, Wake: s.Wake, Lock: s.LockMin * 60}
 	// Rücksprung vorher nur mit Ziel (start_page.go) und nur, wenn er vor dem Schoner liegt. Die Zeit des Schoners
-	// läuft über den Sprung weiter (pdh-saver.js).
-	if d.IdleTarget != "" && s.JumpMin*60 < idle {
+	// läuft über den Sprung weiter (pdh-saver.js). Im klassischen Rahmen nie zum Leitstand: Die Seite dort lädt
+	// pdh-saver.js nicht, der Schoner käme nicht mehr.
+	if d.IdleTarget != "" && s.JumpMin*60 < idle && (d.NewFrame || d.IdleTarget != "/leitstand") {
 		b.Jump = s.JumpMin * 60
 	}
 	return b

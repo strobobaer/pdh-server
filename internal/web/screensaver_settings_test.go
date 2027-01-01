@@ -102,18 +102,21 @@ func TestSaverBootJump(t *testing.T) {
 		name         string
 		jump, logout int
 		target, page string
+		newFrame     bool
 		want         int
 	}{
-		{"ab Werk aus", 0, 30, "/", "tickets", 0},
-		{"Dashboard", 4, 30, "/", "tickets", 240},
-		{"Leitstand", 4, 30, "/leitstand", "tickets", 240},
-		{"kein Ziel", 4, 30, "", "tickets", 0},
-		{"Auto-Logout kommt vorher", 4, 3, "/", "tickets", 0},
-		{"gleich lang", 4, 4, "/", "tickets", 0},
-		{"am Leitstand selbst", 4, 30, "/leitstand", "leitstand", 0},
+		{"ab Werk aus", 0, 30, "/", "tickets", true, 0},
+		{"Dashboard", 4, 30, "/", "tickets", true, 240},
+		{"Dashboard klassisch", 4, 30, "/", "tickets", false, 240},
+		{"Leitstand", 4, 30, "/leitstand", "tickets", true, 240},
+		{"Leitstand klassisch", 4, 30, "/leitstand", "tickets", false, 0},
+		{"kein Ziel", 4, 30, "", "tickets", true, 0},
+		{"Auto-Logout kommt vorher", 4, 3, "/", "tickets", true, 0},
+		{"gleich lang", 4, 4, "/", "tickets", true, 0},
+		{"am Leitstand selbst", 4, 30, "/leitstand", "leitstand", true, 0},
 	} {
 		h.saverCache.set(saverSettings{On: true, IdleMin: 10, LockMin: 60, PassHours: 12, JumpMin: c.jump})
-		d := BaseData{Page: c.page, IdleTimeoutMinutes: c.logout, IdleTarget: c.target}
+		d := BaseData{Page: c.page, IdleTimeoutMinutes: c.logout, IdleTarget: c.target, NewFrame: c.newFrame}
 		b := h.saverBootFor(saverReq("GET", "/"+c.page, person), &d)
 		if b.Jump != c.want {
 			t.Errorf("%s: Rücksprung %d, want %d", c.name, b.Jump, c.want)

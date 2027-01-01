@@ -299,6 +299,8 @@ html[data-style="fiori"] .sso-btn:hover,html[data-style="fiori"] .sso-btn:focus-
     (function(){
       var key = 'pdh-saver-anmeldung';
       try { sessionStorage.removeItem(key); } catch(e) {}
+      // Wer hier landet, meldet sich neu an: Die Ruhezeit vor einem Rücksprung gilt nicht weiter (auch bei SSO).
+      try { sessionStorage.removeItem('pdh-saver-sprung'); } catch(e) {}
       var mark = function(){ try { sessionStorage.setItem(key, String(Date.now())); } catch(e) {} };
       // Formulare nach ihrem Ziel (Anmelden, Karte, Kennwort ändern) – nicht als Wählerausdruck mit action="…":
       // die Seitentests prüfen je Modus, welche Formulare die Seite enthält.

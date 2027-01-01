@@ -128,20 +128,30 @@
   // Nicht gespeicherte Arbeit in diesem Fenster: Schritte im Menüband (pdh-edit.js), geänderte Formularfelder –
   // auch in offenen Assistenten und Bearbeiten-Fenstern –, eigene Prüfungen der Seiten (pdhDirtyChecks).
   // Jeder Fehler zählt als „ja“: eine Sperre schadet weniger als verlorene Eingaben.
+  // Eingebettete Rahmen derselben Herkunft zählen mit (Leitstand im neuen Rahmen); in fremde sieht das PDH nicht.
+  function windowDirty(win, doc, depth) {
+    if (win.pdhEdit && typeof win.pdhEdit.dirty === 'function' && win.pdhEdit.dirty()) {
+      return true;
+    }
+    var fields = doc.querySelectorAll('input, select, textarea');
+    for (var i = 0; i < fields.length; i++) {
+      if (saverFieldDirty(fields[i])) { return true; }
+    }
+    var checks = win.pdhDirtyChecks || [];
+    for (var j = 0; j < checks.length; j++) {
+      if (typeof checks[j] === 'function' && checks[j]()) { return true; }
+    }
+    var frames = depth < 4 ? doc.querySelectorAll('iframe') : [];
+    for (var k = 0; k < frames.length; k++) {
+      var inner = null;
+      try { inner = frames[k].contentDocument; } catch (e) { inner = null; }
+      if (inner && windowDirty(frames[k].contentWindow, inner, depth + 1)) { return true; }
+    }
+    return false;
+  }
   window.pdhSaverDirty = function () {
     try {
-      if (window.pdhEdit && typeof window.pdhEdit.dirty === 'function' && window.pdhEdit.dirty()) {
-        return true;
-      }
-      var fields = document.querySelectorAll('input, select, textarea');
-      for (var i = 0; i < fields.length; i++) {
-        if (saverFieldDirty(fields[i])) { return true; }
-      }
-      var checks = window.pdhDirtyChecks || [];
-      for (var j = 0; j < checks.length; j++) {
-        if (typeof checks[j] === 'function' && checks[j]()) { return true; }
-      }
-      return false;
+      return windowDirty(window, document, 0);
     } catch (e) {
       return true;
     }
@@ -172,69 +182,51 @@
     } catch (e) { /* kein sessionStorage */ }
   }
 
-  // Rücksprung vor dem Schoner (cfg.jump, Ziel boot.idleTarget): Die Ruhezeit läuft über den Seitenwechsel weiter,
-  // sonst käme der Schoner später als eingestellt. Der Vermerk steht nur in diesem Tab: {at: letzte Bedienung,
-  // since: geschrieben, idle: Wartezeit des Schoners in ms, user}. Nach einer neuen Anmeldung gilt er nicht.
-  var JUMP_KEY = 'pdh-saver-sprung', JUMP_MAX_MS = 600000;
-  function putJump(at, idle) {
+  // Rücksprung vor dem Schoner (cfg.jump, Ziel boot.idleTarget). Grundsatz: Er zögert den Schoner nie hinaus. Die
+  // Ruhezeit läuft über den Seitenwechsel weiter; ist sie beim Laden schon um, kommt der Schoner sofort. Der Vermerk
+  // steht nur in diesem Tab: {at: letzte Bedienung, since: geschrieben, user, idle/wake/lock: Werte des Schoners,
+  // used: am Ziel schon bedient}. Er bleibt bis zur ersten echten Bedienung am Ziel (auch wenn sich die Seite selbst
+  // neu lädt) und gilt nicht für eine andere Person oder nach einer neuen Anmeldung (auch login.gohtml löscht ihn).
+  // Am Leitstand läuft sonst kein Schoner. Nach einem Sprung dorthin läuft er mit den Werten aus dem Vermerk, und der
+  // Vermerk bleibt (used), solange der Leitstand offen ist.
+  var JUMP_KEY = 'pdh-saver-sprung', USED_MAX_MS = 600000, JUMP_REST_MS = 30000;
+  var onBoard = window.location.pathname === '/leitstand';
+  function putJump(at, used) {
     try {
-      window.sessionStorage.setItem(JUMP_KEY, JSON.stringify({ at: at, since: Date.now(), idle: idle, user: boot.userKey || '' }));
+      window.sessionStorage.setItem(JUMP_KEY, JSON.stringify({ at: at, since: Date.now(), user: boot.userKey || '',
+        idle: cfg.idle, wake: cfg.wake, lock: cfg.lock, used: used === true }));
       return window.sessionStorage.getItem(JUMP_KEY) !== null;
     } catch (e) { return false; }
+  }
+  function dropJump() {
+    try { window.sessionStorage.removeItem(JUMP_KEY); } catch (e) { /* kein sessionStorage */ }
   }
   function takeJump() {
     try {
       var raw = window.sessionStorage.getItem(JUMP_KEY), now = Date.now();
-      window.sessionStorage.removeItem(JUMP_KEY);
       var j = raw ? JSON.parse(raw) : null;
-      if (!j || sent || !boot.userKey || j.user !== boot.userKey || !(j.at > 0) || j.at > now || !(j.idle > 0) ||
-          !(now - j.since >= 0 && now - j.since < JUMP_MAX_MS)) { return null; }
+      if (!j || sent || !boot.userKey || j.user !== boot.userKey || !(j.at > 0) || !(j.idle > 0) ||
+          (j.used && !(onBoard && now - j.since < USED_MAX_MS))) {
+        dropJump();
+        return null;
+      }
+      if (j.at > now) { j.at = 1; } // Uhr zurückgestellt: im Zweifel abgelaufen
       return j;
     } catch (e) { return null; }
   }
   var jumped = embedded ? null : takeJump();
-
-  // Am Ziel ohne Schoner (Leitstand): bis zum Ende der Wartezeit weiterzählen, dann zur Startseite – dort springt der
-  // Schoner sofort an und entscheidet wie immer (abmelden oder sperren). Bedienung hier und in anderen Fenstern zählt.
-  function watchJumped(j) {
-    var at = j.at, x = -1, y = -1, gone = false;
-    var on = function (ev) {
-      if (!ev || ev.isTrusted !== true) { return; }
-      if (ev.type === 'pointermove') {
-        if (x >= 0 && Math.abs(ev.clientX - x) <= 10 && Math.abs(ev.clientY - y) <= 10) { return; }
-        x = ev.clientX;
-        y = ev.clientY;
-      }
-      at = Date.now();
-      putJump(at, j.idle); // gleich: der nächste Klick kann die Seite wechseln
-    };
-    ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart', 'touchmove', 'input', 'change'].forEach(function (t) {
-      window.addEventListener(t, on, { capture: true, passive: true });
-    });
-    if (channel) {
-      channel.onmessage = function (ev) {
-        var m = ev.data || {};
-        if (m.t === 'aktiv' && Number(m.at) > at) { at = Math.min(Number(m.at), Date.now()); }
-      };
-    }
-    putJump(at, j.idle);
-    window.setInterval(function () {
-      if (gone) { return; }
-      if (document.fullscreenElement) { at = Date.now(); }
-      putJump(at, j.idle); // lädt die Seite von selbst neu, zählt sie weiter
-      if (Date.now() - at >= j.idle) {
-        gone = true;
-        window.location.replace('/');
-      }
-    }, 1000);
+  if (jumped && onBoard && cfg.on !== true) {
+    cfg = boot.saver = { on: true, idle: jumped.idle, wake: jumped.wake, lock: jumped.lock };
   }
+  // Gesprungen und noch nicht bedient: nur eine echte Eingabe zählt, kein Vollbild, Video oder Fokus eines Rahmens.
+  var fresh = !!jumped && !jumped.used;
 
   var idleMs = Number(cfg.idle) * 1000;
   if (cfg.on !== true || embedded || !(idleMs > 0)) {
     // Eingebettet zählt das oberste Fenster. Sonst läuft hier kein Schoner: pdhSaverActive bleibt ungesetzt, damit
     // der Auto-Logout von pdh-app.js an bleibt (pdhSaverOn).
     if (embedded) { window.pdhSaverActive = function () { return false; }; }
-    if (jumped && window.location.pathname !== '/') { watchJumped(jumped); }
+    if (!embedded) { dropJump(); }
     return;
   }
 
@@ -355,18 +347,98 @@
     if (now - lastSent >= 5000 || now - frageSeen < 10000) { beat(now); }
   }
 
-  // Rücksprung fällig: nur ohne nicht gespeicherte Arbeit, nicht am Ziel, vor Ablauf der Wartezeit und solange kein
-  // Fenster über den Schoner entscheidet. lastActive kennt auch die Bedienung der anderen Fenster.
-  var jumpMs = Number(cfg.jump) * 1000, jumpTried = 0;
+  // Rücksprung fällig: nur ohne nicht gespeicherte Arbeit, nicht am Ziel, mit Abstand vor Ablauf der Wartezeit und
+  // solange kein Fenster über den Schoner entscheidet. lastActive kennt auch die Bedienung der anderen Fenster.
+  var jumpMs = Number(cfg.jump) * 1000, jumpTried = 0, going = false;
+  function jumpOk(now) {
+    return !active && !stopped && !pendingShow && !deciding && !starting && now - frageSeen >= 10000 &&
+      now - lastActive >= jumpMs && now - lastActive < idleMs - JUMP_REST_MS;
+  }
   function jumpDue(now) {
-    return jumpMs > 0 && !!boot.idleTarget && window.location.pathname !== boot.idleTarget && now - lastActive >= jumpMs &&
-      now - lastActive < idleMs && !deciding && !starting && now - frageSeen >= 10000 && now - jumpTried >= 60000 &&
-      !dirtyNoted && !checkDirty(now);
+    return jumpMs > 0 && !going && !!boot.idleTarget && window.location.pathname !== boot.idleTarget &&
+      now - jumpTried >= 60000 && jumpOk(now) && !dirtyNoted && !checkDirty(now);
+  }
+  // Erst fragen, ob das PDH antwortet und die Anmeldung noch gilt – sonst bliebe statt des Schoners eine Fehlerseite.
+  function jump(now) {
+    var since = lastActive;
+    jumpTried = now;
+    sessionCheck().then(function (c) {
+      var t = Date.now();
+      if (c.s !== 'ok' || lastActive !== since || !jumpOk(t) || checkDirty(t) || !putJump(lastActive)) {
+        return;
+      }
+      going = true;
+      window.location.assign(boot.idleTarget);
+    });
+  }
+  // Laufenden Sprung abbrechen (Bedienung oder Schoner). Ist die neue Seite schon unterwegs, zählt sie vom Vermerk weiter.
+  function stopJump() {
+    going = false;
+    for (var i = 0; i < streams.length; i++) {
+      if (streams[i].readyState !== 2 && !streams[i].pdhSelfRenew) { liveLost = true; }
+    }
+    try { window.stop(); } catch (e) { /* ohne stop() */ }
+    // Bleibt die Seite offen, ist der Vermerk erledigt (gesperrt: erst mit dem Entsperren bzw. Verwerfen).
+    window.setTimeout(function () { if (!going && !fresh && !active) { dropJump(); } }, 3000);
+  }
+  function liveNote() {
+    if (liveLost && typeof window.setGlobalStatus === 'function') {
+      window.setGlobalStatus('warn', T('Live-Anzeige nach Neuladen wieder aktiv'), 0, T('Live-Anzeige nach Neuladen wieder aktiv'));
+    }
+    liveLost = false;
+  }
+
+  // Zählt diese Eingabe als Bedienung? Nach einem Sprung nur eine echte: kein „blur“ (Fokus wandert in einen Rahmen),
+  // und der Zeiger muss sich bewegen – unter einem ruhenden meldet der Browser beim Laden selbst eine Bewegung.
+  var fx = -1, fy = -1, fdoc = null;
+  function counts(ev) {
+    if (!fresh) {
+      return true;
+    }
+    if (ev.type === 'blur' || ev.type === 'focusin') {
+      return false;
+    }
+    if (ev.type === 'pointermove' || ev.type === 'mousemove') {
+      var d = (ev.target && ev.target.ownerDocument) || document;
+      if (d !== fdoc) {
+        fdoc = d;
+        fx = ev.clientX;
+        fy = ev.clientY;
+        return false;
+      }
+      return Math.abs(ev.clientX - fx) > 10 || Math.abs(ev.clientY - fy) > 10;
+    }
+    return true;
+  }
+  // Bedienung durch die Person.
+  function used(ev) {
+    if (!counts(ev)) {
+      return;
+    }
+    markActive();
+    if (active) {
+      return;
+    }
+    if (fresh) {
+      fresh = false;
+      if (onBoard) { putJump(lastActive, true); } else { dropJump(); }
+    }
+    if (going) { // der Sprung läuft: hier bleiben, nichts Getipptes verlieren
+      putJump(lastActive);
+      stopJump();
+      liveNote();
+    }
   }
 
   // Video, Vollbild, Ziehen und Druck halten den Schoner auf wie eine Bedienung.
   function busyHere() {
-    if (document.fullscreenElement || dragging || printing) {
+    if (dragging || printing) {
+      return true;
+    }
+    if (fresh || (jumped && onBoard)) {
+      return false; // nach einem Rücksprung hält eine Anzeige allein den Schoner nicht auf
+    }
+    if (document.fullscreenElement) {
       return true;
     }
     var media = document.querySelectorAll('video, audio');
@@ -385,7 +457,7 @@
     if (!ev || ev.isTrusted !== true) {
       return;
     }
-    markActive();
+    used(ev);
     if ((ev.type === 'input' || ev.type === 'change') && saverFieldDirty(ev.target)) { noteDirty(true, Date.now()); }
   };
   ['pointerdown', 'keydown', 'wheel', 'touchstart', 'touchmove', 'input', 'change'].forEach(function (t) {
@@ -404,11 +476,11 @@
     if (px < 0 || Math.abs(ev.clientX - px) > 10 || Math.abs(ev.clientY - py) > 10) {
       px = ev.clientX;
       py = ev.clientY;
-      markActive();
+      used(ev);
     }
   }, { capture: true, passive: true });
   document.addEventListener('focusin', function (ev) {
-    if (ev.isTrusted === true && ev.target && ev.target.tagName === 'IFRAME') { markActive(); }
+    if (ev.isTrusted === true && ev.target && ev.target.tagName === 'IFRAME') { used(ev); }
   }, true);
   window.addEventListener('blur', function (ev) {
     if (!ev || ev.isTrusted !== true) {
@@ -416,14 +488,14 @@
     }
     window.setTimeout(function () {
       var a = document.activeElement;
-      if (a && a.tagName === 'IFRAME' && a !== frame) { markActive(); }
+      if (a && a.tagName === 'IFRAME' && a !== frame) { used(ev); }
     }, 0);
   });
   var onDrag = function (on) {
     return function (ev) {
       if (ev.isTrusted === true) {
         dragging = on;
-        markActive();
+        used(ev);
       }
     };
   };
@@ -458,6 +530,7 @@
   }, true);
   function discard(to) {
     leaving = true;
+    dropJump();
     window.onbeforeunload = null;
     window.location.replace(to);
   }
@@ -498,6 +571,11 @@
       return;
     }
     active = true;
+    if (going) { stopJump(); }
+    // Ein Element im Vollbild läge über der Ebene.
+    if (document.fullscreenElement && document.exitFullscreen) {
+      try { Promise.resolve(document.exitFullscreen()).then(null, function () { /* schon beendet */ }); } catch (e) { /* ohne Vollbild */ }
+    }
     lockSeq++; // jede Sperre hat ihre Nummer: verspätete Prüfungen früherer Sperren lösen nichts
     if (!starting) {
       // Läuft noch eine Startanfrage dieses Fensters, bleibt `deciding` bis zu ihrem Ende (sonst startet der Fristpfad
@@ -609,6 +687,8 @@
     active = false;
     swallow = true;
     lastActive = Date.now();
+    fresh = false;
+    if (onBoard && jumped) { putJump(lastActive, true); } else { dropJump(); }
     lastSent = 0;
     if (focusBack && focusBack.focus && document.contains(focusBack)) {
       try { focusBack.focus({ preventScroll: true }); } catch (e) { /* Feld nicht mehr fokussierbar */ }
@@ -617,10 +697,7 @@
     if (tellOthers) { send({ t: 'ende', grund: 'entsperrt' }); }
     beat(Date.now());
     document.dispatchEvent(new CustomEvent('pdh:saver', { detail: { t: 'ende' } }));
-    if (liveLost && typeof window.setGlobalStatus === 'function') {
-      window.setGlobalStatus('warn', T('Live-Anzeige nach Neuladen wieder aktiv'), 0, T('Live-Anzeige nach Neuladen wieder aktiv'));
-    }
-    liveLost = false;
+    liveNote();
   }
 
   // Nur die eigene Ebene (gleiche Herkunft, genau dieser Rahmen) und nur die drei bekannten Werte.
@@ -857,6 +934,7 @@
 
   function decide() {
     deciding = true;
+    if (going) { stopJump(); }
     var since = lastActive;
     adminToolsBusy().then(function (busy) {
       if (!deciding) {
@@ -918,9 +996,10 @@
     if (now - lastActive < idleMs) {
       resetFails(); // Bedienung: die Fehler in Folge zählen neu
     }
+    // Vermerk auf dem Stand halten: auch die Bedienung anderer Fenster zählt, falls sich die Seite neu lädt.
+    if (fresh || going) { putJump(lastActive); } else if (jumped && onBoard) { putJump(lastActive, true); }
     if (jumpDue(now)) {
-      jumpTried = now;
-      if (putJump(lastActive, idleMs)) { window.location.assign(boot.idleTarget); }
+      jump(now);
       return;
     }
     // Eigener Auslöser der 60-s-Grenze: auch eine hängende Folgeanfrage hält die lokale Ebene nicht länger auf.
@@ -954,6 +1033,7 @@
           deciding = false; // ein Fenster mit kleinerer Kennung entscheidet
           myQ = '';
         }
+        beat(now); // ein eben geladenes Fenster kennt die letzte Bedienung hier vielleicht noch nicht
         send({ t: 'antwort', q: m.q, id: myId, dirty: checkDirty(now) });
       } else if (m.t === 'antwort') {
         if (deciding && myQ && m.q === myQ) {
@@ -984,6 +1064,7 @@
           discard('/login');
         } else if (!active) {
           lastActive = now;
+          if (fresh) { putJump(now); }
         }
       }
     };
@@ -994,6 +1075,8 @@
   });
   window.addEventListener('pageshow', function (ev) {
     if (ev.persisted) {
+      going = false;
+      dropJump();
       if (!active) { lastActive = Date.now(); } // zurückgeblättert: wie eine neu geladene Seite
       beat(Date.now());
       checkDirty(Date.now()); // aus dem Zwischenspeicher zurück: Eingaben wieder hinterlegen
