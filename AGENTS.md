@@ -905,6 +905,10 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
    Station**; unterbrochene Wartungen **zählen als überfällig**; Abschnitte je Station im Protokoll-PDF als **Schalter, ab Werk aus**; die KI
    schlägt am Monatsersten **keine** Nachtschicht des Vormonats vor.
 
+8. Reihenfolge (Anwender 01.01.2027): nach QR-Anmeldung (0.82.542) und Antworten (0.82.543) als Nächstes **Update-Rückweg** (erst
+   Kurzentwurf). Grafana-Dashboards zuerst für **Störungen und Stillstand, Wartung und Termine, Material und Lager**. Die App-Farben
+   (`D:\pdh-app`, Zweig `claude/vorgangsfarben`, nur lokal) gehen **zusammen mit der QR-Anmeldung** der App zu GitHub.
+
 ### Abnahmen an echten Systemen (zählen nach 0.90.0, kein Blocker)
 
 SSO mit echtem Anbieter; SSH über das echte Cloudflare-Konto; Bildschirmschoner auf einem Windows-PC; Terminal am
