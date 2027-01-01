@@ -1,0 +1,56 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Am PC anmelden: QR-Code vom PC scannen, Angaben prüfen, Zahl eintippen, mit Passkey bestätigen (qr_login_phone.go). */}}
+<style>
+.qra{display:flex;flex-direction:column;gap:var(--sp-4);max-width:520px;margin:0 auto}
+.qra h1{font-size:var(--fs-xl);margin:0;display:flex;gap:var(--sp-2);align-items:center}
+.qra h2{font-size:var(--fs-lg);margin:0 0 var(--sp-2)}
+.qra p{margin:0 0 var(--sp-2)}
+.qra form{margin:0 0 var(--sp-2)}
+.qra .btn{width:100%;justify-content:center;min-height:48px}
+.qra-note{font-size:var(--fs-sm);color:var(--muted)}
+.qra-msg,.qra-err,.qra-warn{border:1px solid var(--border);border-radius:var(--r-s);padding:var(--sp-2) var(--sp-3);background:var(--bg2)}
+.qra-err{border-color:var(--err);background:var(--err-soft)}
+.qra-warn{border-color:var(--warn);background:var(--warn-soft);margin:0 0 var(--sp-3)}
+.qra dl{display:grid;grid-template-columns:auto 1fr;gap:var(--sp-1) var(--sp-3);margin:0 0 var(--sp-3)}
+.qra dt{color:var(--muted)}
+.qra dd{margin:0;overflow-wrap:anywhere}
+.qra-number{font-size:var(--fs-xl);text-align:center;letter-spacing:.2em;width:100%;margin:var(--sp-1) 0 var(--sp-3)}
+</style>
+<div class="qra">
+  <h1><i class="ti ti-qrcode" aria-hidden="true"></i> {{t "Am PC anmelden"}}</h1>
+  {{with .Msg}}<div data-answer="ok" class="qra-msg" role="status">{{.}}</div>{{end}}
+  {{with .Err}}<div data-answer="err" class="qra-err" role="alert">{{.}}</div>{{end}}
+  {{if not .Own}}<section class="card"><p>{{t "In dieser Anmeldung geht das nicht. Bitte melde dich normal mit deinem Konto an."}}</p></section>
+  {{else if not .On}}<section class="card"><p>{{t "Die Anmeldung per QR-Code ist ausgeschaltet."}}</p></section>
+  {{else if not .Linked}}<section class="card"><p>{{t "Dieses Handy ist nicht verknüpft. Schalte es unter „Zwei-Faktor-Anmeldung“ ein."}}</p><a class="btn btn-primary" href="/zwei-faktor#handy">{{t "Zwei-Faktor-Anmeldung"}}</a></section>
+  {{else if .View}}
+  <section class="card">
+    <h2>{{t "Meldest du dich gerade an diesem PC an?"}}</h2>
+    {{if not .View.SameNet}}<div class="qra-warn" role="alert"><b>{{t "Achtung: anderes Netz."}}</b> {{t "Der PC ist nicht im selben Netz wie dein Handy. Bestätige nur, wenn du selbst davor sitzt."}}</div>{{end}}
+    <dl>
+      <dt>{{t "Browser"}}</dt><dd>{{or .View.Browser (t "unbekannt")}}{{with .View.OS}} · {{.}}{{end}}</dd>
+      <dt>{{t "Adresse"}}</dt><dd>{{or .View.IP (t "unbekannt")}}</dd>
+      <dt>{{t "Zeit"}}</dt><dd>{{.View.At.Local.Format "02.01.2006 15:04"}}</dd>
+    </dl>
+    {{if .Ask}}
+    <form method="post" action="/am-pc-anmelden/bestaetigen" id="pk-confirm" data-ask="{{.Ask}}" data-cancel="{{t "Abgebrochen. Drücke den Knopf noch einmal."}}" data-fail="{{t "Das hat nicht geklappt. Bitte erneut versuchen."}}" data-none="{{t "Dieser Browser oder diese Adresse kann keine Passkeys. Öffne das PDH mit https in einem aktuellen Browser."}}">
+      <input type="hidden" name="code" value="{{.Code}}"><input type="hidden" name="stand" value="{{.Stand}}"><input type="hidden" name="antwort">
+      <label for="qra-number">{{t "Zahl, die der PC zeigt"}}</label>
+      <input class="form-input qra-number" id="qra-number" name="number" required autofocus inputmode="numeric" pattern="[0-9]{2}" maxlength="2" autocomplete="off">
+      <button class="btn btn-primary" type="submit">{{t "Ja, anmelden"}}</button>
+      <p class="qra-note" data-pk-msg role="status" hidden></p>
+    </form>
+    <script src="{{uiURL "pdh-passkey.js"}}"></script>
+    {{else}}<p class="qra-err" role="alert">{{t "Unter dieser Adresse gehen Passkeys nicht."}}</p>{{end}}
+    <form method="post" action="/am-pc-anmelden/ablehnen"><input type="hidden" name="code" value="{{.Code}}"><button class="btn" type="submit">{{t "Nein, ablehnen"}}</button></form>
+    <p class="qra-note">{{t "Warst du das nicht, lehne ab und ändere dein Kennwort."}}</p>
+  </section>
+  {{else}}
+  <section class="card">
+    <p>{{t "Melde dich am PC mit deinem Kennwort an. Dort erscheint ein QR-Code mit einer Zahl. Scanne ihn hier."}}</p>
+    <button type="button" class="btn btn-primary" onclick="pdhScanLive(this.nextElementSibling)"><i class="ti ti-scan" aria-hidden="true"></i> {{t "QR-Code scannen"}}</button><input type="file" data-no-drop data-no-shrink data-scan-only data-scan-to="/am-pc-anmelden?code=" accept="image/*" capture="environment" hidden onchange="pdhScanPhoto(this)">
+  </section>
+  {{end}}
+</div>
+{{end}}

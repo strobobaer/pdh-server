@@ -139,6 +139,7 @@ func (h *Handler) appFeatures(r *http.Request) map[string]bool {
 		"time":     person,
 		"shifts":   h.canPlannerView(r),
 		"chat":     person && h.rbac != nil && h.canChat(r),
+		"qr_login": h.qrLoginOn(r.Context()) && qrAppFits(r), // Anmeldung am PC bestätigen (qr_login_app.go)
 	}
 }
 

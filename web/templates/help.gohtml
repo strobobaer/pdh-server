@@ -4196,7 +4196,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   {{template "hb-shots" (dict "Ref" (index $s "planner") "Can" $can)}}
 </section>
 
-<section class="hb-ch" id="zwei-faktor" data-title="Zwei-Faktor-Anmeldung" data-pages="two_factor">
+<section class="hb-ch" id="zwei-faktor" data-title="Zwei-Faktor-Anmeldung" data-pages="two_factor qr_approve">
   <h2><i class="ti ti-device-mobile-check"></i> Zwei-Faktor-Anmeldung</h2>
   <p>Mit Zwei-Faktor brauchst du beim Anmelden dein Kennwort <b>und</b> einen 6-stelligen Code aus der App <b>Microsoft Authenticator</b>. Die App braucht dafür kein Netz.</p>
   <div class="hb-howto"><b><i class="ti ti-device-mobile-check"></i> So geht's: einrichten</b>
@@ -4237,10 +4237,35 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <li>Benutzt du einen <b>Ersatzcode</b>, entfernt das PDH alle deine Passkeys, meldet die PDH-App auf allen deinen Geräten ab und beendet alle anderen Anmeldungen deines Kontos. Richte die Passkeys danach neu ein.</li>
     <li>Bei Verdacht Zwei-Faktor zurücksetzen (das meldet auch die PDH-App ab) – ein neues Kennwort entfernt Passkeys nicht.</li>
   </ul>
+  <h3>Mit dem Handy am PC anmelden (QR-Code)</h3>
+  <p>Statt den Code abzutippen, scannst du am PC einen QR-Code mit deinem Handy. Dazu muss die Anmeldung per QR-Code eingeschaltet und dein Handy einmal <b>verknüpft</b> sein.</p>
+  <div class="hb-howto"><b><i class="ti ti-link"></i> So geht's: Handy verknüpfen</b>
+    <ol class="hb-steps">
+      <li>Das PDH am Handy als <b>App vom Startbildschirm</b> öffnen und <b>Zwei-Faktor-Anmeldung</b> wählen.</li>
+      <li>Falls noch keiner da ist: für dieses Handy einen <b>Passkey</b> einrichten, wie oben beschrieben.</li>
+      <li>Unter <b>Mit dem Handy am PC anmelden</b> auf <b>Dieses Handy verknüpfen</b> drücken und mit Gesicht, Finger oder PIN bestätigen.</li>
+    </ol>
+  </div>
+  <div class="hb-howto"><b><i class="ti ti-qrcode"></i> So geht's: am PC anmelden</b>
+    <ol class="hb-steps">
+      <li>Am PC mit Benutzername und Kennwort anmelden. Es erscheinen ein QR-Code und eine <b>zweistellige Zahl</b>.</li>
+      <li>Am Handy im Benutzermenü <b>Am PC anmelden</b> wählen und <b>QR-Code scannen</b> drücken.</li>
+      <li>Browser, Adresse und Zeit prüfen. Warnt das Handy vor einem <b>anderen Netz</b>, bestätige nur, wenn du selbst vor dem PC sitzt.</li>
+      <li>Die Zahl vom PC eintippen, <b>Ja, anmelden</b> drücken und mit Gesicht, Finger oder PIN bestätigen. Der PC meldet dich von selbst an.</li>
+    </ol>
+  </div>
+  <ul>
+    <li>Der QR-Code gilt <b>zwei Minuten</b> und nur einmal. Danach drückst du am PC <b>Neuer QR-Code</b>. Auch nach einer falschen Zahl brauchst du einen neuen.</li>
+    <li>Der Code aus der App und dein Passkey gehen weiterhin. Klappt ein Weg nicht, nimm einen anderen.</li>
+    <li>Fragt dein Handy nach einer Anmeldung, die du <b>nicht</b> begonnen hast, drücke <b>Nein, ablehnen</b> und ändere sofort dein Kennwort.</li>
+    <li>Ein Handy <b>entfernst</b> du in der Liste mit Kennwort oder Code. Ist es verloren, entferne auch seinen Passkey.</li>
+    <li>Am Terminal, am Spiegel und beim Anmelden auf einem Handy gibt es keinen QR-Code.</li>
+  </ul>
   <h3>Telefon verloren</h3>
-  <p>Melde dich mit einem Ersatzcode an. Deine Passkeys sind danach entfernt und alle anderen Anmeldungen deines Kontos beendet, auch im Browser des verlorenen Telefons. Auch die <b>PDH-App</b> ist auf allen deinen Geräten abgemeldet. Was dort noch nicht übertragen war, geht verloren. Für das neue Telefon stellst du in der App wieder eine Anfrage. Oder eine Person mit dem Recht <b>Benutzer verwalten</b> gibt auf dieser Seite das eigene Kennwort oder einen Code aus der eigenen App ein und drückt <b>Zurücksetzen</b>. Auch dabei meldet das PDH die PDH-App auf allen Geräten der Person ab. Gibt es nur einen Administrator, führt die IT am Server <code>pdh 2fa-reset BENUTZERNAME</code> aus. Beides wird protokolliert.</p>
+  <p>Melde dich mit einem Ersatzcode an. Deine Passkeys und verknüpften Handys sind danach entfernt und alle anderen Anmeldungen deines Kontos beendet, auch im Browser des verlorenen Telefons. Auch die <b>PDH-App</b> ist auf allen deinen Geräten abgemeldet. Was dort noch nicht übertragen war, geht verloren. Für das neue Telefon stellst du in der App wieder eine Anfrage. Oder eine Person mit dem Recht <b>Benutzer verwalten</b> gibt auf dieser Seite das eigene Kennwort oder einen Code aus der eigenen App ein und drückt <b>Zurücksetzen</b>. Auch dabei meldet das PDH die PDH-App auf allen Geräten der Person ab. Gibt es nur einen Administrator, führt die IT am Server <code>pdh 2fa-reset BENUTZERNAME</code> aus. Beides wird protokolliert.</p>
   <h3>Für alle einschalten</h3>
   <p>Einschalten darf nur ein Administrator mit dem Recht <b>Security</b>, der selbst mit Zwei-Faktor angemeldet ist. Zum <b>Ausschalten</b> fragt das PDH nach deinem Kennwort oder einem Code aus der App. Kommt niemand mehr mit vollen Rechten herein, schaltet die IT die Regel am Server mit <code>pdh 2fa-aus</code> aus. Die Seite zeigt vorher, wie viele Konten Rechte verlieren würden. Das Widget <b>Konten ohne 2FA</b> zeigt den Stand auf der Startseite.</p>
+  <p>Die <b>Anmeldung per QR-Code</b> schaltest du auf derselben Seite ein oder aus. Ab Werk ist sie aus. Einschalten darf, wer das Recht <b>Security</b> hat und selbst mit Zwei-Faktor angemeldet ist; das PDH fragt dabei nach Kennwort oder Code.</p>
   <h3>App vom Startbildschirm</h3>
   <p>Öffnest du das PDH am Handy als App vom Startbildschirm, bleibst du angemeldet, solange du es benutzt. Nach <b>24 Stunden ohne Benutzung</b> meldest du dich neu an.</p>
   {{template "hb-shots" (dict "Ref" (index $s "zwei-faktor") "Can" $can)}}

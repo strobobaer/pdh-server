@@ -438,7 +438,7 @@ func resetTwoFactorTx(ctx context.Context, tx pgx.Tx, uid string) error {
 		endSessionsSQL,
 		`DELETE FROM login_devices WHERE user_id = $1::uuid`,
 		`UPDATE mcp_tokens SET mfa = false, revoked_at = COALESCE(revoked_at, now()) WHERE user_id = $1::uuid`,
-		`UPDATE app_devices SET mfa = false WHERE user_id = $1::uuid`,
+		`UPDATE app_devices SET mfa = false, qr_login_at = NULL WHERE user_id = $1::uuid`,
 		`UPDATE terminal_devices SET mfa = false WHERE user_id = $1::uuid`,
 		`DELETE FROM terminal_pairing_codes WHERE user_id = $1::uuid`,
 	} {

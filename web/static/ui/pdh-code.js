@@ -50,15 +50,18 @@ function pdhTypeCode(question){
   return typed ? typed.trim() : '';
 }
 // Code von einem Foto lesen. Ohne Treffer: Nummer abtippen lassen.
-async function pdhReadBarcode(file){
+async function pdhReadBarcode(file, only){
   const reader = file ? await pdhCodeReader() : null;
+  const fail = () => { alert(pdhCodeT('Kein QR-Code erkannt. Bitte noch einmal versuchen.')); return ''; };
   if(reader){
     try{
       const code = await reader.read(await createImageBitmap(file));
       if(code) return code;
     }catch(e){ /* weiter mit Eingabe */ }
+    if(only) return fail();
     return pdhTypeCode(pdhCodeT(reader.all ? 'Kein Code erkannt. Nummer unter dem Code eintippen:' : 'Kein QR-Code erkannt. Strichcodes kann dieser Browser nicht lesen – Nummer unter dem Code eintippen:'));
   }
+  if(only) return fail();
   return pdhTypeCode(pdhCodeT('Dieser Browser kann keine Codes lesen. Nummer unter dem Code eintippen:'));
 }
 async function scanBarcodeIntoInput(fileInput, targetInputId){
@@ -81,7 +84,8 @@ async function pdhBarcodeLookup(fileInput){
 // Widget „Scannen“ und Menüband „Scannen“: Live-Scan mit der Rückkamera, Treffer → /scan?code=…
 // Ohne Kamera (http, nicht erlaubt, keine da): Foto aufnehmen und daraus lesen.
 // Eine Seite kann ein eigenes Ziel angeben: data-scan-to="/seite?code=" am Foto-Feld. data-scan-fill="Kennung" schreibt den
-// Code stattdessen in dieses Feld (Ereignisse input und pdh:scan) und bleibt auf der Seite.
+// Code stattdessen in dieses Feld (Ereignisse input und pdh:scan) und bleibt auf der Seite. data-scan-only: Der Code hat
+// keine Nummer zum Abtippen (Anmeldung am PC).
 function pdhScanDest(input){ return (input && input.getAttribute('data-scan-to')) || '/scan?code='; }
 function pdhScanField(input){ const id = input && input.getAttribute('data-scan-fill'); return id ? document.getElementById(id) : null; }
 function pdhScanDone(input, code){
@@ -113,6 +117,7 @@ async function pdhScanLive(photoInput){
     '<div class="pdh-scan-btns"><button type="button" class="btn" data-type></button><button type="button" class="btn" data-stop></button></div>';
   const hint = ov.querySelector('.pdh-scan-hint'), type = ov.querySelector('[data-type]'), cancel = ov.querySelector('[data-stop]');
   hint.textContent = pdhCodeT('Kamera startet …'); type.textContent = pdhCodeT('Nummer eintippen'); cancel.textContent = pdhCodeT('Abbrechen');
+  if(photoInput.hasAttribute('data-scan-only')) type.hidden = true;
   document.body.appendChild(ov);
   let done = false, stream = null;
   const key = e => { if(e.key === 'Escape'){ e.preventDefault(); stop(); } };
@@ -167,7 +172,7 @@ async function pdhScanLive(photoInput){
 async function pdhScanPhoto(fileInput){
   if(!fileInput.files || !fileInput.files.length) return;
   try{
-    const code = await pdhReadBarcode(fileInput.files[0]);
+    const code = await pdhReadBarcode(fileInput.files[0], fileInput.hasAttribute('data-scan-only'));
     if(code) pdhScanDone(fileInput, code);
   }finally{ fileInput.value = ''; }
 }

@@ -22,6 +22,7 @@ var (
 		"equipment_capture.gohtml":         1, // Code scannen: wird ausgelesen, nicht gespeichert
 		"inventory.gohtml":                 1, // Barcode fotografieren: wird ausgelesen, nicht gespeichert
 		"inventory_scan.gohtml":            4, // Lieferschein/Teil fotografieren: eigene Aufbereitung
+		"qr_approve.gohtml":                1, // QR-Code vom PC scannen: wird ausgelesen, nicht gespeichert
 		"server_config.gohtml":             3, // Logo, Anmelde- und Arbeitsflächen-Hintergrund (Server prüft Größe und Bildinhalt selbst)
 		"terminal_slide_form.gohtml":       1, // Folie des Terminals (Wandbild, volle Auflösung)
 		"tooling_change.gohtml":            2, // Code scannen (Einsatzstelle, Werkzeug): wird ausgelesen, nicht gespeichert
