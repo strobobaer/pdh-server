@@ -103,7 +103,7 @@ func (h *Handler) terminalLeisteFill(r *http.Request, p *terminalPage, uid strin
 		}
 		for i := range g.Items {
 			it := &g.Items[i]
-			h.leisteRights(r, act, b.ReadOnly, k, it)
+			h.leisteRights(r, p, act, b.ReadOnly, k, it)
 			if act.Card != nil && it.Group != "open" {
 				for _, pe := range it.People {
 					if pe.ID == act.Card.ID {
@@ -143,10 +143,11 @@ func (h *Handler) terminalLeisteFill(r *http.Request, p *terminalPage, uid strin
 }
 
 // leisteRights: darf der Eintrag bearbeitet bzw. fertig gemeldet werden (Rechte wie bei den Vorgängen)?
+// Punkte eines Rundgangs nur mit „Wartungen“ am Terminal (wie beim Speichern, TerminalVorgPunkte).
 // Fertig melden nimmt der Server nur für laufende Vorgänge an (terminalVorgBeendenCore).
-func (h *Handler) leisteRights(r *http.Request, act vorgActor, readOnly bool, k vorgKind, it *vorgItem) {
+func (h *Handler) leisteRights(r *http.Request, p *terminalPage, act vorgActor, readOnly bool, k vorgKind, it *vorgItem) {
 	it.CanAct = !readOnly && h.vorgCanAny(r, act, vorgWorkPerms(k), *it)
-	it.CanPoints = !readOnly && !it.CanAct && act.roundPoints(*it)
+	it.CanPoints = !readOnly && !it.CanAct && p.Fn.Wartungen && act.roundPoints(*it)
 	it.CanDone = it.CanAct && it.Started() && h.vorgCan(r, act, completionKinds[k.Type].DonePerm, *it)
 }
 
@@ -167,7 +168,7 @@ func (h *Handler) leisteSelect(r *http.Request, p *terminalPage, act vorgActor, 
 		b.Notice = vorgNotices["gone"]
 		return nil, "", ""
 	}
-	h.leisteRights(r, act, readOnly, k, &it)
+	h.leisteRights(r, p, act, readOnly, k, &it)
 	if it.Only { // vom Auftrag selbst nichts: keine Beschreibung, keine Abteilung
 		return &it, "", ""
 	}

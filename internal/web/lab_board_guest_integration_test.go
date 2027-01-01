@@ -26,8 +26,17 @@ func TestBoardLabGuest(t *testing.T) {
 	order(e.halle, "GEHEIMTITEL2 "+e.sfx) // zwei Prüfungen, eine Anlage: ein Hinweis
 	order(e.presse, "GEHEIMBAU "+e.sfx)
 	part := e.id(`INSERT INTO infrastructure (name, type, parent_id) VALUES ($1, 'plant', $2::uuid) RETURNING id::text`, "Anbauteil "+e.sfx, e.halle)
-	t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM infrastructure WHERE id = $1::uuid`, part) })
+	t.Cleanup(func() {
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM infrastructure WHERE id = $1::uuid`, part)
+	})
 	order(part, "GEHEIMTEIL "+e.sfx)
+	for range 2 { // zwei Anlagen gleichen Namens: zwei Hinweise
+		pump := e.id(`INSERT INTO infrastructure (name, type, parent_id) VALUES ($1, 'plant', $2::uuid) RETURNING id::text`, "Pumpe "+e.sfx, e.halle)
+		t.Cleanup(func() {
+			_, _ = e.pool.Exec(context.Background(), `DELETE FROM infrastructure WHERE id = $1::uuid`, pump)
+		})
+		order(pump, "GEHEIMPUMPE "+e.sfx)
+	}
 	t.Cleanup(func() {
 		_, _ = e.pool.Exec(context.Background(), `DELETE FROM lab_orders WHERE plan_name = $1`, "GEHEIMPLAN "+e.sfx)
 	})
@@ -64,6 +73,9 @@ func TestBoardLabGuest(t *testing.T) {
 	// Unteranlage: nur ihr Name, nicht die Anlagen darüber
 	if count(d, "Anbauteil "+e.sfx) != 1 || strings.Contains(strings.Join(d.LabHints, "|"), "›") {
 		t.Errorf("Pfad genannt: %v", d.LabHints)
+	}
+	if n := count(d, "Pumpe "+e.sfx); n != 2 {
+		t.Errorf("zwei gleichnamige Anlagen: %d Hinweise", n)
 	}
 	if count(d, presse) != 0 {
 		t.Error("Anlage im Bau genannt")

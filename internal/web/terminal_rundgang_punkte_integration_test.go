@@ -5,6 +5,7 @@ package web
 import (
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"regexp"
 	"strings"
@@ -252,6 +253,16 @@ func TestTerminalRoundFreeHidesOrder(t *testing.T) {
 	x.e.exec(`INSERT INTO terminal_settings (user_id, fn_wartungen) VALUES ($1::uuid, false) ON CONFLICT (user_id) DO UPDATE SET fn_wartungen = false`, x.term)
 	if r := row(); strings.Contains(r, "act=punkte") {
 		t.Error("ohne „Wartungen“: Knopf „Punkte hier“")
+	}
+	// auch ein Rundgang, den die Leiste zeigt, bekommt den Knopf nur mit „Wartungen“
+	for _, on := range []bool{true, false} {
+		it := vorgItem{Type: vorgMaintKind.Type, ID: x.task, Here: "Station hier"}
+		p := &terminalPage{}
+		p.Fn.Wartungen = on
+		x.h.leisteRights(httptest.NewRequest(http.MethodGet, "/terminal/info", nil), p, vorgActor{Free: true, Modus: vorgModusOhneKarte}, false, vorgMaintKind, &it)
+		if it.CanAct || it.CanPoints != on {
+			t.Errorf("„Wartungen“ %v: CanAct %v, CanPoints %v", on, it.CanAct, it.CanPoints)
+		}
 	}
 	for _, typ := range []string{"maintenance", "ticket", ""} {
 		if rec := x.postBar("/terminal/vorgaenge/punkte", typ, x.task, url.Values{"who": {x.anna}, "v:" + own: {"1"}, "o:" + own: {""}, "n:" + own: {"0"}}); rec.Code != http.StatusNotFound {
