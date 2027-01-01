@@ -380,7 +380,7 @@ wenn ein Thema bearbeitet wird. Neue Pakete erhalten hier nur einen kurzen Eintr
 - **`pipi`** (seit 29.12.2026 im neuen Netz: 10.90.90.21, Gateway und DNS 10.90.90.1; noch Testbetrieb, produktiv etwa ab 10.01.2027): aktuell (Anwender 01.01.2027; Version von hier nicht abrufbar). Adresse ist **`https://pipi.online`**
   (Tunnelziel `http://localhost:8090`). Der PDH-Port muss **8090** bleiben: mit 443 aus den Server-Einstellungen startete das PDH am 27.12.
   nicht (nginx belegt den Port); seither steht `PDH_SERVER_PORT=8090` in `/etc/pdh/pdh.env` (hat Vorrang vor der Oberfläche).
-- **Testverbund** (`pdh`, `pdh-server`, Zeuge): 0.82.541 (01.01.2027), Automatik an; Nextcloud 35.0.4, Kernel 7.0.0-56.
+- **Testverbund** (`pdh`, `pdh-server`, Zeuge): 0.82.542 (01.01.2027), Automatik an; Nextcloud 35.0.4, Kernel 7.0.0-56.
 - **10.10.0.202:** am 28.12.2026 vom Anwender neu aufgesetzt (eigenes PDH, 0.82.484, Einrichtung abgeschlossen); ändert nur der Anwender.
 - Browserabnahme der Pakete ab 0.82.302 vom Anwender bestätigt (25.12.2026).
 
@@ -914,6 +914,9 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
    niemand macht sich selbst zum Besitzer (so lassen); „Freier Terminal-Benutzer“ gilt bei Rundgängen außerhalb **nur für die eigene
    Station**; unterbrochene Wartungen **zählen als überfällig**; Abschnitte je Station im Protokoll-PDF als **Schalter, ab Werk aus**; die KI
    schlägt am Monatsersten **keine** Nachtschicht des Vormonats vor.
+   Nachträge 01.01.2027 (mit im Paket 0.82.543): Ruhe am PC = **eigene, kürzere Rücksprungzeit** vor dem Schoner, nur ohne
+   ungespeicherte Eingaben; die KI legt auch beim Abschließen **keinen** Zeitvorschlag mit Beginn im Vormonat an; gebuchte Zeit
+   bleibt im abgelegten Protokoll-PDF weg; für verknüpfte Handys (QR-Anmeldung) **Widget nachbauen**.
 
 8. Reihenfolge (Anwender 01.01.2027): nach QR-Anmeldung (0.82.542) und Antworten (0.82.543) als Nächstes **Update-Rückweg** (erst
    Kurzentwurf). Grafana-Dashboards zuerst für **Störungen und Stillstand, Wartung und Termine, Material und Lager**. Die App-Farben
