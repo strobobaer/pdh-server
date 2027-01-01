@@ -9,12 +9,27 @@
 .app-inst-qr svg{display:block;width:100%;height:auto}
 .app-inst-url{text-align:center;font-size:12px;color:var(--muted);overflow-wrap:anywhere;margin-bottom:14px}
 .app-inst-stores{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-bottom:6px}
+.app-pair{margin-bottom:14px;text-align:center}
+.app-pair [hidden]{display:none}
+.app-pair-msg{min-height:20px;margin:0}
 .app-inst-steps{margin:0;padding-left:20px;font-size:14px;line-height:1.6}
 </style>
 <div class="app-inst">
   <h1><i class="ti ti-device-mobile"></i> {{t "App installieren"}}</h1>
+  {{if .SelfSetup}}
+  <div class="card app-pair" id="app-pair" data-url="/app/install/code" data-wait="{{t "Warte auf das Telefon …"}}" data-used="{{t "Das Telefon ist verbunden."}}" data-expired="{{t "Der QR-Code ist abgelaufen. Bitte einen neuen anzeigen."}}" data-fail="{{t "Der QR-Code konnte nicht erzeugt werden."}}" data-again="{{t "Neuen QR-Code anzeigen"}}">
+    <div class="card-title"><span><i class="ti ti-link"></i> {{t "Telefon mit meinem Konto verbinden"}}</span></div>
+    <p class="rec-sub" style="margin-bottom:10px">{{t "QR-Code anzeigen, in der App „QR-Code scannen“ drücken und den Code scannen. Danach ist die App für dich eingerichtet."}}</p>
+    <div class="app-inst-qr" role="img" aria-label="{{t "QR-Code zum Verbinden des Telefons"}}" data-pair-qr hidden></div>
+    <p class="rec-sub app-pair-msg" role="status" data-pair-msg></p>
+    <button class="btn btn-primary" type="button" data-pair-show><i class="ti ti-qrcode"></i> <span data-pair-label>{{t "QR-Code anzeigen"}}</span></button>
+    <p class="rec-sub" style="margin-top:10px">{{t "Der Code gilt zehn Minuten und nur für ein Telefon. Zeige ihn niemandem: Wer ihn scannt, arbeitet in der App mit deinem Konto."}}</p>
+  </div>
+  <script src="{{uiURL "pdh-app-setup.js"}}" defer></script>
+  {{end}}
+  {{if and .SelfSetup .Available}}<h2 style="font-size:15px;margin:18px 0 10px">{{t "App noch nicht auf dem Telefon?"}}</h2>{{end}}
   {{if not .Available}}
-  <div class="card"><p class="rec-sub" role="status"><i class="ti ti-info-circle"></i> {{t "Die App ist noch nicht verfügbar."}}</p></div>
+  <div class="card"><p class="rec-sub" role="status"><i class="ti ti-info-circle"></i> {{if .SelfSetup}}{{t "Hier liegt noch keine App zum Herunterladen. Ist sie schon auf dem Telefon, kannst du sie oben verbinden."}}{{else}}{{t "Die App ist noch nicht verfügbar."}}{{end}}</p></div>
   {{else}}
   <div class="card" style="margin-bottom:14px;text-align:center">
     <p class="rec-sub" style="margin-bottom:10px">{{t "Mit der Kamera des Telefons scannen:"}}</p>
@@ -34,7 +49,7 @@
     <ol class="app-inst-steps">
       {{if or .IOS .Android}}<li>{{t "QR-Code mit der Kamera scannen und die Seite öffnen. Dort die App aus dem Store installieren."}}</li>{{end}}
       {{if .Package}}<li>{{t "Android ohne Store: QR-Code scannen, „App für Android herunterladen“ drücken und die Datei öffnen. Fragt Android nach, die Installation aus dieser Quelle erlauben."}}</li>{{end}}
-      <li>{{t "App öffnen, Zugang anfragen und den angezeigten Code an die App-Administratoren weitergeben. Nach der Freigabe ist die App einsatzbereit."}}</li>
+      {{if .SelfSetup}}<li>{{t "App öffnen und das Telefon oben mit deinem Konto verbinden."}}</li>{{else}}<li>{{t "App öffnen, Zugang anfragen und den angezeigten Code an die App-Administratoren weitergeben. Nach der Freigabe ist die App einsatzbereit."}}</li>{{end}}
     </ol>
   </div>
   {{end}}

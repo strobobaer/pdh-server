@@ -120,6 +120,7 @@ type appSetupPage struct {
 	Package string       // APK von diesem Server laden (nur mit gültigem Ladeschlüssel)
 	Expired bool         // APK liegt bereit, der Ladeschlüssel fehlt oder ist abgelaufen
 	OpenURL template.URL // pdh://setup?d=<Host>; selbst erzeugt, daher vertrauenswürdig
+	Host    string       // für den Link mit Einrichtungscode (pdh-app-setup.js liest ihn hinter „#“)
 }
 
 func (p appSetupPage) Language() string { return p.Lang }
@@ -133,22 +134,30 @@ func appStoreLink(s string) string {
 	return ""
 }
 
-// appStoreConfigured: ist mindestens eine gültige Store-Adresse (iOS oder Android) eingetragen oder die APK abgelegt?
-// Eine Abfrage; ohne beides gibt es für die App nichts zu installieren.
-func (h *Handler) appStoreConfigured(ctx context.Context) bool {
+// appInstallState: lässt sich die App installieren (gültige Store-Adresse oder abgelegte APK), und darf man sein Telefon per
+// QR-Code selbst einrichten? Eine Abfrage für das Benutzermenü; ohne beides gibt es dort nichts zu tun.
+func (h *Handler) appInstallState(ctx context.Context) (installable, selfSetup bool) {
 	rows, err := h.db.Query(ctx, `SELECT key, value FROM app_settings WHERE key = ANY($1)`,
-		[]string{keyAppStorePrefix + "ios", keyAppStorePrefix + "android", keyAppPackage})
+		[]string{keyAppStorePrefix + "ios", keyAppStorePrefix + "android", keyAppPackage, keyAppSelfSetup})
 	if err != nil {
-		return false
+		return false, false
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var k, v string
-		if rows.Scan(&k, &v) == nil && (appStoreLink(v) != "" || (k == keyAppPackage && v != "")) {
-			return true
+		if rows.Scan(&k, &v) != nil {
+			continue
+		}
+		switch k {
+		case keyAppSelfSetup:
+			selfSetup = v == "1"
+		case keyAppPackage:
+			installable = installable || v != ""
+		default:
+			installable = installable || appStoreLink(v) != ""
 		}
 	}
-	return false
+	return installable, selfSetup
 }
 
 // AppSetupPage: GET /app/setup (ohne Anmeldung).
@@ -159,7 +168,7 @@ func (h *Handler) AppSetupPage(w http.ResponseWriter, r *http.Request) {
 		host = u.Host
 	}
 	p := appSetupPage{
-		Lang: lang, Brand: h.branding(),
+		Lang: lang, Brand: h.branding(), Host: host,
 		IOS:     appStoreLink(h.appSetting(r.Context(), keyAppStorePrefix+"ios", "")),
 		Android: appStoreLink(h.appSetting(r.Context(), keyAppStorePrefix+"android", "")),
 		OpenURL: template.URL("pdh://setup?d=" + url.QueryEscape(host)),

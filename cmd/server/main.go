@@ -622,6 +622,7 @@ func main() {
 	r.Get("/api/app/v1/departments", webHandler.AppDepartmentsAPI)
 	r.Post("/api/app/v1/requests", webHandler.AppRequestCreateAPI)
 	r.Get("/api/app/v1/requests/{id}", webHandler.AppRequestStatusAPI)
+	r.Post("/api/app/v1/setup", webHandler.AppSetupAPI) // per QR-Code einrichten (app_setup_code.go)
 	r.Get("/app/setup", webHandler.AppSetupPage)
 	r.Get("/app/setup/android.apk", webHandler.AppPackageDownload)
 	// Angemeldete App-Schnittstellen: Token + Signatur + Sperre + Mindestversion + app.use.

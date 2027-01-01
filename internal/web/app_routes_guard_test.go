@@ -14,6 +14,7 @@ var appOpenRoutes = map[string]string{
 	"Get /api/app/v1/branding":      "Erscheinungsbild vor der Anmeldung",
 	"Get /api/app/v1/departments":   "Abteilungsnamen zur Auswahl beim Anfragen des Zugangs",
 	"Post /api/app/v1/requests":     "Zugang anfragen (noch kein Gerät), mit eigener Begrenzung",
+	"Post /api/app/v1/setup":        "Einrichtungscode einlösen (noch kein Gerät), signiert mit dem neuen Schlüssel, mit Begrenzung und eigener Sperre bei Spiegel und Wartung (im Handler)",
 	"Get /api/app/v1/requests/{id}": "Stand der Anfrage, signiert mit dem Schlüssel der Anfrage (im Handler)",
 }
 
