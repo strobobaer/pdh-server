@@ -22,6 +22,8 @@ im Kapitel „Versionen & Updates“ an.
 
 - Die Anmeldung per QR-Code ist ab Werk aus. Einschalten darf sie nur, wer das Recht „Security“ hat und selbst mit Zwei-Faktor angemeldet ist.
 - Ein QR-Code gilt zwei Minuten, nur einmal und nur für den Browser, der ihn zeigt. Das Handy zeigt vorher Browser, Adresse und Zeit und warnt, wenn der PC in einem anderen Netz ist.
+- In der PDH-App verlangt das Einschalten der QR-Anmeldung einen Code aus deiner Authenticator-App. Ein Gerät, das jemand anderes für dich freigegeben hat, kann deine Anmeldung deshalb nicht bestätigen.
+- Entfernst du ein Handy, gelten offene QR-Codes und alte Bestätigungen nicht mehr. Lehnst du zu spät ab, sagt dir das Handy, dass der PC schon angemeldet ist.
 - Wird ein Handy verknüpft oder entfernt, bekommst du eine Nachricht. Ersatzcode und Zurücksetzen entfernen auch verknüpfte Handys.
 
 ## [0.82.541] – 2027-01-01

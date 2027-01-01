@@ -11343,5 +11343,6 @@
  "Dieses Handy ist verknüpft. Im Benutzermenü steht jetzt „Am PC anmelden“.": "Овој телефон е поврзан. Во корисничкото мени сега стои „Најава на компјутер“.",
  "Das Handy bestätigt keine Anmeldungen am PC mehr.": "Телефонот повеќе не потврдува најави на компјутер.",
  "Verknüpfen geht nur am Handy im installierten PDH.": "Поврзувањето работи само на телефонот во инсталираниот PDH.",
- "Der Passkey wurde nicht angenommen. Nimm den QR-Code oder den Code aus der App.": "Пристапниот клуч не е прифатен. Користи го QR-кодот или кодот од апликацијата."
+ "Der Passkey wurde nicht angenommen. Nimm den QR-Code oder den Code aus der App.": "Пристапниот клуч не е прифатен. Користи го QR-кодот или кодот од апликацијата.",
+ "Zu spät: Der PC ist bereits angemeldet. Warst du das nicht, beende alle Anmeldungen deines Kontos und ändere sofort dein Kennwort.": "Предоцна: компјутерот е веќе најавен. Ако не си бил ти, заврши ги сите најави на твојата сметка и веднаш смени ја лозинката."
 }

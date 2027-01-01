@@ -11343,5 +11343,6 @@
  "Dieses Handy ist verknüpft. Im Benutzermenü steht jetzt „Am PC anmelden“.": "Bu telefon bağlı. Kullanıcı menüsünde artık “Bilgisayarda oturum aç” var.",
  "Das Handy bestätigt keine Anmeldungen am PC mehr.": "Telefon artık bilgisayardaki oturum açmaları onaylamıyor.",
  "Verknüpfen geht nur am Handy im installierten PDH.": "Bağlama yalnızca telefonda yüklü PDH'de yapılabilir.",
- "Der Passkey wurde nicht angenommen. Nimm den QR-Code oder den Code aus der App.": "Geçiş anahtarı kabul edilmedi. QR kodunu veya uygulamadaki kodu kullan."
+ "Der Passkey wurde nicht angenommen. Nimm den QR-Code oder den Code aus der App.": "Geçiş anahtarı kabul edilmedi. QR kodunu veya uygulamadaki kodu kullan.",
+ "Zu spät: Der PC ist bereits angemeldet. Warst du das nicht, beende alle Anmeldungen deines Kontos und ändere sofort dein Kennwort.": "Çok geç: Bilgisayarda oturum zaten açıldı. Bu sen değilsen hesabının tüm oturumlarını sonlandır ve parolanı hemen değiştir."
 }

@@ -2419,6 +2419,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/login/qr/status", h.LoginQRStatus)
 	r.Post("/login/qr", h.LoginQRPost)
 	r.Get("/am-pc-anmelden", h.QRApprovePage) // am Handy bestätigen (qr_login_phone.go)
+	r.Post("/am-pc-anmelden", h.QRApproveScan)
 	r.Post("/am-pc-anmelden/bestaetigen", h.QRApproveConfirm)
 	r.Post("/am-pc-anmelden/ablehnen", h.QRApproveReject)
 	r.Post("/session/aktiv", h.SessionActive) // gleitende Frist der installierten Web-App

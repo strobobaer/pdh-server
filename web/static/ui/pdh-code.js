@@ -86,10 +86,19 @@ async function pdhBarcodeLookup(fileInput){
 // Eine Seite kann ein eigenes Ziel angeben: data-scan-to="/seite?code=" am Foto-Feld. data-scan-fill="Kennung" schreibt den
 // Code stattdessen in dieses Feld (Ereignisse input und pdh:scan) und bleibt auf der Seite. data-scan-only: Der Code hat
 // keine Nummer zum Abtippen (Anmeldung am PC).
+// Der QR-Code einer Anmeldung am PC („pdh-login:…“) geht immer als Formular an /am-pc-anmelden, nie in die Adresse: Der
+// Server nimmt ihn nur von einer Seite des PDH an.
 function pdhScanDest(input){ return (input && input.getAttribute('data-scan-to')) || '/scan?code='; }
 function pdhScanField(input){ const id = input && input.getAttribute('data-scan-fill'); return id ? document.getElementById(id) : null; }
 function pdhScanDone(input, code){
   const field = pdhScanField(input);
+  if(!field && (input.hasAttribute('data-scan-only') || (/^\s*pdh-login:/.test(code) && !input.hasAttribute('data-scan-to')))){
+    const form = document.createElement('form'), val = document.createElement('input');
+    form.method = 'post'; form.action = '/am-pc-anmelden'; form.hidden = true;
+    val.type = 'hidden'; val.name = 'code'; val.value = code;
+    form.append(val); document.body.appendChild(form); form.submit();
+    return;
+  }
   if(!field){ location.href = pdhScanDest(input) + encodeURIComponent(code); return; }
   field.value = code; field.dispatchEvent(new Event('input', {bubbles: true})); field.dispatchEvent(new CustomEvent('pdh:scan', {bubbles: true})); field.focus();
   if(field.hasAttribute('data-scan-go')) field.form.submit(); // Suchfeld: gleich suchen

@@ -35,7 +35,8 @@ Schnittstelle aus `docs/app-qr-anmeldung-api.md`.
 | `POST /login/qr/start` | neuer QR-Code samt Zahl (JSON), ersetzt den vorigen dieser halben Anmeldung |
 | `GET /login/qr/status?id=` | Stand: `open`, `scanned`, `approved`, `rejected`, `wrong`, `expired` |
 | `POST /login/qr` | abschließen |
-| `GET /am-pc-anmelden[?code=]` | Seite am Handy: scannen, Angaben ansehen |
+| `GET /am-pc-anmelden` | Seite am Handy: scannen; ein Code in der Adresse zählt nicht |
+| `POST /am-pc-anmelden` | gescannter Code, nur von einer Seite des PDH: Angaben ansehen |
 | `POST /am-pc-anmelden/bestaetigen`, `/ablehnen` | mit Passkey und Zahl bzw. ohne |
 | `POST /zwei-faktor/handy/verknuepfen`, `/zwei-faktor/handy/{art}/{id}/entfernen`, `/zwei-faktor/qr-schalter` | Verwaltung |
 | `/api/app/v1/login-qr…` | dasselbe für die PDH-App |

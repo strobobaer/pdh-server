@@ -35,6 +35,7 @@ var qrPhoneTexts = map[string]string{
 	qrWrong:     "Die Zahl war falsch. Lass dir am PC einen neuen QR-Code zeigen.",
 	qrExpired:   "Dieser QR-Code gilt nicht mehr. Lass dir am PC einen neuen zeigen.",
 	qrUnknown:   "Dieser QR-Code gehört nicht zu einer Anmeldung deines Kontos.",
+	qrUsed:      "Zu spät: Der PC ist bereits angemeldet. Warst du das nicht, beende alle Anmeldungen deines Kontos und ändere sofort dein Kennwort.",
 	qrNoPhone:   "Dieses Handy ist nicht verknüpft. Schalte es unter „Zwei-Faktor-Anmeldung“ ein.",
 	"passkey":   "Das Handy hat dich nicht bestätigt. Bitte erneut versuchen.",
 	"abgelehnt": "Die Anmeldung wurde bereits abgelehnt.",
@@ -228,14 +229,54 @@ func (h *Handler) qrApproveFill(w http.ResponseWriter, r *http.Request, u *users
 	return nil
 }
 
-// QRApprovePage: GET /am-pc-anmelden[?code=].
+// QRApprovePage: GET /am-pc-anmelden – zum Scannen. Ein Code in der Adresse zählt nicht (ein fremder Link könnte sonst die
+// Frage nach der Bestätigung öffnen). „Bestätigt“ und „abgelehnt“ stehen hier nur mit der Kennung einer eigenen Anfrage,
+// die wirklich so steht (?vorgang=).
 func (h *Handler) QRApprovePage(w http.ResponseWriter, r *http.Request) {
 	q, lang := r.URL.Query(), h.requestLang(r)
-	h.qrApproveShow(w, r, q.Get("code"), tr(lang, qrPhoneTexts[q.Get("msg")]), tr(lang, qrPhoneTexts[q.Get("err")]))
+	msg, bad := "", q.Get("err")
+	if bad == qrOK || bad == qrRejected {
+		bad = ""
+	}
+	if id := q.Get("vorgang"); id != "" {
+		if u, _, own := h.twoFactorActor(r); own && h.qrLoginOn(r.Context()) {
+			switch state, err := h.qrDone(r.Context(), u.ID, id); {
+			case err != nil:
+				componentLog("auth").Error().Err(err).Msg("qr-anmeldung: ergebnis lesen")
+				bad = "fehler"
+			case state == qrOK || state == qrRejected:
+				msg = state
+			case state == qrExpired:
+				bad = qrExpired
+			}
+		}
+	}
+	h.qrApproveShow(w, r, "", tr(lang, qrPhoneTexts[msg]), tr(lang, qrPhoneTexts[bad]))
+}
+
+// QRApproveScan: POST /am-pc-anmelden – der eben gescannte Code. Nur von einer Seite des PDH (pdhScanDone in pdh-code.js);
+// sonst bleibt es beim Scannen.
+func (h *Handler) QRApproveScan(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, passkeyBodyMax)
+	code := ""
+	if !h.qrForeign(r) {
+		if code = strings.TrimSpace(r.PostFormValue("code")); code == "" {
+			code = "-" // nichts Lesbares gescannt: „gehört nicht zu einer Anmeldung deines Kontos“
+		}
+	}
+	h.qrApproveShow(w, r, code, "", "")
 }
 
 func qrApproveBack(w http.ResponseWriter, r *http.Request, key, value string) {
 	http.Redirect(w, r, qrPhonePath+"?"+key+"="+value, http.StatusSeeOther)
+}
+
+// qrIDOf: Kennung der Anfrage zu einem Code für die Weiterleitung; "" = nicht lesbar (dann ohne Meldung).
+func (h *Handler) qrIDOf(ctx context.Context, uid, code string) (id string) {
+	if err := h.db.QueryRow(ctx, `SELECT id::text FROM login_qr_requests WHERE code_hash = $1 AND user_id = $2::uuid`, qrCodeHash(code), uid).Scan(&id); err != nil {
+		componentLog("auth").Warn().Err(err).Msg("qr-anmeldung: kennung der anfrage")
+	}
+	return id
 }
 
 // QRApproveConfirm: POST /am-pc-anmelden/bestaetigen – Passkey des verknüpften Handys und die Zahl vom PC.
@@ -272,7 +313,7 @@ func (h *Handler) QRApproveConfirm(w http.ResponseWriter, r *http.Request) {
 	}
 	if res.OK {
 		authLog(r, true, "qr-code", u.Username, u.ID, qrName(u), "am handy bestätigt: "+phone)
-		qrApproveBack(w, r, "msg", qrOK)
+		qrApproveBack(w, r, "vorgang", h.qrIDOf(r.Context(), u.ID, code))
 		return
 	}
 	if why == "" && state == "passkey" {
@@ -292,7 +333,8 @@ func (h *Handler) QRApproveConfirm(w http.ResponseWriter, r *http.Request) {
 	h.qrApproveShow(w, r, code, "", text)
 }
 
-// QRApproveReject: POST /am-pc-anmelden/ablehnen – ohne weiteren Nachweis.
+// QRApproveReject: POST /am-pc-anmelden/ablehnen – ohne weiteren Nachweis, aber wie die Angaben zum PC nur mit verknüpftem
+// Handy.
 func (h *Handler) QRApproveReject(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, passkeyBodyMax)
 	u, _, own := h.twoFactorActor(r)
@@ -300,18 +342,27 @@ func (h *Handler) QRApproveReject(w http.ResponseWriter, r *http.Request) {
 		qrApproveBack(w, r, "err", "fehler")
 		return
 	}
-	v, err := h.qrReject(r.Context(), u.ID, r.PostFormValue("code"))
+	var linked bool
+	err := h.db.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM login_qr_phones WHERE user_id = $1::uuid)`, u.ID).Scan(&linked)
+	if err == nil && !linked {
+		qrApproveBack(w, r, "err", qrNoPhone)
+		return
+	}
+	var v qrView
+	if err == nil {
+		v, err = h.qrReject(r.Context(), u.ID, r.PostFormValue("code"))
+	}
 	if err != nil {
 		componentLog("auth").Error().Err(err).Msg("qr-anmeldung: ablehnen")
 		qrApproveBack(w, r, "err", "fehler")
 		return
 	}
+	authLog(r, false, "qr-code", u.Username, u.ID, qrName(u), v.rejectNote())
 	if v.State != qrRejected {
-		qrApproveBack(w, r, "err", qrExpired)
+		qrApproveBack(w, r, "err", v.State)
 		return
 	}
-	authLog(r, false, "qr-code", u.Username, u.ID, qrName(u), "am handy abgelehnt, pc: "+v.PC())
-	qrApproveBack(w, r, "msg", qrRejected)
+	qrApproveBack(w, r, "vorgang", v.ID)
 }
 
 // ── Seite „Zwei-Faktor-Anmeldung“ ────────────────────────────
@@ -391,8 +442,8 @@ func (h *Handler) QRPhoneRemove(w http.ResponseWriter, r *http.Request) {
 	if kind == "app" {
 		name, err = h.qrAppLink(r.Context(), u.ID, id, false)
 	} else {
-		err = h.db.QueryRow(r.Context(), `DELETE FROM login_qr_phones l USING user_passkeys k WHERE k.id = l.passkey_id
-			AND l.id = $1::uuid AND l.user_id = $2::uuid RETURNING k.name`, id, u.ID).Scan(&name)
+		name, err = h.qrUnlink(r.Context(), u.ID, `DELETE FROM login_qr_phones l USING user_passkeys k WHERE k.id = l.passkey_id
+			AND l.id = $1::uuid AND l.user_id = $2::uuid RETURNING k.name`, id)
 	}
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		componentLog("auth").Error().Err(err).Msg("qr-anmeldung: handy entfernen")
@@ -409,12 +460,27 @@ func (h *Handler) QRPhoneRemove(w http.ResponseWriter, r *http.Request) {
 // qrAppLink schaltet die QR-Anmeldung an einem App-Gerät der Person ein oder aus; pgx.ErrNoRows: Gerät ungeeignet
 // (gesperrt, Team-Gerät, ohne zweiten Faktor) oder schon aus.
 func (h *Handler) qrAppLink(ctx context.Context, uid, device string, on bool) (name string, err error) {
-	q := `UPDATE app_devices SET qr_login_at = NULL WHERE id = $1::uuid AND user_id = $2::uuid AND qr_login_at IS NOT NULL`
-	if on {
-		q = `UPDATE app_devices SET qr_login_at = COALESCE(qr_login_at, now()) WHERE id = $1::uuid AND user_id = $2::uuid
-			AND revoked_at IS NULL AND mfa AND NOT team`
+	const back = ` RETURNING COALESCE(NULLIF(trim(label), ''), 'PDH-App')`
+	if !on {
+		return h.qrUnlink(ctx, uid, `UPDATE app_devices SET qr_login_at = NULL WHERE id = $1::uuid AND user_id = $2::uuid AND qr_login_at IS NOT NULL`+back, device)
 	}
-	err = h.db.QueryRow(ctx, q+` RETURNING COALESCE(NULLIF(trim(label), ''), 'PDH-App')`, device, uid).Scan(&name)
+	err = h.db.QueryRow(ctx, `UPDATE app_devices SET qr_login_at = COALESCE(qr_login_at, now()) WHERE id = $1::uuid AND user_id = $2::uuid
+		AND revoked_at IS NULL AND mfa AND NOT team`+back, device, uid).Scan(&name)
+	return name, err
+}
+
+// qrUnlink entfernt ein Handy (q mit Kennung und Person, liefert den Namen) und macht in derselben Transaktion alle offenen
+// und bestätigten Anfragen ungültig.
+func (h *Handler) qrUnlink(ctx context.Context, uid, q, id string) (name string, err error) {
+	err = pgx.BeginFunc(ctx, h.db, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM user_totp WHERE user_id = $1::uuid FOR UPDATE`, uid); err != nil { // Sperrreihenfolge, hält qrApprove und qrStart auf
+			return err
+		}
+		if err := tx.QueryRow(ctx, q, id, uid).Scan(&name); err != nil {
+			return err
+		}
+		return qrDropOpen(ctx, tx, uid)
+	})
 	return name, err
 }
 

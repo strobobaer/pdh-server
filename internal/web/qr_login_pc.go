@@ -20,6 +20,12 @@ const (
 	msgPasskeyBadQR  = "Der Passkey wurde nicht angenommen. Nimm den QR-Code oder den Code aus der App."
 )
 
+// qrForeign: Anfrage einer fremden Seite? Die allgemeine Herkunftsprüfung (csrf.go) greift nur mit Sitzungs-Cookie; am PC
+// gibt es bis zum Abschluss nur das Cookie der halben Anmeldung.
+func (h *Handler) qrForeign(r *http.Request) bool {
+	return foreignOriginWith(r, h.mailConfig().PublicURL, h.secCfg().Hosts, privateRemote(r))
+}
+
 // qrAtTerminal: Anfrage von einem Terminal (Gerätesitzung, PDH-Sitzung am Terminal, eigener Zugang bei Cloudflare)?
 func (h *Handler) qrAtTerminal(r *http.Request) bool {
 	if v, ok := warpVisitOf(r); ok && v.Device != "" {
@@ -42,6 +48,10 @@ func (h *Handler) qrOffered(r *http.Request, p *pendingLogin) bool {
 
 // LoginQRStart: POST /login/qr/start – neuer QR-Code samt Zahl.
 func (h *Handler) LoginQRStart(w http.ResponseWriter, r *http.Request) {
+	if h.qrForeign(r) {
+		terminalJSON(w, http.StatusForbidden, map[string]string{"state": "error"})
+		return
+	}
 	p := h.secondStepUser(r)
 	if p == nil {
 		terminalJSON(w, http.StatusUnauthorized, map[string]string{"state": "login"})
@@ -87,6 +97,10 @@ func (h *Handler) LoginQRStatus(w http.ResponseWriter, r *http.Request) {
 // LoginQRPost: POST /login/qr – die bestätigte Anfrage einlösen; erst danach entsteht die Sitzung.
 func (h *Handler) LoginQRPost(w http.ResponseWriter, r *http.Request) {
 	tfaNoStore(w)
+	if h.qrForeign(r) {
+		http.Error(w, tr(h.requestLang(r), "Anfrage von fremder Seite abgewiesen"), http.StatusForbidden)
+		return
+	}
 	_ = r.ParseForm()
 	p := h.secondStepUser(r)
 	if p == nil || p.Enrol != "" {

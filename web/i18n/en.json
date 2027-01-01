@@ -11343,5 +11343,6 @@
  "Dieses Handy ist verknüpft. Im Benutzermenü steht jetzt „Am PC anmelden“.": "This phone is linked. The user menu now shows “Sign in on the PC”.",
  "Das Handy bestätigt keine Anmeldungen am PC mehr.": "The phone no longer confirms sign-ins on the PC.",
  "Verknüpfen geht nur am Handy im installierten PDH.": "Linking only works on the phone in the installed PDH.",
- "Der Passkey wurde nicht angenommen. Nimm den QR-Code oder den Code aus der App.": "The passkey was not accepted. Use the QR code or the code from the app."
+ "Der Passkey wurde nicht angenommen. Nimm den QR-Code oder den Code aus der App.": "The passkey was not accepted. Use the QR code or the code from the app.",
+ "Zu spät: Der PC ist bereits angemeldet. Warst du das nicht, beende alle Anmeldungen deines Kontos und ändere sofort dein Kennwort.": "Too late: The PC is already signed in. If this was not you, end all sign-ins of your account and change your password immediately."
 }

@@ -141,15 +141,32 @@ func (f *qrEnv) finish(p *http.Cookie, id string) *httptest.ResponseRecorder {
 // approve: am Handy öffnen und mit der Zahl bestätigen; liefert das Ende der Adresse.
 func (f *qrEnv) approve(code, number string) string {
 	f.t.Helper()
-	page := f.phone(f.h.QRApprovePage, qrPhonePath+"?code="+url.QueryEscape(code), nil, f.tok).Body.String()
+	page := f.phone(f.h.QRApproveScan, qrPhonePath, url.Values{"code": {code}}, f.tok).Body.String()
 	ch, stand := qrQuestion(f.t, page)
 	return f.answer(code, number, stand, f.key.sign(ch))
 }
 
 func (f *qrEnv) answer(code, number, stand, ans string) string {
 	rec := f.phone(f.h.QRApproveConfirm, qrPhonePath+"/bestaetigen", url.Values{"code": {code}, "number": {number}, "stand": {stand}, "antwort": {ans}}, f.tok)
+	return f.outcome(rec)
+}
+
+// outcome: Ende der Adresse; eine Kennung wird zu dem, was die Seite dafür anzeigt („msg=approved“, „msg=rejected“).
+func (f *qrEnv) outcome(rec *httptest.ResponseRecorder) string {
 	_, q, _ := strings.Cut(rec.Header().Get("Location"), "?")
+	if strings.HasPrefix(q, "vorgang=") {
+		body := f.phone(f.h.QRApprovePage, qrPhonePath+"?"+q, nil, f.tok).Body.String()
+		for _, s := range []string{qrOK, qrRejected} {
+			if strings.Contains(body, qrPhoneTexts[s]) {
+				return "msg=" + s
+			}
+		}
+	}
 	return q
+}
+
+func (f *qrEnv) reject(code string) string {
+	return f.outcome(f.phone(f.h.QRApproveReject, qrPhonePath+"/ablehnen", url.Values{"code": {code}}, f.tok))
 }
 
 func (f *qrEnv) denied(what string, p *http.Cookie, id string) {
@@ -185,7 +202,7 @@ func TestQRLoginFlow(t *testing.T) {
 		t.Errorf("neu: %s", s)
 	}
 	f.denied("noch nicht bestätigt", p, id)
-	page := f.phone(f.h.QRApprovePage, qrPhonePath+"?code="+url.QueryEscape(code), nil, f.tok).Body.String()
+	page := f.phone(f.h.QRApproveScan, qrPhonePath, url.Values{"code": {code}}, f.tok).Body.String()
 	for _, w := range []string{"Edge · Windows", `action="/am-pc-anmelden/ablehnen"`} {
 		if !strings.Contains(page, w) {
 			t.Errorf("Angaben am Handy ohne %q", w)
@@ -268,14 +285,14 @@ func TestQRLoginOtherPerson(t *testing.T) {
 	g.key = g.passkey(g.tok, secret2)
 	g.link()
 	for _, c := range []string{code, qrLoginPrefix + strings.Repeat("A", 43), "http://x"} {
-		body := g.phone(g.h.QRApprovePage, qrPhonePath+"?code="+url.QueryEscape(c), nil, g.tok).Body.String()
+		body := g.phone(g.h.QRApproveScan, qrPhonePath, url.Values{"code": {c}}, g.tok).Body.String()
 		if !strings.Contains(body, qrPhoneTexts[qrUnknown]) || strings.Contains(body, "pk-confirm") {
 			t.Errorf("fremder Code %q wird gezeigt", c)
 		}
 	}
 	// Die Frage gehört zum eigenen Code: auf einen anderen angewendet gilt sie nicht.
 	own, _, _ := g.show(g.pending())
-	ch, stand := qrQuestion(t, g.phone(g.h.QRApprovePage, qrPhonePath+"?code="+url.QueryEscape(own), nil, g.tok).Body.String())
+	ch, stand := qrQuestion(t, g.phone(g.h.QRApproveScan, qrPhonePath, url.Values{"code": {own}}, g.tok).Body.String())
 	if q := g.answer(code, number, stand, g.key.sign(ch)); q != "" {
 		t.Errorf("Frage für anderen Code angenommen: %s", q)
 	}
@@ -286,7 +303,7 @@ func TestQRLoginOtherPerson(t *testing.T) {
 		t.Errorf("fremd ablehnen: %+v %v", v, err)
 	}
 	// der Passkey der anderen Person bestätigt auch in der eigenen Sitzung nichts
-	ch, stand = qrQuestion(t, f.phone(f.h.QRApprovePage, qrPhonePath+"?code="+url.QueryEscape(code), nil, f.tok).Body.String())
+	ch, stand = qrQuestion(t, f.phone(f.h.QRApproveScan, qrPhonePath, url.Values{"code": {code}}, f.tok).Body.String())
 	if q := f.answer(code, number, stand, g.key.sign(ch)); q != "" {
 		t.Errorf("fremder Passkey: %s", q)
 	}
@@ -323,9 +340,8 @@ func TestQRLoginWrongNumberRejectExpired(t *testing.T) {
 	if q := f.approve(code, number); q != "msg=approved" {
 		t.Fatal(q)
 	}
-	rec = f.phone(f.h.QRApproveReject, qrPhonePath+"/ablehnen", url.Values{"code": {code}}, f.tok)
-	if !strings.HasSuffix(rec.Header().Get("Location"), "msg=rejected") {
-		t.Errorf("ablehnen: %s", rec.Header().Get("Location"))
+	if q := f.reject(code); q != "msg=rejected" {
+		t.Errorf("ablehnen: %s", q)
 	}
 	f.denied("nach dem Bestätigen abgelehnt", p, id)
 	if s := f.state(p, id); s != qrRejected {
@@ -516,6 +532,12 @@ func TestQRLoginLimitAndCleanup(t *testing.T) {
 	if n := f.id(`SELECT count(*)::text FROM login_qr_requests WHERE user_id = $1::uuid`, f.uid); n != "1" {
 		t.Errorf("nicht aufgeräumt: %s", n)
 	}
+	// auch ohne neuen QR-Code: der stündliche Lauf (StartExternalExpiry)
+	f.exec(`UPDATE login_qr_requests SET expires_at = now() - interval '11 minutes' WHERE user_id = $1::uuid`, f.uid)
+	f.h.accountsHourly(f.ctx)
+	if n := f.id(`SELECT count(*)::text FROM login_qr_requests WHERE user_id = $1::uuid`, f.uid); n != "0" {
+		t.Errorf("Lauf räumt nicht auf: %s", n)
+	}
 }
 
 // Falsche Zahlen zählen als Fehlversuche: Die Bremse hält dann auch die richtige Bestätigung und den Abschluss auf.
@@ -592,6 +614,177 @@ func TestQRLoginSwitchAndRemove(t *testing.T) {
 	}
 }
 
+// Ablehnen nach dem Ende: Ist der PC schon angemeldet, sagt es die Seite deutlich; Abgelaufenes und Ersetztes bleibt es.
+func TestQRLoginRejectTooLate(t *testing.T) {
+	f := newQREnv(t)
+	f.link()
+	p := f.pending()
+	code, number, id := f.show(p)
+	if q := f.approve(code, number); q != "msg=approved" {
+		t.Fatal(q)
+	}
+	f.valid("PC", setCookieValue(f.finish(p, id), "pdh_token"), true)
+	if q := f.reject(code); q != "err=used" {
+		t.Errorf("schon angemeldet: %s", q)
+	}
+	if body := f.phone(f.h.QRApprovePage, qrPhonePath+"?err=used", nil, f.tok).Body.String(); !strings.Contains(body, "Der PC ist bereits angemeldet") {
+		t.Error("Warnung fehlt auf der Seite")
+	}
+	p = f.pending()
+	old, _, _ := f.show(p)
+	code, _, id = f.show(p) // ersetzt old
+	if q := f.reject(old); q != "err=expired" {
+		t.Errorf("ersetzt: %s", q)
+	}
+	if v, err := f.h.qrReject(f.ctx, f.uid, old); err != nil || !strings.Contains(v.rejectNote(), "replaced") || !strings.Contains(v.rejectNote(), "Edge") {
+		t.Errorf("Protokoll: %q %v", v.rejectNote(), err)
+	}
+	f.exec(`UPDATE login_qr_requests SET expires_at = now() - interval '1 second' WHERE id = $1::uuid`, id)
+	if q := f.reject(code); q != "err=expired" {
+		t.Errorf("abgelaufen: %s", q)
+	}
+	if s := f.id(`SELECT status FROM login_qr_requests WHERE id = $1::uuid`, id); s != qrOpen {
+		t.Errorf("abgelaufene Anfrage verändert: %s", s)
+	}
+}
+
+// Die Seite zeigt „bestätigt“ nur, wenn es so ist, und nimmt keinen Code aus der Adresse oder von fremden Seiten.
+func TestQRLoginPageProofAndOrigin(t *testing.T) {
+	f := newQREnv(t)
+	f.link()
+	code, number, id := f.show(f.pending())
+	page := func(q string) string {
+		return f.phone(f.h.QRApprovePage, qrPhonePath+"?"+q, nil, f.tok).Body.String()
+	}
+	for _, q := range []string{"msg=approved", "err=approved", "msg=rejected", "err=rejected", "vorgang=" + id, "vorgang=" + uuid.NewString(), "vorgang=x"} {
+		if b := page(q); strings.Contains(b, qrPhoneTexts[qrOK]) || strings.Contains(b, qrPhoneTexts[qrRejected]) {
+			t.Errorf("?%s zeigt ein Ergebnis ohne Beleg", q)
+		}
+	}
+	scanner := func(what, body string) {
+		t.Helper()
+		if strings.Contains(body, "pk-confirm") || !strings.Contains(body, "data-scan-only") {
+			t.Errorf("%s: nicht nur der Scanner", what)
+		}
+	}
+	scanner("Code in der Adresse", page("code="+url.QueryEscape(code)))
+	scanner("fremde Seite", f.phone(func(w http.ResponseWriter, r *http.Request) {
+		r.Header.Set("Sec-Fetch-Site", "cross-site")
+		f.h.QRApproveScan(w, r)
+	}, qrPhonePath, url.Values{"code": {code}}, f.tok).Body.String())
+	rec := f.phone(f.h.ScanWeb, "/scan?code="+url.QueryEscape(code), nil, f.tok)
+	if to := rec.Header().Get("Location"); to != qrPhonePath {
+		t.Errorf("/scan leitet den Code weiter: %s", to)
+	}
+	if f.id(`SELECT (scanned_at IS NULL)::text FROM login_qr_requests WHERE id = $1::uuid`, id) != "true" {
+		t.Error("als gescannt markiert")
+	}
+	if q := f.approve(code, number); q != "msg=approved" {
+		t.Errorf("belegt: %s", q)
+	}
+}
+
+// Die Frist zählt, wenn die Sperren da sind, nicht beim Beginn der Transaktion.
+func TestQRLoginExpiresWhileWaiting(t *testing.T) {
+	f := newQREnv(t)
+	f.link()
+	p := f.pending()
+	by := qrPhone{Phone: f.phoneID()}
+	var pl *pendingLogin
+	f.serve(func(_ http.ResponseWriter, r *http.Request) { pl = f.h.secondStepUser(r) }, http.MethodGet, "/", nil, p)
+	// held: fn wartet auf die Sperre lock, während die Anfrage abläuft
+	held := func(id, lock, arg string, fn func()) {
+		t.Helper()
+		f.exec(`UPDATE login_qr_requests SET expires_at = clock_timestamp() + interval '1 second' WHERE id = $1::uuid`, id)
+		tx, err := f.pool.Begin(f.ctx)
+		f.must(err)
+		defer tx.Rollback(f.ctx)
+		_, err = tx.Exec(f.ctx, lock, arg)
+		f.must(err)
+		done := make(chan struct{})
+		go func() { defer close(done); fn() }()
+		select {
+		case <-done:
+			t.Error("hat nicht auf die Sperre gewartet")
+		case <-time.After(1500 * time.Millisecond):
+		}
+		f.must(tx.Commit(f.ctx))
+		<-done
+	}
+	locks := map[string]func(id string) (string, string){
+		"Handy": func(string) (string, string) {
+			return `SELECT 1 FROM login_qr_phones WHERE id = $1::uuid FOR UPDATE`, by.Phone
+		},
+		"Anfrage": func(id string) (string, string) {
+			return `SELECT 1 FROM login_qr_requests WHERE id = $1::uuid FOR UPDATE`, id
+		},
+	}
+	for name, lock := range locks {
+		code, number, id := f.show(p)
+		q, arg := lock(id)
+		held(id, q, arg, func() {
+			if st, _, err := f.h.qrApprove(f.ctx, f.uid, code, number, by); st != qrExpired || err != nil {
+				t.Errorf("%s: bestätigen %s %v", name, st, err)
+			}
+		})
+		_, _, id = f.show(p)
+		f.exec(`UPDATE login_qr_requests SET status = 'approved', phone_id = $2::uuid WHERE id = $1::uuid`, id, by.Phone)
+		q, arg = lock(id)
+		held(id, q, arg, func() {
+			if _, ok, err := f.h.qrFinish(f.ctx, pl, id); ok || err != nil {
+				t.Errorf("%s: einlösen %v %v", name, ok, err)
+			}
+		})
+	}
+}
+
+// Entfernen macht offene und bestätigte Anfragen ungültig; neu verknüpfen belebt sie nicht.
+func TestQRLoginUnlinkDropsRequests(t *testing.T) {
+	f := newQREnv(t)
+	f.link()
+	p := f.pending()
+	f.grant(f.uid, permAppUse, "", true)
+	f.warm()
+	dev, tok, key := f.device(true, false)
+	f.appLink(key, tok)
+	again := func() { f.exec(`UPDATE app_devices SET qr_login_at = now() WHERE id = $1::uuid`, dev) }
+
+	code, number, id := f.show(p)
+	if c, m := f.app("POST", "/approve", fmt.Sprintf(`{"code":%q,"number":%q}`, code, number), key, tok); c != 200 {
+		t.Fatalf("bestätigen: %d %v", c, m)
+	}
+	if c, m := f.app("POST", "/link", `{"on":false}`, key, tok); c != 200 || m["linked"] != false { // ohne Code
+		t.Fatalf("ausschalten: %d %v", c, m)
+	}
+	again()
+	f.denied("App: alte Bestätigung", p, id)
+	code, number, _ = f.show(p)
+	if _, err := f.h.qrAppLink(f.ctx, f.uid, dev, false); err != nil {
+		t.Fatal(err)
+	}
+	again()
+	if st, _, err := f.h.qrApprove(f.ctx, f.uid, code, number, qrPhone{App: dev}); st != qrExpired || err != nil {
+		t.Errorf("App: offene Anfrage nach neuem Verknüpfen: %s %v", st, err)
+	}
+
+	code, number, id = f.show(p)
+	if q := f.approve(code, number); q != "msg=approved" {
+		t.Fatal(q)
+	}
+	rm := chi.NewRouter()
+	rm.Post("/zwei-faktor/handy/{art}/{id}/entfernen", f.h.QRPhoneRemove)
+	open, _, _ := f.show(f.pending()) // zweiter Browser, noch offen
+	f.phone(rm.ServeHTTP, "/zwei-faktor/handy/web/"+f.phoneID()+"/entfernen", url.Values{"proof": {"richtig"}}, f.tok)
+	f.mu.Lock()
+	f.notes = nil
+	f.mu.Unlock()
+	f.link()
+	f.denied("Web: alte Bestätigung", p, id)
+	if v, err := f.h.qrLookup(f.ctx, f.uid, open, requestOrigin{}); err != nil || v.State != qrExpired {
+		t.Errorf("Web: offene Anfrage gilt weiter: %s %v", v.State, err)
+	}
+}
+
 // ── PDH-App ──────────────────────────────────────────────────
 
 func (f *qrEnv) device(mfa, team bool) (id, token string, key *ecdsa.PrivateKey) {
@@ -633,6 +826,53 @@ func (f *qrEnv) app(method, path, body string, key *ecdsa.PrivateKey, tok string
 	return rec.Code, appJSON(f.t, rec)
 }
 
+// appLink schaltet die QR-Anmeldung am Gerät mit einem frischen Code der Person ein.
+func (f *qrEnv) appLink(key *ecdsa.PrivateKey, tok string) {
+	f.t.Helper()
+	f.now = f.now.Add(time.Minute) // jeder Code gilt einmal
+	if c, m := f.app("POST", "/link", fmt.Sprintf(`{"on":true,"totp":%q}`, f.code(f.secret)), key, tok); c != 200 || m["linked"] != true {
+		f.t.Fatalf("einschalten: %d %v", c, m)
+	}
+	f.noted(f.uid, "kann jetzt Anmeldungen am PC bestätigen")
+}
+
+// Ein Gerät, das jemand anderes für die Person freigegeben hat, wird ohne ihren Authenticator nicht zum zweiten Faktor.
+func TestQRLoginAppLinkNeedsCode(t *testing.T) {
+	f := newQREnv(t)
+	f.grant(f.uid, permAppUse, "", true)
+	f.warm()
+	_, tok, key := f.device(true, false)
+	f.now = f.now.Add(time.Minute)
+	good := f.code(f.secret)
+	wrong := "000000"
+	if wrong == good {
+		wrong = "000001"
+	}
+	for name, body := range map[string]string{"ohne": `{"on":true}`, "falsch": fmt.Sprintf(`{"on":true,"totp":%q}`, wrong),
+		"Ersatzcode": fmt.Sprintf(`{"on":true,"totp":%q}`, f.backup[0]), "Kennwort": `{"on":true,"totp":"richtig"}`} {
+		if c, m := f.app("POST", "/link", body, key, tok); c != 422 || m["code"] != "app_qr_totp" {
+			t.Errorf("%s: %d %v", name, c, m)
+		}
+	}
+	if f.h.qrHasPhone(f.ctx, f.uid) {
+		t.Fatal("trotzdem verknüpft")
+	}
+	if n := f.id(`SELECT count(*)::text FROM user_totp_backup WHERE user_id = $1::uuid AND used_at IS NOT NULL`, f.uid); n != "0" {
+		t.Error("Ersatzcode verbraucht")
+	}
+	if n := f.id(`SELECT fails::text FROM user_totp WHERE user_id = $1::uuid`, f.uid); n != "1" {
+		t.Errorf("falscher Code zählt nicht genau einmal als Fehlversuch: %s", n)
+	}
+	body := fmt.Sprintf(`{"on":true,"totp":%q}`, good)
+	if c, m := f.app("POST", "/link", body, key, tok); c != 200 {
+		t.Fatalf("richtig: %d %v", c, m)
+	}
+	_, tok2, key2 := f.device(true, false)
+	if c, _ := f.app("POST", "/link", body, key2, tok2); c != 422 {
+		t.Errorf("derselbe Code noch einmal: %d", c)
+	}
+}
+
 func TestQRLoginApp(t *testing.T) {
 	f := newQREnv(t)
 	f.grant(f.uid, permAppUse, "", true)
@@ -644,10 +884,7 @@ func TestQRLoginApp(t *testing.T) {
 	if f.h.qrHasPhone(f.ctx, f.uid) {
 		t.Error("die App zählt schon ohne Einschalten")
 	}
-	if c, m := f.app("POST", "/link", `{"on":true}`, key, tok); c != 200 || m["linked"] != true {
-		t.Fatalf("einschalten: %d %v", c, m)
-	}
-	f.noted(f.uid, "kann jetzt Anmeldungen am PC bestätigen")
+	f.appLink(key, tok)
 	p := f.pending()
 	code, number, id := f.show(p)
 	c, m := f.app("GET", "/request?code="+url.QueryEscape(code), "", key, tok)
@@ -674,6 +911,13 @@ func TestQRLoginApp(t *testing.T) {
 		t.Errorf("ablehnen: %d %v", c, m)
 	}
 	f.denied("abgelehnt", p, id)
+	code, number, id = f.show(p)
+	if c, _ := f.app("POST", "/approve", body(number), key, tok); c != 200 || setCookieValue(f.finish(p, id), "pdh_token") == nil {
+		t.Fatal("anmelden")
+	}
+	if c, m := f.app("POST", "/reject", body(""), key, tok); c != 409 || m["code"] != "app_qr_used" {
+		t.Errorf("zu spät abgelehnt: %d %v", c, m)
+	}
 	if c, m := f.app("GET", "/request?code=pdh-login:x", "", key, tok); c != 404 || m["code"] != "app_qr_unknown" {
 		t.Errorf("unbekannt: %d %v", c, m)
 	}
@@ -698,8 +942,18 @@ func TestQRLoginApp(t *testing.T) {
 			t.Errorf("%s bestätigen: %d %v", name, c, m)
 		}
 	}
-	// geeignet, aber nicht eingeschaltet
+	// geeignet, aber nicht eingeschaltet: erfährt nichts und verändert nichts
 	_, tok, key = f.device(true, false)
+	code, number, id = f.show(p)
+	if c, m := f.app("GET", "/request?code="+url.QueryEscape(code), "", key, tok); c != 403 || m["code"] != "app_qr_not_linked" || m["ip"] != nil {
+		t.Errorf("nicht eingeschaltet lesen: %d %v", c, m)
+	}
+	if c, m := f.app("POST", "/reject", body(""), key, tok); c != 403 || m["code"] != "app_qr_not_linked" {
+		t.Errorf("nicht eingeschaltet ablehnen: %d %v", c, m)
+	}
+	if f.id(`SELECT (status = 'open' AND scanned_at IS NULL)::text FROM login_qr_requests WHERE id = $1::uuid`, id) != "true" {
+		t.Error("Anfrage von einem nicht eingeschalteten Gerät verändert")
+	}
 	if c, m := f.app("POST", "/approve", body(number), key, tok); c != 403 || m["code"] != "app_qr_not_linked" {
 		t.Errorf("nicht eingeschaltet: %d %v", c, m)
 	}

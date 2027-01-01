@@ -11343,5 +11343,6 @@
  "Dieses Handy ist verknüpft. Im Benutzermenü steht jetzt „Am PC anmelden“.": "Acest telefon este asociat. În meniul utilizatorului apare acum „Conectare pe PC”.",
  "Das Handy bestätigt keine Anmeldungen am PC mehr.": "Telefonul nu mai confirmă conectări pe PC.",
  "Verknüpfen geht nur am Handy im installierten PDH.": "Asocierea merge doar pe telefon, în PDH-ul instalat.",
- "Der Passkey wurde nicht angenommen. Nimm den QR-Code oder den Code aus der App.": "Cheia de acces nu a fost acceptată. Folosește codul QR sau codul din aplicație."
+ "Der Passkey wurde nicht angenommen. Nimm den QR-Code oder den Code aus der App.": "Cheia de acces nu a fost acceptată. Folosește codul QR sau codul din aplicație.",
+ "Zu spät: Der PC ist bereits angemeldet. Warst du das nicht, beende alle Anmeldungen deines Kontos und ändere sofort dein Kennwort.": "Prea târziu: PC-ul este deja autentificat. Dacă nu ai fost tu, închide toate sesiunile contului tău și schimbă-ți imediat parola."
 }

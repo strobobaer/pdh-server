@@ -112,11 +112,10 @@ func qrOnPhone(ua string) bool {
 	return strings.Contains(ua, "iPhone") || (strings.Contains(ua, "Android") && strings.Contains(ua, "Mobile"))
 }
 
-// qrSameNet: kommen PC und Handy aus demselben Netz? Im Zweifel nein – dann warnt das Handy.
-func qrSameNet(ip, via string, inside bool, phone requestOrigin) bool {
-	if inside && phone.Inside {
-		return true
-	}
+// qrSameNet: kommen PC und Handy aus demselben Netz? Gleiche Adresse, gleiches /24 im eigenen Netz oder gleiches /64 bei
+// IPv6. „Beide im Haus“ genügt nicht, und öffentliche IPv4-Nachbarn sind fremde Anschlüsse. Im Zweifel nein – dann warnt
+// das Handy.
+func qrSameNet(ip, via string, phone requestOrigin) bool {
 	known := func(v originVia) bool {
 		return v == viaDirect || v == viaProxy || v == viaCloudflare || v == viaWarp
 	}
@@ -129,15 +128,27 @@ func qrSameNet(ip, via string, inside bool, phone requestOrigin) bool {
 	if a == b {
 		return true
 	}
-	// ein Anschluss hat bei IPv6 ein ganzes /64
-	return a.Is6() && b.Is6() && a.IsGlobalUnicast() && !isTailnetAddr(a) &&
-		netip.PrefixFrom(a, 64).Masked() == netip.PrefixFrom(b, 64).Masked()
+	if a.Is4() != b.Is4() || !a.IsGlobalUnicast() || isTailnetAddr(a) || (a.Is4() && !a.IsPrivate()) {
+		return false
+	}
+	bits := 24
+	if a.Is6() {
+		bits = 64 // ein Anschluss hat bei IPv6 ein ganzes /64
+	}
+	return netip.PrefixFrom(a, bits).Masked() == netip.PrefixFrom(b, bits).Masked()
 }
 
 // qrAsk: eine neue Anfrage, wie sie der PC zeigt.
 type qrAsk struct {
 	ID, Code string
 	Number   int
+}
+
+// qrPurge löscht Abgelaufenes: bei jedem neuen QR-Code und im stündlichen Lauf der Konten (StartExternalExpiry), damit auch
+// nach dem letzten QR-Code nichts liegen bleibt.
+func (h *Handler) qrPurge(ctx context.Context) error {
+	_, err := h.db.Exec(ctx, `DELETE FROM login_qr_requests WHERE expires_at < now() - interval '10 minutes'`)
+	return err
 }
 
 // qrStart legt eine Anfrage an. Sie ersetzt die vorige derselben halben Anmeldung.
@@ -155,7 +166,7 @@ func (h *Handler) qrStart(r *http.Request, p *pendingLogin) (a qrAsk, err error)
 	}
 	browser, system := qrBrowser(r.UserAgent())
 	ctx := r.Context()
-	if _, err = h.db.Exec(ctx, `DELETE FROM login_qr_requests WHERE expires_at < now() - interval '10 minutes'`); err != nil {
+	if err = h.qrPurge(ctx); err != nil {
 		return a, err
 	}
 	err = pgx.BeginFunc(ctx, h.db, func(tx pgx.Tx) error {
@@ -174,7 +185,7 @@ func (h *Handler) qrStart(r *http.Request, p *pendingLogin) (a qrAsk, err error)
 			return err
 		}
 		return tx.QueryRow(ctx, `INSERT INTO login_qr_requests (user_id, code_hash, pending_hash, number, browser, os, ip, via, inside, expires_at)
-			VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, now() + make_interval(secs => $10)) RETURNING id::text`,
+			VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, clock_timestamp() + make_interval(secs => $10)) RETURNING id::text`,
 			p.User.ID, qrHash("code", secret), p.Bind, a.Number, browser, system, ip, string(o.Via), o.Inside, qrLoginTTL.Seconds()).Scan(&a.ID)
 	})
 	return a, err
@@ -215,10 +226,12 @@ func qrStateOf(status string, late bool) string {
 
 // qrView: Angaben zum PC, wie sie das Handy vor dem Bestätigen zeigt. Die Zahl steht nie darin.
 type qrView struct {
+	ID              string
 	Browser, OS, IP string
 	At, Until       time.Time
 	SameNet         bool
-	State           string // open, approved, rejected, wrong, expired, unknown
+	State           string // open, approved, rejected, wrong, expired, unknown; beim Ablehnen auch used
+	Raw             string // gespeicherter Stand, fürs Protokoll
 }
 
 // PC: der Rechner in einer Zeile, fürs Protokoll.
@@ -238,17 +251,17 @@ func (h *Handler) qrLookup(ctx context.Context, uid, scanned string, o requestOr
 		return v, nil
 	}
 	var status, via string
-	var inside, late bool
+	var late bool
 	err = h.db.QueryRow(ctx, `UPDATE login_qr_requests SET scanned_at = COALESCE(scanned_at, now()) WHERE code_hash = $1 AND user_id = $2::uuid
-		RETURNING status, browser, os, ip, via, inside, created_at, expires_at, expires_at <= now()`, hash, uid).
-		Scan(&status, &v.Browser, &v.OS, &v.IP, &via, &inside, &v.At, &v.Until, &late)
+		RETURNING status, browser, os, ip, via, created_at, expires_at, expires_at <= now()`, hash, uid).
+		Scan(&status, &v.Browser, &v.OS, &v.IP, &via, &v.At, &v.Until, &late)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return v, nil
 	}
 	if err != nil {
 		return v, err
 	}
-	v.SameNet, v.State = qrSameNet(v.IP, via, inside, o), qrStateOf(status, late)
+	v.SameNet, v.State = qrSameNet(v.IP, via, o), qrStateOf(status, late)
 	return v, nil
 }
 
@@ -265,6 +278,33 @@ func (p qrPhone) lock(ctx context.Context, tx pgx.Tx, uid string) (name string, 
 	err = tx.QueryRow(ctx, `SELECT k.name FROM login_qr_phones l JOIN user_passkeys k ON k.id = l.passkey_id
 		WHERE l.id = $1::uuid AND l.user_id = $2::uuid FOR NO KEY UPDATE OF l`, p.Phone, uid).Scan(&name)
 	return name, err
+}
+
+// qrLate: abgelaufen? Nur mit gesperrter Anfrage aufrufen: now() ist der Beginn der Transaktion, und das Warten auf die
+// Sperren kann länger dauern als die Frist.
+func qrLate(ctx context.Context, tx pgx.Tx, id string) (late bool, err error) {
+	err = tx.QueryRow(ctx, `SELECT expires_at <= clock_timestamp() FROM login_qr_requests WHERE id = $1::uuid`, id).Scan(&late)
+	return late, err
+}
+
+// qrDropOpen macht alle offenen und bestätigten Anfragen der Person ungültig – in derselben Transaktion, in der ein Handy
+// entfernt wird. Sonst gälte eine alte Bestätigung wieder, sobald es neu verknüpft ist.
+func qrDropOpen(ctx context.Context, tx pgx.Tx, uid string) error {
+	_, err := tx.Exec(ctx, `UPDATE login_qr_requests SET status = 'replaced' WHERE user_id = $1::uuid AND status IN ('open', 'approved')`, uid)
+	return err
+}
+
+// qrDone: Kennung und Stand einer eigenen Anfrage nach der Entscheidung; die Seite am Handy zeigt nur, was hier belegt ist.
+func (h *Handler) qrDone(ctx context.Context, uid, id string) (state string, err error) {
+	if !bareUUIDRe.MatchString(id) {
+		return qrUnknown, nil
+	}
+	var late bool
+	err = h.db.QueryRow(ctx, `SELECT status, expires_at <= now() FROM login_qr_requests WHERE id = $1::uuid AND user_id = $2::uuid`, id, uid).Scan(&state, &late)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return qrUnknown, nil
+	}
+	return qrStateOf(state, late), err
 }
 
 // qrApprove bestätigt eine Anfrage mit der eingetippten Zahl. Der Aufrufer hat das Handy geprüft (Passkey bzw.
@@ -291,11 +331,14 @@ func (h *Handler) qrApprove(ctx context.Context, uid, scanned, number string, by
 		var id, status, gotPhone, gotApp string
 		var want int
 		var late bool
-		err = tx.QueryRow(ctx, `SELECT id::text, status, number, expires_at <= now(), COALESCE(phone_id::text, ''), COALESCE(device_id::text, '')
-			FROM login_qr_requests WHERE code_hash = $1 AND user_id = $2::uuid FOR UPDATE`, hash, uid).Scan(&id, &status, &want, &late, &gotPhone, &gotApp)
+		err = tx.QueryRow(ctx, `SELECT id::text, status, number, COALESCE(phone_id::text, ''), COALESCE(device_id::text, '')
+			FROM login_qr_requests WHERE code_hash = $1 AND user_id = $2::uuid FOR UPDATE`, hash, uid).Scan(&id, &status, &want, &gotPhone, &gotApp)
 		if errors.Is(err, pgx.ErrNoRows) {
 			state = qrUnknown
 			return nil
+		}
+		if err == nil {
+			late, err = qrLate(ctx, tx, id)
 		}
 		if err != nil {
 			return err
@@ -313,7 +356,7 @@ func (h *Handler) qrApprove(ctx context.Context, uid, scanned, number string, by
 		}
 		state = qrOK
 		_, err = tx.Exec(ctx, `UPDATE login_qr_requests SET status = 'approved', phone_id = NULLIF($2, '')::uuid, device_id = NULLIF($3, '')::uuid,
-			expires_at = GREATEST(expires_at, now() + make_interval(secs => $4)) WHERE id = $1::uuid`, id, by.Phone, by.App, qrLoginFinish.Seconds())
+			expires_at = GREATEST(expires_at, clock_timestamp() + make_interval(secs => $4)) WHERE id = $1::uuid`, id, by.Phone, by.App, qrLoginFinish.Seconds())
 		return err
 	})
 	if err != nil {
@@ -322,18 +365,48 @@ func (h *Handler) qrApprove(ctx context.Context, uid, scanned, number string, by
 	return state, phone, err
 }
 
-// qrReject lehnt ab – auch eine eben bestätigte Anfrage, solange der PC sie noch nicht eingelöst hat.
+// qrReject lehnt ab – auch eine eben bestätigte Anfrage, solange der PC sie noch nicht eingelöst hat. State: rejected,
+// used (zu spät, der PC ist schon angemeldet), expired (abgelaufen, ersetzt oder durch eine falsche Zahl verbraucht), unknown.
 func (h *Handler) qrReject(ctx context.Context, uid, scanned string) (v qrView, err error) {
 	v.State = qrUnknown
-	err = h.db.QueryRow(ctx, `UPDATE login_qr_requests SET status = 'rejected' WHERE code_hash = $1 AND user_id = $2::uuid
-		AND status IN ('open', 'approved', 'rejected') RETURNING browser, os, ip`, qrCodeHash(scanned), uid).Scan(&v.Browser, &v.OS, &v.IP)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return v, nil
-	}
-	if err == nil {
+	err = pgx.BeginFunc(ctx, h.db, func(tx pgx.Tx) error {
+		err := tx.QueryRow(ctx, `SELECT id::text, status, browser, os, ip FROM login_qr_requests WHERE code_hash = $1 AND user_id = $2::uuid FOR UPDATE`,
+			qrCodeHash(scanned), uid).Scan(&v.ID, &v.Raw, &v.Browser, &v.OS, &v.IP)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		late, err := qrLate(ctx, tx, v.ID)
+		switch {
+		case err != nil:
+			return err
+		case v.Raw == qrUsed || v.Raw == qrRejected:
+			v.State = v.Raw
+			return nil
+		case late || (v.Raw != qrOpen && v.Raw != qrOK):
+			v.State = qrExpired
+			return nil
+		}
 		v.State = qrRejected
-	}
+		_, err = tx.Exec(ctx, `UPDATE login_qr_requests SET status = 'rejected' WHERE id = $1::uuid`, v.ID)
+		return err
+	})
 	return v, err
+}
+
+// rejectNote: Protokolltext zum Ablehnen – auch wenn es zu spät kam.
+func (v qrView) rejectNote() string {
+	switch v.State {
+	case qrRejected:
+		return "am handy abgelehnt, pc: " + v.PC()
+	case qrUsed:
+		return "am handy abgelehnt, aber der pc ist schon angemeldet: " + v.PC()
+	case qrUnknown:
+		return "am handy abgelehnt: kein qr-code dieser person"
+	}
+	return "am handy abgelehnt, gilt nicht mehr (" + v.Raw + "), pc: " + v.PC()
 }
 
 // qrFinish löst eine bestätigte Anfrage ein: genau einmal, nur für den Browser der halben Anmeldung und nur, wenn Konto,
@@ -354,6 +427,9 @@ func (h *Handler) qrFinish(ctx context.Context, p *pendingLogin, id string) (pho
 		if err == nil {
 			phone, err = by.lock(ctx, tx, uid)
 		}
+		if err == nil { // erst sperren, dann im nächsten Befehl Stand und Frist prüfen (qrLate)
+			_, err = tx.Exec(ctx, `SELECT 1 FROM login_qr_requests WHERE id = $1::uuid FOR UPDATE`, id)
+		}
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
@@ -361,7 +437,7 @@ func (h *Handler) qrFinish(ctx context.Context, p *pendingLogin, id string) (pho
 			return err
 		}
 		tag, err := tx.Exec(ctx, `UPDATE login_qr_requests SET status = 'used' WHERE id = $1::uuid AND pending_hash = $2 AND user_id = $3::uuid
-			AND status = 'approved' AND expires_at > now()`, id, p.Bind, uid)
+			AND status = 'approved' AND expires_at > clock_timestamp()`, id, p.Bind, uid)
 		if err != nil || tag.RowsAffected() == 0 {
 			return err
 		}

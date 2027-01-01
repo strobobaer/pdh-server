@@ -49,7 +49,7 @@
   {{else}}
   <section class="card">
     <p>{{t "Melde dich am PC mit deinem Kennwort an. Dort erscheint ein QR-Code mit einer Zahl. Scanne ihn hier."}}</p>
-    <button type="button" class="btn btn-primary" onclick="pdhScanLive(this.nextElementSibling)"><i class="ti ti-scan" aria-hidden="true"></i> {{t "QR-Code scannen"}}</button><input type="file" data-no-drop data-no-shrink data-scan-only data-scan-to="/am-pc-anmelden?code=" accept="image/*" capture="environment" hidden onchange="pdhScanPhoto(this)">
+    <button type="button" class="btn btn-primary" onclick="pdhScanLive(this.nextElementSibling)"><i class="ti ti-scan" aria-hidden="true"></i> {{t "QR-Code scannen"}}</button><input type="file" data-no-drop data-no-shrink data-scan-only accept="image/*" capture="environment" hidden onchange="pdhScanPhoto(this)">
   </section>
   {{end}}
 </div>
