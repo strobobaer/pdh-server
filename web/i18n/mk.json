@@ -11219,5 +11219,9 @@
  "%s um %s": "%s во %s",
  "Bewertet": "Оценето",
  "In Prüfung": "Во испитување",
- "Dieser Prüfplan ist nicht für das Anlegen von Hand freigegeben.": "Овој план за испитување не е овозможен за рачно создавање."
+ "Dieser Prüfplan ist nicht für das Anlegen von Hand freigegeben.": "Овој план за испитување не е овозможен за рачно создавање.",
+ "Wieder nach Abschluss sortieren": "Повторно подреди по завршување",
+ "Wieder nach Dringlichkeit sortieren": "Повторно подреди по итност",
+ "Absteigend sortieren": "Подреди опаѓачки",
+ "Aufsteigend sortieren": "Подреди растечки"
 }

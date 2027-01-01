@@ -14,6 +14,7 @@ import (
 
 	"pdh/internal/core/archive"
 	"pdh/internal/core/urgency"
+	"pdh/internal/core/vorgnr"
 )
 
 // Reiter „Vorgänge“ an der Anlage (0.82.102): alle Vorgänge der Anlage (und
@@ -84,17 +85,17 @@ func infraRecordsCTE(s *deptScope) (string, []any) {
 	cte := `
 WITH RECURSIVE` + infraScopeCTE + sets + `,
 recs AS (
-	SELECT 'fault'::text AS kind, id::text AS id, title::text AS title, ` + state("fault") + ` AS state,
+	SELECT 'fault'::text AS kind, id::text AS id, (` + vorgnr.SQLTitle(vorgnr.Stoerung, "", "title") + `)::text AS title, ` + state("fault") + ` AS state,
 	       ` + closed("fault") + ` AS closed_at, created_at AS at, assigned_to AS who_id, '' AS who, '/faults/' || id AS url, severity::text AS prio, infrastructure_id AS infra
 	  FROM faults WHERE infrastructure_id IN (SELECT id FROM scope) AND ` + recScope("fault", "faults") + `
 	UNION ALL
-	SELECT 'ticket', id::text, title::text, ` + state("ticket") + `, ` + closed("ticket") + `, created_at, assigned_to, '', '/tickets/' || id, priority::text, infrastructure_id
+	SELECT 'ticket', id::text, (` + vorgnr.SQLTitle(vorgnr.Ticket, "", "title") + `)::text, ` + state("ticket") + `, ` + closed("ticket") + `, created_at, assigned_to, '', '/tickets/' || id, priority::text, infrastructure_id
 	  FROM tickets WHERE infrastructure_id IN (SELECT id FROM scope) AND ` + recScope("ticket", "tickets") + `
 	UNION ALL
-	SELECT 'task', id::text, title::text, ` + state("task") + `, ` + closed("task") + `, created_at, NULL::uuid, '', '/tasks/' || id, priority::text, infrastructure_id
+	SELECT 'task', id::text, (` + vorgnr.SQLTitle(vorgnr.Aufgabe, "", "title") + `)::text, ` + state("task") + `, ` + closed("task") + `, created_at, NULL::uuid, '', '/tasks/' || id, priority::text, infrastructure_id
 	  FROM tasks WHERE infrastructure_id IN (SELECT id FROM scope) AND ` + recScope("task", "tasks") + `
 	UNION ALL
-	SELECT 'maintenance_task', id::text, title::text, ` + state("maintenance_task") + `, ` + closed("maintenance_task") + `, COALESCE(completed_at, due_date::timestamptz, created_at),
+	SELECT 'maintenance_task', id::text, (` + vorgnr.SQLTitle(vorgnr.Wartung, "", "title") + `)::text, ` + state("maintenance_task") + `, ` + closed("maintenance_task") + `, COALESCE(completed_at, due_date::timestamptz, created_at),
 	       assigned_to, '', '/maintenance/tasks/' || id, priority::text, infrastructure_id
 	  FROM maintenance_tasks WHERE infrastructure_id IN (SELECT id FROM scope) AND ` + recScope("maintenance_task", "maintenance_tasks") + `
 	UNION ALL

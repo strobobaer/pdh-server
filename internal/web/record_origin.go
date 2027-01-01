@@ -95,7 +95,29 @@ type originCount struct {
 // originCountLine: „davon 3 aus SAP PM · 2 aus der App · 1 vom Terminal“ ("" ohne Herkunft).
 // Ohne sync.view werden alle Fremdsysteme ohne Namen zusammengefasst.
 func originCountLine(cs []originCount, visible func(string) bool) string {
+	ps := originCountParts(cs, visible)
+	if len(ps) == 0 {
+		return ""
+	}
+	parts := make([]string, len(ps))
+	for i, p := range ps {
+		parts[i] = p.Text
+	}
+	return "davon " + strings.Join(parts, " · ")
+}
+
+// originPart: ein Teil dieser Zeile („3 aus SAP PM“) mit den Logos der Abgleich-Profile, die er zusammenfasst.
+type originPart struct {
+	Text  string
+	Logos []*OriginLogo
+	pids  []string
+	name  string // Alt-Text: Profilname nur, wenn die Person ihn sehen darf
+}
+
+// originCountParts: die Teile der Zeile, größte Anzahl zuerst (Logos setzt originPartLogos).
+func originCountParts(cs []originCount, visible func(string) bool) []originPart {
 	sum := map[string]int{}
+	pids, names := map[string][]string{}, map[string]string{}
 	for _, c := range cs {
 		if c.N <= 0 {
 			continue
@@ -105,7 +127,10 @@ func originCountLine(cs []originCount, visible func(string) bool) string {
 		case recorigin.Sync:
 			w = "aus Fremdsystemen"
 			if visible != nil && c.Profile != "" && visible(c.ProfileID) {
-				w = "aus " + c.Profile
+				w, names["aus "+c.Profile] = "aus "+c.Profile, c.Profile
+			}
+			if c.ProfileID != "" {
+				pids[w] = append(pids[w], c.ProfileID)
 			}
 		case recorigin.App:
 			w = "aus der App"
@@ -128,9 +153,6 @@ func originCountLine(cs []originCount, visible func(string) bool) string {
 		}
 		sum[w] += c.N
 	}
-	if len(sum) == 0 {
-		return ""
-	}
 	keys := make([]string, 0, len(sum))
 	for k := range sum {
 		keys = append(keys, k)
@@ -141,11 +163,25 @@ func originCountLine(cs []originCount, visible func(string) bool) string {
 		}
 		return keys[i] < keys[j]
 	})
-	parts := make([]string, len(keys))
+	parts := make([]originPart, len(keys))
 	for i, k := range keys {
-		parts[i] = fmt.Sprintf("%d %s", sum[k], k)
+		parts[i] = originPart{Text: fmt.Sprintf("%d %s", sum[k], k), pids: pids[k], name: names[k]}
 	}
-	return "davon " + strings.Join(parts, " · ")
+	return parts
+}
+
+// originPartLogos setzt die hinterlegten Logos (Kennzahl-Kacheln der Startseite); dasselbe Bild steht je Teil nur einmal.
+func (h *Handler) originPartLogos(ctx context.Context, ps []originPart) []originPart {
+	for i := range ps {
+		seen := map[string]bool{}
+		for _, pid := range ps[i].pids {
+			if lg := h.originLogoFor(ctx, pid, ps[i].name); lg != nil && !seen[lg.Sum] {
+				seen[lg.Sum] = true
+				ps[i].Logos = append(ps[i].Logos, lg)
+			}
+		}
+	}
+	return ps
 }
 
 // originTables: Tabelle, Bedingung „offen“, Spalte des Herkunftszusatzes und Zielarten der

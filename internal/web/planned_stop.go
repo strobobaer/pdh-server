@@ -28,6 +28,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"pdh/internal/core/duedate"
+	"pdh/internal/core/vorgnr"
 	"pdh/internal/modules/stillstand"
 	"pdh/pkg/database"
 )
@@ -43,13 +44,13 @@ var plannedStopKinds = map[string]plannedStopKind{
 // plannedStopMax: längster planbarer Zeitraum.
 const plannedStopMax = 366 * 24 * time.Hour
 
-// plannedStopRows: beide Arten in einer Form (nur feste Bezeichner).
-const plannedStopRows = `(
-	SELECT 'maintenance' AS kind, id, title::text AS title, infrastructure_id, stop_from, stop_to,
+// plannedStopRows: beide Arten in einer Form (nur feste Bezeichner); der Titel beginnt mit der Vorgangsnummer.
+var plannedStopRows = `(
+	SELECT 'maintenance' AS kind, id, (` + vorgnr.SQLTitle(vorgnr.Wartung, "", "title") + `)::text AS title, infrastructure_id, stop_from, stop_to,
 	       status::text IN ('done', 'skipped') AS closed, status::text = 'in_progress' AS working, archived_at IS NOT NULL AS archived, assigned_to
 	  FROM maintenance_tasks
 	UNION ALL
-	SELECT 'task', id, title::text, infrastructure_id, stop_from, stop_to,
+	SELECT 'task', id, (` + vorgnr.SQLTitle(vorgnr.Aufgabe, "", "title") + `)::text, infrastructure_id, stop_from, stop_to,
 	       status::text IN ('resolved', 'closed'), status::text = 'in_progress', archived_at IS NOT NULL, assigned_to
 	  FROM tasks)`
 

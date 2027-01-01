@@ -25,7 +25,20 @@ type workPeekData struct {
 	URL                                    string // Detailseite
 	WaitText, WaitReason                   string // Wartet (wait.go)
 	WaitDue                                bool
-	Planned                                bool // geplant in produktionsfreier Zeit
+	Planned                                bool   // geplant in produktionsfreier Zeit
+	Origin                                 string // Herkunft („App“, Name des Fremdsystems …), "" = von Hand (peekOrigin)
+	OriginLogo                             *OriginLogo
+}
+
+// peekOrigin setzt Herkunft und Logo eines Vorgangs (Kurzansicht, Lesebereich) – nur für angemeldete Personen, der
+// Profilname wie in den Listen nur mit dem Recht, den Abgleich zu sehen.
+func (h *Handler) peekOrigin(r *http.Request, d *workPeekData) {
+	u := getUser(r)
+	if u == nil || u.ID == "" {
+		return
+	}
+	texts, logos := h.originInfo(r.Context(), d.Kind.Key, []string{d.ID}, h.syncProfileVisible(r.Context(), u.ID, string(u.Role)))
+	d.Origin, d.OriginLogo = texts[d.ID], logos[d.ID]
 }
 
 // workPeekRow: die Eckdaten eines Vorgangs (Art-unabhaengig, ohne Statusfilter).

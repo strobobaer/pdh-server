@@ -36,9 +36,11 @@ func TestTimeEditInfraDepartment(t *testing.T) {
 	e.warm()
 	h := &Handler{db: e.pool, rbac: e.rb, time: timetracking.NewService(timetracking.NewRepository(e.pool))}
 	pathA := h.infraPath(e.ctx, infraA)
+	// zwei Minuten im laufenden Monat: eigene Zeiten ändert die Person ohne weiteres Recht nur dort (auch am Ersten früh)
+	first := monthSlot(0)
 	plant := e.id(`INSERT INTO time_entries (user_id, ref_type, ref_id, description, started_at, ended_at, duration_min, infrastructure_id, target_kind)
-		VALUES ($1::uuid, 'production', $2::uuid, $3, NOW() - interval '2 hours', NOW() - interval '1 hour', 60, $2::uuid, 'plant') RETURNING id::text`,
-		owner, infraA, "Anlage: "+pathA+" – Öl")
+		VALUES ($1::uuid, 'production', $2::uuid, $3, $4, $5, 2, $2::uuid, 'plant') RETURNING id::text`,
+		owner, infraA, "Anlage: "+pathA+" – Öl", first, first.Add(2*time.Minute))
 	t.Cleanup(func() { e.exec(`DELETE FROM time_entries WHERE user_id = $1::uuid`, owner) })
 
 	r := chi.NewRouter()
@@ -54,7 +56,7 @@ func TestTimeEditInfraDepartment(t *testing.T) {
 	var st, en time.Time
 	e.must(e.pool.QueryRow(e.ctx, `SELECT started_at, ended_at FROM time_entries WHERE id = $1::uuid`, plant).Scan(&st, &en))
 	sAt, eAt := st.In(time.Local).Format("2006-01-02T15:04"), en.In(time.Local).Format("2006-01-02T15:04")
-	later := st.Add(-30 * time.Minute).In(time.Local).Format("2006-01-02T15:04")
+	later := st.Add(time.Minute).In(time.Local).Format("2006-01-02T15:04")
 	form := func(desc, start, infra string) url.Values {
 		v := url.Values{"description": {desc}, "started_at": {start}, "ended_at": {eAt}}
 		if infra != "-" {

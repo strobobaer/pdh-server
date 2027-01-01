@@ -11219,5 +11219,9 @@
  "%s um %s": "%s, saat %s",
  "Bewertet": "Değerlendirildi",
  "In Prüfung": "Testte",
- "Dieser Prüfplan ist nicht für das Anlegen von Hand freigegeben.": "Bu test planı elle sipariş oluşturmaya açık değil."
+ "Dieser Prüfplan ist nicht für das Anlegen von Hand freigegeben.": "Bu test planı elle sipariş oluşturmaya açık değil.",
+ "Wieder nach Abschluss sortieren": "Yeniden kapanışa göre sırala",
+ "Wieder nach Dringlichkeit sortieren": "Yeniden aciliyete göre sırala",
+ "Absteigend sortieren": "Azalan sırala",
+ "Aufsteigend sortieren": "Artan sırala"
 }

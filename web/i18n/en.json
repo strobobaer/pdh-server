@@ -11219,5 +11219,9 @@
  "%s um %s": "%s at %s",
  "Bewertet": "Rated",
  "In Prüfung": "In testing",
- "Dieser Prüfplan ist nicht für das Anlegen von Hand freigegeben.": "This test plan is not enabled for creating orders by hand."
+ "Dieser Prüfplan ist nicht für das Anlegen von Hand freigegeben.": "This test plan is not enabled for creating orders by hand.",
+ "Wieder nach Abschluss sortieren": "Sort by completion again",
+ "Wieder nach Dringlichkeit sortieren": "Sort by urgency again",
+ "Absteigend sortieren": "Sort descending",
+ "Aufsteigend sortieren": "Sort ascending"
 }

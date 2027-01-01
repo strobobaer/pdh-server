@@ -101,15 +101,23 @@ func (k *kiEnv) reject(tool string, args map[string]any, want string) string {
 	return k.fails(tool, args, want)
 }
 
-// ago: Ortszeit vor n Minuten, wie die Werkzeuge sie erwarten. Am Monatsersten früh passt kein Beispiel.
+// ago: Ortszeit vor n Minuten, wie die Werkzeuge sie erwarten. Für time_book gibt es slot: ago liegt am Monatsersten
+// früh im Vormonat (der Abschluss nimmt die letzten 24 Stunden trotzdem an).
 func (k *kiEnv) ago(n int) string {
-	k.t.Helper()
-	x := time.Now().In(workLocation).Add(-time.Duration(n) * time.Minute)
-	if x.Before(correctMonthStart()) {
-		k.t.Skip("am Monatsersten kurz nach Mitternacht")
-	}
-	return x.Format(mcpTimeLayout)
+	return time.Now().In(workLocation).Add(-time.Duration(n) * time.Minute).Format(mcpTimeLayout)
 }
+
+// slotAt: volle Minute i (0 bis 4) ab dem ersten Aufruf im Test. time_book nimmt nur den laufenden Monat und höchstens
+// 5 Minuten in der Zukunft – diese Minuten gehen deshalb auch am Monatsersten um 00:00.
+func (k *kiEnv) slotAt(i int) time.Time {
+	if k.first.IsZero() {
+		k.first = monthSlot(0)
+	}
+	return k.first.Add(time.Duration(i) * time.Minute)
+}
+
+// slot: slotAt, wie die Werkzeuge die Ortszeit erwarten.
+func (k *kiEnv) slot(i int) string { return k.slotAt(i).In(workLocation).Format(mcpTimeLayout) }
 
 func (k *kiEnv) deny(uid, perm string) {
 	k.t.Helper()
@@ -125,17 +133,17 @@ func (k *kiEnv) times(uid string) int {
 func TestKIRestTimeProposal(t *testing.T) {
 	k := newKIEnv(t, "admin")
 	k.exec(`DELETE FROM app_settings WHERE key LIKE 'mcp.area.%'`)
-	args := map[string]any{"type": "plant", "id": k.infra, "text": "Riemen gespannt", "start": k.ago(120), "end": k.ago(60)}
+	args := map[string]any{"type": "plant", "id": k.infra, "text": "Riemen gespannt", "start": k.slot(0), "end": k.slot(2)}
 	k.reject("time_book", args, "ausgeschaltet")
 	k.area(mcpAreaTime)
 	k.fails("time_book", args, "request_id")
 
 	// Zeiten müssen von der Person kommen: ohne Beginn, in der Zukunft, im Vormonat, verdreht
 	for _, c := range []struct{ start, end, want string }{
-		{"", k.ago(60), "Beginn fehlt"},
-		{k.ago(120), "", "Ende fehlt"},
-		{k.ago(60), k.ago(120), "Ende muss nach dem Beginn"},
-		{k.ago(30), k.ago(-90), "Zukunft"},
+		{"", k.slot(2), "Beginn fehlt"},
+		{k.slot(0), "", "Ende fehlt"},
+		{k.slot(2), k.slot(0), "Ende muss nach dem Beginn"},
+		{k.slot(0), k.ago(-90), "Zukunft"},
 		{correctMonthStart().Add(-time.Hour).Format(mcpTimeLayout), correctMonthStart().Add(-time.Minute).Format(mcpTimeLayout), "laufenden Monat"},
 	} {
 		k.reject("time_book", map[string]any{"type": "plant", "id": k.infra, "start": c.start, "end": c.end}, c.want)
@@ -154,7 +162,7 @@ func TestKIRestTimeProposal(t *testing.T) {
 	}
 	k.book(id, 303)
 	k.book(id, 409) // Doppelklick
-	if n := k.count(`SELECT count(*) FROM time_entries WHERE user_id = $1::uuid AND origin_via = 'ki' AND NOT pending AND duration_min = 60`, k.me); n != 1 || k.times(k.me) != 1 {
+	if n := k.count(`SELECT count(*) FROM time_entries WHERE user_id = $1::uuid AND origin_via = 'ki' AND NOT pending AND duration_min = 2`, k.me); n != 1 || k.times(k.me) != 1 {
 		t.Fatalf("gebucht: %d von %d", n, k.times(k.me))
 	}
 	if !strings.Contains(k.page(k.me, id, 200), "gebucht") {
@@ -162,7 +170,7 @@ func TestKIRestTimeProposal(t *testing.T) {
 	}
 	// eigene Buchung belegt die Zeit; dasselbe Ziel am selben Tag nur nach Rückfrage
 	k.reject("time_book", args, "")
-	args["start"], args["end"] = k.ago(50), k.ago(40)
+	args["start"], args["end"] = k.slot(3), k.slot(4)
 	k.reject("time_book", args, "confirm_same_day")
 	args["confirm_same_day"] = true
 	id = k.proposal("time_book", args)
@@ -170,7 +178,7 @@ func TestKIRestTimeProposal(t *testing.T) {
 		t.Error("Hinweis auf vorhandene Zeit fehlt")
 	}
 	// Inzwischen anders belegt: beim Bestätigen neu geprüft, der Vorschlag bleibt offen
-	k.exec(`INSERT INTO time_entries (user_id, ref_type, ref_id, description, started_at, ended_at, duration_min) VALUES ($1::uuid, 'production', $2::uuid, 'x', now() - interval '48 minutes', now() - interval '42 minutes', 6)`, k.me, k.infra)
+	k.exec(`INSERT INTO time_entries (user_id, ref_type, ref_id, description, started_at, ended_at, duration_min) VALUES ($1::uuid, 'production', $2::uuid, 'x', $3, $4, 1)`, k.me, k.infra, k.slotAt(3), k.slotAt(4))
 	k.book(id, 409)
 	if n := k.count(`SELECT count(*) FROM mcp_proposals WHERE id = $1::uuid AND applied_at IS NULL`, id); n != 1 {
 		t.Error("gescheiterte Buchung hat den Vorschlag verbraucht")
@@ -181,7 +189,7 @@ func TestKIRestTimeProposal(t *testing.T) {
 
 	// time_day: nur eigene Zeiten
 	other := k.person("ki-andere", "technician")
-	k.exec(`INSERT INTO time_entries (user_id, ref_type, ref_id, description, started_at, ended_at, duration_min) VALUES ($1::uuid, 'production', $2::uuid, 'Fremdzeit', now() - interval '30 minutes', now() - interval '20 minutes', 10)`, other, k.infra)
+	k.exec(`INSERT INTO time_entries (user_id, ref_type, ref_id, description, started_at, ended_at, duration_min) VALUES ($1::uuid, 'production', $2::uuid, 'Fremdzeit', $3, $4, 1)`, other, k.infra, k.slotAt(0), k.slotAt(1))
 	text, isErr := k.raw(k.key, "time_day", map[string]any{"date": time.Now().In(workLocation).Format("2006-01-02"), "user_id": other})
 	if isErr || strings.Contains(text, "Fremdzeit") || !strings.Contains(text, "KI Presse") {
 		t.Errorf("time_day: %s", text)
@@ -197,7 +205,7 @@ func TestKIRestProposalGuards(t *testing.T) {
 	k := newKIEnv(t, "admin")
 	k.area(mcpAreaTime)
 	boss := k.person("ki-chef", "admin")
-	args := map[string]any{"type": "plant", "id": k.infra, "start": k.ago(120), "end": k.ago(110)}
+	args := map[string]any{"type": "plant", "id": k.infra, "start": k.slot(0), "end": k.slot(1)}
 	id := k.proposal("time_book", args)
 
 	k.page(boss, id, 303) // auch ein anderer Administrator nicht
@@ -259,7 +267,7 @@ func TestKIRestProposalGuards(t *testing.T) {
 	k.exec(`INSERT INTO mcp_proposals (kind, user_id, payload, summary, link_ref, token_id, expires_at)
 		SELECT 'time', $1::uuid, p.payload, 'x', '', p.token_id, now() + interval '1 hour' FROM mcp_proposals p, generate_series(1, 20) WHERE p.id = $2::uuid`, k.me, id)
 	k.exec(`UPDATE mcp_proposals SET payload = jsonb_set(jsonb_set(payload, '{time,start}', '"2020-01-01T08:00:00Z"'), '{time,end}', '"2020-01-01T09:00:00Z"') WHERE user_id = $1::uuid AND applied_at IS NULL`, k.me)
-	k.reject("time_book", map[string]any{"type": "other", "text": "Büro", "start": k.ago(90), "end": k.ago(80)}, "Es warten schon 20")
+	k.reject("time_book", map[string]any{"type": "other", "text": "Büro", "start": k.slot(2), "end": k.slot(3)}, "Es warten schon 20")
 	k.exec(`DELETE FROM mcp_proposals WHERE user_id = $1::uuid`, k.me)
 }
 
@@ -275,7 +283,7 @@ func TestKIRestProposalRevokedRights(t *testing.T) {
 	f := k.fault("Undicht")
 	k.me, k.key = p, k.token(p)
 	k.warm()
-	timeID := k.proposal("time_book", map[string]any{"type": "plant", "id": k.infra, "start": k.ago(120), "end": k.ago(110)})
+	timeID := k.proposal("time_book", map[string]any{"type": "plant", "id": k.infra, "start": k.slot(0), "end": k.slot(1)})
 	stockID := k.proposal("stock_propose", map[string]any{"kind": "out", "ref_type": "fault", "ref_id": f, "items": []map[string]any{{"part_id": part, "place_id": node, "qty": 2}}})
 
 	k.deny(p, permMCPTime)
@@ -295,9 +303,9 @@ func TestKIRestColleagues(t *testing.T) {
 	k.area(mcpAreaTime)
 	a, b := k.person("ki-kol-a", "technician"), k.person("ki-kol-b", "technician")
 	f := k.fault("Zu zweit")
-	args := map[string]any{"type": "fault", "id": f, "text": "Motor getauscht", "start": k.ago(120), "end": k.ago(60), "colleagues": []string{a, b}}
-	k.reject("time_book", map[string]any{"type": "plant", "id": k.infra, "start": k.ago(120), "end": k.ago(60), "colleagues": []string{a}}, "nur bei Störung")
-	k.reject("time_book", map[string]any{"type": "fault", "id": f, "start": k.ago(120), "end": k.ago(60), "colleagues": []string{k.me}}, "eigene Person")
+	args := map[string]any{"type": "fault", "id": f, "text": "Motor getauscht", "start": k.slot(0), "end": k.slot(2), "colleagues": []string{a, b}}
+	k.reject("time_book", map[string]any{"type": "plant", "id": k.infra, "start": k.slot(0), "end": k.slot(2), "colleagues": []string{a}}, "nur bei Störung")
+	k.reject("time_book", map[string]any{"type": "fault", "id": f, "start": k.slot(0), "end": k.slot(2), "colleagues": []string{k.me}}, "eigene Person")
 	id := k.proposal("time_book", args)
 	if k.times(a)+k.times(b) != 0 {
 		t.Fatal("Kollegen vor der Bestätigung eingetragen")
@@ -321,8 +329,8 @@ func TestKIRestColleagues(t *testing.T) {
 	}
 	// Überschneidung bei der Kollegin: nichts wird gebucht, auch die eigene Zeit nicht
 	g := k.fault("Zweite")
-	id = k.proposal("time_book", map[string]any{"type": "fault", "id": g, "start": k.ago(55), "end": k.ago(45), "colleagues": []string{a}})
-	k.exec(`INSERT INTO time_entries (user_id, ref_type, ref_id, description, started_at, ended_at, duration_min) VALUES ($1::uuid, 'production', $2::uuid, 'x', now() - interval '53 minutes', now() - interval '47 minutes', 6)`, a, k.infra)
+	id = k.proposal("time_book", map[string]any{"type": "fault", "id": g, "start": k.slot(3), "end": k.slot(4), "colleagues": []string{a}})
+	k.exec(`INSERT INTO time_entries (user_id, ref_type, ref_id, description, started_at, ended_at, duration_min) VALUES ($1::uuid, 'production', $2::uuid, 'x', $3, $4, 1)`, a, k.infra, k.slotAt(3), k.slotAt(4))
 	k.book(id, 409, a)
 	if n := k.count(`SELECT count(*) FROM time_entries WHERE ref_id = $1::uuid`, g); n != 0 {
 		t.Errorf("teilweise gebucht: %d", n)
@@ -525,7 +533,7 @@ func TestKIRestStockScope(t *testing.T) {
 	x := args(partA, nodeA)
 	x["ref_type"], x["ref_id"] = "asset", bau
 	k.reject("stock_propose", x, "Recht zum Buchen")
-	k.reject("time_book", map[string]any{"type": "plant", "id": bau, "start": k.ago(120), "end": k.ago(110)}, "")
+	k.reject("time_book", map[string]any{"type": "plant", "id": bau, "start": k.slot(0), "end": k.slot(1)}, "")
 
 	// Stammabteilung: Vorschlag vorher, Grenze danach
 	k.me, k.key = admin, adminKey

@@ -94,6 +94,7 @@ func msStateLabel(state string) (label, class, icon string) {
 // milestoneView: ein Meilenstein für Anzeige und Widget.
 type milestoneView struct {
 	ID, ProjectID, ProjectName     string
+	ProjectNumber                  int // für „PR-0001“ vor dem Projektnamen
 	Name, Description, Phase       string
 	Sort                           int
 	PlannedISO, ForecastISO        string
@@ -128,7 +129,7 @@ const milestoneSelect = `SELECT m.id::text, m.project_id::text, p.name, m.name, 
 	COALESCE(m.responsible_id::text, ''), COALESCE(NULLIF(btrim(u.first_name || ' ' || u.last_name), ''), ''),
 	m.auto_from_tasks AND EXISTS (SELECT 1 FROM project_milestone_tasks mt JOIN tasks t ON t.id = mt.task_id
 		WHERE mt.milestone_id = m.id AND t.project_id = m.project_id AND ` + msCountableTask + `),
-		COALESCE(to_char(m.baseline_date, 'YYYY-MM-DD'), ''), m.baseline_protocol, m.shift_reason
+		COALESCE(to_char(m.baseline_date, 'YYYY-MM-DD'), ''), m.baseline_protocol, m.shift_reason, p.number
   FROM project_milestones m
   JOIN projects p ON p.id = m.project_id
   LEFT JOIN users u ON u.id = m.responsible_id`
@@ -139,7 +140,7 @@ func scanMilestone(rows msScanner, today string) (milestoneView, error) {
 	var m milestoneView
 	err := rows.Scan(&m.ID, &m.ProjectID, &m.ProjectName, &m.Name, &m.Description, &m.Phase, &m.Sort,
 		&m.PlannedISO, &m.ForecastISO, &m.ReachedISO, &m.Stored, &m.Auto, &m.ResponsibleID, &m.ResponsibleName, &m.AutoActive,
-		&m.BaselineISO, &m.BaselineProtocol, &m.ShiftReason)
+		&m.BaselineISO, &m.BaselineProtocol, &m.ShiftReason, &m.ProjectNumber)
 	if err != nil {
 		return m, err
 	}

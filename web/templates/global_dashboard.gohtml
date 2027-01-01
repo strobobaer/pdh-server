@@ -1040,7 +1040,7 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
     top.appendChild(makeEl('span', 'et-due' + (overdue ? ' overdue' : ''),
       item.due_date ? fmtDisplayDate(parseISODate(item.due_date)) + (overdue ? ' · überfällig' : '') : 'Kein Termin', 'ti-calendar'));
     tile.appendChild(top);
-    tile.appendChild(makeEl('span', 'et-title', item.title));
+    tile.appendChild(makeEl('span', 'et-title', recTitle(item)));
     const meta = makeEl('span', 'et-meta');
     if(item.creator){ const c = makeEl('span', '', item.creator, 'ti-user'); c.title = 'Ersteller'; meta.appendChild(c); }
     // gerade Gelöstes mahnt keinen Zuständigen an
@@ -1098,6 +1098,8 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
   window.addEventListener('resize', relayoutTiles);
   window.addEventListener('pdh-row-change', relayoutTiles);
 
+  // „ST-0012 · Titel“ (die Nummer fehlt bei geplanten Terminen)
+  function recTitle(i){ return (i.number ? i.number + ' · ' : '') + i.title; }
   function makeCell(text, className){
     const td = document.createElement('td');
     if(className) td.className = className;
@@ -1159,7 +1161,7 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
       kindSpan.textContent = item.type;
       kindCell.appendChild(kindSpan);
       tr.appendChild(kindCell);
-      tr.appendChild(makeCell(item.title));
+      tr.appendChild(makeCell(recTitle(item)));
       tr.appendChild(makeCell(prioWord(item.priority) || '—'));
       const overdue = isOverdue(item, todayStr);
       tr.appendChild(makeCell(item.due_date ? fmtDisplayDate(parseISODate(item.due_date)) : '—', overdue ? 'overdue' : ''));
@@ -1233,7 +1235,7 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
       const textBox = document.createElement('div');
       const titleEl = document.createElement('div');
       titleEl.style.fontWeight = '650';
-      titleEl.textContent = item.title;
+      titleEl.textContent = recTitle(item);
       const metaEl = document.createElement('div');
       metaEl.style.cssText = 'font-size:12px;color:' + (overdue ? 'var(--overdue)' : 'var(--muted)');
       const metaParts = [];
@@ -1286,7 +1288,7 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
     current = null;
     document.getElementById('edit-kind').textContent = item.type;
     document.getElementById('edit-kind').className = 'kind ' + item.type_key;
-    document.getElementById('edit-title').textContent = item.title;
+    document.getElementById('edit-title').textContent = recTitle(item);
     const metaParts = [item.status];
     if(item.wait) metaParts.push(item.wait);
     if(item.priority) metaParts.push('Priorität ' + prioWord(item.priority));
@@ -1353,7 +1355,7 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
 
   function openAction(item, action){
     current = {item:item, action:action};
-    document.getElementById('dialog-item').textContent = actionNames[action] + ' · ' + item.title;
+    document.getElementById('dialog-item').textContent = actionNames[action] + ' · ' + recTitle(item);
     workerField.classList.toggle('hidden', action !== 'accept');
     // "Fertig" laeuft ueber den Abschluss-Assistenten: hier nur, wer ausfuehrt
     const guided = action === 'done';
@@ -1449,7 +1451,7 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
     const nOpen = openItems(data.items).length;
     document.getElementById('item-count').textContent = nOpen + (nOpen === 1 ? ' Eintrag' : ' Einträge');
     dashGanttItems = (data.gantt_items || []).map(function(t){
-      return {id: t.id, refType: t.is_planned ? 'maintenance' : t.ref_type, name: (t.is_planned ? 'geplant · ' : '') + t.title, start: t.start_iso, end: t.end_iso,
+      return {id: t.id, refType: t.is_planned ? 'maintenance' : t.ref_type, name: (t.is_planned ? 'geplant · ' : '') + recTitle(t), start: t.start_iso, end: t.end_iso,
         planned: !!t.is_planned,
         provisional: !!t.is_provisional, done: !!t.is_done, running: !!t.is_running, unassigned: !!t.is_unassigned,
         color: t.color, url: t.detail_url, dueEndpoint: t.due_date_endpoint};
@@ -1520,7 +1522,7 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
       if(!list.length){ const e = document.createElement('div'); e.className = 'empty'; e.textContent = kind === 'fault' ? 'Keine offenen Störungen.' : 'Keine Wartung fällig.'; box.replaceChildren(e); return; }
       box.replaceChildren.apply(box, list.slice(0, 8).map(function(i){
         const b = document.createElement('button'); b.type = 'button'; b.className = 'ls-li' + (over(i) ? ' over' : '') + (i.done ? ' is-done' : '');
-        const t = document.createElement('span'); t.className = 't'; t.textContent = i.title;
+        const t = document.createElement('span'); t.className = 't'; t.textContent = recTitle(i);
         const s = document.createElement('span'); s.className = 's';
         s.textContent = (i.wait ? i.wait : i.due_date && !i.done ? (over(i) ? 'überfällig ' : 'fällig ') + i.due_date.split('-').reverse().join('.') : i.status) + (i.assignee ? ' · ' + i.assignee : '');
         b.append(t, s);

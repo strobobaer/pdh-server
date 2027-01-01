@@ -21,13 +21,14 @@
       {{if .Archived}}<span class="badge"><i class="ti ti-archive" aria-hidden="true"></i> {{t "archiviert"}}</span>{{end}}
     </div>
     {{if .Props}}
-    <dl class="w11-props wa-brief-props">{{range .Props}}<dt>{{t .Label}}</dt><dd>{{if .URL}}<a href="{{.URL}}">{{.Value}}</a>{{else}}{{.Value}}{{end}}</dd>{{end}}</dl>
+    <dl class="w11-props wa-brief-props">{{range .Props}}<dt>{{t .Label}}</dt><dd>{{if .URL}}<a href="{{.URL}}">{{.Value}}</a>{{else}}{{template "origin-logo" .Logo}}{{.Value}}{{end}}</dd>{{end}}</dl>
     {{if .Desc}}<p class="wa-feed-desc">{{.Desc}}</p>{{end}}
     {{else}}
     <dl class="w11-props wa-brief-props">
       <dt>{{t "Anlage"}}</dt><dd>{{if .InfraName}}{{.InfraName}}{{else}}<span class="mt-muted">{{t "keine"}}</span>{{end}}</dd>
       <dt>{{t "Zuständig"}}</dt><dd>{{if .Who}}{{.Who}}{{else}}<span class="wa-brief-nobody">{{t "niemand"}}</span>{{end}}</dd>
       <dt>{{t "Gemeldet"}}</dt><dd>{{.Created}}</dd>
+      {{if .Origin}}<dt>{{t "Herkunft"}}</dt><dd>{{template "origin-logo" .OriginLogo}}{{t .Origin}}</dd>{{end}}
       {{if .HasDue}}<dt>{{t "Termin"}}</dt><dd{{if .Overdue}} class="mt-red"{{end}}>{{if .Due}}{{.Due}}{{else}}<span class="mt-muted">{{t "kein Termin"}}</span>{{end}}</dd>{{end}}{{if .WaitReason}}<dt>{{t "Wartegrund"}}</dt><dd>{{.WaitReason}}</dd>{{end}}
     </dl>
     {{if .Desc}}<p class="wa-feed-desc">{{.Desc}}</p>{{else}}<p class="rec-sub wa-feed-desc">{{t "Keine Beschreibung"}}</p>{{end}}

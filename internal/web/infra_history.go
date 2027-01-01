@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	"pdh/internal/core/listsort"
+	"pdh/internal/core/vorgnr"
 )
 
 // Anlagen-Historie der Infrastruktur-Stammkarte: fuehrt Stoerungen,
@@ -245,7 +246,8 @@ func infraStockMovesSQL(vs *deptScope, p int) string {
 		SELECT sm.id, sm.part_id, sm.created_at, sm.created_by,
 		       ` + consumedSQL + ` AS net_qty,
 		       COALESCE(f.infrastructure_id, t.infrastructure_id, tk.infrastructure_id, m.infrastructure_id) AS infra_id,
-		       COALESCE('Störung: ' || f.title, 'Ticket: ' || t.title, 'Aufgabe: ' || tk.title, 'Wartung: ' || m.title, '') AS parent_title,
+		       COALESCE('Störung: ' || ` + vorgnr.SQLTitle(vorgnr.Stoerung, "f", "f.title") + `, 'Ticket: ' || ` + vorgnr.SQLTitle(vorgnr.Ticket, "t", "t.title") + `,
+		                'Aufgabe: ' || ` + vorgnr.SQLTitle(vorgnr.Aufgabe, "tk", "tk.title") + `, 'Wartung: ' || ` + vorgnr.SQLTitle(vorgnr.Wartung, "m", "m.title") + `, '') AS parent_title,
 		       COALESCE(sm.fault_id, sm.ticket_id, sm.task_id, sm.maintenance_task_id) AS record_id,
 			       array_remove(ARRAY[CASE WHEN sm.fault_id IS NOT NULL THEN 'fault' END,
 			                          CASE WHEN sm.ticket_id IS NOT NULL THEN 'ticket' END,
@@ -286,59 +288,59 @@ WITH RECURSIVE` + infraScopeCTE + `,` + infraHistoryTreeCTE(p+1) + `,` + infraSt
 		       f.status::text AS status, f.created_at AS occurred_at, f.resolved_at AS closed_at,
 		       '/faults/' || f.id AS url, f.created_by AS author_id, f.infrastructure_id AS infra_id,
 		       ''::text AS parent_title, NULL::numeric AS qty, ''::text AS unit, false AS pinned,
-			       ARRAY['fault']::text[] AS kinds
+			       ARRAY['fault']::text[] AS kinds, ` + vorgnr.SQL(vorgnr.Stoerung, "f") + ` AS nr
 		FROM faults f WHERE f.infrastructure_id IN (SELECT id FROM scope)` + sc("fault", "f") + `
 		UNION ALL
 		SELECT 'ticket', t.id::text, t.title, COALESCE(t.description, '') || ' ' || COALESCE(t.resolution, ''),
 		       t.status::text, t.created_at, t.resolved_at, '/tickets/' || t.id, t.created_by, t.infrastructure_id,
-		       '', NULL, '', false, ARRAY['ticket']::text[]
+		       '', NULL, '', false, ARRAY['ticket']::text[], ` + vorgnr.SQL(vorgnr.Ticket, "t") + `
 		FROM tickets t WHERE t.infrastructure_id IN (SELECT id FROM scope)` + sc("ticket", "t") + `
 		UNION ALL
 		SELECT 'task', tk.id::text, tk.title, COALESCE(tk.description, '') || ' ' || COALESCE(tk.resolution, ''),
 		       tk.status, tk.created_at, tk.resolved_at, '/tasks/' || tk.id, tk.created_by, tk.infrastructure_id,
-		       COALESCE('Projekt: ' || p.name, ''), NULL, '', false, ARRAY['task']::text[]
+		       COALESCE('Projekt: ' || ` + vorgnr.SQLTitle(vorgnr.Projekt, "p", "p.name") + `, ''), NULL, '', false, ARRAY['task']::text[], ` + vorgnr.SQL(vorgnr.Aufgabe, "tk") + `
 		FROM tasks tk LEFT JOIN projects p ON p.id = tk.project_id
 		       AND NOT (p.id::text = ANY(` + hiddenLit + `)) AND ` + infraHistoryProjNameScope(p) + `
 		WHERE tk.infrastructure_id IN (SELECT id FROM scope)` + sc("task", "tk") + `
 		UNION ALL
 		SELECT 'maintenance', m.id::text, m.title, COALESCE(m.description, '') || ' ' || COALESCE(m.notes, ''),
 		       m.status::text, COALESCE(m.completed_at, m.due_date), m.completed_at, '/maintenance/tasks/' || m.id,
-		       m.created_by, m.infrastructure_id, COALESCE('Plan: ' || mp.name, ''), NULL, '', false, ARRAY['maintenance_task']::text[]
+		       m.created_by, m.infrastructure_id, COALESCE('Plan: ' || mp.name, ''), NULL, '', false, ARRAY['maintenance_task']::text[], ` + vorgnr.SQL(vorgnr.Wartung, "m") + `
 		FROM maintenance_tasks m LEFT JOIN maintenance_plans mp ON mp.id = m.plan_id
 		WHERE m.infrastructure_id IN (SELECT id FROM scope)` + sc("maintenance_task", "m") + `
 		UNION ALL
 		SELECT 'project', p.id::text, p.name, COALESCE(p.description, ''),
 		       p.status, p.created_at, CASE WHEN p.status = 'completed' THEN p.updated_at END, '/projects/' || p.id,
-		       p.created_by, p.infrastructure_id, '', NULL, '', false, ARRAY['project']::text[]
+		       p.created_by, p.infrastructure_id, '', NULL, '', false, ARRAY['project']::text[], ` + vorgnr.SQL(vorgnr.Projekt, "p") + `
 		FROM projects p WHERE p.infrastructure_id IN (SELECT id FROM scope)
 		  AND NOT (p.id::text = ANY(` + hiddenLit + `))` + sc("project", "p") + `
 		UNION ALL
 		SELECT 'setup', s.id::text, ` + setupTitleSQL + `, COALESCE(s.note, '') || ' ' || sr.name,
 		       s.status, s.started_at, s.ended_at, '/setup/' || s.id, s.created_by, s.infrastructure_id,
-		       '', NULL, '', false, ARRAY['setup']::text[]
+		       '', NULL, '', false, ARRAY['setup']::text[], ''
 		FROM setup_times s JOIN setup_reasons sr ON sr.id = s.reason_id
 		WHERE s.infrastructure_id IN (SELECT id FROM scope)` + sc(setupRef, "s") + `
 		UNION ALL
 		SELECT 'action', a.id::text, f.title, a.description, '', a.created_at, NULL, '/faults/' || f.id,
-		       a.created_by, f.infrastructure_id, 'Störung', NULL, '', false, ARRAY['fault']::text[]
+		       a.created_by, f.infrastructure_id, 'Störung', NULL, '', false, ARRAY['fault']::text[], ` + vorgnr.SQL(vorgnr.Stoerung, "f") + `
 		FROM fault_actions a JOIN faults f ON f.id = a.fault_id WHERE f.infrastructure_id IN (SELECT id FROM scope)` + sc("fault", "f") + `
 		UNION ALL
 		SELECT 'action', a.id::text, t.title, a.description, '', a.created_at, NULL, '/tickets/' || t.id,
-		       a.created_by, t.infrastructure_id, 'Ticket', NULL, '', false, ARRAY['ticket']::text[]
+		       a.created_by, t.infrastructure_id, 'Ticket', NULL, '', false, ARRAY['ticket']::text[], ` + vorgnr.SQL(vorgnr.Ticket, "t") + `
 		FROM ticket_actions a JOIN tickets t ON t.id = a.ticket_id WHERE t.infrastructure_id IN (SELECT id FROM scope)` + sc("ticket", "t") + `
 		UNION ALL
 		SELECT 'action', a.id::text, tk.title, a.description, '', a.created_at, NULL, '/tasks/' || tk.id,
-		       a.created_by, tk.infrastructure_id, 'Aufgabe', NULL, '', false, ARRAY['task']::text[]
+		       a.created_by, tk.infrastructure_id, 'Aufgabe', NULL, '', false, ARRAY['task']::text[], ` + vorgnr.SQL(vorgnr.Aufgabe, "tk") + `
 		FROM task_actions a JOIN tasks tk ON tk.id = a.task_id WHERE tk.infrastructure_id IN (SELECT id FROM scope)` + sc("task", "tk") + `
 		UNION ALL
 		SELECT 'action', a.id::text, m.title, a.description, '', a.created_at, NULL, '/maintenance/tasks/' || m.id,
-		       a.created_by, m.infrastructure_id, 'Wartung', NULL, '', false, ARRAY['maintenance_task']::text[]
+		       a.created_by, m.infrastructure_id, 'Wartung', NULL, '', false, ARRAY['maintenance_task']::text[], ` + vorgnr.SQL(vorgnr.Wartung, "m") + `
 		FROM maintenance_task_actions a JOIN maintenance_tasks m ON m.id = a.task_id WHERE m.infrastructure_id IN (SELECT id FROM scope)` + sc("maintenance_task", "m") + `
 		UNION ALL
 		SELECT 'part', mv.id::text, sp.part_number || ' · ' || sp.name,
 		       COALESCE(sp.manufacturer, '') || ' ' || COALESCE(sp.manufacturer_part, ''),
 		       '', mv.created_at, NULL, '/inventory/' || sp.id, mv.created_by, mv.infra_id,
-		       mv.parent_title, mv.net_qty, sp.unit, false, mv.kinds
+		       mv.parent_title, mv.net_qty, sp.unit, false, mv.kinds, ''
 		FROM moves mv JOIN spare_parts sp ON sp.id = mv.part_id
 		UNION ALL
 		SELECT 'lab', lo.id::text, lo.number || ' · ' || lo.title, lo.plan_name || ' ' || lo.charge,
@@ -356,9 +358,9 @@ WITH RECURSIVE` + infraScopeCTE + `,` + infraHistoryTreeCTE(p+1) + `,` + infraSt
 		         WHEN 'project' THEN '/projects/' || c.ref_id
 		         END, ''),
 		       c.created_by, c.infrastructure_id,
-		       COALESCE('Störung: ' || cf.title, 'Ticket: ' || ct.title, 'Aufgabe: ' || cta.title,
-		                'Wartung: ' || cm.title, 'Projekt: ' || cp.name, ''),
-		       NULL, '', c.pinned, ` + infraCommentKindsSQL + `
+		       COALESCE('Störung: ' || ` + vorgnr.SQLTitle(vorgnr.Stoerung, "cf", "cf.title") + `, 'Ticket: ' || ` + vorgnr.SQLTitle(vorgnr.Ticket, "ct", "ct.title") + `, 'Aufgabe: ' || ` + vorgnr.SQLTitle(vorgnr.Aufgabe, "cta", "cta.title") + `,
+		                'Wartung: ' || ` + vorgnr.SQLTitle(vorgnr.Wartung, "cm", "cm.title") + `, 'Projekt: ' || ` + vorgnr.SQLTitle(vorgnr.Projekt, "cp", "cp.name") + `, ''),
+		       NULL, '', c.pinned, ` + infraCommentKindsSQL + `, ''
 		FROM infrastructure_comments c` + infraCommentRefJoins + `
 		WHERE c.infrastructure_id IN (SELECT id FROM scope) AND ` + infraCommentVisibleSQL(vs, allowed, hidden, p) + `
 	),
@@ -367,11 +369,11 @@ WITH RECURSIVE` + infraScopeCTE + `,` + infraHistoryTreeCTE(p+1) + `,` + infraSt
 		       COALESCE(NULLIF(TRIM(COALESCE(u.first_name, '') || ' ' || COALESCE(u.last_name, '')), ''), 'System') AS author,
 		       COALESCE(e.author_id::text, '') AS author_id,
 		       e.infra_id::text AS infra_id, COALESCE(i.name, '') AS infra_name,
-		       e.parent_title, e.qty, e.unit, e.pinned, e.kinds
+		       e.parent_title, e.qty, e.unit, e.pinned, e.kinds, e.nr
 		FROM entries e
 		LEFT JOIN users u ON u.id = e.author_id
 		LEFT JOIN infrastructure i ON i.id = e.infra_id
-		WHERE ($3::text = '' OR (e.title || ' ' || e.body || ' ' || e.parent_title || ' ' ||
+		WHERE ($3::text = '' OR (e.nr || ' ' || e.title || ' ' || e.body || ' ' || e.parent_title || ' ' ||
 		        COALESCE(u.first_name, '') || ' ' || COALESCE(u.last_name, '') || ' ' || COALESCE(i.name, '')) ILIKE $3::text)
 		  AND ($4::date IS NULL OR e.occurred_at >= $4::date)
 		  AND ($5::date IS NULL OR e.occurred_at < $5::date + 1)
@@ -496,6 +498,7 @@ type InfraHistoryEntry struct {
 	Dot         string
 	ID          string
 	Title       string
+	Nr          string // Vorgangsnummer („ST-0012“), bei Maßnahmen die des Vorgangs; getrennt vom Titel, damit Gleiches gleich bleibt
 	Body        string
 	StatusLabel string
 	StatusClass string
@@ -748,7 +751,7 @@ func (h *Handler) loadInfraHistoryFor(ctx context.Context, r *http.Request, infr
 	listArgs := append(args, f.Modules)
 	lrows, err := h.db.Query(ctx, baseSQL+fmt.Sprintf(`
 		SELECT module, id, title, body, status, occurred_at, closed_at, url, author, author_id,
-		       infra_id, infra_name, parent_title, qty::float8, unit, pinned
+		       infra_id, infra_name, parent_title, qty::float8, unit, pinned, nr
 		FROM filtered WHERE module = ANY($%d::text[])
 		ORDER BY %s LIMIT %d`, len(listArgs), orderBy, fetch), listArgs...)
 	if err != nil {
@@ -761,7 +764,7 @@ func (h *Handler) loadInfraHistoryFor(ctx context.Context, r *http.Request, infr
 		var closedAt *time.Time
 		var qty *float64
 		if err := lrows.Scan(&e.Module, &e.ID, &e.Title, &e.Body, &status, &e.OccurredAt, &closedAt,
-			&e.DetailURL, &e.Author, &authorID, &e.InfraID, &e.InfraName, &e.ParentTitle, &qty, &unit, &e.Pinned); err != nil {
+			&e.DetailURL, &e.Author, &authorID, &e.InfraID, &e.InfraName, &e.ParentTitle, &qty, &unit, &e.Pinned, &e.Nr); err != nil {
 			return nil, err
 		}
 		e.AuthorID = authorID
@@ -960,10 +963,10 @@ func (h *Handler) InfraHistoryCSV(w http.ResponseWriter, r *http.Request) {
 		if e.Guest { // Maßnahme eines Gastes über den Link des Leitstands (Entwurf Lesebereich, Abschnitt 5)
 			origin = "über Link, ohne Anmeldung"
 		}
-		rows = append(rows, []string{e.DateLabel, e.ModuleLabel, e.InfraName, e.Title, e.ParentTitle, e.StatusLabel,
+		rows = append(rows, []string{e.DateLabel, e.ModuleLabel, e.InfraName, e.Nr, e.Title, e.ParentTitle, e.StatusLabel,
 			e.ClosedLabel, e.QtyLabel, e.Body, e.Author, origin})
 	}
-	writeListCSV(w, filename, []string{"Datum", "Modul", "Anlage", "Titel", "Bezug", "Status", "Abgeschlossen", "Menge", "Text", "Benutzer", "Herkunft"}, rows)
+	writeListCSV(w, filename, []string{"Datum", "Modul", "Anlage", "Nummer", "Titel", "Bezug", "Status", "Abgeschlossen", "Menge", "Text", "Benutzer", "Herkunft"}, rows)
 }
 
 func sanitizeFilename(s string) string {
@@ -1153,11 +1156,11 @@ type InfraCommentRefOption struct {
 
 // infraCommentRefSources: je Art die Zeilen der Anlage ($1) für die Auswahl der Bezüge.
 var infraCommentRefSources = []struct{ kind, sql string }{
-	{"fault", `SELECT 'fault', r.id::text, r.title::text, r.created_at FROM faults r WHERE r.infrastructure_id = $1::uuid`},
-	{"ticket", `SELECT 'ticket', r.id::text, r.title::text, r.created_at FROM tickets r WHERE r.infrastructure_id = $1::uuid`},
-	{"task", `SELECT 'task', r.id::text, r.title::text, r.created_at FROM tasks r WHERE r.infrastructure_id = $1::uuid`},
-	{"maintenance_task", `SELECT 'maintenance_task', r.id::text, r.title::text, COALESCE(r.completed_at, r.due_date) FROM maintenance_tasks r WHERE r.infrastructure_id = $1::uuid`},
-	{"project", `SELECT 'project', r.id::text, r.name::text, r.created_at FROM projects r WHERE r.infrastructure_id = $1::uuid`},
+	{"fault", `SELECT 'fault', r.id::text, ` + vorgnr.SQLTitle(vorgnr.Stoerung, "r", "r.title") + `, r.created_at FROM faults r WHERE r.infrastructure_id = $1::uuid`},
+	{"ticket", `SELECT 'ticket', r.id::text, ` + vorgnr.SQLTitle(vorgnr.Ticket, "r", "r.title") + `, r.created_at FROM tickets r WHERE r.infrastructure_id = $1::uuid`},
+	{"task", `SELECT 'task', r.id::text, ` + vorgnr.SQLTitle(vorgnr.Aufgabe, "r", "r.title") + `, r.created_at FROM tasks r WHERE r.infrastructure_id = $1::uuid`},
+	{"maintenance_task", `SELECT 'maintenance_task', r.id::text, ` + vorgnr.SQLTitle(vorgnr.Wartung, "r", "r.title") + `, COALESCE(r.completed_at, r.due_date) FROM maintenance_tasks r WHERE r.infrastructure_id = $1::uuid`},
+	{"project", `SELECT 'project', r.id::text, ` + vorgnr.SQLTitle(vorgnr.Projekt, "r", "r.name") + `, r.created_at FROM projects r WHERE r.infrastructure_id = $1::uuid`},
 }
 
 // infraCommentRefSQL: die jüngsten 100 Vorgänge der Anlage, die die Sicht zeigt – gefiltert in der

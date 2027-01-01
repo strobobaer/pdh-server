@@ -21,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"pdh/internal/core/mailin"
+	"pdh/internal/core/vorgnr"
 	"pdh/internal/modules/attachments"
 )
 
@@ -33,6 +34,7 @@ type mailinRow struct {
 	Reason, ReasonText, AuthText               string
 	Kind, KindText, RefType, RefID, RefCode    string
 	RefLink                                    string
+	RefNr                                      string // Vorgangsnummer („TK-0012“); leer ohne Sicht auf den Vorgang (mailinNumbers)
 	AuthPass                                   bool
 	Atts                                       []mailinAttRow
 	// Paket E2: Antwort auf einen Vorgang (Ziel nur beim Ansehen einer Mail aus der Prüfliste ermittelt)
@@ -193,6 +195,53 @@ func (h *Handler) mailinRows(ctx context.Context, lang, where string, limit int,
 	return out, rows.Err()
 }
 
+// mailinNumbers setzt die Vorgangsnummern – nur bei Vorgängen, die die Person sehen darf. Das Recht für die Prüfliste
+// genügt dafür nicht (Ansichtsrecht, Abteilung, Anlagen im Bau). Ohne Nummer bleibt die Zeile wie bisher.
+func (h *Handler) mailinNumbers(r *http.Request, lists ...[]mailinRow) {
+	scope := h.requestScope(r)
+	for _, art := range []vorgnr.Art{vorgnr.Ticket, vorgnr.Stoerung} {
+		kind := string(art)
+		var ids []string
+		for _, l := range lists {
+			for _, m := range l {
+				if m.RefType == kind && m.RefID != "" {
+					ids = append(ids, m.RefID)
+				}
+			}
+		}
+		if len(ids) == 0 {
+			continue
+		}
+		cond, args := sightSQL(scope, kind, "r", 1)
+		rows, err := h.db.Query(r.Context(), `SELECT r.id::text, `+vorgnr.SQL(art, "r")+` FROM `+vorgnr.Tabelle[art]+` r
+			WHERE r.id = ANY($1::uuid[])`+cond, append([]any{ids}, args...)...)
+		if err != nil {
+			componentLog("mailin").Warn().Err(err).Msg("prüfliste: vorgangsnummern")
+			continue
+		}
+		nrs := map[string]string{}
+		for rows.Next() {
+			var id, nr string
+			if rows.Scan(&id, &nr) == nil {
+				nrs[id] = nr
+			}
+		}
+		rows.Close()
+		for id := range nrs {
+			if !h.canViewRec(r, kind, id) {
+				delete(nrs, id)
+			}
+		}
+		for _, l := range lists {
+			for i := range l {
+				if l[i].RefType == kind {
+					l[i].RefNr = nrs[l[i].RefID]
+				}
+			}
+		}
+	}
+}
+
 func (h *Handler) mailinAtts(ctx context.Context, lang, msgID string) ([]mailinAttRow, error) {
 	rows, err := h.db.Query(ctx, `SELECT id::text, filename, size_bytes, status FROM mailin_attachments WHERE message_id = $1::uuid ORDER BY created_at, id`, msgID)
 	if err != nil {
@@ -235,11 +284,13 @@ func (h *Handler) renderMailin(w http.ResponseWriter, r *http.Request, status in
 	var err error
 	if d.Review, err = h.mailinRows(ctx, lang, `m.status = 'review'`, 200); err == nil {
 		d.Done, err = h.mailinRows(ctx, lang, `m.status <> 'review'`, 50)
+		h.mailinNumbers(r, d.Review, d.Done)
 	}
 	if err == nil {
 		if id := r.URL.Query().Get("id"); mailinIDRe.MatchString(id) {
 			var one []mailinRow
 			if one, err = h.mailinRows(ctx, lang, `m.id = $1::uuid`, 1, id); err == nil && len(one) == 1 {
+				h.mailinNumbers(r, one)
 				d.Detail = &one[0]
 				d.Detail.Atts, err = h.mailinAtts(ctx, lang, id)
 				if err == nil && d.Detail.Status == mailinStatusRev && d.Detail.ReplyCode != "" {

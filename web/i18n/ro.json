@@ -11219,5 +11219,9 @@
  "%s um %s": "%s la ora %s",
  "Bewertet": "Evaluat",
  "In Prüfung": "În testare",
- "Dieser Prüfplan ist nicht für das Anlegen von Hand freigegeben.": "Acest plan de testare nu permite crearea manuală."
+ "Dieser Prüfplan ist nicht für das Anlegen von Hand freigegeben.": "Acest plan de testare nu permite crearea manuală.",
+ "Wieder nach Abschluss sortieren": "Sortează din nou după finalizare",
+ "Wieder nach Dringlichkeit sortieren": "Sortează din nou după urgență",
+ "Absteigend sortieren": "Sortează descrescător",
+ "Aufsteigend sortieren": "Sortează crescător"
 }

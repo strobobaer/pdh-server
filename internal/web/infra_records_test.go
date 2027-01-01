@@ -176,7 +176,7 @@ var irMoreRe = regexp.MustCompile(`hx-get="(/infrastructure/[^"]*after=[^"]*)"`)
 // nach jeder Seite.
 func (e *histEnv) irPages(u *users.User, infra, query string, between func(page int)) (pages [][]string, first string) {
 	e.t.Helper()
-	title := regexp.MustCompile(`<td class="ir-title">(?:<a [^>]*>)?([^<]*)<`)
+	title := regexp.MustCompile(`<td class="ir-title">(?:<a [^>]*>)?(?:[A-Z]{2}-\d+ · )?([^<]*)<`)
 	for {
 		body := e.getRecords(u, infra, query)
 		if first == "" {

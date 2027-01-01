@@ -144,6 +144,7 @@ func (h *Handler) workTreeFor(r *http.Request, b *BaseData, k workKind, sel, ope
 		if a.Chip == "" {
 			a.Chip = "open"
 		}
+		a.Sort = parseWorkSort(q.Get("sort"), k, workClosedChip(a.Chip))
 		if h.db != nil {
 			openCards = h.workOpenCards(r, k)
 			nodes = h.infraTreeFor(r)
@@ -197,6 +198,9 @@ func (h *Handler) workTreeFor(r *http.Request, b *BaseData, k workKind, sel, ope
 	}
 	v.Kind, v.Base, v.Plural, v.Chip, v.Q = k.Key, k.Base, k.Plural, a.Chip, a.Q
 	v.Chips = a.Chips
+	if p := a.Sort.Param(); p != "" { // die Suche im Baum behält die Sortierung
+		v.Hidden = []treeParam{{"tab", "items"}, {"chip", a.Chip}, {"infra", a.Infra}, {"sort", p}}
+	}
 	v.ListURL = a.infraURL("")
 	v.BackURL = v.ListURL
 	if v.NoInfra != nil && v.NoInfra.More > 0 && v.NoInfra.MoreURL == "" {

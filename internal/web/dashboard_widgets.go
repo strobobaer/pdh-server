@@ -13,6 +13,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"pdh/internal/core/urgency"
+	"pdh/internal/core/vorgnr"
 )
 
 // Dashboard-Widgets: Jeder Benutzer stellt sich sein Dashboard aus einem
@@ -445,8 +446,8 @@ type statData struct {
 	URL   string
 	Alert bool // Zusatzwert > 0 hervorheben
 	Warn  bool // ohne Alert: nur gelb (bald fällig)
-	// Origins: „davon 3 aus SAP PM · 2 aus der App“ (Herkunft, record_origin.go; "" = keine)
-	Origins string
+	// Origins: „davon 3 aus SAP PM · 2 aus der App“ (Herkunft, record_origin.go; leer = keine), mit Logo des Fremdsystems
+	Origins []originPart
 }
 
 func count(ctx context.Context, h *Handler, q string, args ...any) int {
@@ -465,7 +466,7 @@ func loadStatTickets(h *Handler, ctx context.Context, uid string, _ WidgetInstan
 	d := statData{Value: fmt.Sprint(open), Sub: withPlanned(ctxLang(ctx), tr(ctxLang(ctx), "%d kritisch", crit), planned), Color: "blue", URL: "/tickets?tab=items&chip=open", Alert: crit > 0}
 	if err == nil {
 		if cs, oerr := h.originCounts(ctx, "ticket", cond+notPlanned("ticket", "r."), args); oerr == nil {
-			d.Origins = originCountLine(cs, h.syncVisibleForUID(ctx, uid))
+			d.Origins = h.originPartLogos(ctx, originCountParts(cs, h.syncVisibleForUID(ctx, uid)))
 		}
 	}
 	return d, err
@@ -481,7 +482,7 @@ func loadStatFaults(h *Handler, ctx context.Context, uid string, _ WidgetInstanc
 	d := statData{Value: fmt.Sprint(active), Sub: withPlanned(ctxLang(ctx), tr(ctxLang(ctx), "%d neu gemeldet", fresh), planned), Color: "red", URL: "/faults?tab=items&chip=open", Alert: fresh > 0}
 	if err == nil {
 		if cs, oerr := h.originCounts(ctx, "fault", cond+notPlanned("fault", "r."), args); oerr == nil {
-			d.Origins = originCountLine(cs, h.syncVisibleForUID(ctx, uid))
+			d.Origins = h.originPartLogos(ctx, originCountParts(cs, h.syncVisibleForUID(ctx, uid)))
 		}
 	}
 	return d, err
@@ -629,6 +630,7 @@ type listItem struct {
 	Icon, Kind, Title, Sub, URL, Badge, BadgeClass string
 	Origin                                         string      // Herkunft als Schild (record_origin.go; "" = keins)
 	OriginLogo                                     *OriginLogo // Logo des Abgleich-Profils vor dem Schild (sync_logo.go; nil = keins)
+	Nr                                             string      // Vorgangsnummer vor dem Titel („ST-0012“; "" = keine)
 	refType, id                                    string      // für die Herkunft (ticket/fault)
 	Status                                         string      // Rohstatus (Board-Spalten)
 	Who, Last, StatusText, Infra, Due, DueClass    string      // Zuständig, letzte Maßnahme, Status, Anlage, Termin (widget_vorgaenge.go)
@@ -721,7 +723,7 @@ func loadListMine(h *Handler, ctx context.Context, uid string, _ WidgetInstance,
 func loadListMaintenance(h *Handler, ctx context.Context, uid string, _ WidgetInstance, _ func(string) bool) (any, error) {
 	cond, args := sightSQL(h.scopeForUserID(ctx, uid), "maintenance_task", "m", 0)
 	rows, err := h.db.Query(ctx, `
-		SELECT m.id::text, m.title, COALESCE(i.name, ''), m.due_date::date, m.status::text, m.wait_until, COALESCE(m.priority::text, '')
+		SELECT m.id::text, `+vorgnr.SQL(vorgnr.Wartung, "m")+`, m.title, COALESCE(i.name, ''), m.due_date::date, m.status::text, m.wait_until, COALESCE(m.priority::text, '')
 		FROM maintenance_tasks m LEFT JOIN infrastructure i ON i.id = m.infrastructure_id
 		WHERE m.status::text IN ('open','in_progress','pending') AND m.archived_at IS NULL AND `+sqlPlanDay("m", "m.due_date::date")+` <= CURRENT_DATE + 7`+cond+`
 		ORDER BY `+urgency.OrderBy("m.priority", sqlPlanDay("m", "m.due_date::date"), "m.created_at", "m.id")+` LIMIT 6`, args...)
@@ -732,13 +734,13 @@ func loadListMaintenance(h *Handler, ctx context.Context, uid string, _ WidgetIn
 	var out []listItem
 	today := time.Now().Format("2006-01-02")
 	for rows.Next() {
-		var id, title, infra, status, prio string
+		var id, nr, title, infra, status, prio string
 		var due time.Time
 		var until *time.Time
-		if err := rows.Scan(&id, &title, &infra, &due, &status, &until, &prio); err != nil {
+		if err := rows.Scan(&id, &nr, &title, &infra, &due, &status, &until, &prio); err != nil {
 			return nil, err
 		}
-		it := listItem{Icon: recordIcon("maintenance_task"), Title: title, Sub: infra, URL: "/maintenance/tasks/" + id, Badge: due.Format("02.01."), BadgeClass: "b-gray", FeedKind: "maintenance", FeedID: id, Sev: sevRowClass(prio, false)}
+		it := listItem{Icon: recordIcon("maintenance_task"), Nr: nr, Title: title, Sub: infra, URL: "/maintenance/tasks/" + id, Badge: due.Format("02.01."), BadgeClass: "b-gray", FeedKind: "maintenance", FeedID: id, Sev: sevRowClass(prio, false)}
 		if d := due.Format("2006-01-02"); status == waitStatus {
 			var isDue bool
 			if it.Badge, isDue = waitBadge(ctxLang(ctx), until, time.Now()); isDue {
