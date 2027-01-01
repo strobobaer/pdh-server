@@ -209,7 +209,7 @@ func (h *Handler) qrApproveFill(w http.ResponseWriter, r *http.Request, u *users
 	if code == "" {
 		return nil
 	}
-	v, err := h.qrLookup(r.Context(), u.ID, code, h.requestOrigin(r))
+	v, err := h.qrLookup(r.Context(), u.ID, code, h.requestOrigin(r), "")
 	if err != nil {
 		return err
 	}
@@ -350,7 +350,7 @@ func (h *Handler) QRApproveReject(w http.ResponseWriter, r *http.Request) {
 	}
 	var v qrView
 	if err == nil {
-		v, err = h.qrReject(r.Context(), u.ID, r.PostFormValue("code"))
+		v, err = h.qrReject(r.Context(), u.ID, r.PostFormValue("code"), "")
 	}
 	if err != nil {
 		componentLog("auth").Error().Err(err).Msg("qr-anmeldung: ablehnen")

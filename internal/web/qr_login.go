@@ -244,7 +244,8 @@ func (v qrView) PC() string {
 }
 
 // qrLookup: die Anfrage zu einem gescannten Code – nur die der Person uid. Fremd, unbekannt und gelöscht sehen gleich aus.
-func (h *Handler) qrLookup(ctx context.Context, uid, scanned string, o requestOrigin) (v qrView, err error) {
+// app: Kennung des App-Geräts, das fragt ("" = Webseite); ist es nicht (mehr) verknüpft, steht State auf phone.
+func (h *Handler) qrLookup(ctx context.Context, uid, scanned string, o requestOrigin, app string) (v qrView, err error) {
 	v.State = qrUnknown
 	hash := qrCodeHash(scanned)
 	if hash == "" {
@@ -252,17 +253,41 @@ func (h *Handler) qrLookup(ctx context.Context, uid, scanned string, o requestOr
 	}
 	var status, via string
 	var late bool
-	err = h.db.QueryRow(ctx, `UPDATE login_qr_requests SET scanned_at = COALESCE(scanned_at, now()) WHERE code_hash = $1 AND user_id = $2::uuid
-		RETURNING status, browser, os, ip, via, created_at, expires_at, expires_at <= now()`, hash, uid).
-		Scan(&status, &v.Browser, &v.OS, &v.IP, &via, &v.At, &v.Until, &late)
+	err = pgx.BeginFunc(ctx, h.db, func(tx pgx.Tx) error {
+		if ok, err := qrAppHolds(ctx, tx, uid, app); err != nil || !ok {
+			v.State = qrNoPhone
+			return err
+		}
+		// erst sperren, dann im nächsten Befehl die Frist prüfen (qrLate)
+		err := tx.QueryRow(ctx, `SELECT id::text FROM login_qr_requests WHERE code_hash = $1 AND user_id = $2::uuid FOR UPDATE`, hash, uid).Scan(&v.ID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if err := tx.QueryRow(ctx, `UPDATE login_qr_requests SET scanned_at = COALESCE(scanned_at, now()) WHERE id = $1::uuid
+			RETURNING status, browser, os, ip, via, created_at, expires_at, expires_at <= clock_timestamp()`, v.ID).
+			Scan(&status, &v.Browser, &v.OS, &v.IP, &via, &v.At, &v.Until, &late); err != nil {
+			return err
+		}
+		v.SameNet, v.State = qrSameNet(v.IP, via, o), qrStateOf(status, late)
+		return nil
+	})
+	return v, err
+}
+
+// qrAppHolds sperrt das App-Gerät und prüft, dass es noch verknüpft ist: Ein gleichzeitiges Entknüpfen wartet oder gilt schon.
+// Ohne Gerät (Webseite) gibt es hier nichts zu prüfen.
+func qrAppHolds(ctx context.Context, tx pgx.Tx, uid, app string) (bool, error) {
+	if app == "" {
+		return true, nil
+	}
+	_, err := qrPhone{App: app}.lock(ctx, tx, uid)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return v, nil
+		return false, nil
 	}
-	if err != nil {
-		return v, err
-	}
-	v.SameNet, v.State = qrSameNet(v.IP, via, o), qrStateOf(status, late)
-	return v, nil
+	return err == nil, err
 }
 
 // qrPhone: das bestätigende Handy – eine verknüpfte Webseite oder ein App-Gerät.
@@ -366,10 +391,15 @@ func (h *Handler) qrApprove(ctx context.Context, uid, scanned, number string, by
 }
 
 // qrReject lehnt ab – auch eine eben bestätigte Anfrage, solange der PC sie noch nicht eingelöst hat. State: rejected,
-// used (zu spät, der PC ist schon angemeldet), expired (abgelaufen, ersetzt oder durch eine falsche Zahl verbraucht), unknown.
-func (h *Handler) qrReject(ctx context.Context, uid, scanned string) (v qrView, err error) {
+// used (zu spät, der PC ist schon angemeldet), expired (abgelaufen, ersetzt oder durch eine falsche Zahl verbraucht), unknown;
+// phone: das App-Gerät app ist nicht (mehr) verknüpft ("" = Webseite, sie sperrt nur).
+func (h *Handler) qrReject(ctx context.Context, uid, scanned, app string) (v qrView, err error) {
 	v.State = qrUnknown
 	err = pgx.BeginFunc(ctx, h.db, func(tx pgx.Tx) error {
+		if ok, err := qrAppHolds(ctx, tx, uid, app); err != nil || !ok {
+			v.State = qrNoPhone
+			return err
+		}
 		err := tx.QueryRow(ctx, `SELECT id::text, status, browser, os, ip FROM login_qr_requests WHERE code_hash = $1 AND user_id = $2::uuid FOR UPDATE`,
 			qrCodeHash(scanned), uid).Scan(&v.ID, &v.Raw, &v.Browser, &v.OS, &v.IP)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -403,6 +433,8 @@ func (v qrView) rejectNote() string {
 		return "am handy abgelehnt, pc: " + v.PC()
 	case qrUsed:
 		return "am handy abgelehnt, aber der pc ist schon angemeldet: " + v.PC()
+	case qrNoPhone:
+		return "am handy nicht abgelehnt: gerät nicht mehr verknüpft"
 	case qrUnknown:
 		return "am handy abgelehnt: kein qr-code dieser person"
 	}

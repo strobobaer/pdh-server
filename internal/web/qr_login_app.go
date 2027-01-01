@@ -147,7 +147,7 @@ func (h *Handler) AppQRRequestAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := getUser(r)
-	v, err := h.qrLookup(r.Context(), u.ID, r.URL.Query().Get("code"), h.requestOrigin(r))
+	v, err := h.qrLookup(r.Context(), u.ID, r.URL.Query().Get("code"), h.requestOrigin(r), appDevice(r).ID)
 	if err != nil {
 		appUnavailable(w, err, "login-qr", "", "app: qr-anmeldung lesen")
 		return
@@ -231,7 +231,7 @@ func (h *Handler) AppQRRejectAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := getUser(r)
-	v, err := h.qrReject(r.Context(), u.ID, in.Code)
+	v, err := h.qrReject(r.Context(), u.ID, in.Code, appDevice(r).ID)
 	if err != nil {
 		appUnavailable(w, err, "login-qr", "", "app: qr-anmeldung ablehnen")
 		return

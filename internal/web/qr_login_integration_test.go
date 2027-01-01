@@ -299,7 +299,7 @@ func TestQRLoginOtherPerson(t *testing.T) {
 	if st, _, err := f.h.qrApprove(f.ctx, uid2, code, number, qrPhone{Phone: g.phoneID()}); err != nil || st != qrUnknown {
 		t.Errorf("fremd bestätigen: %s %v", st, err)
 	}
-	if v, err := f.h.qrReject(f.ctx, uid2, code); err != nil || v.State != qrUnknown {
+	if v, err := f.h.qrReject(f.ctx, uid2, code, ""); err != nil || v.State != qrUnknown {
 		t.Errorf("fremd ablehnen: %+v %v", v, err)
 	}
 	// der Passkey der anderen Person bestätigt auch in der eigenen Sitzung nichts
@@ -534,7 +534,9 @@ func TestQRLoginLimitAndCleanup(t *testing.T) {
 	}
 	// auch ohne neuen QR-Code: der stündliche Lauf (StartExternalExpiry)
 	f.exec(`UPDATE login_qr_requests SET expires_at = now() - interval '11 minutes' WHERE user_id = $1::uuid`, f.uid)
+	f.h.mlock.locked = true // auch während der Wartungssperre
 	f.h.accountsHourly(f.ctx)
+	f.h.mlock.locked = false
 	if n := f.id(`SELECT count(*)::text FROM login_qr_requests WHERE user_id = $1::uuid`, f.uid); n != "0" {
 		t.Errorf("Lauf räumt nicht auf: %s", n)
 	}
@@ -624,6 +626,9 @@ func TestQRLoginRejectTooLate(t *testing.T) {
 		t.Fatal(q)
 	}
 	f.valid("PC", setCookieValue(f.finish(p, id), "pdh_token"), true)
+	if b := f.phone(f.h.QRApprovePage, qrPhonePath+"?vorgang="+id, nil, f.tok).Body.String(); !strings.Contains(b, qrPhoneTexts[qrOK]) {
+		t.Error("„Bestätigt“ verschwindet, sobald der PC eingelöst hat")
+	}
 	if q := f.reject(code); q != "err=used" {
 		t.Errorf("schon angemeldet: %s", q)
 	}
@@ -636,7 +641,7 @@ func TestQRLoginRejectTooLate(t *testing.T) {
 	if q := f.reject(old); q != "err=expired" {
 		t.Errorf("ersetzt: %s", q)
 	}
-	if v, err := f.h.qrReject(f.ctx, f.uid, old); err != nil || !strings.Contains(v.rejectNote(), "replaced") || !strings.Contains(v.rejectNote(), "Edge") {
+	if v, err := f.h.qrReject(f.ctx, f.uid, old, ""); err != nil || !strings.Contains(v.rejectNote(), "replaced") || !strings.Contains(v.rejectNote(), "Edge") {
 		t.Errorf("Protokoll: %q %v", v.rejectNote(), err)
 	}
 	f.exec(`UPDATE login_qr_requests SET expires_at = now() - interval '1 second' WHERE id = $1::uuid`, id)
@@ -727,6 +732,15 @@ func TestQRLoginExpiresWhileWaiting(t *testing.T) {
 				t.Errorf("%s: bestätigen %s %v", name, st, err)
 			}
 		})
+		if name == "Anfrage" {
+			code, _, id = f.show(p)
+			q, arg = lock(id)
+			held(id, q, arg, func() {
+				if v, err := f.h.qrLookup(f.ctx, f.uid, code, requestOrigin{}, ""); v.State != qrExpired || err != nil {
+					t.Errorf("lesen: %s %v", v.State, err)
+				}
+			})
+		}
 		_, _, id = f.show(p)
 		f.exec(`UPDATE login_qr_requests SET status = 'approved', phone_id = $2::uuid WHERE id = $1::uuid`, id, by.Phone)
 		q, arg = lock(id)
@@ -735,6 +749,42 @@ func TestQRLoginExpiresWhileWaiting(t *testing.T) {
 				t.Errorf("%s: einlösen %v %v", name, ok, err)
 			}
 		})
+	}
+}
+
+// Wird ein App-Gerät gerade entknüpft, liest, markiert und lehnt es nichts mehr ab – auch wenn der Aufruf schon läuft.
+func TestQRLoginUnlinkWhileReading(t *testing.T) {
+	f := newQREnv(t)
+	f.link()
+	dev, _, _ := f.device(true, false)
+	code, _, id := f.show(f.pending())
+	for name, fn := range map[string]func() (qrView, error){
+		"lesen":    func() (qrView, error) { return f.h.qrLookup(f.ctx, f.uid, code, requestOrigin{}, dev) },
+		"ablehnen": func() (qrView, error) { return f.h.qrReject(f.ctx, f.uid, code, dev) },
+	} {
+		f.exec(`UPDATE app_devices SET qr_login_at = now() WHERE id = $1::uuid`, dev)
+		tx, err := f.pool.Begin(f.ctx)
+		f.must(err)
+		defer tx.Rollback(f.ctx)
+		_, err = tx.Exec(f.ctx, `UPDATE app_devices SET qr_login_at = NULL WHERE id = $1::uuid`, dev)
+		f.must(err)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			if v, err := fn(); err != nil || v.State != qrNoPhone || v.IP != "" {
+				t.Errorf("%s: %+v %v", name, v, err)
+			}
+		}()
+		select {
+		case <-done:
+			t.Errorf("%s: hat nicht gewartet", name)
+		case <-time.After(300 * time.Millisecond):
+		}
+		f.must(tx.Commit(f.ctx))
+		<-done
+	}
+	if f.id(`SELECT (status = 'open' AND scanned_at IS NULL)::text FROM login_qr_requests WHERE id = $1::uuid`, id) != "true" {
+		t.Error("Anfrage verändert")
 	}
 }
 
@@ -780,7 +830,7 @@ func TestQRLoginUnlinkDropsRequests(t *testing.T) {
 	f.mu.Unlock()
 	f.link()
 	f.denied("Web: alte Bestätigung", p, id)
-	if v, err := f.h.qrLookup(f.ctx, f.uid, open, requestOrigin{}); err != nil || v.State != qrExpired {
+	if v, err := f.h.qrLookup(f.ctx, f.uid, open, requestOrigin{}, ""); err != nil || v.State != qrExpired {
 		t.Errorf("Web: offene Anfrage gilt weiter: %s %v", v.State, err)
 	}
 }

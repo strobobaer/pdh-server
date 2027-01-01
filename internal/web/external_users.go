@@ -342,8 +342,16 @@ func (h *Handler) StartExternalExpiry(ctx context.Context) {
 	}()
 }
 
-// accountsHourly: ein Durchgang – Zeitarbeitskräfte nach dem Einsatzende, abgelaufene QR-Anmeldungen (qr_login.go).
+// accountsHourly: ein Durchgang – abgelaufene QR-Anmeldungen (qr_login.go; eigene kurze Frist, auch während der
+// Wartungssperre), dann Zeitarbeitskräfte nach dem Einsatzende.
 func (h *Handler) accountsHourly(ctx context.Context) {
+	if !h.Mirror().On {
+		q, done := context.WithTimeout(ctx, 10*time.Second)
+		if err := h.qrPurge(q); err != nil {
+			componentLog("auth").Warn().Err(err).Msg("qr-anmeldung: abgelaufenes löschen")
+		}
+		done()
+	}
 	if h.maintSkip("zeitarbeit-ablauf") {
 		return
 	}
@@ -351,8 +359,5 @@ func (h *Handler) accountsHourly(ctx context.Context) {
 	defer cancel()
 	if _, err := h.externalExpireRun(c); err != nil {
 		componentLog("benutzer").Error().Err(err).Msg("zeitarbeitskräfte: einsatzende prüfen")
-	}
-	if err := h.qrPurge(c); err != nil {
-		componentLog("auth").Warn().Err(err).Msg("qr-anmeldung: abgelaufenes löschen")
 	}
 }
