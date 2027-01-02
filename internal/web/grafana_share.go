@@ -519,7 +519,7 @@ func grafanaDashList(seg []string) bool {
 
 // grafanaSnapDenied: darf die Person diese Momentaufnahme sehen? Ohne Kennzeichnung (vor 0.82.471 angelegt) zählt der
 // Inhalt; ist die Herkunft nicht mehr feststellbar, kann er Personendaten tragen. Dasselbe gilt für Lager, Bestellungen und
-// Messmittel, wenn die Kennzeichnung sie noch nicht nennt (vor 0.82.551): „PDH“ las damals alle Tabellen.
+// Messmittel, wenn die Kennzeichnung sie noch nicht nennt (vor 0.82.552): „PDH“ las damals alle Tabellen.
 func grafanaSnapDenied(ctx context.Context, b []byte, a grafanaAccess) string {
 	v, ok := grafanaParse(b)
 	if !ok {

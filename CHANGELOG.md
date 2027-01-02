@@ -10,7 +10,7 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.551] – 2027-01-02
+## [0.82.552] – 2027-01-02
 
 ### Neu
 
@@ -30,6 +30,13 @@ im Kapitel „Versionen & Updates“ an.
 - Statistik: Kaufpreise und Schärfkosten der Werkzeuge, Stundensätze und geplante Arbeitskosten liefert „PDH“ nur noch mit dem Kostenrecht der Werkzeuge. Es muss überall gelten, und du brauchst dazu das Recht, Werkzeuge zu schärfen oder zu bearbeiten.
 - Statistik: Öffentliche Dashboards, Alarme und Bilder aus Grafana zeigen keine Zahlen zu Lager, Bestellungen, Messmitteln und Werkzeugkosten aus „PDH“ mehr. Alarmregeln darauf melden einen Fehler.
 - Statistik: Momentaufnahmen, bei denen nicht feststeht, woher die Werte stammen, sieht nur noch, wer auch Lager, Bestellungen, Messmittel und Werkzeugkosten sehen darf. Das gilt auch für vorhandene Aufnahmen.
+
+## [0.82.551] – 2027-01-02
+
+### Geändert
+
+- QR-Code an der Anlage: Wer zur Instandhaltung gehört, angemeldet ist und mit Handy oder Tablet scannt, kommt jetzt direkt zur Anlage in der Web-App, mit ihren offenen Vorgängen zum Bearbeiten. Die gedruckten QR-Codes bleiben gültig. Nötig ist die Web-App ab 1.9.1 unter Verwaltung → App-Geräte. Für alle anderen bleibt es wie bisher: ohne Anmeldung die Meldeseite, sonst die Infoseite.
+- Web-App: An der Anlage öffnet „Alles im PDH“ die bisherige Infoseite, z. B. zum Rüsten oder für ein Ticket.
 
 ## [0.82.550] – 2027-01-02
 
