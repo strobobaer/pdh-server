@@ -328,3 +328,4 @@ web/templates/widgets/work_board.gohtml|1|ti-player-pause" aria-hidden="true"></
 web/templates/help.gohtml|1|ti-alert-triangle"></i> Was bei n.i.O. geschieht</b>|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
 web/templates/lab_detail.gohtml|1|ti-alert-triangle" aria-hidden="true"></i> {{t "Warnhinweis |Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
 web/templates/widgets/lab_brief.gohtml|1|ti-alert-triangle" aria-hidden="true"></i> {{t "Laborprüfun|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
+web/static/ui/pdh-phonebar.js|1|ti-player-pause', q: '|Taste oder Zustand Pausieren/Ausschalten/Warten, keine Vorgangsart

@@ -10,7 +10,7 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.548] – 2027-01-02
+## [0.82.550] – 2027-01-02
 
 ### Neu
 
@@ -19,6 +19,21 @@ im Kapitel „Versionen & Updates“ an.
 - Vorlagen & Signaturen: In den Einstellungen hakst du an, dass die Signaturen in Microsoft 365 gepflegt werden (ab Werk aus). Dann übernimmst du sie ins PDH: aus den Regeln in Exchange mit einem Skript, das nur liest, oder als HTML aus Outlook und anderen Werkzeugen. Du siehst vorher eine Vorschau und wählst jede Signatur einzeln aus.
 - Vorlagen & Signaturen: Übernommene Signaturen sind inaktiv, nur lesbar und tragen das Datum ihres Standes. Solange der Haken gesetzt ist, überträgt das PDH nichts nach Microsoft 365.
 - Startseite: Das Widget „E-Mail-Signaturen“ zeigt, welche Signatur gerade gilt und ob ein Entwurf in Arbeit ist.
+
+## [0.82.547] – 2027-01-02
+
+### Geändert
+
+- PDH im Browser: Am Handy stehen die Aktionsknöpfe einer Seite, zum Beispiel „Buchen“, „Abschließen“ oder „Neu“, in einer festen Leiste am unteren Rand. Je nach Seite und Berechtigung hat sie ein bis vier Felder. „Neu“ ist immer das rechte Viertel. An Tablet und PC bleiben die Knöpfe, wo sie sind.
+
+## [0.82.546] – 2027-01-02
+
+### Neu
+
+- PDH-App: Neue Kachel „Offene Zuweisungen“ auf dem Startbildschirm. Broker und Administratoren sehen dort die Vorgänge ohne Zuständige und weisen sie in der App einer Person oder Gruppe zu, nach denselben Regeln wie auf der Seite „Zuweisung“.
+- PDH-App: Eine neu eingetroffene Störung erscheint beim geöffneten Startbildschirm groß in der Mitte. Solange eine Störung offen ist, ist ihre Kachel rot.
+- PDH im Browser: An Handy und Tablet zeigt die Startseite jetzt denselben Startbildschirm wie die App, mit denselben Kacheln und der neuen Störung in der Mitte. Die eigenen Widgets öffnet „Alle Widgets zeigen“. Am PC bleibt die Startseite wie bisher, das Cockpit steht dort unter `/cockpit`.
+- Erscheinungsbild: Das eingestellte Hintergrundbild liegt auch hinter dem Startbildschirm, in der App und im Browser. Ist ein Firmenlogo hinterlegt, ist es das Symbol, wenn jemand das PDH am Handy zum Home-Bildschirm hinzufügt.
 
 ## [0.82.545] – 2027-01-02
 

@@ -1,0 +1,60 @@
+/* Startbildschirm der App im Browser (widgets/start_cockpit.gohtml). Nur Farbvariablen. */
+.sk{max-width:1100px;margin:0 auto}
+.sk-acts{display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-bottom:var(--sp-3)}
+.sk-acts .btn{flex:1 1 150px;min-height:52px;justify-content:center;font-size:var(--fs-md);border-radius:26px}
+.sk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+@media (min-width:761px){.sk-grid{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))}}
+.sk-tile{--c:var(--accent);display:flex;flex-direction:column;min-width:0;min-height:140px;padding:12px;border:1px solid var(--border);border-radius:12px;background:var(--bg2);color:var(--text);text-decoration:none;box-shadow:var(--shadow-card)}
+.sk-tile:hover{border-color:var(--c)}
+.sk-tile:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.sk-tile[data-sk-tile="fault"]{--c:color-mix(in srgb,var(--red) 55%,var(--amber))}
+.sk-tile[data-sk-tile="maintenance"]{--c:var(--amber)}
+.sk-tile[data-sk-tile="task"]{--c:var(--accent2)}
+.sk-top{display:flex;justify-content:space-between;align-items:center;gap:var(--sp-2);margin-bottom:auto}
+.sk-top b{font-size:24px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sk-icons{display:flex;gap:6px;flex:none}
+.sk-ico{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;color:var(--c);background:color-mix(in srgb,var(--c) 14%,transparent);font-size:22px}
+.sk-ico svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+.sk-name{margin-top:var(--sp-3);font-size:var(--fs-md);font-weight:600;overflow-wrap:anywhere}
+.sk-sub{margin-top:2px;font-size:var(--fs-sm);color:var(--muted)}
+/* Solange eine Störung offen ist, ist der ganze Knopf rot; abgedunkelt, damit weiße Schrift lesbar bleibt */
+.sk-tile.sk-red,.sk-new{--on:var(--on-accent);background:color-mix(in srgb,var(--red) 80%,black);color:var(--on)}
+.sk-tile.sk-red{--c:var(--on);border-color:transparent}
+.sk-red .sk-sub{color:var(--on)}
+.sk-note,.sk-foot{font-size:var(--fs-sm);color:var(--muted);margin:var(--sp-3) 0}
+.sk-foot a,.sk-foot button{display:inline-flex;align-items:center;min-height:40px;padding:0;border:0;background:none;color:var(--accent);font:inherit;cursor:pointer}
+/* Neue Störung in der Mitte */
+.sk-layer{position:fixed;inset:0;z-index:900;display:grid;place-items:center;padding:20px;background:color-mix(in srgb,black 55%,transparent)}
+.sk-layer[hidden]{display:none}
+.sk-new{width:min(400px,100%);max-height:100%;overflow:auto;padding:20px;border-radius:14px;text-align:center;box-shadow:var(--shadow-float)}
+.sk-new>i{font-size:52px}
+.sk-new h2{font-size:var(--fs-lg);font-weight:500;margin:var(--sp-2) 0}
+.sk-new-t{font-size:24px;line-height:1.25;font-weight:700;margin:0 0 6px;overflow-wrap:anywhere}
+.sk-new-i{margin:0 0 18px;font-size:var(--fs-md)}
+.sk-new a.btn.sk-new-go{display:flex;justify-content:center;align-items:center;min-height:52px;border:0;border-radius:26px;background:var(--on);color:color-mix(in srgb,var(--red) 80%,black);font-size:var(--fs-md);font-weight:600}
+.sk-new-x{min-height:48px;width:100%;margin-top:4px;border:0;background:none;color:inherit;font:inherit;cursor:pointer}
+.sk-new :focus-visible{outline:2px solid var(--on);outline-offset:2px}
+/* Meine Vorgänge */
+.sk-h{display:flex;align-items:center;gap:var(--sp-2);font-size:var(--fs-xl);margin:0 0 var(--sp-3)}
+.sk-h a{color:inherit;min-width:40px;min-height:40px;display:grid;place-items:center}
+.sk-list{border:1px solid var(--border);border-radius:12px;overflow:hidden;background:var(--bg2)}
+.sk-list .sk-note{padding:0 var(--sp-3)}
+.sk-li{display:flex;align-items:center;gap:var(--sp-3);min-height:60px;padding:var(--sp-2) var(--sp-3);color:var(--text);text-decoration:none}
+.sk-li:nth-child(even){background:var(--row-alt,color-mix(in srgb,var(--accent) 9%,var(--bg2)))}
+.sk-li+.sk-li{border-top:1px solid var(--border)}
+.sk-li>i{font-size:22px;color:var(--accent)}
+.sk-li>span{flex:1;min-width:0}
+.sk-li b,.sk-li small{display:block;overflow-wrap:anywhere}
+.sk-li b{font-weight:600}
+.sk-li small{color:var(--muted);font-size:var(--fs-sm)}
+.sk-li em{font-style:normal;font-size:var(--fs-sm);color:var(--muted)}
+/* Hintergrundbild aus dem Erscheinungsbild, wie neben dem Baum (worktree.css), aber nie so kräftig, dass die Schrift leidet */
+.main:has(>.sk-pic){background:linear-gradient(color-mix(in srgb,var(--bg) var(--sk-bg-t,85%),transparent),color-mix(in srgb,var(--bg) var(--sk-bg-t,85%),transparent)),var(--sk-bg) center/var(--sk-bg-s,cover) no-repeat}
+/* Startseite: am PC wie bisher; an Handy und Tablet zuerst das Cockpit, die Widgets auf Wunsch darunter */
+.sk-dash{display:none}
+@media (pointer:coarse) and (hover:none){
+  .sk-dash{display:block}
+  .main:has(>.sk-dash:not(.sk-all)>.sk-pic){background:linear-gradient(color-mix(in srgb,var(--bg) var(--sk-bg-t,85%),transparent),color-mix(in srgb,var(--bg) var(--sk-bg-t,85%),transparent)),var(--sk-bg) center/var(--sk-bg-s,cover) no-repeat}
+  .sk-dash:not(.sk-all)~.sk-hello{display:none!important}
+  .sk-dash:not(.sk-all)~#dw-root:not(.dw-edit-on){display:none}
+}
