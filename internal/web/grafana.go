@@ -130,13 +130,13 @@ func grafanaHref(base string, d grafanaDashboard) string {
 // grafanaDashboards: die Kacheln. all = auch ausgeblendete (Einstellungen, mit personenbezogenen); sonst nur sichtbare
 // ohne personenbezogene (Leitstand, Folien, Widgets).
 func (h *Handler) grafanaDashboards(ctx context.Context, base string, all bool) ([]grafanaDashboard, error) {
-	return h.grafanaDashboardsFor(ctx, base, all, all, all)
+	return h.grafanaDashboardsFor(ctx, base, all, all, all, func(uid string) bool { return all || !grafanaAreaDash(uid) })
 }
 
 // grafanaDashboardsFor: wie grafanaDashboards, personenbezogene (statistics.persons) und die Serverauslastung
-// (system.load_view) getrennt wählbar. Sortiert nach
+// (system.load_view) getrennt wählbar; may: Dashboards der Fachbereiche (Lager). Sortiert nach
 // Bereich, dann nach der gepflegten Reihenfolge.
-func (h *Handler) grafanaDashboardsFor(ctx context.Context, base string, all, persons, load bool) ([]grafanaDashboard, error) {
+func (h *Handler) grafanaDashboardsFor(ctx context.Context, base string, all, persons, load bool, may func(uid string) bool) ([]grafanaDashboard, error) {
 	rows, err := h.db.Query(ctx, `SELECT g.id::text, g.title, g.url, g.description, g.icon, g.color, g.open_mode, g.refresh, g.kiosk, g.active,
 		g.area, g.uid, g.source, g.persons, (g.uid <> '' AND EXISTS (SELECT 1 FROM statistics_wall w WHERE w.uid = g.uid))
 		FROM grafana_dashboards g WHERE ($1 OR g.active) AND ($2 OR NOT g.persons) ORDER BY g.sort, g.title`, all, persons)
@@ -151,7 +151,7 @@ func (h *Handler) grafanaDashboardsFor(ctx context.Context, base string, all, pe
 			&d.Area, &d.UID, &d.Source, &d.Persons, &d.Wall); err != nil {
 			return nil, err
 		}
-		if !load && grafanaLoadDashboards[d.UID] {
+		if (!load && grafanaLoadDashboards[d.UID]) || !may(d.UID) {
 			continue
 		}
 		d.Href = grafanaHref(base, d)
@@ -201,7 +201,7 @@ func (h *Handler) StatisticsPage(w http.ResponseWriter, r *http.Request) {
 	d := StatisticsPageData{BaseData: h.baseData(r, "statistics", "Statistik", "Auswertungen"), BaseURL: base, Auto: auto, Proxied: base == grafanaProxyPath, CanManage: h.coreMay(r, permManageRoles)}
 	var err error
 	acc := h.grafanaAccessFor(r)
-	if d.Dashboards, err = h.grafanaDashboardsFor(r.Context(), base, false, acc.Persons, acc.Load); err != nil {
+	if d.Dashboards, err = h.grafanaDashboardsFor(r.Context(), base, false, acc.Persons, acc.Load, acc.mayDash); err != nil {
 		d.Err = err.Error()
 	}
 	lang, prev := h.requestLang(r), "-"
@@ -223,7 +223,7 @@ func (h *Handler) StatisticsViewPage(w http.ResponseWriter, r *http.Request) {
 	}
 	base, auto := h.grafanaBase(r)
 	acc := h.grafanaAccessFor(r)
-	list, _ := h.grafanaDashboardsFor(r.Context(), base, false, acc.Persons, acc.Load)
+	list, _ := h.grafanaDashboardsFor(r.Context(), base, false, acc.Persons, acc.Load, acc.mayDash)
 	d := StatisticsPageData{BaseData: h.baseData(r, "statistics", "Statistik", "Auswertungen"), BaseURL: base, Auto: auto, Dashboards: list}
 	for i := range list {
 		if list[i].ID == chi.URLParam(r, "id") {
@@ -430,7 +430,7 @@ func (h *Handler) GrafanaWallSaveWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, uid := range r.Form["uid"] {
-		if !grafanaUIDRe.MatchString(uid) || grafanaPersonDashboards[strings.ToLower(uid)] || grafanaLoadDashboards[strings.ToLower(uid)] {
+		if !grafanaUIDRe.MatchString(uid) || grafanaPersonDashboards[strings.ToLower(uid)] || grafanaLoadDashboards[strings.ToLower(uid)] || grafanaAreaDash(uid) {
 			continue
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO statistics_wall (uid, added_by)

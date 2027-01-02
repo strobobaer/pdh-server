@@ -28,6 +28,8 @@ type grafanaDsRef struct {
 	load   bool     // die Datenquelle der Serverauslastung kommt vor
 	byID   bool     // Datenquelle über eine Nummer (datasourceId) – nur mit Rückfrage bei Grafana prüfbar
 	varDS  bool     // eine Datenquelle ist ein Platzhalter
+	hidden bool     // eine Quelle mit den Daten der Fachbereiche kommt vor – die setzt nur das PDH ein
+	area   [grafanaAreaCount]bool
 	libs   []string // Bibliotheks-Panels (Kennung): Ihr Inhalt steht nicht im Dashboard
 }
 
@@ -108,6 +110,25 @@ func grafanaIsPersonDS(s string) bool {
 	return strings.EqualFold(s, grafanaPersonDS) || strings.EqualFold(s, grafanaPersonDSName)
 }
 
+const grafanaWhyHidden = "diese Datenquelle setzt nur das PDH ein"
+
+// areaDenied: Grund, warum die Person eine Abfrage an die Fachbereiche nicht stellen darf; "" = erlaubt.
+func (d grafanaDsRef) areaDenied(a grafanaAccess) string {
+	if d.hidden {
+		return grafanaWhyHidden
+	}
+	for i, on := range d.area {
+		if on && !a.Area[i].May {
+			return "für " + grafanaAreas[i].label + " fehlt das Recht"
+		}
+	}
+	return ""
+}
+
+func (d grafanaDsRef) seal() grafanaSeal {
+	return grafanaSeal{Person: d.person, Load: d.load, Area: d.area, Hidden: d.hidden}
+}
+
 func grafanaIsLoadDS(s string) bool {
 	return strings.EqualFold(s, grafanaLoadDS) || strings.EqualFold(s, grafanaLoadDSName)
 }
@@ -170,7 +191,11 @@ func grafanaCollect(root any, all bool) grafanaDsRef {
 				walk(e, scan)
 			}
 		case string:
+			out.hidden = out.hidden || grafanaIsHidden(t)
 			if scan {
+				for i := range out.area {
+					out.area[i] = out.area[i] || grafanaIsAreaDS(i, t)
+				}
 				out.person = out.person || grafanaIsPersonDS(t)
 				out.load = out.load || grafanaIsLoadDS(t)
 			}
@@ -231,7 +256,7 @@ func grafanaPatchRefs(ops []any) (grafanaDsRef, bool) {
 			return out, false
 		}
 		refs := grafanaCollect(o, source)
-		out.person, out.load = out.person || refs.person, out.load || refs.load
+		out.person, out.load, out.hidden = out.person || refs.person, out.load || refs.load, out.hidden || refs.hidden
 	}
 	return out, true
 }
@@ -248,6 +273,8 @@ func grafanaUploadDenied(r *http.Request, body []byte, a grafanaAccess) string {
 	switch {
 	case !ok:
 		return "Datei nicht vollständig lesbar"
+	case refs.hidden:
+		return grafanaWhyHidden
 	case refs.load && !a.Load:
 		return "Datenquelle der Serverauslastung"
 	case refs.person && !a.Persons:
@@ -296,7 +323,7 @@ func grafanaUploadRefs(contentType string, body []byte) (grafanaDsRef, bool) {
 			return out, false
 		}
 		refs := grafanaCollect(v, true)
-		out.person, out.load = out.person || refs.person, out.load || refs.load
+		out.person, out.load, out.hidden = out.person || refs.person, out.load || refs.load, out.hidden || refs.hidden
 	}
 }
 

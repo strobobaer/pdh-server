@@ -20,6 +20,11 @@ func TestSensitiveColumnBlocklist(t *testing.T) {
 		{"app_settings", "key", true},
 		{"faults", "title", false},
 		{"users", "password_hash", true},
+		{"spare_parts", "stock_qty", true},
+		{"spare_parts", "name", false},
+		{"stock_movements", "qty", true},
+		{"purchase_orders", "status", true},
+		{"storage_nodes", "name", false},
 	} {
 		if got := SensitiveColumn(c.table, c.col); got != c.want {
 			t.Errorf("%s.%s: %v, erwartet %v", c.table, c.col, got, c.want)

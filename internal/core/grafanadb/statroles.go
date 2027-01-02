@@ -73,13 +73,18 @@ func ensureSchemaReader(ctx context.Context, db *pgxpool.Pool, role, schema, pas
 		return err
 	}
 	_, _ = db.Exec(ctx, grant) // Datenbankrecht ist bei den meisten Installationen schon über PUBLIC da
+	// Fachbereiche: Abfragen nennen das Schema immer selbst – daran erkennt das PDH Momentaufnahmen mit solchen Zahlen
+	path := schema
+	if strings.HasPrefix(role, areaRolePrefix) {
+		path = "pg_catalog"
+	}
 	var stmts []string
 	if alterErr == nil {
 		stmts = []string{
 			fmt.Sprintf(`ALTER ROLE %s SET default_transaction_read_only = on`, role),
 			fmt.Sprintf(`ALTER ROLE %s SET statement_timeout = '15s'`, role),
 			fmt.Sprintf(`ALTER ROLE %s SET idle_in_transaction_session_timeout = '30s'`, role),
-			fmt.Sprintf(`ALTER ROLE %s SET search_path = %s`, role, schema),
+			fmt.Sprintf(`ALTER ROLE %s SET search_path = %s`, role, path),
 		}
 	}
 	stmts = append(stmts,

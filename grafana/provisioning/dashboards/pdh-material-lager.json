@@ -65,12 +65,12 @@
       "gridPos": {
         "x": 0,
         "y": 0,
-        "w": 4,
+        "w": 8,
         "h": 4
       },
       "datasource": {
         "type": "grafana-postgresql-datasource",
-        "uid": "pdh-stat"
+        "uid": "pdh-stat-stock"
       },
       "fieldConfig": {
         "defaults": {
@@ -96,7 +96,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT count(*) AS \"Teile\" FROM stat.parts WHERE is_low AND EXISTS (SELECT 1 FROM unnest(department_names) d WHERE d IN ($dept))"
+          "rawSql": "SELECT count(*) AS \"Teile\" FROM stat_stock.parts WHERE is_low AND EXISTS (SELECT 1 FROM unnest(department_names) d WHERE d IN ($dept))"
         }
       ],
       "description": "Bestand gleich oder kleiner als der Mindestbestand. Teile ohne Mindestbestand zählen nicht."
@@ -106,14 +106,14 @@
       "type": "stat",
       "title": "Davon kritisch",
       "gridPos": {
-        "x": 4,
+        "x": 8,
         "y": 0,
-        "w": 4,
+        "w": 8,
         "h": 4
       },
       "datasource": {
         "type": "grafana-postgresql-datasource",
-        "uid": "pdh-stat"
+        "uid": "pdh-stat-stock"
       },
       "fieldConfig": {
         "defaults": {
@@ -139,153 +139,24 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT count(*) AS \"Teile\" FROM stat.parts WHERE is_critical AND EXISTS (SELECT 1 FROM unnest(department_names) d WHERE d IN ($dept))"
+          "rawSql": "SELECT count(*) AS \"Teile\" FROM stat_stock.parts WHERE is_critical AND EXISTS (SELECT 1 FROM unnest(department_names) d WHERE d IN ($dept))"
         }
       ],
       "description": "Bestand gleich oder kleiner als der kritische Bestand."
-    },
-    {
-      "id": 3,
-      "type": "stat",
-      "title": "Davon noch nicht bestellt",
-      "gridPos": {
-        "x": 8,
-        "y": 0,
-        "w": 4,
-        "h": 4
-      },
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "pdh-stat"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "dark-red"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "colorMode": "background",
-        "graphMode": "none",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "format": "table",
-          "rawQuery": true,
-          "editorMode": "code",
-          "rawSql": "SELECT count(*) AS \"Teile\" FROM stat.parts WHERE is_low AND NOT is_ordered AND EXISTS (SELECT 1 FROM unnest(department_names) d WHERE d IN ($dept))"
-        }
-      ],
-      "description": "Unter Mindestbestand, ohne offene Bestellung und ohne bestellte Kanban-Karte."
-    },
-    {
-      "id": 4,
-      "type": "stat",
-      "title": "Offene Bestellungen",
-      "gridPos": {
-        "x": 12,
-        "y": 0,
-        "w": 4,
-        "h": 4
-      },
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "pdh-stat"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "blue"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "colorMode": "background",
-        "graphMode": "none",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "format": "table",
-          "rawQuery": true,
-          "editorMode": "code",
-          "rawSql": "SELECT count(*) AS \"Bestellungen\" FROM stat.purchases WHERE is_awaited AND department_name IN ($dept)"
-        }
-      ],
-      "description": "Bestellt und noch nicht vollständig geliefert, ohne Angebote."
-    },
-    {
-      "id": 5,
-      "type": "stat",
-      "title": "Überfällige Lieferungen",
-      "gridPos": {
-        "x": 16,
-        "y": 0,
-        "w": 4,
-        "h": 4
-      },
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "pdh-stat"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "red"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "colorMode": "background",
-        "graphMode": "none",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "format": "table",
-          "rawQuery": true,
-          "editorMode": "code",
-          "rawSql": "SELECT count(*) AS \"Bestellungen\" FROM stat.purchases WHERE is_late AND department_name IN ($dept)"
-        }
-      ],
-      "description": "Der bestätigte, sonst der gewünschte Liefertermin ist vorbei."
     },
     {
       "id": 6,
       "type": "stat",
       "title": "Lagerbewegungen im Zeitraum",
       "gridPos": {
-        "x": 20,
+        "x": 16,
         "y": 0,
-        "w": 4,
+        "w": 8,
         "h": 4
       },
       "datasource": {
         "type": "grafana-postgresql-datasource",
-        "uid": "pdh-stat"
+        "uid": "pdh-stat-stock"
       },
       "fieldConfig": {
         "defaults": {
@@ -311,7 +182,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT count(*) AS \"Buchungen\" FROM stat.stock_moves WHERE $__timeFilter(booked_at) AND department_name IN ($dept)"
+          "rawSql": "SELECT count(*) AS \"Buchungen\" FROM stat_stock.stock_moves WHERE $__timeFilter(booked_at) AND EXISTS (SELECT 1 FROM unnest(department_names) d WHERE d IN ($dept))"
         }
       ],
       "description": "Anzahl der Buchungen ohne stornierte. Eine Umlagerung zählt einmal."
@@ -328,7 +199,7 @@
       },
       "datasource": {
         "type": "grafana-postgresql-datasource",
-        "uid": "pdh-stat"
+        "uid": "pdh-stat-stock"
       },
       "fieldConfig": {
         "defaults": {},
@@ -340,10 +211,10 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT part_number AS \"Nummer\", part_name AS \"Teil\", stock_qty AS \"Bestand\", min_qty AS \"Mindestbestand\", unit AS \"Einheit\", CASE WHEN is_critical THEN 'kritisch' ELSE 'niedrig' END AS \"Stand\", CASE WHEN is_ordered THEN 'ja' ELSE 'nein' END AS \"Bestellt\", array_to_string(department_names, ', ') AS \"Abteilung\" FROM stat.parts WHERE is_low AND EXISTS (SELECT 1 FROM unnest(department_names) d WHERE d IN ($dept)) ORDER BY is_critical DESC, is_ordered, stock_qty / min_qty, part_number LIMIT 300"
+          "rawSql": "SELECT part_number AS \"Nummer\", part_name AS \"Teil\", stock_qty AS \"Bestand\", min_qty AS \"Mindestbestand\", unit AS \"Einheit\", CASE WHEN is_critical THEN 'kritisch' ELSE 'niedrig' END AS \"Stand\", array_to_string(department_names, ', ') AS \"Abteilung\" FROM stat_stock.parts WHERE is_low AND EXISTS (SELECT 1 FROM unnest(department_names) d WHERE d IN ($dept)) ORDER BY is_critical DESC, stock_qty / min_qty, part_number LIMIT 300"
         }
       ],
-      "description": "Kritische und nicht bestellte Teile zuerst. Höchstens 300 Zeilen."
+      "description": "Kritische Teile zuerst. Höchstens 300 Zeilen."
     },
     {
       "id": 8,
@@ -353,11 +224,11 @@
         "x": 0,
         "y": 14,
         "w": 12,
-        "h": 8
+        "h": 10
       },
       "datasource": {
         "type": "grafana-postgresql-datasource",
-        "uid": "pdh-stat"
+        "uid": "pdh-stat-stock"
       },
       "fieldConfig": {
         "defaults": {
@@ -375,24 +246,267 @@
           "format": "time_series",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT $__timeGroupAlias(booked_at, '1w'), count(*) FILTER (WHERE direction = 'Zugang') AS \"Zugang\", count(*) FILTER (WHERE direction = 'Entnahme') AS \"Entnahme\", count(*) FILTER (WHERE direction = 'Rückgabe') AS \"Rückgabe\", count(*) FILTER (WHERE direction = 'Umlagerung') AS \"Umlagerung\", count(*) FILTER (WHERE direction = 'Korrektur') AS \"Korrektur\" FROM stat.stock_moves WHERE $__timeFilter(booked_at) AND department_name IN ($dept) GROUP BY 1 ORDER BY 1"
+          "rawSql": "SELECT $__timeGroupAlias(booked_at, '1w'), count(*) FILTER (WHERE direction = 'Zugang') AS \"Zugang\", count(*) FILTER (WHERE direction = 'Entnahme') AS \"Entnahme\", count(*) FILTER (WHERE direction = 'Rückgabe') AS \"Rückgabe\", count(*) FILTER (WHERE direction = 'Umlagerung') AS \"Umlagerung\", count(*) FILTER (WHERE direction = 'Korrektur') AS \"Korrektur\" FROM stat_stock.stock_moves WHERE $__timeFilter(booked_at) AND EXISTS (SELECT 1 FROM unnest(department_names) d WHERE d IN ($dept)) GROUP BY 1 ORDER BY 1"
         }
       ],
       "description": "Anzahl der Buchungen, nicht Mengen: Stück, Meter und Liter lassen sich nicht zusammenzählen."
+    },
+    {
+      "id": 10,
+      "type": "table",
+      "title": "Meistentnommene Teile (Top 20)",
+      "gridPos": {
+        "x": 12,
+        "y": 14,
+        "w": 12,
+        "h": 10
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pdh-stat-stock"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT part_number AS \"Nummer\", part_name AS \"Teil\", count(*) FILTER (WHERE direction = 'Entnahme') AS \"Entnahmen\", round(sum(consumed)::numeric, 3)::float8 AS \"Menge\", unit AS \"Einheit\" FROM stat_stock.stock_moves WHERE $__timeFilter(booked_at) AND direction IN ('Entnahme', 'Rückgabe') AND EXISTS (SELECT 1 FROM unnest(department_names) d WHERE d IN ($dept)) GROUP BY 1, 2, 5 HAVING sum(consumed) > 0 ORDER BY 3 DESC, 1 LIMIT 20"
+        }
+      ],
+      "description": "Nach Anzahl der Entnahmen. Zurückgegebenes ist von der Menge abgezogen."
+    },
+    {
+      "id": 11,
+      "type": "bargauge",
+      "title": "Entnahmen je Anlage (Top 15, Anzahl)",
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 12,
+        "h": 10
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pdh-stat-stock"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "continuous-GrYlRd"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "gradient",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": true
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT asset_name AS \"Anlage\", count(*) AS \"Entnahmen\" FROM stat_stock.stock_moves WHERE direction = 'Entnahme' AND $__timeFilter(booked_at) AND EXISTS (SELECT 1 FROM unnest(department_names) d WHERE d IN ($dept)) GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 15"
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "type": "table",
+      "title": "Seit 12 Monaten nicht entnommen",
+      "gridPos": {
+        "x": 12,
+        "y": 24,
+        "w": 12,
+        "h": 10
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pdh-stat-stock"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT part_number AS \"Nummer\", part_name AS \"Teil\", stock_qty AS \"Bestand\", unit AS \"Einheit\", COALESCE(to_char(last_used_day, 'DD.MM.YYYY'), 'nie') AS \"Letzte Entnahme\" FROM stat_stock.parts WHERE stock_qty > 0 AND created_at < now() - interval '12 months' AND COALESCE(last_used_at, created_at) < now() - interval '12 months' AND EXISTS (SELECT 1 FROM unnest(department_names) d WHERE d IN ($dept)) ORDER BY last_used_at NULLS FIRST, part_number LIMIT 200"
+        }
+      ],
+      "description": "Teile mit Bestand, die es schon länger als 12 Monate gibt. Es zählt jede Entnahme des Teils, auch aus Lagern anderer Abteilungen. Höchstens 200 Zeilen."
+    },
+    {
+      "id": 14,
+      "type": "row",
+      "title": "Bestellungen (nur mit dem Recht „Beschaffung ansehen“)",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 34,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Offene Bestellungen",
+      "gridPos": {
+        "x": 0,
+        "y": 35,
+        "w": 8,
+        "h": 4
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pdh-stat-purchase"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) AS \"Bestellungen\" FROM stat_purchase.purchases WHERE is_awaited AND department_name IN ($dept)"
+        }
+      ],
+      "description": "Bestellt und noch nicht vollständig geliefert, ohne Angebote."
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Überfällige Lieferungen",
+      "gridPos": {
+        "x": 8,
+        "y": 35,
+        "w": 8,
+        "h": 4
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pdh-stat-purchase"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "red"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) AS \"Bestellungen\" FROM stat_purchase.purchases WHERE is_late AND department_name IN ($dept)"
+        }
+      ],
+      "description": "Der bestätigte, sonst der gewünschte Liefertermin ist vorbei."
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Unter Mindestbestand und nicht bestellt",
+      "gridPos": {
+        "x": 16,
+        "y": 35,
+        "w": 8,
+        "h": 4
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pdh-stat-purchase"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "dark-red"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) AS \"Teile\" FROM stat_purchase.low_parts WHERE NOT is_ordered AND EXISTS (SELECT 1 FROM unnest(department_names) d WHERE d IN ($dept))"
+        }
+      ],
+      "description": "Ohne offene Bestellung und ohne bestellte Kanban-Karte. Bestellungen anderer Abteilungen zählen nur, wenn du sie sehen darfst."
     },
     {
       "id": 9,
       "type": "barchart",
       "title": "Offene Bestellvorgänge nach Status",
       "gridPos": {
-        "x": 12,
-        "y": 14,
+        "x": 0,
+        "y": 39,
         "w": 12,
-        "h": 8
+        "h": 9
       },
       "datasource": {
         "type": "grafana-postgresql-datasource",
-        "uid": "pdh-stat"
+        "uid": "pdh-stat-purchase"
       },
       "fieldConfig": {
         "defaults": {
@@ -422,96 +536,24 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT status_name AS \"Status\", count(*) AS \"Anzahl\" FROM stat.purchases WHERE is_open AND department_name IN ($dept) GROUP BY status, status_name ORDER BY array_position(ARRAY['quote', 'ordered', 'confirmed', 'partial', 'delivered'], status)"
+          "rawSql": "SELECT status_name AS \"Status\", count(*) AS \"Anzahl\" FROM stat_purchase.purchases WHERE is_open AND department_name IN ($dept) GROUP BY status, status_name ORDER BY array_position(ARRAY['quote', 'ordered', 'confirmed', 'partial', 'delivered'], status)"
         }
       ],
       "description": "Auch Angebote und gelieferte, noch nicht abgeschlossene Vorgänge."
-    },
-    {
-      "id": 10,
-      "type": "table",
-      "title": "Meistentnommene Teile (Top 20)",
-      "gridPos": {
-        "x": 0,
-        "y": 22,
-        "w": 12,
-        "h": 10
-      },
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "pdh-stat"
-      },
-      "fieldConfig": {
-        "defaults": {},
-        "overrides": []
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "format": "table",
-          "rawQuery": true,
-          "editorMode": "code",
-          "rawSql": "SELECT part_number AS \"Nummer\", part_name AS \"Teil\", count(*) FILTER (WHERE direction = 'Entnahme') AS \"Entnahmen\", round(sum(consumed)::numeric, 3)::float8 AS \"Menge\", unit AS \"Einheit\" FROM stat.stock_moves WHERE $__timeFilter(booked_at) AND direction IN ('Entnahme', 'Rückgabe') AND department_name IN ($dept) GROUP BY 1, 2, 5 HAVING sum(consumed) > 0 ORDER BY 3 DESC, 1 LIMIT 20"
-        }
-      ],
-      "description": "Nach Anzahl der Entnahmen. Zurückgegebenes ist von der Menge abgezogen."
-    },
-    {
-      "id": 11,
-      "type": "bargauge",
-      "title": "Entnahmen je Anlage (Top 15, Anzahl)",
-      "gridPos": {
-        "x": 12,
-        "y": 22,
-        "w": 12,
-        "h": 10
-      },
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "pdh-stat"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "continuous-GrYlRd"
-          },
-          "decimals": 0
-        },
-        "overrides": []
-      },
-      "options": {
-        "orientation": "horizontal",
-        "displayMode": "gradient",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "values": true
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "format": "table",
-          "rawQuery": true,
-          "editorMode": "code",
-          "rawSql": "SELECT asset_name AS \"Anlage\", count(*) AS \"Entnahmen\" FROM stat.stock_moves WHERE direction = 'Entnahme' AND $__timeFilter(booked_at) AND department_name IN ($dept) GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 15"
-        }
-      ]
     },
     {
       "id": 12,
       "type": "table",
       "title": "Überfällige Lieferungen",
       "gridPos": {
-        "x": 0,
-        "y": 32,
+        "x": 12,
+        "y": 39,
         "w": 12,
         "h": 9
       },
       "datasource": {
         "type": "grafana-postgresql-datasource",
-        "uid": "pdh-stat"
+        "uid": "pdh-stat-purchase"
       },
       "fieldConfig": {
         "defaults": {},
@@ -523,23 +565,23 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT order_number AS \"Bestellung\", to_char(due_day, 'DD.MM.YYYY') AS \"Liefertermin\", (now() AT TIME ZONE 'Europe/Berlin')::date - due_day AS \"Tage überfällig\", status_name AS \"Status\", department_name AS \"Abteilung\" FROM stat.purchases WHERE is_late AND department_name IN ($dept) ORDER BY due_day, order_number LIMIT 200"
+          "rawSql": "SELECT order_number AS \"Bestellung\", to_char(due_day, 'DD.MM.YYYY') AS \"Liefertermin\", (now() AT TIME ZONE 'Europe/Berlin')::date - due_day AS \"Tage überfällig\", status_name AS \"Status\", department_name AS \"Abteilung\" FROM stat_purchase.purchases WHERE is_late AND department_name IN ($dept) ORDER BY due_day, order_number LIMIT 200"
         }
       ]
     },
     {
-      "id": 13,
+      "id": 15,
       "type": "table",
-      "title": "Seit 12 Monaten nicht entnommen",
+      "title": "Unter Mindestbestand und nicht bestellt",
       "gridPos": {
-        "x": 12,
-        "y": 32,
-        "w": 12,
+        "x": 0,
+        "y": 48,
+        "w": 24,
         "h": 9
       },
       "datasource": {
         "type": "grafana-postgresql-datasource",
-        "uid": "pdh-stat"
+        "uid": "pdh-stat-purchase"
       },
       "fieldConfig": {
         "defaults": {},
@@ -551,10 +593,10 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT part_number AS \"Nummer\", part_name AS \"Teil\", stock_qty AS \"Bestand\", unit AS \"Einheit\", COALESCE(to_char(last_used_at, 'DD.MM.YYYY'), 'nie') AS \"Letzte Entnahme\" FROM stat.parts WHERE stock_qty > 0 AND created_at < now() - interval '12 months' AND COALESCE(last_used_at, created_at) < now() - interval '12 months' AND EXISTS (SELECT 1 FROM unnest(department_names) d WHERE d IN ($dept)) ORDER BY last_used_at NULLS FIRST, part_number LIMIT 200"
+          "rawSql": "SELECT part_number AS \"Nummer\", part_name AS \"Teil\", stock_qty AS \"Bestand\", min_qty AS \"Mindestbestand\", unit AS \"Einheit\", CASE WHEN is_critical THEN 'kritisch' ELSE 'niedrig' END AS \"Stand\", array_to_string(department_names, ', ') AS \"Abteilung\" FROM stat_purchase.low_parts WHERE NOT is_ordered AND EXISTS (SELECT 1 FROM unnest(department_names) d WHERE d IN ($dept)) ORDER BY is_critical DESC, stock_qty / min_qty, part_number LIMIT 300"
         }
       ],
-      "description": "Teile mit Bestand, die es schon länger als 12 Monate gibt. Höchstens 200 Zeilen."
+      "description": "Kritische Teile zuerst. Höchstens 300 Zeilen."
     }
   ]
 }

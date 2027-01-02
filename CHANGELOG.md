@@ -15,9 +15,18 @@ im Kapitel „Versionen & Updates“ an.
 ### Neu
 
 - Statistik: Das Dashboard „Störungen & Stillstand“ zeigt offene Störungen, die mittlere Bearbeitungszeit und den Stillstand je Anlage und Grund.
-- Statistik: Das Dashboard „Wartung & Termine“ zeigt die Termintreue der Wartung sowie überfällige und kommende Termine, auch von Prüfpflichten, Wechselfristen und Kalibrierungen.
-- Statistik: Das Dashboard „Material & Lager“ zeigt Teile unter Mindestbestand, Lagerbewegungen, offene Bestellungen und überfällige Lieferungen, ohne Preise und Lieferanten.
+- Statistik: Das Dashboard „Wartung & Termine“ zeigt die Termintreue der Wartung sowie überfällige und kommende Termine, auch von Prüfpflichten und Wechselfristen. Kalibrierungen zeigt es mit dem Recht „Messmittel: ansehen“.
+- Statistik: Das Dashboard „Material & Lager“ zeigt Teile unter Mindestbestand, Lagerbewegungen, offene Bestellungen und überfällige Lieferungen, ohne Preise und Lieferanten. Dafür brauchst du zusätzlich das Recht „Lager ansehen“, für Bestellungen auch „Beschaffung ansehen“.
 - Startseite und Leitstand: Die drei Dashboards und ihre wichtigsten Auswertungen stehen im Widget-Katalog unter „Vorlagen“ bereit.
+
+### Geändert
+
+- Statistik: „Überfällig“ zählt in den Dashboards „Vorgänge“ und „Betrieb gesamt“ jetzt wie im PDH. Wartende Vorgänge zählen nicht mehr, unterbrochene Wartungen schon.
+
+### Sicherheit
+
+- Statistik: Bestände, Lagerbewegungen, Bestellungen und Kalibrierungen zeigt Grafana nur, wer sie auch im PDH sehen darf, und nur für die Abteilungen, für die das Recht gilt. Das gilt auch für selbst geschriebene Abfragen und Momentaufnahmen; an Wandbildschirmen gibt es diese Zahlen nicht.
+- Statistik: Die Datenquelle „PDH“ liest keine Tabellen zu Bestand, Bestellungen, Inventur, Betriebsmittel-Ausgabe und Messmitteln mehr. Eigene Grafana-Dashboards darauf müssen auf „PDH Lager“, „PDH Bestellungen“ oder „PDH Messmittel“ umgestellt werden.
 
 ## [0.82.548] – 2027-01-02
 

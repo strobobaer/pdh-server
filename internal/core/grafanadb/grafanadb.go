@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -45,6 +46,7 @@ var blockedColumns = map[string]bool{
 	"import_export_connections.config": true,
 	"connection_templates.payload":     true,
 	"directory_coupling.old_key_sha256": true,
+	"spare_parts.stock_qty":             true, // Bestand, siehe areaPrefixes
 }
 
 // SensitiveColumn: wie Sensitive, zusätzlich mit den Sperren je Tabelle.
@@ -56,9 +58,16 @@ func SensitiveColumn(table, column string) bool {
 // stat_load (Recht system.load_view) – nie die Datenquelle „PDH“.
 const blockedPrefix = "server_load"
 
-// TableBlocked meldet, ob Grafana die Tabelle gar nicht lesen darf.
+// areaPrefixes: Bestände, Lagerbewegungen, Bestellungen und Messmittel (Tabellen und Sichten in public). Sie brauchen das Recht
+// des Fachbereichs und stehen nur in den Quellen „PDH Lager“, „PDH Bestellungen“ und „PDH Messmittel“ (area.go) – „PDH“ kennt
+// keine Fachrechte und keine Abteilungen. TestReaderHasNoAreaDataIntegration findet Sichten, die hier fehlen.
+var areaPrefixes = []string{"inventory_", "spare_part_stock", "spare_part_suppliers", "spare_part_reservations", "spare_part_department",
+	"stock_", "storage_part_levels", "purchase_", "kanban_", "bm_", "gauge", "tooling_stock_moves", "tooling_part"}
+
+// TableBlocked meldet, ob Grafana die Tabelle oder Sicht über die Datenquelle „PDH“ gar nicht lesen darf.
 func TableBlocked(table string) bool {
-	return blockedTables[table] || strings.HasPrefix(table, blockedPrefix)
+	return blockedTables[table] || strings.HasPrefix(table, blockedPrefix) ||
+		slices.ContainsFunc(areaPrefixes, func(p string) bool { return strings.HasPrefix(table, p) })
 }
 
 // EnsureReader legt den Benutzer an (oder setzt sein Passwort) und vergibt die Leserechte.
@@ -127,11 +136,11 @@ type execer interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
-// restrictSensitive: Tabellen mit geheimen Spalten nur spaltenweise freigeben.
+// restrictSensitive: Tabellen und Sichten (sie lesen mit den Rechten ihres Eigentümers) mit geheimen Spalten nur spaltenweise freigeben.
 func restrictSensitive(ctx context.Context, db execer) error {
 	rows, err := db.Query(ctx, `SELECT c.table_name, c.column_name
 		FROM information_schema.columns c JOIN information_schema.tables t
-		  ON t.table_schema = c.table_schema AND t.table_name = c.table_name AND t.table_type = 'BASE TABLE'
+		  ON t.table_schema = c.table_schema AND t.table_name = c.table_name AND t.table_type IN ('BASE TABLE', 'VIEW')
 		WHERE c.table_schema = 'public' ORDER BY c.table_name, c.ordinal_position`)
 	if err != nil {
 		return err

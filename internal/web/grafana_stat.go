@@ -51,6 +51,9 @@ type grafanaAccess struct {
 	Load    bool // Serverauslastung ansehen (system.load_view), Dashboard und Datenquelle
 	// Restricted: sieht nur die eigene Abteilung (Statistik ohne Bearbeitungsrecht), siehe grafana_dept.go
 	Restricted bool
+	// Area: Rechte der Fachbereiche Lager, Bestellungen, Messmittel; dept: Abteilung der Person dafür (grafana_area.go)
+	Area grafanaAreaRights
+	dept string
 }
 
 func (h *Handler) grafanaAccessFor(r *http.Request) grafanaAccess {
@@ -60,7 +63,10 @@ func (h *Handler) grafanaAccessFor(r *http.Request) grafanaAccess {
 	a.Restricted = a.View && !a.Edit
 	// personenbezogene Auswertungen gibt es nicht je Abteilung: nur mit Sicht auf alles
 	a.Persons = a.Edit && h.hasPermEverywhere(r, permStatPersons)
-	a.Load = a.View && h.canViewLoad(r) // wie die Seite: überall, nie in der Kurzsitzung am Leitstand
+	a.Load = a.View && h.canViewLoad(r)                                          // wie die Seite: überall, nie in der Kurzsitzung am Leitstand
+	if !strings.HasPrefix(path.Clean(r.URL.Path), grafanaProxyPath+"/public/") { // Programmdateien von Grafana brauchen sie nicht
+		h.grafanaAreaAccess(r, &a)
+	}
 	return a
 }
 
@@ -77,7 +83,7 @@ func (h *Handler) statisticsWallUIDs(ctx context.Context) map[string]bool {
 	defer rows.Close()
 	for rows.Next() {
 		var uid string
-		if rows.Scan(&uid) == nil && !grafanaPersonDashboards[uid] && !grafanaLoadDashboards[uid] {
+		if rows.Scan(&uid) == nil && !grafanaPersonDashboards[uid] && !grafanaLoadDashboards[uid] && !grafanaAreaDash(uid) {
 			out[uid] = true
 		}
 	}
@@ -187,8 +193,14 @@ func grafanaGuard(method, rawPath string, body []byte, a grafanaAccess, wall map
 	if uid != "" && grafanaLoadDashboards[strings.ToLower(uid)] && !a.Load {
 		return false, "Serverauslastung"
 	}
+	if !a.mayDash(uid) {
+		return false, "Dashboard braucht das Recht des Fachbereichs"
+	}
 	lp := strings.ToLower(p)
 	named := strings.ReplaceAll(lp, "%20", " ")
+	if grafanaIsHidden(named) {
+		return false, grafanaWhyHidden
+	}
 	if !a.Persons {
 		// Wege, die ein personenbezogenes Dashboard oder dessen Datenquelle über Namen oder Nummer erreichen
 		for _, pre := range []string{"/api/dashboards/db/", "/dashboard/db/", "/api/dashboards/id/", "/api/datasources/proxy/", "/api/datasources/name/", "/api/datasources/id/"} {
@@ -216,7 +228,7 @@ func grafanaGuard(method, rawPath string, body []byte, a grafanaAccess, wall map
 		return grafanaWallAllowed(method, p, seg, uid, body, wall)
 	}
 	if !a.Edit {
-		if ok, why := grafanaViewerAllowed(method, p, seg, body, a.Load); !ok {
+		if ok, why := grafanaViewerAllowed(method, p, seg, body, a); !ok {
 			return false, why
 		}
 	}
@@ -224,6 +236,9 @@ func grafanaGuard(method, rawPath string, body []byte, a grafanaAccess, wall map
 		refs, ok := grafanaDsRefs(body)
 		if !ok {
 			return false, "Abfrage nicht lesbar"
+		}
+		if why := refs.areaDenied(a); why != "" {
+			return false, why
 		}
 		if !a.Persons && refs.person {
 			return false, "personenbezogene Datenquelle"
@@ -258,13 +273,15 @@ func grafanaWrites(method string) bool {
 func grafanaWriteAllowed(method, lp string, body []byte, a grafanaAccess) (bool, string) {
 	dashboards := strings.HasPrefix(lp, "/api/dashboards/") || strings.HasPrefix(lp, "/apis/dashboard.grafana.app/")
 	alert := !dashboards && grafanaAlertPath(lp)
-	if !grafanaWrites(method) || len(body) == 0 || (a.Persons && a.Load && !alert) || grafanaIsUpload(lp) { // Dateien: grafanaUploadDenied
+	if !grafanaWrites(method) || len(body) == 0 || (a.All() && !alert) || grafanaIsUpload(lp) { // Dateien: grafanaUploadDenied
 		return true, ""
 	}
 	refs, ok := grafanaWriteRefs(method, lp, body)
 	switch {
 	case !ok:
 		return false, "Inhalt nicht vollständig lesbar"
+	case refs.hidden:
+		return false, grafanaWhyHidden
 	case refs.load && (!a.Load || alert):
 		return false, "Datenquelle der Serverauslastung"
 	case refs.person && !a.Persons:
@@ -281,9 +298,14 @@ func grafanaAlertPath(lp string) bool {
 
 // grafanaViewerAllowed: ohne Bearbeitungsrecht nur die geprüften Statistik-Datenquellen; schreibend nur, was Grafana
 // zum Anzeigen braucht. Die Datenquelle „PDH“ (Rohtabellen) erreicht so niemand über Abfragen oder Nebenwege.
-func grafanaViewerAllowed(method, p string, seg []string, body []byte, load bool) (bool, string) {
+func grafanaViewerAllowed(method, p string, seg []string, body []byte, a grafanaAccess) (bool, string) {
 	allowed := func(uid string) bool {
-		return uid == grafanaStatDS || uid == grafanaPersonDS || uid == grafanaExprDS || (load && uid == grafanaLoadDS)
+		for i, def := range grafanaAreas {
+			if uid == def.ds {
+				return a.Area[i].May
+			}
+		}
+		return uid == grafanaStatDS || uid == grafanaPersonDS || uid == grafanaExprDS || (a.Load && uid == grafanaLoadDS)
 	}
 	if len(seg) >= 3 && seg[0] == "api" && seg[1] == "datasources" {
 		if seg[2] != "uid" || len(seg) != 4 || !allowed(seg[3]) {
@@ -454,6 +476,9 @@ func (h *Handler) grafanaMayShow(ctx context.Context, userID, dash string) bool 
 		}
 		if grafanaLoadDashboards[strings.ToLower(dash)] {
 			return h.serverLoadForUID(ctx, userID)
+		}
+		if i, ok := grafanaAreaDashboards[strings.ToLower(dash)]; ok {
+			return h.grafanaAreaForUID(ctx, userID, i)
 		}
 		return true
 	}

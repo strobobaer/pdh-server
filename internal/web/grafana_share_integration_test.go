@@ -30,6 +30,7 @@ func TestGrafanaShareRightsIntegration(t *testing.T) {
 		"eigenes":              `{"uid":"eigenes","title":"PDH Personen","panels":[{"title":"PDH Serverauslastung","datasource":{"uid":"pdh-stat"}}]}`,
 		"kopie-last":           dash("kopie-last", "pdh-server-load"),
 		"kopie-person":         dash("kopie-person", "pdh-stat-person"),
+		"kopie-lager":          dash("kopie-lager", "pdh-stat-stock"),
 		"waehlbar":       `{"uid":"waehlbar","elements":{"p":{"datasource":{"name":"${ds}"}}}}`,
 		"bib-waehlbar":   `{"uid":"bib-waehlbar","panels":[{"libraryPanel":{"uid":"lib-wahl"}}]}`,
 		"mit-bibliothek":       `{"uid":"mit-bibliothek","panels":[{"libraryPanel":{"uid":"lib-last","name":"x"}}]}`,
@@ -141,7 +142,8 @@ func TestGrafanaShareRightsIntegration(t *testing.T) {
 	editor := e.user("gsedit", coreRole(e, "gs1", "statistics.view", "statistics.edit"), false)
 	persons := e.user("gsperson", coreRole(e, "gs2", "statistics.view", "statistics.edit", "statistics.persons"), false)
 	load := e.user("gsload", coreRole(e, "gs3", "statistics.view", "statistics.edit", "system.load_view"), false)
-	full := e.user("gsfull", coreRole(e, "gs4", "statistics.view", "statistics.edit", "statistics.persons", "system.load_view"), false)
+	full := e.user("gsfull", coreRole(e, "gs4", "statistics.view", "statistics.edit", "statistics.persons", "system.load_view",
+		"inventory.view", permPurchaseView, permGaugesView), false)
 	viewer := e.user("gsview", coreRole(e, "gs5", "statistics.view"), false)
 	e.warm()
 
@@ -186,6 +188,10 @@ func TestGrafanaShareRightsIntegration(t *testing.T) {
 	personSnap := create("Aufnahme Personen mit Recht", persons, "kopie-person", "")
 	freshSnap := create("noch nicht gespeicherte Personen-Abfrage", full, "eigenes", `"executedQueryString":"SELECT 1 FROM stat_person.time_hours"`)
 
+	check("Aufnahme des Lagers ohne Recht", persons, "POST", "/grafana/api/snapshots", snapOf("kopie-lager", ""), no)
+	check("Aufnahme mit Abfragetext der Bestellungen", persons, "POST", "/grafana/api/snapshots", snapOf("eigenes", `"executedQueryString":"SELECT 1 FROM stat_purchase.purchases"`), no)
+	stockSnap := create("Aufnahme des Lagers mit Recht", full, "kopie-lager", "")
+
 	// Lesen: der Inhalt entscheidet
 	for _, c := range []struct {
 		name, who, path string
@@ -200,6 +206,9 @@ func TestGrafanaShareRightsIntegration(t *testing.T) {
 		{"Personen mit Recht", persons, personSnap, yes},
 		{"Personen aus dem Abfragetext", load, freshSnap, no},
 		{"alles mit allen Rechten", full, loadSnap, yes},
+		{"Lager ohne Recht", persons, stockSnap, no},
+		{"Lager ohne Recht, Betrachter", viewer, stockSnap, no},
+		{"Lager mit Recht", full, stockSnap, yes},
 		{"Bestand unbedenklich", editor, "/grafana/api/snapshots/alt-ok", yes},
 		{"Bestand Personen", editor, "/grafana/api/snapshots/alt-person", no},
 		{"Bestand Personen mit Recht", persons, "/grafana/api/snapshots/alt-person", yes},
@@ -353,7 +362,7 @@ func TestGrafanaLoadSourceHangingIntegration(t *testing.T) {
 	mu.Lock()
 	n := setups
 	mu.Unlock()
-	if n > 1 {
+	if n > 2 { // je eine für die Serverauslastung und die Platzhalter der Fachbereiche
 		t.Errorf("%d Einrichtungen gleichzeitig", n)
 	}
 	free()

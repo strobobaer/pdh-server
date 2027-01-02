@@ -14,7 +14,7 @@ import (
 
 var (
 	statFromRe    = regexp.MustCompile(`(?i)\b(?:from|join)\s+([a-z_][a-z0-9_]*(?:\.[a-z_][a-z0-9_]*)?)`)
-	statViewDefRe = regexp.MustCompile(`(?i)CREATE OR REPLACE VIEW (stat|stat_person)\.([a-z_]+)`)
+	statViewDefRe = regexp.MustCompile(`(?i)CREATE OR REPLACE VIEW (stat|stat_person|stat_stock|stat_purchase|stat_gauge)\.([a-z_]+)`)
 )
 
 type statDash struct {
@@ -39,6 +39,18 @@ type statPanel struct {
 	Targets []struct {
 		RawSQL string `json:"rawSql"`
 	} `json:"targets"`
+	Panels []statPanel `json:"panels"` // Zeile (row) mit eingeklappten Panels
+}
+
+// flatPanels: alle Panels ohne die Zeilen, auch die eingeklappten.
+func flatPanels(in []statPanel) (out []statPanel) {
+	for _, p := range in {
+		if p.Type != "row" {
+			out = append(out, p)
+		}
+		out = append(out, flatPanels(p.Panels)...)
+	}
+	return out
 }
 
 type statVar struct {
@@ -79,7 +91,7 @@ func loadStatDashboards(t *testing.T) []statDash {
 				continue
 			}
 			out = append(out, statDash{File: f, UID: d.UID, Title: d.Title, Tags: d.Tags, Person: dir == "dashboards-personen",
-				Panels: d.Panels, Variables: d.Templating.List, Raw: string(raw), DashFolder: dir})
+				Panels: flatPanels(d.Panels), Variables: d.Templating.List, Raw: string(raw), DashFolder: dir})
 		}
 	}
 	if len(out) < 4 {
@@ -143,7 +155,14 @@ func TestGrafanaStatDashboards(t *testing.T) {
 			t.Errorf("%s: Schlagwort „pdh“ fehlt", name)
 		}
 		ids := map[int]bool{}
-		check := func(where, sql string) {
+		// Fachbereiche: eigene Platzhalter-Quelle, und dazu genau das Schema des Bereichs
+		schemaOf := map[string]string{wantDS: wantSchema}
+		if !d.Person {
+			for _, def := range grafanaAreas {
+				schemaOf[def.ds] = def.area.Schema() + "."
+			}
+		}
+		check := func(where, sql, wantSchema string) {
 			if strings.TrimSpace(sql) == "" {
 				t.Errorf("%s %s: leere Abfrage", name, where)
 				return
@@ -175,7 +194,7 @@ func TestGrafanaStatDashboards(t *testing.T) {
 			if v.Datasource == nil || v.Datasource.UID != wantDS {
 				t.Errorf("%s: Variable %s mit falscher Datenquelle", name, v.Name)
 			}
-			check("Variable "+v.Name, v.Query)
+			check("Variable "+v.Name, v.Query, wantSchema)
 		}
 		for _, p := range d.Panels {
 			if p.ID <= 0 || ids[p.ID] {
@@ -188,14 +207,15 @@ func TestGrafanaStatDashboards(t *testing.T) {
 			if p.Type == "text" {
 				continue
 			}
-			if p.Datasource == nil || p.Datasource.UID != wantDS {
+			if p.Datasource == nil || schemaOf[p.Datasource.UID] == "" {
 				t.Errorf("%s: Panel %d (%s) mit falscher Datenquelle", name, p.ID, p.Title)
+				continue
 			}
 			if len(p.Targets) == 0 {
 				t.Errorf("%s: Panel %d ohne Abfrage", name, p.ID)
 			}
 			for i, tg := range p.Targets {
-				check("Panel "+itoa(p.ID)+"/"+itoa(i), tg.RawSQL)
+				check("Panel "+itoa(p.ID)+"/"+itoa(i), tg.RawSQL, schemaOf[p.Datasource.UID])
 			}
 		}
 		// Datenquelle nur über die Kennung, nie als Variable oder Name (Betrachter könnten sie sonst umstellen)

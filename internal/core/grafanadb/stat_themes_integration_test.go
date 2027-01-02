@@ -4,11 +4,12 @@ package grafanadb
 
 import (
 	"context"
+	"strings"
 	"testing"
 )
 
-// Sichten der Dashboards „Wartung & Termine“ und „Material & Lager“ (Migration 800): Zahlen und Abteilungsgrenze.
-// Alles in einer Transaktion mit Rollback; der Abteilungsbenutzer wird mit SET LOCAL ROLE nachgestellt.
+// Sichten der Dashboards „Wartung & Termine“ und „Material & Lager“ (Migration 800): Zahlen, Abteilungsgrenze und die
+// Trennung der Fachbereiche. Alles in einer Transaktion mit Rollback; die Leserollen werden mit SET LOCAL ROLE nachgestellt.
 func TestStatThemeViewsIntegration(t *testing.T) {
 	pool := statPool(t)
 	ctx := context.Background()
@@ -37,6 +38,7 @@ func TestStatThemeViewsIntegration(t *testing.T) {
 		return one(`INSERT INTO infrastructure (name, type, department_id) VALUES ($1, 'device', $2::uuid) RETURNING id::text`, name, dept)
 	}
 	a, f := asset("T800-A", own), asset("T800-F", other)
+	none := asset("T800-ohne", nil) // ohne Abteilung
 	hidden := asset("T800-versteckt", own)
 	must(`UPDATE infrastructure SET hidden_at = now() WHERE id = $1::uuid`, hidden)
 
@@ -80,6 +82,9 @@ func TestStatThemeViewsIntegration(t *testing.T) {
 	task(a, "open", -1, nil, "obligation_id = '"+withOrder+"'::uuid") // Wechselfrist: nur der Auftrag zählt
 	must(`INSERT INTO gauges (name, next_due, department_id, infrastructure_id) VALUES ('t800', `+today+` - 1, $1::uuid, $2::uuid)`, own, f)
 	must(`INSERT INTO gauges (name, next_due, department_id) VALUES ('t800', `+today+` - 1, $1::uuid)`, other)
+	// ohne eigene Abteilung zählen Anlage und Lagerort: beide Abteilungen sehen es (gauge_department)
+	gaugeNode := one(`INSERT INTO storage_nodes (name, type, created_by, department_id) VALUES ('T800-Messraum', (enum_range(NULL::storage_node_type))[1], $1::uuid, $2::uuid) RETURNING id::text`, usr, own)
+	must(`INSERT INTO gauges (name, next_due, infrastructure_id, storage_node_id) VALUES ('t800', `+today+` + 3, $1::uuid, $2::uuid)`, f, gaugeNode)
 
 	// ── Lager ── (Auslöser aus: es geht um die Sicht, nicht um das Buchen)
 	must(`SET LOCAL session_replication_role = replica`)
@@ -107,7 +112,8 @@ func TestStatThemeViewsIntegration(t *testing.T) {
 	o1, o2 := order("T800-B1", "ordered", own, -2), order("T800-B2", "partial", own, 3)
 	order("T800-B3", "quote", own, -2)
 	order("T800-B4", "closed", own, -2)
-	order("T800-B5", "ordered", other, -2)
+	foreign := order("T800-B5", "ordered", other, -2)
+	must(`INSERT INTO purchase_order_items (order_id, part_id, qty_ordered) SELECT $1::uuid, id, 3 FROM spare_parts WHERE part_number = 'T800-1'`, foreign)
 	must(`INSERT INTO purchase_order_items (order_id, part_id, qty_ordered) VALUES ($1::uuid, $2::uuid, 3)`, o1, p2)
 	item := one(`INSERT INTO purchase_order_items (order_id, part_id, qty_ordered) VALUES ($1::uuid, $2::uuid, 3) RETURNING id::text`, o2, p)
 	del := one(`INSERT INTO purchase_deliveries (order_id) VALUES ($1::uuid) RETURNING id::text`, o2)
@@ -130,64 +136,116 @@ func TestStatThemeViewsIntegration(t *testing.T) {
 	move("transfer", 5, 3, n, nil, nil, tr)
 	move("transfer", 0, 2, nf, nil, nil, tr)
 	move("reserve", 3, 3, n, a, nil, nil)
+	move("inventory", 3, 3, n, nil, nil, nil) // Zählung ohne Abweichung
+	move("correction", 3, 3, n, nil, nil, nil)
+	move("inventory", 3, 2, n, nil, nil, nil)    // Zählung mit Abweichung
+	tr2 := one(`SELECT gen_random_uuid()::text`) // Umlagerung aus der fremden in die eigene Abteilung
+	move("transfer", 9, 8, nf, nil, nil, tr2)
+	move("transfer", 2, 3, n, nil, nil, tr2)
+	move("out", 7, 6, nf, none, nil, nil) // fremdes Lager, Anlage ohne Abteilung
+	move("out", 6, 5, nf, f, nil, nil)
+	// letzte Entnahme von T800-2: in Berlin schon der 02.01.
+	one(`INSERT INTO stock_movements (part_id, type, qty, qty_before, qty_after, storage_node_id, created_by, created_at)
+		SELECT id, 'out', 1, 2, 1, $1::uuid, $2::uuid, '2027-01-01 23:30+00' FROM spare_parts WHERE part_number = 'T800-2' RETURNING id::text`, n, usr)
 	must(`SET LOCAL session_replication_role = origin`)
 
-	check := func(who string, full bool) {
+	type want struct {
+		name, sql  string
+		mine, full float64
+	}
+	// Jede Prüfung läuft einmal mit der Leserolle für alles und einmal mit der der Abteilung.
+	check := func(schema, all, dept string, list []want) {
 		t.Helper()
-		for _, c := range []struct {
-			name, sql  string
-			mine, full float64
-		}{
-			{"Wartung pünktlich", `SELECT count(*) FROM stat.maintenance_terms WHERE on_time AND asset_name LIKE 'T800-%'`, 1, 1},
-			{"Wartung verspätet", `SELECT count(*) FROM stat.maintenance_terms WHERE NOT on_time AND asset_name LIKE 'T800-%'`, 1, 1},
-			{"Tage verspätet", `SELECT sum(days_late) FROM stat.maintenance_terms WHERE asset_name LIKE 'T800-%'`, 3, 3},
-			{"Wartung überfällig", `SELECT count(*) FROM stat.maintenance_terms WHERE is_overdue AND asset_name LIKE 'T800-%'`, 3, 4}, // offen, unterbrochen, Auftrag der Wechselfrist
-			{"Wiedervorlage", `SELECT count(*) FROM stat.maintenance_terms WHERE plan_day = ` + today + ` + 5 AND asset_name = 'T800-A'`, 1, 1},
-			{"Termin Wartung überfällig", `SELECT count(*) FROM stat.appointments WHERE is_overdue AND term_kind = 'Wartung' AND asset_name LIKE 'T800-%'`, 2, 3},
-			{"Termin geplant", `SELECT count(*) FROM stat.appointments WHERE term_kind = 'Wartung geplant' AND asset_name LIKE 'T800-%'`, 3, 3},
-			{"Prüfpflicht", `SELECT count(*) FROM stat.appointments WHERE term_kind = 'Prüfpflicht' AND is_overdue AND asset_name LIKE 'T800-%'`, 1, 2},
-			{"Wechselfrist nur einmal", `SELECT count(*) FROM stat.appointments WHERE term_kind = 'Wechselfrist' AND asset_name LIKE 'T800-%'`, 1, 1},
-			{"Kalibrierung", `SELECT count(*) FROM stat.appointments WHERE term_kind = 'Kalibrierung' AND department_name LIKE 'T800-%'`, 1, 2},
-			{"Kalibrierung an fremder Anlage", `SELECT count(*) FROM stat.appointments WHERE term_kind = 'Kalibrierung' AND asset_name = 'T800-F'`, 0, 1},
-			{"Cybersecurity", `SELECT count(*) FROM stat.appointments WHERE term_kind = 'Sonstige Pflicht' AND asset_name LIKE 'T800-%'`, 0, 0},
-			{"Teile niedrig", `SELECT count(*) FROM stat.parts WHERE is_low AND part_number LIKE 'T800-%'`, 2, 4},
-			{"Teile kritisch", `SELECT count(*) FROM stat.parts WHERE is_critical AND part_number LIKE 'T800-%'`, 1, 1},
-			{"niedrig und bestellt", `SELECT count(*) FROM stat.parts WHERE is_low AND is_ordered AND part_number LIKE 'T800-%'`, 1, 1},
-			{"Abteilungen eines Teils", `SELECT cardinality(department_names) FROM stat.parts WHERE part_number = 'T800-1'`, 1, 2},
-			{"Bestellungen erwartet", `SELECT count(*) FROM stat.purchases WHERE is_awaited AND order_number LIKE 'T800-%'`, 2, 3},
-			{"Bestellungen überfällig", `SELECT count(*) FROM stat.purchases WHERE is_late AND order_number LIKE 'T800-%'`, 1, 2},
-			{"Bestellungen offen", `SELECT count(*) FROM stat.purchases WHERE is_open AND order_number LIKE 'T800-%'`, 3, 4},
-			{"Zugang", `SELECT count(*) FROM stat.stock_moves WHERE direction = 'Zugang' AND part_number = 'T800-1'`, 1, 1},
-			{"Entnahme", `SELECT count(*) FROM stat.stock_moves WHERE direction = 'Entnahme' AND part_number = 'T800-1'`, 3, 4},
-			{"Rückgabe", `SELECT count(*) FROM stat.stock_moves WHERE direction = 'Rückgabe' AND part_number = 'T800-1'`, 1, 1},
-			{"Umlagerung nur einmal", `SELECT count(*) FROM stat.stock_moves WHERE direction = 'Umlagerung' AND part_number = 'T800-1'`, 1, 1},
-			{"Buchungen", `SELECT count(*) FROM stat.stock_moves WHERE part_number = 'T800-1'`, 6, 7},
-			{"Verbrauch", `SELECT sum(consumed) FROM stat.stock_moves WHERE part_number = 'T800-1'`, 6, 7},
-			{"Name der fremden Anlage", `SELECT count(*) FROM stat.stock_moves WHERE asset_name = 'T800-F'`, 0, 2},
-			{"fremde Abteilung", `SELECT count(*) FROM stat.stock_moves WHERE department_name = 'T800-fremd'`, 0, 2},
-			{"Auswahl Abteilung", `SELECT count(*) FROM stat.departments WHERE department_name LIKE 'T800-%'`, 1, 2},
-		} {
-			want := c.mine
-			if full {
-				want = c.full
+		for _, role := range []string{all, dept} {
+			must(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '` + role + `') THEN CREATE ROLE ` + role + `; END IF; END $$`)
+			must(`GRANT USAGE ON SCHEMA ` + schema + ` TO ` + role)
+			must(`GRANT SELECT ON ALL TABLES IN SCHEMA ` + schema + ` TO ` + role)
+			must(`SET LOCAL ROLE ` + role)
+			for _, c := range list {
+				w := c.mine
+				if role == all {
+					w = c.full
+				}
+				var got float64
+				if err := tx.QueryRow(ctx, `SELECT COALESCE((`+c.sql+`), 0)::float8`).Scan(&got); err != nil {
+					t.Fatalf("%s, %s: %v", role, c.name, err)
+				}
+				if got != w {
+					t.Errorf("%s, %s: %v statt %v", role, c.name, got, w)
+				}
 			}
-			var got float64
-			if err := tx.QueryRow(ctx, `SELECT COALESCE((`+c.sql+`), 0)::float8`).Scan(&got); err != nil {
-				t.Fatalf("%s, %s: %v", who, c.name, err)
+			for _, x := range []string{"stat_base.asset_sight", "stat_base.area_parts", "stat.assets", "stat_stock.parts", "stat_purchase.purchases", "stat_gauge.calibrations"} {
+				if strings.HasPrefix(x, schema+".") {
+					continue
+				}
+				must(`SAVEPOINT x`)
+				if _, err := tx.Exec(ctx, `SELECT 1 FROM `+x); err == nil {
+					t.Errorf("%s darf %s lesen", role, x)
+				}
+				must(`ROLLBACK TO SAVEPOINT x`)
 			}
-			if got != want {
-				t.Errorf("%s, %s: %v statt %v", who, c.name, got, want)
-			}
+			must(`RESET ROLE`)
 		}
 	}
-	check("alle", true)
-	role := DeptRole(own)
-	must(`CREATE ROLE ` + role)
-	must(`GRANT USAGE ON SCHEMA stat TO ` + role)
-	must(`GRANT SELECT ON ALL TABLES IN SCHEMA stat TO ` + role)
-	must(`SET LOCAL ROLE ` + role)
-	check("Abteilung", false)
-	if _, err := tx.Exec(ctx, `SELECT 1 FROM stat_base.asset_sight`); err == nil {
-		t.Error("stat_base.asset_sight ist für die Abteilung lesbar")
+	has := func(dept string) string {
+		return ` AND EXISTS (SELECT 1 FROM unnest(department_names) d WHERE d = '` + dept + `')`
+	}
+	check(StatSchema, StatRole, DeptRole(own), []want{
+		{"Wartung pünktlich", `SELECT count(*) FROM stat.maintenance_terms WHERE on_time AND asset_name LIKE 'T800-%'`, 1, 1},
+		{"Wartung verspätet", `SELECT count(*) FROM stat.maintenance_terms WHERE NOT on_time AND asset_name LIKE 'T800-%'`, 1, 1},
+		{"Tage verspätet", `SELECT sum(days_late) FROM stat.maintenance_terms WHERE asset_name LIKE 'T800-%'`, 3, 3},
+		{"Wartung überfällig", `SELECT count(*) FROM stat.maintenance_terms WHERE is_overdue AND asset_name LIKE 'T800-%'`, 3, 4}, // offen, unterbrochen, Auftrag der Wechselfrist
+		{"Wiedervorlage", `SELECT count(*) FROM stat.maintenance_terms WHERE plan_day = ` + today + ` + 5 AND asset_name = 'T800-A'`, 1, 1},
+		{"wartet ohne Wiedervorlage: kein Tag", `SELECT count(*) FROM stat.maintenance_terms WHERE status = 'pending' AND NOT is_overdue AND plan_day < ` + today + ` AND asset_name = 'T800-A'`, 0, 0},
+		// wie die Tabelle „Termine nach Art“ bis 0.82.550: nicht überfällig und bis in 7 Tagen
+		{"wartet ohne Wiedervorlage: nicht in 7 Tagen", `SELECT count(*) FROM stat.appointments WHERE term_kind = 'Wartung' AND NOT is_overdue AND due_day < ` + today + ` AND asset_name LIKE 'T800-%'`, 0, 0},
+		{"Termin Wartung überfällig", `SELECT count(*) FROM stat.appointments WHERE is_overdue AND term_kind = 'Wartung' AND asset_name LIKE 'T800-%'`, 2, 3},
+		{"Termin geplant", `SELECT count(*) FROM stat.appointments WHERE term_kind = 'Wartung geplant' AND asset_name LIKE 'T800-%'`, 3, 3},
+		{"Prüfpflicht", `SELECT count(*) FROM stat.appointments WHERE term_kind = 'Prüfpflicht' AND is_overdue AND asset_name LIKE 'T800-%'`, 1, 2},
+		{"Wechselfrist nur einmal", `SELECT count(*) FROM stat.appointments WHERE term_kind = 'Wechselfrist' AND asset_name LIKE 'T800-%'`, 1, 1},
+		{"Cybersecurity", `SELECT count(*) FROM stat.appointments WHERE term_kind = 'Sonstige Pflicht' AND asset_name LIKE 'T800-%'`, 0, 0},
+		{"Kalibrierung nur mit eigenem Recht", `SELECT count(*) FROM stat.appointments WHERE term_kind = 'Kalibrierung'`, 0, 0},
+		{"Auswahl Abteilung", `SELECT count(*) FROM stat.departments WHERE department_name LIKE 'T800-%'`, 1, 2},
+	})
+	const gauges = `SELECT count(*) FROM stat_gauge.calibrations WHERE department_names::text LIKE '%T800-%'`
+	check(AreaGauge.Schema(), AreaRole(AreaGauge, ""), AreaRole(AreaGauge, own), []want{
+		{"Kalibrierungen", gauges, 2, 3},
+		{"überfällig", gauges + ` AND is_overdue`, 1, 2},
+		{"Name der fremden Anlage", gauges + ` AND asset_name = 'T800-F'`, 0, 2},
+		{"an fremder Anlage, eigene Abteilung gewählt", gauges + has("T800-eigene"), 2, 2},
+		{"fremde Abteilung genannt", gauges + has("T800-fremd"), 0, 2},
+	})
+	const parts, moves = `SELECT count(*) FROM stat_stock.parts WHERE part_number LIKE 'T800-%'`, `SELECT count(*) FROM stat_stock.stock_moves WHERE part_number = 'T800-1'`
+	check(AreaStock.Schema(), AreaRole(AreaStock, ""), AreaRole(AreaStock, own), []want{
+		{"Teile niedrig", parts + ` AND is_low`, 2, 4},
+		{"Teile kritisch", parts + ` AND is_critical`, 1, 1},
+		{"Abteilungen eines Teils", `SELECT cardinality(department_names) FROM stat_stock.parts WHERE part_number = 'T800-1'`, 1, 2},
+		{"Gesamtbestand wie auf der Seite des Teils", `SELECT stock_qty FROM stat_stock.parts WHERE part_number = 'T800-1'`, 2, 2},
+		{"letzte Entnahme als Ortstag", `SELECT count(*) FROM stat_stock.parts WHERE part_number = 'T800-2' AND last_used_day = DATE '2027-01-02'`, 1, 1},
+		{"Zugang", moves + ` AND direction = 'Zugang'`, 1, 1},
+		{"Entnahme", moves + ` AND direction = 'Entnahme'`, 3, 6},
+		{"Rückgabe", moves + ` AND direction = 'Rückgabe'`, 1, 1},
+		{"Umlagerungen in beide Richtungen, je einmal", moves + ` AND direction = 'Umlagerung'`, 2, 2},
+		{"Umlagerungen, eigene Abteilung gewählt", moves + ` AND direction = 'Umlagerung'` + has("T800-eigene"), 2, 2},
+		{"Umlagerungen, fremde Abteilung gewählt", moves + ` AND direction = 'Umlagerung'` + has("T800-fremd"), 0, 2},
+		{"Korrektur nur mit Abweichung", moves + ` AND direction = 'Korrektur'`, 1, 1},
+		{"Buchungen", moves, 8, 11},
+		{"Auswahl der Abteilung zählt wie ihre Leserolle", moves + has("T800-eigene"), 8, 8},
+		{"Verbrauch", `SELECT sum(consumed) FROM stat_stock.stock_moves WHERE part_number = 'T800-1'`, 6, 9},
+		{"Name der fremden Anlage", moves + ` AND asset_name = 'T800-F'`, 0, 3},
+		{"Name der fremden Abteilung", moves + has("T800-fremd"), 0, 7},
+		{"Anlage ohne Abteilung, fremdes Lager", moves + ` AND asset_name = 'T800-ohne'`, 0, 1},
+	})
+	check(AreaPurchase.Schema(), AreaRole(AreaPurchase, ""), AreaRole(AreaPurchase, own), []want{
+		{"erwartet", `SELECT count(*) FROM stat_purchase.purchases WHERE is_awaited AND order_number LIKE 'T800-%'`, 2, 3},
+		{"überfällig", `SELECT count(*) FROM stat_purchase.purchases WHERE is_late AND order_number LIKE 'T800-%'`, 1, 2},
+		{"offen", `SELECT count(*) FROM stat_purchase.purchases WHERE is_open AND order_number LIKE 'T800-%'`, 3, 4},
+		{"niedrig", `SELECT count(*) FROM stat_purchase.low_parts WHERE part_number LIKE 'T800-%'`, 2, 4},
+		{"niedrig und bestellt", `SELECT count(*) FROM stat_purchase.low_parts WHERE is_ordered AND part_number LIKE 'T800-%'`, 1, 2}, // T800-1 hat die fremde Abteilung bestellt
+	})
+	// Ohne passende Leserolle (auch der Eigentümer) bleiben die Fachsichten leer
+	if n := one(`SELECT ((SELECT count(*) FROM stat_stock.parts) + (SELECT count(*) FROM stat_stock.stock_moves)
+		+ (SELECT count(*) FROM stat_purchase.purchases) + (SELECT count(*) FROM stat_gauge.calibrations))::text`); n != "0" {
+		t.Errorf("ohne Leserolle: %s Zeilen", n)
 	}
 }

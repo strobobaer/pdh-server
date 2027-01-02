@@ -27,10 +27,17 @@ const grafanaSealKey = "pdhRechte"
 type grafanaSeal struct {
 	Person bool `json:"person"`
 	Load   bool `json:"load"`
+	// Area: Lager, Bestellungen, Messmittel (Reihenfolge wie grafanaAreas). Eine Aufnahme sagt nicht, welche Abteilungen sie
+	// zeigt: Zum Ansehen zählt das Recht überall.
+	Area   [grafanaAreaCount]bool `json:"fach"`
+	Hidden bool                   `json:"-"` // nennt eine Quelle, die nur das PDH einsetzt
 }
 
 func (s grafanaSeal) or(o grafanaSeal) grafanaSeal {
-	return grafanaSeal{Person: s.Person || o.Person, Load: s.Load || o.Load}
+	for i, on := range o.Area {
+		s.Area[i] = s.Area[i] || on
+	}
+	return grafanaSeal{Person: s.Person || o.Person, Load: s.Load || o.Load, Area: s.Area, Hidden: s.Hidden || o.Hidden}
 }
 
 // denied: Grund, warum die Person den Inhalt nicht sieht; "" = erlaubt.
@@ -40,6 +47,13 @@ func (s grafanaSeal) denied(a grafanaAccess) string {
 		return "Der Inhalt enthält personenbezogene Auswertungen"
 	case s.Load && !a.Load:
 		return "Der Inhalt enthält die Serverauslastung"
+	case s.Hidden:
+		return grafanaWhyHidden
+	}
+	for i, on := range s.Area {
+		if on && !a.Area[i].All {
+			return "Der Inhalt enthält " + grafanaAreas[i].label + " – dafür brauchst du das Recht überall"
+		}
 	}
 	return ""
 }
@@ -92,7 +106,7 @@ func grafanaDashSeal(ctx context.Context, uid string) (s grafanaSeal, varDS, fou
 		return s, false, false, fmt.Errorf("Dashboard nicht lesbar")
 	}
 	refs := grafanaCollect(content, false)
-	s = s.or(grafanaSeal{Person: refs.person, Load: refs.load})
+	s = s.or(refs.seal())
 	libs, libVar, err := grafanaLibSeal(ctx, refs.libs)
 	return s.or(libs), refs.varDS || libVar, true, err
 }
@@ -109,6 +123,7 @@ func grafanaDashDenied(ctx context.Context, uid string, a grafanaAccess, fixed b
 	case fixed && varDS:
 		return "Die Datenquelle dieses Dashboards ist wählbar"
 	}
+	s.Area = [grafanaAreaCount]bool{} // Grafana fragt dabei die Platzhalter-Quellen, und die geben nichts her
 	return s.denied(a)
 }
 
@@ -119,7 +134,7 @@ func grafanaRenderDenied(ctx context.Context, u *url.URL, a grafanaAccess) strin
 	if !a.Edit {
 		return "Bilder von Dashboards gibt es nur mit dem Bearbeitungsrecht"
 	}
-	if a.Persons && a.Load {
+	if a.All() {
 		return ""
 	}
 	_, seg := grafanaPathOf(u.Path)
@@ -155,7 +170,7 @@ func grafanaLibSeal(ctx context.Context, uids []string) (s grafanaSeal, varDS bo
 		}
 		refs := grafanaCollect(v, false)
 		varDS = varDS || refs.varDS
-		s = s.or(grafanaSeal{Person: refs.person, Load: refs.load})
+		s = s.or(refs.seal())
 	}
 	return s, varDS, nil
 }
@@ -164,6 +179,12 @@ func grafanaLibSeal(ctx context.Context, uids []string) (s grafanaSeal, varDS bo
 var (
 	grafanaPersonSQLRe = regexp.MustCompile(`(?i)\bstat_person\b`)
 	grafanaLoadSQLRe   = regexp.MustCompile(`(?i)\bstat_load\b|\bserver_load_`)
+	// Die Leserollen der Fachbereiche haben keinen Suchpfad: Jede Abfrage nennt das Schema (grafanadb.ensureSchemaReader).
+	grafanaAreaSQLRe = [grafanaAreaCount]*regexp.Regexp{
+		grafanaStock:    regexp.MustCompile(`(?i)\bstat_stock\b`),
+		grafanaPurchase: regexp.MustCompile(`(?i)\bstat_purchase\b`),
+		grafanaGauge:    regexp.MustCompile(`(?i)\bstat_gauge\b`),
+	}
 )
 
 func grafanaSQLSeal(x any) grafanaSeal {
@@ -179,6 +200,9 @@ func grafanaSQLSeal(x any) grafanaSeal {
 		}
 	case string:
 		s = grafanaSeal{Person: grafanaPersonSQLRe.MatchString(t), Load: grafanaLoadSQLRe.MatchString(t)}
+		for i, re := range grafanaAreaSQLRe {
+			s.Area[i] = re.MatchString(t)
+		}
 	}
 	return s
 }
@@ -188,7 +212,7 @@ func grafanaSQLSeal(x any) grafanaSeal {
 func grafanaSnapSeal(ctx context.Context, dash any) (s grafanaSeal, known bool, err error) {
 	o, _ := dash.(grafanaObj)
 	refs := grafanaCollect(dash, false)
-	s = grafanaSeal{Person: refs.person, Load: refs.load}.or(grafanaSQLSeal(dash))
+	s = refs.seal().or(grafanaSQLSeal(dash))
 	uids := []string{o.str("uid")}
 	if sn, ok := o.get("snapshot").(grafanaObj); ok {
 		uids = append(uids, grafanaUIDFromURL(sn.str("originalUrl")))
@@ -225,7 +249,7 @@ func grafanaContentCheck(ctx context.Context, method, rawPath string, body []byt
 	switch {
 	case grafanaSnapPath(seg) && strings.EqualFold(method, http.MethodPost):
 		return grafanaSealSnapshot(ctx, body, a)
-	case a.Persons && a.Load:
+	case a.All():
 		return body, ""
 	case strings.HasPrefix(lp, "/api/public/dashboards/"):
 		return body, grafanaPublicDenied(ctx, seg[3], a)
@@ -233,10 +257,10 @@ func grafanaContentCheck(ctx context.Context, method, rawPath string, body []byt
 		grafanaWrites(method) && !strings.EqualFold(method, http.MethodDelete):
 		return body, grafanaDashDenied(ctx, seg[3], a, false)
 	}
-	if a.Load || !a.Persons { // Nummern ohne Personenrecht hat grafanaGuard schon abgelehnt
+	if !a.Persons { // Nummern ohne Personenrecht hat grafanaGuard schon abgelehnt
 		return body, ""
 	}
-	return body, grafanaNumbersDenied(ctx, method, p, seg, body)
+	return body, grafanaNumbersDenied(ctx, method, p, seg, body, a)
 }
 
 // grafanaSealSnapshot prüft eine neue Momentaufnahme und schreibt ihre Kennzeichnung hinein.
@@ -283,13 +307,17 @@ func grafanaSealSnapshot(ctx context.Context, body []byte, a grafanaAccess) ([]b
 	// Grafana nimmt Aufnahmen nur zu gespeicherten Dashboards an. Kennt es keines, bleibt die Herkunft offen: Aufnahmen
 	// nennen ihre Datenquelle nicht, und der Abfragetext nennt nicht immer das Schema – dann zählt, was die Person sieht.
 	if !known {
-		s = s.or(grafanaSeal{Person: a.Persons, Load: a.Load})
+		seen := grafanaSeal{Person: a.Persons, Load: a.Load}
+		for i, r := range a.Area {
+			seen.Area[i] = r.May
+		}
+		s = s.or(seen)
 	}
 	if no := s.denied(a); no != "" {
 		return body, no
 	}
 	if external && s != (grafanaSeal{}) {
-		return body, "Personenbezogene Auswertungen und Serverauslastung gehen nicht an einen fremden Dienst"
+		return body, "Personenbezogene Auswertungen, Serverauslastung, Lager, Bestellungen und Kalibrierungen gehen nicht an einen fremden Dienst"
 	}
 	d[grafanaSealKey] = s
 	var out bytes.Buffer
@@ -327,9 +355,10 @@ func grafanaPublicDenied(ctx context.Context, token string, a grafanaAccess) str
 	return "Öffentliches Dashboard nicht gefunden"
 }
 
-// grafanaNumbersDenied: mit Personenrecht, aber ohne Serverauslastung – meint eine laufende Nummer die Auslastung?
-func grafanaNumbersDenied(ctx context.Context, method, p string, seg []string, body []byte) string {
-	const why = "Datenquelle oder Dashboard der Serverauslastung"
+// grafanaNumbersDenied: mit Personenrecht – meint eine laufende Nummer die Auslastung (ohne Recht) oder eine Quelle, die
+// nur das PDH einsetzt?
+func grafanaNumbersDenied(ctx context.Context, method, p string, seg []string, body []byte, a grafanaAccess) string {
+	const why = "Datenquelle oder Dashboard der Serverauslastung oder eines Fachbereichs"
 	var sources, dashes []string
 	switch {
 	case grafanaQueryPath(method, p):
@@ -367,12 +396,15 @@ func grafanaNumbersDenied(ctx context.Context, method, p string, seg []string, b
 			known[d.ID.String()] = d.UID
 		}
 		for _, id := range sources {
-			if uid := known[id]; uid == "" || strings.EqualFold(uid, grafanaLoadDS) {
+			if uid := known[id]; uid == "" || grafanaIsHidden(uid) || (!a.Load && strings.EqualFold(uid, grafanaLoadDS)) {
 				return why
 			}
 		}
 	}
 	for _, id := range dashes {
+		if a.Load {
+			break // nur das Dashboard der Auslastung ist hier gesperrt
+		}
 		code, b, err := grafanaAsk(ctx, "/api/search?dashboardIds="+url.QueryEscape(id))
 		var l []struct {
 			UID string `json:"uid"`
@@ -394,7 +426,7 @@ func grafanaNumbersDenied(ctx context.Context, method, p string, seg []string, b
 // grafanaAnswerCheck: Antworten, die erst am Inhalt zu beurteilen sind; nil = unverändert durchreichen. Die Prüfung liefert
 // den Inhalt, der an den Browser geht, und den Grund einer Ablehnung.
 func grafanaAnswerCheck(method, rawPath string, a grafanaAccess) func(ctx context.Context, b []byte) ([]byte, string) {
-	if (a.Persons && a.Load) || !strings.EqualFold(method, http.MethodGet) {
+	if a.All() || !strings.EqualFold(method, http.MethodGet) {
 		return nil
 	}
 	_, seg := grafanaPathOf(rawPath)
@@ -448,6 +480,10 @@ func grafanaSnapDenied(ctx context.Context, b []byte, a grafanaAccess) string {
 		if m, ok := d.get(grafanaSealKey).(grafanaObj); ok {
 			s.Person, _ = m.get("person").(bool)
 			s.Load, _ = m.get("load").(bool)
+			fach, _ := m.get("fach").([]any) // fehlt vor 0.82.550: Da gab es die Fachbereiche noch nicht
+			for i := range min(len(fach), len(s.Area)) {
+				s.Area[i], _ = fach[i].(bool)
+			}
 		} else {
 			var known bool
 			var err error

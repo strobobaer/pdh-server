@@ -40,7 +40,9 @@ func TestGrafanaServerLoadRightsIntegration(t *testing.T) {
 		case setup && r.Method == http.MethodGet:
 			w.WriteHeader(http.StatusNotFound)
 		case setup:
-			created = append(created, string(b))
+			if !grafanaTestPlaceholder(b) {
+				created = append(created, string(b))
+			}
 		default:
 			passed = append(passed, r.Method+" "+r.URL.Path+" "+string(b))
 		}
@@ -111,7 +113,7 @@ func TestGrafanaServerLoadRightsIntegration(t *testing.T) {
 	// Kachel
 	tile := func(who string) bool {
 		acc := e.h.grafanaAccessFor(coreReq(e, who))
-		list, err := e.h.grafanaDashboardsFor(ctx, "/grafana", false, acc.Persons, acc.Load)
+		list, err := e.h.grafanaDashboardsFor(ctx, "/grafana", false, acc.Persons, acc.Load, acc.mayDash)
 		e.must(err)
 		for _, d := range list {
 			if d.UID == grafanaLoadUID {

@@ -344,7 +344,7 @@
           "rawSql": "SELECT count(*) AS \"Überfällig\" FROM stat.appointments WHERE is_overdue AND department_name IN ($dept) AND asset_name IN ($asset)"
         }
       ],
-      "description": "Wartungen, Prüfpflichten, Wechselfristen und Kalibrierungen zusammen."
+      "description": "Wartungen, Prüfpflichten und Wechselfristen zusammen. Kalibrierungen stehen unten getrennt."
     },
     {
       "id": 7,
@@ -489,7 +489,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT term_kind AS \"Art\", count(*) FILTER (WHERE is_overdue) AS \"Überfällig\", count(*) FILTER (WHERE NOT is_overdue AND due_day <= (now() AT TIME ZONE 'Europe/Berlin')::date + 7) AS \"In 7 Tagen\", count(*) FILTER (WHERE NOT is_overdue AND due_day <= (now() AT TIME ZONE 'Europe/Berlin')::date + 30) AS \"In 30 Tagen\" FROM stat.appointments WHERE due_day <= (now() AT TIME ZONE 'Europe/Berlin')::date + 30 AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY 1 ORDER BY 2 DESC, 4 DESC, 1"
+          "rawSql": "SELECT term_kind AS \"Art\", count(*) FILTER (WHERE is_overdue) AS \"Überfällig\", count(*) FILTER (WHERE NOT is_overdue AND due_day BETWEEN (now() AT TIME ZONE 'Europe/Berlin')::date AND (now() AT TIME ZONE 'Europe/Berlin')::date + 7) AS \"In 7 Tagen\", count(*) FILTER (WHERE NOT is_overdue AND due_day BETWEEN (now() AT TIME ZONE 'Europe/Berlin')::date AND (now() AT TIME ZONE 'Europe/Berlin')::date + 30) AS \"In 30 Tagen\" FROM stat.appointments WHERE due_day <= (now() AT TIME ZONE 'Europe/Berlin')::date + 30 AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY 1 ORDER BY 2 DESC, 4 DESC, 1"
         }
       ],
       "description": "Stand heute. Die 30 Tage enthalten die 7 Tage."
@@ -591,6 +591,135 @@
           "rawQuery": true,
           "editorMode": "code",
           "rawSql": "SELECT department_name AS \"Abteilung\", count(*) AS \"Erledigt\", count(*) FILTER (WHERE NOT on_time) AS \"Verspätet\", round(100.0 * count(*) FILTER (WHERE on_time) / NULLIF(count(*), 0))::float8 AS \"Pünktlich (%)\" FROM stat.maintenance_terms WHERE on_time IS NOT NULL AND $__timeFilter(completed_at) AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY 1 ORDER BY 4, 2 DESC, 1"
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "type": "row",
+      "title": "Kalibrierungen (nur mit dem Recht „Messmittel: ansehen“)",
+      "collapsed": true,
+      "gridPos": {
+        "x": 0,
+        "y": 38,
+        "w": 24,
+        "h": 1
+      },
+      "panels": [
+        {
+          "id": 15,
+          "type": "stat",
+          "title": "Überfällige Kalibrierungen",
+          "gridPos": {
+            "x": 0,
+            "y": 39,
+            "w": 6,
+            "h": 9
+          },
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "pdh-stat-gauge"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "fixed",
+                "fixedColor": "red"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "background",
+            "graphMode": "none",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "format": "table",
+              "rawQuery": true,
+              "editorMode": "code",
+              "rawSql": "SELECT count(*) AS \"Überfällig\" FROM stat_gauge.calibrations WHERE is_overdue AND EXISTS (SELECT 1 FROM unnest(department_names) d WHERE d IN ($dept))"
+            }
+          ],
+          "description": "Messmittel, deren Kalibrierung vor heute fällig war. Die Auswahl „Anlage“ gilt hier nicht."
+        },
+        {
+          "id": 16,
+          "type": "stat",
+          "title": "Kalibrierungen fällig in 30 Tagen",
+          "gridPos": {
+            "x": 6,
+            "y": 39,
+            "w": 6,
+            "h": 9
+          },
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "pdh-stat-gauge"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "fixed",
+                "fixedColor": "orange"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "background",
+            "graphMode": "none",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "format": "table",
+              "rawQuery": true,
+              "editorMode": "code",
+              "rawSql": "SELECT count(*) AS \"Fällig\" FROM stat_gauge.calibrations WHERE due_day BETWEEN (now() AT TIME ZONE 'Europe/Berlin')::date AND (now() AT TIME ZONE 'Europe/Berlin')::date + 30 AND EXISTS (SELECT 1 FROM unnest(department_names) d WHERE d IN ($dept))"
+            }
+          ],
+          "description": "Die Auswahl „Anlage“ gilt hier nicht."
+        },
+        {
+          "id": 17,
+          "type": "table",
+          "title": "Kalibrierungen je Anlage",
+          "gridPos": {
+            "x": 12,
+            "y": 39,
+            "w": 12,
+            "h": 9
+          },
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "pdh-stat-gauge"
+          },
+          "fieldConfig": {
+            "defaults": {},
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "format": "table",
+              "rawQuery": true,
+              "editorMode": "code",
+              "rawSql": "SELECT asset_name AS \"Anlage\", count(*) FILTER (WHERE is_overdue) AS \"Überfällig\", count(*) FILTER (WHERE due_day BETWEEN (now() AT TIME ZONE 'Europe/Berlin')::date AND (now() AT TIME ZONE 'Europe/Berlin')::date + 30) AS \"In 30 Tagen\" FROM stat_gauge.calibrations WHERE due_day <= (now() AT TIME ZONE 'Europe/Berlin')::date + 30 AND EXISTS (SELECT 1 FROM unnest(department_names) d WHERE d IN ($dept)) GROUP BY 1 ORDER BY 2 DESC, 3 DESC, 1 LIMIT 200"
+            }
+          ],
+          "description": "Steht das Messmittel an der Anlage einer anderen Abteilung, heißt es „andere Abteilung“. Die Auswahl „Anlage“ gilt hier nicht."
         }
       ]
     }
