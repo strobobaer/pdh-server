@@ -106,6 +106,9 @@ func TestStartLockArmed(t *testing.T) {
 		if got := rec.env["armed"]["PDH_UPD_LOCK"]; got != filepath.ToSlash(startLockFile()) {
 			t.Errorf("%s: Pfad %q", name, got)
 		}
+		if tc.want != "armed" && rec.env["arm"]["PDH_UPD_UNIT_DIR"] != "/etc/systemd/system" {
+			t.Errorf("%s: Ordner der Zusatzdatei %q", name, rec.env["arm"]["PDH_UPD_UNIT_DIR"])
+		}
 	}
 }
 

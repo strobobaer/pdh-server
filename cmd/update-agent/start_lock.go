@@ -203,7 +203,7 @@ grep -qF "\"AssertPathExists\" false true \"$PDH_UPD_LOCK\" " <<<"$asserts"
 
 // startUnitAddScript: fester Inhalt, nie aus dem Checkout (den kann der Dienstbenutzer ändern).
 const startUnitAddScript = `set -euo pipefail
-d="${PDH_UPD_UNIT_DIR:-/etc/systemd/system}/pdh.service.d"
+d="$PDH_UPD_UNIT_DIR/pdh.service.d"
 f="$d/50-pdh-startsperre.conf"
 mkdir -p "$d"
 printf '[Unit]\n# Nicht starten, solange das Zurücksetzen Programm und Datenbank tauscht (Update-Agent)\nAssertPathExists=!%s\n' "$PDH_UPD_LOCK" > "$f.neu"
@@ -216,7 +216,7 @@ systemctl daemon-reload
 
 // startLockArmed: nil nur, wenn der Dienst pdh die Sperre wirklich beachtet. Fehlt die Zusatzdatei, wird sie nachgezogen.
 func (a *updateAgent) startLockArmed(ctx context.Context) error {
-	env := map[string]string{"PDH_UPD_LOCK": filepath.ToSlash(startLockFile())}
+	env := map[string]string{"PDH_UPD_LOCK": filepath.ToSlash(startLockFile()), "PDH_UPD_UNIT_DIR": "/etc/systemd/system"}
 	if a.jobHost(ctx, startUnitCheckScript, env) == nil {
 		return nil
 	}
