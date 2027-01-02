@@ -25,7 +25,7 @@
   {{if .Approved}}<p class="rec-msg" role="status" style="margin-bottom:12px"><i class="ti ti-check"></i> {{t "Das App-Gerät wurde freigegeben."}}</p>{{end}}
   {{if .Rejected}}<p class="rec-msg" role="status" style="margin-bottom:12px"><i class="ti ti-check"></i> {{t "Die Anfrage wurde abgelehnt."}}</p>{{end}}
   {{if .Saved}}<p data-answer="ok" class="rec-msg" role="status" style="margin-bottom:12px"><i class="ti ti-check"></i> {{t "Die App-Einstellungen sind gespeichert."}}</p>{{end}}
-  {{if eq .PackageMsg "saved"}}<p class="rec-msg" role="status" style="margin-bottom:12px"><i class="ti ti-check"></i> {{t "Die App-Datei ist abgelegt."}}</p>{{else if eq .PackageMsg "removed"}}<p class="rec-msg" role="status" style="margin-bottom:12px"><i class="ti ti-check"></i> {{t "Die App-Datei ist entfernt."}}</p>{{end}}
+  {{if eq .PackageMsg "saved"}}<p class="rec-msg" role="status" style="margin-bottom:12px"><i class="ti ti-check"></i> {{t "Die App-Datei ist abgelegt."}}</p>{{else if eq .PackageMsg "removed"}}<p class="rec-msg" role="status" style="margin-bottom:12px"><i class="ti ti-check"></i> {{t "Die App-Datei ist entfernt."}}</p>{{else if eq .PackageMsg "web-saved"}}<p class="rec-msg" role="status" style="margin-bottom:12px"><i class="ti ti-check"></i> {{t "Die Web-App ist abgelegt."}}</p>{{else if eq .PackageMsg "web-removed"}}<p class="rec-msg" role="status" style="margin-bottom:12px"><i class="ti ti-check"></i> {{t "Die Web-App ist entfernt."}}</p>{{end}}
   {{if .Error}}<p data-answer="err" class="rec-msg err" role="alert" style="margin-bottom:12px"><i class="ti ti-alert-circle"></i> {{.Error}}</p>{{end}}
 
   {{if .Requests}}
@@ -150,6 +150,24 @@
       <div style="flex:1;min-width:220px">
         <label class="form-label" for="app-package-file">{{t "App-Datei (APK)"}}</label>
         <input class="form-input" id="app-package-file" name="file" type="file" accept=".apk,application/vnd.android.package-archive" required>
+      </div>
+      <button class="btn btn-primary" type="submit"><i class="ti ti-upload"></i> {{t "Hochladen"}}</button>
+    </form>
+  </div>
+  <div class="card" id="app-web" style="margin-top:14px">
+    <div class="card-title"><span><i class="ti ti-world"></i> {{t "Web-App auf diesem Server"}}</span></div>
+    <p class="rec-sub">{{t "Lege hier die Web-App (ZIP) ab. Sie sieht aus wie die App auf Handy und Tablet und öffnet sich unter der Adresse der Web-App. Ohne Datei erscheint dort der Startbildschirm des PDH."}}</p>
+    {{with .WebApp}}
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:10px">
+      <span style="flex:1;min-width:200px"><b>{{t "Version"}} {{.Version}}</b> <span class="rec-sub">{{.SizeText}} · {{.Date}}</span></span>
+      <a class="btn btn-small" href="/app/web/" target="_blank" rel="noopener"><i class="ti ti-external-link"></i> {{t "Öffnen"}}</a>
+      <form method="post" action="/app/web-package" enctype="multipart/form-data" style="margin:0" data-pdh-confirm="{{t "Web-App entfernen? Unter ihrer Adresse erscheint dann wieder der Startbildschirm des PDH."}}"><input type="hidden" name="remove" value="1"><button class="btn btn-small" type="submit"><i class="ti ti-trash"></i> {{t "Entfernen"}}</button></form>
+    </div>
+    {{end}}
+    <form method="post" action="/app/web-package" enctype="multipart/form-data" style="display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-top:10px">
+      <div style="flex:1;min-width:220px">
+        <label class="form-label" for="app-web-file">{{t "Web-App (ZIP)"}}</label>
+        <input class="form-input" id="app-web-file" name="file" type="file" accept=".zip,application/zip" required>
       </div>
       <button class="btn btn-primary" type="submit"><i class="ti ti-upload"></i> {{t "Hochladen"}}</button>
     </form>

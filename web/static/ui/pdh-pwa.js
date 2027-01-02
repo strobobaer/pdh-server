@@ -8,6 +8,8 @@
     return !!(window.matchMedia && window.matchMedia('(display-mode: ' + m + ')').matches) && !document.fullscreenElement;
   });
   document.cookie = app ? 'pdh_app=1; path=/; max-age=31536000; samesite=lax' : 'pdh_app=; path=/; max-age=0; samesite=lax';
+  // Das iPad gibt sich als Mac aus: dem Server sagen, dass es ein Tablet ist (app_view.go)
+  if (/Mac/.test(navigator.platform || '') && navigator.maxTouchPoints > 1) document.cookie = 'pdh_touch=1; path=/; max-age=31536000; samesite=lax';
   if (!app) return;
   var last = 0;
   function used(e) {

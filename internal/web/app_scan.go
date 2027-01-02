@@ -165,7 +165,7 @@ func (h *Handler) appInfraPath(ctx context.Context, s *deptScope, cs constructio
 // appMayReport: darf dieses Gerät samt Benutzer Störungen melden?
 func (h *Handler) appMayReport(r *http.Request) bool {
 	dev := appDevice(r)
-	return dev != nil && dev.MayCreate && h.hasPerm(r, permAppUse) && h.hasPerm(r, permAppCreate)
+	return dev != nil && dev.MayCreate && h.appRight(r, permAppUse) && h.appRight(r, permAppCreate)
 }
 
 // appAssetItems: offene Vorgänge an der Anlage (samt Unteranlagen) bzw. am IT-Asset,
@@ -241,7 +241,7 @@ func appWorkItems(rows []myWorkRow) []map[string]any {
 
 // AppScanAPI: GET /api/app/v1/scan?code= – was ein gescannter Code bedeutet.
 func (h *Handler) AppScanAPI(w http.ResponseWriter, r *http.Request) {
-	if appDevice(r) == nil || !h.hasPerm(r, permAppUse) {
+	if appDevice(r) == nil || !h.appRight(r, permAppUse) {
 		appJSONErr(w, http.StatusForbidden, "app_no_permission", "app_no_permission")
 		return
 	}

@@ -147,6 +147,9 @@ type BaseData struct {
 	CanPrinters            bool         // Nav-Link "Drucker" (printers.manage)
 	CanKioskTerminals      bool         // Nav-Link "Kiosk-Terminals" (hmi.manage)
 	CanAppUse              bool         // app.use
+	AppView                bool         // App-Ansicht unter der Adresse der Web-App (app_view.go)
+	CanAppDesktop          bool         // dort: darf ins volle PDH wechseln (app.desktop)
+	KnownLogin             string       // Anmeldename für die Benutzerliste dieses Geräts (pdh-users.js); "" = Gerät merkt sich niemanden
 	AppSelfSetup           bool         // Telefon per QR-Code selbst einrichten (app_setup_code.go)
 	AppStoreSet            bool         // die App lässt sich installieren: Store-Adresse oder APK auf dem Server (nur bei CanAppUse gefüllt)
 	CanPrint               bool         // direkt auf eingerichtete Drucker drucken (printers.use)
@@ -876,6 +879,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/cockpit", h.StartPage) // Startbildschirm der App im Browser (cockpit_start.go)
 	r.Get("/cockpit/meine", h.StartPage)
 	r.Get("/cockpit/kacheln", h.StartTilesWeb)
+	r.Post("/ansicht", h.AppViewWeb) // App oder volles PDH unter der Adresse der Web-App (app_view.go)
 	r.Get("/assignments/new", h.AssignmentNewPage)
 	r.Get("/assignments", h.AssignmentBoardPage)
 	r.Get("/leitstand", h.LeitstandFramePage) // Leitstand im neuen Rahmen (leitstand_frame.go)
@@ -1930,6 +1934,9 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/app/devices/{id}/revoke", h.AppDeviceRevokeWeb)
 	r.Post("/app/settings", h.AppSettingsSaveWeb)
 	r.Post("/app/package", h.AppPackageSaveWeb)
+	r.Post("/app/web-package", h.AppWebPackageSaveWeb)
+	r.Get("/app/web", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, appWebBase, http.StatusFound) })
+	r.Get("/app/web/*", h.AppWebPage)
 	r.Get("/app/install", h.AppInstallPage)
 	r.Get("/app/cockpit", h.AppCockpitPage) // Startbildschirm der App gestalten (app_cockpit.go)
 	r.Post("/app/cockpit", h.AppCockpitSaveWeb)
@@ -2780,7 +2787,8 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 	} else {
 		b.UIFrame = h.userUIFrame(r.Context(), u.ID)
 	}
-	b.NewFrame = h.frameFor(r.Context(), b.UIFrame)
+	h.attachAppView(r, &b, u)
+	b.NewFrame = b.AppView || h.frameFor(r.Context(), b.UIFrame)
 	b.Nav = buildNav(&b, h.userNavLayout(r.Context(), u.ID)) // nach NewFrame: Seiten nur des neuen Rahmens
 	if b.NewFrame && !u.IsSystemUser {
 		b.TimeRunning = h.timeRunningFor(r.Context(), u.ID)
@@ -2803,6 +2811,9 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 		b.Ribbon = ribbonFor(&b)
 		b.TemplateTip = h.templateTipFor(r.Context(), &b)
 		b.UsersOnline, b.UsersTotal = h.presenceCounts(r.Context())
+	}
+	if b.AppView {
+		trimAppView(&b)
 	}
 	b.UserAvatar = h.userAvatarURL(r.Context(), u.ID)
 	if u.ID != "" {
@@ -3226,8 +3237,8 @@ func (h *Handler) Dashboard(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, to, http.StatusFound)
 		return
 	}
-	if r.URL.RawQuery == "" && h.appIsPerson(r) && h.onAppAddress(r) { // Adresse der Web-App (app_address.go)
-		http.Redirect(w, r, startURL, http.StatusFound)
+	if on, may := h.appViewFor(r); on && (r.URL.RawQuery == "" || !may) { // Adresse der Web-App (app_view.go)
+		http.Redirect(w, r, h.appHome(r.Context()), http.StatusFound)
 		return
 	}
 	ctx := r.Context()
@@ -4019,6 +4030,10 @@ func (h *Handler) logoutSession(w http.ResponseWriter, r *http.Request, keepDevi
 	}
 	endSessionCookies(w, r) // samt Rückkehr-Token und Ausweis des Bildschirmschoners (session_cookie.go)
 	http.SetCookie(w, &http.Cookie{Name: boardVisitCookie, Value: "", Path: "/", MaxAge: -1})
+	if h.onAppAddress(r) || r.URL.Query().Get("wechsel") == "1" { // nächste Person: gleich zur Auswahl (pdh-users.js)
+		http.Redirect(w, r, "/login?wechsel=1", http.StatusFound)
+		return
+	}
 	http.Redirect(w, r, "/global/", http.StatusFound)
 }
 
@@ -4286,6 +4301,14 @@ func (h *Handler) authMiddleware(next http.Handler) http.Handler {
 				http.Redirect(w, r, "/login?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusFound)
 				return
 			}
+			if r.Method == http.MethodGet && r.URL.Path != "/logout" && h.onAppAddress(r) { // Web-App: Anmeldung statt Leitstand
+				http.Redirect(w, r, "/login", http.StatusFound)
+				return
+			}
+			if r.URL.Path == "/logout" && h.knownUsersOn(r) {
+				http.Redirect(w, r, "/login?wechsel=1", http.StatusFound)
+				return
+			}
 			http.Redirect(w, r, "/global/", http.StatusFound)
 			return
 		}
@@ -4296,6 +4319,9 @@ func (h *Handler) authMiddleware(next http.Handler) http.Handler {
 			return
 		}
 		if h.mirrorGate(w, r) { // Spiegel: Regel C, eingeschränkter Modus (mirror.go)
+			return
+		}
+		if h.appViewGate(w, r) { // Adresse der Web-App ohne das Recht auf das volle PDH (app_view.go)
 			return
 		}
 		if h.adminHomeGate(w, r, user) { // Administrator mit Stammabteilung: Kennwort für fremde Abteilung

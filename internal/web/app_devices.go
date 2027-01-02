@@ -63,8 +63,9 @@ type appDevicesPageData struct {
 	Revoked     bool
 	Approved    bool
 	Rejected    bool
-	Package     *appPackage // abgelegte APK
-	PackageMsg  string      // „saved“ oder „removed“
+	Package     *appPackage  // abgelegte APK
+	WebApp      *appWebBuild // abgelegter Web-Bau
+	PackageMsg  string       // „saved“ oder „removed“
 	Error       string
 }
 
@@ -183,6 +184,7 @@ func (h *Handler) renderAppDevices(w http.ResponseWriter, r *http.Request, statu
 	}
 	if d.CanSettings {
 		d.Package = h.appPackage(r.Context())
+		d.WebApp = h.appWebBuild(r.Context())
 	}
 	if form != nil {
 		d.Form = *form

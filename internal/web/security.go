@@ -360,7 +360,7 @@ func secBasePolicy(anc []string) string {
 // ── Größengrenze ────────────────────────────────────────────────────────────
 
 // secBodyExempt: Wege mit großen Nachrichten ohne Dateiformular (Fotos als Text, Firmware, Chat, Datenabgleich).
-var secBodyExempt = []string{"/terminal/", "/api/terminal/", "/api/app/", "/datanet/", "/esppdh/", "/chat/", "/mcp", "/uploads/", "/api/v1/attachments", "/n8n", "/pgadmin", "/grafana", "/code"}
+var secBodyExempt = []string{"/terminal/", "/api/terminal/", "/api/app/", appWebPrefix, "/datanet/", "/esppdh/", "/chat/", "/mcp", "/uploads/", "/api/v1/attachments", "/n8n", "/pgadmin", "/grafana", "/code"}
 
 func secLimitBody(w http.ResponseWriter, r *http.Request, mb int) {
 	if mb <= 0 || r.Body == nil || r.Body == http.NoBody {

@@ -1,0 +1,33 @@
+/* App-Ansicht unter der Adresse der Web-App (app_view.go): an Tablet und PC wie am Handy – Leiste unten, Fußleiste mit
+   den Aktionen, Menüband eingeklappt. Bis 760 px gelten dieselben Regeln aus frame.css und pdh.css. */
+html.app-view .rail-more{display:none!important}
+@media (min-width:761px){
+  html.app-view .frame-app{grid-template-columns:minmax(0,1fr)}
+  html.app-view.frame-ui body.frame-body{padding-bottom:60px}
+  html.app-view.pdh-embedded.frame-ui body.frame-body{padding-bottom:0}
+  html.app-view .rail{position:fixed;left:0;right:0;bottom:0;z-index:80;flex-direction:row;justify-content:center;gap:var(--sp-8,48px);height:60px;padding:0 var(--sp-1);border-right:0;border-top:1px solid var(--border);overflow:visible}
+  html.app-view .rail-area,html.app-view .ft-user-btn{width:110px}
+  html.app-view .rail-fill{display:none}
+  html.app-view .ft-user{position:static;width:auto;border-top:0;padding:0;background:none}
+  html.app-view .ft-uname{max-width:110px}
+  html.app-view .ft-user-menu{left:50%;transform:translateX(-50%);bottom:64px;max-height:calc(100vh / var(--ui-scale, 1) - 76px)}
+  html.app-view .context{position:fixed;top:0;right:0;bottom:0;width:min(400px,100vw);z-index:450;box-shadow:-12px 0 40px color-mix(in srgb,black 35%,transparent);transform:translateX(102%);transition:transform .2s ease}
+  html.app-view.sidebar-right-collapsed .context{box-shadow:none}
+  html.app-view:not(.sidebar-right-collapsed) .context{transform:none}
+  html.app-view .frame-log{bottom:110px}
+  html.app-view .ribbon:not(.open) .ribbon-tab,html.app-view .ribbon:not(.open) .ribbon-sep{display:none}
+  html.app-view .ribbon-more{display:flex;align-items:center;justify-content:center}
+  html.app-view .ribbon:not(.open) .ribbon-panel:not([data-ribbon-panel="start"]){display:none}
+  html.app-view .ribbon:not(.open) .ribbon-panel[data-ribbon-panel="start"]{display:flex}
+  html.app-view .ribbon:not(.open) .ribbon-items>.ribbon-item:nth-child(n+4){display:none}
+  html.app-view .ribbon:not(.open) .ribbon-glabel{display:none}
+  html.app-view .pbar:not([hidden]){display:flex;flex:none;padding:0;margin:0;gap:0;border-top:1px solid var(--border);background:var(--bg2)}
+  html.app-view .pbar-f{flex:1 1 0;min-width:0;min-height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:var(--sp-1);border:0;border-left:1px solid var(--border);background:var(--bg2);color:var(--text);font:inherit;font-size:var(--fs-sm);line-height:1.15;cursor:pointer}
+  html.app-view .pbar-f:first-child{border-left:0}
+  html.app-view .pbar-f .ti{font-size:22px}
+  html.app-view .pbar-f.pbar-main{background:var(--accent);color:var(--on-accent)}
+  html.app-view .pbar-f.pbar-new{flex:0 0 25%;margin-left:auto;background:color-mix(in srgb,var(--accent) 16%,var(--bg2));color:var(--accent);font-weight:600}
+  html.app-view .pbar-f:disabled{opacity:.5;cursor:default}
+  html.app-view .pbar-f:focus-visible{outline:2px solid var(--accent);outline-offset:-4px}
+  html.app-view.has-pbar .pbar-src{display:none!important}
+}
