@@ -561,6 +561,8 @@ type LoginData struct {
 	PasskeyElsewhere bool
 	// QRLogin: im zweiten Schritt statt des Codes auch mit dem Handy bestätigen (qr_login_pc.go)
 	QRLogin bool
+	// Known: dieses Gerät merkt sich seine letzten Benutzer (pdh-users.js, app_view.go)
+	Known bool
 }
 
 func (d LoginData) Language() string { return d.Lang }
@@ -576,7 +578,9 @@ func (h *Handler) loginDataFor(r *http.Request, errMsg string) LoginData {
 	if ok, why := h.cardPlaceOK(r); !ok {
 		d.CardWhy = tr(lang, why)
 	}
-	return h.ssoLoginExtras(r, h.passkeyLoginExtras(r, d))
+	d = h.ssoLoginExtras(r, h.passkeyLoginExtras(r, d))
+	d.Known = !d.SSOOnly && h.knownUsersOn(r)
+	return d
 }
 
 // imageSize liefert Breite/Hoehe einer Bilddatei (0, 0 bei Fehler).

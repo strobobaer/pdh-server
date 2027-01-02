@@ -11446,5 +11446,11 @@
  "Zuletzt gesetzt:": "Setat ultima dată:",
  "Zum Buchen einer Menge fehlt dir das Recht.": "Nu ai dreptul să înregistrezi o cantitate.",
  "Adresse der Web-App: bitte mit https:// eingeben. Kamera und Push gehen sonst nicht.": "Adresa aplicației web: introdu-o cu https://. Altfel camera și notificările push nu funcționează.",
- "Adresse der Web-App: bitte einen anderen Namen als bei der öffentlichen Adresse eingeben, z. B. app.firma.de.": "Adresa aplicației web: introdu un alt nume decât la adresa publică, de ex. app.firma.de."
+ "Adresse der Web-App: bitte einen anderen Namen als bei der öffentlichen Adresse eingeben, z. B. app.firma.de.": "Adresa aplicației web: introdu un alt nume decât la adresa publică, de ex. app.firma.de.",
+ "Anderes Konto": "Alt cont",
+ "Benutzer auswählen": "Alege utilizatorul",
+ "Aus der Liste entfernen": "Elimină din listă",
+ "Zum PDH-Server": "La serverul PDH",
+ "Zur App-Ansicht": "La vizualizarea aplicației",
+ "Benutzer wechseln": "Schimbă utilizatorul"
 }

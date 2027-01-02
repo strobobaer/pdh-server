@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="{{lang}}" class="frame-ui">
+<html lang="{{lang}}" class="frame-ui{{if .AppView}} app-view{{end}}">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -9,6 +9,7 @@
 {{template "ui-head" .}}
 <link rel="stylesheet" href="{{uiURL "pdh-feed.css"}}">{{/* Meldungen des Vorgangs: nur im neuen Rahmen */}}
 <link rel="stylesheet" href="{{uiURL "frame.css"}}">
+{{if .AppView}}<link rel="stylesheet" href="{{uiURL "pdh-appview.css"}}">{{end}}
 <link rel="stylesheet" href="{{uiURL "time-manual.css"}}">
 <link rel="stylesheet" href="{{uiURL "pdh-tables.css"}}">{{/* geteilte Tabellen, wenn sie nicht in die Breite passen */}}
 {{if .TerminalInfraID}}<link rel="stylesheet" href="{{uiURL "pdh-siteplan-touch.css"}}">{{end}}{{/* Lageplan für Finger: Seiten am Terminal */}}

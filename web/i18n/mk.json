@@ -11446,5 +11446,11 @@
  "Zuletzt gesetzt:": "Последно поставено:",
  "Zum Buchen einer Menge fehlt dir das Recht.": "Немаш право да книжиш количина.",
  "Adresse der Web-App: bitte mit https:// eingeben. Kamera und Push gehen sonst nicht.": "Адреса на веб-апликацијата: внеси ја со https://. Инаку камерата и push-известувањата не работат.",
- "Adresse der Web-App: bitte einen anderen Namen als bei der öffentlichen Adresse eingeben, z. B. app.firma.de.": "Адреса на веб-апликацијата: внеси друго име од јавната адреса, на пр. app.firma.de."
+ "Adresse der Web-App: bitte einen anderen Namen als bei der öffentlichen Adresse eingeben, z. B. app.firma.de.": "Адреса на веб-апликацијата: внеси друго име од јавната адреса, на пр. app.firma.de.",
+ "Anderes Konto": "Друга сметка",
+ "Benutzer auswählen": "Избери корисник",
+ "Aus der Liste entfernen": "Отстрани од листата",
+ "Zum PDH-Server": "Кон PDH-серверот",
+ "Zur App-Ansicht": "Кон приказот на апликацијата",
+ "Benutzer wechseln": "Смени корисник"
 }
