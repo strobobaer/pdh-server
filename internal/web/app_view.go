@@ -112,6 +112,10 @@ func (h *Handler) AppViewWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, tr(h.requestLang(r), "Ungültige Anfrage."), http.StatusBadRequest)
 		return
 	}
+	if !h.onAppAddress(r) { // normale Adresse, aus der Web-App nach dem Scannen (asset_app.go): nichts zu merken
+		http.Redirect(w, r, "/", http.StatusSeeOther)
+		return
+	}
 	if _, may := h.appViewFor(r); !may {
 		http.Error(w, tr(h.requestLang(r), "Keine Berechtigung."), http.StatusForbidden)
 		return

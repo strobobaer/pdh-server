@@ -126,6 +126,11 @@ func (h *Handler) AssetInfoPage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Kein Zugriff: Dieses Gerät gehört zu einer anderen Abteilung.", http.StatusForbidden)
 		return
 	}
+	if to := h.assetAppURL(r, id); to != "" { // Handy: in die Web-App (asset_app.go)
+		w.Header().Set("Cache-Control", "no-store")
+		http.Redirect(w, r, to, http.StatusFound)
+		return
+	}
 	a, err := h.loadAssetInfo(ctx, kind, id)
 	if err != nil {
 		http.Error(w, "Anlage konnte nicht geladen werden: "+plainErr(err), http.StatusInternalServerError)
