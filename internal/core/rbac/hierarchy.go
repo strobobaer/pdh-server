@@ -141,6 +141,7 @@ var permStandalone = map[string]string{
 	"app.use":                     "Zugang eines Telefons",
 	"app.create":                  "App: keine Lesestufe, eigener Zugang",
 	"app.cockpit":                 "App: eigene Funktion",
+	"app.desktop":                 "App: unter der Adresse der Web-App das volle PDH öffnen; gibt selbst keine Sicht auf Daten",
 	"app.sensors.view":            "App: eigene Sensorsicht",
 	"app.forms":                   "App: eigener Zugang; Sicht und Ausfüllen verlangen zusätzlich forms.view",
 	"mcp.use":                     "KI-Zugang: Außenwirkung, bewusst vergeben",

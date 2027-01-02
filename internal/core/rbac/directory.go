@@ -21,7 +21,7 @@ func directoryKeySet(list string) map[string]bool {
 // Rechte der täglichen Arbeit.
 var directorySafeKeys = directoryKeySet(`
 	absences.approve absences.request absences.view_all
-	app.cockpit app.create app.forms app.sensors.view app.use
+	app.cockpit app.create app.desktop app.forms app.sensors.view app.use
 	attendance.correct_own attendance.edit attendance.view
 	bereich.anlagen bereich.betriebsmittel bereich.daten bereich.design bereich.dienste bereich.labor bereich.material bereich.messmittel bereich.planung bereich.verwaltung bereich.vorgaenge bereich.werkzeuge bereich.wissen
 	bm.approve bm.issue bm.order

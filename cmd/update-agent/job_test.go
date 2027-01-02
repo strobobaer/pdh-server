@@ -36,6 +36,47 @@ type jobRec struct {
 	noMove bool
 	// stage: Ablage, wie install_update.sh sie bei jedem Lauf hinterlässt; nil = der Test setzt sie selbst (newStageFake)
 	stage *stageFake
+	dbs   map[string]string // Datenbanken: Name → OID
+	oid   int               // zuletzt vergebene OID
+	down  bool              // Datenbankdienst nicht erreichbar
+}
+
+// dbHost stellt die Datenbank-Skripte nach. false = gescheitert.
+func (r *jobRec) dbHost(script string, env map[string]string, out io.Writer) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.dbs == nil {
+		r.dbs, r.oid = map[string]string{"pdh": "100"}, 100
+	}
+	db, rb := env["PDH_UPD_DB"], env["PDH_UPD_RB_DB"]
+	switch script {
+	case jobDBOIDScript, jobRbFailedScript, jobRbCreateScript, jobRbRestoreScript, jobRbRenameScript, jobRbDropScript:
+		if r.down {
+			return false
+		}
+	}
+	switch script {
+	case jobDBOIDScript:
+		_, _ = io.WriteString(out, "could not change directory to \"/root\": Permission denied\npdh-oid="+r.dbs[db]+"\n")
+	case jobRbFailedScript:
+		for n := range r.dbs {
+			if strings.Contains(n, "_fehlgeschlagen_") {
+				_, _ = io.WriteString(out, "pdh-db="+n+"\n")
+			}
+		}
+	case jobRbCreateScript:
+		r.oid++
+		r.dbs[rb] = strconv.Itoa(r.oid)
+	case jobRbDropScript:
+		delete(r.dbs, rb)
+	case jobRbRenameScript:
+		if r.dbs[db] == "" || r.dbs[rb] == "" || r.dbs[env["PDH_UPD_FAILED_DB"]] != "" {
+			return false
+		}
+		r.dbs[env["PDH_UPD_FAILED_DB"]], r.dbs[db] = r.dbs[db], r.dbs[rb]
+		delete(r.dbs, rb)
+	}
+	return true
 }
 
 func (r *jobRec) headSHA() string {
@@ -95,8 +136,12 @@ func jobHostLabel(script string) string {
 		return "createdb"
 	case jobRbRestoreScript:
 		return "pg_restore"
-	case jobRbTerminateScript:
-		return "terminate"
+	case jobRbDropScript:
+		return "dropdb"
+	case startUnitCheckScript:
+		return "armed"
+	case startUnitAddScript:
+		return "arm"
 	case jobRbRenameScript:
 		return "rename"
 	case jobStopScript:
@@ -225,9 +270,11 @@ func (a *updateAgent) wireJobFakes(rec *jobRec, clk *jobClock) {
 	a.clock = clk.now
 	a.sleep = func(time.Duration) {}
 	a.jobManual = true
+	a.lockInstall = func() (func(), error) { return func() {}, nil }
 	a.freeSpace = func(string) (int64, bool) { return 10 << 30, true }
-	a.haRun = func(_ context.Context, script string, env map[string]string, _ io.Writer) error {
-		if !rec.add(jobHostLabel(script), env) {
+	a.haRun = func(_ context.Context, script string, env map[string]string, out io.Writer) error {
+		// die Frage nach der Kennung steht nicht in der Befehlsfolge: Sie ändert nichts
+		if script != jobDBOIDScript && script != jobRbFailedScript && !rec.add(jobHostLabel(script), env) || !rec.dbHost(script, env, out) {
 			return io.ErrUnexpectedEOF
 		}
 		return nil
@@ -267,7 +314,7 @@ func TestSingleJobRollbackOnHealthFail(t *testing.T) {
 	}
 	runJob(t, a, clk, 40)
 	want := "script --commit " + jobNewSHA + " --no-restart | psql-lock | stop-pdh | pdh-active | pg_dump | script --finish | " +
-		"stop-pdh | pdh-active | script --program-back " + jobOldSHA + " | createdb | pg_restore | terminate | rename | script --rollback " + jobOldSHA + " | psql-unlock"
+		"stop-pdh | pdh-active | createdb | armed | stop-pdh | pdh-active | pg_restore | stop-pdh | pdh-active | script --program-back " + jobOldSHA + " | rename | start-pdh | pdh-active | script --rollback " + jobOldSHA + " | psql-unlock"
 	if got := rec.all(); got != want {
 		t.Fatalf("Befehlsfolge\n got: %s\nwant: %s", got, want)
 	}
@@ -280,7 +327,7 @@ func TestSingleJobRollbackOnHealthFail(t *testing.T) {
 		t.Fatalf("psql-Umgebung: %v (not_before %s)", e, notBefore)
 	}
 	// Rückweg: frische Datenbank als postgres, dann Tausch der Namen.
-	for _, l := range []string{"createdb", "pg_restore", "terminate", "rename"} {
+	for _, l := range []string{"createdb", "pg_restore", "rename"} {
 		e := rec.env[l]
 		if e["PDH_UPD_DB"] != "pdh" || e["PDH_UPD_RB_DB"] != "pdh_rueckweg" || !strings.HasPrefix(e["PDH_UPD_FAILED_DB"], "pdh_fehlgeschlagen_2026103003") || e["PGPASSWORD"] != "" {
 			t.Fatalf("Umgebung %s: %v", l, e)
@@ -454,31 +501,31 @@ func rollbackAfterFinish(t *testing.T, a *updateAgent, clk *jobClock, health *jo
 	runJob(t, a, clk, 40)
 }
 
-// Einspielen in die frische Datenbank scheitert: kein Tausch, alte Datenbank unberührt.
+// Einspielen in die zweite Datenbank scheitert: kein Tausch, die neue Version läuft mit ihrer Datenbank weiter.
 func TestSingleJobRestoreFailureKeepsDatabase(t *testing.T) {
 	a, rec, clk, health := jobTestAgent(t)
 	rec.fail["pg_restore"] = true
 	rollbackAfterFinish(t, a, clk, health)
 	got := rec.all()
-	if !strings.Contains(got, "createdb | pg_restore | script --rollback "+jobOldSHA) || strings.Contains(got, "terminate") || strings.Contains(got, "rename") {
+	if !strings.HasSuffix(got, "createdb | armed | stop-pdh | pdh-active | pg_restore | dropdb | start-pdh | pdh-active | psql-unlock") {
 		t.Fatalf("Befehlsfolge: %s", got)
 	}
-	if v := a.jobView(); v.Phase != string(ha.UpFailed) || !strings.Contains(v.Result, "Datenbank nicht zurückgespielt") || !strings.Contains(v.Result, "unverändert") {
+	if v := a.jobView(); v.Phase != string(ha.UpFailed) || !strings.Contains(v.Result, "Sicherung nicht eingespielt") || !strings.Contains(v.Result, "unverändert") {
 		t.Fatalf("Ende: %+v", v)
 	}
 }
 
-// pdh lässt sich nicht stoppen: kein Zurückspielen, trotzdem alter Stand.
+// pdh lässt sich nicht stoppen: nichts ändern, die neue Version bleibt.
 func TestSingleJobRollbackPdhStillRunning(t *testing.T) {
 	a, rec, clk, health := jobTestAgent(t)
 	// pdh läuft nach dem Einsetzen und lässt sich dann nicht mehr stoppen
 	rec.on["script --finish"] = func() { rec.mu.Lock(); rec.fail["pdh-active"] = false; rec.mu.Unlock() }
 	rollbackAfterFinish(t, a, clk, health)
 	got := rec.all()
-	if !strings.Contains(got, "stop-pdh | pdh-active | pdh-active | script --rollback "+jobOldSHA) || strings.Contains(got, "createdb") {
+	if !strings.HasSuffix(got, "script --finish | stop-pdh | pdh-active | pdh-active | start-pdh | pdh-active | psql-unlock") {
 		t.Fatalf("Befehlsfolge: %s", got)
 	}
-	if v := a.jobView(); !strings.Contains(v.Result, "pdh ließ sich nicht stoppen – Datenbank nicht zurückgespielt") {
+	if v := a.jobView(); !strings.Contains(v.Result, "PDH ließ sich nicht stoppen") {
 		t.Fatalf("Ende: %+v", v)
 	}
 }

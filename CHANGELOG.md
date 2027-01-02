@@ -10,7 +10,7 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.550] – 2027-01-02
+## [0.82.551] – 2027-01-02
 
 ### Neu
 
@@ -30,6 +30,32 @@ im Kapitel „Versionen & Updates“ an.
 - Statistik: Kaufpreise und Schärfkosten der Werkzeuge, Stundensätze und geplante Arbeitskosten liefert „PDH“ nur noch mit dem Kostenrecht der Werkzeuge. Es muss überall gelten, und du brauchst dazu das Recht, Werkzeuge zu schärfen oder zu bearbeiten.
 - Statistik: Öffentliche Dashboards, Alarme und Bilder aus Grafana zeigen keine Zahlen zu Lager, Bestellungen, Messmitteln und Werkzeugkosten aus „PDH“ mehr. Alarmregeln darauf melden einen Fehler.
 - Statistik: Momentaufnahmen, bei denen nicht feststeht, woher die Werte stammen, sieht nur noch, wer auch Lager, Bestellungen, Messmittel und Werkzeugkosten sehen darf. Das gilt auch für vorhandene Aufnahmen.
+
+## [0.82.550] – 2027-01-02
+
+### Behoben
+
+- Update auf einem einzelnen Server: Scheitert ein Update, kommen bisheriges Programm und bisherige Datenbank nur noch zusammen zurück. Geht das nicht, bleibt die neue Version mit ihrer Datenbank, und die Meldung nennt den Grund und den nächsten Schritt.
+- Fällt beim Zurücksetzen der Strom aus, startet das PDH erst wieder, wenn Programm und Datenbank zusammenpassen. Schon während die Sicherung eingespielt wird, lässt es sich nicht starten, damit keine Buchung verloren geht; das kann bei einer großen Datenbank dauern. Der Update-Agent bringt das von selbst zu Ende; was du sonst tun kannst, steht im Handbuch unter „Versionen & Updates“.
+- Bleibt nach einem gescheiterten Update die neue Version, gilt das endgültig: Auch nach einem Stromausfall spielt der Server die Sicherung nicht mehr über das, was inzwischen gebucht wurde.
+- Wiederherstellung und Beitritt zum Ausfallschutz: Bricht das Skript mitten im Ersetzen der Datenbank ab, bleibt das PDH gesperrt, bis das Skript noch einmal durchgelaufen ist.
+
+## [0.82.549] – 2027-01-02
+
+### Neu
+
+- Web-App: Unter ihrer Adresse läuft jetzt die PDH-App selbst, mit demselben Aussehen und denselben Funktionen wie auf Handy und Tablet. Die Datei (ZIP) legst du unter Verwaltung → App-Geräte → „Web-App auf diesem Server“ ab. Ohne Datei bleibt dort der Startbildschirm des PDH. Angemeldet wird wie am PDH mit Benutzer und Passwort.
+- Web-App: Die Anmeldeseite merkt sich auf diesem Gerät die letzten zehn Benutzer. Namen antippen, Passwort eingeben, fertig. „×“ nimmt jemanden aus der Liste. Gespeichert werden nur Name und Anmeldename im Browser des Geräts, nie ein Passwort.
+- Web-App: Im Benutzermenü meldet „Benutzer wechseln“ ab und öffnet gleich die Auswahl. Push-Nachrichten der bisherigen Person kommen auf diesem Gerät dann nicht mehr an.
+
+### Geändert
+
+- Adresse der Web-App: Dort sieht die App jetzt auch an Tablet und PC aus wie am Handy, mit der Leiste unten und den Aktionen als Fußleiste. Ohne Anmeldung öffnet sich die Anmeldeseite statt des Leitstands.
+
+### Sicherheit
+
+- Web-App: Ihre Schnittstelle nimmt nur Anfragen der eigenen Seite an. Was ohne Verbindung entsteht, liegt je Person verschlüsselt im Browser; den Schlüssel gibt das PDH nur der angemeldeten Person.
+- Neues Recht „App: zum PDH-Server wechseln“ (`app.desktop`). Unter der Adresse der Web-App öffnet nur damit das volle PDH: am PC direkt, an Handy und Tablet über „Zum PDH-Server“ im Benutzermenü. Ohne das Recht bleibt man dort in der App. Beim Update bekommt es nur die Rolle Administrator. Die normale Adresse des PDH bleibt für alle wie bisher.
 
 ## [0.82.548] – 2027-01-02
 

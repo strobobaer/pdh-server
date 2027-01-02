@@ -50,7 +50,7 @@ const (
 // uploadsBlockedDirs: Ordner unter uploads, die /uploads nie herausgibt, solange der Schutz nicht „aus“ ist
 // (sie haben eigene, geprüfte Wege: /avatar/{id}, /m365/templates/{id}/download, /inventory/scan/{id}/file/{n},
 // /app/setup/android.apk).
-var uploadsBlockedDirs = []string{"avatars", "office-templates", "inventory-scans", mailinDir, appPackageDir}
+var uploadsBlockedDirs = []string{"avatars", "office-templates", "inventory-scans", mailinDir, appPackageDir, appWebDir}
 
 // uploadsPublicDirs: öffentlich (Anmeldeseite, Mail-Kopf, Signaturen in fremden Postfächern).
 var uploadsPublicDirs = []string{"branding", "signatures"}

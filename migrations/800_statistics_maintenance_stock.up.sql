@@ -1,5 +1,5 @@
 -- 800_statistics_maintenance_stock.up.sql
--- Grafana-Dashboards „Störungen & Stillstand“, „Wartung & Termine“ und „Material & Lager“ (0.82.550): neue geprüfte
+-- Grafana-Dashboards „Störungen & Stillstand“, „Wartung & Termine“ und „Material & Lager“ (0.82.551): neue geprüfte
 -- Sichten im Schema stat. Wie bisher ohne Personen, Freitexte und Preise, ohne Anlagen im Bau und ausgeblendete
 -- Anlagen; ein Abteilungsbenutzer (pdh_stat_d…, 458) sieht nur seine Abteilung samt Unterabteilungen und nichts ohne
 -- Abteilung. Lager, Bestellungen und Kalibrierungen stehen nicht in stat, sondern je in einem eigenen Schema mit eigenen
