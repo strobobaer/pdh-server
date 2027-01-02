@@ -956,7 +956,8 @@ Tailnet; TIA-Baustein in PLCSIM; SNMP an echten Geräten; Handscanner, Handy, To
 - **Regel (Anwender 24.12.2026): gepusht wird erst, wenn alles grün ist.** Seit 0.82.391 gibt es keine bekannten
   dauerhaft roten Tests mehr; ein roter Test wird vor dem Push behoben.
 - UUIDv7: Ausnahmen stehen mit Begründung im Test (Zähler- und Einzeilen-Tabellen); neue Tabellen nehmen `pdh_uuid_v7()`.
-- Nur auf Windows bzw. zeitweise: `TestDirTargetAtomic`, `TestTerminalDeviceLogin`.
+- Nur auf Windows bzw. zeitweise: `TestDirTargetAtomic`, `TestTerminalDeviceLogin`, unter Last `TestValkeyTuneInterruptedIsRecovered`
+  und `TestTargetPolicy` (`core/cache`).
 - Zwischen 0 und 1 Uhr (Ortstag gegen UTC-Tag): `TestConstructionLists`, `TestConstructionNotifyObligationsOnce`,
   `TestProtocolTimeSightAndRulesIntegration`, `TestProtocolSourceGoneIntegration`, `TestVorgaengeWartenBehaeltZuweisung`,
   `TestWaitQueriesAndCalendarMove`, `TestObligationSightLists`, `TestObligationOrderGenerator`,
