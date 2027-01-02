@@ -268,16 +268,19 @@ func grafanaWrites(method string) bool {
 	return true
 }
 
-// grafanaWriteAllowed: auch Speichern, Alarmregeln und Alarmproben dürfen keine gesperrte Datenquelle nennen.
+// grafanaWriteAllowed: auch Speichern, Alarmregeln und Alarmproben dürfen keine gesperrte Datenquelle nennen. Das gilt auch mit
+// allen Rechten: Was gespeichert ist, fragt Grafana später ohne das PDH ab (öffentliche Dashboards, Alarme).
 // Alarme auf der Serverauslastung gibt es gar nicht: Ihr Stand trüge die Werte zu allen (das PDH warnt selbst).
 func grafanaWriteAllowed(method, lp string, body []byte, a grafanaAccess) (bool, string) {
 	dashboards := strings.HasPrefix(lp, "/api/dashboards/") || strings.HasPrefix(lp, "/apis/dashboard.grafana.app/")
 	alert := !dashboards && grafanaAlertPath(lp)
-	if !grafanaWrites(method) || len(body) == 0 || (a.All() && !alert) || grafanaIsUpload(lp) { // Dateien: grafanaUploadDenied
+	if !grafanaWrites(method) || len(body) == 0 || grafanaIsUpload(lp) { // Dateien: grafanaUploadDenied
 		return true, ""
 	}
 	refs, ok := grafanaWriteRefs(method, lp, body)
 	switch {
+	case !ok && a.All() && strings.HasPrefix(lp, "/api/datasources/") && (strings.Contains(lp, "/resources/") || strings.Contains(lp, "/proxy/")):
+		return true, "" // Abfrage an eine eigene Quelle, z. B. als Formular: gespeichert wird dabei nichts
 	case !ok:
 		return false, "Inhalt nicht vollständig lesbar"
 	case refs.hidden:

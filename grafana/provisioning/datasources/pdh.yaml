@@ -1,7 +1,8 @@
 # Datenquellen: „PDH Statistik“ liest nur die geprüften Sichten (Schema stat), „PDH Personen“ nur die
 # personenbezogenen (Schema stat_person, nur mit dem Recht statistics.persons – das PDH sperrt die Abfragen
 # sonst im Durchreicher). „PDH“ (unverändert, Vorgabe) liest wie bisher die Tabellen – Übergang, bis „PDH Übersicht“ und eigene Dashboards umgestellt sind.
-# Bestände, Bestellungen und Messmittel liest keine davon: Dafür legt das PDH „PDH Lager“, „PDH Bestellungen“ und
+# Bestände, Bestellungen und Messmittel liest keiner dieser Datenbankbenutzer. Wer das Fachrecht überall hat, fragt „PDH“ über eine
+# verborgene Quelle mit diesen Tabellen ab (setzt das PDH ein, die Kennung im Dashboard bleibt). Außerdem legt das PDH „PDH Lager“, „PDH Bestellungen“ und
 # „PDH Messmittel“ selbst in Grafana an und prüft bei jeder Abfrage das Fachrecht (internal/web/grafana_area.go).
 # Die Datenbankbenutzer legt das PDH beim Start an (internal/core/grafanadb).
 apiVersion: 1

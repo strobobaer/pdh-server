@@ -106,14 +106,12 @@ func grafanaNeedsLoad(rawPath string, body []byte) bool {
 
 // grafanaBodyReader: wie der Inhalt dieses Aufrufs zum Prüfen gelesen wird; nil = gar nicht (er läuft ungelesen durch).
 func grafanaBodyReader(r *http.Request, a grafanaAccess) func(*http.Request) ([]byte, bool) {
-	p, seg := grafanaPathOf(r.URL.Path)
+	p, _ := grafanaPathOf(r.URL.Path)
 	switch {
 	case grafanaQueryPath(r.Method, p):
 		return grafanaReadBody
 	case !grafanaWrites(r.Method):
 		return nil
-	case a.All() && !grafanaAlertPath(strings.ToLower(p)) && !grafanaSnapPath(seg):
-		return nil // nichts ist gesperrt
 	case !a.Edit:
 		return func(r *http.Request) ([]byte, bool) { return grafanaReadWrite(r, grafanaViewerMax) }
 	}

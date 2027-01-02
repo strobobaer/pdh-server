@@ -25,7 +25,8 @@ func TestInstallScriptLoadRole(t *testing.T) {
 	s := strings.ReplaceAll(string(b), "\r\n", "\n")
 	for _, want := range []string{
 		"CREATE ROLE " + LoadRole + " LOGIN", "ALTER ROLE " + LoadRole + " SET search_path = " + LoadSchema,
-		"ALTER ROLE " + LoadRole + " SET default_transaction_read_only = on", `server\_load`,
+		"ALTER ROLE " + LoadRole + " SET default_transaction_read_only = on",
+		"REVOKE SELECT ON ALL TABLES IN SCHEMA public FROM " + Role, // auch die Messwerte; was „PDH“ liest, vergibt das PDH
 	} {
 		if !strings.Contains(s, want) {
 			t.Errorf("install-grafana.sh ohne %q", want)

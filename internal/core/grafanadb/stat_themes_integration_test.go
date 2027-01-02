@@ -119,6 +119,10 @@ func TestStatThemeViewsIntegration(t *testing.T) {
 	del := one(`INSERT INTO purchase_deliveries (order_id) VALUES ($1::uuid) RETURNING id::text`, o2)
 	must(`INSERT INTO purchase_delivery_items (delivery_id, item_id, qty) VALUES ($1::uuid, $2::uuid, 3)`, del, item)
 
+	// Kanban: die Karte zu T800-1 (liegt in beiden Abteilungen) hat die fremde Abteilung bestellt
+	must(`INSERT INTO kanban_loops (part_id, card_count, card_qty, storage_node_id) VALUES ($1::uuid, 1, 1, $2::uuid)`, p, nf)
+	must(`INSERT INTO kanban_cards (part_id, card_no, status) VALUES ($1::uuid, 1, 'ordered')`, p)
+
 	move := func(typ string, before, after float64, node string, infra, cancels, transfer any) string {
 		return one(`INSERT INTO stock_movements (part_id, type, qty, qty_before, qty_after, storage_node_id, infrastructure_id, cancels_id, transfer_id, created_by)
 			VALUES ($1::uuid, $2::text::stock_movement_type, abs($3::numeric - $4::numeric), $3, $4, $5::uuid, $6::uuid, $7::uuid, $8::uuid, $9::uuid) RETURNING id::text`,
@@ -243,6 +247,13 @@ func TestStatThemeViewsIntegration(t *testing.T) {
 		{"niedrig", `SELECT count(*) FROM stat_purchase.low_parts WHERE part_number LIKE 'T800-%'`, 2, 4},
 		{"niedrig und bestellt", `SELECT count(*) FROM stat_purchase.low_parts WHERE is_ordered AND part_number LIKE 'T800-%'`, 1, 2}, // T800-1 hat die fremde Abteilung bestellt
 	})
+	kanban := func(name string, node any, count float64) {
+		must(`UPDATE kanban_loops SET storage_node_id = $2::uuid WHERE part_id = $1::uuid`, p, node)
+		check(AreaPurchase.Schema(), AreaRole(AreaPurchase, ""), AreaRole(AreaPurchase, own), []want{
+			{"Kanban-Karte, Regelkreis " + name, `SELECT count(*) FROM stat_purchase.low_parts WHERE is_ordered AND part_number = 'T800-1'`, count, 1}})
+	}
+	kanban("der eigenen Abteilung", n, 1)
+	kanban("ohne Lagerort", nil, 0)
 	// Ohne passende Leserolle (auch der Eigentümer) bleiben die Fachsichten leer
 	if n := one(`SELECT ((SELECT count(*) FROM stat_stock.parts) + (SELECT count(*) FROM stat_stock.stock_moves)
 		+ (SELECT count(*) FROM stat_purchase.purchases) + (SELECT count(*) FROM stat_gauge.calibrations))::text`); n != "0" {

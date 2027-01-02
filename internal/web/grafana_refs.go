@@ -28,6 +28,7 @@ type grafanaDsRef struct {
 	load   bool     // die Datenquelle der Serverauslastung kommt vor
 	byID   bool     // Datenquelle über eine Nummer (datasourceId) – nur mit Rückfrage bei Grafana prüfbar
 	varDS  bool     // eine Datenquelle ist ein Platzhalter
+	raw    bool     // „PDH“ (freie Abfrage der Tabellen) kommt vor
 	hidden bool     // eine Quelle mit den Daten der Fachbereiche kommt vor – die setzt nur das PDH ein
 	area   [grafanaAreaCount]bool
 	libs   []string // Bibliotheks-Panels (Kennung): Ihr Inhalt steht nicht im Dashboard
@@ -198,6 +199,7 @@ func grafanaCollect(root any, all bool) grafanaDsRef {
 				}
 				out.person = out.person || grafanaIsPersonDS(t)
 				out.load = out.load || grafanaIsLoadDS(t)
+				out.raw = out.raw || strings.EqualFold(t, grafanaRawDS) || strings.EqualFold(t, grafanaRawDSName)
 			}
 		}
 	}

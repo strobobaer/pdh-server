@@ -53,6 +53,13 @@ func TestGrafanaAreaGuard(t *testing.T) {
 		{"Durchgriff", full, "GET", "/grafana/api/datasources/proxy/uid/PDH-FACH-s-all/x", "", false},
 		{"Dashboard darauf speichern", editor, "POST", "/grafana/api/dashboards/db", save("pdh-fach-s-all"), false},
 		{"Platzhalter speichern", editor, "POST", "/grafana/api/dashboards/db", save("pdh-stat-stock"), true},
+		{"Dashboard darauf speichern, alle Rechte", full, "POST", "/grafana/api/dashboards/db", save("pdh-fach-r-spg"), false},
+		{"neue Schnittstelle, alle Rechte", full, "POST", "/grafana/apis/dashboard.grafana.app/v1/namespaces/default/dashboards", save("PDH Fach r-s"), false},
+		{"Alarmprobe darauf, alle Rechte", full, "POST", "/grafana/api/v1/eval", `{"data":[{"datasourceUid":"pdh-fach-r-s"}]}`, false},
+		{"Datenquelle darauf umbenennen, alle Rechte", full, "PUT", "/grafana/api/datasources/uid/eigene", `{"uid":"pdh-fach-r-s"}`, false},
+		{"Alarm auf „PDH“, alle Rechte", full, "POST", "/grafana/api/ruler/grafana/api/v1/rules/x", `{"grafana_alert":{"data":[{"datasourceUid":"pdh-postgres"}]}}`, true},
+		{"eigene Quelle mit Formular, alle Rechte", full, "POST", "/grafana/api/datasources/uid/eigene/resources/api/v1/query", "query=up", true},
+		{"unlesbar speichern, alle Rechte", full, "POST", "/grafana/api/dashboards/db", "query=up", false},
 		{"Alarm darauf", full, "POST", "/grafana/api/ruler/grafana/api/v1/rules/x", `{"grafana_alert":{"data":[{"datasourceUid":"pdh-fach-p-all"}]}}`, false},
 		// Wandbildschirm
 		{"Wand: Dashboard", wall, "GET", "/grafana/d/pdh-material-lager/x", "", false},

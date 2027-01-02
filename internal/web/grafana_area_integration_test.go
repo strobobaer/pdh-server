@@ -22,6 +22,7 @@ func TestGrafanaAreaRightsIntegration(t *testing.T) {
 	ctx := context.Background()
 	var mu sync.Mutex
 	var created, queries []string
+	refuse := false // Grafana nimmt keine Datenquellen an
 	gf := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		defer mu.Unlock()
@@ -30,6 +31,8 @@ func TestGrafanaAreaRightsIntegration(t *testing.T) {
 		switch {
 		case p == "/api/datasources/uid/"+grafanaStatDS:
 			_, _ = w.Write([]byte(`{"type":"grafana-postgresql-datasource","access":"proxy","url":"db:5432","jsonData":{"database":"pdh"}}`))
+		case refuse && p == "/api/datasources":
+			w.WriteHeader(http.StatusInternalServerError)
 		case p == "/api/datasources" && r.Method == http.MethodPost:
 			created = append(created, string(b))
 		case p == "/api/ds/query":
@@ -100,6 +103,15 @@ func TestGrafanaAreaRightsIntegration(t *testing.T) {
 		{"Messmittel mit Recht", onlyGauge, grafanaGaugeDS, src(g, e.dA)},
 		{"Wandbildschirm trotz Lagerrecht", wall, grafanaStockDS, ""},
 		{"Quelle mit Daten selbst genannt", all, src(s, ""), ""},
+		// freie Abfrage der Tabellen: nur mit dem Fachrecht überall läuft sie über eine Leserolle mit den Fachtabellen
+		{"PDH mit allen Rechten", all, grafanaRawDS, grafanaHiddenDS + "r-spg"},
+		{"PDH mit Lagerrecht", onlyStock, grafanaRawDS, grafanaHiddenDS + "r-s"},
+		{"PDH: Bestellrecht nur in der Abteilung", mixed, grafanaRawDS, grafanaHiddenDS + "r-s"},
+		{"PDH: Bestellrecht ohne Lagerrecht", onlyOrder, grafanaRawDS, grafanaRawDS},
+		{"PDH: Lagerrecht nur in der Abteilung", ownDept, grafanaRawDS, grafanaRawDS},
+		{"PDH ohne Fachrecht", plain, grafanaRawDS, grafanaRawDS},
+		{"PDH als Betrachter trotz Fachrecht", viewer, grafanaRawDS, ""},
+		{"Roh-Quelle selbst genannt", all, grafanaHiddenDS + "r-spg", ""},
 	} {
 		mu.Lock()
 		queries = nil
@@ -117,7 +129,7 @@ func TestGrafanaAreaRightsIntegration(t *testing.T) {
 			}
 			continue
 		}
-		if w.Code != http.StatusOK || !strings.Contains(got, `"uid":"`+c.want+`"`) || strings.Contains(got, c.ds) {
+		if w.Code != http.StatusOK || !strings.Contains(got, `"uid":"`+c.want+`"`) || (c.ds != c.want && strings.Contains(got, c.ds)) {
 			t.Errorf("%s: HTTP %d %s, Abfrage %q statt über %s", c.name, w.Code, w.Body, got, c.want)
 		}
 	}
@@ -141,9 +153,24 @@ func TestGrafanaAreaRightsIntegration(t *testing.T) {
 		}
 	}
 	mu.Unlock()
-	if hidden != 6 || placeholders != len(grafanaAreas) {
+	if hidden != 8 || placeholders != len(grafanaAreas) {
 		t.Errorf("%d Quellen, %d Platzhalter angelegt: %v", hidden, placeholders, created)
 	}
+
+	// Lässt sich die Leserolle nicht anlegen, läuft „PDH“ ohne Fachtabellen weiter
+	reset()
+	mu.Lock()
+	refuse, queries = true, nil
+	mu.Unlock()
+	req := httptest.NewRequest("POST", "/grafana/api/ds/query", strings.NewReader(`{"queries":[{"refId":"A","datasource":{"uid":"pdh-postgres"},"rawSql":"SELECT 1"}]}`)).WithContext(coreReq(e, all).Context())
+	rec := httptest.NewRecorder()
+	e.h.GrafanaProxy(rec, req)
+	mu.Lock()
+	if got := strings.Join(queries, ""); rec.Code != http.StatusOK || !strings.Contains(got, `"uid":"pdh-postgres"`) {
+		t.Errorf("gestörte Einrichtung: HTTP %d, %q", rec.Code, got)
+	}
+	refuse = false
+	mu.Unlock()
 
 	// Seite, Kachel, Widget, Wandfreigabe
 	tile := func(who string) bool {

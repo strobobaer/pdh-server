@@ -4,8 +4,11 @@ package grafanadb
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // Die freie Abfrage über „PDH“ liefert keine Bestände, Bewegungen, Bestellungen und Messmittel – auch nicht über eine Sicht.
@@ -21,7 +24,9 @@ func TestReaderHasNoAreaDataIntegration(t *testing.T) {
 		`SELECT count(*) FROM spare_part_stock`, `SELECT sum(stock_qty) FROM spare_parts`, `SELECT count(*) FROM stock_movements`,
 		`SELECT count(*) FROM stock_consumption`, `SELECT count(*) FROM purchase_orders`, `SELECT count(*) FROM kanban_cards`,
 		`SELECT count(*) FROM inventory_session_items`, `SELECT count(*) FROM bm_issues_valid`, `SELECT count(*) FROM gauges`,
-		`SELECT count(*) FROM gauge_department`, `SELECT count(*) FROM tooling_stock_moves`,
+		`SELECT count(*) FROM framework_contracts`, `SELECT count(*) FROM framework_contract_items`, `SELECT max(new_value) FROM record_history`,
+		`SELECT max(old_value) FROM record_history`, `SELECT max(message) FROM record_history`, `SELECT count(*) FROM task_pending_parts`,
+		`SELECT count(*) FROM due_shifts`, `SELECT count(*) FROM gauge_department`, `SELECT count(*) FROM tooling_stock_moves`,
 		`SELECT count(*) FROM stat_stock.parts`, `SELECT count(*) FROM stat_purchase.purchases`, `SELECT count(*) FROM stat_gauge.calibrations`,
 	} {
 		if _, err := raw.Exec(ctx, q); err == nil || !strings.Contains(err.Error(), "42501") {
@@ -33,13 +38,108 @@ func TestReaderHasNoAreaDataIntegration(t *testing.T) {
 			t.Errorf("%s: %v", q, err)
 		}
 	}
-	// keine lesbare Sicht steht auf einer gesperrten Tabelle
-	rows, err := pool.Query(ctx, `SELECT DISTINCT v.relname, s.relname, COALESCE(a.attname, '')
+	// Neue Tabellen sind erst nach der Einordnung beim nächsten Start lesbar
+	if _, err := pool.Exec(ctx, `CREATE TABLE zz_area_new (a int)`); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = pool.Exec(ctx, `DROP TABLE IF EXISTS zz_area_new`) })
+	if _, err := raw.Exec(ctx, `SELECT a FROM zz_area_new`); err == nil {
+		t.Error("neue Tabelle ist ohne Einordnung offen")
+	}
+	checkAreaViews(t, pool, Role, nil)
+	checkAreaRefs(t, pool)
+}
+
+// Mit Fachrecht überall: dieselben Tabellen wie „PDH“, dazu genau die der Bereiche.
+func TestRawReaderAreasIntegration(t *testing.T) {
+	pool := statPool(t)
+	ctx := context.Background()
+	const pw = "raw-reader-pw-0123456789"
+	tables := map[Area]string{AreaStock: `SELECT count(*), (SELECT sum(stock_qty) FROM spare_parts) FROM stock_movements`,
+		AreaPurchase: `SELECT count(*) FROM purchase_orders, framework_contracts`, AreaGauge: `SELECT count(*) FROM gauges`}
+	for _, areas := range [][]Area{{AreaStock}, {AreaStock, AreaPurchase}, {AreaGauge}, {AreaStock, AreaGauge}, {AreaStock, AreaPurchase, AreaGauge}} {
+		role, rolePW, err := EnsureRawReader(ctx, pool, areas, pw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err = EnsureRawReader(ctx, pool, areas, pw); err != nil {
+			t.Errorf("%s noch einmal: %v", role, err)
+		}
+		conn := connectAs(t, role, rolePW)
+		try := func(q string, want bool) {
+			t.Helper()
+			if _, err := conn.Exec(ctx, q); (err == nil) != want || (err != nil && !strings.Contains(err.Error(), "42501")) {
+				t.Errorf("%s: %s: %v", role, q, err)
+			}
+		}
+		for a, q := range tables {
+			try(q, slices.Contains(areas, a))
+		}
+		try(`SELECT max(message), max(new_value) FROM record_history`, len(areas) == 3)
+		try(`SELECT count(*) FROM faults`, true)
+		try(`SELECT max(password_hash) FROM users`, false)
+		try(`SELECT max(value) FROM app_settings`, false)
+		try(`SELECT count(*) FROM stat_stock.parts`, false)
+		if _, err := conn.Exec(ctx, `CREATE TABLE zz_raw (a int)`); err == nil {
+			t.Errorf("%s darf schreiben", role)
+		}
+		checkAreaViews(t, pool, role, areas)
+	}
+	if _, _, err := EnsureRawReader(ctx, pool, nil, pw); err == nil {
+		t.Error("Leserolle ohne Bereich")
+	}
+}
+
+// areaRefsOK: für „PDH“ offene Tabellen mit Verweis auf Ersatzteile, Bestellungen, Bewegungen oder Messmittel, samt Grund.
+// Neue Tabellen hier nur aufnehmen, wenn sie keine Bestände, Mengenbewegungen, Bestellungen, Preise oder Messmitteldaten tragen –
+// sonst gehören sie in areaRules.
+var areaRefsOK = map[string]string{
+	"infra_components":                 "verbautes Teil je Anlage",
+	"infra_part_confirmations":         "bestätigte Ersatzteile je Anlage",
+	"lab_values":                       "Messwerte des Labors, vom Messmittel nur die Nummer",
+	"part_bom_items":                   "Stücklisten",
+	"record_part_needs":                "geplanter Bedarf am Vorgang",
+	"spare_part_field_set_assignments": "Stammdaten",
+	"spare_part_field_values":          "Stammdaten",
+	"tooling_items":                    "Werkzeugakte",
+	"tooling_uses":                     "Einsätze; die Menge (qty) ist gesperrt",
+}
+
+func checkAreaRefs(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	rows, err := pool.Query(context.Background(), `SELECT DISTINCT c.conrelid::regclass::text, c.confrelid::regclass::text FROM pg_constraint c
+		WHERE c.contype = 'f' AND c.confrelid = ANY (ARRAY['spare_parts','purchase_orders','purchase_order_items','stock_movements','gauges',
+			'framework_contracts','inventory_sessions']::regclass[]) ORDER BY 1, 2`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	seen := map[string]bool{}
+	for rows.Next() {
+		var table, ref string
+		if err := rows.Scan(&table, &ref); err != nil {
+			t.Fatal(err)
+		}
+		if seen[table] = true; !TableBlocked(table) && areaRefsOK[table] == "" {
+			t.Errorf("%s verweist auf %s und ist für „PDH“ offen: in areaRules aufnehmen oder in areaRefsOK begründen", table, ref)
+		}
+	}
+	for table := range areaRefsOK {
+		if !seen[table] || TableBlocked(table) {
+			t.Errorf("areaRefsOK: %s ist überflüssig", table)
+		}
+	}
+}
+
+// checkAreaViews: keine lesbare Sicht steht auf einer gesperrten Tabelle.
+func checkAreaViews(t *testing.T, pool *pgxpool.Pool, role string, areas []Area) {
+	t.Helper()
+	rows, err := pool.Query(context.Background(), `SELECT DISTINCT v.relname, s.relname, COALESCE(a.attname, '')
 		FROM pg_depend d JOIN pg_rewrite w ON w.oid = d.objid AND d.classid = 'pg_rewrite'::regclass
 		JOIN pg_class v ON v.oid = w.ev_class AND v.relnamespace = 'public'::regnamespace
 		JOIN pg_class s ON s.oid = d.refobjid AND d.refclassid = 'pg_class'::regclass AND s.oid <> v.oid AND s.relnamespace = 'public'::regnamespace
 		LEFT JOIN pg_attribute a ON a.attrelid = s.oid AND a.attnum = d.refobjsubid AND a.attnum > 0
-		WHERE has_any_column_privilege($1, v.oid, 'SELECT')`, Role)
+		WHERE has_any_column_privilege($1, v.oid, 'SELECT')`, role)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,8 +149,8 @@ func TestReaderHasNoAreaDataIntegration(t *testing.T) {
 		if err := rows.Scan(&view, &src, &col); err != nil {
 			t.Fatal(err)
 		}
-		if TableBlocked(src) || blockedColumns[src+"."+col] {
-			t.Errorf("Sicht %s liest %s.%s und ist für „PDH“ offen", view, src, col)
+		if tableBlocked(src, areas) || blockedColumns[src+"."+col] || !areaIn(areaColumns[src+"."+col], areas) {
+			t.Errorf("%s: Sicht %s liest %s.%s und ist offen", role, view, src, col)
 		}
 	}
 	if err := rows.Err(); err != nil {

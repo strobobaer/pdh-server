@@ -13,11 +13,13 @@ import (
 
 // Lager, Bestellungen und Messmittel in Grafana (Migration 800): Die Statistik allein genügt dafür nicht, die Person
 // braucht das Recht des Fachbereichs – und sieht nie mehr Abteilungen, als dieses Recht abdeckt. So ist es dicht:
-//   - Dashboards nennen nur die Platzhalter-Quellen unten. Deren Datenbankbenutzer (pdh_stat) darf die Fachsichten nicht
-//     lesen: Was Grafana am Durchreicher vorbei abfragt (öffentliche Dashboards, Bilder, Alarme), bleibt leer.
-//   - Die Quellen mit Daten (grafanaHiddenDS) setzt nur der Durchreicher ein, bei jeder Abfrage neu nach den Rechten.
-//     Nennt ein Aufruf eine davon selbst, wird er abgelehnt, für jede Person.
-//   - Momentaufnahmen tragen die Werte selbst und brauchen zum Ansehen das Recht überall (grafana_share.go).
+//   - Dashboards nennen nur die Platzhalter-Quellen unten oder „PDH“ (freie Abfrage der Tabellen). Deren Datenbankbenutzer
+//     (pdh_stat, pdh_grafana) dürfen nichts davon lesen: Was Grafana am Durchreicher vorbei abfragt (öffentliche Dashboards,
+//     Bilder, Alarme), scheitert an der Datenbank – auch bei Dashboards, die jemand mit allen Rechten gebaut hat.
+//   - Die Quellen mit Daten (grafanaHiddenDS) setzt nur der Durchreicher ein, bei jeder Abfrage neu nach den Rechten: für
+//     die Platzhalter je Bereich und Umfang, für „PDH“ nach den Bereichen, deren Recht die Person überall hat.
+//     Nennt ein Aufruf eine davon selbst (Abfrage, Speichern, Pfad), wird er abgelehnt, für jede Person.
+//   - Momentaufnahmen tragen die Werte selbst; zum Ansehen zählt das Recht überall (grafana_share.go).
 
 // Rechte für Lager und Bestellungen: Bestellungen zeigen Teile und Bestände, deshalb beide.
 var (
@@ -42,6 +44,9 @@ const (
 	grafanaStockDS    = "pdh-stat-stock"
 	grafanaPurchaseDS = "pdh-stat-purchase"
 	grafanaGaugeDS    = "pdh-stat-gauge"
+
+	grafanaRawDS     = "pdh-postgres" // „PDH“: die Tabellen, nur mit Bearbeitungsrecht
+	grafanaRawDSName = "PDH"
 
 	grafanaHiddenDS     = "pdh-fach-"
 	grafanaHiddenDSName = "PDH Fach "
@@ -172,6 +177,40 @@ func (h *Handler) grafanaAreaSource(ctx context.Context, a grafanaAccess, i int)
 		return uid, nil
 	}
 	role, rolePW, err := grafanadb.EnsureAreaReader(ctx, h.db, grafanaAreas[i].area, dept, pw)
+	if err != nil {
+		return "", err
+	}
+	if err := grafanaEnsureSource(ctx, uid, grafanaHiddenDSName+key, role, rolePW); err != nil {
+		return "", err
+	}
+	grafanaDeptDone[uid] = time.Now()
+	return uid, nil
+}
+
+// grafanaRawRecheck: Die Leserollen für „PDH“ bekommen Rechte auf alle Tabellen – das ist teurer und ändert sich nur mit einem Update.
+const grafanaRawRecheck = time.Hour
+
+// grafanaRawSource: Quelle, über die eine Abfrage an „PDH“ läuft: mit den Tabellen der Bereiche, deren Recht die Person
+// überall hat. "" = „PDH“ selbst, das keinen davon kennt.
+func (h *Handler) grafanaRawSource(ctx context.Context, a grafanaAccess) (string, error) {
+	var areas []grafanadb.Area
+	for i, r := range a.Area {
+		if r.All {
+			areas = append(areas, grafanaAreas[i].area)
+		}
+	}
+	pw := os.Getenv("PDH_GRAFANA_DB_PASSWORD")
+	if !a.Edit || len(areas) == 0 || pw == "" {
+		return "", nil
+	}
+	key := strings.ReplaceAll(strings.TrimPrefix(grafanadb.RawRole(areas), "pdh_fach_"), "_", "-")
+	uid := grafanaHiddenDS + key
+	grafanaDeptMu.Lock()
+	defer grafanaDeptMu.Unlock()
+	if time.Since(grafanaDeptDone[uid]) < grafanaRawRecheck {
+		return uid, nil
+	}
+	role, rolePW, err := grafanadb.EnsureRawReader(ctx, h.db, areas, pw)
 	if err != nil {
 		return "", err
 	}

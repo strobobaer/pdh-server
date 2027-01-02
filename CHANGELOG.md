@@ -26,7 +26,9 @@ im Kapitel „Versionen & Updates“ an.
 ### Sicherheit
 
 - Statistik: Bestände, Lagerbewegungen, Bestellungen und Kalibrierungen zeigt Grafana nur, wer sie auch im PDH sehen darf, und nur für die Abteilungen, für die das Recht gilt. Das gilt auch für selbst geschriebene Abfragen und Momentaufnahmen; an Wandbildschirmen gibt es diese Zahlen nicht.
-- Statistik: Die Datenquelle „PDH“ liest keine Tabellen zu Bestand, Bestellungen, Inventur, Betriebsmittel-Ausgabe und Messmitteln mehr. Eigene Grafana-Dashboards darauf müssen auf „PDH Lager“, „PDH Bestellungen“ oder „PDH Messmittel“ umgestellt werden.
+- Statistik: Freie Abfragen über die Datenquelle „PDH“ liefern Zahlen zu Lager, Bestellungen und Messmitteln nur noch, wenn du das passende Recht überall hast. Eigene Dashboards laufen dann unverändert weiter.
+- Statistik: Öffentliche Dashboards, Alarme und Bilder aus Grafana zeigen keine Zahlen zu Lager, Bestellungen und Messmitteln aus „PDH“ mehr. Alarmregeln darauf melden einen Fehler.
+- Statistik: Momentaufnahmen, bei denen nicht feststeht, woher die Werte stammen, sieht nur noch, wer auch Lager, Bestellungen und Messmittel sehen darf. Das gilt auch für vorhandene Aufnahmen.
 
 ## [0.82.548] – 2027-01-02
 

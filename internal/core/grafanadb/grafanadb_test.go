@@ -25,6 +25,13 @@ func TestSensitiveColumnBlocklist(t *testing.T) {
 		{"stock_movements", "qty", true},
 		{"purchase_orders", "status", true},
 		{"storage_nodes", "name", false},
+		{"framework_contracts", "title", true},
+		{"framework_contract_items", "price", true},
+		{"record_history", "new_value", true},
+		{"record_history", "message", true},
+		{"record_history", "created_at", false},
+		{"task_pending_parts", "qty", true},
+		{"due_shifts", "due", true},
 	} {
 		if got := SensitiveColumn(c.table, c.col); got != c.want {
 			t.Errorf("%s.%s: %v, erwartet %v", c.table, c.col, got, c.want)

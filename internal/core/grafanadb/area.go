@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -56,4 +57,31 @@ func EnsureAreaReader(ctx context.Context, db *pgxpool.Pool, a Area, departmentI
 	role = AreaRole(a, departmentID)
 	pw = AreaPassword(password, role)
 	return role, pw, ensureSchemaReader(ctx, db, role, a.Schema(), pw)
+}
+
+// RawRole ist die Leserolle für freie Abfragen an die Tabellen („PDH“) mit den genannten Bereichen dazu.
+func RawRole(areas []Area) string {
+	key := ""
+	for _, a := range []Area{AreaStock, AreaPurchase, AreaGauge} {
+		if slices.Contains(areas, a) {
+			key += string(a)
+		}
+	}
+	return areaRolePrefix + "r_" + key
+}
+
+// EnsureRawReader legt die Leserolle an: dieselben Tabellen wie „PDH“, dazu die der genannten Bereiche.
+func EnsureRawReader(ctx context.Context, db *pgxpool.Pool, areas []Area, password string) (role, pw string, err error) {
+	role = RawRole(areas)
+	if strings.HasSuffix(role, "_") || strings.TrimSpace(password) == "" {
+		return "", "", fmt.Errorf("leserolle für „PDH“: ohne Bereich oder ohne Kennwort")
+	}
+	pw = AreaPassword(password, role)
+	if err := ensureRole(ctx, db, role, pw, nil); err != nil {
+		return "", "", err
+	}
+	if _, err := db.Exec(ctx, `GRANT USAGE ON SCHEMA public TO `+role); err != nil {
+		return "", "", err
+	}
+	return role, pw, grantReader(ctx, db, role, areas)
 }

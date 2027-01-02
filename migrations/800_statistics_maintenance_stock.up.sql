@@ -237,7 +237,13 @@ WITH ordered AS (
        AND COALESCE(i.qty_confirmed, i.qty_ordered, 0) >
            COALESCE((SELECT sum(di.qty) FROM purchase_delivery_items di WHERE di.item_id = i.id), 0)
     UNION
-    SELECT k.part_id FROM kanban_cards k WHERE k.status = 'ordered'
+    -- Eine Karte kennt ihre Bestellung nur als freien Text: Es zählt der Lagerort ihres Regelkreises. Ohne Ort oder Abteilung
+    -- sieht sie nur, wer alles sieht.
+    SELECT k.part_id FROM kanban_cards k
+     WHERE k.status = 'ordered'
+       AND ((SELECT sees_all FROM stat_base.area_reader)
+            OR EXISTS (SELECT 1 FROM kanban_loops l JOIN storage_department sd ON sd.storage_node_id = l.storage_node_id
+                        WHERE l.part_id = k.part_id AND sd.department_id IN (SELECT id FROM stat_base.area_departments)))
 )
 SELECT p.part_number, p.part_name, p.unit, p.stock_qty, p.min_qty, p.is_critical,
        (p.part_id IN (SELECT part_id FROM ordered WHERE part_id IS NOT NULL)) AS is_ordered, p.department_names

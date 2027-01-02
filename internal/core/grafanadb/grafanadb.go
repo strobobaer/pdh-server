@@ -43,31 +43,82 @@ var blockedTables = map[string]bool{
 // blockedColumns: Spalten mit Zugangsdaten in einer Sammelspalte (JSON), deren Name nicht
 // auf ein Geheimnis hinweist („config“ trägt die verschlüsselten Kennwörter der Verbindungen).
 var blockedColumns = map[string]bool{
-	"import_export_connections.config": true,
-	"connection_templates.payload":     true,
+	"import_export_connections.config":  true,
+	"connection_templates.payload":      true,
 	"directory_coupling.old_key_sha256": true,
-	"spare_parts.stock_qty":             true, // Bestand, siehe areaPrefixes
-}
-
-// SensitiveColumn: wie Sensitive, zusätzlich mit den Sperren je Tabelle.
-func SensitiveColumn(table, column string) bool {
-	return TableBlocked(table) || blockedColumns[table+"."+column] || Sensitive(column)
 }
 
 // blockedPrefix: Messwerte der Serverauslastung liest nur die Leserolle pdh_stat_load über die Sichten im Schema
 // stat_load (Recht system.load_view) – nie die Datenquelle „PDH“.
 const blockedPrefix = "server_load"
 
-// areaPrefixes: Bestände, Lagerbewegungen, Bestellungen und Messmittel (Tabellen und Sichten in public). Sie brauchen das Recht
-// des Fachbereichs und stehen nur in den Quellen „PDH Lager“, „PDH Bestellungen“ und „PDH Messmittel“ (area.go) – „PDH“ kennt
-// keine Fachrechte und keine Abteilungen. TestReaderHasNoAreaDataIntegration findet Sichten, die hier fehlen.
-var areaPrefixes = []string{"inventory_", "spare_part_stock", "spare_part_suppliers", "spare_part_reservations", "spare_part_department",
-	"stock_", "storage_part_levels", "purchase_", "kanban_", "bm_", "gauge", "tooling_stock_moves", "tooling_part"}
+// areaRules: Bestände, Lagerbewegungen, Bestellungen und Messmittel (Anfang des Namens von Tabellen und Sichten in public, der
+// erste Treffer gilt). „PDH“ selbst liest sie nie – so bleibt leer, was Grafana am Durchreicher vorbei abfragt (öffentliche
+// Dashboards, Bilder, Alarme). Wer das Fachrecht überall hat, fragt über eine Leserolle mit diesen Tabellen (RawRole).
+// TestReaderHasNoAreaDataIntegration findet Sichten und neue Tabellen, die hier fehlen.
+var areaRules = []struct {
+	prefix string
+	area   Area
+}{
+	{"spare_part_suppliers", AreaPurchase}, {"purchase_", AreaPurchase}, {"kanban_", AreaPurchase}, {"framework_contract", AreaPurchase},
+	{"bm_", AreaStock}, {"inventory_", AreaStock}, {"ledger_", AreaStock}, {"spare_part_stock", AreaStock}, {"spare_part_reservations", AreaStock},
+	{"spare_part_department", AreaStock}, {"stock_", AreaStock}, {"storage_part_levels", AreaStock}, {"tooling_stock_moves", AreaStock},
+	{"tooling_part", AreaStock}, {"tooling_head_parts", AreaStock}, {"fault_pending_parts", AreaStock}, {"ticket_pending_parts", AreaStock}, {"task_pending_parts", AreaStock},
+	{"maintenance_task_pending_parts", AreaStock}, {"infrastructure_pending_parts", AreaStock},
+	{"gauge", AreaGauge},
+	{"due_shifts", AreaGauge}, // verlegte Termine, auch die der Messmittel
+}
+
+// areaColumns: einzelne Spalten. areaMixed: Sammelspalten, die Angaben aus jedem Bereich tragen können.
+var areaColumns = map[string]Area{
+	"spare_parts.stock_qty":          AreaStock,
+	"tooling_uses.qty":               AreaStock, // Kleinteile im Einsatz
+	"record_history.old_value":       areaMixed,
+	"record_history.new_value":       areaMixed,
+	"record_history.message":         areaMixed,
+	"record_change_queue.old_values": areaMixed,
+	"record_change_queue.new_values": areaMixed,
+	"record_change_queue.note":       areaMixed,
+	"mcp_calls.args":                 areaMixed,
+	"mcp_calls.result":               areaMixed,
+}
+
+// areaMixed steht für alle Bereiche zugleich.
+const areaMixed Area = "*"
+
+func tableArea(table string) Area {
+	for _, r := range areaRules {
+		if strings.HasPrefix(table, r.prefix) {
+			return r.area
+		}
+	}
+	return ""
+}
 
 // TableBlocked meldet, ob Grafana die Tabelle oder Sicht über die Datenquelle „PDH“ gar nicht lesen darf.
-func TableBlocked(table string) bool {
-	return blockedTables[table] || strings.HasPrefix(table, blockedPrefix) ||
-		slices.ContainsFunc(areaPrefixes, func(p string) bool { return strings.HasPrefix(table, p) })
+func TableBlocked(table string) bool { return tableBlocked(table, nil) }
+
+func tableBlocked(table string, areas []Area) bool {
+	return blockedTables[table] || strings.HasPrefix(table, blockedPrefix) || !areaIn(tableArea(table), areas)
+}
+
+// SensitiveColumn: wie Sensitive, zusätzlich mit den Sperren je Tabelle.
+func SensitiveColumn(table, column string) bool { return columnBlocked(table, column, nil) }
+
+func columnBlocked(table, column string, areas []Area) bool {
+	name := table + "." + column
+	return tableBlocked(table, areas) || blockedColumns[name] || Sensitive(column) || !areaIn(areaColumns[name], areas)
+}
+
+// areaIn: genügen die Bereiche für etwas aus Bereich a? "" gehört zu keinem.
+func areaIn(a Area, areas []Area) bool {
+	switch a {
+	case "":
+		return true
+	case areaMixed:
+		return slices.Contains(areas, AreaStock) && slices.Contains(areas, AreaPurchase) && slices.Contains(areas, AreaGauge)
+	}
+	return slices.Contains(areas, a)
 }
 
 // EnsureReader legt den Benutzer an (oder setzt sein Passwort) und vergibt die Leserechte.
@@ -100,30 +151,31 @@ func EnsureReader(ctx context.Context, db *pgxpool.Pool, password string) error 
 	for _, q := range []string{grant, `GRANT USAGE ON SCHEMA public TO ` + Role, `ALTER ROLE ` + Role + ` SET default_transaction_read_only = on`} {
 		_, _ = db.Exec(ctx, q)
 	}
-	if err := grantReader(ctx, db); err != nil {
+	if err := grantReader(ctx, db, Role, nil); err != nil {
 		// Neue Rechte gab es nicht – früher vergebene auf gesperrte Tabellen trotzdem entziehen
-		return errors.Join(fmt.Errorf("grafana-leserechte: %w", err), restrictSensitive(ctx, db))
+		return errors.Join(fmt.Errorf("grafana-leserechte: %w", err), restrictSensitive(ctx, db, Role, nil))
 	}
 	return nil
 }
 
 // grantReader vergibt die Leserechte und nimmt die gesperrten Tabellen und Spalten im selben Schritt wieder aus. Das gilt bei
 // jedem Start: Ein Rücksetzen auf ein älteres Programm gibt alle Tabellen wieder frei, und keine Migration liefe danach noch einmal.
-func grantReader(ctx context.Context, db *pgxpool.Pool) error {
+// Neue Tabellen sind erst nach dieser Einordnung lesbar, deshalb gibt es keine Vorgabe für künftige Tabellen mehr.
+func grantReader(ctx context.Context, db *pgxpool.Pool, role string, areas []Area) error {
 	tx, err := db.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
 	for _, q := range []string{
-		`GRANT SELECT ON ALL TABLES IN SCHEMA public TO ` + Role,
-		`ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO ` + Role,
+		`GRANT SELECT ON ALL TABLES IN SCHEMA public TO ` + role,
+		`ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE SELECT ON TABLES FROM ` + role,
 	} {
 		if _, err := tx.Exec(ctx, q); err != nil {
 			return err
 		}
 	}
-	if err := restrictSensitive(ctx, tx); err != nil {
+	if err := restrictSensitive(ctx, tx, role, areas); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
@@ -137,7 +189,7 @@ type execer interface {
 }
 
 // restrictSensitive: Tabellen und Sichten (sie lesen mit den Rechten ihres Eigentümers) mit geheimen Spalten nur spaltenweise freigeben.
-func restrictSensitive(ctx context.Context, db execer) error {
+func restrictSensitive(ctx context.Context, db execer, role string, areas []Area) error {
 	rows, err := db.Query(ctx, `SELECT c.table_name, c.column_name
 		FROM information_schema.columns c JOIN information_schema.tables t
 		  ON t.table_schema = c.table_schema AND t.table_name = c.table_name AND t.table_type IN ('BASE TABLE', 'VIEW')
@@ -157,7 +209,7 @@ func restrictSensitive(ctx context.Context, db execer) error {
 		if _, ok := cols[table]; !ok {
 			order = append(order, table)
 		}
-		if SensitiveColumn(table, col) {
+		if columnBlocked(table, col, areas) {
 			blocked[table] = true
 			cols[table] = append(cols[table], "")
 			continue
@@ -176,7 +228,7 @@ func restrictSensitive(ctx context.Context, db execer) error {
 			}
 		}
 		var revoke string
-		if err := db.QueryRow(ctx, `SELECT format('REVOKE SELECT ON %I FROM %I', $1::text, $2::text)`, table, Role).Scan(&revoke); err != nil {
+		if err := db.QueryRow(ctx, `SELECT format('REVOKE SELECT ON %I FROM %I', $1::text, $2::text)`, table, role).Scan(&revoke); err != nil {
 			return err
 		}
 		if _, err := db.Exec(ctx, revoke); err != nil {
@@ -188,7 +240,7 @@ func restrictSensitive(ctx context.Context, db execer) error {
 		var grant string
 		if err := db.QueryRow(ctx, `SELECT format('GRANT SELECT (%s) ON %I TO %I',
 				(SELECT string_agg(format('%I', c), ', ') FROM unnest($1::text[]) c), $2::text, $3::text)`,
-			allowed, table, Role).Scan(&grant); err != nil {
+			allowed, table, role).Scan(&grant); err != nil {
 			return err
 		}
 		if _, err := db.Exec(ctx, grant); err != nil {

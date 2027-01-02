@@ -166,6 +166,15 @@ func (h *Handler) GrafanaProxy(w http.ResponseWriter, r *http.Request) {
 			}
 			sources[grafanaAreas[i].ds] = ds
 		}
+		if refs.raw {
+			// Scheitert die Einrichtung, bleibt es bei „PDH“ ohne Fachbereiche: übrige Abfragen laufen weiter
+			ds, err := h.grafanaRawSource(r.Context(), acc)
+			if err != nil {
+				componentLog("grafana").Warn().Err(err).Msg("grafana: „PDH“ mit Fachbereichen nicht eingerichtet")
+			} else if ds != "" {
+				sources[grafanaRawDS] = ds
+			}
+		}
 	}
 	if len(sources) > 0 {
 		nb, ok := grafanaRewriteDs(body, sources)
