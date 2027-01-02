@@ -314,7 +314,7 @@ func TestSingleJobRollbackOnHealthFail(t *testing.T) {
 	}
 	runJob(t, a, clk, 40)
 	want := "script --commit " + jobNewSHA + " --no-restart | psql-lock | stop-pdh | pdh-active | pg_dump | script --finish | " +
-		"stop-pdh | pdh-active | createdb | pg_restore | armed | stop-pdh | pdh-active | script --program-back " + jobOldSHA + " | rename | start-pdh | script --rollback " + jobOldSHA + " | psql-unlock"
+		"stop-pdh | pdh-active | createdb | armed | stop-pdh | pdh-active | pg_restore | stop-pdh | pdh-active | script --program-back " + jobOldSHA + " | rename | start-pdh | pdh-active | script --rollback " + jobOldSHA + " | psql-unlock"
 	if got := rec.all(); got != want {
 		t.Fatalf("Befehlsfolge\n got: %s\nwant: %s", got, want)
 	}
@@ -507,7 +507,7 @@ func TestSingleJobRestoreFailureKeepsDatabase(t *testing.T) {
 	rec.fail["pg_restore"] = true
 	rollbackAfterFinish(t, a, clk, health)
 	got := rec.all()
-	if !strings.HasSuffix(got, "createdb | pg_restore | start-pdh | dropdb | psql-unlock") {
+	if !strings.HasSuffix(got, "createdb | armed | stop-pdh | pdh-active | pg_restore | start-pdh | pdh-active | dropdb | psql-unlock") {
 		t.Fatalf("Befehlsfolge: %s", got)
 	}
 	if v := a.jobView(); v.Phase != string(ha.UpFailed) || !strings.Contains(v.Result, "Sicherung nicht eingespielt") || !strings.Contains(v.Result, "unverändert") {
@@ -522,7 +522,7 @@ func TestSingleJobRollbackPdhStillRunning(t *testing.T) {
 	rec.on["script --finish"] = func() { rec.mu.Lock(); rec.fail["pdh-active"] = false; rec.mu.Unlock() }
 	rollbackAfterFinish(t, a, clk, health)
 	got := rec.all()
-	if !strings.HasSuffix(got, "script --finish | stop-pdh | pdh-active | pdh-active | start-pdh | psql-unlock") {
+	if !strings.HasSuffix(got, "script --finish | stop-pdh | pdh-active | pdh-active | start-pdh | pdh-active | psql-unlock") {
 		t.Fatalf("Befehlsfolge: %s", got)
 	}
 	if v := a.jobView(); !strings.Contains(v.Result, "PDH ließ sich nicht stoppen") {

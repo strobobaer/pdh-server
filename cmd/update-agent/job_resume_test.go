@@ -211,10 +211,10 @@ func TestRollbackPreparesThenSwaps(t *testing.T) {
 		runJob(t, a, clk, 40)
 		start := ""
 		if buildFails {
-			start = " | start-pdh"
+			start = " | start-pdh | pdh-active"
 		}
-		want := "script --finish | stop-pdh | pdh-active | createdb | pg_restore | armed | stop-pdh | pdh-active | script --program-back " + jobOldSHA +
-			" | rename | start-pdh | script --rollback " + jobOldSHA + start + " | psql-unlock"
+		want := "script --finish | stop-pdh | pdh-active | createdb | armed | stop-pdh | pdh-active | pg_restore | stop-pdh | pdh-active | script --program-back " + jobOldSHA +
+			" | rename | start-pdh | pdh-active | script --rollback " + jobOldSHA + start + " | psql-unlock"
 		if got := rec.all(); !strings.HasSuffix(got, want) {
 			t.Fatalf("buildFails=%v\n got: %s\nwant: …%s", buildFails, got, want)
 		}
@@ -246,7 +246,7 @@ func TestRollbackResumes(t *testing.T) {
 	rec.on["script --rollback "+jobOldSHA] = func() { f.put(".built-commit", jobOldSHA+"\n") }
 	job(rbRestore)
 	runJob(t, a, clk, 20)
-	if got := rec.all(); !strings.HasPrefix(got, "stop-pdh | pdh-active | createdb | pg_restore | armed | stop-pdh") {
+	if got := rec.all(); !strings.HasPrefix(got, "stop-pdh | pdh-active | createdb | armed | stop-pdh | pdh-active | pg_restore | stop-pdh") {
 		t.Fatalf("Datenbank ohne Stopp zurückgespielt: %s", got)
 	}
 
@@ -287,7 +287,7 @@ func TestRollbackNeedsOldProgram(t *testing.T) {
 			}
 		}
 		rollbackAfterFinish(t, a, clk, health)
-		if got := rec.all(); !strings.HasSuffix(got, "script --finish | start-pdh | psql-unlock") {
+		if got := rec.all(); !strings.HasSuffix(got, "script --finish | start-pdh | pdh-active | psql-unlock") {
 			t.Errorf("%s: %s", name, got)
 		}
 		b, _ := os.ReadFile(rec.stage.bin)

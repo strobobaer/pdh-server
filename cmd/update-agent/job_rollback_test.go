@@ -240,8 +240,8 @@ func TestRollbackSurvivesPowerLossAnywhere(t *testing.T) {
 				_ = os.Remove(singleJobFile())
 			}
 			before, locked := w.pair(), lockBytes(t)
-			goal := pairOld // ohne Sperre vor dem Tausch: Das PDH war frei, die neue Version bleibt
-			if st := savedJob(t).RbStep; before == pairNew && locked == "" && (st == rbSwap || st == rbKeep) {
+			goal := pairOld // Sperre war schon angekündigt, liegt aber nicht: Das PDH war frei, die neue Version bleibt
+			if st := savedJob(t); before == pairNew && locked == "" && (st.RbOldDB != "" || st.RbStep == rbKeep) {
 				goal = pairNew
 			}
 			renames, dumps := w.hits["rename"], w.hits["pg_restore"]
@@ -308,7 +308,7 @@ func TestRollbackAborts(t *testing.T) {
 		"nicht stoppbar":          {func(w *rbWorld) { w.fail["stop-pdh"] = -1 }, "ließ sich nicht stoppen", []string{"createdb", "armed", back}},
 		"altes Programm fehlt":    {func(w *rbWorld) { _ = os.Remove(filepath.Join(buildStageDir, "programm.rueckweg")) }, "nicht (unverändert) aufgehoben", []string{"stop-pdh", "createdb", back}},
 		"zweite Datenbank":        {func(w *rbWorld) { w.fail["createdb"] = -1 }, "nicht angelegt", []string{"armed", back, "rename"}},
-		"Sicherung":               {func(w *rbWorld) { w.fail["pg_restore"] = -1 }, "Sicherung nicht eingespielt", []string{"armed", back, "rename"}},
+		"Sicherung":               {func(w *rbWorld) { w.fail["pg_restore"] = -1 }, "Sicherung nicht eingespielt", []string{back, "rename"}},
 		"Bedingung nicht wirksam": {func(w *rbWorld) { w.fail["armed"] = -1 }, "beachtet die Startsperre nicht", []string{back, "rename"}},
 		"Sperre nicht geschrieben": {func(w *rbWorld) {
 			if err := os.Mkdir(startLockFile()+".tmp", 0o755); err != nil {
@@ -323,10 +323,13 @@ func TestRollbackAborts(t *testing.T) {
 					w.t.Fatal(err)
 				}
 			}
-		}, "nicht feststellbar", []string{"armed", back, "rename"}},
+		}, "nicht feststellbar", []string{back, "rename"}},
 		"im Verbund": {func(w *rbWorld) {
 			w.rec.on["pg_restore"] = func() { haStored(w.t, "node", "node") }
-		}, "gehört inzwischen zu einem Verbund", []string{"armed", back, "rename"}},
+		}, "gehört inzwischen zu einem Verbund", []string{back, "rename"}},
+		"schon vorher im Verbund": {func(w *rbWorld) {
+			w.rec.on["stop-pdh"] = func() { haStored(w.t, "node", "node") }
+		}, "gehört inzwischen zu einem Verbund", []string{"createdb", back, "rename"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newRbWorld(t)

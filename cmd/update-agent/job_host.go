@@ -396,9 +396,8 @@ func (a *updateAgent) jobRbEnv(s *singleJob) (map[string]string, error) {
 	}, nil
 }
 
-// jobRestorePrepare: Sicherung vor dem Update in die zweite Datenbank (R17). Ein Rest von früher wird ersetzt, die
-// produktive nie angefasst.
-func (a *updateAgent) jobRestorePrepare(ctx context.Context, s *singleJob) error {
+// jobRestoreCreate legt die zweite Datenbank leer an (R17). Ein Rest von früher wird ersetzt, die produktive nie angefasst.
+func (a *updateAgent) jobRestoreCreate(ctx context.Context, s *singleJob) error {
 	s.RbMadeDB = ""
 	env, err := a.jobRbEnv(s)
 	if err != nil {
@@ -417,6 +416,15 @@ func (a *updateAgent) jobRestorePrepare(ctx context.Context, s *singleJob) error
 	s.RbMadeDB = oid
 	if err := a.jobPut(*s); err != nil {
 		return fmt.Errorf("Stand des Auftrags nicht gespeichert: %w", err)
+	}
+	return nil
+}
+
+// jobRestoreLoad spielt die Sicherung von vor dem Update in die zweite Datenbank ein.
+func (a *updateAgent) jobRestoreLoad(ctx context.Context, s *singleJob) error {
+	env, err := a.jobRbEnv(s)
+	if err != nil {
+		return err
 	}
 	log.Printf("update: Sicherung von vor dem Update wird in eine zweite Datenbank eingespielt – das kann lange dauern, das PDH ist so lange aus")
 	if err := a.jobHost(ctx, jobRbRestoreScript, env); err != nil {

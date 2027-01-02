@@ -45,7 +45,7 @@ func newLockScripts(t *testing.T, bash, agent string) *lockScripts {
 	}
 	for n, c := range map[string]string{
 		"agent": agent + "\n", "dr/pdh-startsperre.json": "{}", "dr/update-job.json": "{}", "repo/bin/pdh": "alt", "log": "",
-		"stub/sync": "#!/usr/bin/env bash\n", "stub/runuser": "#!/usr/bin/env bash\nshift 3\nexec \"$@\"\n",
+		"stub/sync": "#!/usr/bin/env bash\n[ -n \"$1\" ] || echo \"sync $(cd dr; echo *)\" >> log\n", "stub/runuser": "#!/usr/bin/env bash\nshift 3\nexec \"$@\"\n",
 		"stub/systemctl": "#!/usr/bin/env bash\necho \"$1\" >> log\ncase \"$1\" in\nshow) cat agent ;;\nstop) [ -e fest ] || echo inactive > agent ;;\nstart) echo active > agent ;;\ndaemon-reload) [ ! -e kaputt ] ;;\nesac\n",
 	} {
 		if err := os.WriteFile(filepath.Join(l.dir, n), []byte(c), 0o755); err != nil {
@@ -99,8 +99,8 @@ func TestInstallAgentRefusesStartLock(t *testing.T) {
 		t.Errorf("nicht abgelehnt: %v %s", ok, out)
 	}
 	// der Aufrufer übernimmt: bis zum Ende bleibt alles liegen
-	if out, ok := l.run("PDH_STARTSPERRE_UEBERNEHMEN=1\n" + check + "[[ -e dr/pdh-startsperre.json && -e dr/update-job.json ]]\n" + clear); !ok || l.has("dr/pdh-startsperre.json") || l.has("dr/update-job.json") {
-		t.Errorf("nicht abgeräumt: %s", out)
+	if out, ok := l.run("PDH_STARTSPERRE_UEBERNEHMEN=1\n" + check + "[[ -e dr/pdh-startsperre.json && -e dr/update-job.json ]]\n" + clear); !ok || l.has("dr/pdh-startsperre.json") || l.has("dr/update-job.json") || !strings.Contains(l.read("log"), "sync pdh-startsperre.json\nsync *") {
+		t.Errorf("nicht abgeräumt oder nicht erst der Auftrag: %s %s", out, l.read("log"))
 	}
 	// ohne Sperre wie bisher, und ein Auftrag bleibt unangetastet
 	l.write("dr/update-job.json", "{}")
@@ -135,7 +135,7 @@ func TestRescueScriptsTakeStartLock(t *testing.T) {
 
 		l := newLockScripts(t, bash, "active")
 		l.write("fest", "")
-		if out, ok := l.run(part + "stop_agent\necho weiter >> log"); ok || !strings.Contains(out, "nichts verändert") || strings.Contains(l.read("log"), "weiter") || !l.has("dr/pdh-startsperre.json") {
+		if out, ok := l.run(part + "stop_agent\necho weiter >> log"); ok || !strings.Contains(out, "sind unverändert") || strings.Contains(l.read("log"), "weiter") || !l.has("dr/pdh-startsperre.json") {
 			t.Errorf("%s: Agent läuft noch: %v %s", name, ok, out)
 		}
 
@@ -159,7 +159,7 @@ func TestRescueScriptsTakeStartLock(t *testing.T) {
 			l = newLockScripts(t, bash, "inactive")
 			l.write("repo/install-update-agent.sh", c)
 			out, ok := l.run(part + "stop_agent\nDB_TOUCHED=1\nsetup_agent repo\nDB_TOUCHED=0 AGENT_STOPPED=0")
-			if ok != (c == alt) || !strings.Contains(l.read("log"), "lauf") || l.has("repo/bin/pdh") || strings.Contains(l.read("log"), "start\n") {
+			if ok != (c == alt) || !strings.Contains(l.read("log"), "sync pdh-startsperre.json\nsync *") || !strings.Contains(l.read("log"), "lauf") || l.has("repo/bin/pdh") || strings.Contains(l.read("log"), "start\n") {
 				t.Errorf("%s: älterer Stand: %v %s %s", name, ok, out, l.read("log"))
 			}
 		}
@@ -185,12 +185,14 @@ func TestRescueScriptsLockBeforeDestroying(t *testing.T) {
 			}
 			// nicht einzurichten: nichts verändert, der Agent läuft wieder
 			l.write("kaputt", "")
-			if out, ok := l.run(begin); ok || !strings.Contains(out, "unverändert") || l.read(lock) != c || l.read(job) != "auftrag" || l.read("agent") != "active" {
+			again := before == "Wartung" // ein früherer Lauf ist mitten im Ersetzen abgebrochen: nie „unverändert“ melden
+			agent := map[bool]string{false: "active", true: "inactive"}[again]
+			if out, ok := l.run(begin); ok || strings.Contains(out, "unverändert") == again || strings.Contains(out, "noch einmal starten") != again || l.read(lock) != c || l.read(job) != "auftrag" || l.read("agent") != agent {
 				t.Errorf("%s %s: %v %s %q %q", name, before, ok, out, l.read(lock), l.read(job))
 			}
 			_ = os.Remove(filepath.Join(l.dir, "kaputt"))
 			// zurückgenommen, weil die Datenbank unberührt ist
-			if out, ok := l.run(begin + "maintenance_undo\nfail aus"); ok || l.read("agent") != "active" || l.read(job) != "auftrag" ||
+			if out, ok := l.run(begin + "maintenance_undo\nfail aus"); ok || l.read("agent") != agent || l.read(job) != "auftrag" || strings.Contains(out, "noch einmal starten") != again ||
 				before != "Wartung" && l.read(lock) != c || before == "Wartung" && !strings.Contains(l.read(lock), "wartung") {
 				t.Errorf("%s %s: zurückgenommen: %s %q %q", name, before, out, l.read(lock), l.read(job))
 			}

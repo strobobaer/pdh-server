@@ -321,7 +321,7 @@ func TestRollbackScriptsDurableAndForced(t *testing.T) {
 // Eine gleichnamige Datenbank, die dieser Auftrag nicht angelegt hat, bleibt beim Abbruch.
 func TestRollbackDropsOnlyOwnDatabase(t *testing.T) {
 	w := newRbWorld(t)
-	w.fail["armed"] = -1
+	w.rec.fail["pg_restore"] = true
 	w.rec.on["pg_restore"] = func() { w.rec.mu.Lock(); w.rec.dbs["pdh_rueckweg"] = "77"; w.rec.mu.Unlock() } // jemand legt sie neu an
 	if w.until(40) {
 		t.Fatal("Abbruch")
@@ -407,5 +407,126 @@ func TestStartLockManualSteps(t *testing.T) {
 	w.a.jobRollback(&singleJob{Finishing: true}, "Test", false)
 	if !strings.Contains(buf.String(), "Zurücksetzen beginnt") {
 		t.Error("Beginn nicht protokolliert")
+	}
+}
+
+// Solange die Sicherung eingespielt wird, liegt die Sperre schon: Ein Start von Hand geht nicht, Buchungen gehen nie verloren.
+func TestRollbackLocksBeforeRestore(t *testing.T) {
+	w := newRbWorld(t)
+	w.rec.on["pg_restore"] = func() {
+		l, present, err := startLockGet()
+		if !present || err != nil || l.New.DB != "100" || l.Old.DB != w.rec.dbs["pdh_rueckweg"] {
+			t.Errorf("Sperre beim Einspielen: %+v %v %v", l, present, err)
+		}
+		if w.running || w.a.jobHost(context.Background(), jobStartScript, nil) == nil {
+			t.Error("PDH startet während des Einspielens")
+		}
+	}
+	if w.until(40) {
+		t.Fatal("Abbruch")
+	}
+	w.end("danach", pairOld)
+}
+
+// Strom weg beim Einspielen: gesperrt bleibt es, und es beginnt mit einer frischen zweiten Datenbank. Die Sperre ist dabei nie weg.
+func TestRollbackPowerLossDuringRestore(t *testing.T) {
+	w := newRbWorld(t)
+	w.rec.on["pg_restore"] = func() { panic(rbCrash{}) }
+	if !w.until(40) {
+		t.Fatal("kein Ausfall")
+	}
+	half := w.rec.dbs["pdh_rueckweg"]
+	w.boot()
+	if w.running || lockBytes(t) == "" || half == "" {
+		t.Fatal("PDH läuft nach dem Neustart")
+	}
+	delete(w.rec.on, "pg_restore")
+	for _, l := range []string{"createdb", "armed", "pg_restore", "rename"} {
+		w.rec.on[l] = func() {
+			if lockBytes(t) == "" {
+				t.Errorf("%s ohne Sperre", l)
+			}
+		}
+	}
+	if w.until(40) {
+		t.Fatal("Abbruch")
+	}
+	w.end("danach", pairOld)
+	if w.rec.dbs["pdh"] == half {
+		t.Fatal("halb eingespielte Datenbank produktiv")
+	}
+}
+
+// Von Hand entsperrt, während die Sicherung eingespielt wird, mit und ohne Neustart: Die neue Version bleibt, nichts wird getauscht.
+func TestRollbackUnlockedDuringRestore(t *testing.T) {
+	for _, crash := range []bool{false, true} {
+		w := newRbWorld(t)
+		w.rec.on["pg_restore"] = func() {
+			_ = os.Remove(startLockFile())
+			w.start()
+			if crash {
+				panic(rbCrash{})
+			}
+		}
+		if w.until(40) != crash {
+			t.Fatal("Ablauf")
+		}
+		if crash {
+			w.rec.on = map[string]func(){}
+			w.boot()
+			if w.until(20) {
+				t.Fatal("Abbruch")
+			}
+		}
+		w.end("danach", pairNew)
+		if w.hits["rename"] != 0 || w.rec.dbs["pdh"] != "100" || w.rec.dbs["pdh_rueckweg"] != "" {
+			t.Fatalf("crash=%v: %s %v", crash, w.rec.all(), w.rec.dbs)
+		}
+	}
+}
+
+// Der ausstehende Start lässt sich nicht speichern: Die Sperre bleibt, sonst bliebe das PDH nach einem Agentenneustart aus.
+func TestStartLockReleaseNeedsStartNote(t *testing.T) {
+	a, rec, _, _ := jobTestAgent(t)
+	if err := startLockSet(testLock()); err != nil {
+		t.Fatal(err)
+	}
+	rec.stage.program("neu")
+	rec.dbs = map[string]string{"pdh": "100"}
+	a.stateWrite = func(string, any) error { return os.ErrPermission }
+	if released, _, err := a.startLockRelease(context.Background()); released || err == nil || lockBytes(t) == "" {
+		t.Fatalf("freigegeben: %v %v", released, err)
+	}
+}
+
+// Läuft das PDH, ist der Start erledigt: Wer es danach absichtlich stoppt, findet es nicht wieder gestartet.
+func TestStartNoteClearedAtOnce(t *testing.T) {
+	for _, fail := range []string{"", "pg_restore"} {
+		w := newRbWorld(t)
+		w.fail[fail] = -1
+		if w.until(40) {
+			t.Fatal("Abbruch")
+		}
+		if _, err := os.Stat(startDueFile()); err == nil || w.a.startIsDue() {
+			t.Errorf("%q: Vermerk bleibt", fail)
+		}
+		w.running = false // absichtlich gestoppt
+		if !w.a.startLockRecover(context.Background()) || w.running {
+			t.Errorf("%q: wieder gestartet", fail)
+		}
+	}
+}
+
+// Ein Altauftrag benutzt nie das Kennzeichen der Notfallskripte.
+func TestLegacyLockIsNoMaintenance(t *testing.T) {
+	w := legacyWorld(t, rbRestore, false)
+	w.bootLegacy()
+	seen := false
+	w.rec.on["pg_restore"] = func() {
+		l, present, err := startLockGet()
+		seen = present && err == nil && !l.Wartung && !strings.Contains(lockBytes(t), "wartung")
+	}
+	if w.until(40) || !seen {
+		t.Fatalf("Sperre: %q", w.lock)
 	}
 }

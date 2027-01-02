@@ -269,6 +269,7 @@ systemctl enable pdh-update-agent
 # Agent setzte sonst das alte Zuruecksetzen fort.
 if [[ "${PDH_STARTSPERRE_UEBERNEHMEN:-}" == 1 ]]; then
     rm -f "$update_job" /var/lib/pdh-dr/pdh-start-offen.json
+    sync # erst dauerhaft ohne Auftrag, dann ohne Sperre - auch bei Stromausfall dazwischen
     rm -f "$start_lock"
     sync
 fi

@@ -107,5 +107,12 @@ Abstand der Wiederholungen.
   neue Version ebenfalls.
 - Gemessen und freigegeben wird unter der Sperre der Installationsskripte. Der Start danach wird wiederholt, bis das PDH läuft.
 - Ob ein Verbund besteht, sagt notfalls die gespeicherte Knotenliste. Nicht feststellbar: keine Freigabe.
-- Aufträge von vor 0.82.545 mit altem Programm und neuer Datenbank werden unter einer Sperre zu Ende gebracht. Nur dabei wird die
-  Sperrdatei einmal ersetzt (Wartung → Paare).
+- Aufträge eines älteren Agenten mit altem Programm und neuer Datenbank werden unter derselben Sperre zu Ende gebracht.
+- **Die Sperre kommt vor das Einspielen** (ersetzt die Reihenfolge der Schritte 2 bis 4): PDH stoppen, zweite Datenbank leer anlegen
+  (damit steht ihre Kennung fest), Bedingung prüfen, Sperre mit beiden Paaren setzen, noch einmal stoppen, einspielen, tauschen. Sonst
+  könnte jemand das PDH während des langen Einspielens starten, und seine Buchungen verschwänden mit dem Tausch. Scheitert das
+  Einspielen, gibt die Messung (neu/neu) frei, und die neue Version startet. Ob der Server inzwischen zu
+  einem Verbund gehört, wird vor dem Anlegen und nach dem Einspielen geprüft.
+- Strom weg beim Einspielen: Die Sperre bleibt, das Einspielen beginnt mit einer frischen zweiten Datenbank. Deren neue Kennung ersetzt
+  die Sperrdatei in einem Zug. Hat jemand von Hand entsperrt, bleibt die neue Version.
+- Die Sperre fällt nur, wenn auch der ausstehende Start gespeichert ist. Läuft das PDH, ist der Vermerk sofort erledigt.

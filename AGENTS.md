@@ -735,10 +735,11 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     `/run/pdh-install-update.lock` und lehnt bei offenem Auftrag ab. Neuer Ablauf zwischen Agent und Skript: `PDH_UPDATE_AGENT_PROTO` erhöhen.
     **Update-Rückweg mit Startsperre** (Entwurf und Plan `2027-01-02-update-rueckweg`) mit 0.82.546 gebaut, keine Migration; der Tausch ist
     in Containern mit systemd 255/259 und PostgreSQL 16/18 geprüft, **offen: Probe in der Wegwerf-VM** (`deploy/lab/rueckweg/README.md`; Anwender: erst ohne Probe
-    mergen). Dauerregeln: Vor dem Tausch ändert ein Fehler nichts, die neue Version bleibt (`jobRollbackEnd`); getauscht wird nur unter der Sperre (`jobSwap`). **Erst
-    speichern, wie es weitergeht, dann freigeben oder starten** (`jobKeep`, `jobSwapped`): Ist „neue Version bleibt“ (`rbKeep`) entschieden oder war das PDH vor dem Tausch
-    ohne Sperre, wird nie mehr eingespielt. Die Sperre (`/var/lib/pdh-dr/pdh-startsperre.json`) nennt die zwei gültigen Paare (Prüfsumme, OID) und wird nie aus dem Auftrag
-    gedeutet. Entfernt wird sie nur von `startLockRelease`, das unter `/run/pdh-install-update.lock` misst, was da ist (die Sperre nie halten, während der Agent
+    mergen). Dauerregeln: Vor dem Tausch ändert ein Fehler nichts, die neue Version bleibt (`jobRollbackEnd`); eingespielt und getauscht wird nur unter der Sperre (`jobRestoreLocked`, `jobSwap`): zweite Datenbank leer
+    anlegen, sperren, einspielen; `rbSwap` ist erst gespeichert, wenn ganz eingespielt ist. **Erst
+    speichern, wie es weitergeht, dann freigeben oder starten** (`jobKeep`, `jobSwapped`): Ist „neue Version bleibt“ (`rbKeep`) entschieden oder fehlt eine
+    schon gesetzte Sperre (`RbOldDB`), wird nie mehr eingespielt. Die Sperre (`/var/lib/pdh-dr/pdh-startsperre.json`) nennt die zwei gültigen Paare (Prüfsumme, OID) und wird nie aus dem Auftrag
+    gedeutet; ersetzt wird sie nur in einem Zug (`startLockSet`). Entfernt wird sie nur von `startLockRelease`, das unter `/run/pdh-install-update.lock` misst, was da ist (die Sperre nie halten, während der Agent
     `install_update.sh` aufruft). Ausnahme: `pdh-restore.sh` und `pdh-ha-join.sh --voll` legen vor dem ersten zerstörenden Schritt immer eine Wartungssperre **ohne
     Paare** ab (`maintenance_begin`), die der Agent nie anfasst; `install-update-agent.sh` räumt sie am Ende ab. Eine Grundsicherung hat dieselbe OID wie die Datenbank
     vorher – die OID allein beweist nach einer Wiederherstellung nichts. Ohne lesbaren Auftrag ändert der Agent nie eine Datenbank (`startLockRecover`). Ein ausstehender

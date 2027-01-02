@@ -69,8 +69,20 @@ func TestStartLockFile(t *testing.T) {
 	if l, present, err := startLockGet(); err != nil || !present || l.Old != good.Old || l.New != good.New || !strings.Contains(l.Hinweis, "sudo rm ") || strings.Contains(lockBytes(t), "\\u00") {
 		t.Fatalf("%+v %v %v", l, present, err)
 	}
-	if startLockSet(good) == nil {
-		t.Error("vorhandene Sperre überschrieben")
+	// neue Kennung der zweiten Datenbank: in einem Zug ersetzt
+	next := good
+	next.Old.DB = "202"
+	if err := startLockSet(next); err != nil {
+		t.Fatal(err)
+	}
+	if l, _, err := startLockGet(); err != nil || l.Old.DB != "202" {
+		t.Errorf("nicht ersetzt: %+v %v", l, err)
+	}
+	if err := os.WriteFile(startLockFile(), []byte(`{"wartung": true}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if startLockSet(good) == nil || lockBytes(t) != `{"wartung": true}` {
+		t.Error("Sperre einer Wiederherstellung überschrieben")
 	}
 	// unlesbar: bleibt, auch wenn alles passen könnte
 	for _, c := range []string{"", "kaputt", "{}", `{"old":{"program":"x","db":"1"}}`} {

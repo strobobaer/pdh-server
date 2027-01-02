@@ -1,8 +1,8 @@
 package main
 
 // Startsperre des Einzelservers (docs/superpowers/specs/2027-01-02-update-rueckweg-design.md): Solange das Zurücksetzen
-// Programm und Datenbank tauscht, startet systemd das PDH nicht (AssertPathExists). Die Datei nennt die zwei Paare, die
-// zusammengehören, und wird nie geändert. Entfernt wird sie nur von startLockRelease: Gemessen wird, was wirklich da ist –
+// die Sicherung einspielt und Programm und Datenbank tauscht, startet systemd das PDH nicht (AssertPathExists). Die Datei nennt die
+// zwei Paare, die zusammengehören. Entfernt wird sie nur von startLockRelease: Gemessen wird, was wirklich da ist –
 // nicht, was ein Auftrag dazu sagt. Ausnahme: pdh-restore.sh und pdh-ha-join.sh --voll ersetzen die Datenbank selbst. Sie
 // legen dafür eine Wartungssperre ohne Paare ab (Wartung): Die räumen nur sie selbst ab, der Agent setzt dann nie etwas ein.
 
@@ -34,7 +34,6 @@ type startLock struct {
 	New     startPair `json:"new"`
 	Hinweis string    `json:"hinweis"`
 	Wartung bool      `json:"wartung,omitempty"` // keine Paare: jemand ersetzt gerade die Datenbank
-	Auftrag string    `json:"auftrag,omitempty"` // nur jobLegacy: dieser Auftrag darf die Sperre ersetzen
 }
 
 const (
@@ -68,17 +67,11 @@ func (l startLock) valid() error {
 // startLockHint: der Weg heraus, für die Datei selbst und das Protokoll. Ohne „&“: JSON schriebe dafür \u0026.
 func startLockHint() string {
 	f := filepath.ToSlash(startLockFile())
-	return "Das PDH startet nicht, solange " + f + " da ist: Programm und Datenbank passen noch nicht nachweislich zusammen. " +
-		"Der Update-Agent prüft jede Minute und startet das PDH, sobald beides passt. Nächster Schritt am Server: " +
+	return "Das PDH startet nicht, solange " + f + " da ist: Ein gescheitertes Update wird zurückgesetzt. " +
+		"Das Einspielen der Sicherung kann lange dauern, bitte abwarten; danach startet der Update-Agent das PDH selbst. Geht es nicht weiter, nächster Schritt am Server: " +
 		"„sudo systemctl restart pdh-update-agent“, dann „sudo journalctl -u pdh-update-agent -n 50“. Nur wenn von Hand geprüft ist, dass " +
 		"Programm und Datenbank zusammenpassen (Handbuch, Versionen und Updates), in dieser Reihenfolge: „sudo systemctl stop pdh-update-agent“, " +
 		"„sudo rm -f " + filepath.ToSlash(singleJobFile()) + " " + f + "“, „sudo systemctl start pdh pdh-update-agent“"
-}
-
-// startLockLegacyHint: solange die Datenbank eines älteren Auftrags zurückgespielt wird.
-func startLockLegacyHint() string {
-	return "Das PDH startet nicht: Der Update-Agent spielt nach einem gescheiterten Update gerade die bisherige Datenbank zurück, das kann lange dauern. " +
-		"Nichts löschen. Stand ansehen: „sudo journalctl -u pdh-update-agent -n 50“"
 }
 
 // startLockSay: der Hinweis aus der Datei (bei einer Wartungssperre ein anderer Weg), sonst der allgemeine.
@@ -89,13 +82,14 @@ func startLockSay() string {
 	return startLockHint()
 }
 
-// startLockSet schreibt die Sperre einmal und dauerhaft (Datei und Ordner auf dem Datenträger).
+// startLockSet schreibt die Sperre dauerhaft (Datei und Ordner auf dem Datenträger). Eine vorhandene wird in einem Zug ersetzt,
+// gesperrt bleibt es durchgehend – außer, sie ist unlesbar oder gehört einer Wiederherstellung.
 func startLockSet(l startLock) error {
 	if err := l.valid(); err != nil {
 		return err
 	}
-	if _, present, _ := startLockGet(); present {
-		return errors.New("es gibt schon eine Startsperre")
+	if _, _, err := startLockGet(); err != nil {
+		return err
 	}
 	if l.Hinweis == "" {
 		l.Hinweis = startLockHint()
@@ -195,7 +189,9 @@ func (a *updateAgent) startLockRelease(ctx context.Context) (released bool, stat
 	if state, err = a.startLockMatch(ctx, l); err != nil || state == "" {
 		return false, "", err
 	}
-	a.startDueSet()
+	if err := a.startDueSet(); err != nil {
+		return false, "", fmt.Errorf("Startsperre nicht entfernt, der ausstehende Start ließ sich nicht speichern: %w", err)
+	}
 	if err := os.Remove(startLockFile()); err != nil {
 		return false, "", fmt.Errorf("Startsperre nicht entfernt: %w", err)
 	}
@@ -214,11 +210,21 @@ type startDue struct {
 
 func startDueFile() string { return filepath.Join(drStateDir(), "pdh-start-offen.json") }
 
-func (a *updateAgent) startDueSet() {
+func (a *updateAgent) startDueSet() error {
 	a.sj.startDue.Store(true)
-	if err := a.writeState(startDueFile(), startDue{a.now()}); err != nil {
-		log.Printf("update: ausstehender Start des PDH nicht gespeichert: %v", err)
+	return a.writeState(startDueFile(), startDue{a.now()})
+}
+
+// startPDH startet pdh. Läuft es danach nachweislich, ist der ausstehende Start erledigt – sonst startete der Agent später ein
+// PDH, das inzwischen jemand absichtlich gestoppt hat.
+func (a *updateAgent) startPDH(ctx context.Context) error {
+	if err := a.jobHost(ctx, jobStartScript, nil); err != nil {
+		return err
 	}
+	if a.startIsDue() && a.pdhActive(ctx) {
+		a.startDueClear()
+	}
+	return nil
 }
 
 func (a *updateAgent) startIsDue() bool {
@@ -375,8 +381,8 @@ func (a *updateAgent) startLockRecover(ctx context.Context) bool {
 		}
 	}
 	if !cluster {
-		err := a.jobHost(ctx, jobStartScript, nil)
-		if err == nil && !a.pdhActive(ctx) {
+		err := a.startPDH(ctx)
+		if err == nil && a.startIsDue() {
 			err = errors.New("es läuft danach nicht")
 		}
 		if err != nil {

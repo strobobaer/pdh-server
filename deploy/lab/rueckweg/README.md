@@ -68,6 +68,13 @@ Die Datenbank muss größer sein als der freie Rest. Nach `--finish`:
 Erwartet: neue Version läuft, OID unverändert, `pdh_rueckweg` ist wieder entfernt, keine Sperre. Meldung: „Sicherung nicht
 eingespielt“ oder „Datenbank für den Rückweg nicht angelegt“.
 
+## 3a. Start und Stromausfall während des Einspielens
+
+Mit großer Datenbank: `scheitern; warten; heilen`, und sobald das Protokoll „Sicherung … wird in eine zweite Datenbank eingespielt“ zeigt:
+`sudo systemctl start pdh` (muss abgelehnt werden), dann die VM hart ausschalten und einschalten, `stand`.
+
+Erwartet: PDH bleibt `inactive`, Sperre da, das Einspielen beginnt von vorn; am Ende läuft die bisherige Version ohne Sperre.
+
 ## 4. Stromausfall zwischen Programm- und Datenbanktausch
 
 Bremse einsetzen, dann:
