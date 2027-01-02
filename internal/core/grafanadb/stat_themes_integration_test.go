@@ -201,7 +201,7 @@ func TestStatThemeViewsIntegration(t *testing.T) {
 		{"Wartung überfällig", `SELECT count(*) FROM stat.maintenance_terms WHERE is_overdue AND asset_name LIKE 'T800-%'`, 3, 4}, // offen, unterbrochen, Auftrag der Wechselfrist
 		{"Wiedervorlage", `SELECT count(*) FROM stat.maintenance_terms WHERE plan_day = ` + today + ` + 5 AND asset_name = 'T800-A'`, 1, 1},
 		{"wartet ohne Wiedervorlage: kein Tag", `SELECT count(*) FROM stat.maintenance_terms WHERE status = 'pending' AND NOT is_overdue AND plan_day < ` + today + ` AND asset_name = 'T800-A'`, 0, 0},
-		// wie die Tabelle „Termine nach Art“ bis 0.82.552: nicht überfällig und bis in 7 Tagen
+		// wie die Tabelle „Termine nach Art“ bis 0.82.553: nicht überfällig und bis in 7 Tagen
 		{"wartet ohne Wiedervorlage: nicht in 7 Tagen", `SELECT count(*) FROM stat.appointments WHERE term_kind = 'Wartung' AND NOT is_overdue AND due_day < ` + today + ` AND asset_name LIKE 'T800-%'`, 0, 0},
 		{"Termin Wartung überfällig", `SELECT count(*) FROM stat.appointments WHERE is_overdue AND term_kind = 'Wartung' AND asset_name LIKE 'T800-%'`, 2, 3},
 		{"Termin geplant", `SELECT count(*) FROM stat.appointments WHERE term_kind = 'Wartung geplant' AND asset_name LIKE 'T800-%'`, 3, 3},

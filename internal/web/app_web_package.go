@@ -113,6 +113,7 @@ func (h *Handler) AppWebPage(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", appWebTypes[".html"])
 		w.Header().Set("Cache-Control", "private, no-store")
 		page = bytes.Replace(page, []byte(appWebBaseTag), []byte(`<base href="`+appWebBuildPath+b.ID+`/">`), 1)
+		page = bytes.Replace(page, []byte("</head>"), []byte(h.branding().startHead()+"</head>"), 1)
 		_, _ = w.Write(bytes.Replace(page, []byte("</body>"), []byte(h.appWebUserSwitch(r)+"</body>"), 1))
 		return
 	}

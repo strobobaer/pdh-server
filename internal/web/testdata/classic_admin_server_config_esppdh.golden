@@ -2474,6 +2474,36 @@ html[data-theme="dark"] .ha-mirror-acts .btn-primary,html[data-theme="dark"] .ha
   </div>
   <div class="sc-sub" style="margin-top:10px">PNG, JPG oder GIF, höchstens 2 MB. SVG wird aus Sicherheitsgründen nicht angenommen. Transparenter Hintergrund (PNG) sieht in hellem und dunklem Design am besten aus.</div>
 </div>
+<div class="card" id="start-image" style="margin-top:12px">
+  <div class="card-title"><span><i class="ti ti-photo"></i> Startbild der App</span><span class="sc-sub">Bild zwischen Anmeldung und Startbildschirm</span></div>
+  <div class="br-slot">
+    <div class="br-prev"><span class="none">kein Bild – beim Öffnen erscheint das Logo</span></div>
+    
+    <div class="sc-sub" style="margin-bottom:8px">PNG, JPG oder WebP, höchstens 2 MB, mindestens 320×240 Pixel.</div>
+    <form method="post" action="/admin/branding/start-image/upload" enctype="multipart/form-data" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center" onsubmit="if(event.defaultPrevented)return false;return !(window.pdhImage&&pdhImage.submitForm(this,event.submitter))">
+      <input type="file" name="logo" aria-label="Startbild der App" accept="image/png,image/jpeg,image/webp" data-no-shrink data-max-mb="3" required style="font-size:12px;max-width:100%">
+      <button class="btn btn-small btn-primary" type="submit"><i class="ti ti-upload"></i> Hochladen</button>
+    </form>
+    <form method="post" action="/admin/branding/start-image/settings" style="display:grid;grid-template-columns:auto minmax(0,220px) auto;gap:8px;align-items:center;justify-content:start;margin-top:10px;font-size:12px">
+      <label for="start-in">Eindimmen</label>
+      <input id="start-in" type="range" name="in" min="0" max="2" step="0.1" value="0" oninput="this.nextElementSibling.textContent=this.value.replace('.',',')+' s'">
+      <output>0 s</output>
+      <label for="start-hold">Halten</label>
+      <input id="start-hold" type="range" name="hold" min="0" max="3" step="0.1" value="0" oninput="this.nextElementSibling.textContent=this.value.replace('.',',')+' s'">
+      <output>0 s</output>
+      <label for="start-out">Ausdimmen</label>
+      <input id="start-out" type="range" name="out" min="0" max="2" step="0.1" value="0" oninput="this.nextElementSibling.textContent=this.value.replace('.',',')+' s'">
+      <output>0 s</output>
+      <label for="start-transp">Transparenz</label>
+      <input id="start-transp" type="range" name="transp" min="0" max="100" step="1" value="0" oninput="this.nextElementSibling.textContent=this.value+' %'">
+      <output>0 %</output>
+      
+      <button class="btn btn-small btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button>
+    </form>
+    <div class="sc-sub" style="margin-top:6px">Die Anmeldung dimmt in das Bild ein, das Bild bleibt stehen und dimmt zum Startbildschirm aus. Lädt der Startbildschirm noch, bleibt das Bild länger. 0 % Transparenz zeigt das Bild unverändert. Gilt für die App auf Handy und Tablet und für die Web-App.</div>
+    
+  </div>
+</div>
 <div class="card" id="login-bg" style="margin-top:12px">
   <div class="card-title"><span><i class="ti ti-photo"></i> Anmelde-Hintergrund</span><span class="sc-sub">Bild hinter der Anmeldekarte</span></div>
   <div class="br-slot">

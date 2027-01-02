@@ -97,6 +97,7 @@ html[data-style="fiori"] .sso-btn:hover,html[data-style="fiori"] .sso-btn:focus-
 {{else}}.login-bg{position:fixed;inset:0;z-index:0;background:linear-gradient(color-mix(in srgb,black {{.Brand.LoginBGDim}}%,transparent),color-mix(in srgb,black {{.Brand.LoginBGDim}}%,transparent)),url({{.Brand.LoginBG}}) center/cover no-repeat fixed;pointer-events:none}
 {{end}}.card{position:relative;z-index:1}
 </style>{{end}}
+{{if .Blend}}{{with .StartURL}}<link rel="preload" as="image" href="{{.}}">{{end}}<style>@media (prefers-reduced-motion:no-preference){@view-transition{navigation:auto}}</style>{{end}}
 </head>
 <body>
 {{if .Brand.LoginBG}}<div class="login-bg" aria-hidden="true"></div>{{end}}

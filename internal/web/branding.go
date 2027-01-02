@@ -109,6 +109,7 @@ type Branding struct {
 	SoundWelcome, SoundFault       string // eigene Klangdateien (/uploads/branding/...) oder leer = Standardklang (sounds.go)
 	Theme                         string         // Firmenstandard-Farbschema (theme.go)
 	ThemeColor                     string         // eigene Firmenfarbe #rrggbb oder leer
+	Start                          StartImage     // Bild zwischen Anmeldung und Startbildschirm der App (start_image.go)
 	ThemeUserChoice                bool           // Benutzer duerfen ein eigenes Schema waehlen
 	HAThemes                       []ThemePalette // aus Home Assistant importiert
 	Font                           string         // Firmenstandard-Schrift (appearance.go)
@@ -155,7 +156,7 @@ func (h *Handler) branding() Branding {
 	if c != nil {
 		return *c
 	}
-	b := Branding{AppName: "PDH", ExportSame: true, PrintSame: true, Theme: defaultTheme, ThemeUserChoice: true, Timeline: defaultTimelineStyle, HighRow: defaultHighRowStyle, LoginBGDim: loginBGDimDefault, WorkBGTransp: workBGTranspDef}
+	b := Branding{AppName: "PDH", ExportSame: true, PrintSame: true, Theme: defaultTheme, ThemeUserChoice: true, Timeline: defaultTimelineStyle, HighRow: defaultHighRowStyle, LoginBGDim: loginBGDimDefault, WorkBGTransp: workBGTranspDef, Start: defaultStartImage()}
 	if h.db != nil {
 		ctx := context.Background()
 		b.LoginBG = loginBGURL(h.appSetting(ctx, keyLoginBG, ""))
@@ -168,6 +169,7 @@ func (h *Handler) branding() Branding {
 		if n, ok := parseWorkBGTransp(h.appSetting(ctx, keyWorkBGTransp, "")); ok {
 			b.WorkBGTransp = n
 		}
+		b.Start = h.loadStartImage(ctx)
 		b.SoundWelcome = soundFileURL(h.appSetting(ctx, keySoundWelcomeFile, ""))
 		b.SoundFault = soundFileURL(h.appSetting(ctx, keySoundFaultFile, ""))
 		b.AppName = h.appSetting(ctx, keyBrandName, "PDH")
@@ -563,6 +565,10 @@ type LoginData struct {
 	QRLogin bool
 	// Known: dieses Gerät merkt sich seine letzten Benutzer (pdh-users.js, app_view.go)
 	Known bool
+	// StartURL: Nach der Anmeldung öffnet sich die Web-App. Ihr Startbild lädt schon hier, damit die Karte in das Bild
+	// übergeht (start_image.go). Blend: Übergang an, auch ohne Bild.
+	StartURL string
+	Blend    bool
 }
 
 func (d LoginData) Language() string { return d.Lang }
@@ -580,6 +586,9 @@ func (h *Handler) loginDataFor(r *http.Request, errMsg string) LoginData {
 	}
 	d = h.ssoLoginExtras(r, h.passkeyLoginExtras(r, d))
 	d.Known = !d.SSOOnly && h.knownUsersOn(r)
+	if h.onAppAddress(r) && h.appHome(r.Context()) == appWebBase {
+		d.Blend, d.StartURL = true, d.Brand.StartURL()
+	}
 	return d
 }
 

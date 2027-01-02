@@ -43,7 +43,7 @@ func TestGrafanaShareRightsIntegration(t *testing.T) {
 		// Bestand vor der Kennzeichnung
 		"alt-ok":     json.RawMessage(`{"uid":"pdh-betrieb","snapshot":{"originalUrl":"/d/pdh-betrieb"},"panels":[]}`),
 		"alt-person": json.RawMessage(`{"uid":"kopie-person","snapshot":{"originalUrl":"/d/kopie-person"},"panels":[]}`),
-		// zwischen 0.82.471 und 0.82.552 gekennzeichnet, ohne Fachbereiche
+		// zwischen 0.82.471 und 0.82.553 gekennzeichnet, ohne Fachbereiche
 		"alt-zeichen":     json.RawMessage(`{"uid":"eigenes","pdhRechte":{"person":false,"load":false},"panels":[{"targets":[{"snapshot":[{"schema":{"meta":{"executedQueryString":"SELECT 1 FROM stat.faults"}},"data":{"values":[[1]]}}]}]}]}`),
 		"alt-zeichen-roh": json.RawMessage(`{"uid":"eigenes","pdhRechte":{"person":false,"load":false},"panels":[{"targets":[{"snapshot":[{"schema":{"meta":{"executedQueryString":"SELECT stock_qty FROM spare_parts"}},"data":{"values":[[1]]}}]}]}]}`),
 		"alt-werte":       json.RawMessage(`{"uid":"eigenes","panels":[{"snapshotData":[{"fields":[{"name":"x","values":[7]}]}]}]}`),
