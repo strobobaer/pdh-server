@@ -28,6 +28,7 @@ type rbWorld struct {
 	fail    map[string]int // so oft scheitert der Befehl ohne Wirkung; negativ = immer
 	lock    []byte         // zuletzt gesehene Sperre
 	hits    map[string]int // gelungene Befehle
+	loose   bool           // Auftrag eines älteren Agenten: Die Mischung läuft bis zum ersten Stopp
 }
 
 type rbCrash struct{}
@@ -75,7 +76,10 @@ func (w *rbWorld) check(where string) {
 	if err == nil {
 		w.lock = b
 	}
-	if w.pair() == "" && (w.running || err != nil) {
+	if err == nil {
+		w.loose = false
+	}
+	if w.pair() == "" && (w.running || err != nil) && !w.loose {
 		w.t.Fatalf("%s: Mischung läuft=%v gesperrt=%v: %q %v", where, w.running, err == nil, w.program(), w.rec.dbs)
 	}
 }
@@ -99,7 +103,7 @@ func (w *rbWorld) wire(a *updateAgent) {
 	a.wireJobFakes(w.rec, w.clk)
 	host, run := a.haRun, a.updateRun
 	a.haRun = func(ctx context.Context, script string, env map[string]string, out io.Writer) error {
-		if script == jobDBOIDScript {
+		if script == jobDBOIDScript || script == jobRbFailedScript {
 			return host(ctx, script, env, out)
 		}
 		label := jobHostLabel(script)
@@ -236,6 +240,10 @@ func TestRollbackSurvivesPowerLossAnywhere(t *testing.T) {
 				_ = os.Remove(singleJobFile())
 			}
 			before, locked := w.pair(), lockBytes(t)
+			goal := pairOld // ohne Sperre vor dem Tausch: Das PDH war frei, die neue Version bleibt
+			if st := savedJob(t).RbStep; before == pairNew && locked == "" && (st == rbSwap || st == rbKeep) {
+				goal = pairNew
+			}
 			renames, dumps := w.hits["rename"], w.hits["pg_restore"]
 			w.boot()
 			if w.rec.down {
@@ -275,11 +283,11 @@ func TestRollbackSurvivesPowerLossAnywhere(t *testing.T) {
 			if !w.a.startLockRecover(context.Background()) { // startLockLoop
 				t.Fatalf("%s: bleibt gesperrt", where)
 			}
-			w.end(where, pairOld)
-			if swapped && (w.hits["rename"] != renames || w.hits["pg_restore"] != dumps) {
+			w.end(where, goal)
+			if (swapped || goal == pairNew) && (w.hits["rename"] != renames || w.hits["pg_restore"] != dumps) {
 				t.Fatalf("%s: Datenbank noch einmal eingespielt oder getauscht: %s", where, w.rec.all())
 			}
-			if v := w.a.jobView(); v.Active || v.Phase != string(ha.UpFailed) || strings.Contains(v.Result, "bitte von Hand") {
+			if v := w.a.jobView(); v.Active || v.Phase != string(ha.UpFailed) || strings.Contains(v.Result, "bitte von Hand") != (goal == pairNew) {
 				t.Fatalf("%s: Ende %+v", where, v)
 			}
 		}
@@ -309,13 +317,16 @@ func TestRollbackAborts(t *testing.T) {
 		}, "Startsperre nicht geschrieben", []string{back, "rename"}},
 		"Programm nicht eingesetzt": {func(w *rbWorld) { w.fail[back] = -1 }, "nicht eingesetzt", []string{"rename"}},
 		"Datenbanktausch":           {func(w *rbWorld) { w.fail["rename"] = -1 }, "Datenbanken nicht getauscht", nil},
-		"im Verbund": {func(w *rbWorld) {
+		"Verbund nicht feststellbar": {func(w *rbWorld) {
 			w.rec.on["pg_restore"] = func() {
 				if err := os.WriteFile(filepath.Join(os.Getenv("PDH_HA_ETC"), "node.json"), []byte("kaputt"), 0o600); err != nil {
 					w.t.Fatal(err)
 				}
 			}
-		}, "Verbund", []string{"armed", back, "rename"}},
+		}, "nicht feststellbar", []string{"armed", back, "rename"}},
+		"im Verbund": {func(w *rbWorld) {
+			w.rec.on["pg_restore"] = func() { haStored(w.t, "node", "node") }
+		}, "gehört inzwischen zu einem Verbund", []string{"armed", back, "rename"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newRbWorld(t)
@@ -338,7 +349,12 @@ func TestRollbackAborts(t *testing.T) {
 					t.Errorf("%s gelaufen: %s", l, w.rec.all())
 				}
 			}
-			if w.rec.dbs["pdh"] != "100" {
+			// Nur die selbst angelegte zweite Datenbank ist fort.
+			rest := ""
+			if w.hits["createdb"] == 0 {
+				rest = "55"
+			}
+			if w.rec.dbs["pdh"] != "100" || w.rec.dbs["pdh_rueckweg"] != rest {
 				t.Errorf("Datenbanken: %v", w.rec.dbs)
 			}
 		})
@@ -382,7 +398,7 @@ func TestRollbackRetriesSwapAndReplacesLeftover(t *testing.T) {
 	if w.rec.dbs["pdh"] == "55" || w.rec.dbs["pdh_rueckweg"] != "" {
 		t.Fatalf("Rest benutzt: %v", w.rec.dbs)
 	}
-	if c := jobRbCreateScript; !strings.Contains(c, `DROP DATABASE IF EXISTS :"rb"`) || strings.Contains(c, `DROP DATABASE IF EXISTS :"db"`) {
+	if c := jobRbCreateScript; !strings.Contains(c, `DROP DATABASE IF EXISTS :"rb" WITH (FORCE)`) || strings.Contains(c, `DROP DATABASE IF EXISTS :"db"`) {
 		t.Fatal("Rest wird nicht entfernt")
 	}
 	// ein Name, zu dem es keinen zweiten gibt: nie löschen
@@ -487,13 +503,29 @@ func TestStartLockRecover(t *testing.T) {
 	}
 }
 
-// Die Schleife versucht es jede Minute und endet, sobald die Sperre fort ist.
-func TestStartLockLoopEnds(t *testing.T) {
+// Die Schleife prüft, solange der Agent läuft: Eine Sperre kann auch später entstehen.
+func TestStartLockLoopKeepsWatching(t *testing.T) {
 	w := newRbWorld(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	w.a.startLockLoop(ctx)
-	if ctx.Err() != nil {
-		t.Fatal("endet ohne Sperre nicht")
+	every := startLockEvery
+	t.Cleanup(func() { startLockEvery = every })
+	startLockEvery = time.Millisecond
+	// die Sperre kommt erst, wenn die Schleife schon läuft
+	_ = os.Remove(singleJobFile())
+	w.a.sj.job = singleJob{}
+	done := make(chan struct{})
+	go func() { w.a.startLockLoop(ctx); close(done) }()
+	time.Sleep(50 * time.Millisecond)
+	if err := startLockSet(testLock()); err != nil {
+		t.Fatal(err)
 	}
+	for lockBytes(t) != "" && ctx.Err() == nil {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if ctx.Err() != nil {
+		t.Fatal("spätere Sperre nicht bemerkt")
+	}
+	cancel()
+	<-done
 }

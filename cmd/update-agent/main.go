@@ -106,6 +106,7 @@ type updateAgent struct {
 	updRelease      func()                                                   // Sperre des laufenden PDH-Updates (a.mu)
 	updGuard        []string                                                 // Einspielschutz für den nächsten Lauf (a.mu)
 	osOutDir        string                                                   // Ausgabeordner der Einheiten; leer = /run/pdh-os; Test-Haken
+	lockInstall     func() (func(), error)                                   // nil = lockInstallOS (start_lock_linux.go); Test-Haken
 	stateWrite      func(path string, v any) error                           // nil = writeStateJSON; Test-Haken
 
 	cfd              cfdRuntime // cloudflared-Update: Auftrag, Zustand, Sperre (cfd_job.go)

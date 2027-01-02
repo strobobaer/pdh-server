@@ -24,6 +24,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"pdh/internal/ha"
@@ -44,11 +45,13 @@ const (
 // Schritte im Zurücksetzen (singleJob.RbStep).
 const (
 	rbStop    = "stop"
-	rbProgram = "program" // nur in Aufträgen von vor 0.82.545; beginnt wieder bei rbStop
+	rbProgram = "program" // nur in Aufträgen von vor 0.82.545 (jobLegacy)
 	rbRestore = "restore" // Sicherung in eine zweite Datenbank
 	rbSwap    = "swap"    // Programm und Datenbank tauschen, unter der Startsperre (start_lock.go)
 	rbScript  = "script"
 	rbVerify  = "verify"
+	rbKeep    = "keep"   // entschieden: die neue Version bleibt. Ab hier wird nur noch abgeschlossen, nie mehr eingespielt
+	rbLegacy  = "legacy" // Auftrag eines älteren Agenten: altes Programm schon eingesetzt, Datenbank noch neu
 )
 
 // rbMaxTries: So oft wird ein abgebrochener Lauf von --rollback nach einem Neustart und der Tausch der Datenbanken wiederholt.
@@ -69,6 +72,10 @@ type singleJob struct {
 	RbOldDB string `json:"rb_old_db"`
 	RbNewDB string `json:"rb_new_db"`
 	RbKept  bool   `json:"rb_kept"` // Zurücksetzen vor dem Tausch abgebrochen: Die neue Version ist geblieben
+	// RbMadeDB: Kennung der zweiten Datenbank, die dieser Auftrag angelegt hat. Nur die räumt er wieder weg.
+	RbMadeDB string `json:"rb_made_db"`
+	RbWhy    string `json:"rb_why"`   // rbKeep: Grund für die Meldung
+	RbStart  bool   `json:"rb_start"` // rbKeep: pdh danach wieder starten
 	// NoLockMax: nach einer langen Unterbrechung fortgesetzt – für die Prüfung gilt nur noch jobVerifyWait
 	NoLockMax bool `json:"no_lock_max"`
 	// WithOS: Haken „Betriebssystem mit einspielen“ beim Start (Wert bleibt, auch wenn der Haken später fällt)
@@ -77,12 +84,13 @@ type singleJob struct {
 }
 
 type jobRuntime struct {
-	mu      sync.Mutex
-	job     singleJob // Phase leer = kein Auftrag
-	looping bool
-	saveMu  sync.Mutex
-	rbMu    sync.Mutex // Zurücksetzen und Freigabe der Startsperre nie gleichzeitig (start_lock.go)
-	release func()     // gemeinsame Sperre des Auftrags (os_update.go), von jobFinish freigegeben; mu
+	mu       sync.Mutex
+	job      singleJob // Phase leer = kein Auftrag
+	looping  bool
+	saveMu   sync.Mutex
+	rbMu     sync.Mutex  // Zurücksetzen und Freigabe der Startsperre nie gleichzeitig (start_lock.go)
+	startDue atomic.Bool // pdh ist freigegeben, läuft aber noch nicht (start_lock.go)
+	release  func()      // gemeinsame Sperre des Auftrags (os_update.go), von jobFinish freigegeben; mu
 }
 
 // jobNotReady: Prüfung „alles grün“ nicht bestanden (HTTP 409).
@@ -205,7 +213,7 @@ func (a *updateAgent) startSingleJob(ctx context.Context, source string, force b
 		return nil, errors.New("Ein Update-Auftrag läuft bereits")
 	}
 	if _, present, _ := startLockGet(); present {
-		return nil, errors.New("Ein Zurücksetzen ist noch nicht fertig. " + startLockHint())
+		return nil, errors.New("Eine Startsperre liegt. " + startLockSay())
 	}
 	a.mu.RLock()
 	running := a.status.Running
@@ -560,6 +568,8 @@ func (a *updateAgent) jobRollback(s *singleJob, reason string, faulty bool) {
 	a.jobEnter(s, ha.UpRollback)
 	s.Job.Result, s.Job.MarkFaulty = reason, faulty
 	s.RbStep, s.RbAt, s.RbTries, s.RbOldDB, s.RbNewDB = rbStop, time.Time{}, 0, "", ""
+	s.RbMadeDB, s.RbKept, s.RbWhy, s.RbStart = "", false, "", false
+	log.Printf("update: Zurücksetzen beginnt (%s). Bitte nicht eingreifen, bis hier das Ende steht", reason)
 	if !s.Finishing {
 		s.RbStep = rbScript
 	}
@@ -603,21 +613,25 @@ func (a *updateAgent) jobRollbackStep(ctx context.Context, s *singleJob) {
 			s.RbStep = rbRestore
 		case rbRestore:
 			if err := a.jobRestorePrepare(ctx, s); err != nil {
-				a.jobDropPrepared(ctx)
 				a.jobRollbackEnd(ctx, s, "Nicht zurückgesetzt: "+err.Error()+". "+keptNew(j), true)
 				return
 			}
 			s.RbStep = rbSwap
+		case rbLegacy:
+			if !a.jobLegacy(ctx, s) {
+				return // der Auftrag bleibt offen, pdh aus
+			}
 		case rbSwap:
 			state, err := a.jobSwap(ctx, s)
 			switch state {
 			case pairOld:
-				a.jobSwapped(ctx, s)
+				if !a.jobSwapped(ctx, s) {
+					return
+				}
 			case pairNew:
 				if err == nil {
 					err = errors.New("Tausch nicht ausgeführt")
 				}
-				a.jobDropPrepared(ctx)
 				a.jobRollbackEnd(ctx, s, "Nicht zurückgesetzt: "+err.Error()+". "+keptNew(j), true)
 				return
 			default:
@@ -704,60 +718,109 @@ func keptNew(j *ha.UpdateJob) string {
 	return "Die neue Version " + v + " und ihre Datenbank bleiben unverändert"
 }
 
-// jobRollbackEnd beendet das Zurücksetzen ohne Tausch. start: pdh wieder starten (es wurde gestoppt).
+// jobRollbackEnd beendet das Zurücksetzen ohne Tausch: Die neue Version bleibt. start: pdh wieder starten (es wurde gestoppt).
 func (a *updateAgent) jobRollbackEnd(ctx context.Context, s *singleJob, why string, start bool) {
+	s.RbStep, s.RbKept, s.RbWhy, s.RbStart = rbKeep, true, why, start
+	a.jobKeep(ctx, s)
+}
+
+// jobKeep schließt die Entscheidung „die neue Version bleibt“ ab. Zuerst steht sie auf dem Datenträger, dann erst fällt die
+// Sperre und startet pdh: Sonst spielte ein Neustart die Sicherung über das ein, was inzwischen gebucht wurde.
+func (a *updateAgent) jobKeep(ctx context.Context, s *singleJob) {
 	j := &s.Job
-	s.RbKept = true
-	j.Result += ". " + why
-	if start {
-		if err := a.jobHost(ctx, jobStartScript, nil); err != nil {
-			j.Result += "; PDH nicht wieder gestartet (" + err.Error() + ") – „sudo systemctl start pdh“"
+	if err := a.jobDecided(*s); err != nil {
+		a.jobRollbackWait(fmt.Errorf("Entscheidung für die neue Version nicht gespeichert: %w", err))
+		return
+	}
+	if _, present, _ := startLockGet(); present {
+		released, state, err := a.startLockRelease(ctx)
+		if err == nil && !released {
+			err = errNoPair
+		}
+		if err != nil {
+			a.jobRollbackWait(err)
+			return
+		}
+		if state == pairOld { // der Tausch ist doch noch durchgegangen
+			s.RbStep, s.RbKept, s.RbWhy, s.RbStart = rbScript, false, "", false
+			a.jobSwapped(ctx, s)
+			return
 		}
 	}
+	j.Result += ". " + s.RbWhy
+	if s.RbStart {
+		a.startDueSet()
+		if err := a.jobHost(ctx, jobStartScript, nil); err != nil {
+			j.Result += "; PDH noch nicht wieder gestartet (" + err.Error() + ") – der Update-Agent versucht es jede Minute, von Hand: „sudo systemctl start pdh“"
+		}
+	}
+	a.jobDropPrepared(ctx, s)
 	j.Result += ". Nächster Schritt am Server: „sudo journalctl -u pdh -u pdh-update-agent -n 100“, danach bitte von Hand prüfen. Die Sicherung von vor dem Update: " + s.Dump
 	log.Printf("update: ALARM: %s", j.Result)
 	a.jobUnlock(ctx, s)
 	a.jobFinish(s, ha.UpFailed, j.Result, j.MarkFaulty)
 }
 
+// jobDecided: nil nur, wenn nach einem Neustart niemand mehr zurücksetzt – die Entscheidung ist gespeichert oder, geht das
+// nicht, die Auftragsdatei fort.
+func (a *updateAgent) jobDecided(s singleJob) error {
+	err := a.jobPut(s)
+	if err == nil {
+		return nil
+	}
+	if rerr := os.Remove(singleJobFile()); rerr != nil && !errors.Is(rerr, os.ErrNotExist) {
+		return err
+	}
+	if serr := syncPath(drStateDir()); serr != nil {
+		return serr
+	}
+	log.Printf("update: Auftragsdatei entfernt, damit ein Neustart nicht noch einmal zurücksetzt")
+	return nil
+}
+
 // jobRollbackWait: gerade nicht feststellbar oder nicht möglich – der nächste Takt versucht es wieder.
 func (a *updateAgent) jobRollbackWait(err error) {
 	hint := ""
 	if _, present, _ := startLockGet(); present {
-		hint = ". " + startLockHint()
+		hint = ". " + startLockSay()
 	}
 	log.Printf("update: ALARM: Zurücksetzen wartet: %v%s", err, hint)
 	a.sleepFn()(30 * time.Second)
 }
 
-// jobRollbackResume stellt nach einer Unterbrechung fest, wo das Zurücksetzen steht: zuerst die Freigabeprüfung, dann die
-// Kennung der Datenbank. false = warten oder beendet.
+// jobRollbackResume stellt nach einer Unterbrechung fest, wo das Zurücksetzen steht. Es zählt, was da ist: Startsperre,
+// Kennung der Datenbank und Programm. false = warten oder beendet.
 func (a *updateAgent) jobRollbackResume(ctx context.Context, s *singleJob) bool {
-	if _, present, _ := startLockGet(); present {
-		released, state, err := a.startLockRelease(ctx)
+	if s.RbStep == rbKeep {
+		a.jobKeep(ctx, s)
+		return false
+	}
+	l, present, err := startLockGet()
+	legacy := !present && (s.RbStep == rbProgram || s.RbStep == rbRestore) && s.RbMadeDB == "" && a.oldProgramIn(s.Job.Old[jobSelf])
+	if legacy || s.RbStep == rbLegacy {
+		s.RbStep = rbLegacy
+		return true
+	}
+	if present {
+		state := ""
+		if err == nil {
+			state, err = a.startLockMatch(ctx, l)
+		}
 		switch {
 		case err != nil:
 			a.jobRollbackWait(err)
 			return false
-		case !released:
-			s.RbStep = rbSwap
-		case state == pairNew:
-			s.RbStep = rbStop // noch nichts getauscht: von vorn
-		case s.RbStep == rbScript || s.RbStep == rbVerify:
-			// die Sperre lag nach einem Stromausfall wieder da: pdh ist dann nicht von selbst gestartet
-			if err := a.jobHost(ctx, jobStartScript, nil); err != nil {
-				log.Printf("update: ALARM: pdh nicht gestartet: %v", err)
-			}
-		default:
-			a.jobSwapped(ctx, s)
+		case state != pairOld:
+			s.RbStep = rbSwap // unter der Sperre konnte pdh nicht starten: weiter tauschen, ohne sie vorher freizugeben
+			return true
 		}
-		return true
+		return a.jobSwapped(ctx, s)
 	}
 	switch s.RbStep {
-	case rbProgram, rbRestore, rbSwap:
-		s.RbStep = rbStop // ohne Sperre läuft pdh evtl. wieder: von vorn, jeder Schritt ist wiederholbar
+	case rbProgram, rbRestore:
+		s.RbStep = rbStop // jeder Schritt bis hier ist wiederholbar
 	}
-	if s.RbStep != rbStop || s.RbOldDB == "" {
+	if s.RbStep != rbSwap && (s.RbStep != rbStop || s.RbOldDB == "") {
 		return true
 	}
 	oid, err := a.dbOID(ctx, a.pdhEnv("PDH_DATABASE_NAME"))
@@ -765,30 +828,123 @@ func (a *updateAgent) jobRollbackResume(ctx context.Context, s *singleJob) bool 
 		a.jobRollbackWait(err)
 		return false
 	}
-	if oid != s.RbOldDB {
+	switch {
+	case s.RbOldDB != "" && oid == s.RbOldDB: // schon getauscht: nie noch einmal einspielen
+		if sum := a.programSum(); sum == "" || keptCommit(sum) != s.Job.Old[jobSelf] {
+			a.jobRollbackEnd(ctx, s, "Zurücksetzen nicht beendet: Die bisherige Datenbank ist schon zurück, in bin/pdh liegt aber nicht das bisherige Programm. "+
+				"Es wurde nichts weiter verändert", false)
+			return false
+		}
+		return a.jobSwapped(ctx, s)
+	case s.RbStep != rbSwap:
 		return true
-	}
-	// Die Datenbank ist schon getauscht: nie noch einmal einspielen.
-	if sum := a.programSum(); sum == "" || keptCommit(sum) != s.Job.Old[jobSelf] {
-		a.jobRollbackEnd(ctx, s, "Zurücksetzen nicht beendet: Die bisherige Datenbank ist schon zurück, in bin/pdh liegt aber nicht das bisherige Programm. "+
-			"Es wurde nichts weiter verändert", false)
+	case s.RbNewDB != "" && oid != s.RbNewDB, !a.newProgramIn(s.Job.Target):
+		a.jobRollbackEnd(ctx, s, "Nicht zurückgesetzt: Programm oder Datenbank wurden inzwischen ersetzt. Es wurde nichts verändert", false)
 		return false
 	}
-	a.jobSwapped(ctx, s)
-	return true
+	// Vor dem Tausch ohne Sperre unterbrochen: Seitdem kann jemand mit der neuen Version gearbeitet haben.
+	a.jobRollbackEnd(ctx, s, "Nicht zurückgesetzt: Es wurde vor dem Tausch unterbrochen, und das PDH war seitdem nicht gesperrt. "+keptNew(&s.Job), true)
+	return false
 }
 
-// jobSwapped: Bisheriges Programm und bisherige Datenbank sind da und frei. PDH startet sofort, der Rest läuft danach.
-func (a *updateAgent) jobSwapped(ctx context.Context, s *singleJob) {
-	s.RbStep = rbScript
+// jobSwapped: Bisheriges Programm und bisherige Datenbank sind da. Die Sperre fällt, PDH startet sofort, der Rest läuft
+// danach. false = die Sperre bleibt vorerst.
+func (a *updateAgent) jobSwapped(ctx context.Context, s *singleJob) bool {
+	if s.RbStep != rbVerify {
+		s.RbStep = rbScript
+	}
 	a.jobPut(*s)
+	released, state, err := a.startLockRelease(ctx)
+	if err == nil && (!released || state == pairNew) {
+		err = errNoPair
+	}
+	if err != nil {
+		a.jobRollbackWait(err)
+		return false
+	}
 	if err := a.jobHost(ctx, jobStartScript, nil); err != nil {
 		log.Printf("update: pdh nach dem Zurücksetzen noch nicht gestartet: %v", err)
 	}
+	return true
 }
 
-// jobSwap tauscht unter der Startsperre. Rückgabe ist das Paar, das danach nachweislich vorliegt und frei ist; "" = die
-// Sperre bleibt. err nennt, was nicht gelang.
+// jobLegacy bringt einen Auftrag von vor 0.82.545 zu Ende: Das bisherige Programm ist schon eingesetzt, die Datenbank noch
+// die neue. So darf pdh nicht laufen. Zurück geht es nur vorwärts – die neue Version ist nicht aufgehoben: pdh aus, Sperre,
+// Datenbank zurück, Tausch. Gelingt etwas nicht, bleiben Auftrag und Sperre, und pdh bleibt aus. false = warten.
+func (a *updateAgent) jobLegacy(ctx context.Context, s *singleJob) bool {
+	j := &s.Job
+	wait := func(err error) bool {
+		a.jobRollbackWait(fmt.Errorf("Zurücksetzen aus einer älteren Version: %w. Das PDH bleibt so lange aus: Bisheriges Programm und neue Datenbank passen nicht zusammen", err))
+		return false
+	}
+	if err := a.jobStopPDH(ctx); err != nil {
+		return wait(fmt.Errorf("PDH ließ sich nicht stoppen: %w", err))
+	}
+	if err := a.jobPut(*s); err != nil {
+		return wait(err)
+	}
+	if cluster, err := a.haMember(ctx); err != nil || cluster {
+		if err == nil {
+			err = errInCluster
+		}
+		return wait(err)
+	}
+	l, present, _ := startLockGet()
+	switch {
+	case !present:
+		if err := a.startLockArmed(ctx); err != nil {
+			return wait(err)
+		}
+		if err := writeStateJSON(startLockFile(), startLock{Wartung: true, Auftrag: j.ID, Hinweis: startLockLegacyHint()}); err != nil {
+			return wait(fmt.Errorf("Startsperre nicht geschrieben: %w", err))
+		}
+		if err := a.jobStopPDH(ctx); err != nil { // zwischen Stopp und Sperre konnte es noch starten
+			return wait(fmt.Errorf("PDH ließ sich nicht stoppen: %w", err))
+		}
+	case l.Auftrag != j.ID:
+		return wait(errors.New("die vorhandene Startsperre gehört nicht zu diesem Auftrag"))
+	}
+	if !a.oldProgramIn(j.Old[jobSelf]) {
+		return wait(errors.New("in bin/pdh liegt nicht mehr das bisherige Programm"))
+	}
+	if err := a.programSync(); err != nil {
+		return wait(err)
+	}
+	oid, err := a.dbOID(ctx, a.pdhEnv("PDH_DATABASE_NAME"))
+	if err == nil && oid == "" {
+		err = errors.New("die Datenbank fehlt")
+	}
+	if err != nil {
+		return wait(err)
+	}
+	swapped, err := a.jobLegacySwapped(ctx, j.PhaseAt)
+	if err != nil {
+		return wait(err)
+	}
+	// Das neue Programm kommt nicht zurück: Sein Paar trifft nie zu.
+	l = startLock{Old: startPair{a.programSum(), oid}, New: startPair{strings.Repeat("0", 64), "1"}, Auftrag: j.ID, Hinweis: startLockHint()}
+	if !swapped {
+		if err := a.jobRestorePrepare(ctx, s); err != nil {
+			return wait(err)
+		}
+		l.Old.DB, l.New.DB = s.RbMadeDB, oid
+	}
+	if err := l.valid(); err != nil {
+		return wait(err)
+	}
+	s.RbOldDB, s.RbNewDB = l.Old.DB, l.New.DB
+	if err := writeStateJSON(startLockFile(), l); err != nil { // ersetzt in einem Zug: gesperrt bleibt es durchgehend
+		return wait(fmt.Errorf("Startsperre nicht geschrieben: %w", err))
+	}
+	if swapped {
+		return a.jobSwapped(ctx, s)
+	}
+	s.RbStep = rbSwap
+	return true
+}
+
+// jobSwap tauscht unter der Startsperre. Rückgabe ist das Paar, das danach nachweislich vorliegt; "" = keines feststellbar.
+// Die Sperre bleibt: Sie fällt erst, wenn gespeichert ist, wie es weitergeht (jobSwapped, jobKeep). err nennt, was nicht gelang.
 func (a *updateAgent) jobSwap(ctx context.Context, s *singleJob) (state string, err error) {
 	l, present, err := startLockGet()
 	if err != nil {
@@ -805,13 +961,10 @@ func (a *updateAgent) jobSwap(ctx context.Context, s *singleJob) (state string, 
 	if err == nil {
 		err = a.jobSwapWork(ctx, s, l)
 	}
-	released, state, rerr := a.startLockRelease(ctx)
-	if released && state == "" { // nie entstanden oder von Hand entfernt: trotzdem messen
-		state, rerr = a.startLockMatch(ctx, l)
-	}
+	state, merr := a.startLockMatch(ctx, l)
 	if state == "" && err == nil {
-		if err = rerr; err == nil {
-			err = errors.New("Programm und Datenbank gehören zu keinem der beiden Stände")
+		if err = merr; err == nil {
+			err = errNoPair
 		}
 	}
 	return state, err
@@ -820,8 +973,11 @@ func (a *updateAgent) jobSwap(ctx context.Context, s *singleJob) (state string, 
 // jobSwapPlan prüft alles, was der Tausch braucht, und merkt sich die Kennungen. Ein Fehler heißt: nichts verändert.
 func (a *updateAgent) jobSwapPlan(ctx context.Context, s *singleJob) (startLock, error) {
 	var l startLock
-	if _, cluster, err := a.haCluster(ctx); err != nil || cluster {
-		return l, errors.New("Dieser Server gehört inzwischen zu einem Verbund")
+	switch cluster, err := a.haMember(ctx); {
+	case err != nil:
+		return l, err
+	case cluster:
+		return l, errInCluster
 	}
 	if !a.newProgramIn(s.Job.Target) {
 		return l, errors.New("In bin/pdh liegt nicht mehr die neue Version")

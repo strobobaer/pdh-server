@@ -55,6 +55,11 @@ func (a *updateAgent) newProgramIn(target string) bool {
 	return a.stageOf(target) == stageHalf || a.programIs(target)
 }
 
+// oldProgramIn: bin/pdh ist das bisherige Programm – auch wenn der Lauf vor dem Vermerk .eingesetzt abbrach.
+func (a *updateAgent) oldProgramIn(commit string) bool {
+	return a.programIs(commit) || commit != "" && keptCommit(a.programSum()) == commit
+}
+
 // keptPrograms: unverändert aufgehobene Programme, Commit → Prüfsumme. Beim Zurücksetzen hebt install_update.sh --program-back
 // auch das verdrängte neue Programm auf (.vorwaerts).
 func keptPrograms() map[string]string {

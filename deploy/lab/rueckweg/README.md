@@ -122,3 +122,18 @@ Ubuntu 24.04 (systemd 255, PostgreSQL 16) und 26.04 (systemd 259, PostgreSQL 18)
 `install_update.sh` und einem kleinen Ersatzprogramm statt des PDH: Tausch, Abbruch wegen nicht eingesetztem Programm und wegen unbrauchbarer Sicherung, Fall 2, Fall 4 und 5 zusammen
 (`docker kill`), Fall 4 ohne Auftrag, Fall 6 und die Ablehnungen aus Fall 7. Offen bleiben dort: das echte PDH samt `--rollback` mit
 Bau, Fall 3, das Wiederherstellen und ein echter Stromausfall (`docker kill` verliert keine ungeschriebenen Daten).
+
+## Wiederherstellung bricht ab
+
+Mit einer Grundsicherung auf einem Laufwerk `pdh-restore.sh` starten und die VM **hart ausschalten**, sobald „Spiele die Datenbank
+zurück“ erscheint. Einschalten, zwei Minuten warten, `stand`.
+
+Erwartet: PDH `inactive`, in `pdh-startsperre.json` steht `"wartung": true`, das Protokoll des Agenten nennt „Wiederherstellung nicht
+fertig“, sonst ändert er nichts. Skript noch einmal starten: Das PDH läuft, Sperre und Auftrag sind fort.
+
+## Auftrag eines älteren Agenten
+
+Im Ausgangsstand eine Version vor 0.82.545 einrichten und auf diesen Stand aktualisieren. Scheitert das, setzt noch der alte Agent
+zurück. VM hart ausschalten, sobald im Auftrag `"rb_step": "restore"` steht, dann den neuen Agenten einsetzen und starten.
+
+Erwartet: Das PDH wird gestoppt und gesperrt, die Sicherung eingespielt, getauscht, danach läuft die bisherige Version.

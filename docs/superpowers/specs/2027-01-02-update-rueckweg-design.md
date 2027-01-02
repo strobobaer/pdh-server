@@ -98,3 +98,14 @@ im Protokoll des Update-Agenten und in der Sperrdatei selbst.
 
 Wortlaut der Meldungen, Aufteilung der Dateien, Form der Kennung (OID der Datenbank oder gleichwertig), Zahl und
 Abstand der Wiederholungen.
+
+## Nachtrag nach der Prüfung (02.01.2027)
+
+- `pdh-restore.sh` und `pdh-ha-join.sh --voll` legen vor dem ersten zerstörenden Schritt immer eine Wartungssperre ohne Paare ab. Eine
+  Grundsicherung hat dieselbe Datenbank-Kennung wie vorher; ein Paar bewiese dann nichts.
+- „Die neue Version bleibt“ wird zuerst gespeichert (`rbKeep`), dann fällt die Sperre. War das PDH vor dem Tausch ohne Sperre, bleibt die
+  neue Version ebenfalls.
+- Gemessen und freigegeben wird unter der Sperre der Installationsskripte. Der Start danach wird wiederholt, bis das PDH läuft.
+- Ob ein Verbund besteht, sagt notfalls die gespeicherte Knotenliste. Nicht feststellbar: keine Freigabe.
+- Aufträge von vor 0.82.545 mit altem Programm und neuer Datenbank werden unter einer Sperre zu Ende gebracht. Nur dabei wird die
+  Sperrdatei einmal ersetzt (Wartung → Paare).

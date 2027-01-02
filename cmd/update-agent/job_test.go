@@ -50,7 +50,7 @@ func (r *jobRec) dbHost(script string, env map[string]string, out io.Writer) boo
 	}
 	db, rb := env["PDH_UPD_DB"], env["PDH_UPD_RB_DB"]
 	switch script {
-	case jobDBOIDScript, jobRbCreateScript, jobRbRestoreScript, jobRbRenameScript, jobRbDropScript:
+	case jobDBOIDScript, jobRbFailedScript, jobRbCreateScript, jobRbRestoreScript, jobRbRenameScript, jobRbDropScript:
 		if r.down {
 			return false
 		}
@@ -58,6 +58,12 @@ func (r *jobRec) dbHost(script string, env map[string]string, out io.Writer) boo
 	switch script {
 	case jobDBOIDScript:
 		_, _ = io.WriteString(out, "could not change directory to \"/root\": Permission denied\npdh-oid="+r.dbs[db]+"\n")
+	case jobRbFailedScript:
+		for n := range r.dbs {
+			if strings.Contains(n, "_fehlgeschlagen_") {
+				_, _ = io.WriteString(out, "pdh-db="+n+"\n")
+			}
+		}
 	case jobRbCreateScript:
 		r.oid++
 		r.dbs[rb] = strconv.Itoa(r.oid)
@@ -264,10 +270,11 @@ func (a *updateAgent) wireJobFakes(rec *jobRec, clk *jobClock) {
 	a.clock = clk.now
 	a.sleep = func(time.Duration) {}
 	a.jobManual = true
+	a.lockInstall = func() (func(), error) { return func() {}, nil }
 	a.freeSpace = func(string) (int64, bool) { return 10 << 30, true }
 	a.haRun = func(_ context.Context, script string, env map[string]string, out io.Writer) error {
 		// die Frage nach der Kennung steht nicht in der Befehlsfolge: Sie ändert nichts
-		if script != jobDBOIDScript && !rec.add(jobHostLabel(script), env) || !rec.dbHost(script, env, out) {
+		if script != jobDBOIDScript && script != jobRbFailedScript && !rec.add(jobHostLabel(script), env) || !rec.dbHost(script, env, out) {
 			return io.ErrUnexpectedEOF
 		}
 		return nil
@@ -500,7 +507,7 @@ func TestSingleJobRestoreFailureKeepsDatabase(t *testing.T) {
 	rec.fail["pg_restore"] = true
 	rollbackAfterFinish(t, a, clk, health)
 	got := rec.all()
-	if !strings.HasSuffix(got, "createdb | pg_restore | dropdb | start-pdh | psql-unlock") {
+	if !strings.HasSuffix(got, "createdb | pg_restore | start-pdh | dropdb | psql-unlock") {
 		t.Fatalf("Befehlsfolge: %s", got)
 	}
 	if v := a.jobView(); v.Phase != string(ha.UpFailed) || !strings.Contains(v.Result, "Sicherung nicht eingespielt") || !strings.Contains(v.Result, "unverändert") {

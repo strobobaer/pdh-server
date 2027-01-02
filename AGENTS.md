@@ -733,14 +733,19 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     `.bereit` fällt erst am Ende des Abschlusses, erst dann gilt `.built-commit` (= vollständig). Dateien in `bin/` öffnet root nie selbst
     (`owner_read`); eingesetzt wird die Kopie aus der Ablage (`programm.neu`, `programm.rueckweg`). Wer `bin/pdh` ersetzt, nimmt die Sperre
     `/run/pdh-install-update.lock` und lehnt bei offenem Auftrag ab. Neuer Ablauf zwischen Agent und Skript: `PDH_UPDATE_AGENT_PROTO` erhöhen.
-    **Update-Rückweg mit Startsperre** (Entwurf und Plan `2027-01-02-update-rueckweg`) mit 0.82.545 gebaut, keine Migration; Abbrüche und Stromausfall
-    in Containern mit systemd 255/259 und PostgreSQL 16/18 geprüft, offen Probe in der Wegwerf-VM (`deploy/lab/rueckweg/README.md`). Dauerregeln: Vor dem Tausch
-    ändert ein Fehler nichts, die neue Version bleibt (`jobRollbackEnd`); getauscht wird nur unter der Sperre (`jobSwap`). Die Sperre
-    (`/var/lib/pdh-dr/pdh-startsperre.json`) nennt nur die zwei gültigen Paare (Prüfsumme, OID), wird nie geändert und nie aus dem Auftrag gedeutet. Entfernt wird
-    sie nur von `startLockRelease`, das misst, was da ist; Ausnahme: `pdh-restore.sh` und `pdh-ha-join.sh --voll` über `install-update-agent.sh` am Ende. Ohne
-    lesbaren Auftrag ändert der Agent nie eine Datenbank (`startLockRecover`). Ob die Datenbank schon getauscht ist, sagt nur ihre OID (`RbOldDB`), nie der Schritt. Ob
-    systemd die Sperre beachtet, sagt nur `busctl` (`startLockArmed`); `systemctl show -p Asserts` nennt sie nicht. Wer `bin/pdh` ersetzt, lehnt bei Sperre ab
-    (außer `--program-back`). Jede neue Stelle im Tausch läuft durch `TestRollbackSurvivesPowerLossAnywhere`.
+    **Update-Rückweg mit Startsperre** (Entwurf und Plan `2027-01-02-update-rueckweg`) mit 0.82.545 gebaut, keine Migration; der Tausch ist
+    in Containern mit systemd 255/259 und PostgreSQL 16/18 geprüft, **offen: Probe in der Wegwerf-VM** (`deploy/lab/rueckweg/README.md`; Anwender: erst ohne Probe
+    mergen). Dauerregeln: Vor dem Tausch ändert ein Fehler nichts, die neue Version bleibt (`jobRollbackEnd`); getauscht wird nur unter der Sperre (`jobSwap`). **Erst
+    speichern, wie es weitergeht, dann freigeben oder starten** (`jobKeep`, `jobSwapped`): Ist „neue Version bleibt“ (`rbKeep`) entschieden oder war das PDH vor dem Tausch
+    ohne Sperre, wird nie mehr eingespielt. Die Sperre (`/var/lib/pdh-dr/pdh-startsperre.json`) nennt die zwei gültigen Paare (Prüfsumme, OID) und wird nie aus dem Auftrag
+    gedeutet. Entfernt wird sie nur von `startLockRelease`, das unter `/run/pdh-install-update.lock` misst, was da ist (die Sperre nie halten, während der Agent
+    `install_update.sh` aufruft). Ausnahme: `pdh-restore.sh` und `pdh-ha-join.sh --voll` legen vor dem ersten zerstörenden Schritt immer eine Wartungssperre **ohne
+    Paare** ab (`maintenance_begin`), die der Agent nie anfasst; `install-update-agent.sh` räumt sie am Ende ab. Eine Grundsicherung hat dieselbe OID wie die Datenbank
+    vorher – die OID allein beweist nach einer Wiederherstellung nichts. Ohne lesbaren Auftrag ändert der Agent nie eine Datenbank (`startLockRecover`). Ein ausstehender
+    Start steht in `pdh-start-offen.json`, bis das PDH läuft. Ob Verbund, sagt `haMember` (notfalls `cluster.json`); nicht feststellbar ist nie „Verbund“ und nie
+    „Einzelserver“. Aufträge von vor 0.82.545 bringt `jobLegacy` zu Ende. Löschen nur die selbst angelegte zweite Datenbank (`RbMadeDB`). Ob systemd die Sperre
+    beachtet, sagt nur `busctl` (`startLockArmed`); `systemctl show -p Asserts` nennt sie nicht. Wer `bin/pdh` ersetzt, lehnt bei Sperre ab (außer `--program-back`).
+    Jede neue Stelle läuft durch `TestRollbackSurvivesPowerLossAnywhere` und `TestRollbackKeepIsFinal`.
 
 31. **Druckvorschau überall** (Entwurf und Plan `2026-12-29-druckvorschau`) mit 0.82.503 gebaut (Migration 580, Recht
     `printers.pages`; `print_job.go`, `print_preview.go`, `print_seen.go`, `label_send.go`, `pdh-print.js`, pdf.js mitgeliefert); offen Browserprüfung am Testverbund und Probe an echten Druckern samt Handy.

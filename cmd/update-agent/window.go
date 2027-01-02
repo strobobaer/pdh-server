@@ -525,6 +525,52 @@ func (a *updateAgent) haCluster(ctx context.Context) (haVerbund, bool, error) {
 	return st, st.Configured && st.Mode != string(ha.Single), nil
 }
 
+var errInCluster = errors.New("Dieser Server gehört inzwischen zu einem Verbund")
+
+// haMember: Gehört dieser Server zu einem Verbund? Antwortet pdh-ha nicht, gilt seine gespeicherte Knotenliste. Ein Fehler
+// heißt „nicht feststellbar“ – nie „Verbund“ und nie „Einzelserver“.
+func (a *updateAgent) haMember(ctx context.Context) (bool, error) {
+	for i := 1; ; i++ {
+		_, cluster, err := a.haCluster(ctx)
+		if err == nil {
+			return cluster, nil
+		}
+		if cluster, ferr := haStoredCluster(); ferr == nil {
+			return cluster, nil
+		}
+		if i >= rbMaxTries || ctx.Err() != nil {
+			return false, fmt.Errorf("Ob dieser Server zu einem Verbund gehört, ist gerade nicht feststellbar (%w) – „sudo systemctl status pdh-ha“", err)
+		}
+		a.sleepFn()(10 * time.Second)
+	}
+}
+
+// haStoredCluster liest die Knotenliste von pdh-ha (cluster.json, cmd/pdh-ha/store.go): ab zwei Servern ein Verbund.
+func haStoredCluster() (bool, error) {
+	b, err := os.ReadFile(filepath.Join(haEtcDir(), "cluster.json"))
+	if err != nil {
+		return false, err
+	}
+	var c struct {
+		Nodes []struct {
+			Kind string `json:"kind"`
+		} `json:"nodes"`
+	}
+	if err := json.Unmarshal(b, &c); err != nil {
+		return false, err
+	}
+	n := 0
+	for _, x := range c.Nodes {
+		if x.Kind == "node" {
+			n++
+		}
+	}
+	if n == 0 {
+		return false, errors.New("cluster.json ohne Server")
+	}
+	return n > 1, nil
+}
+
 // ── Schnittstelle ─────────────────────────────────────────────────────────
 
 func refuseDocker(a *updateAgent, w http.ResponseWriter) bool {

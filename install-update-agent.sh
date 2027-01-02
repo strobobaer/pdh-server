@@ -96,6 +96,10 @@ esac
 start_lock=/var/lib/pdh-dr/pdh-startsperre.json
 update_job=/var/lib/pdh-dr/update-job.json
 if [[ "${PDH_STARTSPERRE_UEBERNEHMEN:-}" != 1 && ( -e "$start_lock" || -L "$start_lock" ) ]]; then
+    if grep -qs '"wartung": true' "$start_lock"; then
+        echo "Abbruch, nichts geaendert: Eine Wiederherstellung dieses Servers ist nicht fertig (Startsperre $start_lock). Zuerst das Skript pdh-restore.sh oder pdh-ha-join.sh (mit --voll) noch einmal starten." >&2
+        exit 1
+    fi
     echo "Abbruch, nichts geaendert: Das PDH ist angehalten (Startsperre $start_lock), ein Zuruecksetzen ist noch nicht fertig. Zuerst 'sudo systemctl restart pdh-update-agent', dann 'sudo journalctl -u pdh-update-agent -n 50' - weiter im Handbuch, Kapitel Versionen & Updates." >&2
     exit 1
 fi
@@ -264,7 +268,7 @@ systemctl enable pdh-update-agent
 # Datenbank und Programm sind neu und gehoeren zusammen: Sperre und alter Auftrag fallen, bevor Agent und PDH starten - der
 # Agent setzte sonst das alte Zuruecksetzen fort.
 if [[ "${PDH_STARTSPERRE_UEBERNEHMEN:-}" == 1 ]]; then
-    rm -f "$update_job"
+    rm -f "$update_job" /var/lib/pdh-dr/pdh-start-offen.json
     rm -f "$start_lock"
     sync
 fi

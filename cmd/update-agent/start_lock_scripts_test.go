@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -24,7 +25,7 @@ func scriptPart(t *testing.T, s, from, to string) string {
 	if k < 0 {
 		t.Fatalf("%q fehlt nach %q", to, from)
 	}
-	return strings.ReplaceAll(s[i:i+k+len(to)], "/var/lib/pdh-dr/", "dr/")
+	return strings.NewReplacer("/var/lib/pdh-dr/", "dr/", "/etc/systemd/system", "units").Replace(s[i : i+k+len(to)])
 }
 
 type lockScripts struct {
@@ -45,7 +46,7 @@ func newLockScripts(t *testing.T, bash, agent string) *lockScripts {
 	for n, c := range map[string]string{
 		"agent": agent + "\n", "dr/pdh-startsperre.json": "{}", "dr/update-job.json": "{}", "repo/bin/pdh": "alt", "log": "",
 		"stub/sync": "#!/usr/bin/env bash\n", "stub/runuser": "#!/usr/bin/env bash\nshift 3\nexec \"$@\"\n",
-		"stub/systemctl": "#!/usr/bin/env bash\necho \"$1\" >> log\ncase \"$1\" in\nshow) cat agent ;;\nstop) [ -e fest ] || echo inactive > agent ;;\nstart) echo active > agent ;;\nesac\n",
+		"stub/systemctl": "#!/usr/bin/env bash\necho \"$1\" >> log\ncase \"$1\" in\nshow) cat agent ;;\nstop) [ -e fest ] || echo inactive > agent ;;\nstart) echo active > agent ;;\ndaemon-reload) [ ! -e kaputt ] ;;\nesac\n",
 	} {
 		if err := os.WriteFile(filepath.Join(l.dir, n), []byte(c), 0o755); err != nil {
 			t.Fatal(err)
@@ -111,8 +112,8 @@ func TestInstallAgentRefusesStartLock(t *testing.T) {
 func TestRescueScriptsTakeStartLock(t *testing.T) {
 	bash := newFinishEnv(t).bash
 	for name, order := range map[string][]string{
-		"pdh-restore.sh": {"read -r -p \"Fortfahren?", "\nstop_agent\n", "apt-get install", "DB_TOUCHED=1\n", `systemctl stop "postgresql@`, "-delete", "\nsetup_agent \"$REPO\"\n"},
-		"pdh-ha-join.sh": {"replica-init --confirm-host", "setup_agent /opt/pdh-server", "systemctl restart pdh-ha"},
+		"pdh-restore.sh": {"read -r -p \"Fortfahren?", "\nstop_agent\n", "apt-get install", "\nmaintenance_begin\n", "systemctl stop pdh ", "is-active --quiet pdh;", `systemctl stop "postgresql@`, "-delete", "\nsetup_agent \"$REPO\"\n"},
+		"pdh-ha-join.sh": {`"$confirm" == "$(hostname)"`, `before="$(data_id`, "\n  maintenance_begin\n", "replica-init --confirm-host", "then maintenance_undo; fi", "setup_agent /opt/pdh-server", "systemctl restart pdh-ha"},
 	} {
 		s := strings.ReplaceAll(readRepoFile(t, "../../scripts/"+name), "\r", "")
 		body := s[strings.Index(s, "\nsetup_agent() {"):]
@@ -162,5 +163,95 @@ func TestRescueScriptsTakeStartLock(t *testing.T) {
 				t.Errorf("%s: älterer Stand: %v %s %s", name, ok, out, l.read("log"))
 			}
 		}
+	}
+}
+
+// Vor dem ersten zerstörenden Schritt liegt immer eine Wartungssperre, auch wenn vorher keine da war. Bricht das Skript davor ab,
+// ist alles wie zuvor. Danach tut der Agent nichts: Eine Grundsicherung hat dieselbe Kennung wie die Datenbank vorher.
+func TestRescueScriptsLockBeforeDestroying(t *testing.T) {
+	bash := newFinishEnv(t).bash
+	for _, name := range []string{"pdh-restore.sh", "pdh-ha-join.sh"} {
+		s := strings.ReplaceAll(readRepoFile(t, "../../scripts/"+name), "\r", "")
+		part := scriptPart(t, s, "# Startsperre des Update-Agenten", "\n  bash \"$script\"\n}\n")
+		const lock, job = "dr/pdh-startsperre.json", "dr/update-job.json"
+		begin := part + "stop_agent\nmaintenance_begin\n"
+
+		for before, c := range map[string]string{"ohne Sperre": "", "mit Sperre": `{"old":{}}`, "Wartung": "{\n  \"wartung\": true\n}"} {
+			l := newLockScripts(t, bash, "active")
+			l.write(job, "auftrag")
+			l.write("dr/pdh-start-offen.json", "{}")
+			if l.write(lock, c); c == "" {
+				_ = os.Remove(filepath.Join(l.dir, lock))
+			}
+			// nicht einzurichten: nichts verändert, der Agent läuft wieder
+			l.write("kaputt", "")
+			if out, ok := l.run(begin); ok || !strings.Contains(out, "unverändert") || l.read(lock) != c || l.read(job) != "auftrag" || l.read("agent") != "active" {
+				t.Errorf("%s %s: %v %s %q %q", name, before, ok, out, l.read(lock), l.read(job))
+			}
+			_ = os.Remove(filepath.Join(l.dir, "kaputt"))
+			// zurückgenommen, weil die Datenbank unberührt ist
+			if out, ok := l.run(begin + "maintenance_undo\nfail aus"); ok || l.read("agent") != "active" || l.read(job) != "auftrag" ||
+				before != "Wartung" && l.read(lock) != c || before == "Wartung" && !strings.Contains(l.read(lock), "wartung") {
+				t.Errorf("%s %s: zurückgenommen: %s %q %q", name, before, out, l.read(lock), l.read(job))
+			}
+			// Abbruch nach dem Einspielen
+			out, ok := l.run(begin + "false")
+			if ok || !l.has(lock) || l.has(job) || l.has("dr/pdh-start-offen.json") || l.read("agent") != "inactive" || !strings.Contains(out, "noch einmal starten") {
+				t.Fatalf("%s %s: Abbruch: %s %q", name, before, out, l.read(lock))
+			}
+
+			// Zusatzdatei wortgleich mit der des Agenten
+			const unit = "units/pdh.service.d/50-pdh-startsperre.conf"
+			got := l.read(unit)
+			if out, ok := l.run("export PDH_UPD_LOCK=" + lock + " PDH_UPD_UNIT_DIR=agentunits\n" + startUnitAddScript); !ok {
+				t.Fatal(out)
+			}
+			if want := l.read("agent" + unit); got == "" || got != want {
+				t.Errorf("%s: Zusatzdatei %q, Agent %q", name, got, want)
+			}
+
+			// Der Agent startet, mit Auftrag im Speicher oder ohne: Er rührt nichts an.
+			b, _ := os.ReadFile(filepath.Join(l.dir, lock))
+			for _, withJob := range []bool{false, true} {
+				w := newRbWorld(t)
+				w.rec.stage.after([]string{"--program-back", jobOldSHA})
+				if !withJob {
+					_ = os.Remove(singleJobFile())
+				}
+				if err := os.WriteFile(startLockFile(), b, 0o600); err != nil {
+					t.Fatal(err)
+				}
+				w.running = false
+				w.bootLegacy()
+				for i := 0; i < 3; i++ {
+					w.a.jobStep(context.Background())
+					if w.a.startLockRecover(context.Background()) {
+						t.Fatal("freigegeben")
+					}
+				}
+				if len(w.hits) != 0 || w.running || lockBytes(t) != string(b) || w.rec.dbs["pdh"] != "100" || len(w.rec.dbs) != 1 {
+					t.Fatalf("%s: Agent hat eingegriffen: %s %v", name, w.rec.all(), w.rec.dbs)
+				}
+				if h := startLockSay(); !strings.Contains(h, "Wiederherstellung nicht fertig") || !strings.Contains(h, name) {
+					t.Errorf("%s: Hinweis %q", name, h)
+				}
+				if _, err := w.a.startSingleJob(context.Background(), "knopf", true); err == nil {
+					t.Error("neues Update unter der Wartungssperre")
+				}
+			}
+		}
+	}
+}
+
+// Ist der Datenordner nach einem Fehler noch derselbe, war nichts zerstört.
+func TestJoinScriptKnowsUntouchedData(t *testing.T) {
+	l := newLockScripts(t, newFinishEnv(t).bash, "active")
+	part := scriptPart(t, strings.ReplaceAll(readRepoFile(t, "../../scripts/pdh-ha-join.sh"), "\r", ""), "data_id() {", "\n}\n")
+	out, ok := l.run(part + `mkdir d; a="$(data_id d)"; [[ -n "$a" ]]
+mv d d.alt; mkdir d; b="$(data_id d)"; [[ "$a" != "$b" ]]
+rmdir d; mv d.alt d; [[ "$(data_id d)" == "$a" ]]
+touch d.kopie-laeuft; [[ -z "$(data_id d)" && -z "$(data_id "")" && -z "$(data_id fehlt)" ]]`)
+	if !ok {
+		t.Fatal(out)
 	}
 }

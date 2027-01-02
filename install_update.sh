@@ -254,6 +254,10 @@ if [[ "$mode" == "systemd" ]]; then
     start_lock=/var/lib/pdh-dr/pdh-startsperre.json
     (( EUID == 0 )) || start_lock="${PDH_START_LOCK_FILE:-$start_lock}"
     if [[ -z "$program_back" && ( -e "$start_lock" || -L "$start_lock" ) ]]; then
+        if grep -qs '"wartung": true' "$start_lock"; then
+            echo "Abbruch, nichts geaendert: Eine Wiederherstellung dieses Servers ist nicht fertig (Startsperre $start_lock). Zuerst das Skript pdh-restore.sh oder pdh-ha-join.sh (mit --voll) noch einmal starten." >&2
+            exit 1
+        fi
         echo "Abbruch, nichts geaendert: Das PDH ist angehalten (Startsperre $start_lock), ein Zuruecksetzen ist noch nicht fertig. Zuerst 'sudo systemctl restart pdh-update-agent', dann 'sudo journalctl -u pdh-update-agent -n 50' - weiter im Handbuch, Kapitel Versionen & Updates." >&2
         exit 1
     fi
