@@ -730,14 +730,17 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     Testverbund und an einem echten Einzelserver. Der Schutz wirkt erst beim Update **nach** 0.82.500 (davor bauen altes Skript und alter Agent).
     Dauerregeln: `bin/pdh` ersetzt im Update nur `swap_in`, unmittelbar vor dem Neustart; was bereitliegt oder läuft, sagen die Prüfsummen in
     `/var/lib/pdh-build/stage` (`.bereit`, `.eingesetzt`, `.rueckweg`; Agent liest sie in `stage.go`), nie Dateinamen oder der Quelltext;
-    `.bereit` fällt erst am Ende des Abschlusses, erst dann gilt `.built-commit` (= vollständig). Im Rückweg kommt das alte Programm vor der
-    Datenbank zurück (`jobProgramBack`); ohne altes Programm wird die Datenbank nie zurückgespielt. Dateien in `bin/` öffnet root nie selbst
+    `.bereit` fällt erst am Ende des Abschlusses, erst dann gilt `.built-commit` (= vollständig). Dateien in `bin/` öffnet root nie selbst
     (`owner_read`); eingesetzt wird die Kopie aus der Ablage (`programm.neu`, `programm.rueckweg`). Wer `bin/pdh` ersetzt, nimmt die Sperre
     `/run/pdh-install-update.lock` und lehnt bei offenem Auftrag ab. Neuer Ablauf zwischen Agent und Skript: `PDH_UPDATE_AGENT_PROTO` erhöhen.
-    **Eigenes Paket „Update-Rückweg“** (Anwender 01.01.2027: herausgelöst): erst Kurzentwurf und Probe an einem echten Einzelserver. Der verworfene Stand mit Startsperre liegt im
-    Zweig `feat/kleinrest` (nur lokal); Prüfungen fanden dort zuletzt noch kritische Fälle (Auftragsdatei fehlt, Datenbankdienst weg, Skripte beim Wiederherstellen).
-    Folgepunkt (bestand schon vorher): Lässt sich das PDH beim Zurücksetzen nicht stoppen oder die Datenbank nicht zurückspielen, wird
-    danach trotzdem das alte Programm eingesetzt (`rbStop`/`rbRestore` in `job.go`); Programm und Datenbank passen dann nicht zusammen.
+    **Update-Rückweg mit Startsperre** (Entwurf und Plan `2027-01-02-update-rueckweg`) mit 0.82.545 gebaut, keine Migration; Abbrüche und Stromausfall
+    in Containern mit systemd 255/259 und PostgreSQL 16/18 geprüft, offen Probe in der Wegwerf-VM (`deploy/lab/rueckweg/README.md`). Dauerregeln: Vor dem Tausch
+    ändert ein Fehler nichts, die neue Version bleibt (`jobRollbackEnd`); getauscht wird nur unter der Sperre (`jobSwap`). Die Sperre
+    (`/var/lib/pdh-dr/pdh-startsperre.json`) nennt nur die zwei gültigen Paare (Prüfsumme, OID), wird nie geändert und nie aus dem Auftrag gedeutet. Entfernt wird
+    sie nur von `startLockRelease`, das misst, was da ist; Ausnahme: `pdh-restore.sh` und `pdh-ha-join.sh --voll` über `install-update-agent.sh` am Ende. Ohne
+    lesbaren Auftrag ändert der Agent nie eine Datenbank (`startLockRecover`). Ob die Datenbank schon getauscht ist, sagt nur ihre OID (`RbOldDB`), nie der Schritt. Ob
+    systemd die Sperre beachtet, sagt nur `busctl` (`startLockArmed`); `systemctl show -p Asserts` nennt sie nicht. Wer `bin/pdh` ersetzt, lehnt bei Sperre ab
+    (außer `--program-back`). Jede neue Stelle im Tausch läuft durch `TestRollbackSurvivesPowerLossAnywhere`.
 
 31. **Druckvorschau überall** (Entwurf und Plan `2026-12-29-druckvorschau`) mit 0.82.503 gebaut (Migration 580, Recht
     `printers.pages`; `print_job.go`, `print_preview.go`, `print_seen.go`, `label_send.go`, `pdh-print.js`, pdf.js mitgeliefert); offen Browserprüfung am Testverbund und Probe an echten Druckern samt Handy.
@@ -926,8 +929,7 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
    ungespeicherte Eingaben; die KI legt auch beim Abschließen **keinen** Zeitvorschlag mit Beginn im Vormonat an; gebuchte Zeit
    bleibt im abgelegten Protokoll-PDF weg; für verknüpfte Handys (QR-Anmeldung) **Widget nachbauen**.
 
-8. Reihenfolge (Anwender 01.01.2027): nach QR-Anmeldung (0.82.542) und Antworten (0.82.543) als Nächstes **Update-Rückweg** (erst
-   Kurzentwurf). Grafana-Dashboards zuerst für **Störungen und Stillstand, Wartung und Termine, Material und Lager**. Die App-Farben
+8. Reihenfolge (Anwender 01.01.2027): nach QR-Anmeldung (0.82.542) und Antworten (0.82.543) **Update-Rückweg** (mit 0.82.545 gebaut). Grafana-Dashboards zuerst für **Störungen und Stillstand, Wartung und Termine, Material und Lager**. Die App-Farben
    (`D:\pdh-app`, Zweig `claude/vorgangsfarben`, nur lokal) gehen **zusammen mit der QR-Anmeldung** der App zu GitHub.
 
 9. Aufteilung App (Anwender 01.01.2027): Die **Erstanmeldung der App per QR-Code** (angemeldet im PDH einen QR-Code zeigen, die App

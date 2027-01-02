@@ -10,6 +10,13 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.545] – 2027-01-02
+
+### Behoben
+
+- Update auf einem einzelnen Server: Scheitert ein Update, kommen bisheriges Programm und bisherige Datenbank nur noch zusammen zurück. Geht das nicht, bleibt die neue Version mit ihrer Datenbank, und die Meldung nennt den Grund und den nächsten Schritt.
+- Fällt beim Zurücksetzen der Strom aus, startet das PDH erst wieder, wenn Programm und Datenbank zusammenpassen. Der Update-Agent bringt das von selbst zu Ende; was du sonst tun kannst, steht im Handbuch unter „Versionen & Updates“.
+
 ## [0.82.544] – 2027-01-01
 
 ### Neu
