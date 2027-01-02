@@ -113,6 +113,7 @@ func (h *Handler) AppWebPage(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", appWebTypes[".html"])
 		w.Header().Set("Cache-Control", "private, no-store")
 		page = bytes.Replace(page, []byte(appWebBaseTag), []byte(`<base href="`+appWebBuildPath+b.ID+`/">`), 1)
+		page = bytes.Replace(page, []byte("</head>"), []byte(h.branding().startHead()+"</head>"), 1)
 		_, _ = w.Write(bytes.Replace(page, []byte("</body>"), []byte(h.appWebUserSwitch(r)+"</body>"), 1))
 		return
 	}
@@ -181,10 +182,9 @@ func (h *Handler) AppWebPackageSaveWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	noTransferDeadline(w)
-	r.Body = http.MaxBytesReader(w, r.Body, appWebMax+1<<20)
 	ctx := r.Context()
 	old := h.appWebBuild(ctx)
-	b, err := appWebReceive(r)
+	b, err := appWebReceive(w, r)
 	switch {
 	case errors.Is(err, errAppWebBad), errors.Is(err, errAppWebBig), errors.Is(err, errAppWebEmpty):
 		h.renderAppDevices(w, r, http.StatusUnprocessableEntity, nil, tr(h.requestLang(r), err.Error()))
@@ -222,7 +222,8 @@ func (h *Handler) AppWebPackageSaveWeb(w http.ResponseWriter, r *http.Request) {
 }
 
 // appWebReceive nimmt die hochgeladene Datei an. nil ohne Fehler = entfernen gewünscht.
-func appWebReceive(r *http.Request) (*appWebBuild, error) {
+func appWebReceive(w http.ResponseWriter, r *http.Request) (*appWebBuild, error) {
+	r.Body = http.MaxBytesReader(w, r.Body, appWebMax+1<<20)
 	mr, err := r.MultipartReader()
 	if err != nil {
 		return nil, errAppWebEmpty

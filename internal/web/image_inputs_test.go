@@ -23,7 +23,7 @@ var (
 		"inventory.gohtml":                 1, // Barcode fotografieren: wird ausgelesen, nicht gespeichert
 		"inventory_scan.gohtml":            4, // Lieferschein/Teil fotografieren: eigene Aufbereitung
 		"qr_approve.gohtml":                1, // QR-Code vom PC scannen: wird ausgelesen, nicht gespeichert
-		"server_config.gohtml":             3, // Logo, Anmelde- und Arbeitsflächen-Hintergrund (Server prüft Größe und Bildinhalt selbst)
+		"server_config.gohtml":             4, // Logo, Startbild der App, Anmelde- und Arbeitsflächen-Hintergrund (Server prüft Größe und Bildinhalt selbst)
 		"terminal_slide_form.gohtml":       1, // Folie des Terminals (Wandbild, volle Auflösung)
 		"tooling_change.gohtml":            2, // Code scannen (Einsatzstelle, Werkzeug): wird ausgelesen, nicht gespeichert
 		"widgets/avatar_edit.gohtml":       1, // Profilbild
@@ -40,7 +40,7 @@ var (
 		"readings_import.gohtml":         1, // Messwerte aus Datei (CSV/Excel), kein Bild
 		"m365.gohtml":                    2, // Office-Vorlagen
 		"server_config.gohtml":           1, // YAML
-		"app_devices.gohtml":             1, // PDH-App für Android (APK), kein Bild
+		"app_devices.gohtml":             2, // PDH-App für Android (APK) und Web-App (ZIP), kein Bild
 		"tia_block.gohtml":               1, // SCL/DB-Quelle
 		"widgets/internet_access.gohtml": 3, // Stammzertifikat, eigenes Zertifikat und Schlüssel, kein Bild
 		"widgets/vpn.gohtml":             1, // Konfigurationsdatei

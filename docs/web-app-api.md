@@ -21,3 +21,11 @@ Quelle im Server: `internal/web/app_web.go` (Anmeldung), `app_web_package.go` (A
 - `app.use` ist nicht nötig. Melden darf, wer es auch am PC darf. `app.forms` gilt weiter.
 - `GET /me` enthält zusätzlich `web`: `desktop` (darf ins volle PDH) und `db_key` (Schlüssel für den Speicher dieser
   Person im Browser; nicht im Browser ablegen).
+
+## Startbild (ab 0.82.551)
+
+Der Server setzt vor `</head>` der `index.html` die CSS-Variablen `--pdh-start` (Bild, fehlt ohne Bild), `--pdh-start-fit`, `--pdh-start-alpha`,
+`--pdh-start-logo` (`none`, sobald es ein Bild gibt), `--pdh-start-in`, `--pdh-start-hold` und `--pdh-start-out`. Die Anmeldeseite unter der Adresse der
+Web-App und `index.html` erlauben beide den Übergang zwischen Seiten (`@view-transition`); Browser ohne diese Funktion wechseln ohne Überblendung. Das
+Startbild der App (`#laden`) bleibt, bis die App `pdhStartDone()` ruft, spätestens 15 Sekunden nach ihrem Start. Ältere ZIP-Dateien beachten die
+Variablen nicht und laufen unverändert weiter.
