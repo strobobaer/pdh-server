@@ -474,3 +474,54 @@ func TestAppStartAssign(t *testing.T) {
 		t.Error("vergebener Vorgang steht noch in der Liste")
 	}
 }
+
+// Das Cockpit im Browser zeigt die Kacheln der App, ohne App-Gerät und ohne das Recht an der App.
+func TestStartCockpitWeb(t *testing.T) {
+	tmpl := loadTestTemplates(t)
+	s := newAppStartEnv(t)
+	s.deny(permToolingView, permToolingEdit)
+	s.h.tmpl, s.h.jwtSecret, s.h.rbac = tmpl, "test", s.rb
+	s.h.users = users.NewService(users.NewRepository(s.pool), "test", 1)
+	id := s.id(`INSERT INTO faults (title, severity, status, infrastructure_id, created_by) VALUES ($1, 'critical', 'detected', $2::uuid, $3::uuid) RETURNING id::text`,
+		s.title("Web"), s.infra, s.other)
+	own := s.id(`INSERT INTO tasks (title, status, infrastructure_id, created_by, assigned_to) VALUES ($1, 'open', $2::uuid, $3::uuid, $4::uuid) RETURNING id::text`,
+		s.title("Meine"), s.infra, s.other, s.uid)
+	web := chi.NewRouter()
+	web.Get("/cockpit", s.h.StartPage)
+	web.Get("/cockpit/meine", s.h.StartPage)
+	web.Get("/cockpit/kacheln", s.h.StartTilesWeb)
+	get := func(path string, want int) string {
+		t.Helper()
+		var role string
+		_ = s.pool.QueryRow(s.ctx, `SELECT role::text FROM users WHERE id = $1::uuid`, s.uid).Scan(&role)
+		rec := httptest.NewRecorder()
+		web.ServeHTTP(rec, withUser(httptest.NewRequest("GET", path, nil), &users.User{ID: s.uid, Role: users.Role(role)}))
+		if rec.Code != want {
+			t.Fatalf("%s: %d statt %d: %s", path, rec.Code, want, rec.Body.String())
+		}
+		return rec.Body.String()
+	}
+	if b := get("/cockpit", 200); !strings.Contains(b, `id="sk"`) || !strings.Contains(b, `data-user="`) {
+		t.Error("rahmen fehlt")
+	}
+	b := get("/cockpit/kacheln", 200)
+	for _, want := range []string{`sk-red" data-sk-tile="fault"`, `data-sk-fault="` + id + `"`, `href="/cockpit/meine"`} {
+		if !strings.Contains(b, want) {
+			t.Errorf("fehlt: %s", want)
+		}
+	}
+	if strings.Contains(b, `data-sk-tile="assign"`) || strings.Contains(b, `data-sk-tile="tooling"`) {
+		t.Errorf("kachel ohne Recht: %s", b)
+	}
+	s.exec(`UPDATE users SET broker_faults = true WHERE id = $1::uuid`, s.uid)
+	if !strings.Contains(get("/cockpit/kacheln", 200), `data-sk-tile="assign"`) {
+		t.Error("zuweisen fehlt für Broker")
+	}
+	if !strings.Contains(get("/cockpit/meine", 200), "/tasks/"+own) {
+		t.Error("eigene Aufgabe fehlt")
+	}
+	s.deny(workViewPerms["fault"]...)
+	if b := get("/cockpit/kacheln", 200); strings.Contains(b, id) || strings.Contains(b, `data-sk-tile="fault"`) {
+		t.Error("störung trotz fehlendem Recht")
+	}
+}

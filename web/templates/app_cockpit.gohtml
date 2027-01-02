@@ -25,7 +25,7 @@
   <div class="ac-main">
     <div class="card">
       <div class="card-title"><span><i class="ti ti-layout-grid"></i> {{t "Startbildschirm der App"}}</span></div>
-      <p class="rec-sub" style="margin-bottom:var(--sp-2)">{{t "Wähle, welche Kacheln die App beim Öffnen zeigt, und ordne sie mit den Pfeilen. Jede Kachel ist ein Knopf. Was du nicht öffnen darfst, zeigt die App nicht."}}</p>
+      <p class="rec-sub" style="margin-bottom:var(--sp-2)">{{t "Wähle, welche Kacheln die App beim Öffnen zeigt, und ordne sie mit den Pfeilen. Jede Kachel ist ein Knopf. Was du nicht öffnen darfst, zeigt die App nicht."}} {{t "Dieselben Kacheln zeigt das PDH im Browser."}} <a href="/cockpit">{{t "Cockpit im Browser öffnen"}}</a></p>
       <ul class="ac-list" data-ac-list>
         {{range .Tiles}}<li class="ac-row" data-icon="{{.Icon}}" data-label="{{t .Label}}"{{if not .On}} data-off{{end}}>
           <label><input type="checkbox" name="tile" value="{{.Key}}"{{if .On}} checked{{end}}><i class="ti {{.Icon}}" aria-hidden="true"></i><span>{{t .Label}}<span class="rec-sub" style="display:block">{{t .Hint}}</span></span></label>

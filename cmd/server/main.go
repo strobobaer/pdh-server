@@ -581,7 +581,7 @@ func main() {
 	})
 
 	// App-Symbole (Favicon, Apple-Touch-Icon, Manifest) - oeffentlich
-	icons := web.AppIconHandler()
+	icons := webHandler.BrandIcons(web.AppIconHandler()) // mit dem Firmenlogo, wenn eines hinterlegt ist
 	for _, name := range web.AppIconFiles {
 		r.Handle("/"+name, icons)
 	}

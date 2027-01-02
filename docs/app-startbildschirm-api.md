@@ -54,3 +54,9 @@ Quelle: `internal/web/app_assign.go`. Darf verteilen: Broker ihre Arten (Benutze
   `people` (`id`, `name`, `other` = nicht Instandhaltung), `groups` (`id`, `name`). 403 ohne Recht.
 - `POST /assign/{type}/{id}`: `{"target": "me" | "u:<id>" | "g:<id>"}`, Antwort `label` (wem; leer bei einer Wiederholung). 409 `app_conflict` =
   inzwischen vergeben, 422 = Ablehnung mit `error`.
+
+## 6. Dasselbe im Browser (ab 0.82.546)
+
+`internal/web/cockpit_start.go`: `/cockpit` zeigt dieselben Kacheln im PDH, `/cockpit/kacheln` liefert sie als HTML. An Handy und Tablet steht das Cockpit
+auf der Startseite über den Widgets. `GET /branding` nennt dazu
+`background` (Pfad oder leer), `background_cover` (Deckkraft der Grundfarbe darüber in Prozent) und `background_fit` (`cover`, `contain`). Wer hier eine Kachel ergänzt, ergänzt auch `startTileURL`.

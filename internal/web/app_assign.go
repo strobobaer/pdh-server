@@ -33,14 +33,13 @@ func (h *Handler) appAssignKinds(r *http.Request) []string {
 
 // appUnassigned: die freien Vorgänge der Arten, die Person verteilen und Gerät zeigen darf.
 func (h *Handler) appUnassigned(r *http.Request) []unassignedGroup {
-	dev := appDevice(r)
 	if crewOf(r.Context()) != nil {
 		return nil
 	}
 	admin := h.canManageRoles(r)
 	var out []unassignedGroup
 	for _, g := range h.brokerUnassigned(r.Context(), r, getUser(r).ID, appAssignLimit, admin, admin) {
-		if g.CanAssign && appKindAllowed(dev, g.Kind) {
+		if g.CanAssign && appKindOn(r, g.Kind) {
 			out = append(out, g)
 		}
 	}
@@ -49,7 +48,7 @@ func (h *Handler) appUnassigned(r *http.Request) []unassignedGroup {
 
 func (h *Handler) appMayAssign(r *http.Request) bool {
 	for _, k := range h.appAssignKinds(r) {
-		if appKindAllowed(appDevice(r), k) {
+		if appKindOn(r, k) {
 			return true
 		}
 	}
@@ -86,7 +85,7 @@ func (h *Handler) AppAssignAPI(w http.ResponseWriter, r *http.Request) {
 	if !h.appLibraryGate(w, r, func(r *http.Request) bool {
 		for _, k := range h.appAssignKinds(r) {
 			if k == kind {
-				return appKindAllowed(appDevice(r), k)
+				return appKindOn(r, k)
 			}
 		}
 		return false

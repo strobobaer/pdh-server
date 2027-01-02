@@ -162,10 +162,10 @@ func (h *Handler) AppCockpitAPI(w http.ResponseWriter, r *http.Request) {
 		appUnavailable(w, err, "cockpit", "", "startbildschirm: zusammenstellung")
 		return
 	}
-	lang, dev := h.requestLang(r), appDevice(r)
+	lang := h.requestLang(r)
 	tiles := []map[string]any{}
 	for _, k := range keys {
-		if !h.appTileMay(r, k, func(kind string) bool { return appKindAllowed(dev, kind) }) {
+		if !h.appTileMay(r, k, func(kind string) bool { return appKindOn(r, kind) }) {
 			continue
 		}
 		t, _ := appTileByKey(k)
@@ -180,11 +180,15 @@ func (h *Handler) AppCockpitAPI(w http.ResponseWriter, r *http.Request) {
 		tiles = append(tiles, it)
 	}
 	out := map[string]any{"tiles": tiles, "new_faults": []map[string]any{}}
-	if appKindAllowed(dev, "fault") && h.appSees(r, "fault") {
+	if appKindOn(r, "fault") && h.appSees(r, "fault") {
 		if list, err := h.appNewFaults(r); err != nil { // die Kacheln gehen vor
 			componentLog("app").Error().Err(err).Msg("startbildschirm: neue störungen laden")
 		} else {
-			out["new_faults"] = list
+			items := []map[string]any{}
+			for _, f := range list {
+				items = append(items, map[string]any{"id": f.ID, "title": f.Title, "priority": f.Priority, "asset": f.Asset, "created_at": f.At.UTC().Format(time.RFC3339)})
+			}
+			out["new_faults"] = items
 		}
 	}
 	terminalJSON(w, http.StatusOK, out)
@@ -275,11 +279,17 @@ func (h *Handler) appTileLoad(r *http.Request, key string) (appTileValue, error)
 	return appTileValue{}, nil
 }
 
+// appKindOn: Art am Gerät freigegeben? Ohne App-Gerät (PDH im Browser, cockpit_start.go) gelten nur die Rechte der Person.
+func appKindOn(r *http.Request, kind string) bool {
+	dev := appDevice(r)
+	return dev == nil || appKindAllowed(dev, kind)
+}
+
 // appWorkKindsOf: Vorgangsarten, die Gerät und Person sehen.
 func (h *Handler) appWorkKindsOf(r *http.Request) []string {
 	var out []string
 	for _, k := range appWorkKinds {
-		if appKindAllowed(appDevice(r), k) && h.appSees(r, k) {
+		if appKindOn(r, k) && h.appSees(r, k) {
 			out = append(out, k)
 		}
 	}
@@ -307,9 +317,14 @@ func (h *Handler) appOpenCount(r *http.Request, kind string) (c appOpenCounts, e
 	return c, err
 }
 
+type appNewFault struct {
+	ID, Title, Priority, Asset string
+	At                         time.Time
+}
+
 // appNewFaults: Störungen, die noch niemand begonnen hat, aus den letzten 24 Stunden, die neueste zuerst; eigene Meldungen
 // nicht. Welche davon die Person schon gesehen hat, merkt sich die App.
-func (h *Handler) appNewFaults(r *http.Request) ([]map[string]any, error) {
+func (h *Handler) appNewFaults(r *http.Request) ([]appNewFault, error) {
 	_, from, args := h.appOpenFrom(r, "fault")
 	args = append(args, getUser(r).ID)
 	rows, err := h.db.Query(r.Context(), `SELECT r.id::text, r.title, r.severity::text, COALESCE(i.name, ''), r.created_at`+from+
@@ -319,14 +334,13 @@ func (h *Handler) appNewFaults(r *http.Request) ([]map[string]any, error) {
 		return nil, err
 	}
 	defer rows.Close()
-	out := []map[string]any{}
+	var out []appNewFault
 	for rows.Next() {
-		var id, title, prio, asset string
-		var at time.Time
-		if err := rows.Scan(&id, &title, &prio, &asset, &at); err != nil {
+		var x appNewFault
+		if err := rows.Scan(&x.ID, &x.Title, &x.Priority, &x.Asset, &x.At); err != nil {
 			return nil, err
 		}
-		out = append(out, map[string]any{"id": id, "title": title, "priority": prio, "asset": asset, "created_at": at.UTC().Format(time.RFC3339)})
+		out = append(out, x)
 	}
 	return out, rows.Err()
 }
@@ -395,7 +409,7 @@ type appCockpitPageData struct {
 // AppCockpitPage: GET /app/cockpit.
 func (h *Handler) AppCockpitPage(w http.ResponseWriter, r *http.Request) {
 	lang := h.requestLang(r)
-	if !h.hasPerm(r, permAppUse) || !h.appIsPerson(r) {
+	if !h.appIsPerson(r) {
 		http.Error(w, tr(lang, "Keine Berechtigung."), http.StatusForbidden)
 		return
 	}
@@ -442,7 +456,7 @@ func (h *Handler) AppCockpitSaveWeb(w http.ResponseWriter, r *http.Request) {
 	_ = r.ParseForm()
 	action := r.PostForm.Get("action")
 	firm := action == "firm" || action == "firm_reset"
-	if !h.hasPerm(r, permAppUse) || !h.appIsPerson(r) || (firm && !h.coreMay(r, permUIDefaults)) {
+	if !h.appIsPerson(r) || (firm && !h.coreMay(r, permUIDefaults)) {
 		http.Error(w, tr(lang, "Keine Berechtigung."), http.StatusForbidden)
 		return
 	}

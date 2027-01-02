@@ -92,7 +92,7 @@ func TestAppPublicAPI(t *testing.T) {
 		}
 		var b map[string]string
 		e.must(json.Unmarshal(rec.Body.Bytes(), &b))
-		for _, k := range []string{"name", "logo", "theme", "theme_color", "style", "font", "rev"} {
+		for _, k := range []string{"name", "logo", "theme", "theme_color", "style", "font", "background", "background_cover", "background_fit", "rev"} {
 			if _, ok := b[k]; !ok {
 				t.Errorf("branding ohne Feld %s", k)
 			}
