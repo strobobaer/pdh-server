@@ -31,6 +31,87 @@ warn() { printf '\033[1;33m! %s\033[0m\n' "$*"; }
 fail() { printf '\033[1;31m✘ %s\033[0m\n' "$*" >&2; exit 1; }
 usage() { sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; }
 
+# Startsperre des Update-Agenten: Solange sie liegt, startet das PDH nicht. Dieses Skript ersetzt Datenbank und Programm,
+# deshalb räumt es Sperre und Auftrag ab – erst am Ende. Bricht es vorher ab, bleibt die Sperre, ein neuer Lauf räumt sie ab.
+START_LOCK=/var/lib/pdh-dr/pdh-startsperre.json
+UPDATE_JOB=/var/lib/pdh-dr/update-job.json
+START_DUE=/var/lib/pdh-dr/pdh-start-offen.json
+AGENT_STOPPED=0 DB_TOUCHED=0
+stop_agent() {
+  local was
+  was="$(systemctl show -p ActiveState --value pdh-update-agent 2>/dev/null || true)"
+  systemctl stop pdh-update-agent >/dev/null 2>&1 || true
+  case "$(systemctl show -p ActiveState --value pdh-update-agent 2>/dev/null || true)" in
+    inactive | failed) ;;
+    *) fail "Der Update-Agent ließ sich nicht stoppen. $UNCHANGED Nächster Schritt: sudo systemctl status pdh-update-agent" ;;
+  esac
+  if [[ "$was" == active || "$was" == activating ]]; then AGENT_STOPPED=1; fi
+}
+agent_exit() { # bei Abbruch: ohne Eingriff in die Datenbank läuft der Agent weiter, sonst bleibt er aus
+  (( $1 != 0 )) || return 0
+  if (( DB_TOUCHED )); then
+    warn "Nicht fertig: Die Startsperre bleibt liegen, das PDH startet nicht. Auch der Update-Agent bleibt so lange aus. Nächster Schritt: Ursache beheben und dieses Skript noch einmal starten."
+  elif (( AGENT_STOPPED )); then
+    systemctl start pdh-update-agent >/dev/null 2>&1 || warn "Update-Agent nicht wieder gestartet: sudo systemctl start pdh-update-agent"
+  fi
+}
+trap 'agent_exit $?' EXIT
+# Ein früherer Lauf ist mitten im Ersetzen abgebrochen: Dann ist nichts „unverändert“, auch wenn dieser Lauf früh scheitert.
+UNCHANGED="Datenbank und Programm sind unverändert."
+if grep -qs '"wartung": true' "$START_LOCK"; then
+  DB_TOUCHED=1 UNCHANGED="Eine frühere Wiederherstellung ist noch nicht fertig."
+fi
+# Vor dem ersten Schritt, der die Datenbank ersetzt: eine Wartungssperre, immer. Sie nennt keine Paare, deshalb gibt der Agent sie
+# nie frei und setzt nie etwas ein – auch nach einem Stromausfall. Eine Grundsicherung hat dieselbe Kennung wie die alte Datenbank:
+# Mit einer gewöhnlichen Sperre oder dem alten Auftrag spielte er die Sicherung von vor dem Update darüber.
+START_UNIT_DIR=/etc/systemd/system/pdh.service.d
+LOCK_BEFORE=""
+maintenance_begin() {
+  local d f="$START_UNIT_DIR/50-pdh-startsperre.conf"
+  d="$(dirname "$START_LOCK")"
+  { [[ -d "$d" ]] || mkdir -p -m 0700 "$d"; } && mkdir -p "$START_UNIT_DIR" \
+    && printf '[Unit]\n# Nicht starten, solange das Zurücksetzen Programm und Datenbank tauscht (Update-Agent)\nAssertPathExists=!%s\n' "$START_LOCK" >"$f.neu" \
+    && chmod 0644 "$f.neu" && sync "$f.neu" && mv -f "$f.neu" "$f" && sync "$START_UNIT_DIR" && systemctl daemon-reload \
+    || fail "Startsperre für das PDH nicht eingerichtet ($f). $UNCHANGED"
+  rm -f "$START_LOCK.vorher" "$UPDATE_JOB.vorher"
+  if grep -qs '"wartung": true' "$START_LOCK"; then LOCK_BEFORE=wartung
+  elif [[ -e "$START_LOCK" ]]; then LOCK_BEFORE=ja; cp -p "$START_LOCK" "$START_LOCK.vorher" || fail "Vorhandene Startsperre nicht gesichert. $UNCHANGED"
+  else LOCK_BEFORE=nein; fi
+  (umask 077; printf '{\n  "wartung": true,\n  "hinweis": "%s"\n}\n' \
+    "Wiederherstellung nicht fertig, das PDH startet deshalb nicht. Nächster Schritt: das Skript pdh-restore.sh erneut starten. Es räumt diese Sperre am Ende selbst ab." \
+    >"$START_LOCK.neu") && sync "$START_LOCK.neu" && mv -f "$START_LOCK.neu" "$START_LOCK" && sync "$d" \
+    || fail "Startsperre nicht geschrieben ($START_LOCK). $UNCHANGED"
+  DB_TOUCHED=1
+  if [[ -e "$UPDATE_JOB" ]]; then mv -f "$UPDATE_JOB" "$UPDATE_JOB.vorher" || { maintenance_undo; fail "Offener Update-Auftrag nicht beiseitegelegt ($UPDATE_JOB). $UNCHANGED"; }; fi
+  rm -f "$START_DUE"
+  sync
+}
+maintenance_undo() { # Datenbank nachweislich unberührt: alles wie vorher
+  if [[ -e "$UPDATE_JOB.vorher" ]]; then mv -f "$UPDATE_JOB.vorher" "$UPDATE_JOB"; fi
+  case "$LOCK_BEFORE" in
+    ja) mv -f "$START_LOCK.vorher" "$START_LOCK" ;;
+    nein) rm -f "$START_LOCK" ;;
+  esac
+  sync
+  if [[ "$LOCK_BEFORE" != wartung ]]; then DB_TOUCHED=0; fi
+}
+setup_agent() { # PDH-Ordner (gehört pdh): PDH und Agent bauen und starten
+  local script="$1/install-update-agent.sh"
+  if grep -q PDH_STARTSPERRE_UEBERNEHMEN "$script"; then
+    PDH_STARTSPERRE_UEBERNEHMEN=1 bash "$script"
+    return
+  fi
+  # Älterer Stand, der die Sperre nicht kennt: Ohne Programm kann bis zum Ende seines Baus nichts Falsches starten.
+  runuser -u pdh -- rm -f "$1/bin/pdh"
+  [[ ! -e "$1/bin/pdh" ]] || fail "$1/bin/pdh ließ sich nicht entfernen – PDH nicht eingerichtet."
+  sync
+  rm -f "$UPDATE_JOB" "$START_DUE"
+  sync # erst dauerhaft ohne Auftrag, dann ohne Sperre
+  rm -f "$START_LOCK"
+  sync
+  bash "$script"
+}
+
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --from) FROM="${2:-}"; shift 2 ;;
@@ -195,6 +276,8 @@ if (( ! YES )); then
   [[ "$answer" == ja ]] || fail "Abgebrochen."
 fi
 
+stop_agent
+
 # ── 2. Postgres in der Version der Sicherung ─────────────────────────────
 info "Installiere Postgres $PGVER …"
 apt-get update -qq
@@ -213,6 +296,13 @@ DATA="/var/lib/postgresql/$PGVER/main"
 
 # ── 3. Datenbank zurückspielen (Grundsicherung + WAL bis zum Zeitpunkt) ──
 info "Spiele die Datenbank zurück …"
+maintenance_begin
+# Das PDH liefe sonst mit dem alten Programm an der zurückgespielten Datenbank weiter; starten kann es jetzt nicht mehr.
+systemctl stop pdh >/dev/null 2>&1 || true
+if systemctl is-active --quiet pdh; then
+  maintenance_undo
+  fail "Das PDH ließ sich nicht stoppen. $UNCHANGED Nächster Schritt: sudo systemctl status pdh"
+fi
 systemctl stop "postgresql@$PGVER-main" || true
 find "$DATA" -mindepth 1 -delete
 tar -xzf "$FROM/base/$NAME/base.tar.gz" -C "$DATA"
@@ -350,7 +440,9 @@ fi
 systemctl daemon-reload
 systemctl enable pdh >/dev/null 2>&1
 # baut PDH und Update-Agent, startet beide (pdh wird dabei neu gestartet)
-bash "$REPO/install-update-agent.sh"
+setup_agent "$REPO"
+DB_TOUCHED=0 AGENT_STOPPED=0
+rm -f "$START_LOCK.vorher" "$UPDATE_JOB.vorher"
 ok "PDH läuft (systemctl status pdh)"
 
 # ── 5. Nextcloud ─────────────────────────────────────────────────────────

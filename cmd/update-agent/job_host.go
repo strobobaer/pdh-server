@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"os"
@@ -65,7 +66,7 @@ const (
 
 // Zurückspielen der Datenbank (R17): in eine frische Datenbank <db>_rueckweg
 // als Benutzer postgres (Eigentümer und Rechte aus der Sicherung), dann – nur
-// mit gestopptem pdh – Tausch der Namen in einem Rutsch; die gescheiterte
+// mit gestopptem pdh und unter der Startsperre – Tausch der Namen in einem Rutsch; die gescheiterte
 // Datenbank bleibt als <db>_fehlgeschlagen_<Zeit> zur Untersuchung. Scheitert
 // ein Schritt vor dem Tausch, bleibt die Datenbank unberührt. Namen nur über
 // Umgebung und psql-Variablen.
@@ -77,7 +78,7 @@ pgsu() { runuser -u postgres -- "$@"; }
 const jobRbCreateScript = jobRbPrelude + `pgsu psql -X -q -d postgres -v ON_ERROR_STOP=1 -v db="$PDH_UPD_DB" -v rb="$PDH_UPD_RB_DB" <<'SQL'
 SELECT pg_get_userbyid(datdba) AS owner, pg_encoding_to_char(encoding) AS enc, datcollate AS coll, datctype AS ctype
   FROM pg_database WHERE datname = :'db' \gset
-DROP DATABASE IF EXISTS :"rb";
+DROP DATABASE IF EXISTS :"rb" WITH (FORCE);
 CREATE DATABASE :"rb" WITH TEMPLATE template0 OWNER :"owner" ENCODING :'enc' LC_COLLATE :'coll' LC_CTYPE :'ctype';
 SQL
 `
@@ -87,13 +88,16 @@ const jobRbRestoreScript = jobRbPrelude + `test -s "$PDH_UPD_DUMP"
 pgsu pg_restore --exit-on-error -d "$PDH_UPD_RB_DB" < "$PDH_UPD_DUMP"
 `
 
-const jobRbTerminateScript = jobRbPrelude + `pgsu psql -X -q -d postgres -v ON_ERROR_STOP=1 -v db="$PDH_UPD_DB" <<'SQL'
-SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = :'db' AND pid <> pg_backend_pid();
+// Rest der zweiten Datenbank entfernen, wenn das Zurücksetzen abgebrochen ist (Platz).
+const jobRbDropScript = jobRbPrelude + `pgsu psql -X -q -d postgres -v ON_ERROR_STOP=1 -v rb="$PDH_UPD_RB_DB" <<'SQL'
+DROP DATABASE IF EXISTS :"rb" WITH (FORCE);
 SQL
 `
 
-// Beide Umbenennungen in einer Transaktion: entweder beide oder keine.
+// Beide Umbenennungen in einer Transaktion: entweder beide oder keine. synchronous_commit: Was danach zu sehen ist, steht auch
+// auf dem Datenträger – sonst fiele die Startsperre, und ein Stromausfall nähme den Tausch zurück.
 const jobRbRenameScript = jobRbPrelude + `pgsu psql -X -q -d postgres -v ON_ERROR_STOP=1 -v db="$PDH_UPD_DB" -v rb="$PDH_UPD_RB_DB" -v failed="$PDH_UPD_FAILED_DB" <<'SQL'
+SET synchronous_commit = on;
 SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname IN (:'db', :'rb') AND pid <> pg_backend_pid();
 BEGIN;
 ALTER DATABASE :"db" RENAME TO :"failed";
@@ -213,16 +217,22 @@ func (a *updateAgent) jobDBEnv() (map[string]string, error) {
 
 // jobHost: Skript auf dem Host; Fehler mit der letzten Ausgabezeile.
 func (a *updateAgent) jobHost(ctx context.Context, script string, env map[string]string) error {
+	_, err := a.jobHostOut(ctx, script, env)
+	return err
+}
+
+// jobHostOut: wie jobHost, mit der Ausgabe (auch Meldungen auf stderr).
+func (a *updateAgent) jobHostOut(ctx context.Context, script string, env map[string]string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Minute)
 	defer cancel()
 	out := &limitedBuffer{}
 	if err := a.haRunFn()(ctx, script, env, out); err != nil {
 		if msg := lastLine(out.String()); msg != "" {
-			return errors.New(msg)
+			return "", errors.New(msg)
 		}
-		return err
+		return "", err
 	}
-	return nil
+	return out.String(), nil
 }
 
 // jobScript: install_update.sh mit Schaltern. Läuft gerade ein anderer Lauf, wartet jeder Schritt außer dem Bau
@@ -368,29 +378,131 @@ func pgName(base, suffix string) string {
 	return base + suffix
 }
 
-// jobRestoreDB: Datenbank aus der Sicherung vor dem Update zurückspielen (R17).
-func (a *updateAgent) jobRestoreDB(ctx context.Context, s *singleJob) error {
+// jobRbEnv: Namen für den Rückweg.
+func (a *updateAgent) jobRbEnv(s *singleJob) (map[string]string, error) {
 	db := a.pdhEnv("PDH_DATABASE_NAME")
 	if db == "" {
-		return errors.New("PDH_DATABASE_NAME fehlt in /etc/pdh/update-agent.env (bzw. der .env des PDH) – im PDH-Ordner sudo ./install-update-agent.sh ausführen")
+		return nil, errors.New("PDH_DATABASE_NAME fehlt in /etc/pdh/update-agent.env (bzw. der .env des PDH) – im PDH-Ordner sudo ./install-update-agent.sh ausführen")
 	}
-	env := map[string]string{
+	rb := pgName(db, "_rueckweg")
+	if rb == db { // ein Name mit 63 Zeichen, der schon so endet: nie die produktive löschen
+		return nil, errors.New("Der Name der Datenbank lässt keinen zweiten Namen für den Rückweg zu")
+	}
+	return map[string]string{
 		"PDH_UPD_DB":        db,
-		"PDH_UPD_RB_DB":     pgName(db, "_rueckweg"),
+		"PDH_UPD_RB_DB":     rb,
 		"PDH_UPD_FAILED_DB": pgName(db, "_fehlgeschlagen_"+a.now().Format("200601021504")),
 		"PDH_UPD_DUMP":      s.Dump,
+	}, nil
+}
+
+// jobRestoreCreate legt die zweite Datenbank leer an (R17). Ein Rest von früher wird ersetzt, die produktive nie angefasst.
+func (a *updateAgent) jobRestoreCreate(ctx context.Context, s *singleJob) error {
+	s.RbMadeDB = ""
+	env, err := a.jobRbEnv(s)
+	if err != nil {
+		return err
 	}
-	for _, step := range []struct{ script, what string }{
-		{jobRbCreateScript, "Datenbank für den Rückweg nicht angelegt"},
-		{jobRbRestoreScript, "Sicherung nicht eingespielt"},
-		{jobRbTerminateScript, "Verbindungen nicht getrennt"},
-		{jobRbRenameScript, "Datenbanken nicht getauscht"},
-	} {
-		if err := a.jobHost(ctx, step.script, env); err != nil {
-			return fmt.Errorf("%s (bisherige Datenbank unverändert): %w", step.what, err)
-		}
+	if err := a.jobHost(ctx, jobRbCreateScript, env); err != nil {
+		return fmt.Errorf("Datenbank für den Rückweg nicht angelegt: %w", err)
+	}
+	oid, err := a.dbOID(ctx, env["PDH_UPD_RB_DB"])
+	if err == nil && oid == "" {
+		err = errors.New("sie fehlt danach")
+	}
+	if err != nil {
+		return fmt.Errorf("Datenbank für den Rückweg nicht angelegt: %w", err)
+	}
+	s.RbMadeDB = oid
+	if err := a.jobPut(*s); err != nil {
+		return fmt.Errorf("Stand des Auftrags nicht gespeichert: %w", err)
 	}
 	return nil
+}
+
+// jobRestoreLoad spielt die Sicherung von vor dem Update in die zweite Datenbank ein.
+func (a *updateAgent) jobRestoreLoad(ctx context.Context, s *singleJob) error {
+	env, err := a.jobRbEnv(s)
+	if err != nil {
+		return err
+	}
+	log.Printf("update: Sicherung von vor dem Update wird in eine zweite Datenbank eingespielt – das kann lange dauern, das PDH ist so lange aus")
+	if err := a.jobHost(ctx, jobRbRestoreScript, env); err != nil {
+		return fmt.Errorf("Sicherung nicht eingespielt: %w", err)
+	}
+	return nil
+}
+
+// jobDropPrepared entfernt nach einem Abbruch die zweite Datenbank (Platz) – nur die, die dieser Auftrag angelegt hat. Ein
+// Fehler stört nicht.
+func (a *updateAgent) jobDropPrepared(ctx context.Context, s *singleJob) {
+	if s.RbMadeDB == "" {
+		return
+	}
+	env, err := a.jobRbEnv(s)
+	if err == nil {
+		var oid string
+		if oid, err = a.dbOID(ctx, env["PDH_UPD_RB_DB"]); err == nil && oid == s.RbMadeDB {
+			err = a.jobHost(ctx, jobRbDropScript, env)
+		}
+	}
+	if err != nil {
+		log.Printf("update: zweite Datenbank nicht entfernt: %v", err)
+	}
+}
+
+// Eine Zeile je weggestellter Datenbank eines früheren Rückwegs.
+const jobRbFailedScript = jobRbPrelude + `pgsu psql -X -q -A -t -d postgres -v ON_ERROR_STOP=1 <<'SQL'
+SELECT 'pdh-db=' || datname FROM pg_database WHERE position('_fehlgeschlagen_' in datname) > 0;
+SQL
+`
+
+var dbNameLineRe = regexp.MustCompile(`(?m)^pdh-db=(.*?)\r?$`)
+
+// jobLegacySwapped: Hat der ältere Agent die Datenbank in diesem Zurücksetzen (Beginn since) schon getauscht? Dann liegt die
+// neue als <db>_fehlgeschlagen_<Zeit> daneben.
+func (a *updateAgent) jobLegacySwapped(ctx context.Context, since time.Time) (bool, error) {
+	out, err := a.jobHostOut(ctx, jobRbFailedScript, nil)
+	if err != nil {
+		return false, fmt.Errorf("Datenbank nicht erreichbar: %w", err)
+	}
+	db, from := a.pdhEnv("PDH_DATABASE_NAME"), since.In(a.now().Location()).Format("200601021504")
+	for _, m := range dbNameLineRe.FindAllStringSubmatch(out, -1) {
+		_, at, _ := strings.Cut(m[1], "_fehlgeschlagen_")
+		if len(at) == len(from) && at >= from && m[1] == pgName(db, "_fehlgeschlagen_"+at) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// jobSwapDB tauscht die Namen. Maßgeblich ist, welche Datenbank danach den produktiven Namen trägt – nicht die Antwort.
+func (a *updateAgent) jobSwapDB(ctx context.Context, s *singleJob) error {
+	for i := 1; ; i++ {
+		env, err := a.jobRbEnv(s)
+		if err != nil {
+			return err
+		}
+		oid, err := a.dbOID(ctx, env["PDH_UPD_RB_DB"])
+		if err == nil && oid != s.RbOldDB {
+			return errors.New("Datenbanken nicht getauscht: Die zurückgespielte Datenbank fehlt")
+		}
+		if err == nil {
+			err = a.jobHost(ctx, jobRbRenameScript, env)
+			now, oerr := a.dbOID(ctx, env["PDH_UPD_DB"])
+			if oerr == nil && now == s.RbOldDB {
+				return nil
+			}
+			if err == nil {
+				err = errors.New("der Name zeigt noch auf die andere Datenbank")
+			}
+		}
+		if i >= rbMaxTries {
+			return fmt.Errorf("Datenbanken nicht getauscht: %w", err)
+		}
+		log.Printf("update: Datenbanken nicht getauscht (Versuch %d): %v", i, err)
+		a.sleepFn()(10 * time.Second)
+	}
 }
 
 func (a *updateAgent) freeSpaceFn() func(string) (int64, bool) {

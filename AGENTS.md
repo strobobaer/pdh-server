@@ -730,14 +730,23 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     Testverbund und an einem echten Einzelserver. Der Schutz wirkt erst beim Update **nach** 0.82.500 (davor bauen altes Skript und alter Agent).
     Dauerregeln: `bin/pdh` ersetzt im Update nur `swap_in`, unmittelbar vor dem Neustart; was bereitliegt oder läuft, sagen die Prüfsummen in
     `/var/lib/pdh-build/stage` (`.bereit`, `.eingesetzt`, `.rueckweg`; Agent liest sie in `stage.go`), nie Dateinamen oder der Quelltext;
-    `.bereit` fällt erst am Ende des Abschlusses, erst dann gilt `.built-commit` (= vollständig). Im Rückweg kommt das alte Programm vor der
-    Datenbank zurück (`jobProgramBack`); ohne altes Programm wird die Datenbank nie zurückgespielt. Dateien in `bin/` öffnet root nie selbst
+    `.bereit` fällt erst am Ende des Abschlusses, erst dann gilt `.built-commit` (= vollständig). Dateien in `bin/` öffnet root nie selbst
     (`owner_read`); eingesetzt wird die Kopie aus der Ablage (`programm.neu`, `programm.rueckweg`). Wer `bin/pdh` ersetzt, nimmt die Sperre
     `/run/pdh-install-update.lock` und lehnt bei offenem Auftrag ab. Neuer Ablauf zwischen Agent und Skript: `PDH_UPDATE_AGENT_PROTO` erhöhen.
-    **Eigenes Paket „Update-Rückweg“** (Anwender 01.01.2027: herausgelöst): erst Kurzentwurf und Probe an einem echten Einzelserver. Der verworfene Stand mit Startsperre liegt im
-    Zweig `feat/kleinrest` (nur lokal); Prüfungen fanden dort zuletzt noch kritische Fälle (Auftragsdatei fehlt, Datenbankdienst weg, Skripte beim Wiederherstellen).
-    Folgepunkt (bestand schon vorher): Lässt sich das PDH beim Zurücksetzen nicht stoppen oder die Datenbank nicht zurückspielen, wird
-    danach trotzdem das alte Programm eingesetzt (`rbStop`/`rbRestore` in `job.go`); Programm und Datenbank passen dann nicht zusammen.
+    **Update-Rückweg mit Startsperre** (Entwurf und Plan `2027-01-02-update-rueckweg`) mit 0.82.550 gebaut, keine Migration; der Tausch ist
+    in Containern mit systemd 255/259 und PostgreSQL 16/18 geprüft, **offen: Probe in der Wegwerf-VM** (`deploy/lab/rueckweg/README.md`; Anwender: erst ohne Probe
+    mergen). Dauerregeln: Vor dem Tausch ändert ein Fehler nichts, die neue Version bleibt (`jobRollbackEnd`); eingespielt und getauscht wird nur unter der Sperre (`jobRestoreLocked`, `jobSwap`): zweite Datenbank leer
+    anlegen, sperren, einspielen; `rbSwap` ist erst gespeichert, wenn ganz eingespielt ist. **Erst
+    speichern, wie es weitergeht, dann freigeben oder starten** (`jobKeep`, `jobSwapped`): Ist „neue Version bleibt“ (`rbKeep`) entschieden oder fehlt eine
+    schon gesetzte Sperre (`RbOldDB`), wird nie mehr eingespielt. Die Sperre (`/var/lib/pdh-dr/pdh-startsperre.json`) nennt die zwei gültigen Paare (Prüfsumme, OID) und wird nie aus dem Auftrag
+    gedeutet; ersetzt wird sie nur in einem Zug (`startLockSet`). Entfernt wird sie nur von `startLockRelease`, das unter `/run/pdh-install-update.lock` misst, was da ist (die Sperre nie halten, während der Agent
+    `install_update.sh` aufruft). Ausnahme: `pdh-restore.sh` und `pdh-ha-join.sh --voll` legen vor dem ersten zerstörenden Schritt immer eine Wartungssperre **ohne
+    Paare** ab (`maintenance_begin`), die der Agent nie anfasst; `install-update-agent.sh` räumt sie am Ende ab. Eine Grundsicherung hat dieselbe OID wie die Datenbank
+    vorher – die OID allein beweist nach einer Wiederherstellung nichts. Ohne lesbaren Auftrag ändert der Agent nie eine Datenbank (`startLockRecover`). Ein ausstehender
+    Start steht in `pdh-start-offen.json`, bis das PDH läuft (nicht speicherbar: trotzdem freigeben, vorher die zweite Datenbank entfernen). Ob Verbund, sagt `haMember` (notfalls `cluster.json`); nicht feststellbar ist nie „Verbund“ und nie
+    „Einzelserver“. Aufträge von vor 0.82.550 bringt `jobLegacy` zu Ende. Löschen nur die selbst angelegte zweite Datenbank (`RbMadeDB`). Ob systemd die Sperre
+    beachtet, sagt nur `busctl` (`startLockArmed`); `systemctl show -p Asserts` nennt sie nicht. Wer `bin/pdh` ersetzt, lehnt bei Sperre ab (außer `--program-back`).
+    Jede neue Stelle läuft durch `TestRollbackSurvivesPowerLossAnywhere` und `TestRollbackKeepIsFinal`.
 
 31. **Druckvorschau überall** (Entwurf und Plan `2026-12-29-druckvorschau`) mit 0.82.503 gebaut (Migration 580, Recht
     `printers.pages`; `print_job.go`, `print_preview.go`, `print_seen.go`, `label_send.go`, `pdh-print.js`, pdf.js mitgeliefert); offen Browserprüfung am Testverbund und Probe an echten Druckern samt Handy.
@@ -926,8 +935,7 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
    ungespeicherte Eingaben; die KI legt auch beim Abschließen **keinen** Zeitvorschlag mit Beginn im Vormonat an; gebuchte Zeit
    bleibt im abgelegten Protokoll-PDF weg; für verknüpfte Handys (QR-Anmeldung) **Widget nachbauen**.
 
-8. Reihenfolge (Anwender 01.01.2027): nach QR-Anmeldung (0.82.542) und Antworten (0.82.543) als Nächstes **Update-Rückweg** (erst
-   Kurzentwurf). Grafana-Dashboards zuerst für **Störungen und Stillstand, Wartung und Termine, Material und Lager**. Die App-Farben
+8. Reihenfolge (Anwender 01.01.2027): nach QR-Anmeldung (0.82.542) und Antworten (0.82.543) **Update-Rückweg** (mit 0.82.550 gebaut). Grafana-Dashboards zuerst für **Störungen und Stillstand, Wartung und Termine, Material und Lager**. Die App-Farben
    (`D:\pdh-app`, Zweig `claude/vorgangsfarben`, nur lokal) gehen **zusammen mit der QR-Anmeldung** der App zu GitHub.
 
 9. Aufteilung App (Anwender 01.01.2027): Die **Erstanmeldung der App per QR-Code** (angemeldet im PDH einen QR-Code zeigen, die App
@@ -948,7 +956,8 @@ Tailnet; TIA-Baustein in PLCSIM; SNMP an echten Geräten; Handscanner, Handy, To
 - **Regel (Anwender 24.12.2026): gepusht wird erst, wenn alles grün ist.** Seit 0.82.391 gibt es keine bekannten
   dauerhaft roten Tests mehr; ein roter Test wird vor dem Push behoben.
 - UUIDv7: Ausnahmen stehen mit Begründung im Test (Zähler- und Einzeilen-Tabellen); neue Tabellen nehmen `pdh_uuid_v7()`.
-- Nur auf Windows bzw. zeitweise: `TestDirTargetAtomic`, `TestTerminalDeviceLogin`.
+- Nur auf Windows bzw. zeitweise: `TestDirTargetAtomic`, `TestTerminalDeviceLogin`, unter Last `TestValkeyTuneInterruptedIsRecovered`
+  und `TestTargetPolicy` (`core/cache`).
 - Zwischen 0 und 1 Uhr (Ortstag gegen UTC-Tag): `TestConstructionLists`, `TestConstructionNotifyObligationsOnce`,
   `TestProtocolTimeSightAndRulesIntegration`, `TestProtocolSourceGoneIntegration`, `TestVorgaengeWartenBehaeltZuweisung`,
   `TestWaitQueriesAndCalendarMove`, `TestObligationSightLists`, `TestObligationOrderGenerator`,

@@ -397,7 +397,7 @@ func TestFullNodeScripts(t *testing.T) {
 		}
 	}
 	// replica-init bringt die .env – erst danach Agent und PDH bauen
-	if i, k := strings.Index(j, "pdh-ha replica-init"), strings.Index(j, "install-update-agent.sh"); i < 0 || k < i {
+	if i, k := strings.Index(j, "pdh-ha replica-init --confirm-host"), strings.Index(j, "setup_agent /opt/pdh-server"); i < 0 || k < i || strings.Count(j, "setup_agent /opt/") != 1 {
 		t.Error("pdh-ha-join.sh: install-update-agent.sh muss nach replica-init laufen")
 	}
 	p := read("../../scripts/install-pdh-program.sh")
