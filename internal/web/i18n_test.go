@@ -111,6 +111,17 @@ func i18nKeys(t *testing.T) map[string][]string {
 	for _, k := range []string{"Ticket", "Störung", "Aufgabe", "Wartung", "Rüstzeit"} { // Arten in "Mir zugewiesen"
 		add(k, "listMine")
 	}
+	for _, d := range appTiles { // Startbildschirm der PDH-App (app_cockpit.go)
+		add(d.Label, "appTiles")
+		add(d.Hint, "appTiles")
+	}
+	for _, k := range []string{
+		"%d neu", "%d überfällig", "%d heute fällig", "%d zum Schärfen", "%d Wechsel fällig", "%d Prüfungen überfällig", "%d bald fällig", "%d knapp", "%d kritisch",
+		"Bitte eine Bezeichnung angeben.", "Ein Text ist zu lang.", "Ungültige Auswahl.",
+		"Diese Person darf das Lager hier nicht bearbeiten. Bitte zuerst das Recht „Lager bearbeiten“ geben.",
+	} { // zur Laufzeit übersetzt (app_cockpit.go, app_create.go, storage_keeper.go)
+		add(k, "appStartTexts")
+	}
 	for _, tip := range []string{"Wieder nach Abschluss sortieren", "Wieder nach Dringlichkeit sortieren", "Absteigend sortieren", "Aufsteigend sortieren"} { // work_sort.go
 		add(tip, "workSortHead")
 	}

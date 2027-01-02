@@ -10,6 +10,15 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.545] – 2027-01-02
+
+### Neu
+
+- PDH-App: Die App (ab Version 1.8) beginnt mit einem Startbildschirm. Jede Kachel ist ein Knopf und zeigt die wichtigste Zahl, zum Beispiel offene Störungen, fällige Wartungen oder knappes Material.
+- PDH-App: Im Benutzermenü gestaltest du unter „Startbildschirm der App“, welche Kacheln die App zeigt und in welcher Reihenfolge. Mit dem Recht „Standards für alle festlegen“ setzt du die Vorgabe für alle.
+- PDH-App: Werkzeuge lassen sich ansehen. Werkzeug, Betriebsmittel und Material legst du in der App grob an, auf Wunsch mit Foto. Es gelten dieselben Rechte wie am PC; der Lagerort wird aus dem Baum gewählt.
+- Lager: Am Lagerort trägst du unter „Bearbeiten“ eine verantwortliche Person ein. Sie bekommt eine Nachricht, wenn jemand in der App Material oder ein Werkzeug neu anlegt, und vervollständigt es. Der Eintrag gilt auch für die Unterorte; ohne Person bekommen die Bereichsadministratoren die Nachricht.
+
 ## [0.82.544] – 2027-01-01
 
 ### Neu

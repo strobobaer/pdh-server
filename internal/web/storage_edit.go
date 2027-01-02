@@ -177,6 +177,17 @@ func (h *Handler) StorageEditWeb(w http.ResponseWriter, r *http.Request) {
 	if in.ParentID != nil {
 		newParent = *in.ParentID
 	}
+	keeper, keeperSent := strings.TrimSpace(r.FormValue("keeper_id")), r.Form.Has("keeper_id") // verantwortliche Person (storage_keeper.go)
+	if keeperSent && keeper != "" {
+		if why, err := h.storageKeeperCheck(ctx, id, keeper); err != nil {
+			componentLog("lager").Error().Err(err).Msg("lagerverantwortliche person prüfen")
+			storageFormError(w, r, http.StatusInternalServerError, tr(h.requestLang(r), "Die Daten konnten nicht geladen werden."))
+			return
+		} else if why != "" {
+			storageFormError(w, r, http.StatusBadRequest, tr(h.requestLang(r), why))
+			return
+		}
+	}
 	if ok, why := h.storageDeptChange(r, oldEff, oldOwn, newOwn, newParent); !ok {
 		storageFormError(w, r, http.StatusForbidden, why)
 		return
@@ -186,6 +197,16 @@ func (h *Handler) StorageEditWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var notes []string
+	if keeperSent {
+		changed, err := h.storageKeeperSet(ctx, id, keeper)
+		if err != nil {
+			storageFormError(w, r, http.StatusInternalServerError, h.storageErrText(r, err))
+			return
+		}
+		if changed {
+			notes = append(notes, "verantwortliche Person geändert")
+		}
+	}
 	if newOwn != oldOwn {
 		notes = append(notes, fmt.Sprintf("Abteilung: %s → %s", h.deptNameOf(ctx, oldOwn), h.deptNameOf(ctx, newOwn)))
 	}

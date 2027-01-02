@@ -219,6 +219,7 @@ var pageExtraUses = []pageUse{
 	{"account-channels", "Meine Kanäle (Messenger koppeln)", "account-channels", "/account/channels", "", tplEinst},
 	{"qr-approve", "Am PC anmelden", "qr_approve", "/am-pc-anmelden", "", tplAktion},
 	{"app-install", "App installieren", "app_install", "/app/install", "", tplAktion},
+	{"app-cockpit", "Startbildschirm der App", "app_cockpit", appCockpitURL, "", tplAktion},
 	{"quickstart", "Schnellstart anpassen", "quickstart", "/quickstart", "", tplEinst},
 	{"pki", "Zertifikate (PKI)", "pki", "/core/settings/pki", "core", tplEinst},
 	{"server-logs", "Server-Protokoll", "server-logs", "/admin/server-config/logs", "serverconfig", tplListe},

@@ -1927,6 +1927,8 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/app/settings", h.AppSettingsSaveWeb)
 	r.Post("/app/package", h.AppPackageSaveWeb)
 	r.Get("/app/install", h.AppInstallPage)
+	r.Get("/app/cockpit", h.AppCockpitPage) // Startbildschirm der App gestalten (app_cockpit.go)
+	r.Post("/app/cockpit", h.AppCockpitSaveWeb)
 	r.Post("/app/install/code", h.AppSetupCodeWeb) // Telefon verbinden (app_setup_code.go)
 	r.Get("/app/install/code/{id}", h.AppSetupCodeStatusWeb)
 	r.Post("/users/{id}/devices/{dev}/revoke", h.TerminalDeviceRevokeWeb)

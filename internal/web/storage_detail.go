@@ -70,6 +70,9 @@ type StorageDetailData struct {
 	DeptOwn, DeptEff, DeptName string
 	DeptOptions                []deptOption
 	ParentOptions              []storageTarget
+	KeeperOwn, KeeperName      string // verantwortliche Person (storage_keeper.go); KeeperOwn = am Ort selbst eingetragen
+	KeeperInherited            bool
+	Keepers                    []partnerOption
 	Tooling                    toolingTabData // Reiter „Werkzeuge“ samt Unterplätzen (tooling.go)
 }
 
@@ -254,9 +257,15 @@ func (h *Handler) StorageDetailPage(w http.ResponseWriter, r *http.Request) {
 	}
 	d.LastCounted = h.nodeLastCounted(ctx, d.Lang, id)
 	d.CanEdit = h.hasPermRec(r, "inventory.edit", "storage", id)
+	if kid, name, inherited, err := h.storageKeeper(ctx, id); err != nil {
+		componentLog("lager").Warn().Err(err).Msg("lagerverantwortliche person laden")
+	} else if d.KeeperName, d.KeeperInherited = name, inherited; !inherited {
+		d.KeeperOwn = kid
+	}
 	d.CanCreate = h.hasPermRec(r, "inventory.create", "storage", id)
 	if d.CanEdit {
 		d.DeptOptions = h.storageDeptOptions(r)
+		d.Keepers = h.storageKeeperOptions(ctx, d.KeeperOwn)
 		if tree, err := h.visibleStorageViews(ctx, sc); err == nil {
 			d.ParentOptions = storageTargets(withoutStorageSubtree(tree, id))
 		}
