@@ -8,6 +8,7 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -60,8 +61,13 @@ func (h *Handler) appBrandingView() map[string]string {
 	m := map[string]string{
 		"name": b.AppName, "logo": b.AppLogo, "theme": b.ThemeID(),
 		"theme_color": b.ThemeColor, "style": b.StyleID(), "font": b.FontID(),
+		"background": b.WorkImage(), "background_cover": strconv.Itoa(b.WorkBGTransp), "background_fit": "cover", // Bild hinter dem Startbildschirm
 	}
-	sum := sha256.Sum256([]byte(strings.Join([]string{m["name"], m["logo"], m["theme"], m["theme_color"], m["style"], m["font"]}, "\x00")))
+	if b.WorkFit() {
+		m["background_fit"] = bgFitContain
+	}
+	sum := sha256.Sum256([]byte(strings.Join([]string{m["name"], m["logo"], m["theme"], m["theme_color"], m["style"], m["font"],
+		m["background"], m["background_cover"], m["background_fit"]}, "\x00")))
 	m["rev"] = hex.EncodeToString(sum[:])[:16]
 	return m
 }

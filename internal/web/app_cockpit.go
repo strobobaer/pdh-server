@@ -45,6 +45,7 @@ var appTiles = []appTile{
 	{"fault", "Offene Störungen", "", "Alle offenen Störungen, die du sehen darfst", true},
 	{"task", "Offene Aufgaben", "", "Alle offenen Aufgaben, die du sehen darfst", true},
 	{"maintenance", "Wartungen", "", "Offene Wartungen mit fälligen und überfälligen", true},
+	{"assign", "Offene Zuweisungen", "ti-user-plus", "Vorgänge ohne Zuständige, die du verteilen darfst", true},
 	{"mine", "Meine Vorgänge", "ti-user-check", "Vorgänge, für die du zuständig bist", true},
 	{"tooling", "Werkzeuge", "ti-blade", "Werkzeuge mit Zustand und Ort", true},
 	{"equipment", "Betriebsmittel", "ti-forklift", "Geräte und Fahrzeuge mit Prüffristen", true},
@@ -116,6 +117,8 @@ func (h *Handler) appTileMay(r *http.Request, key string, kind func(string) bool
 		return kind(key) && h.appSees(r, key)
 	case "mine":
 		return slices.ContainsFunc(appWorkKinds, func(k string) bool { return kind(k) && h.appSees(r, k) })
+	case "assign":
+		return slices.ContainsFunc(h.appAssignKinds(r), kind)
 	case "tooling":
 		return h.toolingMay(r, permToolingView)
 	case "equipment":
@@ -159,10 +162,10 @@ func (h *Handler) AppCockpitAPI(w http.ResponseWriter, r *http.Request) {
 		appUnavailable(w, err, "cockpit", "", "startbildschirm: zusammenstellung")
 		return
 	}
-	lang, dev := h.requestLang(r), appDevice(r)
+	lang := h.requestLang(r)
 	tiles := []map[string]any{}
 	for _, k := range keys {
-		if !h.appTileMay(r, k, func(kind string) bool { return appKindAllowed(dev, kind) }) {
+		if !h.appTileMay(r, k, func(kind string) bool { return appKindOn(r, kind) }) {
 			continue
 		}
 		t, _ := appTileByKey(k)
@@ -176,7 +179,19 @@ func (h *Handler) AppCockpitAPI(w http.ResponseWriter, r *http.Request) {
 		}
 		tiles = append(tiles, it)
 	}
-	terminalJSON(w, http.StatusOK, map[string]any{"tiles": tiles})
+	out := map[string]any{"tiles": tiles, "new_faults": []map[string]any{}}
+	if appKindOn(r, "fault") && h.appSees(r, "fault") {
+		if list, err := h.appNewFaults(r); err != nil { // die Kacheln gehen vor
+			componentLog("app").Error().Err(err).Msg("startbildschirm: neue störungen laden")
+		} else {
+			items := []map[string]any{}
+			for _, f := range list {
+				items = append(items, map[string]any{"id": f.ID, "title": f.Title, "priority": f.Priority, "asset": f.Asset, "created_at": f.At.UTC().Format(time.RFC3339)})
+			}
+			out["new_faults"] = items
+		}
+	}
+	terminalJSON(w, http.StatusOK, out)
 }
 
 func (h *Handler) appTileLoad(r *http.Request, key string) (appTileValue, error) {
@@ -210,6 +225,15 @@ func (h *Handler) appTileLoad(r *http.Request, key string) (appTileValue, error)
 			n += "+"
 		}
 		return appTileValue{Value: n}, err
+	case "assign":
+		n, faults, err := 0, 0, error(nil)
+		for _, g := range h.appUnassigned(r) {
+			n += len(g.Items) + g.More
+			if g.Kind == "fault" {
+				faults = len(g.Items) + g.More
+			}
+		}
+		return appTileValue{Value: strconv.Itoa(n), Sub: some(faults, "davon %d Störungen"), Alert: n > 0}, err
 	case "tooling":
 		all, places, err := h.toolingAll(r)
 		if err != nil {
@@ -255,11 +279,17 @@ func (h *Handler) appTileLoad(r *http.Request, key string) (appTileValue, error)
 	return appTileValue{}, nil
 }
 
+// appKindOn: Art am Gerät freigegeben? Ohne App-Gerät (PDH im Browser, cockpit_start.go) gelten nur die Rechte der Person.
+func appKindOn(r *http.Request, kind string) bool {
+	dev := appDevice(r)
+	return dev == nil || appKindAllowed(dev, kind)
+}
+
 // appWorkKindsOf: Vorgangsarten, die Gerät und Person sehen.
 func (h *Handler) appWorkKindsOf(r *http.Request) []string {
 	var out []string
 	for _, k := range appWorkKinds {
-		if appKindAllowed(appDevice(r), k) && h.appSees(r, k) {
+		if appKindOn(r, k) && h.appSees(r, k) {
 			out = append(out, k)
 		}
 	}
@@ -285,6 +315,34 @@ func (h *Handler) appOpenCount(r *http.Request, kind string) (c appOpenCounts, e
 		COUNT(*) FILTER (WHERE r.due_date::date = `+day+`), COUNT(*) FILTER (WHERE r.due_date::date < `+day+` AND `+sqlDueCounts(kind, "r")+`)`+from, args...).
 		Scan(&c.open, &c.fresh, &c.due, &c.late)
 	return c, err
+}
+
+type appNewFault struct {
+	ID, Title, Priority, Asset string
+	At                         time.Time
+}
+
+// appNewFaults: Störungen, die noch niemand begonnen hat, aus den letzten 24 Stunden, die neueste zuerst; eigene Meldungen
+// nicht. Welche davon die Person schon gesehen hat, merkt sich die App.
+func (h *Handler) appNewFaults(r *http.Request) ([]appNewFault, error) {
+	_, from, args := h.appOpenFrom(r, "fault")
+	args = append(args, getUser(r).ID)
+	rows, err := h.db.Query(r.Context(), `SELECT r.id::text, r.title, r.severity::text, COALESCE(i.name, ''), r.created_at`+from+
+		` AND r.status::text = 'detected' AND r.created_at > now() - interval '24 hours' AND r.created_by IS DISTINCT FROM $`+strconv.Itoa(len(args))+`::uuid
+		ORDER BY r.created_at DESC, r.id DESC LIMIT 20`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []appNewFault
+	for rows.Next() {
+		var x appNewFault
+		if err := rows.Scan(&x.ID, &x.Title, &x.Priority, &x.Asset, &x.At); err != nil {
+			return nil, err
+		}
+		out = append(out, x)
+	}
+	return out, rows.Err()
 }
 
 // AppWorkOpenAPI: GET /api/app/v1/work/open?type=fault – die dringendsten appWorkLimit, „total“ zählt alle.
@@ -351,7 +409,7 @@ type appCockpitPageData struct {
 // AppCockpitPage: GET /app/cockpit.
 func (h *Handler) AppCockpitPage(w http.ResponseWriter, r *http.Request) {
 	lang := h.requestLang(r)
-	if !h.hasPerm(r, permAppUse) || !h.appIsPerson(r) {
+	if !h.appIsPerson(r) {
 		http.Error(w, tr(lang, "Keine Berechtigung."), http.StatusForbidden)
 		return
 	}
@@ -398,7 +456,7 @@ func (h *Handler) AppCockpitSaveWeb(w http.ResponseWriter, r *http.Request) {
 	_ = r.ParseForm()
 	action := r.PostForm.Get("action")
 	firm := action == "firm" || action == "firm_reset"
-	if !h.hasPerm(r, permAppUse) || !h.appIsPerson(r) || (firm && !h.coreMay(r, permUIDefaults)) {
+	if !h.appIsPerson(r) || (firm && !h.coreMay(r, permUIDefaults)) {
 		http.Error(w, tr(lang, "Keine Berechtigung."), http.StatusForbidden)
 		return
 	}

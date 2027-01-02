@@ -101,7 +101,7 @@ var pageTemplateOf = map[string]pageTemplate{
 	"core": tplEinst, "serverconfig": tplEinst,
 	"serverload": tplEinst, "network": tplEinst, "tailnet": tplEinst, "warp": tplEinst, "backup": tplEinst, "roles": tplEinst,
 	// Bereich Design: Arbeitsplatz mit Baum der Bibliothek (design_workplace.go)
-	"design": tplBaum,
+	"design":  tplBaum,
 	"cleanup": tplEinst, "attachments-cleanup": tplEinst, "direktlinks": tplEinst, "masterdata": tplEinst, "support": tplEinst, "ui-catalog": tplEinst, "saver-device": tplEinst, "saver-windows": tplEinst, "device-identities": tplEinst, "directory-sync": tplEinst,
 	// Planung
 	"shifts": tplPlanung, "calendar": tplPlanung,
@@ -220,6 +220,7 @@ var pageExtraUses = []pageUse{
 	{"qr-approve", "Am PC anmelden", "qr_approve", "/am-pc-anmelden", "", tplAktion},
 	{"app-install", "App installieren", "app_install", "/app/install", "", tplAktion},
 	{"app-cockpit", "Startbildschirm der App", "app_cockpit", appCockpitURL, "", tplAktion},
+	{"cockpit-start", "Cockpit", "cockpit_start", startURL, "", tplAktion},
 	{"quickstart", "Schnellstart anpassen", "quickstart", "/quickstart", "", tplEinst},
 	{"pki", "Zertifikate (PKI)", "pki", "/core/settings/pki", "core", tplEinst},
 	{"server-logs", "Server-Protokoll", "server-logs", "/admin/server-config/logs", "serverconfig", tplListe},

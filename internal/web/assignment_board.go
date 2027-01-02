@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"pdh/internal/core/assignees"
@@ -88,53 +89,71 @@ func (h *Handler) AssignmentBoardAssign(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	_ = r.ParseForm()
-	target := strings.TrimSpace(r.FormValue("target"))
+	label, why, err := h.assignUnassigned(ctx, ref, table, id, r.FormValue("target"), u.ID, false)
+	switch {
+	case err != nil:
+		componentLog("zuweisung").Error().Err(err).Str("art", ref).Str("id", id).Msg("zuweisen fehlgeschlagen")
+		assignBoardResult(w, false, "Zuweisen hat nicht geklappt.")
+	case why != "":
+		assignBoardResult(w, false, why)
+	default:
+		assignBoardResult(w, true, "Zugewiesen an "+label)
+	}
+}
+
+const msgAssignTaken = "Schon vergeben – jemand anderes hat den Vorgang inzwischen zugewiesen."
+
+// assignUnassigned weist einen freien Vorgang zu: target = "me", "u:<Benutzer-ID>" oder "g:<Gruppen-ID>". label = wem;
+// why = Ablehnung in Worten. Rechte prüft der Aufrufer. member: an einer Anlage im Bau muss die Person Projektmitglied
+// sein (im Web prüft das schon constructionAssignCheck).
+func (h *Handler) assignUnassigned(ctx context.Context, ref, table, id, target, actor string, member bool) (label, why string, err error) {
+	target = strings.TrimSpace(target)
 	if target == "me" {
-		target = "u:" + u.ID
+		target = "u:" + actor
 	}
 	kind, who, _ := strings.Cut(target, ":")
 	if who == "" || (kind != "u" && kind != "g") {
-		assignBoardResult(w, false, "Bitte eine Person oder Gruppe auswählen.")
-		return
+		return "", "Bitte eine Person oder Gruppe auswählen.", nil
 	}
-	var label string
 	if kind == "u" {
 		label = h.chatUserName(ctx, who)
 	} else {
 		_ = h.db.QueryRow(ctx, `SELECT name FROM user_groups WHERE id = $1::uuid`, who).Scan(&label)
 	}
 	if label == "" {
-		assignBoardResult(w, false, "Person oder Gruppe nicht gefunden.")
-		return
+		return "", "Person oder Gruppe nicht gefunden.", nil
 	}
-
+	if kind == "u" && member {
+		var infra string
+		if err := h.db.QueryRow(ctx, `SELECT COALESCE(infrastructure_id::text, '') FROM `+table+` WHERE id = $1::uuid`, id).Scan(&infra); err != nil {
+			return "", "", err
+		}
+		err := pgx.BeginFunc(ctx, h.db, func(tx pgx.Tx) error { return h.constructionAssignDenied(ctx, tx, infra, []string{who}) })
+		if err != nil {
+			return "", err.Error(), nil
+		}
+	}
 	var done bool
-	var err error
 	if kind == "u" {
-		done, err = h.assignFree(ctx, ref, table, id, who, u.ID, true) // samt Verlauf
+		done, err = h.assignFree(ctx, ref, table, id, who, actor, true) // samt Verlauf
 	} else {
 		var tag pgconn.CommandTag
 		tag, err = h.db.Exec(ctx, fmt.Sprintf(`UPDATE %s SET assigned_group_id = $1::uuid%s WHERE id = $2::uuid AND %s`,
 			table, staffManualSQL(ref), unassignedSQL(ref == "task")), who, id)
 		done = tag.RowsAffected() > 0
 	}
-	if errors.Is(err, assignees.ErrUnknownUser) {
-		assignBoardResult(w, false, err.Error())
-		return
-	}
-	if err != nil {
-		componentLog("zuweisung").Error().Err(err).Str("art", ref).Str("id", id).Msg("zuweisen fehlgeschlagen")
-		assignBoardResult(w, false, "Zuweisen hat nicht geklappt.")
-		return
-	}
-	if !done {
-		assignBoardResult(w, false, "Schon vergeben – jemand anderes hat den Vorgang inzwischen zugewiesen.")
-		return
+	switch {
+	case errors.Is(err, assignees.ErrUnknownUser):
+		return "", err.Error(), nil
+	case err != nil:
+		return "", "", err
+	case !done:
+		return "", msgAssignTaken, nil
 	}
 	if kind == "g" {
-		h.addHistory(ctx, ref, id, "people", "assigned_group_id", "", who, "Vom Broker der Gruppe zugewiesen", u.ID)
+		h.addHistory(ctx, ref, id, "people", "assigned_group_id", "", who, "Vom Broker der Gruppe zugewiesen", actor)
 	}
-	assignBoardResult(w, true, "Zugewiesen an "+label)
+	return label, "", nil
 }
 
 // unassignedSQL: Bedingung „niemand zugewiesen“ (keine Person, keine Gruppe) für
