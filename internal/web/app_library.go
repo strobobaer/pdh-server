@@ -47,6 +47,7 @@ func (h *Handler) appLibraryAreas(r *http.Request) map[string]bool {
 		"equipment": h.canViewEquipment(r),
 		"knowledge": h.canMSView(r),
 		"parts":     h.canSeeInventory(r),
+		"tooling":   h.toolingMay(r, permToolingView), // app_create.go
 	}
 }
 
@@ -116,6 +117,13 @@ func (h *Handler) AppInfraListAPI(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	below := map[string]bool{}
+	if h.appMayCreate(r, appAreaEquipment) {
+		if below, err = h.infraScopeAllowed(r.Context(), getUser(r), ids, permInfraEdit); err != nil {
+			appUnavailable(w, err, "infra", "", "nachschlagen: recht zum anlegen")
+			return
+		}
+	}
 	items := []map[string]any{}
 	truncated := false
 	for _, n := range flat {
@@ -139,6 +147,9 @@ func (h *Handler) AppInfraListAPI(w http.ResponseWriter, r *http.Request) {
 		}
 		if n.Construction {
 			it["construction"] = true
+		}
+		if below[n.ID] {
+			it["add"] = true // darunter darf die Person ein Betriebsmittel anlegen
 		}
 		items = append(items, it)
 	}
@@ -663,6 +674,10 @@ func (h *Handler) appUploadFile(r *http.Request, refType, refID, docKind, stored
 			return "", nil
 		}
 	case "inventory":
+	case toolingRef:
+		if !bareUUIDRe.MatchString(refID) || !h.toolingCan(r, permToolingView, refID) {
+			return "", nil
+		}
 	case "ms_document":
 		if !bareUUIDRe.MatchString(refID) || !h.canMSView(r) {
 			return "", nil

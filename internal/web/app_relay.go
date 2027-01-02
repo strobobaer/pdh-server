@@ -135,6 +135,7 @@ func (h *Handler) appFeatures(r *http.Request) map[string]bool {
 	u := getUser(r)
 	person := u != nil && u.ID != "" && !u.IsSystemUser
 	return map[string]bool{
+		"cockpit":  true, // Startbildschirm und alle offenen Vorgänge einer Art (app_cockpit.go)
 		"complete": true, // Abschluss-Assistent (app_complete.go)
 		"time":     person,
 		"shifts":   h.canPlannerView(r),

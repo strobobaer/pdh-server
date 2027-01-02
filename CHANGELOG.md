@@ -10,7 +10,7 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.545] – 2027-01-02
+## [0.82.546] – 2027-01-02
 
 ### Behoben
 
@@ -18,6 +18,15 @@ im Kapitel „Versionen & Updates“ an.
 - Fällt beim Zurücksetzen der Strom aus, startet das PDH erst wieder, wenn Programm und Datenbank zusammenpassen. Der Update-Agent bringt das von selbst zu Ende; was du sonst tun kannst, steht im Handbuch unter „Versionen & Updates“.
 - Bleibt nach einem gescheiterten Update die neue Version, gilt das endgültig: Auch nach einem Stromausfall spielt der Server die Sicherung nicht mehr über das, was inzwischen gebucht wurde.
 - Wiederherstellung und Beitritt zum Ausfallschutz: Bricht das Skript mitten im Ersetzen der Datenbank ab, bleibt das PDH gesperrt, bis das Skript noch einmal durchgelaufen ist.
+
+## [0.82.545] – 2027-01-02
+
+### Neu
+
+- PDH-App: Die App (ab Version 1.8) beginnt mit einem Startbildschirm. Jede Kachel ist ein Knopf und zeigt die wichtigste Zahl, zum Beispiel offene Störungen, fällige Wartungen oder knappes Material.
+- PDH-App: Im Benutzermenü gestaltest du unter „Startbildschirm der App“, welche Kacheln die App zeigt und in welcher Reihenfolge. Mit dem Recht „Standards für alle festlegen“ setzt du die Vorgabe für alle.
+- PDH-App: Werkzeuge lassen sich ansehen. Werkzeug, Betriebsmittel und Material legst du in der App grob an, auf Wunsch mit Foto. Es gelten dieselben Rechte wie am PC; der Lagerort wird aus dem Baum gewählt.
+- Lager: Am Lagerort trägst du unter „Bearbeiten“ eine verantwortliche Person ein. Sie bekommt eine Nachricht, wenn jemand in der App Material oder ein Werkzeug neu anlegt, und vervollständigt es. Der Eintrag gilt auch für die Unterorte; ohne Person bekommen die Bereichsadministratoren die Nachricht.
 
 ## [0.82.544] – 2027-01-01
 

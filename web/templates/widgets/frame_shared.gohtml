@@ -635,7 +635,8 @@ body{zoom:var(--ui-scale);height:calc(100vh / var(--ui-scale));height:calc(100dv
 /* Zeilenhoehe: zoom auf Tabellen und Listenzeilen, Schrift und Abstaende
    wachsen gemeinsam (Handbuch und Kontexthilfe bleiben unveraendert) */
 table,.li,.act-item,.rec-row{zoom:var(--row-scale,1)}
-.ctx-help table,.hb-ch table{zoom:1}</style>{{end}}
+.ctx-help table,.hb-ch table{zoom:1}</style>
+{{end}}
 {{/* Spiegelhinweis und Wartungsband */}}
 {{define "ui-bands"}}  {{with .Mirror}}{{$m := .}}{{$ok := or .ActiveSeen .Restricted (not .Known)}}
   <div class="mirror-band {{if $ok}}warn{{else}}err{{end}}" role="status">
@@ -653,7 +654,8 @@ table,.li,.act-item,.rec-row{zoom:var(--row-scale,1)}
     <i class="ti ti-tool"></i>
     <b id="maint-band-text"></b>
     <span class="mb-act"></span>
-  </div>{{end}}
+  </div>
+{{end}}
 {{/* Override-Anmeldung, Hintergrund der Überlagerungen, Assistenten, Rundgang */}}
 {{define "ui-overlays"}}{{if .IsSystemUser}}{{if not .IsOverrideSession}}
 <!-- Override-Anmeldung: kurzzeitig mit eigenem Konto an einem Systemnutzer-Terminal anmelden -->
@@ -697,7 +699,8 @@ table,.li,.act-item,.rec-row{zoom:var(--row-scale,1)}
 {{template "completion-wizard"}}
 {{template "create-wizard" (dict "Board" false)}}
 {{template "kvp-wizard"}}
-{{template "app-tour"}}{{end}}
+{{template "app-tour"}}
+{{end}}
 {{/* Rechte Leiste: Chat, Suche, Copilot, Aktivität, Liste, Hilfe; Block "context-list" der Seiten */}}
 {{define "ui-context"}}<aside class="context">
   <div class="ctx-tabs" aria-label="Kontextauswahl">
@@ -794,7 +797,8 @@ table,.li,.act-item,.rec-row{zoom:var(--row-scale,1)}
     </div>
   </div>
   </div>
-</aside>{{end}}
+</aside>
+{{end}}
 {{/* Statusleiste (global-status-footer) */}}
 {{define "ui-footer"}}<footer class="global-footer ok" id="global-status-footer" aria-live="polite">
   <div class="footer-status-left">
@@ -806,7 +810,8 @@ table,.li,.act-item,.rec-row{zoom:var(--row-scale,1)}
     <span class="footer-progress-label" id="footer-progress-label"></span>
   </div>
   <div class="footer-status-error" id="footer-status-error">Keine Fehler</div>
-</footer>{{end}}
+</footer>
+{{end}}
 {{/* Skripte am Seitenende samt Block "scripts" der Seiten */}}
 {{define "ui-scripts"}}<script src="{{uiURL "pdh-pwa.js"}}"></script><script src="{{uiURL "pdh-app.js"}}"></script><script src="{{uiURL "pdh-hold.js"}}"></script>
 <script src="{{uiURL "pdh-image.js"}}"></script>
@@ -904,7 +909,8 @@ document.addEventListener('submit', function (e) {
   try { framed = window.top !== window.self; } catch (err) { framed = true; }
   if (framed) f.target = '_blank';
 }, true);
-</script>{{end}}
+</script>
+{{end}}
 {{/* Skripte und Stil nach </html> (Stand vor 0.90.0, unverändert übernommen) */}}
 {{define "ui-tail"}}<script src="{{uiURL "pdh-upload.js"}}"></script>
 <script src="{{uiURL "pdh-attachments.js"}}"></script>
@@ -915,7 +921,8 @@ document.addEventListener('submit', function (e) {
 .pdh-sg .g{color:var(--muted)}
 .pdh-sg .hint{font-size:10.5px;color:var(--muted);padding:4px 10px;border-top:1px solid var(--border);cursor:default}
 </style>
-<script src="{{uiURL "pdh-suggest.js"}}"></script>{{end}}
+<script src="{{uiURL "pdh-suggest.js"}}"></script>
+{{end}}
 {{/* Kopfleiste: Pfad und Titel, Uhr, Chat, Copilot, Hell/Dunkel, Sprache, rechte Leiste, Benutzermenü (pdhTopbarFit) */}}
 {{/* Pfeile Zurück/Vor und Liste „Zuletzt geöffnet“ (Merkliste der letzten 20 Seiten, pdh-history.js). Der Anwender wollte sie
      ausdrücklich in der Kopfzeile links neben dem Logo (Ausnahme zur Regel „keine neuen Kopfzeilenknöpfe“). Terminal-Geräte ohne. */}}
@@ -964,11 +971,12 @@ document.addEventListener('submit', function (e) {
       </div>
       <div class="status-dot" title="{{t "API online"}}"></div>
     </div>
-  </div>{{end}}
+  </div>
+{{end}}
 {{/* Einträge des Benutzermenüs – klassisch in der Kopfleiste, neu links unten (frame_new.gohtml) */}}
 {{define "ui-usermenu-items"}}{{if .NewFrame}}<a href="/zwei-faktor" class="menu-item"><i class="ti ti-device-mobile-check"></i>{{t "Zwei-Faktor-Anmeldung"}}</a>{{end}}{{if .QRPhone}}<a href="/am-pc-anmelden" class="menu-item"><i class="ti ti-qrcode"></i>{{t "Am PC anmelden"}}</a>{{end}}
           <a href="/users/me" class="menu-item"><i class="ti ti-user-cog"></i>{{t "Mein Konto"}}</a>{{if .CanChangePassword}}<a href="/account/password" class="menu-item" onclick="this.href='/account/password?next='+encodeURIComponent(location.pathname+location.search)"><i class="ti ti-key"></i>{{t "Passwort ändern"}}</a>{{end}}{{if .CanEnrollCard}}<a href="/account/cards" class="menu-item"><i class="ti ti-id-badge-2"></i>{{t "Meine Karten"}}</a>{{end}}{{if .CanUseMessenger}}<a href="/account/channels" class="menu-item"><i class="ti ti-brand-telegram"></i>{{t "Meine Kanäle"}}</a>{{end}}
-          {{if and .CanAppUse (or .AppStoreSet .AppSelfSetup)}}<a href="/app/install" class="menu-item"><i class="ti ti-device-mobile"></i>{{t "App installieren"}}</a>{{end}}
+          {{if and .CanAppUse (or .AppStoreSet .AppSelfSetup)}}<a href="/app/install" class="menu-item"><i class="ti ti-device-mobile"></i>{{t "App installieren"}}</a>{{end}}{{if and .CanAppUse (not .IsSystemUser)}}<a href="/app/cockpit" class="menu-item"><i class="ti ti-layout-grid"></i>{{t "Startbildschirm der App"}}</a>{{end}}
           <a href="/help" class="menu-item"><i class="ti ti-book"></i>{{t "Handbuch"}}</a>
           <a href="#" class="menu-item" onclick="pdhTour.start('basics'); return false;"><i class="ti ti-map-2"></i>{{t "Rundgang durch PDH"}}</a>
           <a href="#" class="menu-item" id="um-dw-edit" onclick="closeMenu('user-menu'); pdhDashboardEdit(); return false;"><i class="ti ti-layout-dashboard"></i>{{t "Dashboard anpassen"}}</a>

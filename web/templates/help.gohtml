@@ -3638,6 +3638,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <div class="hb-howto"><b><i class="ti ti-building-warehouse"></i> So ordnest du einem Lagerort eine Abteilung zu</b>
     <ol class="hb-steps">
       <li>Lagerort öffnen → <b>Bearbeiten</b> (bzw. beim Anlegen im Formular <b>Neuer Lagerort</b>) → Feld <b>Abteilung</b>. In der Übersicht steht dann „Abteilung: X (eigene)“ oder „(geerbt)“.</li>
+      <li>Unter <b>Bearbeiten</b> trägst du die <b>verantwortliche Person</b> ein. Sie bekommt eine Nachricht, wenn jemand in der <a href="#hb-app-neu">PDH-App</a> hier Material oder ein Werkzeug neu anlegt. Der Eintrag gilt auch für die Unterorte.</li>
       <li>Ein Unterort <b>erbt</b> die Abteilung seines Oberorts. Einem bestehenden Lagerort kannst du nur Abteilungen geben, in denen du „Lager bearbeiten“ hast.</li>
       <li>Bei einem neuen Lagerort ganz oben wählst du eine Abteilung, in der du „Lager anlegen“ hast (vorbelegt: deine eigene). Ohne Abteilung braucht es das Recht in allen Abteilungen – auch für eine Kopie ganz oben.</li>
     </ol>
@@ -8960,7 +8961,7 @@ curl -fsS -X PUT "https://api.cloudflare.com/client/v4/zones/$CF_ZONE/dns_record
   {{template "hb-shots" (dict "Ref" (index $s "spiegelbetrieb") "Can" $can)}}
 </section>
 
-<section class="hb-ch" id="pdh-app" data-title="PDH-App" data-pages="app_setup app_request app_devices app_install">
+<section class="hb-ch" id="pdh-app" data-title="PDH-App" data-pages="app_setup app_request app_devices app_install app_cockpit">
   <h2><i class="ti ti-device-mobile"></i> PDH-App</h2>
   <p>Die PDH-App verbindet Handy und Tablet mit diesem Server; die Einrichtungsseite <b>/app/setup</b> führt durch die Installation.</p>
   <div class="hb-howto"><b><i class="ti ti-info-circle"></i> Stand</b>
@@ -9058,6 +9059,22 @@ curl -fsS -X PUT "https://api.cloudflare.com/client/v4/zones/$CF_ZONE/dns_record
       <li>Ab App-Version 1.1 geht das auch ohne Verbindung (siehe „Mit der App ohne Verbindung arbeiten“). Kommt dieselbe Eingabe nach einem Verbindungsabbruch ein zweites Mal an, wird sie vom Server <b>genau einmal</b> ausgeführt – nichts wird doppelt eingetragen.</li>
     </ol>
     Alles, was die App darf, darfst du auch im Browser: Es gelten die Rechte der Person, eingeschränkt auf das, was das Telefon freigegeben hat.
+  </div>
+  <div class="hb-howto" id="hb-app-start"><b><i class="ti ti-layout-grid"></i> Den Startbildschirm der App gestalten</b>
+    <ol class="hb-steps">
+      <li>Am PC im Benutzermenü <b>Startbildschirm der App</b> öffnen.</li>
+      <li>Die gewünschten Kacheln ankreuzen und mit den Pfeilen ordnen. Rechts siehst du die Vorschau.</li>
+      <li><b>Für mich speichern</b> drücken. Die App zeigt deine Zusammenstellung beim nächsten Öffnen; <b>Wieder die Vorgabe nehmen</b> verwirft sie.</li>
+    </ol>
+    <p>Jede Kachel ist ein Knopf in ihren Bereich und zeigt die wichtigste Zahl, zum Beispiel die offenen Störungen und wie viele davon überfällig sind. Was du nicht öffnen darfst, erscheint nicht. Mit dem Recht „Standards für alle festlegen“ speicherst du deine Auswahl auch als <b>Vorgabe für alle</b>. Sie gilt für alle ohne eigene Zusammenstellung und für Team-Geräte.</p>
+  </div>
+  <div class="hb-howto" id="hb-app-neu"><b><i class="ti ti-plus"></i> Werkzeug, Betriebsmittel und Material in der App anlegen</b>
+    <ol class="hb-steps">
+      <li>In der App den Bereich öffnen und <b>Neu</b> drücken. Den Knopf gibt es nur mit dem Recht, das auch am PC zum Anlegen nötig ist.</li>
+      <li>Die Bezeichnung eintragen und den Lagerort aus dem Baum wählen, bei einem Betriebsmittel das übergeordnete Element. Lagerorte legst du nur am PC an.</li>
+      <li>Wenn du möchtest, ein Foto machen. Dann speichern.</li>
+    </ol>
+    <p>In der App wird nur grob angelegt. Bei Material und Werkzeug bekommt die <b>verantwortliche Person</b> des Lagerorts eine Nachricht mit dem Link zum Vervollständigen. Du trägst sie am Lagerort unter <b>Bearbeiten</b> ein; sie gilt auch für die Unterorte. Ohne Eintrag bekommen die Bereichsadministratoren die Nachricht. Material ohne Nummer erhält eine vorläufige wie „NEU-0001“. Eine Menge kannst du gleich mitbuchen, wenn du Zugänge buchen darfst; sonst steht der gewählte Lagerort in der Beschreibung.</p>
   </div>
   <div class="hb-howto" id="hb-app-offline"><b><i class="ti ti-wifi-off"></i> Mit der App ohne Verbindung arbeiten</b>
     Ab App-Version 1.1 arbeitet die App auch dort weiter, wo kein Netz ist (Keller, Halle, Aufzug). Die App speichert deine zuletzt geladenen Vorgänge und die Anlagenliste verschlüsselt auf dem Telefon und merkt sich, was du tust. Sobald wieder Verbindung da ist, überträgt sie es von selbst, ein Schritt nach dem anderen.
