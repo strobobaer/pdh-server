@@ -61,7 +61,7 @@ Quelle: `internal/web/app_assign.go`. Darf verteilen: Broker ihre Arten (Benutze
 auf der Startseite über den Widgets. `GET /branding` nennt dazu
 `background` (Pfad oder leer), `background_cover` (Deckkraft der Grundfarbe darüber in Prozent) und `background_fit` (`cover`, `contain`). Wer hier eine Kachel ergänzt, ergänzt auch `startTileURL`.
 
-## 7. Startbild (ab 0.82.551)
+## 7. Startbild (ab 0.82.552)
 
 `internal/web/start_image.go`, Einstellung unter Server-Einstellungen → Erscheinungsbild → „Startbild der App“. `GET /branding` nennt `start_image`
 (Pfad oder leer; ohne eigenes Bild das Hintergrundbild), `start_fit` (`cover`, `contain`), `start_transparency` (0 bis 100 Prozent) und die Zeiten

@@ -17,8 +17,8 @@ fi
 #                     (mit --rollback: der alte Stand steht danach wieder in bin/)
 #   --finish          vorher gebaute Dateien einsetzen (kein Bau): pdh einsetzen und gemaess
 #                     should-run-pdh neu starten, pdh-ha einsetzen, Agent ersetzen
-#   --program-back <sha>  Rueckweg des Einzelservers: das bisherige Programm wieder einsetzen
-#                     (kein Bau, kein Neustart, Quelltext bleibt)
+#   --program-back <sha>  Rueckweg des Einzelservers: ein aufgehobenes Programm wieder einsetzen, das verdraengte
+#                     bleibt dafuer liegen (kein Bau, kein Neustart, Quelltext bleibt; als Einziges bei Startsperre)
 # Ohne Schalter: aktueller Stand des Update-Zweigs, bauen und neu starten.
 want_commit=""
 want_rollback=""
@@ -249,6 +249,18 @@ if [[ "$mode" == "systemd" ]]; then
             exit 1
         fi
     fi
+    # Startsperre (cmd/update-agent/start_lock.go): Das Zuruecksetzen tauscht gerade Programm und Datenbank. Nur sein eigener
+    # Aufruf darf bin/pdh jetzt aendern.
+    start_lock=/var/lib/pdh-dr/pdh-startsperre.json
+    (( EUID == 0 )) || start_lock="${PDH_START_LOCK_FILE:-$start_lock}"
+    if [[ -z "$program_back" && ( -e "$start_lock" || -L "$start_lock" ) ]]; then
+        if grep -qs '"wartung": true' "$start_lock"; then
+            echo "Abbruch, nichts geaendert: Eine Wiederherstellung dieses Servers ist nicht fertig (Startsperre $start_lock). Zuerst das Skript pdh-restore.sh oder pdh-ha-join.sh (mit --voll) noch einmal starten." >&2
+            exit 1
+        fi
+        echo "Abbruch, nichts geaendert: Das PDH ist angehalten (Startsperre $start_lock), ein Zuruecksetzen ist noch nicht fertig. Zuerst 'sudo systemctl restart pdh-update-agent', dann 'sudo journalctl -u pdh-update-agent -n 50' - weiter im Handbuch, Kapitel Versionen & Updates." >&2
+        exit 1
+    fi
     # Die Sperre gilt je Aufruf, ein Auftrag des Agenten besteht aus mehreren. Dazwischen darf niemand von Hand die
     # Ablage ersetzen. Laeuft der Agent nicht, bleibt der Aufruf von Hand als Rettung moeglich.
     job_file=/var/lib/pdh-dr/update-job.json
@@ -398,6 +410,7 @@ else
     # Was laeuft, was liegt bereit? Alles in der Ablage, massgeblich sind Pruefsummen, nicht Dateinamen:
     #   programm.neu       das gebaute Programm; bin/pdh.neu ist nur die Kopie zum Umbenennen
     #   programm.rueckweg  das bisherige Programm (Einzelserver), dazu .rueckweg "<commit> <sha256>"
+    #   programm.vorwaerts das beim Zuruecksetzen verdraengte neue Programm, dazu .vorwaerts (wie .rueckweg)
     #   .bereit            fertig gebaut, noch nicht (ganz) eingesetzt; faellt erst am Ende des Abschlusses
     #   .eingesetzt        "<commit> <sha256>" von bin/pdh: das Programm ist eingesetzt
     #   .built-commit      Stand vollstaendig eingesetzt, samt Neustart der Dienste (auch von aelteren Skripten geschrieben)
@@ -436,15 +449,21 @@ else
         as_checkout_owner mv -f "$bin_dir/pdh.neu" "$bin_dir/pdh" || return 1
         durable_owner "$bin_dir" || echo "WARNUNG: $bin_dir liess sich nicht auf den Datentraeger schreiben." >&2
     }
-    # Bisheriges Programm (Commit $1) fuer den Rueckweg in die Ablage.
+    # bin/pdh (Commit $1) in die Ablage: fuer den Rueckweg, mit $2=vorwaerts das beim Zuruecksetzen verdraengte.
     keep_running() {
-        local sum kept known
+        local sum kept known slot="${2:-rueckweg}"
         sum="$(prog_sum pdh)"
-        read -r kept known < <(cat "$stage_dir/.rueckweg" 2>/dev/null) || true
-        [[ "${kept:-}" != "$1" || "${known:-}" != "$sum" || "$(file_sum "$stage_dir/programm.rueckweg")" != "$sum" ]] || return 0
-        rm -f "$stage_dir/.rueckweg"
-        owner_read "$bin_dir/pdh" > "$stage_dir/programm.rueckweg" && durable "$stage_dir/programm.rueckweg" \
-            && [[ -n "$sum" && "$(file_sum "$stage_dir/programm.rueckweg")" == "$sum" ]] && write_stage .rueckweg "$1 $sum"
+        read -r kept known < <(cat "$stage_dir/.$slot" 2>/dev/null) || true
+        [[ "${kept:-}" != "$1" || "${known:-}" != "$sum" || "$(file_sum "$stage_dir/programm.$slot")" != "$sum" ]] || return 0
+        rm -f "$stage_dir/.$slot"
+        owner_read "$bin_dir/pdh" > "$stage_dir/programm.$slot" && durable "$stage_dir/programm.$slot" \
+            && [[ -n "$sum" && "$(file_sum "$stage_dir/programm.$slot")" == "$sum" ]] && write_stage ".$slot" "$1 $sum"
+    }
+    # Aufgehobenes Programm in Ablage $1, unveraendert: gibt "<commit> <sha256>" aus.
+    kept_in() {
+        local commit="" sum=""
+        read -r commit sum < <(cat "$stage_dir/.$1" 2>/dev/null) || true
+        if [[ -n "$commit" && -n "$sum" && "$(file_sum "$stage_dir/programm.$1")" == "$sum" ]]; then printf '%s %s' "$commit" "$sum"; fi
     }
     # Bereitgelegtes verwerfen; bin/pdh bleibt, wie es ist.
     discard_staged() {
@@ -526,23 +545,40 @@ else
         fi
     }
     if [[ -n "$program_back" ]]; then
-        # Der Agent ruft das auf, bevor er die Datenbank zurueckspielt: Startet das PDH danach unverhofft, laeuft nie die
-        # neue Version gegen die alte Datenbank.
-        read -r back_commit back_sum < <(cat "$stage_dir/.rueckweg" 2>/dev/null) || true
-        if [[ -z "${back_sum:-}" || "$back_commit" != "$program_back" || "$(file_sum "$stage_dir/programm.rueckweg")" != "$back_sum" ]]; then
+        # Der Agent ruft das unter der Startsperre auf, unmittelbar vor dem Tausch der Datenbanken - und noch einmal mit dem
+        # anderen Stand, wenn der Tausch nicht gelingt.
+        back_slot="" back_commit="" back_sum="" running_kept=0
+        running_sum="$(prog_sum pdh)"
+        for slot in rueckweg vorwaerts; do
+            read -r kept_commit kept_sum < <(kept_in "$slot"; echo) || true
+            [[ -n "${kept_sum:-}" ]] || continue
+            if [[ -z "$back_slot" && "$kept_commit" == "$program_back" ]]; then back_slot="$slot" back_commit="$kept_commit" back_sum="$kept_sum"; fi
+            if [[ "$kept_sum" == "$running_sum" ]]; then running_kept=1; fi
+        done
+        if [[ -z "$back_slot" ]]; then
             echo "Abbruch, nichts geaendert: Das Programm zu $program_back ist nicht (unveraendert) aufgehoben." >&2
             exit 1
         fi
-        if [[ "$(prog_sum pdh)" != "$back_sum" ]]; then
-            put_program "$stage_dir/programm.rueckweg" "$back_sum" && use_program || {
-                echo "Abbruch, nichts geaendert: Das bisherige Programm liess sich nicht einsetzen." >&2
+        if [[ "$running_sum" != "$back_sum" ]]; then
+            # Erst das verdraengte Programm aufheben: Nur so geht es auch wieder vorwaerts.
+            if [[ -n "$running_sum" ]] && (( ! running_kept )); then
+                running_slot=vorwaerts
+                [[ "$back_slot" == rueckweg ]] || running_slot=rueckweg
+                running_commit="$(installed_commit)"
+                if [[ -z "$running_commit" ]] || ! keep_running "$running_commit" "$running_slot"; then
+                    echo "Abbruch, nichts geaendert: Das jetzige Programm in $bin_dir liess sich nicht aufheben (unbekannter Stand oder Datentraeger voll)." >&2
+                    exit 1
+                fi
+            fi
+            put_program "$stage_dir/programm.$back_slot" "$back_sum" && use_program || {
+                echo "Abbruch, nichts geaendert: Das aufgehobene Programm liess sich nicht einsetzen." >&2
                 exit 1
             }
         fi
         # .built-commit faellt: Erst der volle Lauf (--rollback) stellt den alten Stand ganz her.
         rm -f "$stage_dir/.bereit" "$stage_dir/.built-commit"
         write_stage .eingesetzt "$back_commit $back_sum"
-        echo "Programm zurueck auf $back_commit."
+        echo "Programm eingesetzt: $back_commit."
         exit 0
     fi
     build_tmp=""
@@ -637,7 +673,8 @@ else
         # Der Vermerk kann fehlen (abgebrochen zwischen Umbenennen und Vermerk), dann steht der Stand nur in .bereit.
         write_stage .eingesetzt "$target $(prog_sum pdh)"
         discard_staged
-        rm -f "$stage_dir/.built-commit" "$stage_dir/.previous-commit" "$stage_dir/.previous-sum" "$stage_dir/.rueckweg" "$stage_dir/programm.rueckweg"
+        rm -f "$stage_dir/.built-commit" "$stage_dir/.previous-commit" "$stage_dir/.previous-sum" "$stage_dir/.rueckweg" "$stage_dir/programm.rueckweg" \
+            "$stage_dir/.vorwaerts" "$stage_dir/programm.vorwaerts"
         as_checkout_owner rm -f "$bin_dir/.built-commit" "$bin_dir/pdh.vorher"
         echo "Bereitgelegte Dateien verworfen; das Programm ist unveraendert."
         echo "Updated to $target."
@@ -690,7 +727,8 @@ else
         as_checkout_owner rm -f "$bin_dir/.built-commit" "$bin_dir/pdh.neu" "$bin_dir/update-agent.neu" \
             "$bin_dir/pdh-data-client-linux-amd64.neu" "$bin_dir/pdh-data-client-windows-amd64.exe.neu" \
             "$bin_dir/pdh-bildschirmschoner.scr.neu"
-        rm -f "$stage_dir/.bereit" "$stage_dir/programm.neu" "$stage_dir/.rueckweg" "$stage_dir/programm.rueckweg" "$stage_dir/.built-commit" "$stage_dir/pdh-ha.neu" "$stage_dir/update-agent.neu"
+        rm -f "$stage_dir/.bereit" "$stage_dir/programm.neu" "$stage_dir/.rueckweg" "$stage_dir/programm.rueckweg" "$stage_dir/.vorwaerts" "$stage_dir/programm.vorwaerts" \
+            "$stage_dir/.built-commit" "$stage_dir/pdh-ha.neu" "$stage_dir/update-agent.neu"
         # Gleicher Stand noch einmal: eine vorhandene Sicherung bleibt (das ist das wirklich laufende Programm).
         # Zurueckdrehen nur gebaut: bin/pdh ist die verworfene Version - nichts sichern, alte Sicherung verwerfen.
         keep_backup=1

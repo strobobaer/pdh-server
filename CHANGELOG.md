@@ -10,11 +10,20 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.551] – 2027-01-02
+## [0.82.552] – 2027-01-02
 
 ### Neu
 
 - App und Web-App: weicher Übergang beim Öffnen. Die Anmeldeseite der Web-App geht in ein Bild über, daraus blendet der Startbildschirm auf. Unter Server-Einstellungen → Erscheinungsbild → „Startbild der App“ stellst du Bild, Eindimmen, Halten, Ausdimmen und Transparenz ein. Ohne eigenes Bild gilt das Hintergrundbild. Die App braucht dafür Version 1.9.2; lade für die Web-App die neue ZIP-Datei hoch.
+
+## [0.82.550] – 2027-01-02
+
+### Behoben
+
+- Update auf einem einzelnen Server: Scheitert ein Update, kommen bisheriges Programm und bisherige Datenbank nur noch zusammen zurück. Geht das nicht, bleibt die neue Version mit ihrer Datenbank, und die Meldung nennt den Grund und den nächsten Schritt.
+- Fällt beim Zurücksetzen der Strom aus, startet das PDH erst wieder, wenn Programm und Datenbank zusammenpassen. Schon während die Sicherung eingespielt wird, lässt es sich nicht starten, damit keine Buchung verloren geht; das kann bei einer großen Datenbank dauern. Der Update-Agent bringt das von selbst zu Ende; was du sonst tun kannst, steht im Handbuch unter „Versionen & Updates“.
+- Bleibt nach einem gescheiterten Update die neue Version, gilt das endgültig: Auch nach einem Stromausfall spielt der Server die Sicherung nicht mehr über das, was inzwischen gebucht wurde.
+- Wiederherstellung und Beitritt zum Ausfallschutz: Bricht das Skript mitten im Ersetzen der Datenbank ab, bleibt das PDH gesperrt, bis das Skript noch einmal durchgelaufen ist.
 
 ## [0.82.549] – 2027-01-02
 
