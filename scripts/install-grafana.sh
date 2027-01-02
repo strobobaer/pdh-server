@@ -122,38 +122,10 @@ SELECT format('ALTER ROLE pdh_grafana LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB N
 ALTER ROLE pdh_grafana SET default_transaction_read_only = on;
 SELECT format('GRANT CONNECT ON DATABASE %I TO pdh_grafana', :'db') \gexec
 GRANT USAGE ON SCHEMA public TO pdh_grafana;
-GRANT SELECT ON ALL TABLES IN SCHEMA public TO pdh_grafana;
-SELECT format('ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public GRANT SELECT ON TABLES TO pdh_grafana', :'owner') \gexec
--- Passwörter, Schlüssel, Tokens: Tabellen mit solchen Spalten nur spaltenweise freigeben
--- (gleiche Regel wie internal/core/grafanadb.Sensitive; das PDH wiederholt das bei jedem Start)
-DO $$
-DECLARE t record; cols text;
-BEGIN
-    FOR t IN
-        SELECT DISTINCT c.table_name FROM information_schema.columns c
-        JOIN information_schema.tables x ON x.table_schema = c.table_schema AND x.table_name = c.table_name AND x.table_type = 'BASE TABLE'
-        WHERE c.table_schema = 'public'
-          AND c.column_name ~* '(password|passwd|secret|token|hash|credential|private_key|api_key|_key_enc|encrypted|p256dh|auth_key|salt|rfid|card_uid|pin_code)'
-    LOOP
-        EXECUTE format('REVOKE SELECT ON public.%I FROM pdh_grafana', t.table_name);
-        SELECT string_agg(format('%I', column_name), ', ' ORDER BY ordinal_position) INTO cols
-        FROM information_schema.columns
-        WHERE table_schema = 'public' AND table_name = t.table_name
-          AND column_name !~* '(password|passwd|secret|token|hash|credential|private_key|api_key|_key_enc|encrypted|p256dh|auth_key|salt|rfid|card_uid|pin_code)';
-        IF cols IS NOT NULL THEN
-            EXECUTE format('GRANT SELECT (%s) ON public.%I TO pdh_grafana', cols, t.table_name);
-        END IF;
-    END LOOP;
-END $$;
--- Messwerte der Serverauslastung: nie über „PDH“, nur über pdh_stat_load (Schema stat_load)
-DO $$
-DECLARE t record;
-BEGIN
-    FOR t IN SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename LIKE 'server\_load%'
-    LOOP
-        EXECUTE format('REVOKE SELECT ON public.%I FROM pdh_grafana', t.tablename);
-    END LOOP;
-END $$;
+-- Welche Tabellen „PDH“ liest, ordnet allein das PDH ein (internal/core/grafanadb: ohne Kennwörter, Schlüssel, Serverauslastung,
+-- Lager, Bestellungen und Messmittel) und vergibt es bei jedem Start. Bis dahin ist nichts offen, auch nichts von früher.
+REVOKE SELECT ON ALL TABLES IN SCHEMA public FROM pdh_grafana;
+SELECT format('ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public REVOKE SELECT ON TABLES FROM pdh_grafana', :'owner') \gexec
 -- Statistik-Rollen („PDH Statistik“ und „PDH Personen“): nur die Sichten ihres Schemas; die Leserechte
 -- darauf vergibt das PDH beim Start (internal/core/grafanadb/statroles.go)
 SELECT format('CREATE ROLE pdh_stat LOGIN PASSWORD %L', :'pw') WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'pdh_stat') \gexec
@@ -261,7 +233,7 @@ else
     systemctl restart pdh
     sleep 3
     if journalctl -u pdh --since "-30s" --no-pager 2>/dev/null | grep -q "nur-lese-benutzer eingerichtet"; then
-        log "PDH: Nur-Lese-Benutzer eingerichtet (ohne Passwort- und Schlüsselspalten)."
+        log "PDH: Nur-Lese-Benutzer eingerichtet, Leserechte vergeben (ohne Passwort- und Schlüsselspalten)."
     else
         warn "PDH meldet keine Einrichtung des Nur-Lese-Benutzers – prüfen: journalctl -u pdh -n 80 | grep -i grafana"
     fi

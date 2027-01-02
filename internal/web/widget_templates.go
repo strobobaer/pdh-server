@@ -3,6 +3,7 @@ package web
 import (
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 )
 
@@ -27,9 +28,15 @@ const (
 	grafanaAnlagenUID   = "pdh-anlagen-energie"
 	grafanaBetriebUID   = "pdh-betrieb"
 	grafanaPersonenUID  = "pdh-personen-zeit"
+
+	// Störungen, Wartung und Material (Migration 800).
+	grafanaStoerungenUID = "pdh-stoerungen-stillstand"
+	grafanaWartungUID    = "pdh-wartung-termine"
+	grafanaMaterialUID   = "pdh-material-lager"
 )
 
 type widgetTemplate struct {
+	Perms                              []string // Rechte der Fachbereiche, die die Zahlen zusätzlich brauchen (grafana_area.go)
 	Key, Name, Desc, Icon, Type, Group string
 	Span, Height                       int // Lage im Raster (Breite in Spalten, Höhe in Zeilen); 0 = Vorgabe des Widgets
 	Config                             map[string]string
@@ -85,6 +92,46 @@ var widgetTemplates = []widgetTemplate{
 	{Key: "gfb-overdue", Name: "Überfällig (alle Arten)", Desc: "Kennzahl: überfällige Störungen, Tickets, Aufgaben und Wartungen zusammen", Type: "grafana", Group: tplGroupGrafana, Span: 3, Height: 2, Config: gfDash(grafanaBetriebUID, 5, "Überfällig", "")},
 	{Key: "gfb-weekly", Name: "Neue Vorgänge je Woche", Desc: "Verlauf: neue Störungen, Tickets, Aufgaben und Wartungen, letzte 90 Tage", Type: "grafana", Group: tplGroupGrafana, Span: 12, Height: 4, Config: gfDash(grafanaBetriebUID, 9, "Neue Vorgänge je Woche", "90d")},
 	{Key: "gfb-dept", Name: "Offene Vorgänge je Abteilung", Desc: "Balken: offene Vorgänge nach Abteilung", Type: "grafana", Group: tplGroupGrafana, Span: 6, Height: 4, Config: gfDash(grafanaBetriebUID, 10, "Offene Vorgänge je Abteilung", "")},
+
+	{Key: "gfs-all", Name: "Störungen & Stillstand (ganzes Dashboard)", Desc: "Offene Störungen, Bearbeitungszeit und Stillstand je Anlage und Grund", Type: "grafana", Group: tplGroupGrafana, Span: 12, Height: 6, Config: gfDash(grafanaStoerungenUID, 0, "", "")},
+	{Key: "gfs-stopped", Name: "Störungen mit stehender Anlage", Desc: "Kennzahl: offene Störungen, bei denen die Anlage steht", Type: "grafana", Group: tplGroupGrafana, Span: 3, Height: 2, Config: gfDash(grafanaStoerungenUID, 2, "Störungen mit stehender Anlage", "")},
+	{Key: "gfs-repair", Name: "Mittlere Bearbeitungszeit Störungen", Desc: "Kennzahl: Stunden von der Meldung bis zur Lösung, letzte 30 Tage", Type: "grafana", Group: tplGroupGrafana, Span: 3, Height: 2, Config: gfDash(grafanaStoerungenUID, 4, "Mittlere Bearbeitungszeit", "30d")},
+	{Key: "gfs-unplanned", Name: "Ungeplanter Stillstand", Desc: "Kennzahl: Stunden ungeplanter Stillstand, letzte 30 Tage", Type: "grafana", Group: tplGroupGrafana, Span: 3, Height: 2, Config: gfDash(grafanaStoerungenUID, 6, "Ungeplanter Stillstand", "30d")},
+	{Key: "gfs-weekly", Name: "Störungen je Woche (Anlage steht oder läuft)", Desc: "Verlauf: neue Störungen mit und ohne stehende Anlage, letzte 90 Tage", Type: "grafana", Group: tplGroupGrafana, Span: 6, Height: 4, Config: gfDash(grafanaStoerungenUID, 7, "Störungen je Woche", "90d")},
+	{Key: "gfs-down-week", Name: "Stillstand je Woche (geplant und ungeplant)", Desc: "Verlauf: Stunden Stillstand je Woche, letzte 90 Tage", Type: "grafana", Group: tplGroupGrafana, Span: 6, Height: 4, Config: gfDash(grafanaStoerungenUID, 8, "Stillstand je Woche", "90d")},
+	{Key: "gfs-repair-asset", Name: "Bearbeitungszeit je Anlage (Top 15)", Desc: "Balken: Anlagen mit der längsten Bearbeitungszeit, letzte 90 Tage", Type: "grafana", Group: tplGroupGrafana, Span: 6, Height: 4, Config: gfDash(grafanaStoerungenUID, 9, "Bearbeitungszeit je Anlage", "90d")},
+	{Key: "gfs-open-asset", Name: "Offene Störungen je Anlage (Top 15)", Desc: "Balken: Anlagen mit den meisten offenen Störungen", Type: "grafana", Group: tplGroupGrafana, Span: 6, Height: 4, Config: gfDash(grafanaStoerungenUID, 10, "Offene Störungen je Anlage", "")},
+	{Key: "gfs-reason", Name: "Stillstand je Anlage und Grund", Desc: "Tabelle: Anzahl und Stunden, letzte 30 Tage", Type: "grafana", Group: tplGroupGrafana, Span: 6, Height: 4, Config: gfDash(grafanaStoerungenUID, 11, "Stillstand je Anlage und Grund", "30d")},
+	{Key: "gfs-reason-count", Name: "Häufigste Stillstandsgründe", Desc: "Balken: wie oft welcher Grund vorkam, letzte 30 Tage", Type: "grafana", Group: tplGroupGrafana, Span: 6, Height: 4, Config: gfDash(grafanaStoerungenUID, 12, "Häufigste Stillstandsgründe", "30d")},
+	{Key: "gfs-age", Name: "Alter offener Störungen", Desc: "Balken: wie lange offene Störungen schon liegen", Type: "grafana", Group: tplGroupGrafana, Span: 6, Height: 4, Config: gfDash(grafanaStoerungenUID, 13, "Alter offener Störungen", "")},
+
+	{Key: "gfw-all", Name: "Wartung & Termine (ganzes Dashboard)", Desc: "Termintreue, überfällige und kommende Termine", Type: "grafana", Group: tplGroupGrafana, Span: 12, Height: 6, Config: gfDash(grafanaWartungUID, 0, "", "")},
+	{Key: "gfw-ontime", Name: "Termintreue der Wartung", Desc: "Kennzahl: Anteil pünktlich erledigter Wartungen, letzte 90 Tage", Type: "grafana", Group: tplGroupGrafana, Span: 3, Height: 2, Config: gfDash(grafanaWartungUID, 1, "Termintreue der Wartung", "90d")},
+	{Key: "gfw-overdue", Name: "Überfällige Wartungen (Statistik)", Desc: "Kennzahl: überfällige Wartungsaufträge, gezählt wie im PDH", Type: "grafana", Group: tplGroupGrafana, Span: 3, Height: 2, Config: gfDash(grafanaWartungUID, 2, "Überfällige Wartungen", "")},
+	{Key: "gfw-week", Name: "Wartungen fällig in 7 Tagen (Statistik)", Desc: "Kennzahl: offene Wartungsaufträge der nächsten 7 Tage", Type: "grafana", Group: tplGroupGrafana, Span: 3, Height: 2, Config: gfDash(grafanaWartungUID, 3, "Wartungen in 7 Tagen", "")},
+	{Key: "gfw-delay", Name: "Mittlere Verspätung der Wartung", Desc: "Kennzahl: Tage nach der Fälligkeit, letzte 90 Tage", Type: "grafana", Group: tplGroupGrafana, Span: 3, Height: 2, Config: gfDash(grafanaWartungUID, 5, "Mittlere Verspätung", "90d")},
+	{Key: "gfw-terms-late", Name: "Überfällige Termine (alle Arten)", Desc: "Kennzahl: Wartungen, Prüfpflichten und Wechselfristen", Type: "grafana", Group: tplGroupGrafana, Span: 3, Height: 2, Config: gfDash(grafanaWartungUID, 6, "Überfällige Termine", "")},
+	{Key: "gfw-ontime-week", Name: "Termintreue je Woche", Desc: "Verlauf: Anteil pünktlich erledigter Wartungen, letzte 90 Tage", Type: "grafana", Group: tplGroupGrafana, Span: 6, Height: 4, Config: gfDash(grafanaWartungUID, 7, "Termintreue je Woche", "90d")},
+	{Key: "gfw-done-week", Name: "Erledigte Wartungen je Woche", Desc: "Verlauf: pünktlich und verspätet erledigt, letzte 90 Tage", Type: "grafana", Group: tplGroupGrafana, Span: 6, Height: 4, Config: gfDash(grafanaWartungUID, 8, "Erledigte Wartungen je Woche", "90d")},
+	{Key: "gfw-coming", Name: "Kommende Termine je Kalenderwoche", Desc: "Balken: Wartungen, Prüfungen und Fristen der nächsten 12 Wochen", Type: "grafana", Group: tplGroupGrafana, Span: 12, Height: 4, Config: gfDash(grafanaWartungUID, 9, "Kommende Termine", "")},
+	{Key: "gfw-kinds", Name: "Termine nach Art", Desc: "Tabelle: überfällig, in 7 und in 30 Tagen je Art", Type: "grafana", Group: tplGroupGrafana, Span: 6, Height: 4, Config: gfDash(grafanaWartungUID, 10, "Termine nach Art", "")},
+	{Key: "gfw-late-asset", Name: "Überfällige Termine je Anlage (Top 15)", Desc: "Balken: Anlagen mit den meisten überfälligen Terminen", Type: "grafana", Group: tplGroupGrafana, Span: 6, Height: 4, Config: gfDash(grafanaWartungUID, 11, "Überfällige Termine je Anlage", "")},
+	{Key: "gfw-ontime-asset", Name: "Termintreue je Anlage", Desc: "Tabelle: erledigt, verspätet und Anteil pünktlich, letzte 90 Tage", Type: "grafana", Group: tplGroupGrafana, Span: 6, Height: 4, Config: gfDash(grafanaWartungUID, 12, "Termintreue je Anlage", "90d")},
+	{Key: "gfw-ontime-dept", Name: "Termintreue je Abteilung", Desc: "Tabelle: erledigt, verspätet und Anteil pünktlich, letzte 90 Tage", Type: "grafana", Group: tplGroupGrafana, Span: 6, Height: 4, Config: gfDash(grafanaWartungUID, 13, "Termintreue je Abteilung", "90d")},
+
+	{Key: "gfm-all", Perms: permsStock, Name: "Material & Lager (ganzes Dashboard)", Desc: "Mindestbestand, Lagerbewegungen und offene Bestellungen", Type: "grafana", Group: tplGroupGrafana, Span: 12, Height: 6, Config: gfDash(grafanaMaterialUID, 0, "", "")},
+	{Key: "gfm-low", Perms: permsStock, Name: "Teile unter Mindestbestand (Statistik)", Desc: "Kennzahl: Teile, deren Bestand den Mindestbestand erreicht hat", Type: "grafana", Group: tplGroupGrafana, Span: 3, Height: 2, Config: gfDash(grafanaMaterialUID, 1, "Unter Mindestbestand", "")},
+	{Key: "gfm-critical", Perms: permsStock, Name: "Teile mit kritischem Bestand", Desc: "Kennzahl: Teile am oder unter dem kritischen Bestand", Type: "grafana", Group: tplGroupGrafana, Span: 3, Height: 2, Config: gfDash(grafanaMaterialUID, 2, "Kritischer Bestand", "")},
+	{Key: "gfm-missing", Perms: permsPurchase, Name: "Unter Mindestbestand, nicht bestellt", Desc: "Kennzahl: knappe Teile ohne offene Bestellung", Type: "grafana", Group: tplGroupGrafana, Span: 3, Height: 2, Config: gfDash(grafanaMaterialUID, 3, "Noch nicht bestellt", "")},
+	{Key: "gfm-orders", Perms: permsPurchase, Name: "Offene Bestellungen (Statistik)", Desc: "Kennzahl: bestellt und noch nicht vollständig geliefert", Type: "grafana", Group: tplGroupGrafana, Span: 3, Height: 2, Config: gfDash(grafanaMaterialUID, 4, "Offene Bestellungen", "")},
+	{Key: "gfm-late", Perms: permsPurchase, Name: "Überfällige Lieferungen (Statistik)", Desc: "Kennzahl: Bestellungen mit überschrittenem Liefertermin", Type: "grafana", Group: tplGroupGrafana, Span: 3, Height: 2, Config: gfDash(grafanaMaterialUID, 5, "Überfällige Lieferungen", "")},
+	{Key: "gfm-low-list", Perms: permsStock, Name: "Liste der Teile unter Mindestbestand", Desc: "Tabelle: Bestand und Mindestbestand, kritische Teile zuerst", Type: "grafana", Group: tplGroupGrafana, Span: 12, Height: 4, Config: gfDash(grafanaMaterialUID, 7, "Teile unter Mindestbestand", "")},
+	{Key: "gfm-moves", Perms: permsStock, Name: "Lagerbewegungen je Woche", Desc: "Verlauf: Zugänge, Entnahmen, Rückgaben, Umlagerungen, letzte 90 Tage", Type: "grafana", Group: tplGroupGrafana, Span: 6, Height: 4, Config: gfDash(grafanaMaterialUID, 8, "Lagerbewegungen je Woche", "90d")},
+	{Key: "gfm-status", Perms: permsPurchase, Name: "Bestellvorgänge nach Status", Desc: "Balken: offene Bestellvorgänge vom Angebot bis geliefert", Type: "grafana", Group: tplGroupGrafana, Span: 6, Height: 4, Config: gfDash(grafanaMaterialUID, 9, "Bestellvorgänge nach Status", "")},
+	{Key: "gfm-top", Perms: permsStock, Name: "Meistentnommene Teile (Top 20)", Desc: "Tabelle: Teile mit den meisten Entnahmen, letzte 90 Tage", Type: "grafana", Group: tplGroupGrafana, Span: 6, Height: 4, Config: gfDash(grafanaMaterialUID, 10, "Meistentnommene Teile", "90d")},
+	{Key: "gfm-asset", Perms: permsStock, Name: "Entnahmen je Anlage (Top 15)", Desc: "Balken: Anlagen mit den meisten Entnahmen, letzte 90 Tage", Type: "grafana", Group: tplGroupGrafana, Span: 6, Height: 4, Config: gfDash(grafanaMaterialUID, 11, "Entnahmen je Anlage", "90d")},
+	{Key: "gfm-late-list", Perms: permsPurchase, Name: "Liste der überfälligen Lieferungen", Desc: "Tabelle: Bestellung, Liefertermin und Tage überfällig", Type: "grafana", Group: tplGroupGrafana, Span: 6, Height: 4, Config: gfDash(grafanaMaterialUID, 12, "Überfällige Lieferungen", "")},
+	{Key: "gfm-idle", Perms: permsStock, Name: "Seit 12 Monaten nicht entnommene Teile", Desc: "Tabelle: Teile mit Bestand ohne Entnahme", Type: "grafana", Group: tplGroupGrafana, Span: 6, Height: 4, Config: gfDash(grafanaMaterialUID, 13, "Seit 12 Monaten nicht entnommen", "")},
 
 	{Key: "gfp-all", Name: "Zeit je Person (ganzes Dashboard, personenbezogen)", Desc: "Gebuchte Stunden je Person – nur mit dem Recht „Statistik: personenbezogene Auswertungen“", Type: "grafana", Group: tplGroupGrafana, Span: 12, Height: 6, Config: gfDash(grafanaPersonenUID, 0, "", ""), Persons: true},
 	{Key: "gf-time-kind", Name: "Zeit nach Art", Desc: "Kreis: wie sich die gebuchte Zeit auf die Arten verteilt", Type: "grafana", Group: tplGroupGrafana, Span: 6, Height: 4, Config: gfTplRange(9, "Zeit nach Art", "month")},
@@ -142,7 +189,7 @@ func widgetTemplatesFor(lang string, defs func(string) (WidgetDef, bool), can fu
 	var out []widgetTemplateView
 	for _, t := range widgetTemplates {
 		d, ok := defs(t.Type)
-		if !ok || !can(d.Perm) || (t.Type == "grafana" && !grafanaReady) || (t.Persons && !can(permStatPersons)) {
+		if !ok || !can(d.Perm) || (t.Type == "grafana" && !grafanaReady) || (t.Persons && !can(permStatPersons)) || slices.ContainsFunc(t.Perms, func(p string) bool { return !can(p) }) {
 			continue
 		}
 		v := widgetTemplateView{widgetTemplate: t, Refresh: d.Refresh, CfgKind: d.Config, Size: min(4, max(1, (t.Span+2)/3))}

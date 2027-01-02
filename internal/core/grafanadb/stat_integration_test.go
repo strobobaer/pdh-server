@@ -47,7 +47,7 @@ func TestStatMigrationTwice(t *testing.T) {
 	for i := 1; i <= 2; i++ {
 		for _, f := range []string{"453_statistics_views", "457_statistics_time_daily", "458_statistics_department_sight",
 			"461_production_calendar", "461_production_calendar", "468_planned_stop", "469_statistics_planned_records",
-			"471_statistics_time_construction", "567_statistics_energy_consumption", "570_time_entries_gone_records"} {
+			"471_statistics_time_construction", "567_statistics_energy_consumption", "570_time_entries_gone_records", "800_statistics_maintenance_stock"} {
 			b, err := os.ReadFile(migrationsDir + "/" + f + ".up.sql")
 			if err != nil {
 				t.Fatal(err)
@@ -76,6 +76,7 @@ func TestStatDashboardsPlannedIntegration(t *testing.T) {
 		"$__timeFilter(started_at)", "started_at > now() - interval '30 days'",
 		"$__timeFilter(week)", "week > now() - interval '30 days'", "$__timeFilter(day)", "day > now() - interval '30 days'",
 		"$__timeFilter(hour)", "hour > now() - interval '30 days'",
+		"$__timeFilter(completed_at)", "completed_at > now() - interval '30 days'", "$__timeFilter(booked_at)", "booked_at > now() - interval '30 days'",
 		"IN ($dept)", "IN ('P469-Abteilung')", "IN ($asset)", "IN ('P469-Presse')")
 	group := regexp.MustCompile(`\$__timeGroupAlias\((\w+), '1\w'\)`)
 	files, _ := filepath.Glob("../../../grafana/provisioning/dashboards/*.json")
@@ -92,12 +93,23 @@ func TestStatDashboardsPlannedIntegration(t *testing.T) {
 			Panels []struct {
 				ID      int
 				Targets []struct{ RawSQL string }
+				Panels  []struct { // eingeklappte Zeile
+					ID      int
+					Targets []struct{ RawSQL string }
+				}
 			}
 		}
 		if err := json.Unmarshal(raw, &d); err != nil {
 			t.Fatal(err)
 		}
-		for _, p := range d.Panels {
+		for _, row := range d.Panels {
+			for _, p := range row.Panels {
+				for _, tg := range p.Targets {
+					key := d.UID + "/" + strconv.Itoa(p.ID)
+					queries[key] = append(queries[key], group.ReplaceAllString(macros.Replace(tg.RawSQL), `date_trunc('week', $1) AS "time"`))
+				}
+			}
+			p := row
 			for _, tg := range p.Targets {
 				key := d.UID + "/" + strconv.Itoa(p.ID)
 				queries[key] = append(queries[key], group.ReplaceAllString(macros.Replace(tg.RawSQL), `date_trunc('week', $1) AS "time"`))
@@ -219,10 +231,38 @@ func TestStatDashboardsPlannedIntegration(t *testing.T) {
 		{"pdh-vorgaenge/13", "Neu", 1}, {"pdh-vorgaenge/13", "Neu geplant", 2},
 		{"pdh-anlagen-energie/3", "Störungen", 1}, {"pdh-anlagen-energie/3", "geplant", 2},
 		{"pdh-anlagen-energie/8", "Störungen", 1}, {"pdh-anlagen-energie/8", "geplant", 2},
+		{"pdh-stoerungen-stillstand/1", "Störungen", 1}, {"pdh-stoerungen-stillstand/1", "geplant", 2},
+		{"pdh-stoerungen-stillstand/3", "Störungen", 1}, {"pdh-stoerungen-stillstand/3", "geplant", 2},
+		{"pdh-stoerungen-stillstand/7", "Anlage läuft", 1}, {"pdh-stoerungen-stillstand/10", "Störungen", 1}, {"pdh-stoerungen-stillstand/13", "Anzahl", 1},
 		{"pdh-anlagen-energie/10", "Verbrauch", 12.5}, {"pdh-anlagen-energie/11", "Verbrauch", 12.5}, {"pdh-anlagen-energie/12", "Verbrauch", 12.5},
 	} {
 		if got := sums(c.panel)[c.column] - before[c.panel][c.column]; got != c.want {
 			t.Errorf("%s „%s“: Zuwachs %v (%v)", c.panel, c.column, got, c.want)
+		}
+	}
+
+	// Überfällig wie im PDH: wartende Vorgänge zählen nicht, unterbrochene Wartungen schon, heute Fälliges noch nicht
+	late := map[string]float64{}
+	for _, k := range []string{"pdh-betrieb/5", "pdh-vorgaenge/5", "pdh-vorgaenge/10"} {
+		late[k] = sums(k)["Überfällig"]
+	}
+	for _, q := range []string{
+		`INSERT INTO faults (title, created_by, infrastructure_id, severity, status, due_date) VALUES ('p469w', $1::uuid, $2::uuid, 'low', 'pending', now() - interval '2 days') RETURNING id::text`,
+		`INSERT INTO tickets (title, created_by, infrastructure_id, priority, status, due_date) VALUES ('p469w', $1::uuid, $2::uuid, 'low', 'pending', now() - interval '2 days') RETURNING id::text`,
+		`INSERT INTO tasks (title, created_by, infrastructure_id, priority, status, due_date) VALUES ('p469w', $1::uuid, $2::uuid, 'low', 'pending', current_date - 2) RETURNING id::text`,
+		`INSERT INTO maintenance_tasks (title, created_by, infrastructure_id, due_date, status, type, priority) VALUES ('p469w', $1::uuid, $2::uuid, now() - interval '2 days', 'pending', 'preventive', 'low') RETURNING id::text`,
+		`INSERT INTO tickets (title, created_by, infrastructure_id, priority, status, due_date) VALUES ('p469h', $1::uuid, $2::uuid, 'low', 'open', (now() AT TIME ZONE 'Europe/Berlin')::date::timestamp AT TIME ZONE 'Europe/Berlin') RETURNING id::text`,
+	} {
+		one(q, usr, a)
+	}
+	paused := one(`INSERT INTO maintenance_tasks (title, created_by, infrastructure_id, due_date, status, type, priority) VALUES ('p469u', $1::uuid, $2::uuid, now() - interval '2 days', 'pending', 'preventive', 'low') RETURNING id::text`, usr, a)
+	if _, err := tx.Exec(ctx, `INSERT INTO maintenance_task_sessions (task_id, user_id, started_at, last_step_at, ended_at, end_kind)
+		VALUES ($1::uuid, $2::uuid, now() - interval '3 days', now() - interval '3 days', now() - interval '2 days', 'paused')`, paused, usr); err != nil {
+		t.Fatal(err)
+	}
+	for k, old := range late {
+		if got := sums(k)["Überfällig"] - old; got != 1 {
+			t.Errorf("%s: überfällig Zuwachs %v (1: nur die unterbrochene Wartung)", k, got)
 		}
 	}
 }
@@ -234,7 +274,7 @@ func TestStatViewsContent(t *testing.T) {
 	pool := statPool(t)
 	ctx := context.Background()
 
-	rows, err := pool.Query(ctx, `SELECT table_schema, table_name, column_name FROM information_schema.columns WHERE table_schema = 'stat'`)
+	rows, err := pool.Query(ctx, `SELECT table_schema, table_name, column_name FROM information_schema.columns WHERE table_schema IN ('stat', 'stat_stock', 'stat_purchase', 'stat_gauge')`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -466,6 +506,18 @@ func TestStatDashboardsRunIntegration(t *testing.T) {
 		})
 		return strings.NewReplacer("$dept", "'ohne Abteilung'", "$asset", "'ohne Anlage'").Replace(sql)
 	}
+	areas := map[Area]*pgx.Conn{}
+	for _, a := range []Area{AreaStock, AreaPurchase, AreaGauge} {
+		for i := 0; i < 2; i++ {
+			role, rolePW, err := EnsureAreaReader(ctx, pool, a, "", pw)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if i == 1 {
+				areas[a] = connectAs(t, role, rolePW)
+			}
+		}
+	}
 	for _, d := range []struct{ glob, role string }{
 		{"../../../grafana/provisioning/dashboards/pdh-*.json", StatRole},
 		{"../../../grafana/provisioning/dashboards-personen/*.json", PersonRole},
@@ -488,6 +540,9 @@ func TestStatDashboardsRunIntegration(t *testing.T) {
 				Panels     []struct {
 					Title   string
 					Targets []struct{ RawSQL string `json:"rawSql"` }
+					Panels  []struct { // eingeklappte Zeile
+						Targets []struct{ RawSQL string `json:"rawSql"` }
+					}
 				}
 			}
 			if err := json.Unmarshal(b, &dash); err != nil {
@@ -501,11 +556,25 @@ func TestStatDashboardsRunIntegration(t *testing.T) {
 				for _, tg := range p.Targets {
 					sqls = append(sqls, tg.RawSQL)
 				}
+				for _, in := range p.Panels {
+					for _, tg := range in.Targets {
+						sqls = append(sqls, tg.RawSQL)
+					}
+				}
 			}
 			if len(sqls) == 0 {
 				t.Errorf("%s: keine Abfragen", f)
 			}
 			for _, q := range sqls {
+				conn := conn
+				for a, c := range areas { // Fachbereiche: nur ihre eigene Leserolle, nie „PDH Statistik“
+					if strings.Contains(q, a.Schema()+".") {
+						if _, err := conn.Exec(ctx, prep(q)); err == nil {
+							t.Errorf("%s liest %s: %s", d.role, a.Schema(), q)
+						}
+						conn = c
+					}
+				}
 				rows, err := conn.Query(ctx, prep(q))
 				if err == nil {
 					for rows.Next() {

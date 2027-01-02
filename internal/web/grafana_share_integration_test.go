@@ -26,13 +26,14 @@ func TestGrafanaShareRightsIntegration(t *testing.T) {
 		return `{"uid":"` + uid + `","title":"x","panels":[{"id":1,"title":"a","datasource":{"type":"grafana-postgresql-datasource","uid":"` + ds + `"}}]}`
 	}
 	dashboards := map[string]string{
-		"pdh-betrieb":          dash("pdh-betrieb", "pdh-stat"),
-		"eigenes":              `{"uid":"eigenes","title":"PDH Personen","panels":[{"title":"PDH Serverauslastung","datasource":{"uid":"pdh-stat"}}]}`,
-		"kopie-last":           dash("kopie-last", "pdh-server-load"),
-		"kopie-person":         dash("kopie-person", "pdh-stat-person"),
+		"pdh-betrieb":    dash("pdh-betrieb", "pdh-stat"),
+		"eigenes":        `{"uid":"eigenes","title":"PDH Personen","panels":[{"title":"PDH Serverauslastung","datasource":{"uid":"pdh-stat"}}]}`,
+		"kopie-last":     dash("kopie-last", "pdh-server-load"),
+		"kopie-person":   dash("kopie-person", "pdh-stat-person"),
+		"kopie-lager":    dash("kopie-lager", "pdh-stat-stock"),
 		"waehlbar":       `{"uid":"waehlbar","elements":{"p":{"datasource":{"name":"${ds}"}}}}`,
 		"bib-waehlbar":   `{"uid":"bib-waehlbar","panels":[{"libraryPanel":{"uid":"lib-wahl"}}]}`,
-		"mit-bibliothek":       `{"uid":"mit-bibliothek","panels":[{"libraryPanel":{"uid":"lib-last","name":"x"}}]}`,
+		"mit-bibliothek": `{"uid":"mit-bibliothek","panels":[{"libraryPanel":{"uid":"lib-last","name":"x"}}]}`,
 		// jemand hat ein Personen-Panel ergänzt
 		"pdh-serverauslastung": `{"uid":"pdh-serverauslastung","panels":[{"datasource":{"uid":"pdh-server-load"}},{"datasource":{"uid":"pdh-stat-person"}}]}`,
 		"pdh-personen-zeit":    dash("pdh-personen-zeit", "pdh-stat-person"),
@@ -42,7 +43,11 @@ func TestGrafanaShareRightsIntegration(t *testing.T) {
 		// Bestand vor der Kennzeichnung
 		"alt-ok":     json.RawMessage(`{"uid":"pdh-betrieb","snapshot":{"originalUrl":"/d/pdh-betrieb"},"panels":[]}`),
 		"alt-person": json.RawMessage(`{"uid":"kopie-person","snapshot":{"originalUrl":"/d/kopie-person"},"panels":[]}`),
-		"alt-weg":    json.RawMessage(`{"uid":"geloescht","snapshot":{"originalUrl":"/d/geloescht"},"panels":[]}`),
+		// zwischen 0.82.471 und 0.82.553 gekennzeichnet, ohne Fachbereiche
+		"alt-zeichen":     json.RawMessage(`{"uid":"eigenes","pdhRechte":{"person":false,"load":false},"panels":[{"targets":[{"snapshot":[{"schema":{"meta":{"executedQueryString":"SELECT 1 FROM stat.faults"}},"data":{"values":[[1]]}}]}]}]}`),
+		"alt-zeichen-roh": json.RawMessage(`{"uid":"eigenes","pdhRechte":{"person":false,"load":false},"panels":[{"targets":[{"snapshot":[{"schema":{"meta":{"executedQueryString":"SELECT stock_qty FROM spare_parts"}},"data":{"values":[[1]]}}]}]}]}`),
+		"alt-werte":       json.RawMessage(`{"uid":"eigenes","panels":[{"snapshotData":[{"fields":[{"name":"x","values":[7]}]}]}]}`),
+		"alt-weg":         json.RawMessage(`{"uid":"geloescht","snapshot":{"originalUrl":"/d/geloescht"},"panels":[]}`),
 	}
 	broken := false
 	libCalls := 0
@@ -85,7 +90,7 @@ func TestGrafanaShareRightsIntegration(t *testing.T) {
 					{"accessToken":"tok-beides","dashboardUid":"pdh-serverauslastung"},{"accessToken":"tok-neu","dashboardUid":"nur-neu"},
 					{"accessToken":"tok-weg","dashboardUid":"geloescht"},{"accessToken":"tok-person","dashboardUid":"kopie-person"}],"totalCount":3,"page":1,"perPage":1000}`))
 			case p == "/api/datasources":
-				_, _ = w.Write([]byte(`[{"id":1,"uid":"pdh-stat"},{"id":2,"uid":"pdh-stat-person"},{"id":3,"uid":"pdh-postgres"},{"id":4,"uid":"pdh-server-load"}]`))
+				_, _ = w.Write([]byte(`[{"id":1,"uid":"pdh-stat"},{"id":2,"uid":"pdh-stat-person"},{"id":3,"uid":"pdh-postgres"},{"id":4,"uid":"pdh-server-load"},{"id":5,"uid":"pdh-fach-r-spg"}]`))
 			case p == "/api/library-elements/lib-wahl":
 				_, _ = w.Write([]byte(`{"result":{"uid":"lib-wahl","model":{"datasource":{"uid":"${ds}"}}}}`))
 			case p == "/api/library-elements/lib-last":
@@ -141,7 +146,10 @@ func TestGrafanaShareRightsIntegration(t *testing.T) {
 	editor := e.user("gsedit", coreRole(e, "gs1", "statistics.view", "statistics.edit"), false)
 	persons := e.user("gsperson", coreRole(e, "gs2", "statistics.view", "statistics.edit", "statistics.persons"), false)
 	load := e.user("gsload", coreRole(e, "gs3", "statistics.view", "statistics.edit", "system.load_view"), false)
-	full := e.user("gsfull", coreRole(e, "gs4", "statistics.view", "statistics.edit", "statistics.persons", "system.load_view"), false)
+	full := e.user("gsfull", coreRole(e, "gs4", "statistics.view", "statistics.edit", "statistics.persons", "system.load_view",
+		"inventory.view", permPurchaseView, permGaugesView, permToolingView, permToolingEdit, permToolingLabor), false)
+	noCost := e.user("gsnocost", coreRole(e, "gs6", "statistics.view", "statistics.edit", "statistics.persons", "system.load_view",
+		"inventory.view", permPurchaseView, permGaugesView, "tooling.admin"), false)
 	viewer := e.user("gsview", coreRole(e, "gs5", "statistics.view"), false)
 	e.warm()
 
@@ -186,6 +194,28 @@ func TestGrafanaShareRightsIntegration(t *testing.T) {
 	personSnap := create("Aufnahme Personen mit Recht", persons, "kopie-person", "")
 	freshSnap := create("noch nicht gespeicherte Personen-Abfrage", full, "eigenes", `"executedQueryString":"SELECT 1 FROM stat_person.time_hours"`)
 
+	check("Aufnahme des Lagers ohne Recht", persons, "POST", "/grafana/api/snapshots", snapOf("kopie-lager", ""), no)
+	check("Aufnahme mit Abfragetext der Bestellungen", persons, "POST", "/grafana/api/snapshots", snapOf("eigenes", `"executedQueryString":"SELECT 1 FROM stat_purchase.purchases"`), no)
+	stockSnap := create("Aufnahme des Lagers mit Recht", full, "kopie-lager", "")
+
+	// Werte ohne nachweisbare Herkunft: gespeichert nur mit der Kennzeichnung der Bereiche, die die anlegende Person sieht
+	values := func(meta string) string {
+		return `{"name":"n","dashboard":{"uid":"eigenes","panels":[{"targets":[{"snapshot":[{"schema":{"meta":{` + meta + `}},"data":{"values":[[7]]}}]}]}]}}`
+	}
+	snap := func(name, who, body string) string {
+		t.Helper()
+		var k struct{ Key string }
+		_ = json.Unmarshal([]byte(check(name, who, "POST", "/grafana/api/snapshots", body, yes)), &k)
+		return "/grafana/api/snapshots/" + k.Key
+	}
+	bare := snap("Werte ohne Abfragetext", full, values(""))
+	rawSnap := snap("Werte aus der freien Abfrage", full, values(`"executedQueryString":"SELECT stock_qty FROM spare_parts"`))
+	statSnap := snap("Werte aus der Statistik", full, values(`"executedQueryString":"SELECT 1 FROM stat.faults"`))
+	alias := snap("stat. nur als Kürzel und im Kommentar", full, values(`"executedQueryString":"SELECT stat.stock_qty FROM spare_parts stat -- FROM stat.faults"`))
+	joined := snap("Statistik mit Rohtabelle", full, values(`"executedQueryString":"SELECT p.price FROM stat.faults JOIN tooling_items p ON true"`))
+	rawRef := snap("Verweis auf PDH", full, `{"name":"n","dashboard":{"uid":"eigenes","panels":[{"datasource":{"uid":"pdh-postgres"}}]}}`)
+	noArea := snap("ohne Fachrecht angelegt: kann keine Fachzahlen tragen", persons, values(`"executedQueryString":"SELECT name FROM spare_parts"`))
+
 	// Lesen: der Inhalt entscheidet
 	for _, c := range []struct {
 		name, who, path string
@@ -200,11 +230,31 @@ func TestGrafanaShareRightsIntegration(t *testing.T) {
 		{"Personen mit Recht", persons, personSnap, yes},
 		{"Personen aus dem Abfragetext", load, freshSnap, no},
 		{"alles mit allen Rechten", full, loadSnap, yes},
+		{"Lager ohne Recht", persons, stockSnap, no},
+		{"Lager ohne Recht, Betrachter", viewer, stockSnap, no},
+		{"Lager mit Recht", full, stockSnap, yes},
+		{"Werte ohne Abfragetext, ohne Fachrecht", persons, bare, no},
+		{"Werte ohne Abfragetext, alle Rechte", full, bare, yes},
+		{"freie Abfrage, ohne Fachrecht", persons, rawSnap, no},
+		{"freie Abfrage, alle Rechte", full, rawSnap, yes},
+		{"stat. nur als Kürzel", persons, alias, no},
+		{"Statistik mit Rohtabelle", persons, joined, no},
+		{"Statistik mit Rohtabelle, alle Rechte", full, joined, yes},
+		{"Werkzeugkosten möglich, Werkzeug-Administrator", noCost, joined, no},
+		{"alte Kennzeichnung, Werkzeug-Administrator", noCost, "/grafana/api/snapshots/alt-zeichen-roh", no},
+		{"Werte aus der Statistik", viewer, statSnap, yes},
+		{"Verweis auf PDH", persons, rawRef, no},
+		{"ohne Fachrecht angelegt", viewer, noArea, yes},
+		{"alte Kennzeichnung, Statistik", viewer, "/grafana/api/snapshots/alt-zeichen", yes},
+		{"alte Kennzeichnung, freie Abfrage", persons, "/grafana/api/snapshots/alt-zeichen-roh", no},
+		{"alte Kennzeichnung, freie Abfrage, alle Rechte", full, "/grafana/api/snapshots/alt-zeichen-roh", yes},
+		{"Bestand mit Werten ohne Abfragetext", persons, "/grafana/api/snapshots/alt-werte", no},
 		{"Bestand unbedenklich", editor, "/grafana/api/snapshots/alt-ok", yes},
 		{"Bestand Personen", editor, "/grafana/api/snapshots/alt-person", no},
 		{"Bestand Personen mit Recht", persons, "/grafana/api/snapshots/alt-person", yes},
 		{"Bestand ohne Vorlage: Herkunft unklar", editor, "/grafana/api/snapshots/alt-weg", no},
-		{"Bestand ohne Vorlage, Personenrecht", persons, "/grafana/api/snapshots/alt-weg", yes},
+		{"Bestand ohne Vorlage, Personenrecht", persons, "/grafana/api/snapshots/alt-weg", no},
+		{"Bestand ohne Vorlage, alle Rechte", full, "/grafana/api/snapshots/alt-weg", yes},
 		{"neue Schnittstelle, Last", editor, strings.Replace(loadSnap, "/api/snapshots/", "/apis/dashboard.grafana.app/v0alpha1/namespaces/default/snapshots/", 1) + "/dashboard", no},
 		{"neue Schnittstelle, unbedenklich", editor, strings.Replace(plain, "/api/snapshots/", "/apis/dashboard.grafana.app/v0alpha1/namespaces/default/snapshots/", 1) + "/dashboard", yes},
 		{"Liste der Aufnahmen", editor, "/grafana/api/dashboard/snapshots", yes},
@@ -239,7 +289,9 @@ func TestGrafanaShareRightsIntegration(t *testing.T) {
 	}
 
 	// Bilder erzeugt Grafana am PDH vorbei: dieselbe Prüfung vorher
-	key := func(p string) string { return "/grafana/render/dashboard/snapshot/" + strings.TrimPrefix(p, "/grafana/api/snapshots/") }
+	key := func(p string) string {
+		return "/grafana/render/dashboard/snapshot/" + strings.TrimPrefix(p, "/grafana/api/snapshots/")
+	}
 	check("Bild einer unbedenklichen Aufnahme", editor, "GET", key(plain), "", yes)
 	check("Bild einer Last-Aufnahme", persons, "GET", key(loadSnap), "", no)
 	check("Bild einer Personen-Aufnahme", load, "GET", key(personSnap), "", no)
@@ -265,6 +317,9 @@ func TestGrafanaShareRightsIntegration(t *testing.T) {
 	check("Quelle 3 lesen", persons, "GET", "/grafana/api/datasources/3", "", yes)
 	check("Quelle 4 lesen", persons, "GET", "/grafana/api/datasources/4", "", no)
 	check("Quelle 4 Durchgriff", persons, "GET", "/grafana/api/datasources/proxy/4/x", "", no)
+	check("Nummer: verborgene Quelle, alle Rechte", full, "POST", "/grafana/api/ds/query", byID("5"), no)
+	check("verborgene Quelle über die Nummer umbenennen", full, "PUT", "/grafana/api/datasources/5", `{"uid":"meine","name":"meine"}`, no)
+	check("Quelle 4 mit allen Rechten", full, "GET", "/grafana/api/datasources/4", "", yes)
 	check("Dashboard-Nummer Last", persons, "GET", "/grafana/api/dashboards/id/7/versions", "", no)
 	check("Dashboard-Nummer andere", persons, "GET", "/grafana/api/dashboards/id/5/versions", "", yes)
 	check("Vergleich Last", persons, "POST", "/grafana/api/dashboards/calculate-diff", `{"base":{"dashboardId":7,"version":1},"new":{"dashboardId":5,"version":1}}`, no)
@@ -297,7 +352,7 @@ func TestGrafanaShareRightsIntegration(t *testing.T) {
 		t.Errorf("zu groß: HTTP %d %s", code, out)
 	}
 	check("Import mit 10 MB", editor, "POST", "/grafana/api/dashboards/import", `{"dashboard":{"title":"`+strings.Repeat("x", 10<<20)+`"}}`, yes)
-	check("mit allen Rechten ohne Grenze", full, "POST", "/grafana/api/dashboards/db", big, yes)
+	check("zu groß, auch mit allen Rechten", full, "POST", "/grafana/api/dashboards/db", big, http.StatusRequestEntityTooLarge)
 }
 
 // Ein hängendes Grafana hält bei der Einrichtung der Datenquelle nicht alle Aufrufe auf.
@@ -353,7 +408,7 @@ func TestGrafanaLoadSourceHangingIntegration(t *testing.T) {
 	mu.Lock()
 	n := setups
 	mu.Unlock()
-	if n > 1 {
+	if n > 2 { // je eine für die Serverauslastung und die Platzhalter der Fachbereiche
 		t.Errorf("%d Einrichtungen gleichzeitig", n)
 	}
 	free()

@@ -8,7 +8,7 @@ import (
 // Für Betrachter wird die Statistik-Datenquelle durch die ihrer Abteilung ersetzt, alles andere bleibt.
 func TestGrafanaRewriteDs(t *testing.T) {
 	in := `{"queries":[{"refId":"A","datasource":{"type":"grafana-postgresql-datasource","uid":"pdh-stat"},"maxDataPoints":1234567890123,"rawSql":"SELECT 'pdh-stat'"},{"refId":"B","datasource":{"uid":"__expr__"}}],"from":"now-6h"}`
-	out, ok := grafanaRewriteDs([]byte(in), "pdh-stat-abc")
+	out, ok := grafanaRewriteDs([]byte(in), map[string]string{grafanaStatDS: "pdh-stat-abc"})
 	if !ok {
 		t.Fatal("nicht umgeschrieben")
 	}
@@ -17,7 +17,7 @@ func TestGrafanaRewriteDs(t *testing.T) {
 	if strings.Contains(s, `"uid":"pdh-stat"`) {
 		t.Errorf("Datenquelle für alle steht noch drin: %s", s)
 	}
-	if _, ok := grafanaRewriteDs([]byte(`{`), "x"); ok {
+	if _, ok := grafanaRewriteDs([]byte(`{`), map[string]string{grafanaStatDS: "x"}); ok {
 		t.Error("kaputter Aufruf")
 	}
 }

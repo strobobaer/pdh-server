@@ -10,6 +10,27 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.553] – 2027-01-02
+
+### Neu
+
+- Statistik: Das Dashboard „Störungen & Stillstand“ zeigt offene Störungen, die mittlere Bearbeitungszeit und den Stillstand je Anlage und Grund.
+- Statistik: Das Dashboard „Wartung & Termine“ zeigt die Termintreue der Wartung sowie überfällige und kommende Termine, auch von Prüfpflichten und Wechselfristen. Kalibrierungen zeigt es mit dem Recht „Messmittel: ansehen“.
+- Statistik: Das Dashboard „Material & Lager“ zeigt Teile unter Mindestbestand, Lagerbewegungen, offene Bestellungen und überfällige Lieferungen, ohne Preise und Lieferanten. Dafür brauchst du zusätzlich das Recht „Lager ansehen“, für Bestellungen auch „Beschaffung ansehen“.
+- Startseite und Leitstand: Die drei Dashboards und ihre wichtigsten Auswertungen stehen im Widget-Katalog unter „Vorlagen“ bereit.
+
+### Geändert
+
+- Statistik: „Überfällig“ zählt in den Dashboards „Vorgänge“ und „Betrieb gesamt“ jetzt wie im PDH. Wartende Vorgänge zählen nicht mehr, unterbrochene Wartungen schon.
+
+### Sicherheit
+
+- Statistik: Bestände, Lagerbewegungen, Bestellungen und Kalibrierungen zeigt Grafana nur, wer sie auch im PDH sehen darf, und nur für die Abteilungen, für die das Recht gilt. Das gilt auch für selbst geschriebene Abfragen und Momentaufnahmen; an Wandbildschirmen gibt es diese Zahlen nicht.
+- Statistik: Freie Abfragen über die Datenquelle „PDH“ liefern Zahlen zu Lager, Bestellungen und Messmitteln nur noch, wenn du das passende Recht überall hast. Eigene Dashboards laufen dann unverändert weiter.
+- Statistik: Kaufpreise und Schärfkosten der Werkzeuge, Stundensätze und geplante Arbeitskosten liefert „PDH“ nur noch mit dem Kostenrecht der Werkzeuge. Es muss überall gelten, und du brauchst dazu das Recht, Werkzeuge zu schärfen oder zu bearbeiten.
+- Statistik: Öffentliche Dashboards, Alarme und Bilder aus Grafana zeigen keine Zahlen zu Lager, Bestellungen, Messmitteln und Werkzeugkosten aus „PDH“ mehr. Alarmregeln darauf melden einen Fehler.
+- Statistik: Momentaufnahmen, bei denen nicht feststeht, woher die Werte stammen, sieht nur noch, wer auch Lager, Bestellungen, Messmittel und Werkzeugkosten sehen darf. Das gilt auch für vorhandene Aufnahmen.
+
 ## [0.82.552] – 2027-01-02
 
 ### Neu
