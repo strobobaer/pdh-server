@@ -153,9 +153,14 @@ func (h *Handler) CompanyImprintSaveWeb(w http.ResponseWriter, r *http.Request) 
 	if u := getUser(r); u != nil {
 		uid = u.ID
 	}
-	next := imprintSettings{Public: r.FormValue("public") == "1"}
+	// Nur der Formularrumpf zählt, und nur vollständig: nichts aus der Adresse schaltet etwas frei.
+	if err := r.ParseForm(); err != nil || !r.PostForm.Has("source_url") {
+		http.Error(w, "ungültige anfrage", http.StatusBadRequest)
+		return
+	}
+	next := imprintSettings{Public: r.PostForm.Get("public") == "1"}
 	var err error
-	if next.Source, err = cleanSourceURL(lang, r.FormValue("source_url")); err == nil {
+	if next.Source, err = cleanSourceURL(lang, r.PostForm.Get("source_url")); err == nil {
 		err = h.saveImprintSettings(r.Context(), next, uid)
 	}
 	msg, errText := tr(lang, "Impressum gespeichert."), ""
@@ -168,7 +173,7 @@ func (h *Handler) CompanyImprintSaveWeb(w http.ResponseWriter, r *http.Request) 
 	}
 	d := h.companyPanel(r, h.company(r.Context()), msg, errText)
 	if errText != "" && d.Imprint.Loaded { // Eingabe stehen lassen
-		d.Imprint.Public, d.Imprint.Source = next.Public, strings.TrimSpace(r.FormValue("source_url"))
+		d.Imprint.Public, d.Imprint.Source = next.Public, strings.TrimSpace(r.PostForm.Get("source_url"))
 	}
 	h.renderCompanyPanel(w, d)
 }
