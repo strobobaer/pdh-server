@@ -38,6 +38,33 @@ func (h *Handler) storageKeeperOptions(ctx context.Context, keep string) []partn
 		strings.Join(h.usersWithPerm(ctx, "inventory.edit", ""), ","), keep)
 }
 
+// fillStorageKeepers: die eingetragenen Personen in den Baum und die Auswahl für „Bearbeiten“ im Lagerbaum. Ohne die
+// gespeicherten Werte fehlt das Feld ganz (Keepers leer), damit Speichern niemanden austrägt.
+func (h *Handler) fillStorageKeepers(ctx context.Context, data *StoragePageData) {
+	if h.db == nil || !data.CanEdit {
+		return
+	}
+	own := map[string]string{}
+	rows, err := h.db.Query(ctx, `SELECT id::text, keeper_id::text FROM storage_nodes WHERE keeper_id IS NOT NULL`)
+	if err == nil {
+		var id, person string
+		_, err = pgx.ForEachRow(rows, []any{&id, &person}, func() error { own[id] = person; return nil })
+	}
+	if err != nil {
+		componentLog("lager").Error().Err(err).Msg("lagerverantwortliche personen laden")
+		return
+	}
+	var set func(ns []StorageNodeView)
+	set = func(ns []StorageNodeView) {
+		for i := range ns {
+			ns[i].KeeperOwn = own[ns[i].ID]
+			set(ns[i].Children)
+		}
+	}
+	set(data.Tree)
+	data.Keepers = h.storageKeeperOptions(ctx, "")
+}
+
 // usersWithPermAt: wer von ids das Recht an diesem Lagerort hat (ohne Ort: irgendwo).
 func (h *Handler) usersWithPermAt(ctx context.Context, ids []string, perm, node string) ([]string, error) {
 	if node == "" {

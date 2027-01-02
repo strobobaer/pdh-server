@@ -4818,6 +4818,7 @@ type StorageNodeView struct {
 	Children       []StorageNodeView
 	// Abteilung (Migration 241): eigene und wirksame (geerbt); "" = keine
 	DeptOwn, DeptEff string
+	KeeperOwn        string // hier eingetragene verantwortliche Person (storage_keeper.go)
 }
 
 type StoragePageData struct {
@@ -4845,6 +4846,7 @@ type StoragePageData struct {
 	// RootDeptOptions: Abteilungen für einen neuen obersten Lagerort – dort inventory.create
 	// (Ruling B7: das genügt; DeptOptions mit inventory.edit gilt für bestehende Orte)
 	RootDeptOptions []deptOption
+	Keepers         []partnerOption // wählbare verantwortliche Personen (storage_keeper.go)
 }
 
 // Depth: Ebene des Lagerorts (lagerort 0 … platz 3) – Kopieren-Karte: Ziele ab dieser
@@ -4940,6 +4942,7 @@ func (h *Handler) StoragePage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	h.fillStorageRootDept(r, &data)
+	h.fillStorageKeepers(r.Context(), &data)
 	h.attachStockTree(r, &data.BaseData, "storage", stockSel{}, &stockListCtx{Scope: &sc})
 	h.render(w, "storage", data)
 }
