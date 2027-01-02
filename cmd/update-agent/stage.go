@@ -55,10 +55,30 @@ func (a *updateAgent) newProgramIn(target string) bool {
 	return a.stageOf(target) == stageHalf || a.programIs(target)
 }
 
-// programKept: das bisherige Programm zu commit ist für den Rückweg aufgehoben.
-func programKept(commit string) bool {
-	c, _, _ := strings.Cut(strings.TrimSpace(readStage(".rueckweg")), " ")
-	return commit != "" && c == commit
+// keptPrograms: unverändert aufgehobene Programme, Commit → Prüfsumme. Beim Zurücksetzen hebt install_update.sh --program-back
+// auch das verdrängte neue Programm auf (.vorwaerts).
+func keptPrograms() map[string]string {
+	kept := map[string]string{}
+	for _, n := range []string{"rueckweg", "vorwaerts"} {
+		c, sum, _ := strings.Cut(strings.TrimSpace(readStage("."+n)), " ")
+		if c != "" && sum != "" && fileSum(filepath.Join(buildStageDir, "programm."+n)) == sum {
+			kept[c] = sum
+		}
+	}
+	return kept
+}
+
+// programKept: das Programm zu commit ist unverändert aufgehoben.
+func programKept(commit string) bool { return commit != "" && keptPrograms()[commit] != "" }
+
+// keptCommit: Commit des aufgehobenen Programms mit dieser Prüfsumme; "" = nicht aufgehoben.
+func keptCommit(sum string) string {
+	for c, s := range keptPrograms() {
+		if s == sum {
+			return c
+		}
+	}
+	return ""
 }
 
 // installUnfinished: Der Lauf mit Neustart auf commit wurde vor seinem Ende abgebrochen. Ohne Ablage nicht
@@ -78,8 +98,10 @@ func readStage(name string) string {
 	return string(b)
 }
 
-func (a *updateAgent) programSum() string {
-	f, err := os.Open(filepath.Join(a.repoDir, "bin", "pdh"))
+func (a *updateAgent) programSum() string { return fileSum(filepath.Join(a.repoDir, "bin", "pdh")) }
+
+func fileSum(p string) string {
+	f, err := os.Open(p)
 	if err != nil {
 		return ""
 	}

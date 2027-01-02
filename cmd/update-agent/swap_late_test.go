@@ -293,6 +293,60 @@ func TestProgramBack(t *testing.T) {
 	}
 }
 
+// Unter der Startsperre: zurück und wieder vor ergibt dieselben Bytes; alles andere lehnt ab und ändert nichts.
+func TestProgramBackAndForth(t *testing.T) {
+	e := newSwapEnv(t)
+	e.prepare(t)
+	if _, out, code := e.call(t, "--finish"); code != 0 {
+		t.Fatal(out)
+	}
+	neu := e.bin("pdh")
+	if err := os.WriteFile(filepath.Join(e.dir, "sperre.json"), []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e.env += `PDH_START_LOCK_FILE="$PWD/sperre.json" `
+	stand := func() string {
+		s := e.head(t) + e.bin("pdh")
+		for _, n := range []string{".bereit", ".eingesetzt", ".rueckweg", ".vorwaerts", ".built-commit", "programm.rueckweg", "programm.vorwaerts"} {
+			s += "|" + e.stage(n)
+		}
+		return s
+	}
+	before := stand()
+	for _, args := range [][]string{nil, {"--commit", e.neu}, {"--commit", e.neu, "--no-restart"}, {"--rollback", e.old}, {"--rollback", e.old, "--no-restart"},
+		{"--finish"}, {"--program-back", "deadbeefdeadbeef"}} {
+		log, out, code := e.call(t, args...)
+		if code == 0 || !ha.InstallUnchanged(out) || strings.Contains(log, "systemctl restart") || stand() != before {
+			t.Fatalf("%v: %d %s\n%s", args, code, out, log)
+		}
+	}
+	for i := 0; i < 2; i++ {
+		for _, step := range []struct{ commit, want string }{{e.old, "bisher\n"}, {e.neu, neu}} {
+			log, out, code := e.call(t, "--program-back", step.commit)
+			if code != 0 || e.bin("pdh") != step.want || strings.Contains(log, "systemctl restart") || !strings.HasPrefix(e.stage(".eingesetzt"), step.commit+" ") {
+				t.Fatalf("Lauf %d auf %s: %d %q %s", i, step.commit, code, e.bin("pdh"), out)
+			}
+		}
+	}
+	// unterbrochen zwischen Umbenennen und Vermerk: Das jetzige Programm ist trotzdem bekannt (es ist aufgehoben)
+	e.put(t, "pdh", "bisher\n")
+	if _, out, code := e.call(t, "--program-back", e.neu); code != 0 || e.bin("pdh") != neu {
+		t.Fatalf("nach Unterbrechung: %d %s", code, out)
+	}
+	// ein drittes Programm wird nicht verworfen
+	e.put(t, "pdh", "drittes\n")
+	before = stand()
+	if _, out, code := e.call(t, "--program-back", e.old); code == 0 || !ha.InstallUnchanged(out) || stand() != before {
+		t.Fatalf("drittes Programm: %d %s", code, out)
+	}
+	// verdrängtes Programm beschädigt: nicht einsetzen
+	e.put(t, "pdh", "bisher\n")
+	e.putStage(t, "programm.vorwaerts", "halb")
+	if _, out, code := e.call(t, "--program-back", e.neu); code == 0 || !ha.InstallUnchanged(out) || e.bin("pdh") != "bisher\n" {
+		t.Fatalf("beschädigt: %d %s", code, out)
+	}
+}
+
 // Ohne --no-restart (Update von Hand, Verbund): gebaut wird neben dem laufenden Programm, scheitert der Bau, bleibt es.
 func TestDirectUpdateSwapsBeforeRestart(t *testing.T) {
 	e := newSwapEnv(t)
