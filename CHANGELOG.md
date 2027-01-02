@@ -10,7 +10,7 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.546] – 2027-01-02
+## [0.82.549] – 2027-01-02
 
 ### Behoben
 
@@ -18,6 +18,29 @@ im Kapitel „Versionen & Updates“ an.
 - Fällt beim Zurücksetzen der Strom aus, startet das PDH erst wieder, wenn Programm und Datenbank zusammenpassen. Schon während die Sicherung eingespielt wird, lässt es sich nicht starten, damit keine Buchung verloren geht; das kann bei einer großen Datenbank dauern. Der Update-Agent bringt das von selbst zu Ende; was du sonst tun kannst, steht im Handbuch unter „Versionen & Updates“.
 - Bleibt nach einem gescheiterten Update die neue Version, gilt das endgültig: Auch nach einem Stromausfall spielt der Server die Sicherung nicht mehr über das, was inzwischen gebucht wurde.
 - Wiederherstellung und Beitritt zum Ausfallschutz: Bricht das Skript mitten im Ersetzen der Datenbank ab, bleibt das PDH gesperrt, bis das Skript noch einmal durchgelaufen ist.
+
+## [0.82.548] – 2027-01-02
+
+### Neu
+
+- Server-Einstellungen: Im Reiter „Server“ trägst du unter „Adresse der Web-App“ eine zweite Adresse für dasselbe PDH ein, z. B. `https://app.firma.de`. Wer sie öffnet, landet direkt im Startbildschirm (Cockpit). Ohne Eintrag ändert sich nichts.
+- Cloudflare-Tunnel: Ist die Adresse der Web-App eingetragen, steht sie in der Liste der Ziele. Der Knopf „Einrichten“ legt Ziel und DNS-Eintrag an.
+- Passkeys: Liegt die Adresse der Web-App unter der öffentlichen Adresse (`app.firma.de` unter `firma.de`), gelten die vorhandenen Passkeys auch dort.
+
+## [0.82.547] – 2027-01-02
+
+### Geändert
+
+- PDH im Browser: Am Handy stehen die Aktionsknöpfe einer Seite, zum Beispiel „Buchen“, „Abschließen“ oder „Neu“, in einer festen Leiste am unteren Rand. Je nach Seite und Berechtigung hat sie ein bis vier Felder. „Neu“ ist immer das rechte Viertel. An Tablet und PC bleiben die Knöpfe, wo sie sind.
+
+## [0.82.546] – 2027-01-02
+
+### Neu
+
+- PDH-App: Neue Kachel „Offene Zuweisungen“ auf dem Startbildschirm. Broker und Administratoren sehen dort die Vorgänge ohne Zuständige und weisen sie in der App einer Person oder Gruppe zu, nach denselben Regeln wie auf der Seite „Zuweisung“.
+- PDH-App: Eine neu eingetroffene Störung erscheint beim geöffneten Startbildschirm groß in der Mitte. Solange eine Störung offen ist, ist ihre Kachel rot.
+- PDH im Browser: An Handy und Tablet zeigt die Startseite jetzt denselben Startbildschirm wie die App, mit denselben Kacheln und der neuen Störung in der Mitte. Die eigenen Widgets öffnet „Alle Widgets zeigen“. Am PC bleibt die Startseite wie bisher, das Cockpit steht dort unter `/cockpit`.
+- Erscheinungsbild: Das eingestellte Hintergrundbild liegt auch hinter dem Startbildschirm, in der App und im Browser. Ist ein Firmenlogo hinterlegt, ist es das Symbol, wenn jemand das PDH am Handy zum Home-Bildschirm hinzufügt.
 
 ## [0.82.545] – 2027-01-02
 

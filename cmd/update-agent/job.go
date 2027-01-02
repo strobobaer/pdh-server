@@ -45,7 +45,7 @@ const (
 // Schritte im Zurücksetzen (singleJob.RbStep).
 const (
 	rbStop    = "stop"
-	rbProgram = "program" // nur in Aufträgen von vor 0.82.546 (jobLegacy)
+	rbProgram = "program" // nur in Aufträgen von vor 0.82.549 (jobLegacy)
 	rbRestore = "restore" // Sicherung in eine zweite Datenbank
 	rbSwap    = "swap"    // Programm und Datenbank tauschen, unter der Startsperre (start_lock.go)
 	rbScript  = "script"
@@ -875,7 +875,7 @@ func (a *updateAgent) jobSwapped(ctx context.Context, s *singleJob) bool {
 	return true
 }
 
-// jobLegacy bringt einen Auftrag von vor 0.82.546 zu Ende: Das bisherige Programm ist schon eingesetzt, die Datenbank noch
+// jobLegacy bringt einen Auftrag von vor 0.82.549 zu Ende: Das bisherige Programm ist schon eingesetzt, die Datenbank noch
 // die neue. So darf pdh nicht laufen. Zurück geht es nur vorwärts – die neue Version ist nicht aufgehoben: pdh aus, Sperre,
 // Datenbank zurück, Tausch. Gelingt etwas nicht, bleiben Auftrag und Sperre, und pdh bleibt aus. false = warten.
 func (a *updateAgent) jobLegacy(ctx context.Context, s *singleJob) bool {

@@ -873,6 +873,9 @@ func (h *Handler) Routes() chi.Router {
 	r.Use(h.NCSyncTrigger)               // Änderungen an Benutzern, Gruppen, Rollen, Laufwerken → Abgleich mit Nextcloud (nextcloud_sync.go)
 
 	r.Get("/", h.Dashboard)
+	r.Get("/cockpit", h.StartPage) // Startbildschirm der App im Browser (cockpit_start.go)
+	r.Get("/cockpit/meine", h.StartPage)
+	r.Get("/cockpit/kacheln", h.StartTilesWeb)
 	r.Get("/assignments/new", h.AssignmentNewPage)
 	r.Get("/assignments", h.AssignmentBoardPage)
 	r.Get("/leitstand", h.LeitstandFramePage) // Leitstand im neuen Rahmen (leitstand_frame.go)
@@ -3214,6 +3217,10 @@ func (h *Handler) Dashboard(w http.ResponseWriter, r *http.Request) {
 	// Terminal mit eigenem Leitstand startet dort (leitstand_boards.go)
 	if to := h.terminalLeitstandStart(r); to != "" {
 		http.Redirect(w, r, to, http.StatusFound)
+		return
+	}
+	if r.URL.RawQuery == "" && h.appIsPerson(r) && h.onAppAddress(r) { // Adresse der Web-App (app_address.go)
+		http.Redirect(w, r, startURL, http.StatusFound)
 		return
 	}
 	ctx := r.Context()

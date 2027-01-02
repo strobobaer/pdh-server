@@ -18,7 +18,9 @@ ansehen, `create` = `{"tooling", "equipment", "parts"}`: darf neu anlegen. Die R
 
 - `GET /api/app/v1/cockpit`: `tiles` in der gewählten Reihenfolge: `key`, `label`, `value`, `sub`, `alert`, `failed` (Zahl
   nicht ladbar, Kachel bleibt ein Knopf). Schlüssel: `fault`, `task`, `maintenance`,
-  `mine`, `tooling`, `equipment`, `stock`, `time`, `ticket`, `forms`, `shifts`, `chat`, `library`. Unbekannte auslassen.
+  `assign` (ab 0.82.546), `mine`, `tooling`, `equipment`, `stock`, `time`, `ticket`, `forms`, `shifts`, `chat`, `library`. Unbekannte auslassen.
+  Ab 0.82.546 dazu `new_faults`: noch nicht begonnene Störungen der letzten 24 Stunden, neueste zuerst, ohne eigene Meldungen:
+  `id`, `title`, `priority`, `asset`, `created_at`. Was die Person schon gesehen hat, merkt sich die App.
 - `GET /api/app/v1/work/open?type=fault|ticket|task|maintenance`: alle sichtbaren offenen Vorgänge der Art, wie die Kachel
   zählt. `items` wie in `GET /work`, höchstens 100; `total` zählt alle.
 - Gestaltet wird im PDH unter `/app/cockpit`: je Person, sonst Vorgabe für alle, sonst ab Werk. Team-Geräte: Vorgabe für alle.
@@ -43,3 +45,18 @@ ansehen, `create` = `{"tooling", "equipment", "parts"}`: darf neu anlegen. Die R
 
 Bei Werkzeug und Material bekommt die verantwortliche Person des Lagerorts (`storage_nodes.keeper_id`, geerbt) eine Nachricht,
 sonst die Bereichsadministratoren, sonst die Administratoren.
+
+## 5. Offene Zuweisungen (ab 0.82.546)
+
+Quelle: `internal/web/app_assign.go`. Darf verteilen: Broker ihre Arten (Benutzerstamm), Administratoren alle. Am Team-Gerät niemand.
+
+- `GET /assign`: `items` mit `type`, `id`, `title`, `priority`, `priority_label`, `asset`, `age`, `creator` (höchstens 100 je Art), `total`, `me`,
+  `people` (`id`, `name`, `other` = nicht Instandhaltung), `groups` (`id`, `name`). 403 ohne Recht.
+- `POST /assign/{type}/{id}`: `{"target": "me" | "u:<id>" | "g:<id>"}`, Antwort `label` (wem; leer bei einer Wiederholung). 409 `app_conflict` =
+  inzwischen vergeben, 422 = Ablehnung mit `error`.
+
+## 6. Dasselbe im Browser (ab 0.82.546)
+
+`internal/web/cockpit_start.go`: `/cockpit` zeigt dieselben Kacheln im PDH, `/cockpit/kacheln` liefert sie als HTML. An Handy und Tablet steht das Cockpit
+auf der Startseite über den Widgets. `GET /branding` nennt dazu
+`background` (Pfad oder leer), `background_cover` (Deckkraft der Grundfarbe darüber in Prozent) und `background_fit` (`cover`, `contain`). Wer hier eine Kachel ergänzt, ergänzt auch `startTileURL`.

@@ -5,7 +5,7 @@ Testverbund, nie an 10.10.0.202, nie an `pipi`. Entwurf: `docs/superpowers/specs
 
 Alle Befehle laufen **in der VM**, im PDH-Ordner (`cd /opt/pdh-server`). Vorher:
 
-1. Diesen Stand (ab 0.82.546) einrichten, das PDH läuft, `curl -s http://127.0.0.1:8090/health` meldet „ok“.
+1. Diesen Stand (ab 0.82.549) einrichten, das PDH läuft, `curl -s http://127.0.0.1:8090/health` meldet „ok“.
 2. Im Ausgangsstand eine Aufgabe „Probe vorher“ anlegen. Sie muss nach jedem Zurücksetzen noch da sein.
 3. Einen neueren Commit auf dem Update-Zweig bereitstellen (eigener Zweig, `PDH_UPDATE_BRANCH` in `/etc/pdh/update-agent.env`).
 4. Abbild der VM anlegen. **Vor jedem Fall dorthin zurück.**
@@ -140,7 +140,7 @@ fertig“, sonst ändert er nichts. Skript noch einmal starten: Das PDH läuft, 
 
 ## Auftrag eines älteren Agenten
 
-Im Ausgangsstand eine Version vor 0.82.546 einrichten und auf diesen Stand aktualisieren. Scheitert das, setzt noch der alte Agent
+Im Ausgangsstand eine Version vor 0.82.549 einrichten und auf diesen Stand aktualisieren. Scheitert das, setzt noch der alte Agent
 zurück. VM hart ausschalten, sobald im Auftrag `"rb_step": "restore"` steht, dann den neuen Agenten einsetzen und starten.
 
 Erwartet: Das PDH wird gestoppt und gesperrt, die Sicherung eingespielt, getauscht, danach läuft die bisherige Version.

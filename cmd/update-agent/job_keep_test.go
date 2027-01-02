@@ -219,7 +219,7 @@ func TestStartLockRecoverKeepsTrying(t *testing.T) {
 	}
 }
 
-// Auftrag eines Agenten von vor 0.82.546: altes Programm eingesetzt, Datenbank noch neu oder schon getauscht.
+// Auftrag eines Agenten von vor 0.82.549: altes Programm eingesetzt, Datenbank noch neu oder schon getauscht.
 func legacyWorld(t *testing.T, step string, swapped bool) *rbWorld {
 	w := newRbWorld(t)
 	s := savedJob(t)
