@@ -5,7 +5,8 @@ package web
 // Lizenzdateien im Programm (pdh.Licenses, pdh.Static) – nie aus dem Quellordner und nie von Hand doppelt gepflegt.
 //
 // Rechte: bewusst kein eigenes Recht. Die Seite ist ein reines Lese-Impressum ohne Betriebsdaten und soll für jede
-// angemeldete Person jederzeit offen sein. Ohne Anmeldung zeigt /login/impressum nur Anbieter, Lizenz und Quellcode.
+// angemeldete Person jederzeit offen sein. Ohne Anmeldung zeigt /login/impressum nur Lizenz und Quellcode, den Anbieter
+// erst, wenn das im Reiter „Firma“ eingeschaltet ist (imprint_settings.go).
 
 import (
 	"io/fs"
@@ -20,7 +21,7 @@ import (
 const (
 	imprintURL     = "/impressum"
 	imprintTextURL = "/impressum/lizenz"
-	pdhSourceURL   = "https://github.com/" + updateRepository
+	pdhSourceURL   = "https://github.com/" + updateRepository // Vorgabe; es gilt imprintSettings.SourceURL
 )
 
 // licensePart: ein mitgelieferter Baustein aus THIRD_PARTY_LICENSES.md.
@@ -120,7 +121,7 @@ func readLicenses(lic, static fs.FS) (licenseCatalog, error) {
 			}
 			return ""
 		}
-		p := licensePart{Name: strings.ReplaceAll(cells[0], "`", ""), Version: strings.ReplaceAll(cell("Version"), "`", ""), License: cell("Lizenz")}
+		p := licensePart{Name: strings.ReplaceAll(cells[0], "`", ""), Version: strings.ReplaceAll(cell("Version"), "`", ""), License: strings.ReplaceAll(cell("Lizenz"), "`", "")}
 		if m := licURLRe.FindStringSubmatch(cell("Quelle")); m != nil {
 			p.Source = m[1]
 		}
@@ -216,8 +217,9 @@ func imprintProviderOf(p companyProfile) imprintProvider {
 type imprintData struct {
 	BaseData
 	Provider    imprintProvider
+	CompanyErr  bool // Firmendaten nicht lesbar
 	CanCompany  bool
-	Source      string // Quellcode des PDH
+	Source      string // Quellcode des PDH; "" = Einstellung nicht lesbar
 	SourceBuild string // Quellcode genau dieses Programmstands; "" = Stand unbekannt
 	Version     string
 	Docs        []struct{ ID, Title, File string }
@@ -239,10 +241,15 @@ func (h *Handler) imprintBase(r *http.Request) imprintData {
 // ImprintPage: GET /impressum – für jede angemeldete Person.
 func (h *Handler) ImprintPage(w http.ResponseWriter, r *http.Request) {
 	d := h.imprintBase(r)
-	d.Provider = imprintProviderOf(h.company(r.Context()))
+	p, err := h.companyRead(r.Context())
+	if err != nil {
+		componentLog("web").Error().Err(err).Msg("firmendaten für das impressum nicht lesbar")
+	}
+	d.Provider, d.CompanyErr = imprintProviderOf(p), err != nil
 	d.CanCompany = h.canEditCompany(r)
-	d.Source, d.Version, d.Docs = pdhSourceURL, pdh.Version(), pdhLicenseDocs
-	if commitRe.MatchString(h.buildCommit) {
+	d.Source, d.Version, d.Docs = h.imprintSettings(r.Context()).SourceURL(), pdh.Version(), pdhLicenseDocs
+	// Der Verweis auf den genauen Stand stimmt nur im Repository der Vorgabe.
+	if d.Source == pdhSourceURL && commitRe.MatchString(h.buildCommit) {
 		d.SourceBuild = pdhSourceURL + "/tree/" + h.buildCommit
 	}
 	d.Services, d.ServiceDate = imprintServices, imprintServiceDate
@@ -268,9 +275,20 @@ func (h *Handler) ImprintTextPage(w http.ResponseWriter, r *http.Request) {
 	h.render(w, "imprint", d)
 }
 
-// ImprintPublicPage: GET /login/impressum – ohne Anmeldung: nur Anbieter, Lizenz und Quellcode, keine Version, keine Bausteine.
+// ImprintPublicPage: GET /login/impressum – ohne Anmeldung: Lizenz und Quellcode, der Anbieter nur mit Schalter; keine
+// Version, keine Bausteine.
 func (h *Handler) ImprintPublicPage(w http.ResponseWriter, r *http.Request) {
 	lang := h.requestLang(r)
-	p := imprintProviderOf(h.company(r.Context()))
-	h.render(w, "login", LoginData{Brand: h.branding(), Lang: lang, Mode: "impressum", Imprint: &p, SourceURL: pdhSourceURL})
+	set := h.imprintSettings(r.Context())
+	d := LoginData{Brand: h.branding(), Lang: lang, Mode: "impressum", SourceURL: set.SourceURL()}
+	if set.Public {
+		if p, err := h.companyRead(r.Context()); err != nil {
+			componentLog("web").Error().Err(err).Msg("firmendaten für das impressum nicht lesbar")
+			d.ImprintError = tr(lang, "Die Firmendaten sind gerade nicht lesbar.")
+		} else {
+			v := imprintProviderOf(p)
+			d.Imprint = &v
+		}
+	}
+	h.render(w, "login", d)
 }

@@ -29,13 +29,13 @@
 
   <section class="card" id="anbieter">
     <h2>{{t "Anbieter"}}</h2>
-    {{with .Provider}}{{if .Name}}
+    {{if .CompanyErr}}<p role="alert">{{t "Die Firmendaten sind gerade nicht lesbar."}}</p>{{else}}{{with .Provider}}{{if .Name}}
     <p><b>{{.Name}}</b>{{with .Addition}}<br>{{.}}{{end}}{{with .Address}}<br>{{.}}{{end}}</p>
     <p>{{with .Phone}}{{t "Telefon"}}: {{.}}<br>{{end}}{{with .Fax}}{{t "Fax"}}: {{.}}<br>{{end}}{{with .Email}}{{t "E-Mail"}}: <a href="mailto:{{.}}">{{.}}</a><br>{{end}}{{with .Website}}<a href="{{.}}" target="_blank" rel="noopener">{{.}}</a>{{end}}</p>
     {{with .Legal}}<p>{{.}}</p>{{end}}
-    {{else}}<p>{{t "Es sind noch keine Firmendaten eingetragen."}}</p>{{end}}{{end}}
+    {{else}}<p>{{t "Es sind noch keine Firmendaten eingetragen."}}</p>{{end}}{{end}}{{end}}
     {{if .CanCompany}}<p class="imp-note">{{t "Die Angaben kommen aus den Firmenstammdaten: Infrastruktur, oberster Eintrag, Reiter „Firma“."}} <a href="/infrastructure">{{t "Infrastruktur öffnen"}}</a></p>
-    {{else if not .Provider.Name}}<p class="imp-note">{{t "Eintragen kann sie, wer die Firmenstammdaten bearbeiten darf."}}</p>{{end}}
+    {{else if and (not .CompanyErr) (not .Provider.Name)}}<p class="imp-note">{{t "Eintragen kann sie, wer die Firmenstammdaten bearbeiten darf."}}</p>{{end}}
   </section>
 
   <section class="card" id="pdh">
@@ -45,10 +45,11 @@
       <li><b>{{t "Im Betrieb nutzen:"}}</b> {{t "erlaubt, auch gewerblich, ohne Lizenzgebühr und ohne Grenze bei Benutzern oder Servern."}}</li>
       <li><b>{{t "Für den Betrieb ändern:"}}</b> {{t "erlaubt. Wer das PDH ändert und andere über das Netz damit arbeiten lässt, muss allen diesen Benutzern den Quellcode der geänderten Fassung kostenlos anbieten (§ 13)."}}</li>
       <li><b>{{t "Weitergeben:"}}</b> {{t "erlaubt, auch gegen Geld, aber nur unter derselben Lizenz, mit Lizenztext und Quellcode."}}</li>
-      <li><b>{{t "Was das PDH erzeugt:"}}</b> {{t "Berichte, PDF-Dateien, Etiketten, Exporte, E-Mails, SCL-Bausteine und ESPHome-Konfigurationen gehören dir und fallen nicht unter die AGPL."}}</li>
+      <li><b>{{t "Was das PDH erzeugt:"}}</b> {{t "Berichte, Exporte, PDF-Dateien, Etiketten, E-Mails, SCL-Bausteine und ESPHome-Konfigurationen, die das PDH im Betrieb erzeugt, darfst du nutzen, ändern und zu eigenen Bedingungen weitergeben, auch wenn Teile von PDH-Vorlagen darin stecken. Die AGPL gilt dafür nicht."}} {{t "Das gilt nur für Inhalte, an denen der Rechteinhaber des PDH die Rechte hat. Rechte anderer bleiben bestehen, zum Beispiel an übernommenen Texten, Bildern und Schriften oder am Code von ESPHome in einer Firmware."}}</li>
     </ul>
+    <p><b>{{t "Eigene Inhalte:"}}</b> {{t "Störungsklang und Willkommensklang sind für das PDH selbst erzeugt und gehören zum PDH."}}</p>
     <p class="imp-links">{{range .Docs}}<a href="/impressum/lizenz?id={{.ID}}">{{t .Title}}</a>{{end}}</p>
-    <p><b>{{t "Quellcode"}}:</b> <a href="{{.Source}}" target="_blank" rel="noopener">{{.Source}}</a>{{with .SourceBuild}} · <a href="{{.}}" target="_blank" rel="noopener">{{t "Stand dieses Programms"}} ({{$.Version}})</a>{{end}}</p>
+    <p><b>{{t "Quellcode"}}:</b> {{with .Source}}<a href="{{.}}" target="_blank" rel="noopener">{{.}}</a>{{else}}{{t "Die Adresse des Quellcodes ist gerade nicht lesbar."}}{{end}}{{with .SourceBuild}} · <a href="{{.}}" target="_blank" rel="noopener">{{t "Stand dieses Programms"}} ({{$.Version}})</a>{{end}}</p>
     <p class="imp-note">{{t "Maßgeblich ist der englische Lizenztext. Diese Seite erklärt ihn nur und ist keine Rechtsberatung."}}</p>
   </section>
 

@@ -115,7 +115,7 @@ func TestImprintServices(t *testing.T) {
 		t.Errorf("Datum %q", imprintServiceDate)
 	}
 	for _, s := range imprintServices {
-		if s.Name == "" || s.Use == "" || s.Note == "" || len(s.Links) == 0 || (s.Kind != svcFree && s.Kind != svcTerms && s.Kind != svcPaid) {
+		if s.Name == "" || s.Use == "" || s.Note == "" || len(s.Links) == 0 || (s.Kind != svcFree && s.Kind != svcLimit && s.Kind != svcTerms && s.Kind != svcPaid) {
 			t.Errorf("unvollständig: %+v", s)
 		}
 		for _, l := range s.Links {
@@ -170,6 +170,129 @@ func TestImprintPublic(t *testing.T) {
 	}
 	if !strings.Contains(renderLogin(t, LoginData{Lang: defaultLang}), `href="/login/impressum"`) {
 		t.Error("Link auf der Anmeldeseite fehlt")
+	}
+}
+
+// Ab Werk nennt das Impressum ohne Anmeldung keine Firmendaten; nicht lesbar ist nicht dasselbe wie „nichts eingetragen“.
+func TestImprintPublicSwitch(t *testing.T) {
+	out := renderLogin(t, LoginData{Lang: defaultLang, Mode: "impressum", SourceURL: "https://code.example.org/pdh"})
+	for _, m := range []string{"Muster Holz", "Firmendaten", pdhSourceURL} {
+		if strings.Contains(out, m) {
+			t.Errorf("%q darf ohne Schalter nicht erscheinen", m)
+		}
+	}
+	if !strings.Contains(out, "AGPL-3.0-or-later") || !strings.Contains(out, `href="https://code.example.org/pdh"`) {
+		t.Error("Lizenz oder eigene Adresse des Quellcodes fehlt")
+	}
+	out = renderLogin(t, LoginData{Lang: defaultLang, Mode: "impressum", ImprintError: "Die Firmendaten sind gerade nicht lesbar."})
+	if !strings.Contains(out, "gerade nicht lesbar") || strings.Contains(out, "noch keine Firmendaten") || strings.Contains(out, pdhSourceURL) {
+		t.Error("Lesefehler wird nicht als solcher gezeigt")
+	}
+	if (&Handler{}).imprintSettings(t.Context()) != (imprintSettings{}) {
+		t.Error("ohne Datenbank muss der Schalter aus sein")
+	}
+}
+
+func TestImprintSourceURL(t *testing.T) {
+	for raw, want := range map[string]string{"": "", "  ": "", pdhSourceURL: "", pdhSourceURL + "/": "", " https://code.example.org/pdh ": "https://code.example.org/pdh"} {
+		if got, err := cleanSourceURL(defaultLang, raw); err != nil || got != want {
+			t.Errorf("%q: %q, %v", raw, got, err)
+		}
+	}
+	for _, raw := range []string{"http://code.example.org", "javascript:alert(1)", "https://", "https:///pfad", "https://a:b@example.org/x", "code.example.org", "https://example.org/a b", "https://example.org/" + strings.Repeat("x", 300)} {
+		if got, err := cleanSourceURL(defaultLang, raw); err == nil {
+			t.Errorf("%q angenommen als %q", raw, got)
+		}
+	}
+	if s := (imprintSettings{Loaded: true}); s.SourceURL() != pdhSourceURL || (imprintSettings{}).SourceURL() != "" {
+		t.Error("Vorgabe nur, wenn die Einstellung gelesen ist")
+	}
+}
+
+func TestImprintCompanyUnreadable(t *testing.T) {
+	out := renderPage(t, loadTestTemplates(t), "imprint", imprintData{BaseData: BaseData{Page: "imprint", NewFrame: true, Lang: defaultLang}, CompanyErr: true})
+	if !strings.Contains(out, "Die Firmendaten sind gerade nicht lesbar.") || !strings.Contains(out, "Die Adresse des Quellcodes ist gerade nicht lesbar.") ||
+		strings.Contains(out, "noch keine Firmendaten") || strings.Contains(out, "Eintragen kann sie") {
+		t.Error("Lesefehler wird als fehlende Firmendaten gezeigt")
+	}
+	if _, err := (&Handler{}).companyRead(t.Context()); err == nil {
+		t.Error("ohne Datenbank muss companyRead einen Fehler nennen")
+	}
+}
+
+// Reiter „Firma“: Schalter und Adresse nur mit Recht, und der Text nennt, was öffentlich wird.
+func TestCompanyPanelImprint(t *testing.T) {
+	tmpl := loadTestTemplates(t)
+	render := func(d companyPanelData) string {
+		var b bytes.Buffer
+		if err := tmpl.ExecuteTemplate(&b, "company-panel", d); err != nil {
+			t.Fatal(err)
+		}
+		return b.String()
+	}
+	out := render(companyPanelData{CanEdit: true, Imprint: imprintSettings{Loaded: true}})
+	for _, w := range []string{`hx-post="/infrastructure/company/imprint"`, "Geschäftsführung, Vorsitz des Aufsichtsrats und USt-IdNr.", `name="source_url"`} {
+		if !strings.Contains(out, w) {
+			t.Errorf("%q fehlt", w)
+		}
+	}
+	if strings.Contains(out, "checked") {
+		t.Error("Schalter muss ab Werk aus sein")
+	}
+	if !strings.Contains(render(companyPanelData{CanEdit: true, Imprint: imprintSettings{Loaded: true, Public: true}}), "checked") {
+		t.Error("eingeschalteter Schalter nicht angehakt")
+	}
+	if strings.Contains(render(companyPanelData{Imprint: imprintSettings{Loaded: true}}), "/company/imprint") {
+		t.Error("Formular ohne Recht")
+	}
+	w := httptest.NewRecorder()
+	h := &Handler{companyEditHook: func(*http.Request) bool { return false }}
+	h.CompanyImprintSaveWeb(w, httptest.NewRequest(http.MethodPost, "/infrastructure/company/imprint", nil))
+	if w.Code != http.StatusForbidden {
+		t.Errorf("ohne Recht: %d", w.Code)
+	}
+}
+
+// Lizenzen in Unterordnern eingebundener Pakete stehen mit Ordner in der Liste und mit Text im Verzeichnis.
+func TestLicenseSubfolders(t *testing.T) {
+	cat := testLicenses(t)
+	parts := map[string]licensePart{}
+	groupOf := map[string]string{}
+	for _, g := range cat.Groups {
+		for _, p := range g.Parts {
+			parts[p.Name], groupOf[p.Name] = p, g.Title
+		}
+	}
+	for _, c := range []struct{ mod, dir, license string }{
+		{"github.com/microsoft/go-mssqldb", "internal/github.com/swisscom/mssql-always-encrypted", "MIT"},
+		{"github.com/go-webauthn/x", "crypto/secp256k1", "ISC"},
+		{"github.com/go-jose/go-jose/v4", "json", "BSD-3-Clause"},
+		{"github.com/pdfcpu/pdfcpu", "pkg/pdfcpu/pkcs7", "MIT"},
+	} {
+		if want := "darin " + c.dir + ": " + c.license; !strings.Contains(parts[c.mod].License, want) {
+			t.Errorf("%s: %q nennt nicht %q", c.mod, parts[c.mod].License, want)
+		}
+		found := false
+		for _, x := range cat.Docs["go/"+c.mod].Texts {
+			found = found || strings.HasPrefix(x.File, c.dir+"/")
+		}
+		if !found {
+			t.Errorf("%s: Lizenztext aus %s fehlt", c.mod, c.dir)
+		}
+	}
+	if g := groupOf["Go (Laufzeit und Standardbibliothek)"]; g != "Go: Laufzeit und Standardbibliothek" {
+		t.Errorf("Go steht in der Gruppe %q", g)
+	}
+	list := cat.Docs["liste"].Texts[0].Body
+	for _, f := range haGallery() {
+		if !strings.Contains(list, "<"+f.URL+">") {
+			t.Errorf("Farbvorlage %s (%s) fehlt in THIRD_PARTY_LICENSES.md", f.Name, f.URL)
+		}
+	}
+	for _, s := range []string{"web/static/ui/pdh-fault.wav", "web/static/ui/pdh-welcome.wav"} {
+		if !strings.Contains(list, s) {
+			t.Errorf("%s fehlt in THIRD_PARTY_LICENSES.md", s)
+		}
 	}
 }
 

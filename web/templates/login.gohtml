@@ -135,11 +135,12 @@ html[data-style="fiori"] .sso-btn:hover,html[data-style="fiori"] .sso-btn:focus-
   <p class="hint">{{t "Schreibe die Codes auf oder drucke sie aus. Jeder gilt einmal, falls das Telefon fehlt. Sie werden nur jetzt gezeigt."}}</p>
   <ul style="list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:0 0 16px;text-align:center">{{range .Codes}}<li><code style="font-size:15px;user-select:all">{{.}}</code></li>{{end}}</ul>
   <a class="btn" style="display:block;text-align:center;text-decoration:none" href="{{.Next}}">{{t "Ich habe die Codes gesichert"}} →</a>
-  {{else if eq .Mode "impressum"}}{{/* ohne Anmeldung: nur Anbieter, Lizenz und Quellcode (imprint.go) */}}
+  {{else if eq .Mode "impressum"}}{{/* ohne Anmeldung: Lizenz und Quellcode, Anbieter nur mit Schalter (imprint.go) */}}
   <h2>{{t "Impressum"}}</h2>
   {{with .Imprint}}{{if .Name}}<p class="im-p"><b>{{.Name}}</b>{{with .Addition}}<br>{{.}}{{end}}{{with .Address}}<br>{{.}}{{end}}{{with .Phone}}<br>{{t "Telefon"}}: {{.}}{{end}}{{with .Email}}<br><a href="mailto:{{.}}">{{.}}</a>{{end}}{{with .Website}}<br><a href="{{.}}" target="_blank" rel="noopener">{{.}}</a>{{end}}</p>
   {{with .Legal}}<p class="im-p">{{.}}</p>{{end}}{{else}}<p class="im-p">{{t "Der Betreiber hat noch keine Firmendaten eingetragen."}}</p>{{end}}{{end}}
-  <p class="im-p">{{t "PDH – Pulse Data Hub ist freie Software unter der GNU Affero General Public License, Version 3 oder später (AGPL-3.0-or-later), ohne jede Gewährleistung."}}<br><a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noopener">{{t "Lizenztext"}}</a> · <a href="{{.SourceURL}}" target="_blank" rel="noopener">{{t "Quellcode"}}</a></p>
+  {{with .ImprintError}}<p class="im-p">{{.}}</p>{{end}}
+  <p class="im-p">{{t "PDH – Pulse Data Hub ist freie Software unter der GNU Affero General Public License, Version 3 oder später (AGPL-3.0-or-later), ohne jede Gewährleistung."}}<br><a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noopener">{{t "Lizenztext"}}</a>{{with .SourceURL}} · <a href="{{.}}" target="_blank" rel="noopener">{{t "Quellcode"}}</a>{{else}} · {{t "Die Adresse des Quellcodes ist gerade nicht lesbar."}}{{end}}</p>
   <a class="link" href="/login">← {{t "Zurück zur Anmeldung"}}</a>
   {{else if eq .Mode "forgot"}}
   <h2>{{t "Passwort vergessen"}}</h2>

@@ -114,3 +114,58 @@ func companyMigrationFile(t *testing.T) string {
 	}
 	return m[0]
 }
+
+// Schalter und Adresse des Impressums: ab Werk aus, Verlauf je Änderung, nichts davon im Verlauf des Geschäftsjahrs.
+func TestCompanyImprintSettings(t *testing.T) {
+	dsn := os.Getenv("PDH_TEST_DSN")
+	if dsn == "" {
+		t.Skip("PDH_TEST_DSN nicht gesetzt")
+	}
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	if err := database.RunMigrations(ctx, pool, "../../migrations"); err != nil {
+		t.Fatal(err)
+	}
+	h := &Handler{db: pool}
+	before := h.imprintSettings(ctx)
+	t.Cleanup(func() {
+		if err := h.saveImprintSettings(context.Background(), before, ""); err != nil {
+			t.Errorf("zurücksetzen: %v", err)
+		}
+	})
+	if !before.Loaded || before.Public || before.SourceURL() != pdhSourceURL {
+		t.Fatalf("ab Werk: %+v", before)
+	}
+	count := func() (n int) {
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM record_history WHERE ref_type = 'company' AND field_name IN ($1, $2)`, imprintFieldPublic, imprintFieldSource).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	n := count()
+	next := imprintSettings{Public: true, Source: "https://code.example.org/pdh"}
+	for range 2 { // das zweite Speichern ändert nichts mehr
+		if err := h.saveImprintSettings(ctx, next, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := h.imprintSettings(ctx); !got.Public || got.SourceURL() != next.Source {
+		t.Errorf("gelesen: %+v", got)
+	}
+	if got := count() - n; got != 2 {
+		t.Errorf("%d Einträge im Verlauf, erwartet 2", got)
+	}
+	f := h.companyFiscalView(ctx)
+	if !f.Loaded {
+		t.Error("geschäftsjahr nicht lesbar")
+	}
+	for _, c := range f.History {
+		if c.New == "an" || c.New == next.Source {
+			t.Errorf("Impressum im Verlauf des Geschäftsjahrs: %+v", c)
+		}
+	}
+}

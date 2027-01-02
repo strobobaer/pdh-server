@@ -6,7 +6,7 @@ und die Ausnahme für erzeugte Ausgaben in
 [LICENSE-EXCEPTION.md](LICENSE-EXCEPTION.md).
 
 PDH nutzt Bausteine anderer Projekte. Sie behalten ihre eigene Lizenz. Die
-Lizenzen der Bausteine, die PDH mitliefert (Abschnitte 1 und 2), sind mit der
+Lizenzen der Bausteine, die PDH mitliefert (Abschnitte 1 bis 6), sind mit der
 AGPL vereinbar. Die Lizenztexte und Hinweisdateien (NOTICE) liegen in
 [third_party/notices/](third_party/notices/).
 
@@ -17,7 +17,10 @@ bestimmtes Betriebssystem eingebunden (z. B. Windows für den Datenclient).
 
 So entsteht die Tabelle: `go run ./scripts/thirdpartylicenses` liest `go.mod`,
 bestimmt die Lizenz aus den Lizenzdateien im Go-Modul-Cache und schreibt die
-Tabelle unten neu. Dasselbe Programm legt alle Lizenztexte in
+Tabelle unten neu. Es liest die Wurzel jedes Moduls und die Unterordner der
+Pakete, die das PDH unter Linux oder Windows einbindet (`go list -deps`): Steckt
+dort Code anderer mit eigener Lizenz, steht er als „darin `Ordner`: Lizenz“ in
+der Tabelle. Dasselbe Programm legt alle Lizenztexte in
 [third_party/notices/go-modules-licenses.txt](third_party/notices/go-modules-licenses.txt)
 ab. Nach jeder Änderung an `go.mod` erneut ausführen (vorher `go mod download`);
 der Test `TestLicenseListMatchesGoMod` schlägt sonst fehl. Diese Liste und alle
@@ -64,9 +67,9 @@ Besonderheiten:
 | `github.com/gosnmp/gosnmp` | v1.47.0 | direkt | BSD-2-Clause + BSD-3-Clause (Teile von Go) | <https://github.com/gosnmp/gosnmp> |
 | `github.com/jackc/pgx/v5` | v5.13.0 | direkt | MIT | <https://github.com/jackc/pgx> |
 | `github.com/jlaffaye/ftp` | v0.2.4 | direkt | ISC | <https://github.com/jlaffaye/ftp> |
-| `github.com/microsoft/go-mssqldb` | v1.12.0 | direkt | BSD-3-Clause | <https://github.com/microsoft/go-mssqldb> |
+| `github.com/microsoft/go-mssqldb` | v1.12.0 | direkt | BSD-3-Clause; darin `internal/github.com/swisscom/mssql-always-encrypted`: MIT | <https://github.com/microsoft/go-mssqldb> |
 | `github.com/mochi-mqtt/server/v2` | v2.7.9 | direkt | MIT | <https://github.com/mochi-mqtt/server> |
-| `github.com/pdfcpu/pdfcpu` | v0.16.4 | direkt | Apache-2.0 | <https://github.com/pdfcpu/pdfcpu> |
+| `github.com/pdfcpu/pdfcpu` | v0.16.4 | direkt | Apache-2.0; darin `internal/filter/lzw`: BSD-3-Clause; darin `pkg/pdfcpu/pkcs7`: MIT | <https://github.com/pdfcpu/pdfcpu> |
 | `github.com/pkg/sftp` | v1.13.13 | direkt | BSD-2-Clause | <https://github.com/pkg/sftp> |
 | `github.com/robfig/cron/v3` | v3.0.1 | direkt | MIT | <https://github.com/robfig/cron> |
 | `github.com/rs/zerolog` | v1.35.1 | direkt | MIT | <https://github.com/rs/zerolog> |
@@ -75,7 +78,7 @@ Besonderheiten:
 | `github.com/spf13/viper` | v1.21.0 | direkt | MIT | <https://github.com/spf13/viper> |
 | `github.com/tailscale/hujson` | v0.0.0-20260727124030-b80ff77dac4f | direkt | BSD-3-Clause | <https://github.com/tailscale/hujson> |
 | `github.com/tc-hib/winres` | v0.3.1 | direkt | 0BSD | <https://github.com/tc-hib/winres> |
-| `github.com/wailsapp/go-webview2` | v1.0.23 | direkt | MIT | <https://github.com/wailsapp/go-webview2> |
+| `github.com/wailsapp/go-webview2` | v1.0.23 | direkt | MIT; darin `webviewloader`: ISC | <https://github.com/wailsapp/go-webview2> |
 | `github.com/xuri/excelize/v2` | v2.11.1 | direkt | BSD-3-Clause | <https://github.com/xuri/excelize> |
 | `golang.org/x/crypto` | v0.62.0 | direkt | BSD-3-Clause | <https://pkg.go.dev/golang.org/x/crypto> |
 | `golang.org/x/image` | v0.49.0 | direkt | BSD-3-Clause | <https://pkg.go.dev/golang.org/x/image> |
@@ -107,7 +110,7 @@ Besonderheiten:
 | `github.com/dustin/go-humanize` | v1.0.1 | indirekt | MIT | <https://github.com/dustin/go-humanize> |
 | `github.com/fxamacker/cbor/v2` | v2.9.4 | indirekt | MIT | <https://github.com/fxamacker/cbor> |
 | `github.com/gaissmai/bart` | v0.29.0 | indirekt | MIT | <https://github.com/gaissmai/bart> |
-| `github.com/go-jose/go-jose/v4` | v4.1.9 | indirekt | Apache-2.0 | <https://github.com/go-jose/go-jose> |
+| `github.com/go-jose/go-jose/v4` | v4.1.9 | indirekt | Apache-2.0; darin `json`: BSD-3-Clause | <https://github.com/go-jose/go-jose> |
 | `github.com/go-json-experiment/json` | v0.0.0-20260820222146-c27c302e5fc3 | indirekt | BSD-3-Clause | <https://github.com/go-json-experiment/json> |
 | `github.com/go-logr/logr` | v1.4.4 | indirekt | Apache-2.0 | <https://github.com/go-logr/logr> |
 | `github.com/go-logr/stdr` | v1.2.2 | indirekt | Apache-2.0 | <https://github.com/go-logr/stdr> |
@@ -116,7 +119,7 @@ Besonderheiten:
 | `github.com/go-openapi/jsonpointer` | v1.0.3 | indirekt | Apache-2.0 | <https://github.com/go-openapi/jsonpointer> |
 | `github.com/go-openapi/jsonreference` | v1.0.3 | indirekt | Apache-2.0 | <https://github.com/go-openapi/jsonreference> |
 | `github.com/go-openapi/loads` | v0.25.4 | indirekt | Apache-2.0 | <https://github.com/go-openapi/loads> |
-| `github.com/go-openapi/runtime` | v0.33.6 | indirekt | Apache-2.0 | <https://github.com/go-openapi/runtime> |
+| `github.com/go-openapi/runtime` | v0.33.6 | indirekt | Apache-2.0; darin `middleware/denco`: MIT | <https://github.com/go-openapi/runtime> |
 | `github.com/go-openapi/runtime/server-middleware` | v0.33.5 | indirekt | Apache-2.0 | <https://github.com/go-openapi/runtime> |
 | `github.com/go-openapi/spec` | v1.0.2 | indirekt | Apache-2.0 | <https://github.com/go-openapi/spec> |
 | `github.com/go-openapi/strfmt` | v0.27.5 | indirekt | Apache-2.0 | <https://github.com/go-openapi/strfmt> |
@@ -131,7 +134,7 @@ Besonderheiten:
 | `github.com/go-openapi/swag/yamlutils` | v0.29.2 | indirekt | Apache-2.0 | <https://github.com/go-openapi/swag> |
 | `github.com/go-openapi/validate` | v1.0.3 | indirekt | Apache-2.0 | <https://github.com/go-openapi/validate> |
 | `github.com/go-viper/mapstructure/v2` | v2.5.0 | indirekt | MIT | <https://github.com/go-viper/mapstructure> |
-| `github.com/go-webauthn/x` | v0.3.1 | indirekt | BSD-3-Clause | <https://github.com/go-webauthn/x> |
+| `github.com/go-webauthn/x` | v0.3.1 | indirekt | BSD-3-Clause; darin `crypto/secp256k1`: ISC; darin `revoke`: BSD-2-Clause | <https://github.com/go-webauthn/x> |
 | `github.com/goburrow/serial` | v0.1.0 | indirekt | MIT | <https://github.com/goburrow/serial> |
 | `github.com/godbus/dbus/v5` | v5.2.2 | indirekt | BSD-2-Clause | <https://github.com/godbus/dbus> |
 | `github.com/golang-sql/civil` | v0.0.0-20220223132316-b832511892a9 | indirekt | Apache-2.0 | <https://github.com/golang-sql/civil> |
@@ -144,7 +147,7 @@ Besonderheiten:
 | `github.com/grpc-ecosystem/grpc-gateway/v2` | v2.34.0 | indirekt | BSD-3-Clause | <https://github.com/grpc-ecosystem/grpc-gateway> |
 | `github.com/hashicorp/golang-lru/v2` | v2.0.7 | indirekt | MPL-2.0 | <https://github.com/hashicorp/golang-lru> |
 | `github.com/hdevalence/ed25519consensus` | v0.2.0 | indirekt | BSD-3-Clause | <https://github.com/hdevalence/ed25519consensus> |
-| `github.com/hhrutter/tiff` | v1.0.7 | indirekt | BSD-3-Clause | <https://github.com/hhrutter/tiff> |
+| `github.com/hhrutter/tiff` | v1.0.7 | indirekt | BSD-3-Clause; darin `internal/lzw`: BSD-3-Clause | <https://github.com/hhrutter/tiff> |
 | `github.com/huin/goupnp` | v1.3.0 | indirekt | BSD-2-Clause | <https://github.com/huin/goupnp> |
 | `github.com/in-toto/attestation` | v1.2.0 | indirekt | Apache-2.0 | <https://github.com/in-toto/attestation> |
 | `github.com/in-toto/in-toto-golang` | v0.11.0 | indirekt | Apache-2.0 | <https://github.com/in-toto/in-toto-golang> |
@@ -154,7 +157,7 @@ Besonderheiten:
 | `github.com/jackc/puddle/v2` | v2.2.3 | indirekt | MIT | <https://github.com/jackc/puddle> |
 | `github.com/jchv/go-winloader` | v0.0.0-20210711035445-715c2860da7e | indirekt | ISC | <https://github.com/jchv/go-winloader> |
 | `github.com/jsimonetti/rtnetlink` | v1.4.2 | indirekt | MIT | <https://github.com/jsimonetti/rtnetlink> |
-| `github.com/klauspost/compress` | v1.21.0 | indirekt | Apache-2.0 + MIT + BSD-3-Clause | <https://github.com/klauspost/compress> |
+| `github.com/klauspost/compress` | v1.21.0 | indirekt | Apache-2.0 + MIT + BSD-3-Clause; darin `internal/snapref`: BSD-3-Clause; darin `zstd/internal/xxhash`: MIT | <https://github.com/klauspost/compress> |
 | `github.com/kr/fs` | v0.1.0 | indirekt | BSD-3-Clause | <https://github.com/kr/fs> |
 | `github.com/mattn/go-colorable` | v0.1.15 | indirekt | MIT | <https://github.com/mattn/go-colorable> |
 | `github.com/mattn/go-isatty` | v0.0.24 | indirekt | MIT | <https://github.com/mattn/go-isatty> |
@@ -239,7 +242,15 @@ Besonderheiten:
 
 <!-- go-module-table:end -->
 
-## 2. Mitgelieferte Bausteine für den Browser (`web/static/vendor/`)
+## 2. Go: Laufzeit und Standardbibliothek
+
+Sie stecken in jedem Programm des PDH.
+
+| Baustein | Version | Lizenz | Lizenztext | Quelle |
+| --- | --- | --- | --- | --- |
+| Go (Laufzeit und Standardbibliothek) | laut `go.mod` | BSD-3-Clause | `third_party/notices/go/LICENSE` | <https://github.com/golang/go> |
+
+## 3. Mitgelieferte Bausteine für den Browser (`web/static/vendor/`)
 
 Diese Dateien liegen im Repository und werden mit PDH ausgeliefert.
 
@@ -247,7 +258,6 @@ Diese Dateien liegen im Repository und werden mit PDH ausgeliefert.
 | --- | --- | --- | --- | --- |
 | ESP Web Tools (USB-Flash im Browser), darin @material/web, esptool-js, @improv-wifi/serial-sdk (Apache-2.0), esp-flasher-stub (Apache-2.0 oder MIT), lit (BSD-3-Clause), pako, atob-lite (MIT), tslib (0BSD) | 10.5.2 | Apache-2.0 | `web/static/vendor/esp-web-tools/LICENSE.txt`, `web/static/vendor/esp-web-tools/THIRD-PARTY-LICENSES.txt` | <https://github.com/esphome/esp-web-tools> |
 | noVNC (VNC-Client für den HMI-Fernzugriff, gebündelt als `rfb.min.js`) | 1.6.0 | MPL-2.0 (Teile BSD und MIT) | `web/static/vendor/novnc/LICENSE.txt`, `web/static/vendor/novnc/THIRD-PARTY-LICENSES.txt` | <https://github.com/novnc/noVNC/tree/v1.6.0> |
-| Go (Laufzeit und Standardbibliothek, in jedem Programm des PDH enthalten) | laut `go.mod` | BSD-3-Clause | `third_party/notices/go/LICENSE` | <https://github.com/golang/go> |
 | Tabler Icons (Symbole als SVG, zur Laufzeit als Stildatei mit Masken) | 3.30.0 | MIT | `web/static/vendor/tabler-icons/LICENSE.txt` | <https://github.com/tabler/tabler-icons> |
 
 noVNC: `rfb.min.js` ist aus den unveränderten Quellen gebündelt (Bauanleitung in
@@ -256,7 +266,7 @@ liegt unter der genannten Quelle. Den vollen Text der MPL-2.0 und die Texte der
 enthaltenen Teile (pako, DES) enthält
 `web/static/vendor/novnc/THIRD-PARTY-LICENSES.txt`.
 
-## 3. Bibliotheken der Seiten (mitgeliefert, unter `/vendor/<Version>/…`)
+## 4. Bibliotheken der Seiten (mitgeliefert, unter `/vendor/<Version>/…`)
 
 Diese Dateien liegen unverändert im Repository und kommen vom PDH-Server, nicht
 aus dem Internet. Die Adresse enthält die Programmversion (`vendorURL`).
@@ -274,7 +284,7 @@ aus dem Internet. Die Adresse enthält die Programmversion (`vendorURL`).
 | jsQR | 1.4.0 | Apache-2.0 | `web/static/vendor/jsqr/LICENSE.txt` | <https://www.npmjs.com/package/jsqr/v/1.4.0> | QR-Codes scannen auf iPhone und iPad |
 | PDF.js (`pdfjs-dist`, legacy build), darin core-js (MIT) | 6.5.438 | Apache-2.0 | `web/static/vendor/pdfjs/LICENSE.txt`, `web/static/vendor/pdfjs/THIRD-PARTY-LICENSES.txt` | <https://www.npmjs.com/package/pdfjs-dist/v/6.5.438> | Seiten der Druckvorschau zeichnen |
 
-## 4. Schriften (Google Fonts)
+## 5. Schriften (Google Fonts)
 
 Die Schriften liegen unverändert (WOFF2-Dateien, wie Google Fonts sie ausliefert) in `web/static/vendor/fonts/` und kommen vom PDH-Server, nicht aus dem Internet; sie werden geladen, wenn sie als
 Schriftart (Erscheinungsbild) gewählt sind (Standard: DM Sans). Die Lizenztexte
@@ -300,7 +310,29 @@ Die PDF der Inventur (Zählliste, Protokoll, Storno-Nachtrag) betten die **Go-Sc
 (`font/gofont`) und stehen unter derselben BSD-3-Clause-Lizenz wie Go; der Lizenzhinweis steht
 in den Dateien des Moduls.
 
-## 5. Programme, die PDH nicht mitliefert
+## 6. Farbvorlagen der Theme-Galerie
+
+`internal/web/ha_theme_gallery.json` enthält nur Farbwerte aus Themes für Home
+Assistant (Verwaltung → Erscheinungsbild). Bilder und Dateien der Themes liegen
+nicht bei. Am 02.01.2027 mit den Dateien der genannten Quellen verglichen: alle
+57 Farbschemata stimmen überein.
+
+| Farbvorlage | Lizenz | Lizenztext | Quelle | Urheber |
+| --- | --- | --- | --- | --- |
+| Nordic | Apache-2.0 | `third_party/notices/themes/nordic/LICENSE` | <https://github.com/coltondick/nordic-theme-main> | Colton Dick |
+| Caule Themes Pack | MIT | `third_party/notices/themes/caule/LICENSE` | <https://github.com/ricardoquecria/caule-themes-pack-1> | Ricardo Correia |
+| iOS Themes | MIT | `third_party/notices/themes/ios/LICENSE` | <https://github.com/basnijholt/lovelace-ios-themes> und <https://github.com/basnijholt/lovelace-ios-dark-mode-theme> | Bas Nijholt |
+| Metro & Fluent (Metrology) | GPL-3.0 | `third_party/notices/themes/metrology/LICENSE` | <https://github.com/Madelena/Metrology-for-Hass> | Madelena Mak |
+
+## 7. Eigene Inhalte des PDH
+
+Keine Fremdbestandteile, hier nur der Vollständigkeit halber:
+
+- **Klänge** `web/static/ui/pdh-fault.wav` (Störungsklang) und
+  `web/static/ui/pdh-welcome.wav` (Willkommensklang): für das PDH selbst erzeugt.
+  Sie gehören zum PDH und stehen unter seiner Lizenz ([LICENSE](LICENSE)).
+
+## 8. Programme, die PDH nicht mitliefert
 
 - **ESPHome** (Version laut `scripts/esphome.version`): PDH installiert es bei
   Bedarf in eine eigene Umgebung am Server. Der Python-Teil steht unter MIT, der

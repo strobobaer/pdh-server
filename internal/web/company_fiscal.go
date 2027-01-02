@@ -84,8 +84,8 @@ func (h *Handler) companyFiscalView(ctx context.Context) companyFiscal {
 		SELECT COALESCE(r.old_value, ''), COALESCE(r.new_value, ''),
 		       COALESCE(TRIM(u.first_name || ' ' || u.last_name), ''), r.created_at
 		FROM record_history r LEFT JOIN users u ON u.id = r.created_by
-		WHERE r.ref_type = 'company' AND r.ref_id = $1::uuid
-		ORDER BY r.created_at DESC LIMIT 20`, companyRefID)
+		WHERE r.ref_type = 'company' AND r.ref_id = $1::uuid AND r.field_name = $2
+		ORDER BY r.created_at DESC LIMIT 20`, companyRefID, fiscalField)
 	if err != nil {
 		log(err)
 		return f

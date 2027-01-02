@@ -11520,7 +11520,6 @@
  "Anbieter": "Sağlayıcı",
  "Ausnahme für erzeugte Ausgaben": "Üretilen çıktılar için istisna",
  "Bedingungen beachten": "Koşullara dikkat",
- "Berichte, PDF-Dateien, Etiketten, Exporte, E-Mails, SCL-Bausteine und ESPHome-Konfigurationen gehören dir und fallen nicht unter die AGPL.": "Raporlar, PDF dosyaları, etiketler, dışa aktarımlar, e-postalar, SCL blokları ve ESPHome yapılandırmaları sana aittir ve AGPL kapsamına girmez.",
  "Bezahlter Tarif nötig": "Ücretli tarife gerekli",
  "Das PDH enthält %d Bausteine anderer Projekte. Jeder behält seine eigene Lizenz. Ein Klick auf die Lizenz öffnet den Text.": "PDH, başka projelerden %d bileşen içerir. Her biri kendi lisansını korur. Lisansa tıklayınca metni açılır.",
  "Das PDH läuft auch ohne die Zusatzdienste. Wer einen nutzt, schließt den Vertrag selbst mit dem Hersteller. Die Lizenz des PDH ändert daran nichts.": "PDH ek hizmetler olmadan da çalışır. Birini kullanan, sözleşmeyi doğrudan üreticiyle yapar. PDH lisansı bunu değiştirmez.",
@@ -11553,5 +11552,19 @@
  "Weitergeben:": "Başkasına verme:",
  "erlaubt, auch gegen Geld, aber nur unter derselben Lizenz, mit Lizenztext und Quellcode.": "serbesttir, ücret karşılığında da, ancak yalnızca aynı lisansla, lisans metni ve kaynak koduyla birlikte.",
  "erlaubt, auch gewerblich, ohne Lizenzgebühr und ohne Grenze bei Benutzern oder Servern.": "serbesttir, ticari olarak da, lisans ücreti olmadan ve kullanıcı ya da sunucu sınırı olmadan.",
- "erlaubt. Wer das PDH ändert und andere über das Netz damit arbeiten lässt, muss allen diesen Benutzern den Quellcode der geänderten Fassung kostenlos anbieten (§ 13).": "serbesttir. PDH'yi değiştirip başkalarının ağ üzerinden onunla çalışmasına izin veren, tüm bu kullanıcılara değiştirilmiş sürümün kaynak kodunu ücretsiz sunmak zorundadır (§ 13)."
+ "erlaubt. Wer das PDH ändert und andere über das Netz damit arbeiten lässt, muss allen diesen Benutzern den Quellcode der geänderten Fassung kostenlos anbieten (§ 13).": "serbesttir. PDH'yi değiştirip başkalarının ağ üzerinden onunla çalışmasına izin veren, tüm bu kullanıcılara değiştirilmiş sürümün kaynak kodunu ücretsiz sunmak zorundadır (§ 13).",
+ "Berichte, Exporte, PDF-Dateien, Etiketten, E-Mails, SCL-Bausteine und ESPHome-Konfigurationen, die das PDH im Betrieb erzeugt, darfst du nutzen, ändern und zu eigenen Bedingungen weitergeben, auch wenn Teile von PDH-Vorlagen darin stecken. Die AGPL gilt dafür nicht.": "PDH'nin çalışırken oluşturduğu raporları, dışa aktarımları, PDF dosyalarını, etiketleri, e-postaları, SCL bloklarını ve ESPHome yapılandırmalarını, içlerinde PDH şablonlarından parçalar olsa bile kullanabilir, değiştirebilir ve kendi koşullarınla başkalarına verebilirsin. AGPL bunlar için geçerli değildir.",
+ "Das gilt nur für Inhalte, an denen der Rechteinhaber des PDH die Rechte hat. Rechte anderer bleiben bestehen, zum Beispiel an übernommenen Texten, Bildern und Schriften oder am Code von ESPHome in einer Firmware.": "Bu yalnızca PDH hak sahibinin haklarına sahip olduğu içerikler için geçerlidir. Başkalarının hakları saklı kalır; örneğin alınan metinler, resimler ve yazı tipleri ya da bir bellenimdeki ESPHome kodu üzerindeki haklar.",
+ "Die Firmendaten sind gerade nicht lesbar.": "Firma bilgileri şu anda okunamıyor.",
+ "Die Adresse des Quellcodes ist gerade nicht lesbar.": "Kaynak kodunun adresi şu anda okunamıyor.",
+ "Eigene Inhalte:": "Kendi içerikleri:",
+ "Störungsklang und Willkommensklang sind für das PDH selbst erzeugt und gehören zum PDH.": "Arıza sesi ve karşılama sesi PDH için üretilmiştir ve PDH'nin parçasıdır.",
+ "Kostenlos bis zur Grenze": "Sınıra kadar ücretsiz",
+ "Firmendaten auch ohne Anmeldung zeigen": "Firma bilgilerini oturum açmadan da göster",
+ "Dann sieht jeder, der die Anmeldeseite erreicht, über den Link „Impressum“: Name, Anschrift, Telefon, E-Mail, Internetadresse, Sitz und Register, dazu Geschäftsführung, Vorsitz des Aufsichtsrats und USt-IdNr. Ist das PDH aus dem Internet erreichbar, ist das öffentlich. Steuernummer und Bank erscheinen nie.": "Bu durumda oturum açma sayfasına ulaşan herkes künye bağlantısından şunları görür: ad, adres, telefon, e-posta, internet adresi, merkez ve sicil, ayrıca yönetim, denetim kurulu başkanı ve KDV numarası. PDH'ye internetten ulaşılabiliyorsa bu bilgiler herkese açıktır. Vergi numarası ve banka hiçbir zaman görünmez.",
+ "Adresse des Quellcodes": "Kaynak kodunun adresi",
+ "Leer lassen, wenn ihr das PDH unverändert nutzt. Habt ihr es geändert, tragt hier ein, wo eure Benutzer den Quellcode eurer Fassung kostenlos bekommen (AGPL § 13).": "PDH'yi değiştirmeden kullanıyorsanız boş bırakın. Değiştirdiyseniz, kullanıcılarınızın sürümünüzün kaynak kodunu ücretsiz nereden alacağını buraya girin (AGPL madde 13).",
+ "Impressum speichern": "Künyeyi kaydet",
+ "Impressum gespeichert.": "Künye kaydedildi.",
+ "Adresse des Quellcodes: bitte mit https:// eingeben, ohne Benutzer und Kennwort, höchstens 300 Zeichen.": "Kaynak kodunun adresi: lütfen https:// ile, kullanıcı adı ve parola olmadan, en fazla 300 karakter girin."
 }

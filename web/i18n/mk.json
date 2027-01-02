@@ -11520,7 +11520,6 @@
  "Anbieter": "Давател",
  "Ausnahme für erzeugte Ausgaben": "Исклучок за создадени излези",
  "Bedingungen beachten": "Провери ги условите",
- "Berichte, PDF-Dateien, Etiketten, Exporte, E-Mails, SCL-Bausteine und ESPHome-Konfigurationen gehören dir und fallen nicht unter die AGPL.": "Извештаите, PDF-датотеките, етикетите, извозите, е-поштата, SCL-блоковите и ESPHome-конфигурациите се твои и не потпаѓаат под AGPL.",
  "Bezahlter Tarif nötig": "Потребен е платен пакет",
  "Das PDH enthält %d Bausteine anderer Projekte. Jeder behält seine eigene Lizenz. Ein Klick auf die Lizenz öffnet den Text.": "PDH содржи %d компоненти од други проекти. Секоја ја задржува својата лиценца. Клик на лиценцата го отвора текстот.",
  "Das PDH läuft auch ohne die Zusatzdienste. Wer einen nutzt, schließt den Vertrag selbst mit dem Hersteller. Die Lizenz des PDH ändert daran nichts.": "PDH работи и без дополнителните услуги. Кој користи некоја, склучува договор директно со производителот. Лиценцата на PDH не го менува тоа.",
@@ -11553,5 +11552,19 @@
  "Weitergeben:": "Проследување:",
  "erlaubt, auch gegen Geld, aber nur unter derselben Lizenz, mit Lizenztext und Quellcode.": "дозволено, и за пари, но само под истата лиценца, со текстот на лиценцата и изворниот код.",
  "erlaubt, auch gewerblich, ohne Lizenzgebühr und ohne Grenze bei Benutzern oder Servern.": "дозволено, и комерцијално, без надомест за лиценца и без ограничување на корисници или сервери.",
- "erlaubt. Wer das PDH ändert und andere über das Netz damit arbeiten lässt, muss allen diesen Benutzern den Quellcode der geänderten Fassung kostenlos anbieten (§ 13).": "дозволено. Кој го менува PDH и дозволува други да работат со него преку мрежа, мора на сите тие корисници бесплатно да им го понуди изворниот код на изменетата верзија (§ 13)."
+ "erlaubt. Wer das PDH ändert und andere über das Netz damit arbeiten lässt, muss allen diesen Benutzern den Quellcode der geänderten Fassung kostenlos anbieten (§ 13).": "дозволено. Кој го менува PDH и дозволува други да работат со него преку мрежа, мора на сите тие корисници бесплатно да им го понуди изворниот код на изменетата верзија (§ 13).",
+ "Berichte, Exporte, PDF-Dateien, Etiketten, E-Mails, SCL-Bausteine und ESPHome-Konfigurationen, die das PDH im Betrieb erzeugt, darfst du nutzen, ändern und zu eigenen Bedingungen weitergeben, auch wenn Teile von PDH-Vorlagen darin stecken. Die AGPL gilt dafür nicht.": "Извештаите, извозите, PDF-датотеките, етикетите, е-пораките, SCL-блоковите и ESPHome-конфигурациите што PDH ги создава при работа смееш да ги користиш, менуваш и пренесуваш под свои услови, дури и ако содржат делови од PDH-шаблони. AGPL не важи за нив.",
+ "Das gilt nur für Inhalte, an denen der Rechteinhaber des PDH die Rechte hat. Rechte anderer bleiben bestehen, zum Beispiel an übernommenen Texten, Bildern und Schriften oder am Code von ESPHome in einer Firmware.": "Ова важи само за содржини за кои носителот на правата на PDH ги има правата. Правата на другите остануваат, на пример за преземени текстови, слики и фонтови или за кодот на ESPHome во фирмвер.",
+ "Die Firmendaten sind gerade nicht lesbar.": "Податоците за фирмата моментално не може да се прочитаат.",
+ "Die Adresse des Quellcodes ist gerade nicht lesbar.": "Адресата на изворниот код моментално не може да се прочита.",
+ "Eigene Inhalte:": "Сопствени содржини:",
+ "Störungsklang und Willkommensklang sind für das PDH selbst erzeugt und gehören zum PDH.": "Звукот за дефект и звукот за добредојде се создадени за самиот PDH и се дел од PDH.",
+ "Kostenlos bis zur Grenze": "Бесплатно до граница",
+ "Firmendaten auch ohne Anmeldung zeigen": "Прикажи ги податоците за фирмата и без најава",
+ "Dann sieht jeder, der die Anmeldeseite erreicht, über den Link „Impressum“: Name, Anschrift, Telefon, E-Mail, Internetadresse, Sitz und Register, dazu Geschäftsführung, Vorsitz des Aufsichtsrats und USt-IdNr. Ist das PDH aus dem Internet erreichbar, ist das öffentlich. Steuernummer und Bank erscheinen nie.": "Тогаш секој што ќе ја отвори страницата за најава, преку врската „Импресум“ гледа: име, адреса, телефон, е-пошта, веб-адреса, седиште и регистар, како и управа, претседател на надзорниот одбор и ДДВ-број. Ако PDH е достапен од интернет, ова е јавно. Даночниот број и банката никогаш не се прикажуваат.",
+ "Adresse des Quellcodes": "Адреса на изворниот код",
+ "Leer lassen, wenn ihr das PDH unverändert nutzt. Habt ihr es geändert, tragt hier ein, wo eure Benutzer den Quellcode eurer Fassung kostenlos bekommen (AGPL § 13).": "Остави празно ако го користите PDH без измени. Ако сте го измениле, внесете каде вашите корисници бесплатно го добиваат изворниот код на вашата верзија (AGPL, член 13).",
+ "Impressum speichern": "Зачувај импресум",
+ "Impressum gespeichert.": "Импресумот е зачуван.",
+ "Adresse des Quellcodes: bitte mit https:// eingeben, ohne Benutzer und Kennwort, höchstens 300 Zeichen.": "Адреса на изворниот код: внесете ја со https://, без корисник и лозинка, најмногу 300 знаци."
 }

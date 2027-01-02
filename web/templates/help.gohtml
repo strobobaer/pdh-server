@@ -2669,6 +2669,14 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Geschäftsjahr speichern</b>.</li>
     </ol>
     <p>Ohne Eingabe beginnt das Geschäftsjahr am 01.01. Die Änderung gilt nie rückwirkend; die Zeit bis zum neuen Beginn ist ein Rumpfgeschäftsjahr. Das Geschäftsjahr steht in der Inventurnummer. Steuerlich ist die Umstellung auf ein abweichendes Wirtschaftsjahr nur im Einvernehmen mit dem Finanzamt wirksam (<a href="/rechtsquellen?liste=1#q-estg-4a">§4a Abs. 1 Satz 2 Nr. 2 EStG</a>).</p></div>
+  <div class="hb-howto" id="hb-impressum-firma"><b><i class="ti ti-certificate"></i> So geht's: Impressum ohne Anmeldung und Quellcode festlegen</b>
+    <ol class="hb-steps">
+      <li>Im Reiter <b>Firma</b> zur Gruppe <b>Impressum</b> gehen.</li>
+      <li><b>Firmendaten auch ohne Anmeldung zeigen</b> anhaken, wenn der Link „Impressum“ auf der Anmeldeseite die Firma nennen soll. Ab Werk ist das aus.</li>
+      <li><b>Adresse des Quellcodes</b> nur ausfüllen, wenn ihr das PDH selbst geändert habt. Sie muss mit <code>https://</code> beginnen.</li>
+      <li><b>Impressum speichern</b>.</li>
+    </ol>
+    <p><b>Achtung:</b> Mit dem Haken sieht jeder, der die Anmeldeseite erreicht, Name, Anschrift, Telefon, E-Mail, Internetadresse, Sitz und Register – und auch <b>Geschäftsführung, Vorsitz des Aufsichtsrats und USt-IdNr.</b> Ist das PDH aus dem Internet erreichbar, sind diese Angaben öffentlich. Steuernummer und Bank erscheinen nie.</p></div>
   <h3>Wo die Angaben erscheinen</h3>
   <ul>
     <li><b>Mails des PDH</b> – Absender ist der Firmenname (außer in den Server-Einstellungen ist beim Absender schon ein eigener Name eingetragen; beim Versand über Microsoft 365 bestimmt das Postfach den Namen). Darunter steht eine Fußzeile mit Ansprechpartner, Anschrift und Pflichtangaben, oder die <a href="#hb-mailsignatur">eigene Signatur aus dem Designer</a>.</li>
@@ -6250,7 +6258,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     </ol>
     Ab Version 0.80.9 setzt das Update diese Angabe selbst.</div>
   <p><b>Ohne Versionsnummer auf GitHub:</b> Zeigt <b>Version auf GitHub</b> „nicht angegeben“, stammt der Stand auf GitHub aus der Zeit vor der Versionierung. Ob ein Update da ist, entscheidet dann weiter der Commit-Vergleich.</p>
-  <p><b>Lizenz:</b> PDH steht unter der GNU Affero General Public License, Version 3 oder später (AGPL-3.0-or-later). Den Quellcode gibt es unter <a href="https://github.com/strobobaer/pdh-server" target="_blank" rel="noopener">github.com/strobobaer/pdh-server</a>. Was PDH für dich erzeugt – z. B. SCL-Bausteine, ESPHome-YAML, Berichte und Exporte – gehört dir und fällt nicht unter die AGPL (Ausnahme in <code>LICENSE-EXCEPTION.md</code>). Alle Lizenzen auf einen Blick: <a href="#impressum">Impressum &amp; Lizenzen</a>.</p>
+  <p><b>Lizenz:</b> PDH steht unter der GNU Affero General Public License, Version 3 oder später (AGPL-3.0-or-later). Den Quellcode gibt es unter <a href="https://github.com/strobobaer/pdh-server" target="_blank" rel="noopener">github.com/strobobaer/pdh-server</a>. Dateien, die PDH im Betrieb erzeugt – z. B. SCL-Bausteine, ESPHome-YAML, Berichte und Exporte – darfst du zu eigenen Bedingungen nutzen und weitergeben (Ausnahme in <code>LICENSE-EXCEPTION.md</code>). Rechte anderer an übernommenen Inhalten bleiben bestehen. Läuft bei euch eine geänderte Fassung, nennt die Seite <a href="/impressum">Impressum &amp; Lizenzen</a> deren Quellcode. Alle Lizenzen auf einen Blick: <a href="#impressum">Impressum &amp; Lizenzen</a>.</p>
   <h3>Änderungsprotokoll <i class="ti ti-refresh" title="automatisch aus dem System"></i></h3>
   <p class="rec-sub">Was sich in welcher Version geändert hat – neueste zuerst. {{if .CurrentVersion}}Installiert ist Version {{.CurrentVersion}}.{{end}}</p>
   {{range $i, $r := .Releases}}
@@ -6269,7 +6277,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <ol class="hb-steps">
       <li>Unten links auf deinen Namen tippen und <b>Impressum &amp; Lizenzen</b> wählen, oder im Menüband <b>Hilfe › Impressum &amp; Lizenzen</b>. In der klassischen Oberfläche öffnest du die Seite über den Link oben.</li>
       <li>Unter <b>Lizenz des PDH</b> steht in einfachen Worten, was erlaubt ist. Die Links darunter öffnen den vollen Text.</li>
-      <li>Unter <b>Dienste und Programme mit eigenen Bedingungen</b> siehst du, was im Betrieb frei nutzbar ist, wo Grenzen gelten und wo ein bezahlter Tarif nötig ist. Der Link führt zur Seite des Herstellers.</li>
+      <li>Unter <b>Dienste und Programme mit eigenen Bedingungen</b> siehst du, was im Betrieb frei nutzbar ist, was nur bis zu einer Grenze kostenlos ist, wo Bedingungen gelten und wo ein bezahlter Tarif nötig ist. Der Link führt zur Seite des Herstellers.</li>
       <li>Unter <b>Mitgelieferte Bausteine</b> eine Gruppe aufklappen und auf die Lizenz klicken. Dann erscheint der Lizenztext.</li>
     </ol>
   </div>
@@ -6280,9 +6288,10 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     </ol>
   </div>
   <ul>
-    <li><b>Ohne Anmeldung</b> öffnet der Link <b>Impressum</b> auf der Anmeldeseite eine kurze Fassung: Name, Anschrift, Telefon, E-Mail, Internetadresse und Registerangaben der Firma, dazu Lizenz und Quellcode des PDH. Version und Bausteine stehen dort nicht.</li>
+    <li><b>Ohne Anmeldung</b> öffnet der Link <b>Impressum</b> auf der Anmeldeseite eine kurze Fassung mit Lizenz und Quellcode des PDH. Die Firmendaten erscheinen dort nur, wenn das im Reiter <b>Firma</b> eingeschaltet ist (<a href="#hb-impressum-firma">So geht's</a>). Dann sind auch Geschäftsführung, Vorsitz des Aufsichtsrats und USt-IdNr. zu sehen. Version und Bausteine stehen dort nie.</li>
     <li>Steuernummer und Bankverbindung zeigt die Seite nie.</li>
-    <li><b>Ändert ihr das PDH selbst</b> und arbeiten andere über das Netz damit, müsst ihr diesen Benutzern den Quellcode eurer Fassung anbieten (§ 13 der <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noopener">AGPL, Version 3</a>).</li>
+    <li><b>Ändert ihr das PDH selbst</b> und arbeiten andere über das Netz damit, müsst ihr diesen Benutzern den Quellcode eurer Fassung kostenlos anbieten (§ 13 der <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noopener">AGPL, Version 3</a>). Legt ihn dafür auf einen Server, den sie erreichen, und tragt die Adresse im Reiter <b>Firma</b> unter <b>Adresse des Quellcodes</b> ein. Dann führen die Seite und das Impressum ohne Anmeldung dorthin statt zu GitHub, und der Link auf den Stand dieses Programms entfällt. Ohne Änderung am PDH bleibt das Feld leer.</li>
+    <li><b>Was das PDH erzeugt</b> (Berichte, PDF-Dateien, Exporte und Ähnliches), dürft ihr zu eigenen Bedingungen nutzen und weitergeben. Das gilt nur für Inhalte, an denen der Rechteinhaber des PDH die Rechte hat. Rechte anderer an übernommenen Texten, Bildern, Schriften oder Programmteilen bleiben bestehen.</li>
     <li>Die Angaben zu Diensten tragen das Datum, an dem sie beim Hersteller gelesen wurden. Tarife ändern sich: Seht vor dem Einsatz dort nach. Die Seite ist keine Rechtsberatung.</li>
   </ul>
   {{template "hb-shots" (dict "Ref" (index $s "impressum") "Can" $can)}}
