@@ -72,6 +72,7 @@ type M365PageData struct {
 	BaseData
 	Tab, Message, Err string
 	CanManage         bool
+	CanDesign         bool // darf den Designer öffnen (Signatur der PDH-Mails)
 	Groups            []officeTemplateGroup
 	Categories        []string
 	TemplateCount     int
@@ -104,7 +105,7 @@ func (h *Handler) M365Page(w http.ResponseWriter, r *http.Request) {
 	d := M365PageData{
 		BaseData: h.baseData(r, "m365", "Vorlagen & Signaturen", "Microsoft 365"),
 		Tab:      q.Get("tab"), Message: q.Get("msg"), Err: q.Get("err"),
-		CanManage: h.canManageM365(r), Fields: sigFields, MeID: getUser(r).ID,
+		CanManage: h.canManageM365(r), CanDesign: h.hasPerm(r, permDesignView), Fields: sigFields, MeID: getUser(r).ID,
 	}
 	if !d.CanManage || (d.Tab != "signatures" && d.Tab != "settings") {
 		d.Tab = "templates"

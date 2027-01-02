@@ -55,7 +55,23 @@
     if (dirty || saving) return { msg: 'Bitte zuerst speichern.' };
     return { url: '/documents/' + encodeURIComponent(doc) + '/revisions/' + encodeURIComponent(rev) + '/submit-release', fields: { back: 'design', stand: stamp || '' } };
   }
-  var pure = { releaseStep: releaseStep, submitStep: submitStep, paragraphs: paragraphs, expand: expand, legendOrdered: legendOrdered, planBlocks: planBlocks };
+  // Bausteine der E-Mail-Signatur: verschieben (dir -1/+1), entfernen, anfügen. Immer eine neue Liste.
+  function sigMove(list, i, dir) {
+    var out = list.slice(), j = i + dir;
+    if (i < 0 || i >= out.length || j < 0 || j >= out.length) return out;
+    var b = out[i]; out[i] = out[j]; out[j] = b;
+    return out;
+  }
+  function sigRemove(list, i) { return list.filter(function (b, k) { return k !== i; }); }
+  // Neuer Baustein mit dem Aussehen der Vorgabe seiner Art; das Logo gibt es nur einmal.
+  function sigAdd(list, type, defaults) {
+    if (type === 'logo' && list.some(function (b) { return b.type === 'logo'; })) return list.slice();
+    var d = (defaults || []).filter(function (b) { return b.type === type; })[0];
+    return list.concat([d ? copy(d) : type === 'logo' ? { type: 'logo', width: 140, space: 10 } : { type: type, size: 12 }]);
+  }
+  // Was gespeichert wird: automatisch oder eigene Signatur.
+  function sigPayload(own, sig) { return own ? { mode: 'own', signature: sig } : { mode: 'auto', signature: null }; }
+  var pure = { sigMove: sigMove, sigRemove: sigRemove, sigAdd: sigAdd, sigPayload: sigPayload, releaseStep: releaseStep, submitStep: submitStep, paragraphs: paragraphs, expand: expand, legendOrdered: legendOrdered, planBlocks: planBlocks };
   G.PDHDesignerSpecial = pure;
   if (typeof module === 'object' && module && module.exports) module.exports = pure;
 
@@ -98,6 +114,9 @@
   var HEAD = B.headMode || 'company', FOOT = B.footMode || 'company';
   var paraText = MAIL ? (MAIL.paragraphs || []).join('\n') : '';
   var subjectIn = null, textIn = null;
+  // E-Mail-Signatur (nur „Mail: Absender und Fußzeile“)
+  var SIG = B.general && MAIL ? copy(MAIL.signature || B.sigDefault || { blocks: [] }) : null;
+  var SIGOWN = !!(SIG && MAIL.signature), sigPerson = true, sigBox = null, sigFrame = null, sigHints = null, sigTimer = null, sigSeq = 0;
 
   // ---------- Schichtplan ----------
 
@@ -181,10 +200,162 @@
     }
     g.appendChild(check(T('Fußzeile der Firma anhängen (Ansprechpartner, Anschrift, Pflichtangaben)'), MAIL.footer, function (v) { MAIL.footer = v; }));
     g.appendChild(check(T('Firmenname als Absendername (nur bei SMTP; bei Microsoft 365 bestimmt das Postfach den Namen)'), MAIL.sender, function (v) { MAIL.sender = v; }));
+    if (SIG) buildSigForm(g);
     if (B.text && B.kind !== 'mail.protocol') g.appendChild(el('p', 'df-hint', T('Fußzeile und Absendername gelten nur, wenn auch das Dokument „Mail: Absender und Fußzeile“ sie erlaubt.')));
     form.appendChild(g);
   }
+
+  // ---------- E-Mail-Signatur ----------
+
+  var SIG_LABEL = { contact: 'Ansprechpartner', company: 'Firmenname', address: 'Anschrift', reach: 'Telefon, E-Mail und Website', legal: 'Pflichtangaben', logo: 'Logo der Firma', text: 'Eigener Text', line: 'Trennlinie' };
+  var SIG_FIELD = { title: 'Funktion', phone: 'Telefon', mobile: 'Mobil', email: 'E-Mail' };
+
+  function sigSelect(label, options, value, fn) {
+    var l = el('label', 'df-row'), s = el('select', 'form-input');
+    l.appendChild(el('span', 'df-lab', label));
+    options.forEach(function (o) { var x = el('option', null, o[1]); x.value = o[0]; s.appendChild(x); });
+    s.value = value;
+    s.addEventListener('change', function () { fn(s.value); setDirty(true); draw(); });
+    l.appendChild(s);
+    return l;
+  }
+  function sigNumber(label, b, key, min, max, std) {
+    var l = el('label', 'df-row'), i = el('input', 'form-input');
+    l.appendChild(el('span', 'df-lab', label));
+    i.type = 'number'; i.min = min; i.max = max; i.value = b[key] || std;
+    i.addEventListener('input', function () {
+      var v = Math.round(Number(i.value));
+      if (i.value === '' || !isFinite(v)) return;
+      b[key] = Math.max(min, Math.min(max, v)); setDirty(true); draw();
+    });
+    i.addEventListener('change', function () { i.value = b[key] || std; });
+    l.appendChild(i);
+    return l;
+  }
+  function sigColor(b, std) {
+    var l = el('label', 'df-row'), i = el('input');
+    l.appendChild(el('span', 'df-lab', T('Farbe')));
+    i.type = 'color'; i.value = b.color || std;
+    i.addEventListener('input', function () { b.color = i.value; setDirty(true); draw(); });
+    l.appendChild(i);
+    return l;
+  }
+  function sigText(label, b, rows) {
+    var l = el('label', 'df-row'), i = el(rows > 1 ? 'textarea' : 'input', 'form-input');
+    l.appendChild(el('span', 'df-lab', label));
+    if (rows > 1) i.rows = rows; else i.type = 'text';
+    i.maxLength = 500; i.value = b.text || '';
+    i.addEventListener('input', function () { b.text = i.value; setDirty(true); draw(); });
+    l.appendChild(i);
+    return l;
+  }
+  function sigButton(icon, label, off, fn) {
+    var b = el('button', 'btn btn-small');
+    b.type = 'button'; b.title = label; b.setAttribute('aria-label', label); b.disabled = off;
+    var i = el('i', 'ti ' + icon); i.setAttribute('aria-hidden', 'true'); b.appendChild(i);
+    b.addEventListener('click', fn);
+    return b;
+  }
+  // Nach dem Umbau der Liste steht die Eingabe wieder am selben Baustein.
+  function sigChange(list, focus) {
+    SIG.blocks = list; setDirty(true); buildSig(); draw();
+    var box = sigBox.querySelectorAll('.ds-sig')[focus];
+    if (box) { var b = box.querySelector('button:not([disabled])'); if (b) b.focus(); } else { var add = sigBox.querySelector('.ds-sig-add'); if (add) add.focus(); }
+  }
+  function buildSig() {
+    sigBox.textContent = '';
+    sigBox.hidden = !SIGOWN;
+    if (!SIGOWN) return;
+    sigBox.appendChild(sigSelect(T('Schrift'), [['', T('wie die Mail')], ['arial', 'Arial'], ['calibri', 'Calibri'], ['verdana', 'Verdana'], ['georgia', 'Georgia']], SIG.font || '', function (v) { SIG.font = v; }));
+    SIG.blocks.forEach(function (b, i) {
+      var f = group(T(SIG_LABEL[b.type] || b.type)), bar = el('div', 'ds-row');
+      f.className = 'ds-sig';
+      bar.appendChild(sigButton('ti-arrow-up', T('Nach oben'), i === 0, function () { sigChange(sigMove(SIG.blocks, i, -1), i - 1); }));
+      bar.appendChild(sigButton('ti-arrow-down', T('Nach unten'), i === SIG.blocks.length - 1, function () { sigChange(sigMove(SIG.blocks, i, 1), i + 1); }));
+      bar.appendChild(sigButton('ti-trash', T('Entfernen'), false, function () { sigChange(sigRemove(SIG.blocks, i), Math.min(i, SIG.blocks.length - 2)); }));
+      f.appendChild(bar);
+      if (b.type === 'contact') {
+        f.appendChild(sigText(T('Text davor'), b, 1));
+        (B.sigFields || []).forEach(function (k) {
+          f.appendChild(check(T(SIG_FIELD[k] || k), (b.fields || []).indexOf(k) >= 0, function (v) {
+            b.fields = (B.sigFields || []).filter(function (x) { return x === k ? v : (b.fields || []).indexOf(x) >= 0; });
+          }));
+        });
+        f.appendChild(check(T('Jede Angabe in eine eigene Zeile'), b.stack, function (v) { b.stack = v; }));
+      }
+      if (b.type === 'text') {
+        f.appendChild(sigText(T('Text'), b, 3));
+        f.appendChild(el('p', 'df-hint', T('Variablen') + ': ' + (B.sigVars || []).map(function (v) { return '{' + v + '}'; }).join(' ')));
+      }
+      if (b.type === 'logo') f.appendChild(sigNumber(T('Breite (Pixel)'), b, 'width', 40, 400, 140));
+      else if (b.type === 'line') f.appendChild(sigColor(b, '#dddddd'));
+      else {
+        f.appendChild(sigNumber(T('Schriftgröße (Pixel)'), b, 'size', 8, 24, 12));
+        f.appendChild(check(T('Fett'), b.bold, function (v) { b.bold = v; }));
+        f.appendChild(sigColor(b, '#000000'));
+      }
+      if (b.type !== 'line') f.appendChild(sigSelect(T('Ausrichtung'), [['', T('links')], ['C', T('Mitte')], ['R', T('rechts')]], b.align || '', function (v) { b.align = v; }));
+      f.appendChild(sigNumber(T('Abstand nach oben (Pixel)'), b, 'space', 0, 40, 0));
+      sigBox.appendChild(f);
+    });
+    var add = el('label', 'df-row'), s = el('select', 'form-input ds-sig-add');
+    add.appendChild(el('span', 'df-lab', T('Baustein hinzufügen')));
+    s.appendChild(el('option', null, T('Bitte wählen')));
+    s.options[0].value = '';
+    (B.sigBlocks || []).forEach(function (k) {
+      var x = el('option', null, T(SIG_LABEL[k] || k)); x.value = k;
+      x.disabled = k === 'logo' && SIG.blocks.some(function (b) { return b.type === 'logo'; });
+      s.appendChild(x);
+    });
+    s.disabled = SIG.blocks.length >= 20;
+    // „change“ kommt mit der Tastatur schon beim Durchblättern; deshalb ein eigener Knopf
+    var go = el('button', 'btn btn-small', T('Hinzufügen'));
+    go.type = 'button';
+    go.addEventListener('click', function () { if (s.value) sigChange(sigAdd(SIG.blocks, s.value, (B.sigDefault || {}).blocks), SIG.blocks.length); });
+    add.appendChild(s); sigBox.appendChild(add); sigBox.appendChild(go);
+  }
+  function buildSigForm(host) {
+    host.appendChild(sigSelect(T('Fußzeile'), [['auto', T('Automatisch aus den Firmenstammdaten')], ['own', T('Eigene Signatur')]], SIGOWN ? 'own' : 'auto', function (v) { SIGOWN = v === 'own'; buildSig(); }));
+    sigBox = el('div'); host.appendChild(sigBox);
+    buildSig();
+  }
+  // Die Vorschau zeichnet der Server mit demselben Zeichner wie der Versand.
+  function drawSig() {
+    if (!sigFrame) {
+      preview.textContent = '';
+      var l = el('label', 'check'), i = el('input');
+      i.type = 'checkbox'; i.checked = sigPerson;
+      i.addEventListener('change', function () { sigPerson = i.checked; drawSig(); });
+      l.appendChild(i); l.appendChild(el('span', null, T('Mail mit Ansprechpartner (du); ohne Haken: automatische Mail')));
+      preview.appendChild(l);
+      sigFrame = el('iframe', 'ds-sig-frame');
+      sigFrame.setAttribute('sandbox', ''); sigFrame.title = T('Vorschau');
+      preview.appendChild(sigFrame);
+      sigHints = el('ul', 'df-hints'); sigHints.setAttribute('role', 'status');
+      preview.appendChild(sigHints);
+    }
+    clearTimeout(sigTimer);
+    var seq = ++sigSeq;
+    sigTimer = setTimeout(function () {
+      fetch(B.urls.signature, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ signature: sigPayload(SIGOWN, SIG).signature, person: sigPerson }) })
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          if (seq !== sigSeq) return; // inzwischen weiter geändert
+          if (j.error) { sigNote([j.error]); return; }
+          sigFrame.srcdoc = '<!doctype html><meta charset="utf-8"><body style="font-family:Arial,sans-serif;font-size:14px;margin:12px"><p>…</p>' + (MAIL.footer ? j.html : '');
+          sigNote(j.hints || []);
+        })
+        .catch(function () { if (seq === sigSeq) sigNote([T('Keine Verbindung zum Server.')]); });
+    }, 300);
+    hint.textContent = (MAIL.footer ? '' : T('Die Fußzeile ist ausgeschaltet.') + ' ') + T('So steht die Signatur unter den Mails des PDH. Mails aus Outlook tragen die Signatur aus Microsoft 365.');
+  }
+  function sigNote(list) {
+    sigHints.textContent = '';
+    list.forEach(function (t) { sigHints.appendChild(el('li', null, t)); });
+  }
+
   function drawMail() {
+    if (SIG) { drawSig(); return; }
     preview.textContent = '';
     var m = el('div', 'ds-mail');
     var samples = B.samples || {};
@@ -223,7 +394,7 @@
     if (B.needNote && !noteIn.value.trim()) { say(T('Bitte einen Änderungsvermerk eintragen.'), true); noteIn.focus(); return; }
     var body = { edited: edited, note: noteIn.value };
     if (PLAN) { body.plan = PLAN; body.size = SIZE; if (B.letterheadModes) { body.head_mode = HEAD === 'company' ? '' : HEAD; body.foot_mode = FOOT === 'company' ? '' : FOOT; } }
-    else { var m = copy(MAIL); m.paragraphs = paragraphs(paraText); body.mail = m; }
+    else { var m = copy(MAIL); m.paragraphs = paragraphs(paraText); delete m.signature; if (SIG) { var sp = sigPayload(SIGOWN, SIG); body.signature_mode = sp.mode; if (sp.signature) m.signature = sp.signature; } body.mail = m; }
     saving = true; saveBtn.disabled = true; say(T('Speichert …'));
     var sent = changes; // was danach noch geändert wird, ist nicht gespeichert
     fetch(B.urls.save, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })

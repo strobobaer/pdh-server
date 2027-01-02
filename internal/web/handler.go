@@ -1128,6 +1128,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/design/d/{id}/label-save", h.DesignLabelSave)       // Profil Etikett: speichern (neue Revision)
 	r.Post("/design/d/{id}/label-preview", h.DesignLabelPreview) // Profil Etikett: Vorschau je Drucker
 	r.Post("/design/d/{id}/draft", h.DesignDraftNew)             // Entwurf anlegen und öffnen (design_draft.go)
+	r.Post("/design/d/{id}/signature-preview", h.DesignSignaturePreview) // Vorschau der E-Mail-Signatur (mail_signature.go)
 	r.Post("/design/d/{id}/doc-save", h.DesignDocSave)           // Profil Protokoll, Schein, Mail, Plan: Entwurf speichern (design_doc.go)
 	r.Post("/design/d/{id}/form-save", h.DesignFormSave)         // Profil Formular: Entwurf speichern (design_form.go)
 	r.Post("/design/d/{id}/brand-image", h.DesignBrandImage)     // Firmenlogo/Anmelde-Hintergrund als Bild des Dokuments (design_insert.go)
@@ -2152,6 +2153,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/m365/templates/{id}/{action}", h.M365TemplateActionWeb)
 	r.Post("/m365/signatures", h.M365SignatureSaveWeb)
 	r.Post("/m365/signatures/preview", h.M365SignaturePreviewWeb)
+	r.Get("/m365/signatures/design", h.M365SignatureDesignWeb) // Signatur aus dem Designer als Vorlage (mail_signature.go)
 	r.Post("/m365/signatures/image", h.M365SignatureImageWeb) // Bild für die Signatur (m365_signature_image.go)
 	r.Post("/m365/signatures/push", h.M365PushEntraWeb)
 	r.Get("/m365/signatures/script", h.M365SignatureScriptWeb)

@@ -124,6 +124,11 @@ const graphMaxBody = 4 << 20
 var errGraphTooLarge = errors.New("Nachricht für Microsoft Graph zu groß (höchstens 4 MB als Base64)")
 
 func (h *Handler) sendMailGraph(ctx context.Context, to []string, subject, html string, replyTo ...string) error {
+	return h.sendMailGraphImages(ctx, to, subject, html, nil, replyTo...)
+}
+
+// sendMailGraphImages: wie sendMailGraph, mit eingebetteten Bildern (Signatur).
+func (h *Handler) sendMailGraphImages(ctx context.Context, to []string, subject, html string, imgs []mailImage, replyTo ...string) error {
 	type address struct {
 		EmailAddress struct {
 			Address string `json:"address"`
@@ -150,6 +155,14 @@ func (h *Handler) sendMailGraph(ctx context.Context, to []string, subject, html 
 	}
 	if len(reply) > 0 {
 		message["replyTo"] = reply
+	}
+	if len(imgs) > 0 {
+		var files []map[string]any
+		for _, img := range imgs {
+			files = append(files, map[string]any{"@odata.type": "#microsoft.graph.fileAttachment", "name": img.Name, "contentType": img.Mime,
+				"contentBytes": img.Data, "contentId": img.CID, "isInline": true}) // []byte wird als Base64 geschrieben
+		}
+		message["attachments"] = files
 	}
 	payload := map[string]any{"message": message, "saveToSentItems": false}
 	body, err := json.Marshal(payload)

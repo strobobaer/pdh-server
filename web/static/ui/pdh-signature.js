@@ -93,6 +93,28 @@
     bar.querySelectorAll('[data-cmd],[data-act]:not([data-act="source"]),select,input[type=color]').forEach(function (x) { x.disabled = on; });
   }
 
+  // Freigegebene Signatur aus dem Designer einsetzen. Ersetzt nur den Inhalt des Editors; gespeichert wird weiter mit „Speichern“.
+  function fromDesign(button) {
+    button.disabled = true;
+    msg.textContent = '';
+    fetch('/m365/signatures/design', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+      .then(function (res) { return res.json(); })
+      .then(function (j) {
+        if (j.error) { msg.textContent = j.error; return; }
+        sync();
+        var q = 'Den Inhalt des Editors durch die Signatur aus dem Designer ersetzen? Gespeichert wird erst mit „Speichern“.';
+        return (ta.value.trim() && window.pdhConfirm ? window.pdhConfirm(q) : Promise.resolve(true)).then(function (ok) {
+          if (!ok) return;
+          ta.value = j.html;
+          if (!frame.hidden) setBody();
+          changed();
+          msg.textContent = 'Übernommen, noch nicht gespeichert.' + (j.logo ? ' Das Logo kommt nicht mit: bitte über „Bild hochladen“ einfügen.' : '');
+        });
+      })
+      .catch(function () { msg.textContent = 'Die Signatur aus dem Designer ist gerade nicht lesbar.'; })
+      .then(function () { button.disabled = false; });
+  }
+
   function load() {
     doc = frame.contentDocument;
     doc.open();
@@ -149,6 +171,7 @@
         probe.src = src;
         break;
       }
+      case 'design': fromDesign(b); break;
       case 'imgfile': document.getElementById('m3-img-file').click(); break;
       case 'source': {
         var toSource = !frame.hidden;

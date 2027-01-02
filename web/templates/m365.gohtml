@@ -135,6 +135,7 @@
               <input type="file" id="m3-img-file" accept="image/png,image/jpeg,image/gif" hidden>
             </div>
             <div class="m3-ph">{{range .Fields}}<button type="button" data-ph="{{"{"}}{{.Key}}{{"}"}}">{{"{"}}{{.Key}}{{"}"}}</button>{{end}}</div>
+            {{if .NewFrame}}<div class="m3-tools" style="margin-bottom:6px"><button type="button" class="btn btn-small" data-act="design" title="Setzt die im Designer freigegebene Signatur mit Platzhaltern hier ein. Gespeichert wird erst mit „Speichern“."><i class="ti ti-palette"></i> Aus dem Designer übernehmen</button></div>{{end}}
             <div id="m3-img-msg" class="rec-sub" aria-live="polite"></div>
           </div>
           <iframe id="m3-wysiwyg" title="Signatur bearbeiten"></iframe>
@@ -171,6 +172,7 @@
     {{else}}
       <p class="rec-sub">Noch keine Signatur. „Neue Signatur“ startet mit einer Vorlage.</p>
     {{end}}
+    {{if and .NewFrame .CanDesign}}<p class="rec-sub" style="margin-top:8px">Diese Signaturen gelten für Mails aus Outlook. Was unter den Mails des PDH steht, gestaltest du im <a href="/design?art=mail.general">Designer unter „Mail: Absender und Fußzeile“</a>.</p>{{end}}
   </div>
 
   <div class="card">

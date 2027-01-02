@@ -135,6 +135,9 @@ func (h *Handler) docSpecialSave(r *http.Request, doc *document.Document, rev *d
 				}
 			}
 		}
+		if def.Mail != nil {
+			m.Signature = def.Mail.Signature // die eigene Signatur kennt nur der neue Designer; hier bleibt sie, wie sie ist
+		}
 		def.Mail = &m
 	default:
 		return tr(lang, "Ungültige Eingabe")
@@ -220,7 +223,11 @@ func (h *Handler) docSpecialPreview(w http.ResponseWriter, r *http.Request, doc 
 			subject, body = document.RenderMail(*def.Mail, vars)
 		}
 		if def.Mail.Footer {
-			body = mailAppendFooter(body, companyFooterHTML(h.company(r.Context()), h.contactPersonFor(r.Context(), actorIDOf(r))))
+			general := *def.Mail
+			if document.IsMailText(document.Kind(doc.Kind)) {
+				general = h.mailSpecFor(r.Context(), document.KindMailGeneral)
+			}
+			body = mailAppendFooter(body, h.mailFooterPreview(r.Context(), general, actorIDOf(r)))
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src data:")

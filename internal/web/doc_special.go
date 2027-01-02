@@ -78,10 +78,14 @@ func (h *Handler) textMailSpec(ctx context.Context, kind document.Kind) (documen
 // der Art und die allgemeine Vorlage („Absender und Fußzeile“) sie erlauben.
 func (h *Handler) sendMailSpec(spec document.MailSpec, to []string, subject, body, actorID string) error {
 	ctx := context.Background()
-	if spec.Footer && h.mailSpecFor(ctx, document.KindMailGeneral).Footer {
-		body = mailAppendFooter(body, companyFooterHTML(h.company(ctx), h.contactPersonFor(ctx, actorID)))
+	var imgs []mailImage
+	if spec.Footer {
+		if general := h.mailSpecFor(ctx, document.KindMailGeneral); general.Footer {
+			footer, list := h.mailFooterOf(ctx, general, actorID)
+			body, imgs = mailAppendFooter(body, footer), list
+		}
 	}
-	return h.sendMailMessage(to, "", spec.Sender, subject, body)
+	return h.sendMailMessage(to, "", spec.Sender, subject, body, imgs...)
 }
 
 // protocolMailVars: die Werte der Variablen der Protokoll-Mail.

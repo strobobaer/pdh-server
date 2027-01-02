@@ -10,6 +10,14 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.548] – 2027-01-02
+
+### Neu
+
+- Designer: Unter „Mail: Absender und Fußzeile“ gestaltest du eine eigene Signatur für die Mails des PDH: Ansprechpartner, Firma, Anschrift, Kontakt, Pflichtangaben, Logo, eigener Text und Trennlinie in beliebiger Reihenfolge, mit Vorschau. Ohne eigene Signatur bleibt die bisherige Fußzeile unverändert.
+- Vorlagen & Signaturen: Im Editor setzt „Aus dem Designer übernehmen“ die freigegebene Signatur mit Platzhaltern ein. Bestehende Signaturen ändern sich nicht von selbst; gespeichert und nach Microsoft 365 übertragen wird weiter nur von Hand.
+- Startseite: Das Widget „E-Mail-Signaturen“ zeigt, welche Signatur gerade gilt und ob ein Entwurf in Arbeit ist.
+
 ## [0.82.545] – 2027-01-02
 
 ### Neu
