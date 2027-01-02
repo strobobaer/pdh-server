@@ -33,6 +33,7 @@ func TestAppAddressOpensStart(t *testing.T) {
 	}
 	r := httptest.NewRequest("GET", "/", nil)
 	r.Host = "app.pdh.example"
+	r.Header.Set("User-Agent", "Mozilla/5.0 (iPhone)") // am PC öffnet mit app.desktop das volle PDH (app_view_integration_test.go)
 	rec := httptest.NewRecorder()
 	s.h.Dashboard(rec, withUser(r, &users.User{ID: s.uid, Role: users.RoleAdmin}))
 	if rec.Code != http.StatusFound || rec.Header().Get("Location") != startURL {

@@ -24,7 +24,7 @@ import (
 // qrAppFits: persönliches Gerät mit zweitem Faktor?
 func qrAppFits(r *http.Request) bool {
 	d := appDevice(r)
-	return d != nil && d.Team == "" && tfaIsFull(r.Context(), d.UserID)
+	return d != nil && !d.Web && d.Team == "" && tfaIsFull(r.Context(), d.UserID)
 }
 
 // qrAppGate: eingeschaltet und ein geeignetes Gerät; sonst ist die Antwort geschrieben.

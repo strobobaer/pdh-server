@@ -751,8 +751,9 @@ func (h *Handler) appFormCreate(w http.ResponseWriter, r *http.Request, cid stri
 		return bad(formStartMsg(note, "de"))
 	}
 	dev := appDevice(r)
-	var label string
-	if err := h.db.QueryRow(ctx, `SELECT COALESCE(label, '') FROM app_devices WHERE id = $1::uuid`, dev.ID).Scan(&label); err != nil {
+	label := "Web-App"
+	if dev.Web {
+	} else if err := h.db.QueryRow(ctx, `SELECT COALESCE(label, '') FROM app_devices WHERE id = $1::uuid`, dev.ID).Scan(&label); err != nil {
 		h.appFormBroken(w, r, err)
 		return nil
 	}

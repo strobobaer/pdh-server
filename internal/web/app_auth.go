@@ -48,6 +48,7 @@ type appDeviceKey struct{}
 
 // appDeviceCtx: das geprüfte Gerät einer App-Anfrage.
 type appDeviceCtx struct {
+	Web          bool // Browser mit Sitzung statt Gerät (app_web.go); ID ist dann leer
 	ID           string
 	UserID       string
 	Platform     string
@@ -143,6 +144,10 @@ func (*appBody) Close() error { return nil }
 // appAuthLimit ist appAuth; mit up gelten die Regeln eines Datei-Wegs (Fotos der Formulare).
 func (h *Handler) appAuthLimit(next http.Handler, up *appUpload) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if appFromWeb(r) {
+			h.appAuthWeb(w, r, next, up)
+			return
+		}
 		key := limiterKey(easyClient(r))
 		now := time.Now()
 		// Die Quellen-Sperre gilt nur für Unbekanntes (fehlender oder unbekannter Token):
@@ -274,13 +279,12 @@ func (h *Handler) appAuthLimit(next http.Handler, up *appUpload) http.Handler {
 			}
 			maxBody = up.limit(r)
 			if r.ContentLength > int64(maxBody) {
-				appJSONErr(w, http.StatusRequestEntityTooLarge, "app_too_large", "Anfrage zu groß")
+				appTooLarge(w)
 				return
 			}
 			release, status := appUploads.take(d.ID)
 			if status != 0 {
-				w.Header().Set("Retry-After", appUploadRetry)
-				appJSONErr(w, status, "app_busy", "Gerade laufen zu viele Uploads – bitte gleich erneut versuchen.")
+				appUploadBusy(w, status)
 				return
 			}
 			defer release()
@@ -290,21 +294,9 @@ func (h *Handler) appAuthLimit(next http.Handler, up *appUpload) http.Handler {
 		}
 
 		// Körper einmal lesen: die Signatur deckt ihn ab.
-		var body []byte
-		if r.Body != nil {
-			buf := &bytes.Buffer{}
-			if up != nil && r.ContentLength > 0 {
-				buf.Grow(int(r.ContentLength) + bytes.MinRead)
-			}
-			if _, err = buf.ReadFrom(io.LimitReader(r.Body, int64(maxBody)+1)); err != nil {
-				appJSONErr(w, http.StatusBadRequest, "app_invalid_input", "Anfrage nicht lesbar")
-				return
-			}
-			body = buf.Bytes()
-			if len(body) > maxBody {
-				appJSONErr(w, http.StatusRequestEntityTooLarge, "app_too_large", "Anfrage zu groß")
-				return
-			}
+		body, ok := appReadBody(w, r, maxBody, up != nil)
+		if !ok {
+			return
 		}
 		if err := verifyAppSignature(pub, r, body, now); err != nil {
 			deny("Signatur: "+err.Error(), false) // bekanntes Gerät: zählt nicht gegen die Quelle
@@ -344,6 +336,35 @@ func (h *Handler) appAuthLimit(next http.Handler, up *appUpload) http.Handler {
 	})
 }
 
+func appTooLarge(w http.ResponseWriter) {
+	appJSONErr(w, http.StatusRequestEntityTooLarge, "app_too_large", "Anfrage zu groß")
+}
+
+func appUploadBusy(w http.ResponseWriter, status int) {
+	w.Header().Set("Retry-After", appUploadRetry)
+	appJSONErr(w, status, "app_busy", "Gerade laufen zu viele Uploads – bitte gleich erneut versuchen.")
+}
+
+// appReadBody liest den Körper ganz, höchstens maxBody Bytes. false = Antwort ist geschrieben.
+func appReadBody(w http.ResponseWriter, r *http.Request, maxBody int, grow bool) ([]byte, bool) {
+	if r.Body == nil {
+		return nil, true
+	}
+	buf := &bytes.Buffer{}
+	if grow && r.ContentLength > 0 {
+		buf.Grow(int(r.ContentLength) + bytes.MinRead)
+	}
+	if _, err := buf.ReadFrom(io.LimitReader(r.Body, int64(maxBody)+1)); err != nil {
+		appJSONErr(w, http.StatusBadRequest, "app_invalid_input", "Anfrage nicht lesbar")
+		return nil, false
+	}
+	if buf.Len() > maxBody {
+		appTooLarge(w)
+		return nil, false
+	}
+	return buf.Bytes(), true
+}
+
 // appNeeds: app.use und die Rechte eines Datei-Wegs. false = Antwort ist geschrieben.
 func (h *Handler) appNeeds(w http.ResponseWriter, r *http.Request, up *appUpload) bool {
 	need := []string{permAppUse}
@@ -351,7 +372,7 @@ func (h *Handler) appNeeds(w http.ResponseWriter, r *http.Request, up *appUpload
 		need = append(need, up.perms...)
 	}
 	for _, p := range need {
-		if !h.hasPerm(r, p) {
+		if !h.appRight(r, p) {
 			appJSONErr(w, http.StatusForbidden, "app_no_permission", "app_no_permission")
 			return false
 		}
@@ -386,13 +407,13 @@ func (h *Handler) AppMeAPI(w http.ResponseWriter, r *http.Request) {
 			"allowed_types": dev.AllowedTypes, "may_create": false, "perms": map[string]bool{permAppUse: true}, "team": team})
 		return
 	}
-	if dev == nil || !h.hasPerm(r, permAppUse) {
+	if dev == nil || !h.appRight(r, permAppUse) {
 		appJSONErr(w, http.StatusForbidden, "app_no_permission", "app_no_permission")
 		return
 	}
 	perms := map[string]bool{}
 	for _, p := range []string{permAppUse, permAppCreate, permAppCockpit, permAppSensors, permAppForms, permAppAdmin} {
-		perms[p] = h.hasPerm(r, p)
+		perms[p] = h.appRight(r, p)
 	}
 	out := map[string]any{
 		"user": map[string]string{
@@ -411,6 +432,10 @@ func (h *Handler) AppMeAPI(w http.ResponseWriter, r *http.Request) {
 	}
 	if team != nil {
 		out["team"] = team
+	}
+	if dev.Web {
+		_, desktop := h.appViewFor(r)
+		out["web"] = map[string]any{"desktop": desktop, "db_key": h.appWebDBKey(u.ID)}
 	}
 	terminalJSON(w, http.StatusOK, out)
 }

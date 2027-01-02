@@ -34,7 +34,7 @@ func BaseRole(roleKey string) string {
 // limitedAllowed: Rechte an Datensätzen mit Abteilung und Eigenes; dazu die Schnellanmeldung (system.override).
 var limitedAllowed = map[string]bool{
 	"absences.admin": true, "absences.approve": true, "absences.request": true, "absences.view_all": true,
-	"app.cockpit": true, "app.create": true, "app.forms": true, "app.sensors.view": true, "app.use": true,
+	"app.cockpit": true, "app.create": true, "app.desktop": true, "app.forms": true, "app.sensors.view": true, "app.use": true,
 	"attendance.correct_own": true, "attendance.edit": true, "attendance.view": true, "bereich.anlagen": true,
 	"bereich.betriebsmittel": true, "bereich.daten": true, "bereich.design": true, "bereich.dienste": true,
 	"bereich.labor": true, "bereich.material": true, "bereich.messmittel": true, "bereich.planung": true,

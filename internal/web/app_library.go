@@ -53,7 +53,7 @@ func (h *Handler) appLibraryAreas(r *http.Request) map[string]bool {
 
 // appLibraryGate: Gerät, app.use und das Ansichtsrecht des Bereichs. false = Antwort ist geschrieben.
 func (h *Handler) appLibraryGate(w http.ResponseWriter, r *http.Request, may func(*http.Request) bool) bool {
-	if appDevice(r) == nil || !h.hasPerm(r, permAppUse) || !may(r) {
+	if appDevice(r) == nil || !h.appRight(r, permAppUse) || !may(r) {
 		appJSONErr(w, http.StatusForbidden, "app_no_permission", "app_no_permission")
 		return false
 	}

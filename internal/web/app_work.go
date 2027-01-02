@@ -185,7 +185,7 @@ func (h *Handler) appAddAssignees(ctx context.Context, items []map[string]any) {
 func (h *Handler) AppWorkAPI(w http.ResponseWriter, r *http.Request) {
 	u := getUser(r)
 	dev := appDevice(r)
-	if dev == nil || !h.hasPerm(r, permAppUse) {
+	if dev == nil || !h.appRight(r, permAppUse) {
 		appJSONErr(w, http.StatusForbidden, "app_no_permission", "app_no_permission")
 		return
 	}
@@ -288,7 +288,7 @@ func (h *Handler) appWorkCan(r *http.Request, kind, id string) (appWorkPerms, er
 		return appWorkPerms{Access: appWorkNotFound}, nil
 	}
 	dev := appDevice(r)
-	if dev == nil || !h.hasPerm(r, permAppUse) || !appKindAllowed(dev, kind) {
+	if dev == nil || !h.appRight(r, permAppUse) || !appKindAllowed(dev, kind) {
 		return appWorkPerms{Access: appWorkForbidden}, nil
 	}
 	if c := crewOf(r.Context()); c != nil {
