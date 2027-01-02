@@ -5862,8 +5862,8 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Im Reiter <b>Cloudflare-Tunnel</b> den Stand von Cloudflare laden. In der Liste der Ziele steht jetzt <b>Web-App</b>: <b>Einrichten</b> drücken. Das legt das Ziel im Tunnel und den DNS-Eintrag an. Ohne API-Token trägst du beides im Dashboard von Cloudflare ein, mit demselben Ziel wie beim PDH.</li>
       <li>Die neue Adresse am Handy öffnen, einmal anmelden und die Seite zum Home-Bildschirm hinzufügen. Benachrichtigungen schaltest du dort neu ein.</li>
     </ol>
-    <b>App oder volles PDH:</b> Unter dieser Adresse bleibt man in der App, an jedem Gerät. Wer das Recht „App: zum PDH-Server wechseln“ hat (<b>Rollen &amp; Rechte</b>, Gruppe „App“), landet am PC direkt im vollen PDH. Am Handy und Tablet wechselt er im Benutzermenü mit <b>Zum PDH-Server</b> und mit <b>Zur App-Ansicht</b> zurück. Die normale Adresse des PDH bleibt für alle wie bisher.<br>
-    <b>Mehrere Benutzer an einem Gerät:</b> Die Anmeldeseite zeigt die letzten zehn Benutzer dieses Geräts. Namen antippen und Passwort eingeben; wer Zwei-Faktor nutzt, gibt danach wie immer den Code ein. Zum Weitergeben im Benutzermenü <b>Benutzer wechseln</b> wählen. Das meldet ab und stellt die Push-Nachrichten der bisherigen Person auf diesem Gerät ab. „×“ nimmt jemanden aus der Liste. Lass Passwörter an gemeinsamen Geräten nicht vom Browser speichern.<br>
+    <b>App oder volles PDH:</b> Unter dieser Adresse bleibt man in der App, an jedem Gerät. Wer das Recht „App: zum PDH-Server wechseln“ hat (<b>Rollen &amp; Rechte</b>, Gruppe „App“), landet am PC direkt im vollen PDH. Am Handy und Tablet wechselt er mit <b>Zum PDH-Server</b> (auf dem Start der Web-App, sonst im Benutzermenü) und mit <b>Zur App-Ansicht</b> zurück. Die normale Adresse des PDH bleibt für alle wie bisher.<br>
+    <b>Mehrere Benutzer an einem Gerät:</b> Die Anmeldeseite zeigt die letzten zehn Benutzer dieses Geräts. Namen antippen und Passwort eingeben; wer Zwei-Faktor nutzt, gibt danach wie immer den Code ein. Zum Weitergeben <b>Benutzer wechseln</b> wählen (in der Web-App unter <b>Mehr</b>, sonst im Benutzermenü). Das meldet ab und stellt die Push-Nachrichten der bisherigen Person auf diesem Gerät ab. „×“ nimmt jemanden aus der Liste. Lass Passwörter an gemeinsamen Geräten nicht vom Browser speichern.<br>
     <b>Passkeys:</b> Liegt die Web-App unter der öffentlichen Adresse (<code>app.firma.de</code> unter <code>firma.de</code>), gelten vorhandene Passkeys auch dort. Sonst richtest du unter der neuen Adresse einen eigenen ein. <b>Anmeldung per SSO:</b> Trage die Rückkehradresse der Web-App, die auf der Seite <b>Anmeldung per SSO</b> steht, auch beim Anbieter ein. Links in E-Mails und QR-Codes auf Etiketten nutzen weiter die öffentliche Adresse.</div>
   <div class="hb-howto" data-tabs="cloudflare"><b><i class="ti ti-cloud-download"></i> So hältst du cloudflared aktuell</b>
     Cloudflare unterstützt nur Versionen, die höchstens ein Jahr alt sind. Ist <code>cloudflared</code> zu alt, kann der Tunnel ausfallen – und das PDH ist von außen nicht mehr erreichbar. Die Karte <b>cloudflared auf diesem Server</b> zeigt dir den Stand und spielt neue Versionen ein.
@@ -9048,6 +9048,15 @@ curl -fsS -X PUT "https://api.cloudflare.com/client/v4/zones/$CF_ZONE/dns_record
       <li>Wer „App: nutzen“ hat, lädt sie danach unter <b>App installieren</b>. Fremde kommen ohne diesen Link nicht an die Datei. <b>Entfernen</b> beendet das Herunterladen.</li>
     </ol>
     <p>Die Einstellung „Neueste Version Android“ ändert sich dabei nicht; ältere Apps arbeiten also weiter.</p>
+  </div>
+  <div class="hb-howto" id="hb-app-web"><b><i class="ti ti-world"></i> So legst du die Web-App auf dem Server ab</b>
+    Die Web-App ist die PDH-App im Browser. Sie sieht gleich aus und arbeitet gleich, muss aber nicht installiert werden.
+    <ol class="hb-steps">
+      <li>Zuerst der Web-App eine eigene Adresse geben (siehe <a href="#hb-app-address">eigene Adresse</a>).</li>
+      <li><b>Verwaltung → App-Geräte</b> öffnen. Die Karte <b>Web-App auf diesem Server</b> sehen nur Administratoren mit dem Recht „Server-Einstellungen (.env) bearbeiten &amp; Server neu starten“.</li>
+      <li>Die Datei (ZIP) wählen und <b>Hochladen</b> drücken. Das PDH nimmt nur die PDH-Web-App an und zeigt ihre Version. Eine neue Datei ersetzt die alte; alle bekommen sie beim nächsten Öffnen.</li>
+    </ol>
+    <p>Angemeldet wird mit Benutzer und Passwort wie am PDH. Es gilt, was die Person im PDH darf; eine Freigabe je Gerät gibt es hier nicht. Meldungen und Formulare, die ohne Verbindung entstehen, liegen verschlüsselt im Browser und gehen später ins PDH. Das klappt, solange die Seite geöffnet ist; neu öffnen lässt sie sich nur mit Verbindung. Ist die Web-App in einem zweiten Fenster offen oder läuft der Browser im privaten Modus, geht Ungesendetes beim Schließen verloren. <b>Entfernen</b> zeigt unter der Adresse wieder den Startbildschirm des PDH.</p>
   </div>
   <div class="hb-howto"><b><i class="ti ti-list-check"></i> Mit der App arbeiten</b>
     <ol class="hb-steps">

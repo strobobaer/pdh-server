@@ -1933,6 +1933,9 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/app/devices/{id}/revoke", h.AppDeviceRevokeWeb)
 	r.Post("/app/settings", h.AppSettingsSaveWeb)
 	r.Post("/app/package", h.AppPackageSaveWeb)
+	r.Post("/app/web-package", h.AppWebPackageSaveWeb)
+	r.Get("/app/web", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, appWebBase, http.StatusFound) })
+	r.Get("/app/web/*", h.AppWebPage)
 	r.Get("/app/install", h.AppInstallPage)
 	r.Get("/app/cockpit", h.AppCockpitPage) // Startbildschirm der App gestalten (app_cockpit.go)
 	r.Post("/app/cockpit", h.AppCockpitSaveWeb)
@@ -3228,7 +3231,7 @@ func (h *Handler) Dashboard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if on, may := h.appViewFor(r); on && (r.URL.RawQuery == "" || !may) { // Adresse der Web-App (app_view.go)
-		http.Redirect(w, r, startURL, http.StatusFound)
+		http.Redirect(w, r, h.appHome(r.Context()), http.StatusFound)
 		return
 	}
 	ctx := r.Context()

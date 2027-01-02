@@ -56,7 +56,7 @@ func (h *Handler) appViewFor(r *http.Request) (on, may bool) {
 }
 
 // appViewPaths: Seiten der App neben den Zielen der Kacheln (startTileURL).
-var appViewPaths = []string{"/storage", "/ms", "/help", "/app/cockpit", "/app/install", "/zwei-faktor", "/users/me"}
+var appViewPaths = []string{"/storage", "/ms", "/help", "/app/cockpit", "/app/install", "/app/web", "/zwei-faktor", "/users/me"}
 
 func underPath(path, base string) bool { return path == base || strings.HasPrefix(path, base+"/") }
 
@@ -101,7 +101,7 @@ func (h *Handler) appViewGate(w http.ResponseWriter, r *http.Request) bool {
 	if on, may := h.appViewFor(r); !on || may {
 		return false
 	}
-	http.Redirect(w, r, startURL, http.StatusFound)
+	http.Redirect(w, r, h.appHome(r.Context()), http.StatusFound)
 	return true
 }
 
