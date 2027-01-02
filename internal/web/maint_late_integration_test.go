@@ -82,6 +82,10 @@ func TestPausedCountsOverdue(t *testing.T) {
 		for _, c := range e.h.workCards(r, workKinds["maintenance"], "r.id = '"+e.task+"'::uuid", "r.id", false) {
 			s.tree = strings.Contains(workLeafLine2("de", c), "überfällig seit")
 		}
+		// dieselbe Regel in der Statistik (Migration 800)
+		if n := e.count(`SELECT COUNT(*) FROM stat.maintenance_terms s JOIN infrastructure i ON i.name = s.asset_name WHERE i.id = $1::uuid AND s.is_overdue`, infra); (n > 0) != s.list {
+			t.Errorf("Statistik: %d überfällig, Liste %v", n, s.list)
+		}
 		// eine Regel: SQL und Anzeige
 		if paused := len(e.h.maintPaused(ctx, []string{e.task})) > 0; s.late && !paused {
 			t.Error("maintLate ohne Unterbrechung")

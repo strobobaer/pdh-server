@@ -47,7 +47,7 @@ func TestStatMigrationTwice(t *testing.T) {
 	for i := 1; i <= 2; i++ {
 		for _, f := range []string{"453_statistics_views", "457_statistics_time_daily", "458_statistics_department_sight",
 			"461_production_calendar", "461_production_calendar", "468_planned_stop", "469_statistics_planned_records",
-			"471_statistics_time_construction", "567_statistics_energy_consumption", "570_time_entries_gone_records"} {
+			"471_statistics_time_construction", "567_statistics_energy_consumption", "570_time_entries_gone_records", "800_statistics_maintenance_stock"} {
 			b, err := os.ReadFile(migrationsDir + "/" + f + ".up.sql")
 			if err != nil {
 				t.Fatal(err)
@@ -76,6 +76,7 @@ func TestStatDashboardsPlannedIntegration(t *testing.T) {
 		"$__timeFilter(started_at)", "started_at > now() - interval '30 days'",
 		"$__timeFilter(week)", "week > now() - interval '30 days'", "$__timeFilter(day)", "day > now() - interval '30 days'",
 		"$__timeFilter(hour)", "hour > now() - interval '30 days'",
+		"$__timeFilter(completed_at)", "completed_at > now() - interval '30 days'", "$__timeFilter(booked_at)", "booked_at > now() - interval '30 days'",
 		"IN ($dept)", "IN ('P469-Abteilung')", "IN ($asset)", "IN ('P469-Presse')")
 	group := regexp.MustCompile(`\$__timeGroupAlias\((\w+), '1\w'\)`)
 	files, _ := filepath.Glob("../../../grafana/provisioning/dashboards/*.json")
@@ -219,6 +220,9 @@ func TestStatDashboardsPlannedIntegration(t *testing.T) {
 		{"pdh-vorgaenge/13", "Neu", 1}, {"pdh-vorgaenge/13", "Neu geplant", 2},
 		{"pdh-anlagen-energie/3", "Störungen", 1}, {"pdh-anlagen-energie/3", "geplant", 2},
 		{"pdh-anlagen-energie/8", "Störungen", 1}, {"pdh-anlagen-energie/8", "geplant", 2},
+		{"pdh-stoerungen-stillstand/1", "Störungen", 1}, {"pdh-stoerungen-stillstand/1", "geplant", 2},
+		{"pdh-stoerungen-stillstand/3", "Störungen", 1}, {"pdh-stoerungen-stillstand/3", "geplant", 2},
+		{"pdh-stoerungen-stillstand/7", "Anlage läuft", 1}, {"pdh-stoerungen-stillstand/10", "Störungen", 1}, {"pdh-stoerungen-stillstand/13", "Anzahl", 1},
 		{"pdh-anlagen-energie/10", "Verbrauch", 12.5}, {"pdh-anlagen-energie/11", "Verbrauch", 12.5}, {"pdh-anlagen-energie/12", "Verbrauch", 12.5},
 	} {
 		if got := sums(c.panel)[c.column] - before[c.panel][c.column]; got != c.want {

@@ -91,7 +91,7 @@ func loadStatDashboards(t *testing.T) []statDash {
 func statViewsOfMigration(t *testing.T) map[string]bool {
 	t.Helper()
 	out := map[string]bool{}
-	for _, f := range []string{"453_statistics_views.up.sql", "457_statistics_time_daily.up.sql", "461_production_calendar.up.sql", "468_planned_stop.up.sql", "469_statistics_planned_records.up.sql", "567_statistics_energy_consumption.up.sql"} {
+	for _, f := range []string{"453_statistics_views.up.sql", "457_statistics_time_daily.up.sql", "461_production_calendar.up.sql", "468_planned_stop.up.sql", "469_statistics_planned_records.up.sql", "567_statistics_energy_consumption.up.sql", "800_statistics_maintenance_stock.up.sql"} {
 		b, err := os.ReadFile(filepath.Join("..", "..", "migrations", f))
 		if err != nil {
 			t.Fatal(err)
@@ -410,6 +410,42 @@ func TestStatMigrationSeedsDashboards(t *testing.T) {
 	for _, uid := range []string{grafanaVorgaengeUID, grafanaAnlagenUID, grafanaBetriebUID, grafanaPersonenUID} {
 		if !strings.Contains(string(b), "'"+uid+"'") {
 			t.Errorf("Migration legt %s nicht an", uid)
+		}
+	}
+	b, err = os.ReadFile(filepath.Join("..", "..", "migrations", "800_statistics_maintenance_stock.up.sql"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, uid := range []string{grafanaStoerungenUID, grafanaWartungUID, grafanaMaterialUID} {
+		if !strings.Contains(string(b), "'"+uid+"'") {
+			t.Errorf("Migration 800 legt %s nicht an", uid)
+		}
+	}
+}
+
+// Jedes mitgelieferte Dashboard gibt es ganz als Vorlage, und eine Vorlage nennt nur vorhandene Panels.
+func TestGrafanaTemplatesMatchDashboards(t *testing.T) {
+	panels, whole := map[string]map[string]bool{}, map[string]bool{}
+	for _, d := range loadStatDashboards(t) {
+		panels[d.UID] = map[string]bool{}
+		for _, p := range d.Panels {
+			panels[d.UID][itoa(p.ID)] = true
+		}
+	}
+	for _, v := range widgetTemplates {
+		ids, ok := panels[v.Config["dash"]]
+		if v.Type != "grafana" || !ok {
+			continue
+		}
+		if p := v.Config["panel"]; p == "" || p == "0" {
+			whole[v.Config["dash"]] = true
+		} else if !ids[p] {
+			t.Errorf("Vorlage %s: Panel %s gibt es in %s nicht", v.Key, p, v.Config["dash"])
+		}
+	}
+	for uid := range panels {
+		if !whole[uid] {
+			t.Errorf("%s: Vorlage für das ganze Dashboard fehlt", uid)
 		}
 	}
 }

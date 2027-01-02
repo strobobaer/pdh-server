@@ -35,7 +35,7 @@ type grafanaDashboard struct {
 
 // statAreas: Bereiche der Statistik in der Reihenfolge der Anzeige (Schlüssel in grafana_dashboards.area).
 var statAreas = []struct{ Key, Label string }{
-	{"betrieb", "Betrieb gesamt"}, {"vorgaenge", "Vorgänge"}, {"anlagen", "Anlagen & Energie"},
+	{"betrieb", "Betrieb gesamt"}, {"vorgaenge", "Vorgänge"}, {"anlagen", "Anlagen & Energie"}, {"material", "Material & Lager"},
 	{"personal", "Personal (personenbezogen)"}, {"", "Weitere Dashboards"},
 }
 

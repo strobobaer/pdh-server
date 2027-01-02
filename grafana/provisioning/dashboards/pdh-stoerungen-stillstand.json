@@ -1,0 +1,628 @@
+{
+  "uid": "pdh-stoerungen-stillstand",
+  "title": "Störungen & Stillstand",
+  "tags": [
+    "pdh",
+    "pdh-stat"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": false,
+  "graphTooltip": 1,
+  "time": {
+    "from": "now-90d",
+    "to": "now"
+  },
+  "refresh": "5m",
+  "templating": {
+    "list": [
+      {
+        "name": "dept",
+        "label": "Abteilung",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "pdh-stat"
+        },
+        "query": "SELECT department_name FROM (SELECT department_name FROM stat.assets UNION SELECT 'ohne Abteilung') x ORDER BY 1",
+        "definition": "SELECT department_name FROM (SELECT department_name FROM stat.assets UNION SELECT 'ohne Abteilung') x ORDER BY 1",
+        "refresh": 1,
+        "multi": true,
+        "includeAll": true,
+        "current": {
+          "selected": true,
+          "text": [
+            "Alle"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "sort": 1,
+        "hide": 0
+      },
+      {
+        "name": "asset",
+        "label": "Anlage",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "pdh-stat"
+        },
+        "query": "SELECT asset_name FROM (SELECT asset_name FROM stat.assets WHERE department_name IN ($dept) UNION SELECT 'ohne Anlage') x ORDER BY 1",
+        "definition": "SELECT asset_name FROM (SELECT asset_name FROM stat.assets WHERE department_name IN ($dept) UNION SELECT 'ohne Anlage') x ORDER BY 1",
+        "refresh": 1,
+        "multi": true,
+        "includeAll": true,
+        "current": {
+          "selected": true,
+          "text": [
+            "Alle"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "sort": 1,
+        "hide": 0
+      }
+    ]
+  },
+  "links": [
+    {
+      "type": "dashboards",
+      "title": "Weitere Auswertungen",
+      "tags": [
+        "pdh-stat"
+      ],
+      "asDropdown": true,
+      "includeVars": false,
+      "keepTime": true,
+      "icon": "external link"
+    }
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Offene Störungen",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pdh-stat"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "red"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) FILTER (WHERE NOT planned) AS \"Störungen\", count(*) FILTER (WHERE planned) AS \"geplant\" FROM stat.faults_planned WHERE is_open AND department_name IN ($dept) AND asset_name IN ($asset)"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Davon mit stehender Anlage",
+      "gridPos": {
+        "x": 4,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pdh-stat"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "dark-red"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) AS \"Anlage steht\" FROM stat.faults_planned WHERE NOT planned AND is_open AND plant_stopped AND department_name IN ($dept) AND asset_name IN ($asset)"
+        }
+      ],
+      "description": "Offene Störungen, bei denen die Anlage als stehend gemeldet ist."
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Neue Störungen im Zeitraum",
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pdh-stat"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "orange"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) FILTER (WHERE NOT planned) AS \"Störungen\", count(*) FILTER (WHERE planned) AS \"geplant\" FROM stat.faults_planned WHERE $__timeFilter(created_at) AND department_name IN ($dept) AND asset_name IN ($asset)"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Mittlere Bearbeitungszeit",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pdh-stat"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "purple"
+          },
+          "unit": "h",
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "textMode": "value_and_name",
+        "orientation": "horizontal"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT avg(production_min) / 60.0 AS \"Produktionszeit\", avg(duration_min) / 60.0 AS \"Nach Uhrzeit\" FROM stat.faults_planned WHERE NOT planned AND resolved_at IS NOT NULL AND $__timeFilter(resolved_at) AND department_name IN ($dept) AND asset_name IN ($asset)"
+        }
+      ],
+      "description": "Von der Meldung bis zur Lösung, für die im Zeitraum gelösten Störungen. Ohne geplante."
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Laufende Stillstände",
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pdh-stat"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "red"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) FILTER (WHERE NOT planned) AS \"ungeplant\", count(*) FILTER (WHERE planned) AS \"geplant\" FROM stat.downtimes_planned WHERE is_running AND department_name IN ($dept) AND asset_name IN ($asset)"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "Ungeplanter Stillstand",
+      "gridPos": {
+        "x": 20,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pdh-stat"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "orange"
+          },
+          "unit": "h",
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "textMode": "value_and_name",
+        "orientation": "horizontal"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT COALESCE(sum(production_min), 0) / 60.0 AS \"Produktionszeit\", COALESCE(sum(duration_min), 0) / 60.0 AS \"Nach Uhrzeit\" FROM stat.downtimes_planned WHERE NOT planned AND $__timeFilter(started_at) AND department_name IN ($dept) AND asset_name IN ($asset)"
+        }
+      ],
+      "description": "Stillstände, die im Zeitraum begonnen haben, ohne geplante."
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Störungen je Woche",
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pdh-stat"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "barAlignment": 0
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT $__timeGroupAlias(created_at, '1w'), count(*) FILTER (WHERE NOT plant_stopped) AS \"Anlage läuft\", count(*) FILTER (WHERE plant_stopped) AS \"Anlage steht\" FROM stat.faults_planned WHERE NOT planned AND $__timeFilter(created_at) AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY 1 ORDER BY 1"
+        }
+      ],
+      "description": "Neue Störungen nach dem Tag der Meldung, ohne geplante."
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Stillstand je Woche (Stunden)",
+      "gridPos": {
+        "x": 12,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pdh-stat"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "barAlignment": 0
+          },
+          "unit": "h"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT $__timeGroupAlias(started_at, '1w'), sum(production_min) FILTER (WHERE NOT planned) / 60.0 AS \"ungeplant\", sum(production_min) FILTER (WHERE planned) / 60.0 AS \"geplant\" FROM stat.downtimes_planned WHERE $__timeFilter(started_at) AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY 1 ORDER BY 1"
+        }
+      ],
+      "description": "Nur Produktionszeit."
+    },
+    {
+      "id": 9,
+      "type": "barchart",
+      "title": "Mittlere Bearbeitungszeit je Anlage (Top 15, Stunden)",
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 12,
+        "h": 10
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pdh-stat"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 1,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "unit": "h"
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "xField": "Anlage",
+        "showValue": "auto",
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT asset_name AS \"Anlage\", avg(production_min) / 60.0 AS \"Produktionszeit\", avg(duration_min) / 60.0 AS \"Nach Uhrzeit\" FROM stat.faults_planned WHERE NOT planned AND resolved_at IS NOT NULL AND $__timeFilter(resolved_at) AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY 1 ORDER BY 2 DESC NULLS LAST LIMIT 15"
+        }
+      ],
+      "description": "Anlagen mit der längsten Bearbeitungszeit, für die im Zeitraum gelösten Störungen."
+    },
+    {
+      "id": 10,
+      "type": "bargauge",
+      "title": "Offene Störungen je Anlage (Top 15)",
+      "gridPos": {
+        "x": 12,
+        "y": 12,
+        "w": 12,
+        "h": 10
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pdh-stat"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "continuous-GrYlRd"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "gradient",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": true
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT asset_name AS \"Anlage\", count(*) AS \"Störungen\" FROM stat.faults_planned WHERE NOT planned AND is_open AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 15"
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "type": "table",
+      "title": "Stillstand je Anlage und Grund",
+      "gridPos": {
+        "x": 0,
+        "y": 22,
+        "w": 14,
+        "h": 10
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pdh-stat"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT asset_name AS \"Anlage\", reason_name AS \"Grund\", count(*) AS \"Anzahl\", round((sum(production_min) / 60.0)::numeric, 1)::float8 AS \"Produktionszeit (h)\", round((sum(duration_min) / 60.0)::numeric, 1)::float8 AS \"Nach Uhrzeit (h)\", round((COALESCE(sum(production_min) FILTER (WHERE planned), 0) / 60.0)::numeric, 1)::float8 AS \"davon geplant (h)\" FROM stat.downtimes_planned WHERE $__timeFilter(started_at) AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY 1, 2 ORDER BY 4 DESC NULLS LAST, 1, 2 LIMIT 200"
+        }
+      ],
+      "description": "Längster Stillstand zuerst. Höchstens 200 Zeilen."
+    },
+    {
+      "id": 12,
+      "type": "bargauge",
+      "title": "Häufigste Stillstandsgründe (Anzahl)",
+      "gridPos": {
+        "x": 14,
+        "y": 22,
+        "w": 10,
+        "h": 10
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pdh-stat"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "continuous-GrYlRd"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "gradient",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": true
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT reason_name AS \"Grund\", count(*) AS \"Anzahl\" FROM stat.downtimes_planned WHERE NOT planned AND $__timeFilter(started_at) AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 15"
+        }
+      ],
+      "description": "Ohne geplante Stillstände."
+    },
+    {
+      "id": 13,
+      "type": "bargauge",
+      "title": "Alter offener Störungen",
+      "gridPos": {
+        "x": 0,
+        "y": 32,
+        "w": 24,
+        "h": 7
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pdh-stat"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "continuous-GrYlRd"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "gradient",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": true
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT bucket AS \"Alter\", count(*) AS \"Anzahl\" FROM (SELECT CASE WHEN now() - created_at < interval '1 day' THEN 1 WHEN now() - created_at < interval '8 days' THEN 2 WHEN now() - created_at < interval '31 days' THEN 3 ELSE 4 END AS sort, CASE WHEN now() - created_at < interval '1 day' THEN 'unter 1 Tag' WHEN now() - created_at < interval '8 days' THEN '1 bis 7 Tage' WHEN now() - created_at < interval '31 days' THEN '8 bis 30 Tage' ELSE 'über 30 Tage' END AS bucket FROM stat.faults_planned WHERE NOT planned AND is_open AND department_name IN ($dept) AND asset_name IN ($asset)) y GROUP BY sort, bucket ORDER BY sort"
+        }
+      ]
+    }
+  ]
+}

@@ -10,6 +10,15 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.547] – 2027-01-02
+
+### Neu
+
+- Statistik: Das Dashboard „Störungen & Stillstand“ zeigt offene Störungen, die mittlere Bearbeitungszeit und den Stillstand je Anlage und Grund.
+- Statistik: Das Dashboard „Wartung & Termine“ zeigt die Termintreue der Wartung sowie überfällige und kommende Termine, auch von Prüfpflichten, Wechselfristen und Kalibrierungen.
+- Statistik: Das Dashboard „Material & Lager“ zeigt Teile unter Mindestbestand, Lagerbewegungen, offene Bestellungen und überfällige Lieferungen, ohne Preise und Lieferanten.
+- Startseite und Leitstand: Die drei Dashboards und ihre wichtigsten Auswertungen stehen im Widget-Katalog unter „Vorlagen“ bereit.
+
 ## [0.82.545] – 2027-01-02
 
 ### Neu
