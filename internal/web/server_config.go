@@ -40,6 +40,7 @@ type envGroup struct {
 var envGroups = []envGroup{
 	{"server", "Server", "ti-server", "Adresse und Betriebsart des PDH-Servers.", []envField{
 		{Key: "PDH_PUBLIC_URL", Label: "Öffentliche Adresse", Help: "Wie Benutzer das PDH erreichen, z. B. https://pdh.firma.de – für Links in E-Mails und QR-Codes auf Etiketten.", Type: "url"},
+		{Key: appURLKey, Label: "Adresse der Web-App", Help: "Zweite Adresse desselben PDH, z. B. https://app.firma.de. Sie öffnet direkt den Startbildschirm (Cockpit). Leer = aus.", Type: "url"},
 		{Key: "PDH_SERVER_HOST", Label: "Lauscht auf", Help: "0.0.0.0 = alle Netzwerkkarten, 127.0.0.1 = nur lokal (hinter einem Reverse-Proxy).", Type: "text", Default: "0.0.0.0", Restart: true},
 		{Key: "PDH_SERVER_PORT", Label: "Port", Type: "number", Default: "8090", Restart: true},
 		{Key: "PDH_SERVER_ENV", Label: "Betriebsart", Help: "production = knappere Protokolle.", Type: "select", Options: []string{"production", "development"}, Default: "development", Restart: true},
@@ -575,6 +576,9 @@ func (h *Handler) ServerConfigSaveWeb(w http.ResponseWriter, r *http.Request) {
 	updates, err := collectEnvUpdates(r, *group)
 	if err == nil {
 		err = h.warpAddressErr(r.Context(), updates)
+	}
+	if err == nil {
+		err = h.appAddressErr(h.requestLang(r), updates)
 	}
 	if err == nil && group.Key == "security" && r.FormValue("new_jwt") == "1" && !config.FromProcessEnv("PDH_AUTH_JWTSECRET") {
 		updates["PDH_AUTH_JWTSECRET"] = config.RandomSecret(32)

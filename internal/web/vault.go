@@ -607,7 +607,7 @@ func vaultForm(form func(string) string) (vaultRecord, error) {
 
 // vaultTakenNames: Adressen, die schon PDH oder Nextcloud gehören.
 func (h *Handler) vaultTakenNames(ctx context.Context) (out []string) {
-	for _, key := range []string{cfHostKey, "PDH_NEXTCLOUD_BASEURL", "PDH_PUBLIC_URL"} {
+	for _, key := range []string{cfHostKey, "PDH_NEXTCLOUD_BASEURL", "PDH_PUBLIC_URL", appURLKey} {
 		raw, _ := h.nextStartValue(ctx, key)
 		raw = strings.ToLower(strings.TrimSpace(raw))
 		if u, err := url.Parse(raw); err == nil && u.Hostname() != "" {

@@ -3219,6 +3219,10 @@ func (h *Handler) Dashboard(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, to, http.StatusFound)
 		return
 	}
+	if r.URL.RawQuery == "" && h.appIsPerson(r) && h.onAppAddress(r) { // Adresse der Web-App (app_address.go)
+		http.Redirect(w, r, startURL, http.StatusFound)
+		return
+	}
 	ctx := r.Context()
 	u := getUser(r)
 	now := time.Now()

@@ -260,6 +260,11 @@ func (h *Handler) cfWantedTargets(ctx context.Context, zone string, ingress []cl
 		}
 		out = append(out, cfTarget{Label: "PDH", Host: host, Service: strings.TrimRight(origin, "/"), NoTLS: strings.HasPrefix(origin, "https://")})
 	}
+	if host := h.appAddressHost(); host != "" && inZone(host) {
+		origin, _ := h.nextStartValue(ctx, cfOriginKey)
+		origin = strings.TrimRight(firstNonEmpty(origin, cfOriginDef), "/")
+		out = append(out, cfTarget{Label: "Web-App", Host: host, Service: origin, NoTLS: strings.HasPrefix(origin, "https://")})
+	}
 	if u, err := url.Parse(strings.TrimSpace(os.Getenv("PDH_NEXTCLOUD_BASEURL"))); err == nil && u.Hostname() != "" && inZone(strings.ToLower(u.Hostname())) {
 		t := cfTarget{Label: "Nextcloud", Host: strings.ToLower(u.Hostname()), Service: "http://127.0.0.1:80"}
 		for _, in := range ingress { // ein vorhandenes Ziel gilt als gewollt

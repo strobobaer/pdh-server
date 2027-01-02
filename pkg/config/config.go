@@ -36,6 +36,7 @@ type MailConfig struct {
 	// aus: Kennwort geht nur über TLS mit geprüftem Zertifikat (oder an 127.0.0.1).
 	InsecureAuth   bool
 	PublicURL      string
+	AppURL         string // PDH_APP_URL: zweite Adresse, öffnet den Startbildschirm der Web-App
 	CredentialsKey string
 }
 
@@ -139,6 +140,7 @@ func Load() (*Config, error) {
 	viper.BindEnv("mail.tlsmode", "PDH_SMTP_TLS")
 	viper.BindEnv("mail.insecureauth", "PDH_SMTP_INSECURE")
 	viper.BindEnv("mail.publicurl", "PDH_PUBLIC_URL")
+	viper.BindEnv("mail.appurl", "PDH_APP_URL")
 	viper.BindEnv("mail.credentialskey", "PDH_CREDENTIALS_KEY")
 
 	// Standardwerte
@@ -192,6 +194,7 @@ func Load() (*Config, error) {
 	cfg.Mail.TLSMode = viper.GetString("mail.tlsmode")
 	cfg.Mail.InsecureAuth = viper.GetBool("mail.insecureauth")
 	cfg.Mail.PublicURL = viper.GetString("mail.publicurl")
+	cfg.Mail.AppURL = viper.GetString("mail.appurl")
 	cfg.Mail.CredentialsKey = viper.GetString("mail.credentialskey")
 
 	return cfg, nil
