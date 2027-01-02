@@ -1838,7 +1838,7 @@ html[data-theme="dark"] .ha-mirror-acts .btn-primary,html[data-theme="dark"] .ha
   <p class="sc-sub" style="margin-bottom:6px">Ohne Datei-Upload: <b>Übernehmen</b> legt das Theme oben bei den Farbschemata ab, <b>Als Standard</b> setzt es zusätzlich gleich für alle. Kachel links = Dunkel, rechts = Hell.</p>
   
   <details class="th-fam">
-    <summary><b>Nordic</b> · 2 Themes · von <a href="https://github.com/coltondick/nordic-theme" target="_blank" rel="noopener">Colton Dick</a></summary>
+    <summary><b>Nordic</b> · 2 Themes · von <a href="https://github.com/coltondick/nordic-theme-main" target="_blank" rel="noopener">Colton Dick</a></summary>
     <div class="th-gal">
       <div class="th-gitem">
         <div class="th-prev" style="--da:#8fbcbb;--db:#2e3440;--dc:#3B4252;--dt:#eceff4;--la:#8fbcbb;--lb:#eceff4;--lc:#fafeff;--lt:#3B4252"><span class="d"><b>Aa</b></span><span class="l"><b>Aa</b></span></div>
@@ -1859,7 +1859,7 @@ html[data-theme="dark"] .ha-mirror-acts .btn-primary,html[data-theme="dark"] .ha
     </div>
   </details>
   <details class="th-fam">
-    <summary><b>Caule Themes Pack</b> · 40 Themes · von <a href="https://github.com/orickcorreia" target="_blank" rel="noopener">Ricardo Correia (Home Assistant Brasil)</a></summary>
+    <summary><b>Caule Themes Pack</b> · 40 Themes · von <a href="https://github.com/ricardoquecria/caule-themes-pack-1" target="_blank" rel="noopener">Ricardo Correia (Home Assistant Brasil)</a></summary>
     <div class="th-gal">
       <div class="th-gitem">
         <div class="th-prev" style="--da:#11ab93;--db:#0c0c0c;--dc:#0c0c0c;--dt:#e5e5e5;--la:#11ab93;--lb:#f5f7fb;--lc:#ffffff;--lt:#111827"><span class="d"><b>Aa</b></span><span class="l"><b>Aa</b></span></div>

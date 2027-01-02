@@ -11,6 +11,7 @@
 #company-panel dl{margin:0;display:grid;grid-template-columns:minmax(110px,auto) 1fr;gap:4px 12px;font-size:13px}
 #company-panel dt{color:var(--muted)}
 #company-panel dd{margin:0;overflow-wrap:anywhere}
+#company-panel .co-check{display:flex;gap:8px;align-items:flex-start;font-size:13px;color:var(--text);margin-bottom:4px}
 #company-panel .co-preview{border:1px solid var(--border);border-radius:8px;padding:10px;background:var(--bg);overflow-wrap:anywhere}
 #company-panel .co-note{font-size:12.5px;color:var(--muted);margin:4px 0 12px}
 </style>
@@ -48,6 +49,18 @@
       <button type="submit" class="btn btn-primary"><i class="ti ti-device-floppy" aria-hidden="true"></i> {{t "Geschäftsjahr speichern"}}</button>
     </form>{{end}}
     {{if .History}}<details class="co-history"><summary>{{t "Verlauf"}}</summary><ul>{{range .History}}<li>{{.Old}} → {{.New}} <span class="co-note">· {{if .By}}{{.By}} · {{end}}{{.At}}</span></li>{{end}}</ul></details>{{end}}
+  </div>{{end}}{{end}}
+  {{with .Imprint}}{{if .Loaded}}<div class="co-group co-fiscal" id="co-imprint"><h4>{{t "Impressum"}}</h4>
+    {{if $.CanEdit}}<form hx-post="/infrastructure/company/imprint" hx-target="#company-panel" hx-swap="outerHTML" hx-disabled-elt="find button">
+      <label class="co-check"><input type="checkbox" name="public" value="1"{{if .Public}} checked{{end}}> <span>{{t "Firmendaten auch ohne Anmeldung zeigen"}}</span></label>
+      <p class="co-note">{{t "Dann sieht jeder, der die Anmeldeseite erreicht, über den Link „Impressum“: Name, Anschrift, Telefon, E-Mail, Internetadresse, Sitz und Register, dazu Geschäftsführung, Vorsitz des Aufsichtsrats und USt-IdNr. Ist das PDH aus dem Internet erreichbar, ist das öffentlich. Steuernummer und Bank erscheinen nie."}}</p>
+      <div class="form-group"><label class="form-label" for="co-source">{{t "Adresse des Quellcodes"}}</label><input id="co-source" name="source_url" type="url" class="form-input" maxlength="300" placeholder="{{.DefaultSource}}" value="{{.Source}}"></div>
+      <p class="co-note">{{t "Leer lassen, wenn ihr das PDH unverändert nutzt. Habt ihr es geändert, tragt hier ein, wo eure Benutzer den Quellcode eurer Fassung kostenlos bekommen (AGPL § 13)."}}</p>
+      <button type="submit" class="btn btn-primary"><i class="ti ti-device-floppy" aria-hidden="true"></i> {{t "Impressum speichern"}}</button>
+    </form>{{else}}<dl>
+      <dt>{{t "Firmendaten auch ohne Anmeldung zeigen"}}</dt><dd>{{if .Public}}{{t "Ja"}}{{else}}{{t "Nein"}}{{end}}</dd>
+      <dt>{{t "Adresse des Quellcodes"}}</dt><dd>{{.SourceURL}}</dd>
+    </dl>{{end}}
   </div>{{end}}{{end}}
   </div>
   <div>

@@ -89,14 +89,20 @@ func companyHeadline(p companyProfile) string {
 // company liefert die Firmenstammdaten (zwischengespeichert); ohne Datenbank oder bei einem
 // Lesefehler ein leeres Profil – dann sieht alles aus wie vor 0.82.21.
 func (h *Handler) company(ctx context.Context) companyProfile {
+	p, _ := h.companyRead(ctx)
+	return p
+}
+
+// companyRead wie company, nennt aber den Fehler: „nicht lesbar“ ist etwas anderes als „nichts eingetragen“.
+func (h *Handler) companyRead(ctx context.Context) (companyProfile, error) {
 	h.companyC.mu.RLock()
 	c := h.companyC.p
 	h.companyC.mu.RUnlock()
 	if c != nil {
-		return *c
+		return *c, nil
 	}
 	if h.db == nil {
-		return companyProfile{}
+		return companyProfile{}, errors.New("keine Datenbank")
 	}
 	var p companyProfile
 	dest := make([]any, 0, len(companyFields)+2)
@@ -107,7 +113,10 @@ func (h *Handler) company(ctx context.Context) companyProfile {
 	var by *string
 	dest = append(dest, &at, &by)
 	if err := h.db.QueryRow(ctx, `SELECT `+companyColumns+`, updated_at, updated_by::text FROM company_profile WHERE id`).Scan(dest...); err != nil {
-		return companyProfile{}
+		if isNoRows(err) {
+			err = nil
+		}
+		return companyProfile{}, err
 	}
 	if at != nil {
 		p.UpdatedAt = *at
@@ -118,7 +127,7 @@ func (h *Handler) company(ctx context.Context) companyProfile {
 	h.companyC.mu.Lock()
 	h.companyC.p = &p
 	h.companyC.mu.Unlock()
-	return p
+	return p, nil
 }
 
 // saveCompany schreibt die Firmenstammdaten (vorher validateCompany) und protokolliert,

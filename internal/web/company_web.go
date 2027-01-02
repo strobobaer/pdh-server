@@ -31,7 +31,8 @@ type companyPanelData struct {
 	UpdatedByName string
 	Message       string
 	Error         string
-	Fiscal        companyFiscal // Geschäftsjahr (company_fiscal.go)
+	Fiscal        companyFiscal   // Geschäftsjahr (company_fiscal.go)
+	Imprint       imprintSettings // Impressum (imprint_settings.go)
 	Lang          string
 }
 
@@ -97,6 +98,7 @@ func (h *Handler) companyPanel(r *http.Request, p companyProfile, msg, errText s
 		CanBranding: h.hasPerm(r, "system.server_config"), Print: companyPrintFor(p), Message: msg, Error: errText}
 	d.Lang = h.requestLang(r)
 	d.Fiscal = h.companyFiscalView(ctx)
+	d.Imprint = h.imprintSettings(ctx)
 	d.Footer = h.mailFooterPreview(ctx, h.mailSpecFor(ctx, document.KindMailGeneral), actorIDOf(r)) // automatische Fußzeile oder eigene Signatur
 	if p.UpdatedBy != "" {
 		if c := h.contactPersonFor(ctx, p.UpdatedBy); c != nil {

@@ -258,6 +258,12 @@ func i18nKeys(t *testing.T) map[string][]string {
 	for _, d := range append(append([]rasterDef{}, rasterDefs...), rasterStammDefs...) { // Bausteine des Rastermodus (raster_layout.go), übersetzt mit tr
 		add(d.Label, "rasterDefs")
 	}
+	for _, d := range pdhLicenseDocs { // Impressum & Lizenzen (imprint.go), übersetzt mit t
+		add(d.Title, "pdhLicenseDocs")
+	}
+	for _, s := range imprintServices {
+		add(s.KindLabel(), "imprintServices")
+	}
 	for where, m := range map[string]map[string]string{"labTrigLabels": labTrigLabels, "labIntervalLabels": labIntervalLabels, "labStatusLabels": labStatusLabels} { // Labor, übersetzt mit t bzw. tr
 		for _, v := range m {
 			add(v, where)

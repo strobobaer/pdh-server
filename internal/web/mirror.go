@@ -224,10 +224,10 @@ func mirrorLoginAllowed(admin bool, p mirrorPeer) bool {
 }
 
 // mirrorRestrictedAllowed: Pfade im eingeschränkten Modus (Schema älter als
-// das Programm) – nur Ausfallschutz, Anmeldung, Sprache, Handbuch.
+// das Programm) – nur Ausfallschutz, Anmeldung, Sprache, Handbuch, Impressum.
 func mirrorRestrictedAllowed(path string) bool {
 	switch path {
-	case "/admin/server-config", "/login", "/logout", "/lang", "/help":
+	case "/admin/server-config", "/login", "/logout", "/lang", "/help", imprintURL, imprintTextURL:
 		return true
 	}
 	for _, pre := range []string{"/admin/server-config/", "/login/", "/static/", "/help/"} {

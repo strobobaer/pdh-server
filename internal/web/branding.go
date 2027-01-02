@@ -563,6 +563,10 @@ type LoginData struct {
 	PasskeyElsewhere bool
 	// QRLogin: im zweiten Schritt statt des Codes auch mit dem Handy bestätigen (qr_login_pc.go)
 	QRLogin bool
+	// Impressum ohne Anmeldung ("impressum", imprint.go): Anbieter und Quellcode, sonst nichts
+	Imprint      *imprintProvider // nil = nicht öffentlich (imprint_settings.go)
+	ImprintError string
+	SourceURL    string
 	// Known: dieses Gerät merkt sich seine letzten Benutzer (pdh-users.js, app_view.go)
 	Known bool
 	// StartURL: Nach der Anmeldung öffnet sich die Web-App. Ihr Startbild lädt schon hier, damit die Karte in das Bild

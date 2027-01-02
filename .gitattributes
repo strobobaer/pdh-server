@@ -20,5 +20,7 @@ web/static/vendor/mammoth/** -text
 web/static/vendor/fonts/** -text
 internal/modules/protocol/fonts/** -text
 web/static/vendor/xterm/** -text
+# Lizenztexte und NOTICE-Dateien der Fremdbestandteile: immer LF
+third_party/notices/** text eol=lf
 # Vertragstexte der Seite Support: immer LF
 internal/web/support_docs/** text eol=lf

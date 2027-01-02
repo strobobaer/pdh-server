@@ -69,8 +69,8 @@ func TestGenerateHAThemeGallery(t *testing.T) {
 		return all
 	}
 	families := []galleryFamily{
-		{Name: "Nordic", Author: "Colton Dick", URL: "https://github.com/coltondick/nordic-theme"},
-		{Name: "Caule Themes Pack", Author: "Ricardo Correia (Home Assistant Brasil)", URL: "https://github.com/orickcorreia"},
+		{Name: "Nordic", Author: "Colton Dick", URL: "https://github.com/coltondick/nordic-theme-main"},
+		{Name: "Caule Themes Pack", Author: "Ricardo Correia (Home Assistant Brasil)", URL: "https://github.com/ricardoquecria/caule-themes-pack-1"},
 		{Name: "iOS Themes", Author: "Bas Nijholt", URL: "https://github.com/basnijholt/lovelace-ios-themes"},
 		{Name: "Metro & Fluent", Author: "Madelena Mak", URL: "https://github.com/Madelena/Metrology-for-Hass"},
 	}

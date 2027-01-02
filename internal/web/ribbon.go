@@ -397,6 +397,7 @@ func ribbonFor(b *BaseData) []ribbonTab {
 		act("help-page", "Hilfe zu dieser Seite", "ti-help", "toggle-right", "help"),
 		{Key: "manual", Label: l("Handbuch"), Icon: "ti-book", Href: "/help"},
 		{Key: "versions", Label: l("Versionen & Updates"), Icon: "ti-history", Href: "/help#versions"},
+		{Key: "imprint", Label: l("Impressum & Lizenzen"), Icon: "ti-certificate", Href: imprintURL},
 	}}}})
 
 	sel := false

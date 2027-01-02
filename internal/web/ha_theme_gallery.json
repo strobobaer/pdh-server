@@ -2,7 +2,7 @@
  {
   "Name": "Nordic",
   "Author": "Colton Dick",
-  "URL": "https://github.com/coltondick/nordic-theme",
+  "URL": "https://github.com/coltondick/nordic-theme-main",
   "Themes": [
    {
     "ID": "ha-nordic",
@@ -71,7 +71,7 @@
  {
   "Name": "Caule Themes Pack",
   "Author": "Ricardo Correia (Home Assistant Brasil)",
-  "URL": "https://github.com/orickcorreia",
+  "URL": "https://github.com/ricardoquecria/caule-themes-pack-1",
   "Themes": [
    {
     "ID": "ha-caule-black-aqua",
