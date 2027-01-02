@@ -51,7 +51,7 @@ type grafanaAccess struct {
 	Load    bool // Serverauslastung ansehen (system.load_view), Dashboard und Datenquelle
 	// Restricted: sieht nur die eigene Abteilung (Statistik ohne Bearbeitungsrecht), siehe grafana_dept.go
 	Restricted bool
-	// Area: Rechte der Fachbereiche Lager, Bestellungen, Messmittel; dept: Abteilung der Person dafür (grafana_area.go)
+	// Area: Rechte der Fachbereiche Lager, Bestellungen, Messmittel, Werkzeugkosten; dept: Abteilung der Person dafür (grafana_area.go)
 	Area grafanaAreaRights
 	dept string
 }

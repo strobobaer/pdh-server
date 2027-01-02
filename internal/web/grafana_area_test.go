@@ -15,7 +15,7 @@ func TestGrafanaAreaGuard(t *testing.T) {
 	stock := grafanaAccess{View: true, Restricted: true, Area: grafanaAreaRights{grafanaStock: own}}
 	editor := grafanaAccess{View: true, Edit: true, Persons: true, Load: true} // alles außer den Fachbereichen
 	full := editor
-	full.Area = grafanaAreaRights{yes, yes, yes}
+	full.Area = grafanaAreaRights{yes, yes, yes, yes}
 	wall := grafanaAccess{Wall: true}
 	query := func(ds string) string {
 		return `{"queries":[{"refId":"A","datasource":{"uid":"` + ds + `"},"rawSql":"SELECT 1"}]}`

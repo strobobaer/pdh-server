@@ -147,7 +147,9 @@ func TestGrafanaShareRightsIntegration(t *testing.T) {
 	persons := e.user("gsperson", coreRole(e, "gs2", "statistics.view", "statistics.edit", "statistics.persons"), false)
 	load := e.user("gsload", coreRole(e, "gs3", "statistics.view", "statistics.edit", "system.load_view"), false)
 	full := e.user("gsfull", coreRole(e, "gs4", "statistics.view", "statistics.edit", "statistics.persons", "system.load_view",
-		"inventory.view", permPurchaseView, permGaugesView), false)
+		"inventory.view", permPurchaseView, permGaugesView, permToolingView, permToolingEdit, permToolingLabor), false)
+	noCost := e.user("gsnocost", coreRole(e, "gs6", "statistics.view", "statistics.edit", "statistics.persons", "system.load_view",
+		"inventory.view", permPurchaseView, permGaugesView, "tooling.admin"), false)
 	viewer := e.user("gsview", coreRole(e, "gs5", "statistics.view"), false)
 	e.warm()
 
@@ -209,6 +211,8 @@ func TestGrafanaShareRightsIntegration(t *testing.T) {
 	bare := snap("Werte ohne Abfragetext", full, values(""))
 	rawSnap := snap("Werte aus der freien Abfrage", full, values(`"executedQueryString":"SELECT stock_qty FROM spare_parts"`))
 	statSnap := snap("Werte aus der Statistik", full, values(`"executedQueryString":"SELECT 1 FROM stat.faults"`))
+	alias := snap("stat. nur als Kürzel und im Kommentar", full, values(`"executedQueryString":"SELECT stat.stock_qty FROM spare_parts stat -- FROM stat.faults"`))
+	joined := snap("Statistik mit Rohtabelle", full, values(`"executedQueryString":"SELECT p.price FROM stat.faults JOIN tooling_items p ON true"`))
 	rawRef := snap("Verweis auf PDH", full, `{"name":"n","dashboard":{"uid":"eigenes","panels":[{"datasource":{"uid":"pdh-postgres"}}]}}`)
 	noArea := snap("ohne Fachrecht angelegt: kann keine Fachzahlen tragen", persons, values(`"executedQueryString":"SELECT name FROM spare_parts"`))
 
@@ -233,6 +237,11 @@ func TestGrafanaShareRightsIntegration(t *testing.T) {
 		{"Werte ohne Abfragetext, alle Rechte", full, bare, yes},
 		{"freie Abfrage, ohne Fachrecht", persons, rawSnap, no},
 		{"freie Abfrage, alle Rechte", full, rawSnap, yes},
+		{"stat. nur als Kürzel", persons, alias, no},
+		{"Statistik mit Rohtabelle", persons, joined, no},
+		{"Statistik mit Rohtabelle, alle Rechte", full, joined, yes},
+		{"Werkzeugkosten möglich, Werkzeug-Administrator", noCost, joined, no},
+		{"alte Kennzeichnung, Werkzeug-Administrator", noCost, "/grafana/api/snapshots/alt-zeichen-roh", no},
 		{"Werte aus der Statistik", viewer, statSnap, yes},
 		{"Verweis auf PDH", persons, rawRef, no},
 		{"ohne Fachrecht angelegt", viewer, noArea, yes},

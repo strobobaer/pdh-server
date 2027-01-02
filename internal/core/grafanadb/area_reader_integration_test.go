@@ -26,7 +26,8 @@ func TestReaderHasNoAreaDataIntegration(t *testing.T) {
 		`SELECT count(*) FROM inventory_session_items`, `SELECT count(*) FROM bm_issues_valid`, `SELECT count(*) FROM gauges`,
 		`SELECT count(*) FROM framework_contracts`, `SELECT count(*) FROM framework_contract_items`, `SELECT max(new_value) FROM record_history`,
 		`SELECT max(old_value) FROM record_history`, `SELECT max(message) FROM record_history`, `SELECT count(*) FROM task_pending_parts`,
-		`SELECT count(*) FROM due_shifts`, `SELECT count(*) FROM gauge_department`, `SELECT count(*) FROM tooling_stock_moves`,
+		`SELECT max(price) FROM tooling_items`, `SELECT max(cost) FROM tooling_events`, `SELECT max(before::text) FROM tooling_events`,
+		`SELECT max(rate) FROM cost_center_rates`, `SELECT max(labor_plan) FROM project_budgets`, `SELECT count(*) FROM due_shifts`, `SELECT count(*) FROM gauge_department`, `SELECT count(*) FROM tooling_stock_moves`,
 		`SELECT count(*) FROM stat_stock.parts`, `SELECT count(*) FROM stat_purchase.purchases`, `SELECT count(*) FROM stat_gauge.calibrations`,
 	} {
 		if _, err := raw.Exec(ctx, q); err == nil || !strings.Contains(err.Error(), "42501") {
@@ -48,6 +49,47 @@ func TestReaderHasNoAreaDataIntegration(t *testing.T) {
 	}
 	checkAreaViews(t, pool, Role, nil)
 	checkAreaRefs(t, pool)
+	checkMoneyColumns(t, pool)
+}
+
+// moneyOK: für „PDH“ offene Spalten der Werkzeuge, Kostenstellen und Projektbudgets, deren Name nach Geld klingt, samt Grund.
+var moneyOK = map[string]string{
+	"tooling_events.cost_for":        "Verweis auf den Schritt, kein Betrag",
+	"tooling_events.status_before":   "Zustand",
+	"tooling_uses.unplanned":         "Kennzeichen",
+	"project_budgets.material_plan":  "Budget, keine Arbeitszeit",
+	"project_budgets.other_plan":     "Budget, keine Arbeitszeit",
+	"project_budget_costs.cost_date": "Datum",
+	"project_budget_costs.amount":    "Fremdfirmen und Sonstiges, keine Arbeitszeit",
+	"project_budget_firms.plan":      "Budget der Fremdfirma",
+}
+
+// Neue Spalten mit Preisen, Kosten oder Sätzen bei Werkzeugen, Kostenstellen und Budgets sind gesperrt oder hier begründet.
+func checkMoneyColumns(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	rows, err := pool.Query(context.Background(), `SELECT table_name, column_name FROM information_schema.columns
+		WHERE table_schema = 'public' AND (table_name LIKE 'tooling%' OR table_name LIKE 'cost_center%' OR table_name LIKE 'project_budget%')
+		  AND column_name ~ '(price|cost|rate|amount|cents|euro|labor|wage|plan|total|before)' AND column_name NOT IN ('cost_center_id', 'labor_hours')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	seen := map[string]bool{}
+	for rows.Next() {
+		var table, col string
+		if err := rows.Scan(&table, &col); err != nil {
+			t.Fatal(err)
+		}
+		name := table + "." + col
+		if seen[name] = true; !SensitiveColumn(table, col) && moneyOK[name] == "" {
+			t.Errorf("%s ist für „PDH“ offen: in areaColumns aufnehmen oder in moneyOK begründen", name)
+		}
+	}
+	for name := range moneyOK {
+		if !seen[name] {
+			t.Errorf("moneyOK: %s gibt es nicht", name)
+		}
+	}
 }
 
 // Mit Fachrecht überall: dieselben Tabellen wie „PDH“, dazu genau die der Bereiche.
@@ -56,8 +98,9 @@ func TestRawReaderAreasIntegration(t *testing.T) {
 	ctx := context.Background()
 	const pw = "raw-reader-pw-0123456789"
 	tables := map[Area]string{AreaStock: `SELECT count(*), (SELECT sum(stock_qty) FROM spare_parts) FROM stock_movements`,
-		AreaPurchase: `SELECT count(*) FROM purchase_orders, framework_contracts`, AreaGauge: `SELECT count(*) FROM gauges`}
-	for _, areas := range [][]Area{{AreaStock}, {AreaStock, AreaPurchase}, {AreaGauge}, {AreaStock, AreaGauge}, {AreaStock, AreaPurchase, AreaGauge}} {
+		AreaPurchase: `SELECT count(*) FROM purchase_orders, framework_contracts`, AreaGauge: `SELECT count(*) FROM gauges`,
+		AreaCost: `SELECT max(i.price), max(e.cost), max(r.rate), max(b.labor_plan) FROM tooling_items i, tooling_events e, cost_center_rates r, project_budgets b`}
+	for _, areas := range [][]Area{{AreaStock}, {AreaStock, AreaPurchase}, {AreaGauge}, {AreaStock, AreaGauge}, {AreaStock, AreaPurchase, AreaGauge}, {AreaCost}, allAreas} {
 		role, rolePW, err := EnsureRawReader(ctx, pool, areas, pw)
 		if err != nil {
 			t.Fatal(err)
@@ -75,7 +118,9 @@ func TestRawReaderAreasIntegration(t *testing.T) {
 		for a, q := range tables {
 			try(q, slices.Contains(areas, a))
 		}
-		try(`SELECT max(message), max(new_value) FROM record_history`, len(areas) == 3)
+		try(`SELECT max(message), max(new_value) FROM record_history`, len(areas) == len(allAreas))
+		try(`SELECT max(cost) FROM tooling_part_events`, slices.Contains(areas, AreaStock) && slices.Contains(areas, AreaCost))
+		try(`SELECT count(qty) FROM tooling_part_events`, slices.Contains(areas, AreaStock))
 		try(`SELECT count(*) FROM faults`, true)
 		try(`SELECT max(password_hash) FROM users`, false)
 		try(`SELECT max(value) FROM app_settings`, false)

@@ -23,11 +23,14 @@ const (
 	AreaStock    Area = "s"
 	AreaPurchase Area = "p"
 	AreaGauge    Area = "g"
+	AreaCost     Area = "c" // Werkzeugkosten und Stundensätze: kein eigenes Schema, nur Tabellen für „PDH“
 
 	areaRolePrefix = "pdh_fach_"
 )
 
-// Schema des Bereichs.
+var allAreas = []Area{AreaStock, AreaPurchase, AreaGauge, AreaCost}
+
+// Schema des Bereichs; "" = keines.
 func (a Area) Schema() string {
 	return map[Area]string{AreaStock: "stat_stock", AreaPurchase: "stat_purchase", AreaGauge: "stat_gauge"}[a]
 }
@@ -62,7 +65,7 @@ func EnsureAreaReader(ctx context.Context, db *pgxpool.Pool, a Area, departmentI
 // RawRole ist die Leserolle für freie Abfragen an die Tabellen („PDH“) mit den genannten Bereichen dazu.
 func RawRole(areas []Area) string {
 	key := ""
-	for _, a := range []Area{AreaStock, AreaPurchase, AreaGauge} {
+	for _, a := range allAreas {
 		if slices.Contains(areas, a) {
 			key += string(a)
 		}

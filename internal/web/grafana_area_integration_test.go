@@ -22,6 +22,7 @@ func TestGrafanaAreaRightsIntegration(t *testing.T) {
 	ctx := context.Background()
 	var mu sync.Mutex
 	var created, queries []string
+	refused := 0
 	refuse := false // Grafana nimmt keine Datenquellen an
 	gf := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
@@ -32,6 +33,9 @@ func TestGrafanaAreaRightsIntegration(t *testing.T) {
 		case p == "/api/datasources/uid/"+grafanaStatDS:
 			_, _ = w.Write([]byte(`{"type":"grafana-postgresql-datasource","access":"proxy","url":"db:5432","jsonData":{"database":"pdh"}}`))
 		case refuse && p == "/api/datasources":
+			if strings.Contains(string(b), grafanaHiddenDS) {
+				refused++
+			}
 			w.WriteHeader(http.StatusInternalServerError)
 		case p == "/api/datasources" && r.Method == http.MethodPost:
 			created = append(created, string(b))
@@ -51,6 +55,7 @@ func TestGrafanaAreaRightsIntegration(t *testing.T) {
 		grafanaLoadReset()
 		grafanaDeptMu.Lock()
 		clear(grafanaDeptDone)
+		clear(grafanaFailed)
 		grafanaDeptMu.Unlock()
 	}
 	reset()
@@ -75,6 +80,10 @@ func TestGrafanaAreaRightsIntegration(t *testing.T) {
 	onlyStock := person(e.dA, view, edit, stock)
 	onlyOrder := person(e.dA, view, edit, order)
 	mixed := person(e.dA, view, edit, stock, order+"@"+e.dA)
+	cost := person(e.dA, view, edit, stock, permToolingView, permToolingSharpen, permToolingLabor)
+	costOnly := person(e.dA, view, edit, permToolingView, permToolingLabor)
+	costDept := person(e.dA, view, edit, permToolingView, permToolingEdit, permToolingLabor+"@"+e.dA)
+	toolAdmin := person(e.dA, view, edit, "tooling.admin")
 	onlyGauge := person(e.dA, view, gauge)
 	wall := person(e.dA, "statistics.wall", stock)
 	e.warm()
@@ -107,6 +116,10 @@ func TestGrafanaAreaRightsIntegration(t *testing.T) {
 		{"PDH mit allen Rechten", all, grafanaRawDS, grafanaHiddenDS + "r-spg"},
 		{"PDH mit Lagerrecht", onlyStock, grafanaRawDS, grafanaHiddenDS + "r-s"},
 		{"PDH: Bestellrecht nur in der Abteilung", mixed, grafanaRawDS, grafanaHiddenDS + "r-s"},
+		{"PDH mit Werkzeugkosten", cost, grafanaRawDS, grafanaHiddenDS + "r-sc"},
+		{"PDH: Kostenrecht ohne Schärfen und Bearbeiten", costOnly, grafanaRawDS, grafanaRawDS},
+		{"PDH: Kostenrecht nur in der Abteilung", costDept, grafanaRawDS, grafanaRawDS},
+		{"PDH: Werkzeug-Administrator ohne Kostenrecht", toolAdmin, grafanaRawDS, grafanaRawDS},
 		{"PDH: Bestellrecht ohne Lagerrecht", onlyOrder, grafanaRawDS, grafanaRawDS},
 		{"PDH: Lagerrecht nur in der Abteilung", ownDept, grafanaRawDS, grafanaRawDS},
 		{"PDH ohne Fachrecht", plain, grafanaRawDS, grafanaRawDS},
@@ -153,7 +166,7 @@ func TestGrafanaAreaRightsIntegration(t *testing.T) {
 		}
 	}
 	mu.Unlock()
-	if hidden != 8 || placeholders != len(grafanaAreas) {
+	if hidden != 9 || placeholders != len(grafanaAreas)-1 {
 		t.Errorf("%d Quellen, %d Platzhalter angelegt: %v", hidden, placeholders, created)
 	}
 
@@ -168,6 +181,16 @@ func TestGrafanaAreaRightsIntegration(t *testing.T) {
 	mu.Lock()
 	if got := strings.Join(queries, ""); rec.Code != http.StatusOK || !strings.Contains(got, `"uid":"pdh-postgres"`) {
 		t.Errorf("gestörte Einrichtung: HTTP %d, %q", rec.Code, got)
+	}
+	tries := refused
+	mu.Unlock()
+	// … und wiederholt die Einrichtung nicht bei jeder Abfrage
+	again := httptest.NewRequest("POST", "/grafana/api/ds/query", strings.NewReader(`{"queries":[{"refId":"A","datasource":{"uid":"pdh-postgres"},"rawSql":"SELECT 1"}]}`)).WithContext(coreReq(e, all).Context())
+	rec = httptest.NewRecorder()
+	e.h.GrafanaProxy(rec, again)
+	mu.Lock()
+	if rec.Code != http.StatusOK || tries == 0 || refused != tries {
+		t.Errorf("zweite Abfrage: HTTP %d, %d statt %d Versuche", rec.Code, refused, tries)
 	}
 	refuse = false
 	mu.Unlock()

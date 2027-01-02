@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -27,18 +28,21 @@ var (
 	permsPurchase = []string{"inventory.view", permPurchaseView}
 )
 
-// grafanaAreaDef: ein Fachbereich mit Platzhalter-Quelle und den Rechten, die alle nötig sind.
+// grafanaAreaDef: ein Fachbereich mit Platzhalter-Quelle (ds "" = keine, nur Tabellen für „PDH“) und den Rechten, die alle
+// nötig sind; any: dazu mindestens eines davon.
 type grafanaAreaDef struct {
 	area     grafanadb.Area
 	ds, name string
 	perms    []string
 	label    string
+	any      []string
 }
 
 const (
 	grafanaStock = iota
 	grafanaPurchase
 	grafanaGauge
+	grafanaToolCost
 	grafanaAreaCount
 
 	grafanaStockDS    = "pdh-stat-stock"
@@ -53,9 +57,12 @@ const (
 )
 
 var grafanaAreas = [grafanaAreaCount]grafanaAreaDef{
-	grafanaStock:    {grafanadb.AreaStock, grafanaStockDS, "PDH Lager", permsStock, "das Lager"},
-	grafanaPurchase: {grafanadb.AreaPurchase, grafanaPurchaseDS, "PDH Bestellungen", permsPurchase, "Bestellungen"},
-	grafanaGauge:    {grafanadb.AreaGauge, grafanaGaugeDS, "PDH Messmittel", []string{permGaugesView}, "Kalibrierungen"},
+	grafanaStock:    {grafanadb.AreaStock, grafanaStockDS, "PDH Lager", permsStock, "das Lager", nil},
+	grafanaPurchase: {grafanadb.AreaPurchase, grafanaPurchaseDS, "PDH Bestellungen", permsPurchase, "Bestellungen", nil},
+	grafanaGauge:    {grafanadb.AreaGauge, grafanaGaugeDS, "PDH Messmittel", []string{permGaugesView}, "Kalibrierungen", nil},
+	// wie im PDH: Kosten sieht, wer schärft oder bearbeitet (toolingCostSQL), alles mit Arbeitszeit und Stundensatz nur mit
+	// tooling.cost_view. In den Tabellen steht beides beieinander, deshalb zählt beides.
+	grafanaToolCost: {grafanadb.AreaCost, "", "", []string{permToolingView, permToolingLabor}, "Werkzeugkosten und Stundensätze", []string{permToolingSharpen, permToolingEdit}},
 }
 
 // grafanaAreaDashboards: Dashboards, die ohne das Recht des Fachbereichs nichts zeigen; nie am Wandbildschirm.
@@ -88,7 +95,7 @@ func grafanaAreaDash(uid string) bool {
 }
 
 func grafanaIsAreaDS(i int, s string) bool {
-	return strings.EqualFold(s, grafanaAreas[i].ds) || strings.EqualFold(s, grafanaAreas[i].name)
+	return s != "" && strings.EqualFold(s, grafanaAreas[i].ds) || s != "" && strings.EqualFold(s, grafanaAreas[i].name)
 }
 
 // grafanaIsHidden: nennt s eine Quelle mit den Daten der Fachbereiche?
@@ -105,13 +112,16 @@ func (h *Handler) grafanaAreaAccess(r *http.Request, a *grafanaAccess) {
 	}
 	need := a.Restricted
 	for i, def := range grafanaAreas {
-		all := true
-		for _, p := range def.perms {
+		has := func(p string) bool {
 			ok, _ := h.scopeHome(r, p) // mit Stammabteilung eines Administrators: nicht überall
-			all = all && ok && h.hasPermEverywhere(r, p)
+			return ok && h.hasPermEverywhere(r, p)
+		}
+		all := len(def.any) == 0 || slices.ContainsFunc(def.any, has)
+		for _, p := range def.perms {
+			all = all && has(p)
 		}
 		a.Area[i] = grafanaAreaRight{May: all, All: all}
-		need = need || !all
+		need = need || (!all && def.ds != "")
 	}
 	if !need {
 		return
@@ -120,7 +130,7 @@ func (h *Handler) grafanaAreaAccess(r *http.Request, a *grafanaAccess) {
 		a.dept = ""
 	}
 	for i, def := range grafanaAreas {
-		if a.Area[i].All || a.dept == "" {
+		if a.Area[i].All || a.dept == "" || def.ds == "" { // ohne Platzhalter-Quelle nur überall
 			continue
 		}
 		may := true
@@ -156,7 +166,7 @@ var errGrafanaNoArea = errors.New("dafür fehlt dir das Recht des Fachbereichs")
 
 // grafanaAreaSource: Kennung der Quelle mit den Daten, die die Person sehen darf; legt Leserolle und Quelle bei Bedarf an.
 func (h *Handler) grafanaAreaSource(ctx context.Context, a grafanaAccess, i int) (string, error) {
-	if !a.Area[i].May {
+	if !a.Area[i].May || grafanaAreas[i].ds == "" {
 		return "", errGrafanaNoArea
 	}
 	dept := ""
@@ -171,20 +181,42 @@ func (h *Handler) grafanaAreaSource(ctx context.Context, a grafanaAccess, i int)
 	}
 	key := strings.ReplaceAll(strings.TrimPrefix(grafanadb.AreaRole(grafanaAreas[i].area, dept), "pdh_fach_"), "_", "-")
 	uid := grafanaHiddenDS + key
+	return uid, grafanaHiddenSource(ctx, uid, key, grafanaDeptRecheck, func() (string, string, error) {
+		return grafanadb.EnsureAreaReader(ctx, h.db, grafanaAreas[i].area, dept, pw)
+	})
+}
+
+// grafanaRetryPause: so lange wird eine gescheiterte Einrichtung nicht wiederholt (Rechtevergabe auf alle Tabellen).
+const grafanaRetryPause = 30 * time.Second
+
+var errGrafanaPause = errors.New("die Einrichtung ist gerade gescheitert, nächster Versuch gleich")
+
+// grafanaFailed: letzte gescheiterte Einrichtung je Quelle, unter grafanaDeptMu.
+var grafanaFailed = map[string]time.Time{}
+
+// grafanaHiddenSource richtet Leserolle und Quelle ein, wenn das länger als recheck her ist.
+func grafanaHiddenSource(ctx context.Context, uid, key string, recheck time.Duration, ensure func() (role, pw string, err error)) error {
 	grafanaDeptMu.Lock() // auch gegen gleichzeitige GRANTs
 	defer grafanaDeptMu.Unlock()
-	if time.Since(grafanaDeptDone[uid]) < grafanaDeptRecheck {
-		return uid, nil
+	if time.Since(grafanaDeptDone[uid]) < recheck {
+		return nil
 	}
-	role, rolePW, err := grafanadb.EnsureAreaReader(ctx, h.db, grafanaAreas[i].area, dept, pw)
+	if time.Since(grafanaFailed[uid]) < grafanaRetryPause {
+		return errGrafanaPause
+	}
+	role, rolePW, err := ensure()
+	if err == nil {
+		err = grafanaEnsureSource(ctx, uid, grafanaHiddenDSName+key, role, rolePW)
+	}
 	if err != nil {
-		return "", err
+		if ctx.Err() == nil { // ein Abbruch durch den Browser zählt nicht
+			grafanaFailed[uid] = time.Now()
+		}
+		return err
 	}
-	if err := grafanaEnsureSource(ctx, uid, grafanaHiddenDSName+key, role, rolePW); err != nil {
-		return "", err
-	}
+	delete(grafanaFailed, uid)
 	grafanaDeptDone[uid] = time.Now()
-	return uid, nil
+	return nil
 }
 
 // grafanaRawRecheck: Die Leserollen für „PDH“ bekommen Rechte auf alle Tabellen – das ist teurer und ändert sich nur mit einem Update.
@@ -205,20 +237,9 @@ func (h *Handler) grafanaRawSource(ctx context.Context, a grafanaAccess) (string
 	}
 	key := strings.ReplaceAll(strings.TrimPrefix(grafanadb.RawRole(areas), "pdh_fach_"), "_", "-")
 	uid := grafanaHiddenDS + key
-	grafanaDeptMu.Lock()
-	defer grafanaDeptMu.Unlock()
-	if time.Since(grafanaDeptDone[uid]) < grafanaRawRecheck {
-		return uid, nil
-	}
-	role, rolePW, err := grafanadb.EnsureRawReader(ctx, h.db, areas, pw)
-	if err != nil {
-		return "", err
-	}
-	if err := grafanaEnsureSource(ctx, uid, grafanaHiddenDSName+key, role, rolePW); err != nil {
-		return "", err
-	}
-	grafanaDeptDone[uid] = time.Now()
-	return uid, nil
+	return uid, grafanaHiddenSource(ctx, uid, key, grafanaRawRecheck, func() (string, string, error) {
+		return grafanadb.EnsureRawReader(ctx, h.db, areas, pw)
+	})
 }
 
 // grafanaAreaState: Einrichtung der Platzhalter-Quellen (sie müssen in Grafana stehen, bevor eine Seite geladen wird).
@@ -233,6 +254,9 @@ func (h *Handler) grafanaAreaPlaceholders(ctx context.Context, rawPath string) {
 	needed := strings.Contains(lp, grafanaMaterialUID) || strings.Contains(lp, grafanaWartungUID)
 	grafanaAreaState.run(h, ctx, needed, "grafana: datenquellen der fachbereiche nicht eingerichtet", func(ctx context.Context) error {
 		for _, def := range grafanaAreas {
+			if def.ds == "" {
+				continue
+			}
 			if err := grafanaEnsureSource(ctx, def.ds, def.name, grafanadb.StatRole, pw); err != nil {
 				return err
 			}

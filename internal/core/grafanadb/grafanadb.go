@@ -67,12 +67,19 @@ var areaRules = []struct {
 	{"maintenance_task_pending_parts", AreaStock}, {"infrastructure_pending_parts", AreaStock},
 	{"gauge", AreaGauge},
 	{"due_shifts", AreaGauge}, // verlegte Termine, auch die der Messmittel
+	{"cost_center_rates", AreaCost},
 }
 
-// areaColumns: einzelne Spalten. areaMixed: Sammelspalten, die Angaben aus jedem Bereich tragen können.
+// areaColumns: einzelne Spalten, zusätzlich zur Regel der Tabelle. areaMixed: Sammelspalten, die Angaben aus jedem Bereich tragen können.
 var areaColumns = map[string]Area{
 	"spare_parts.stock_qty":          AreaStock,
 	"tooling_uses.qty":               AreaStock, // Kleinteile im Einsatz
+	"tooling_items.price":            AreaCost,
+	"tooling_events.cost":            AreaCost,
+	"tooling_events.before":          AreaCost, // enthält den früheren Betrag
+	"tooling_part_events.cost":       AreaCost,
+	"tooling_part_events.before":     AreaCost,
+	"project_budgets.labor_plan":     AreaCost, // geteilt durch labor_hours ergibt es den Stundensatz
 	"record_history.old_value":       areaMixed,
 	"record_history.new_value":       areaMixed,
 	"record_history.message":         areaMixed,
@@ -116,7 +123,7 @@ func areaIn(a Area, areas []Area) bool {
 	case "":
 		return true
 	case areaMixed:
-		return slices.Contains(areas, AreaStock) && slices.Contains(areas, AreaPurchase) && slices.Contains(areas, AreaGauge)
+		return !slices.ContainsFunc(allAreas, func(a Area) bool { return !slices.Contains(areas, a) })
 	}
 	return slices.Contains(areas, a)
 }

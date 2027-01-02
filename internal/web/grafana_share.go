@@ -27,7 +27,7 @@ const grafanaSealKey = "pdhRechte"
 type grafanaSeal struct {
 	Person bool `json:"person"`
 	Load   bool `json:"load"`
-	// Area: Lager, Bestellungen, Messmittel (Reihenfolge wie grafanaAreas). Eine Aufnahme sagt nicht, welche Abteilungen sie
+	// Area: Lager, Bestellungen, Messmittel, Werkzeugkosten (Reihenfolge wie grafanaAreas). Eine Aufnahme sagt nicht, welche Abteilungen sie
 	// zeigt: Zum Ansehen zählt das Recht überall.
 	Area   [grafanaAreaCount]bool `json:"fach"`
 	Hidden bool                   `json:"-"` // nennt eine Quelle, die nur das PDH einsetzt
@@ -201,17 +201,13 @@ func grafanaSQLSeal(x any) grafanaSeal {
 	case string:
 		s = grafanaSeal{Person: grafanaPersonSQLRe.MatchString(t), Load: grafanaLoadSQLRe.MatchString(t)}
 		for i, re := range grafanaAreaSQLRe {
-			s.Area[i] = re.MatchString(t)
+			s.Area[i] = re != nil && re.MatchString(t) // Werkzeugkosten haben kein Schema: grafanaUnproven
 		}
 	}
 	return s
 }
 
-// grafanaStatSQLRe: Abfrage an die geprüften Sichten. Deren Leserollen kennen die Fachbereiche nicht, und wer die Tabellen
-// liest („PDH“), kennt umgekehrt diese Sichten nicht.
-var grafanaStatSQLRe = regexp.MustCompile(`(?i)\bstat(_person|_load)?\s*\.`)
-
-// grafanaUnproven: trägt der Inhalt Werte, deren Abfragetext fehlt oder nicht an die geprüften Sichten geht? Dann lässt sich
+// grafanaUnproven: trägt der Inhalt Werte, deren Abfragetext fehlt oder nicht nur die geprüften Sichten liest (grafanaStatOnly)? Dann lässt sich
 // nicht ausschließen, dass sie aus einem Fachbereich stammen (freie Abfrage über „PDH“, umgerechnete Werte).
 func grafanaUnproven(x any) bool {
 	proven := func(e any) bool {
@@ -222,7 +218,7 @@ func grafanaUnproven(x any) bool {
 			case grafanaObj:
 				for _, f := range t {
 					if s, isText := f.val.(string); isText && strings.EqualFold(f.key, "executedQueryString") {
-						found, ok = true, ok && grafanaStatSQLRe.MatchString(s)
+						found, ok = true, ok && grafanaStatOnly(s)
 						continue
 					}
 					walk(f.val)
@@ -394,7 +390,7 @@ func grafanaSealSnapshot(ctx context.Context, body []byte, a grafanaAccess) ([]b
 		return body, no
 	}
 	if external && s != (grafanaSeal{}) {
-		return body, "Personenbezogene Auswertungen, Serverauslastung, Lager, Bestellungen und Kalibrierungen gehen nicht an einen fremden Dienst"
+		return body, "Personenbezogene Auswertungen, Serverauslastung, Lager, Bestellungen, Kalibrierungen und Werkzeugkosten gehen nicht an einen fremden Dienst"
 	}
 	d[grafanaSealKey] = s
 	var out bytes.Buffer
