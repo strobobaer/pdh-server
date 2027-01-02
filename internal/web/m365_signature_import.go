@@ -153,7 +153,7 @@ func departmentFromRule(patterns, words []string) (dept string, exact, ok bool) 
 			}
 			b.WriteByte(c)
 		}
-		return b.String(), true, b.Len() > 0
+		return b.String(), b.Len() > 0, b.Len() > 0
 	}
 	if len(words) == 1 && len(patterns) == 0 {
 		if v, found := cutDepartment(words[0]); found && v != "" && !strings.Contains(v, ",") {
@@ -500,7 +500,7 @@ func (h *Handler) M365SignatureImportWeb(w http.ResponseWriter, r *http.Request)
 
 // M365SignatureImportApplyWeb: POST /m365/signatures/import/apply – nur Ausgewähltes, immer inaktiv.
 func (h *Handler) M365SignatureImportApplyWeb(w http.ResponseWriter, r *http.Request) {
-	r.Body = http.MaxBytesReader(w, r.Body, sigImportMaxItems*(sigImportMaxClean*3)+1<<20)
+	r.Body = http.MaxBytesReader(w, r.Body, sigImportMaxFile)
 	if !h.signatureImportGate(w, r) {
 		return
 	}

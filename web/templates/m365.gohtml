@@ -26,7 +26,7 @@
 .m3-tools select{width:auto}
 .m3-tools input[type=color]{width:34px;height:28px;padding:2px;border:1px solid var(--border);border-radius:var(--r-1);background:var(--bg2);cursor:pointer}
 #m3-wysiwyg{width:100%;height:280px;border:1px solid var(--border);border-radius:8px;background:Canvas;color-scheme:light}
-.m3-frame{width:100%;min-height:200px;border:1px solid var(--border);border-radius:var(--r-2,8px);background:Canvas;color-scheme:light}
+{{if or .NewFrame .FromM365}}.m3-frame{width:100%;min-height:200px;border:1px solid var(--border);border-radius:var(--r-2,8px);background:Canvas;color-scheme:light}
 .m3-in{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:var(--sp-4,16px)}
 .m3-in form{display:grid;gap:8px;justify-items:start;align-content:start}
 .m3-in form > *{max-width:100%}
@@ -35,7 +35,7 @@
 .m3-pick{display:flex;gap:8px;align-items:center;font-weight:600;margin-bottom:8px;overflow-wrap:anywhere}
 .m3-notes{font-size:12px;margin:8px 0 0;padding-left:18px;overflow-wrap:anywhere}
 .m3-desc{font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 0}
-@media (max-width:900px){.m3-edit,.m3-form{grid-template-columns:1fr}}
+{{end}}@media (max-width:900px){.m3-edit,.m3-form{grid-template-columns:1fr}}
 </style>
 
 <div style="margin-bottom:14px">

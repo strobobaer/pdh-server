@@ -38,7 +38,7 @@ var (
 		"inventory_boms.gohtml":          2, // Stücklisten-Import (CSV/XLSX), kein Bild
 		"lab_detail.gohtml":              1, // Labor: Import-Datei (CSV/Excel)
 		"readings_import.gohtml":         1, // Messwerte aus Datei (CSV/Excel), kein Bild
-		"m365.gohtml":                    2, // Office-Vorlagen
+		"m365.gohtml":                    4, // Office-Vorlagen; Signaturen übernehmen (.json, .htm)
 		"server_config.gohtml":           1, // YAML
 		"app_devices.gohtml":             1, // PDH-App für Android (APK), kein Bild
 		"tia_block.gohtml":               1, // SCL/DB-Quelle
