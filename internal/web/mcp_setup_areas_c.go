@@ -47,6 +47,9 @@ func setupSignatures() setupArea {
 			if err := checkSignature(name, html); err != nil {
 				return id, uiError(err.Error())
 			}
+			if err := signatureLocked(r.Context(), tx, id); err != nil {
+				return id, uiError(err.Error())
+			}
 			return storeSignature(r.Context(), tx, id, name, dept, html, setupBool(state, "active"), getUser(r).ID)
 		},
 	}

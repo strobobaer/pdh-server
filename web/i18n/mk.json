@@ -11476,5 +11476,6 @@
  "Farben werden nur als #rrggbb angegeben.": "Боите се наведуваат само како #rrggbb.",
  "Unbekannte Ausrichtung.": "Непознато порамнување.",
  "Größe oder Abstand liegen außerhalb des erlaubten Bereichs.": "Големината или растојанието се надвор од дозволениот опсег.",
- "Das Logo steht höchstens einmal in der Signatur.": "Логото стои најмногу еднаш во потписот."
+ "Das Logo steht höchstens einmal in der Signatur.": "Логото стои најмногу еднаш во потписот.",
+ "übernommen am %s": "преземено на %s"
 }

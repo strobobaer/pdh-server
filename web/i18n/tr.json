@@ -11476,5 +11476,6 @@
  "Farben werden nur als #rrggbb angegeben.": "Renkler yalnızca #rrggbb olarak verilir.",
  "Unbekannte Ausrichtung.": "Bilinmeyen hizalama.",
  "Größe oder Abstand liegen außerhalb des erlaubten Bereichs.": "Boyut veya boşluk izin verilen aralığın dışında.",
- "Das Logo steht höchstens einmal in der Signatur.": "Logo imzada en fazla bir kez bulunur."
+ "Das Logo steht höchstens einmal in der Signatur.": "Logo imzada en fazla bir kez bulunur.",
+ "übernommen am %s": "%s tarihinde alındı"
 }

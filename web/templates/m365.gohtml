@@ -26,6 +26,15 @@
 .m3-tools select{width:auto}
 .m3-tools input[type=color]{width:34px;height:28px;padding:2px;border:1px solid var(--border);border-radius:var(--r-1);background:var(--bg2);cursor:pointer}
 #m3-wysiwyg{width:100%;height:280px;border:1px solid var(--border);border-radius:8px;background:Canvas;color-scheme:light}
+.m3-frame{width:100%;min-height:200px;border:1px solid var(--border);border-radius:var(--r-2,8px);background:Canvas;color-scheme:light}
+.m3-in{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:var(--sp-4,16px)}
+.m3-in form{display:grid;gap:8px;justify-items:start;align-content:start}
+.m3-in form > *{max-width:100%}
+.m3-in textarea{width:100%;min-height:90px;font-family:monospace;font-size:12px}
+.m3-item{border:1px solid var(--border);border-radius:var(--r-2,8px);padding:12px;margin-bottom:10px}
+.m3-pick{display:flex;gap:8px;align-items:center;font-weight:600;margin-bottom:8px;overflow-wrap:anywhere}
+.m3-notes{font-size:12px;margin:8px 0 0;padding-left:18px;overflow-wrap:anywhere}
+.m3-desc{font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 0}
 @media (max-width:900px){.m3-edit,.m3-form{grid-template-columns:1fr}}
 </style>
 
@@ -99,7 +108,15 @@
 {{if .CanManage}}
 <!-- ── Signaturen ── -->
 <div class="rec-pane" data-pane="signatures">
-  {{if .Edit}}
+  {{if .FromM365}}{{template "m3-import" .}}{{end}}
+  {{if and .Edit .Edit.Locked}}
+  <div class="card" style="margin-bottom:14px">
+    <div class="card-title"><span><i class="ti ti-lock"></i> {{.Edit.Name}}</span><a class="btn btn-small" href="?tab=signatures">Schließen</a></div>
+    <p class="rec-sub" style="margin-bottom:8px">{{.Edit.OriginText}}{{if .Edit.Department}} · Abteilung {{.Edit.Department}}{{end}}. Nur lesbar: Ändere die Signatur dort, wo sie gepflegt wird, und übernimm sie neu.</p>
+    {{.Edit.PreviewHTML}}
+    <p class="rec-sub" style="margin-top:6px">Die Ansicht zeigt die Platzhalter und lädt keine Bilder von fremden Adressen.</p>
+  </div>
+  {{else if .Edit}}
   <div class="card" style="margin-bottom:14px">
     <div class="card-title"><span><i class="ti ti-signature"></i> {{if .Edit.ID}}Signatur bearbeiten{{else}}Neue Signatur{{end}}</span><a class="btn btn-small" href="?tab=signatures">Schließen</a></div>
     <form method="post" action="/m365/signatures{{if .Edit.ID}}/{{.Edit.ID}}{{end}}" id="m3-sig-form">
@@ -160,13 +177,14 @@
   <div class="card" style="margin-bottom:14px">
     <div class="card-title"><span><i class="ti ti-list"></i> Signaturen</span><a class="btn btn-small btn-primary" href="?tab=signatures&sig=new"><i class="ti ti-plus"></i> Neue Signatur</a></div>
     {{range .Signatures}}
-      <div class="m3-sig{{if not .Active}} off{{end}}">
+      <div class="m3-sig{{if and (not .Active) (not .Locked)}} off{{end}}">
         <i class="ti ti-signature"></i>
         <div style="flex:1;min-width:180px"><b>{{.Name}}</b>
-          <div class="m3-meta">{{if .Department}}Abteilung {{.Department}}{{else}}alle übrigen{{end}} · {{.RuleLength}} von 5000 Zeichen · {{.Updated}}{{if not .Active}} · inaktiv{{end}}</div>
+          <div class="m3-meta">{{if .Department}}Abteilung {{.Department}}{{else}}alle übrigen{{end}} · {{.RuleLength}} von 5000 Zeichen · {{.Updated}}{{if and (not .Active) (not .Locked)}} · inaktiv{{end}}</div>
+          {{with .OriginText}}<div class="m3-meta"><i class="ti ti-cloud-download"></i> {{.}}</div>{{end}}
           {{if .TooLong}}<div style="color:var(--red);font-size:11px"><i class="ti ti-alert-circle"></i> zu lang für Exchange</div>{{end}}
         </div>
-        <a class="btn btn-small" href="?tab=signatures&sig={{.ID}}"><i class="ti ti-edit"></i> Bearbeiten</a>
+        <a class="btn btn-small" href="?tab=signatures&sig={{.ID}}">{{if .Locked}}<i class="ti ti-eye"></i> Ansehen{{else}}<i class="ti ti-edit"></i> Bearbeiten{{end}}</a>
         <form method="post" action="/m365/signatures/{{.ID}}/delete" style="margin:0" data-pdh-confirm="Signatur „{{.Name}}“ löschen?"><button class="btn btn-small" type="submit" title="Löschen"><i class="ti ti-trash"></i></button></form>
       </div>
     {{else}}
@@ -175,6 +193,7 @@
     {{if and .NewFrame .CanDesign}}<p class="rec-sub" style="margin-top:8px">Diese Signaturen gelten für Mails aus Outlook. Was unter den Mails des PDH steht, gestaltest du im <a href="/design?art=mail.general">Designer unter „Mail: Absender und Fußzeile“</a>.</p>{{end}}
   </div>
 
+  {{if not .FromM365}}
   <div class="card">
     <div class="card-title"><span><i class="ti ti-rocket"></i> In Outlook ausrollen</span></div>
     <ol class="hb-steps" style="font-size:13px;margin:0 0 10px">
@@ -187,6 +206,7 @@
     </div>
     <p class="rec-sub" style="margin-top:8px">Exchange hängt die Signatur beim Senden an jede Mail aus dem Unternehmen an – auch vom Handy. Im Entwurf ist sie nicht zu sehen. Antworten, in denen schon eine PDH-Signatur steht, bekommen keine zweite. Bilder lädt der Empfänger von ihrer Adresse: Hochgeladene Bilder sind unter der öffentlichen PDH-Adresse erreichbar – dafür muss das PDH von außen erreichbar sein.</p>
   </div>
+  {{end}}
 </div>
 
 <!-- ── Einstellungen ── -->
@@ -198,6 +218,15 @@
       <p style="font-size:12.5px;color:var(--muted)">Firmenname, Anschrift, Telefon und Website pflegst du in den <a href="/infrastructure" style="color:var(--accent)">Firmenstammdaten</a> (Infrastruktur → oberster Knoten → Reiter „Firma“). {Firmenanschrift}, {Firmentelefon} und {Website} stehen als fester Text in der Signatur-Regel – nach einer Änderung dort die Regel neu übertragen.</p>
     </div>
   </div>
+  {{if or .NewFrame .FromM365}}
+  <div class="card" style="max-width:680px;margin-bottom:14px" id="m3-source">
+    <div class="card-title"><span><i class="ti ti-signature"></i> E-Mail-Signaturen</span></div>
+    <form method="post" action="/m365/signatures/source">
+      <label style="display:flex;gap:8px;align-items:flex-start;font-size:13px"><input type="checkbox" name="m365" value="1" {{if .FromM365}}checked{{end}} style="margin-top:3px"> <span><b>Signaturen werden in Microsoft 365 gepflegt</b><br>Das PDH übernimmt sie von dort und zeigt sie nur an. Es überträgt nichts nach Microsoft 365: Exchange-Skript und „Werte nach Microsoft 365 übertragen“ sind dann gesperrt.</span></label>
+      <button class="btn btn-primary" type="submit" style="margin-top:10px"><i class="ti ti-device-floppy"></i> Speichern</button>
+    </form>
+  </div>
+  {{end}}
   <div class="card" style="max-width:680px">
     <div class="card-title"><span><i class="ti ti-brand-onedrive"></i> SharePoint-Bibliothek für Vorlagen</span></div>
     {{if not .GraphReady}}<p class="rec-sub">Zuerst unter Server-Einstellungen → Microsoft 365 Tenant-ID, Client-ID und Client-Secret eintragen.</p>{{end}}
@@ -213,6 +242,72 @@
 {{end}}
 {{end}}
 
+{{define "m3-import"}}{{$d := .}}
+{{if .Import}}
+<div class="card" style="margin-bottom:14px">
+  <div class="card-title"><span><i class="ti ti-cloud-download"></i> {{.Import.Title}}: Vorschau</span><a class="btn btn-small" href="/m365?tab=signatures">Abbrechen</a></div>
+  <p class="rec-sub" style="margin-bottom:10px">{{if .Import.Created}}Ausgelesen am {{.Import.Created}}. {{end}}Noch ist nichts gespeichert. Hake an, was du übernehmen willst. In Microsoft 365 ändert sich dadurch nichts.</p>
+  <form method="post" action="/m365/signatures/import/apply" data-pdh-confirm="Die angehakten Signaturen übernehmen?">
+    {{range $i, $s := .Import.Items}}
+    <div class="m3-item">
+      {{if or .Err .Own}}<div class="m3-pick"><i class="ti {{if .Err}}ti-alert-circle{{else}}ti-check{{end}}"></i> {{if .OriginName}}{{.OriginName}}{{else}}{{.Name}}{{end}}</div>
+      {{else}}<label class="m3-pick"><input type="checkbox" name="pick" value="{{$i}}"> {{if .OriginName}}{{.OriginName}}{{else}}Eingefügtes HTML{{end}} übernehmen</label>{{end}}
+      {{if .Err}}<p class="rec-sub">Nicht übernehmbar: {{.Err}}</p>{{end}}
+      {{if .State}}<p class="rec-sub" style="margin-bottom:6px">{{.State}}</p>{{end}}
+      {{if not (or .Err .Own)}}
+      <div class="m3-form" style="margin-bottom:8px">
+        <div class="form-group"><label class="form-label" for="m3-n{{$i}}">Name *</label><input id="m3-n{{$i}}" name="name_{{$i}}" class="form-input" required maxlength="200" value="{{.Name}}"></div>
+        <div class="form-group"><label class="form-label" for="m3-d{{$i}}">Gilt für</label>
+          <select id="m3-d{{$i}}" name="dept_{{$i}}" class="form-input"><option value="">alle (ohne eigene Abteilungs-Signatur)</option>
+            {{$found := false}}{{range $d.Departments}}{{if eq . $s.Dept}}{{$found = true}}{{end}}<option value="{{.}}" {{if eq . $s.Dept}}selected{{end}}>Abteilung {{.}}</option>{{end}}
+            {{if and .Dept (not $found)}}<option value="{{.Dept}}" selected>Abteilung {{.Dept}} (im PDH nicht vorhanden)</option>{{end}}
+          </select></div>
+        {{if $d.Import.Replace}}<div class="form-group wide"><label class="form-label" for="m3-i{{$i}}">Speichern als</label>
+          <select id="m3-i{{$i}}" name="into_{{$i}}" class="form-input"><option value="">neue Signatur</option>
+            {{range $d.Import.Replace}}<option value="{{.ID}}" {{if eq .ID $s.Into}}selected{{end}}>neuer Stand von „{{.Name}}“ ({{.Imported}})</option>{{end}}
+          </select></div>{{end}}
+      </div>
+      <input type="hidden" name="origin_{{$i}}" value="{{.Origin}}"><input type="hidden" name="source_{{$i}}" value="{{.OriginName}}">
+      <textarea name="html_{{$i}}" hidden aria-hidden="true">{{.HTML}}</textarea>
+      {{end}}
+      {{.Preview}}
+      {{if or .Notes .TooLong}}<ul class="m3-notes">{{range .Notes}}<li>{{.}}</li>{{end}}{{if .TooLong}}<li>Zu lang für Exchange: {{.Length}} von 5000 Zeichen. Übernehmen geht, ausrollen aus dem PDH nicht.</li>{{end}}</ul>{{end}}
+      {{if .Description}}<details style="margin-top:8px"><summary class="rec-sub">Beschreibung der Regel aus Exchange</summary><div class="m3-desc">{{.Description}}</div></details>{{end}}
+    </div>
+    {{end}}
+    {{if .Import.Usable}}<button class="btn btn-primary" type="submit"><i class="ti ti-check"></i> Ausgewählte übernehmen</button>{{end}}
+  </form>
+</div>
+{{else if not .Edit}}
+<div class="card" style="margin-bottom:14px">
+  <div class="card-title"><span><i class="ti ti-cloud-download"></i> Aus Microsoft 365 übernehmen</span></div>
+  <p class="rec-sub" style="margin-bottom:10px">Die Signaturen werden in Microsoft 365 gepflegt. Das PDH liest sie nur ein und überträgt nichts dorthin. Umstellen kannst du das im <a href="/m365?tab=settings">Reiter Einstellungen</a>.</p>
+  <div class="m3-in">
+    <form method="post" action="/m365/signatures/import?tab=signatures" enctype="multipart/form-data">
+      <b>Regeln in Exchange</b>
+      <ol class="hb-steps" style="font-size:13px;margin:0">
+        <li>Skript herunterladen und in PowerShell ausführen (<code>Connect-ExchangeOnline</code>, dann <code>.\pdh-signaturen-lesen.ps1</code>). Es liest nur und schreibt die Datei <code>pdh-signaturen-exchange.json</code>.</li>
+        <li>Diese Datei hier auswählen und die Vorschau ansehen.</li>
+      </ol>
+      <a class="btn btn-small" href="/m365/signatures/import-script"><i class="ti ti-download"></i> Skript zum Auslesen herunterladen</a>
+      <input type="hidden" name="kind" value="exchange">
+      <input type="file" name="file" required accept=".json,application/json" class="form-input" aria-label="Datei des Skripts">
+      <button class="btn btn-primary" type="submit"><i class="ti ti-eye"></i> Vorschau</button>
+    </form>
+    <form method="post" action="/m365/signatures/import?tab=signatures" enctype="multipart/form-data">
+      <b>Outlook oder anderes Werkzeug</b>
+      <p class="rec-sub">Outlook für Windows legt Signaturen als .htm-Datei ab, meist unter <code>%APPDATA%\Microsoft\Signatures</code> (je nach Sprache <code>Signaturen</code>).</p>
+      <input type="hidden" name="kind" value="html">
+      <input type="file" name="file" accept=".htm,.html,text/html" class="form-input" aria-label="Signatur als HTML-Datei">
+      <label class="form-label" for="m3-paste">oder HTML einfügen</label>
+      <textarea name="html" id="m3-paste" class="form-input" spellcheck="false" maxlength="1000000"></textarea>
+      <button class="btn btn-primary" type="submit"><i class="ti ti-eye"></i> Vorschau</button>
+    </form>
+  </div>
+</div>
+{{end}}
+{{end}}
+
 {{define "m3-template-fields"}}{{$t := .T}}
 <div class="form-group"><label class="form-label">Name</label><input name="name" class="form-input" maxlength="255" value="{{if $t}}{{$t.Name}}{{end}}" placeholder="leer = Dateiname"></div>
 <div class="form-group"><label class="form-label">Kategorie</label><input name="category" class="form-input" maxlength="100" list="m3-cats" value="{{if $t}}{{$t.Category}}{{end}}" placeholder="z. B. Briefe, Präsentationen"></div>
@@ -220,5 +315,5 @@
 {{end}}
 
 {{define "scripts"}}
-{{if .Edit}}<script src="{{uiURL "pdh-signature.js"}}"></script>{{end}}
+{{if .Edit}}{{if not .Edit.Locked}}<script src="{{uiURL "pdh-signature.js"}}"></script>{{end}}{{end}}
 {{end}}

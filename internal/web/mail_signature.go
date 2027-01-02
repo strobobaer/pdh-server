@@ -286,7 +286,9 @@ func loadListMailSignatures(h *Handler, ctx context.Context, uid string, _ Widge
 				who = s.Department
 			}
 			state := ""
-			if !s.Active {
+			if s.Locked {
+				state = tr(lang, "übernommen am %s", s.Imported)
+			} else if !s.Active {
 				state = tr(lang, "inaktiv")
 			} else if s.TooLong() {
 				state = tr(lang, "zu lang für Exchange")

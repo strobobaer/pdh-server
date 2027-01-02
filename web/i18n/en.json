@@ -11476,5 +11476,6 @@
  "Farben werden nur als #rrggbb angegeben.": "Colours are only given as #rrggbb.",
  "Unbekannte Ausrichtung.": "Unknown alignment.",
  "Größe oder Abstand liegen außerhalb des erlaubten Bereichs.": "Size or spacing is outside the permitted range.",
- "Das Logo steht höchstens einmal in der Signatur.": "The logo appears at most once in the signature."
+ "Das Logo steht höchstens einmal in der Signatur.": "The logo appears at most once in the signature.",
+ "übernommen am %s": "imported on %s"
 }

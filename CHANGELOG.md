@@ -16,6 +16,8 @@ im Kapitel „Versionen & Updates“ an.
 
 - Designer: Unter „Mail: Absender und Fußzeile“ gestaltest du eine eigene Signatur für die Mails des PDH: Ansprechpartner, Firma, Anschrift, Kontakt, Pflichtangaben, Logo, eigener Text und Trennlinie in beliebiger Reihenfolge, mit Vorschau. Ohne eigene Signatur bleibt die bisherige Fußzeile unverändert.
 - Vorlagen & Signaturen: Im Editor setzt „Aus dem Designer übernehmen“ die freigegebene Signatur mit Platzhaltern ein. Bestehende Signaturen ändern sich nicht von selbst; gespeichert und nach Microsoft 365 übertragen wird weiter nur von Hand.
+- Vorlagen & Signaturen: In den Einstellungen hakst du an, dass die Signaturen in Microsoft 365 gepflegt werden (ab Werk aus). Dann übernimmst du sie ins PDH: aus den Regeln in Exchange mit einem Skript, das nur liest, oder als HTML aus Outlook und anderen Werkzeugen. Du siehst vorher eine Vorschau und wählst jede Signatur einzeln aus.
+- Vorlagen & Signaturen: Übernommene Signaturen sind inaktiv, nur lesbar und tragen das Datum ihres Standes. Solange der Haken gesetzt ist, überträgt das PDH nichts nach Microsoft 365.
 - Startseite: Das Widget „E-Mail-Signaturen“ zeigt, welche Signatur gerade gilt und ob ein Entwurf in Arbeit ist.
 
 ## [0.82.545] – 2027-01-02
