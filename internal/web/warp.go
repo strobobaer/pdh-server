@@ -546,7 +546,7 @@ func (h *Handler) warpAccess(ctx context.Context) (*cfAccess, error) {
 
 // warpAddressErr: Ein Name der Cloudflare-Geräte lässt sich nicht als Adresse des PDH eintragen; dort käme niemand herein.
 func (h *Handler) warpAddressErr(ctx context.Context, updates map[string]string) error {
-	for _, k := range []string{cfHostKey, "PDH_PUBLIC_URL"} {
+	for _, k := range []string{cfHostKey, "PDH_PUBLIC_URL", appURLKey} {
 		host := updates[k]
 		if u, err := url.Parse(host); err == nil && u.Hostname() != "" {
 			host = u.Hostname()

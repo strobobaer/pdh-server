@@ -11445,6 +11445,7 @@
  "Wähle, welche Kacheln die App beim Öffnen zeigt, und ordne sie mit den Pfeilen. Jede Kachel ist ein Knopf. Was du nicht öffnen darfst, zeigt die App nicht.": "Избери кои плочки ги прикажува апликацијата при отворање и подреди ги со стрелките. Секоја плочка е копче. Апликацијата не го прикажува она што не смееш да го отвориш.",
  "Zuletzt gesetzt:": "Последно поставено:",
  "Zum Buchen einer Menge fehlt dir das Recht.": "Немаш право да книжиш количина.",
+<<<<<<< HEAD
  "Telefon, E-Mail und Website": "Телефон, е-пошта и веб-страница",
  "Pflichtangaben": "Задолжителни податоци",
  "Eigener Text": "Сопствен текст",
@@ -11491,4 +11492,8 @@
  "Größe oder Abstand liegen außerhalb des erlaubten Bereichs.": "Големината или растојанието се надвор од дозволениот опсег.",
  "Das Logo steht höchstens einmal in der Signatur.": "Логото стои најмногу еднаш во потписот.",
  "übernommen am %s": "преземено на %s"
+=======
+ "Adresse der Web-App: bitte mit https:// eingeben. Kamera und Push gehen sonst nicht.": "Адреса на веб-апликацијата: внеси ја со https://. Инаку камерата и push-известувањата не работат.",
+ "Adresse der Web-App: bitte einen anderen Namen als bei der öffentlichen Adresse eingeben, z. B. app.firma.de.": "Адреса на веб-апликацијата: внеси друго име од јавната адреса, на пр. app.firma.de."
+>>>>>>> origin/main
 }

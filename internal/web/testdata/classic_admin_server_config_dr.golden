@@ -107,8 +107,19 @@
     </div>
   
     <div class="sc-f">
-      <label for="f-PDH_SERVER_HOST">Lauscht auf
+      <label for="f-PDH_APP_URL">Adresse der Web-App
         <span class="sc-src file" title="in der Einstellungsdatei">Datei</span>
+        
+      </label>
+      
+        <input class="form-input" id="f-PDH_APP_URL" name="PDH_APP_URL" value=""   placeholder="">
+      
+      <div class="help"><code>PDH_APP_URL</code> – Zweite Adresse desselben PDH, z. B. https://app.firma.de. Sie öffnet direkt den Startbildschirm (Cockpit). Leer = aus.</div>
+    </div>
+  
+    <div class="sc-f">
+      <label for="f-PDH_SERVER_HOST">Lauscht auf
+        <span class="sc-src" title="Standardwert">Standard</span>
         <i class="ti ti-refresh sc-restart" title="wirkt nach Neustart"></i>
       </label>
       
@@ -119,22 +130,22 @@
   
     <div class="sc-f">
       <label for="f-PDH_SERVER_PORT">Port
-        <span class="sc-src" title="Standardwert">Standard</span>
+        <span class="sc-src env" title="von außen gesetzt">Umgebung</span>
         <i class="ti ti-refresh sc-restart" title="wirkt nach Neustart"></i>
       </label>
       
-        <input class="form-input" id="f-PDH_SERVER_PORT" name="PDH_SERVER_PORT" value="8090" inputmode="numeric"  placeholder="8090">
+        <input class="form-input" id="f-PDH_SERVER_PORT" name="PDH_SERVER_PORT" value="8090" inputmode="numeric" disabled placeholder="8090">
       
       <div class="help"><code>PDH_SERVER_PORT</code></div>
     </div>
   
     <div class="sc-f">
       <label for="f-PDH_SERVER_ENV">Betriebsart
-        <span class="sc-src env" title="von außen gesetzt">Umgebung</span>
+        <span class="sc-src db" title="in der Datenbank gespeichert">Datenbank</span>
         <i class="ti ti-refresh sc-restart" title="wirkt nach Neustart"></i>
       </label>
       
-        <select class="form-input" id="f-PDH_SERVER_ENV" name="PDH_SERVER_ENV" disabled>
+        <select class="form-input" id="f-PDH_SERVER_ENV" name="PDH_SERVER_ENV" >
           <option value="production" selected>production</option><option value="development" >development</option>
         </select>
       

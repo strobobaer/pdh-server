@@ -20,6 +20,14 @@ im Kapitel „Versionen & Updates“ an.
 - Vorlagen & Signaturen: Übernommene Signaturen sind inaktiv, nur lesbar und tragen das Datum ihres Standes. Solange der Haken gesetzt ist, überträgt das PDH nichts nach Microsoft 365.
 - Startseite: Das Widget „E-Mail-Signaturen“ zeigt, welche Signatur gerade gilt und ob ein Entwurf in Arbeit ist.
 
+## [0.82.548] – 2027-01-02
+
+### Neu
+
+- Server-Einstellungen: Im Reiter „Server“ trägst du unter „Adresse der Web-App“ eine zweite Adresse für dasselbe PDH ein, z. B. `https://app.firma.de`. Wer sie öffnet, landet direkt im Startbildschirm (Cockpit). Ohne Eintrag ändert sich nichts.
+- Cloudflare-Tunnel: Ist die Adresse der Web-App eingetragen, steht sie in der Liste der Ziele. Der Knopf „Einrichten“ legt Ziel und DNS-Eintrag an.
+- Passkeys: Liegt die Adresse der Web-App unter der öffentlichen Adresse (`app.firma.de` unter `firma.de`), gelten die vorhandenen Passkeys auch dort.
+
 ## [0.82.547] – 2027-01-02
 
 ### Geändert

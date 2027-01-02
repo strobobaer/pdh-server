@@ -174,7 +174,7 @@ func (h *Handler) ssoOffered(ctx context.Context) []ssoProvider {
 
 // ── Adressen der Rückkehr (7.3) ──────────────────────────────
 
-// ssoBases: PDH_PUBLIC_URL plus die „weiteren Adressen“ (nur Schema und Host, ohne Pfad).
+// ssoBases: PDH_PUBLIC_URL und PDH_APP_URL plus die „weiteren Adressen“ (nur Schema und Host, ohne Pfad).
 func (h *Handler) ssoBases(ctx context.Context) []string {
 	var out []string
 	add := func(raw string) {
@@ -188,6 +188,7 @@ func (h *Handler) ssoBases(ctx context.Context) []string {
 		}
 	}
 	add(h.mailConfig().PublicURL)
+	add(h.mailConfig().AppURL)
 	for _, l := range strings.Split(h.appSetting(ctx, ssoSettingExtra, ""), "\n") {
 		add(l)
 	}

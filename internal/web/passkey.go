@@ -72,7 +72,11 @@ func (h *Handler) passkeyRPFor(r *http.Request) (passkeyRP, bool) {
 	if !local {
 		return passkeyRP{}, false
 	}
-	return passkeyRPFrom(base)
+	rp, ok := passkeyRPFrom(base)
+	if ok {
+		rp = h.appPasskeyRP(rp)
+	}
+	return rp, ok
 }
 
 // passkeyAddrs: Adressen, unter denen Passkeys gehen (Hinweis auf der Zwei-Faktor-Seite).
