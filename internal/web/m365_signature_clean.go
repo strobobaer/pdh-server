@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -19,12 +20,15 @@ const (
 	sigImportMaxRaw   = 1 << 20  // Eingabe je Signatur
 	sigImportMaxClean = 40 << 10 // gesäubert gespeichert
 	sigImportMaxData  = 16 << 10 // eingebettetes Bild (data:)
+	sigImportMaxStyle = 4 << 10  // style-Angabe oder eine CSS-Regel
+	sigImportMaxRules = 16 << 10 // alle übernommenen CSS-Regeln zusammen
+	sigImportMaxDepth = 200      // offene Elemente
 )
 
 var sigTags = wordSet("a b strong i em u s strike sub sup small big p br div span font hr table thead tbody tfoot tr td th colgroup col caption ul ol li img h1 h2 h3 h4 h5 h6 blockquote center pre address")
 
 // sigDropTags fallen samt Inhalt weg; andere unbekannte Elemente verlieren nur ihre Hülle.
-var sigDropTags = wordSet("script style title head iframe frame frameset object embed applet input button select textarea svg math template noscript audio video link meta base xml")
+var sigDropTags = wordSet("script style title iframe frame frameset object embed applet input button select textarea svg math template noscript audio video link meta base xml")
 
 var sigAttrs = wordSet("href src alt title width height align valign border cellpadding cellspacing bgcolor color face size colspan rowspan dir style")
 
@@ -69,14 +73,20 @@ func decodeSignatureFile(raw []byte) (string, error) {
 
 type sigClassRule struct{ tag, class, style string }
 
+var errSigTooBig = fmt.Errorf("Die Signatur ist auch gesäubert zu groß (höchstens %d KB)", sigImportMaxClean>>10)
+
+// sigCleaner liest Stück für Stück und schreibt nur Erlaubtes. Bewusst ohne HTML-Baum: Der kann aus einer kleinen Eingabe
+// ein Vielfaches an Speicher machen. Ausgabe, offene Elemente und CSS-Regeln sind begrenzt.
 type sigCleaner struct {
-	out      strings.Builder
-	rules    []sigClassRule
-	active   bool // Skripte, Ereignisse, eingebettete Inhalte
-	lostImgs int
-	webImgs  map[string]string
-	insecure bool
-	badLinks int
+	out       strings.Builder
+	open      []string // geschriebene, noch offene Elemente
+	rules     []sigClassRule
+	ruleBytes int
+	active    bool // Skripte, Ereignisse, eingebettete Inhalte
+	lostImgs  int
+	webImgs   map[string]string
+	insecure  bool
+	badLinks  int
 }
 
 // cleanSignatureHTML liefert das gesäuberte HTML und Hinweise, was wegfiel oder zu beachten ist.
@@ -84,13 +94,11 @@ func cleanSignatureHTML(src string) (string, []string, error) {
 	if len(src) > sigImportMaxRaw {
 		return "", nil, fmt.Errorf("Die Signatur ist zu groß (höchstens %d KB)", sigImportMaxRaw>>10)
 	}
-	doc, err := html.Parse(strings.NewReader(src))
-	if err != nil {
-		return "", nil, errors.New("Das HTML der Signatur lässt sich nicht lesen")
-	}
 	c := &sigCleaner{webImgs: map[string]string{}}
-	c.collectStyles(doc)
-	c.node(doc)
+	c.collectStyles(src)
+	if err := c.run(src); err != nil {
+		return "", nil, err
+	}
 	out := strings.TrimSpace(sigBlankRe.ReplaceAllString(c.out.String(), "\n"))
 	var notes []string
 	if c.active {
@@ -103,14 +111,15 @@ func cleanSignatureHTML(src string) (string, []string, error) {
 		notes = append(notes, fmt.Sprintf("%d Bild(er) fehlen: Sie liegen nur auf dem bisherigen Rechner, in der Mail oder sind zu groß.", c.lostImgs))
 	}
 	if len(c.webImgs) > 0 {
-		n := "Bilder werden von fremden Adressen geladen (" + strings.Join(sortedKeys(c.webImgs), ", ") + "); die Vorschau hier lädt sie nicht."
+		hosts := sortedKeys(c.webImgs)
+		if len(hosts) > 10 {
+			hosts = append(hosts[:10], "…")
+		}
+		n := "Bilder werden von fremden Adressen geladen (" + strings.Join(hosts, ", ") + "); die Vorschau hier lädt sie nicht."
 		if c.insecure {
 			n += " Mindestens eines kommt ohne Verschlüsselung (http)."
 		}
 		notes = append(notes, n)
-	}
-	if len(out) > sigImportMaxClean {
-		return "", notes, fmt.Errorf("Die Signatur ist auch gesäubert zu groß (%d von höchstens %d KB)", len(out)>>10, sigImportMaxClean>>10)
 	}
 	if out == "" {
 		return "", notes, errors.New("Die Signatur enthält keinen übernehmbaren Inhalt")
@@ -119,24 +128,38 @@ func cleanSignatureHTML(src string) (string, []string, error) {
 }
 
 // collectStyles liest einfache Regeln (p, .Klasse, p.Klasse) aus <style>: Outlook legt dort Schrift und Abstände ab.
-func (c *sigCleaner) collectStyles(n *html.Node) {
-	if n.Type == html.ElementNode && n.Data == "style" && n.FirstChild != nil {
-		css := sigCommentRe.ReplaceAllString(n.FirstChild.Data, "")
-		for _, m := range sigRuleRe.FindAllStringSubmatch(css, 500) {
-			style := cleanSignatureStyle(m[2])
-			if style == "" {
+func (c *sigCleaner) collectStyles(src string) {
+	z := html.NewTokenizer(strings.NewReader(src))
+	for {
+		switch z.Next() {
+		case html.ErrorToken:
+			return
+		case html.StartTagToken:
+			if name, _ := z.TagName(); string(name) != "style" || z.Next() != html.TextToken {
 				continue
 			}
-			for _, sel := range strings.Split(m[1], ",") {
-				p := sigSelectorRe.FindStringSubmatch(strings.TrimSpace(sel))
-				if p != nil && (p[1] != "" || p[2] != "") && len(c.rules) < 200 {
+			css := sigCommentRe.ReplaceAllString(string(z.Raw()), "")
+			for _, m := range sigRuleRe.FindAllStringSubmatch(css, 500) {
+				if len(m[2]) > sigImportMaxStyle {
+					continue
+				}
+				style := cleanSignatureStyle(m[2])
+				if style == "" {
+					continue
+				}
+				for _, sel := range strings.Split(m[1], ",") {
+					p := sigSelectorRe.FindStringSubmatch(strings.TrimSpace(sel))
+					if p == nil || p[1] == "" && p[2] == "" {
+						continue
+					}
+					if len(c.rules) >= 200 || c.ruleBytes+len(style) > sigImportMaxRules {
+						return
+					}
+					c.ruleBytes += len(style)
 					c.rules = append(c.rules, sigClassRule{strings.ToLower(p[1]), p[2], style})
 				}
 			}
 		}
-	}
-	for k := n.FirstChild; k != nil; k = k.NextSibling {
-		c.collectStyles(k)
 	}
 }
 
@@ -174,53 +197,181 @@ func splitOutsideQuotes(s string) []string {
 	return append(out, s[start:])
 }
 
-func (c *sigCleaner) children(n *html.Node) {
-	for k := n.FirstChild; k != nil; k = k.NextSibling {
-		c.node(k)
+// sigVoidTags haben keinen Inhalt.
+var sigVoidTags = wordSet("br hr img col input embed frame link meta base")
+
+// sigCloses: Ein neues Element beendet ein offenes gleicher Ebene (fehlende Endmarken, z. B. <li>a<li>b); gesucht wird nur
+// bis zum umgebenden Element.
+var sigCloses = map[string]struct{ close, until map[string]bool }{
+	"p":  {wordSet("p"), wordSet("table td th li div blockquote")},
+	"li": {wordSet("li"), wordSet("ul ol")},
+	"td": {wordSet("td th"), wordSet("tr table")},
+	"th": {wordSet("td th"), wordSet("tr table")},
+	"tr": {wordSet("tr"), wordSet("table")},
+}
+
+func (c *sigCleaner) write(s string) error {
+	if c.out.Len()+len(s) > sigImportMaxClean {
+		return errSigTooBig
+	}
+	c.out.WriteString(s)
+	return nil
+}
+
+// closeTo schließt alles ab Stelle i.
+func (c *sigCleaner) closeTo(i int) error {
+	for len(c.open) > i {
+		if err := c.write("</" + c.open[len(c.open)-1] + ">"); err != nil {
+			return err
+		}
+		c.open = c.open[:len(c.open)-1]
+	}
+	return nil
+}
+
+func (c *sigCleaner) run(src string) error {
+	z := html.NewTokenizer(strings.NewReader(src))
+	skip, depth := "", 0 // Element, dessen Inhalt gerade wegfällt
+	for {
+		tt := z.Next()
+		switch tt {
+		case html.ErrorToken: // Ende der Eingabe
+			return c.closeTo(0)
+		case html.TextToken:
+			if skip == "" {
+				if len(z.Raw()) > 6*sigImportMaxClean {
+					return errSigTooBig
+				}
+				if err := c.write(html.EscapeString(string(z.Text()))); err != nil {
+					return err
+				}
+			}
+			continue
+		case html.StartTagToken, html.SelfClosingTagToken, html.EndTagToken:
+		default: // Kommentare (auch bedingte von Word), Dokumenttyp
+			continue
+		}
+		name, more := z.TagName()
+		tag := string(name)
+		if skip != "" {
+			if tag == skip {
+				if tt == html.EndTagToken {
+					depth--
+				} else if tt == html.StartTagToken {
+					depth++
+				}
+				if depth == 0 {
+					skip = ""
+				}
+			}
+			continue
+		}
+		if tt == html.EndTagToken {
+			if i := slices.Index(c.open, tag); i >= 0 {
+				for i = len(c.open) - 1; c.open[i] != tag; i-- {
+					if c.open[i] == "table" { // eine Endmarke in der Tabelle schließt nichts außerhalb
+						i = -1
+						break
+					}
+				}
+				if i >= 0 {
+					if err := c.closeTo(i); err != nil {
+						return err
+					}
+				}
+			}
+			continue
+		}
+		if sigDropTags[tag] {
+			switch tag {
+			case "style", "title", "meta", "link", "base", "xml":
+			default:
+				c.active = true
+			}
+			if !sigVoidTags[tag] && tt == html.StartTagToken {
+				skip, depth = tag, 1
+			}
+			continue
+		}
+		attrs := c.element(z, tag, more)
+		if attrs == nil {
+			continue
+		}
+		if cl, ok := sigCloses[tag]; ok {
+			for i := len(c.open) - 1; i >= 0 && !cl.until[c.open[i]]; i-- {
+				if cl.close[c.open[i]] {
+					if err := c.closeTo(i); err != nil {
+						return err
+					}
+					break
+				}
+			}
+		}
+		if err := c.write("<" + tag + *attrs + ">"); err != nil {
+			return err
+		}
+		if !sigVoidTags[tag] {
+			if len(c.open) >= sigImportMaxDepth {
+				return errors.New("Die Signatur ist zu tief verschachtelt")
+			}
+			c.open = append(c.open, tag)
+		}
 	}
 }
 
-func (c *sigCleaner) node(n *html.Node) {
-	switch n.Type {
-	case html.TextNode:
-		c.out.WriteString(html.EscapeString(n.Data))
-		return
-	case html.DocumentNode:
-		c.children(n)
-		return
-	case html.ElementNode:
-	default: // Kommentare (auch bedingte von Word), Dokumenttyp
-		return
-	}
-	tag := strings.ToLower(n.Data)
-	if sigDropTags[tag] {
-		switch tag {
-		case "style", "title", "head", "meta", "link", "base", "xml":
-		default:
-			c.active = true
-		}
-		return
-	}
-	if n.Namespace != "" || !sigTags[tag] {
-		c.children(n)
-		return
-	}
+// element liest die Attribute und gibt die erlaubten zurück; nil: nur die Hülle fällt weg, der Inhalt bleibt.
+func (c *sigCleaner) element(z *html.Tokenizer, tag string, more bool) *string {
 	attrs := map[string]string{}
 	var order []string
 	class := ""
-	for _, a := range n.Attr {
-		k := strings.ToLower(a.Key)
+	for more {
+		var key, val []byte
+		key, val, more = z.TagAttr()
+		k := string(key)
 		if strings.HasPrefix(k, "on") {
 			c.active = true
 		}
-		if k == "class" {
-			class = a.Val
+		if k == "class" && len(val) <= 1000 {
+			class = string(val)
 		}
-		if _, dup := attrs[k]; dup || a.Namespace != "" || !sigAttrs[k] || len(a.Val) > sigImportMaxData+64 && k != "src" {
+		if _, dup := attrs[k]; dup || !sigAttrs[k] || len(val) > sigImportMaxStyle && k != "src" || len(val) > sigImportMaxData {
 			continue
 		}
-		attrs[k] = a.Val
+		attrs[k] = string(val)
 		order = append(order, k)
+	}
+	if !sigTags[tag] {
+		return nil
+	}
+	switch tag {
+	case "a":
+		v, ok := attrs["href"]
+		if v = strings.TrimSpace(v); !sigLinkRe.MatchString(v) { // auch Sprungmarken von Word
+			if ok && v != "" {
+				c.badLinks++
+			}
+			return nil
+		}
+		attrs["href"] = v
+		delete(attrs, "src")
+	case "img":
+		v := strings.TrimSpace(attrs["src"])
+		switch {
+		case sigImgWebRe.MatchString(v):
+			lower := strings.ToLower(v)
+			host, _, _ := strings.Cut(strings.SplitN(lower, "//", 2)[1], "/")
+			c.webImgs[truncateRunes(host, 100)] = ""
+			c.insecure = c.insecure || strings.HasPrefix(lower, "http:")
+		case sigImgDataRe.MatchString(v):
+		default:
+			c.lostImgs++
+			return nil
+		}
+		attrs["src"] = v
+		delete(attrs, "href")
+	default:
+		delete(attrs, "href")
+		delete(attrs, "src")
 	}
 	if style := c.styleFor(tag, class, attrs["style"]); style != "" {
 		if _, ok := attrs["style"]; !ok {
@@ -230,54 +381,14 @@ func (c *sigCleaner) node(n *html.Node) {
 	} else {
 		delete(attrs, "style")
 	}
-	switch tag {
-	case "a":
-		if v, ok := attrs["href"]; ok {
-			if v = strings.TrimSpace(v); !sigLinkRe.MatchString(v) {
-				if v != "" {
-					c.badLinks++
-				}
-				c.children(n)
-				return
-			}
-			attrs["href"] = v
-		} else { // Sprungmarken von Word
-			c.children(n)
-			return
-		}
-		delete(attrs, "src")
-	case "img":
-		v := strings.TrimSpace(attrs["src"])
-		switch {
-		case sigImgWebRe.MatchString(v):
-			lower := strings.ToLower(v)
-			host, _, _ := strings.Cut(strings.SplitN(lower, "//", 2)[1], "/")
-			c.webImgs[host] = host
-			c.insecure = c.insecure || strings.HasPrefix(lower, "http:")
-		case len(v) <= sigImportMaxData && sigImgDataRe.MatchString(v):
-		default:
-			c.lostImgs++
-			return
-		}
-		attrs["src"] = v
-		delete(attrs, "href")
-	default:
-		delete(attrs, "href")
-		delete(attrs, "src")
-	}
-	c.out.WriteString("<" + tag)
+	var b strings.Builder
 	for _, k := range order {
 		if v, ok := attrs[k]; ok {
-			c.out.WriteString(" " + k + `="` + html.EscapeString(v) + `"`)
+			b.WriteString(" " + k + `="` + html.EscapeString(v) + `"`)
 		}
 	}
-	c.out.WriteString(">")
-	switch tag {
-	case "br", "hr", "img", "col":
-		return
-	}
-	c.children(n)
-	c.out.WriteString("</" + tag + ">")
+	out := b.String()
+	return &out
 }
 
 // styleFor: Angaben aus <style> zuerst, dann die des Elements – sie gehen vor.

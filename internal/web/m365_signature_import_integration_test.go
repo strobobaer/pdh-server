@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -67,6 +68,10 @@ func TestSignatureImport(t *testing.T) {
 		e.must(e.pool.QueryRow(e.ctx, `SELECT m::text FROM mail_signatures m WHERE id = $1::uuid`, own).Scan(&s))
 		return
 	}
+	stampOf := func(id string) (s string) {
+		e.must(e.pool.QueryRow(e.ctx, `SELECT `+sigStampSQL+` FROM mail_signatures m WHERE id = $1::uuid`, id).Scan(&s))
+		return
+	}
 	before, n0 := ownRow(), count()
 	rules := func(text string) []byte {
 		raw, err := json.Marshal(map[string]any{"format": sigImportFormat, "created": "02.01.2027 10:00", "rules": []any{
@@ -90,11 +95,12 @@ func TestSignatureImport(t *testing.T) {
 		t.Fatalf("Schalter: %s", loc(w))
 	}
 
-	// eingeschaltet: nichts mehr nach Microsoft 365
-	for _, c := range [][2]string{{"GET", "/m365/signatures/script"}, {"POST", "/m365/signatures/push"}} {
-		if w := e.do(boss, c[0], c[1], url.Values{}); w.Code != http.StatusSeeOther || !strings.Contains(loc(w), "überträgt deshalb nichts") {
-			t.Errorf("%s: %d %s", c[1], w.Code, loc(w))
-		}
+	// eingeschaltet: keine Signaturen mehr nach Microsoft 365; die Personenwerte bleiben möglich (hier ohne Verbindung)
+	if w := e.do(boss, "GET", "/m365/signatures/script", nil); w.Code != http.StatusSeeOther || !strings.Contains(loc(w), "überträgt deshalb keine Signaturen") {
+		t.Errorf("Exchange-Skript trotz Schalter: %d %s", w.Code, loc(w))
+	}
+	if w := e.do(boss, "POST", "/m365/signatures/push", url.Values{}); strings.Contains(loc(w), "gepflegt") {
+		t.Errorf("Werte übertragen ist gesperrt: %s", loc(w))
 	}
 	if w := e.do(boss, "GET", "/m365/signatures/import-script", nil); w.Code != http.StatusOK || strings.Contains(w.Body.String(), "New-TransportRule") {
 		t.Errorf("Skript zum Auslesen: %d", w.Code)
@@ -146,18 +152,50 @@ func TestSignatureImport(t *testing.T) {
 	}
 	e.must(tx.Rollback(e.ctx))
 
+	target := func(w *httptest.ResponseRecorder) string { // vorbelegtes Ziel samt gesehenem Stand
+		if m := regexp.MustCompile(`value="(` + id + `:[0-9a-f]{64})" selected`).FindStringSubmatch(w.Body.String()); m != nil {
+			return m[1]
+		}
+		return ""
+	}
 	// neuer Stand: wird vorgeschlagen und ersetzt nur nach Auswahl
 	w = upload(boss, "exchange", "a.json", rules("<p>neu %%DisplayName%%</p>"))
-	if !strings.Contains(w.Body.String(), "geändert seit der Übernahme") || !strings.Contains(w.Body.String(), `value="`+id+`" selected`) {
+	if !strings.Contains(w.Body.String(), "geändert seit der Übernahme") || target(w) == "" {
 		t.Error("neuer Stand nicht erkannt")
 	}
+	seen := target(w)
 	form.Set("html_0", "<p>neu {Name}</p>")
+	// zwei Auswahlen mit demselben Ziel: nichts wird gespeichert
+	form.Set("into_0", seen)
+	twice := url.Values{"pick": {"0", "1"}}
+	for k, v := range form {
+		if k != "pick" {
+			twice[k], twice[strings.TrimSuffix(k, "0")+"1"] = v, v
+		}
+	}
+	if w := e.do(boss, "POST", "/m365/signatures/import/apply", twice); !strings.Contains(loc(w), "denselben Stand") || count() != n0+1 {
+		t.Errorf("doppeltes Ziel: %s", loc(w))
+	}
+	// ohne Stand oder mit veralteter Vorschau: abgelehnt, auch wenn sich nur der Aktivstatus geändert hat
 	form.Set("into_0", id)
+	if w := e.do(boss, "POST", "/m365/signatures/import/apply", form); !strings.Contains(loc(w), "err=") {
+		t.Errorf("ohne Stand ersetzt: %s", loc(w))
+	}
+	form.Set("into_0", seen)
+	e.exec(`UPDATE mail_signatures SET active = true WHERE id = $1::uuid`, id)
+	if w := e.do(boss, "POST", "/m365/signatures/import/apply", form); !strings.Contains(loc(w), "inzwischen geändert") {
+		t.Errorf("veraltete Vorschau: %s", loc(w))
+	}
+	w = upload(boss, "exchange", "a.json", rules("<p>neu %%DisplayName%%</p>"))
+	if !strings.Contains(w.Body.String(), "jetzt aktiv, wird inaktiv") {
+		t.Error("Hinweis auf inaktiv fehlt")
+	}
+	form.Set("into_0", target(w))
 	if w := e.do(boss, "POST", "/m365/signatures/import/apply", form); !strings.Contains(loc(w), "1 auf neuen Stand") || count() != n0+1 {
 		t.Errorf("neuer Stand: %s", loc(w))
 	}
 	// eine eigene Signatur lässt sich auf diesem Weg nie ersetzen
-	form.Set("into_0", own)
+	form.Set("into_0", own+":"+strings.Repeat("0", 64))
 	if w := e.do(boss, "POST", "/m365/signatures/import/apply", form); !strings.Contains(loc(w), "err=") || ownRow() != before {
 		t.Errorf("eigene Signatur ersetzt: %s", loc(w))
 	}
@@ -165,6 +203,16 @@ func TestSignatureImport(t *testing.T) {
 	// Outlook-Datei
 	if w := upload(boss, "html", `C:\x\Standard.htm`, []byte("<p>Gr\xfc\xdfe</p>")); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Grüße") || !strings.Contains(w.Body.String(), "Ohne Platzhalter") {
 		t.Errorf("Outlook-Datei: %d %s", w.Code, loc(w))
+	}
+	// gleicher Dateiname: nur ein Hinweis, vorbelegt bleibt „neue Signatur“
+	file := url.Values{"pick": {"0"}, "name_0": {"Datei " + e.sfx}, "origin_0": {"html"}, "source_0": {"Standard.htm"}, "html_0": {"<p>{Name}</p>"}}
+	if w := e.do(boss, "POST", "/m365/signatures/import/apply", file); !strings.Contains(loc(w), "msg=") {
+		t.Fatalf("Datei übernehmen: %s", loc(w))
+	}
+	w = upload(boss, "html", "Standard.htm", []byte("<p>{First name} {Phone as link}</p>"))
+	if b := w.Body.String(); !strings.Contains(b, "Datei gleichen Namens") || regexp.MustCompile(`:[0-9a-f]{64}" selected`).MatchString(b) ||
+		!strings.Contains(b, "{Vorname}") || !strings.Contains(b, "CodeTwo-Angaben") {
+		t.Errorf("zweite Datei: %d", w.Code)
 	}
 	if w := upload(boss, "html", "a.exe", []byte("x")); w.Code != http.StatusSeeOther {
 		t.Errorf("falsche Endung: %d", w.Code)
@@ -176,8 +224,8 @@ func TestSignatureImport(t *testing.T) {
 		t.Errorf("Speichern nach dem Ausschalten: %s", loc(w))
 	}
 	e.do(boss, "POST", "/m365/signatures/source", url.Values{"m365": {"1"}})
-	form.Set("into_0", id)
-	if w := e.do(boss, "POST", "/m365/signatures/import/apply", form); !strings.Contains(loc(w), "inzwischen im PDH geändert") {
+	form.Set("into_0", id+":"+stampOf(id))
+	if w := e.do(boss, "POST", "/m365/signatures/import/apply", form); !strings.Contains(loc(w), "inzwischen geändert") {
 		t.Errorf("bearbeitete Signatur ersetzt: %s", loc(w))
 	}
 	if ownRow() != before {

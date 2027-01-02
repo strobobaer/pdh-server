@@ -8,6 +8,8 @@ import (
 	"html/template"
 	"net/http"
 	"strings"
+
+	"pdh/internal/modules/document"
 )
 
 const permCompanyEdit = "company.edit"
@@ -95,11 +97,7 @@ func (h *Handler) companyPanel(r *http.Request, p companyProfile, msg, errText s
 		CanBranding: h.hasPerm(r, "system.server_config"), Print: companyPrintFor(p), Message: msg, Error: errText}
 	d.Lang = h.requestLang(r)
 	d.Fiscal = h.companyFiscalView(ctx)
-	var actor *contactPerson
-	if u := getUser(r); u != nil {
-		actor = h.contactPersonFor(ctx, u.ID)
-	}
-	d.Footer = companyFooterHTML(p, actor)
+	d.Footer = h.mailFooterPreview(ctx, h.mailSpecFor(ctx, document.KindMailGeneral), actorIDOf(r)) // automatische Fußzeile oder eigene Signatur
 	if p.UpdatedBy != "" {
 		if c := h.contactPersonFor(ctx, p.UpdatedBy); c != nil {
 			d.UpdatedByName = c.Name

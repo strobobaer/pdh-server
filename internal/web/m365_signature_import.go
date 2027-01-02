@@ -30,6 +30,7 @@ const (
 	keySignaturesFromM365 = "m365_signatures_source" // "m365": dort gepflegt
 	sigImportMaxFile      = 4 << 20
 	sigImportMaxItems     = 100
+	sigRuleMaxRaw         = 4 * sigMaxHTML // Exchange erlaubt 5000 Zeichen, in UTF-8 höchstens 4 Byte je Zeichen
 	sigImportFormat       = "pdh-signaturen-exchange"
 	sigRulePrefix         = "PDH-Signatur:"
 )
@@ -38,7 +39,7 @@ func (h *Handler) signaturesFromM365(ctx context.Context) bool {
 	return h.getUpdateSetting(ctx, keySignaturesFromM365, "") == "m365"
 }
 
-var errSignatureExport = errors.New("Die Signaturen werden in Microsoft 365 gepflegt. Das PDH überträgt deshalb nichts dorthin (Reiter Einstellungen)")
+var errSignatureExport = errors.New("Die Signaturen werden in Microsoft 365 gepflegt. Das PDH überträgt deshalb keine Signaturen dorthin (Reiter Einstellungen)")
 
 // signatureExportBlocked: nach Microsoft 365 geht nur etwas, wenn das PDH führt. Ist der Schalter nicht lesbar, geht nichts.
 func (h *Handler) signatureExportBlocked(ctx context.Context) error {
@@ -132,6 +133,35 @@ func signatureFromExchange(src string) (string, []string) {
 	return out, sortedKeys(unknown)
 }
 
+// codeTwoFields: CodeTwo-Platzhalter mit Gegenstück. Die Namen stehen in der Herstellerliste, geschrieben werden sie in
+// geschweiften Klammern (https://www.codetwo.com/userguide/email-signatures-for-office-365/placeholders.htm, gelesen 02.01.2027).
+// Was dort „as link“ heißt, Bilder, eigene Attribute und die Marken {RT} haben hier kein Gegenstück.
+var codeTwoFields = map[string]string{
+	"First name": "Vorname", "Last name": "Nachname", "Display name": "Name", "E-mail": "E-Mail", "Title": "Position",
+	"Department": "Abteilung", "Phone": "Telefon", "Mobile": "Mobil", "Office": "Standort", "Company": "Firma",
+}
+
+var codeTwoRe = regexp.MustCompile(`\{/?[A-Za-z][A-Za-z0-9 .,'/()-]{0,80}\}`)
+
+// signatureFromCodeTwo übersetzt vor dem Säubern (Platzhalter stehen auch in Bildadressen). Unbekanntes bleibt und wird genannt.
+func signatureFromCodeTwo(src string) (string, []string) {
+	pdh, left := map[string]bool{}, map[string]string{}
+	for _, f := range sigFields {
+		pdh[f.Key] = true
+	}
+	out := codeTwoRe.ReplaceAllStringFunc(src, func(m string) string {
+		name := m[1 : len(m)-1]
+		if k, ok := codeTwoFields[name]; ok {
+			return "{" + k + "}"
+		}
+		if !pdh[name] && len(left) < 30 {
+			left[m] = ""
+		}
+		return m
+	})
+	return out, sortedKeys(left)
+}
+
 // departmentFromRule: „Department:^Vertrieb$“ → Vertrieb. exact: die Regel trifft genau diese Abteilung.
 func departmentFromRule(patterns, words []string) (dept string, exact, ok bool) {
 	if len(patterns) == 1 && len(words) == 0 {
@@ -222,8 +252,16 @@ func (i sigImportItem) TooLong() bool { return i.Length > sigMaxHTML }
 type sigImportView struct {
 	Title, Created string
 	Items          []sigImportItem
-	Replace        []mailSignatureRow // schon Übernommenes, seither unverändert
+	Replace        []sigReplace // schon Übernommenes, seither unverändert
 }
+
+// sigReplace: Ziel für „neuer Stand von …“. Value trägt den gesehenen Stand mit (Kennung:Prüfsumme der ganzen Zeile).
+type sigReplace struct {
+	ID, Name, Imported, Value string
+	Active                    bool
+}
+
+const sigStampSQL = `encode(sha256(convert_to(m::text, 'UTF8')), 'hex')`
 
 // Usable: mindestens eine Signatur lässt sich auswählen.
 func (v *sigImportView) Usable() bool {
@@ -258,18 +296,28 @@ func signatureFromRule(r sigRuleJSON, have []mailSignatureRow, fixed map[string]
 		it.Err = "Der Inhalt der Regel ist nicht lesbar."
 		return it
 	}
+	if len(raw) > sigRuleMaxRaw {
+		it.Err = "Der Inhalt der Regel ist länger, als Exchange erlaubt."
+		return it
+	}
 	src := string(raw)
 	own := strings.HasPrefix(r.Name, sigRulePrefix) || sigMarkerRe.MatchString(src)
 	if own {
+		same := false
 		for _, s := range have {
-			if signatureRuleHTML(s.HTML, fixed) == src || strings.HasPrefix(r.Name, sigRulePrefix) && strings.EqualFold(s.Name, it.Name) {
-				it.Own = true
+			if s.Origin != "" { // Übernommenes lässt sich immer auf den neuen Stand bringen
+				continue
 			}
+			it.Own = it.Own || signatureRuleHTML(s.HTML, fixed) == src
+			same = same || strings.EqualFold(s.Name, it.Name)
 		}
-		if it.Own {
+		switch {
+		case it.Own:
 			it.Notes = append(it.Notes, "Diese Regel stammt aus dem PDH; die Signatur steht hier schon und wird nicht doppelt angelegt.")
-		} else {
-			it.Notes = append(it.Notes, "Diese Regel stammt aus einem PDH, die Signatur gibt es hier aber nicht.")
+		case same:
+			it.Notes = append(it.Notes, "Diese Regel stammt aus dem PDH, ihr Inhalt weicht aber vom Stand im PDH ab. Übernehmen legt eine weitere Signatur an; die im PDH bleibt unverändert.")
+		default:
+			it.Notes = append(it.Notes, "Diese Regel stammt aus einem PDH; eine dort gestaltete Signatur mit diesem Namen gibt es hier nicht.")
 		}
 		src = sigMarkerRe.ReplaceAllString(src, "")
 	}
@@ -322,7 +370,11 @@ func (it *sigImportItem) fill(src string) {
 	if len(unknown) > 0 {
 		it.Notes = append(it.Notes, "Exchange-Felder ohne Platzhalter im PDH bleiben unverändert stehen: "+strings.Join(unknown, ", "))
 	}
-	if bad := unknownSigPlaceholders(out); len(bad) > 0 {
+	bad := unknownSigPlaceholders(out)
+	if it.Origin == "html" { // die übrigen nennt schon signatureFromCodeTwo
+		bad = slices.DeleteFunc(bad, codeTwoRe.MatchString)
+	}
+	if len(bad) > 0 {
 		it.Notes = append(it.Notes, "Kein Platzhalter des PDH, bleibt als Text stehen: "+strings.Join(bad, ", "))
 	}
 	it.HTML = out
@@ -332,19 +384,24 @@ func (it *sigImportItem) fill(src string) {
 func (h *Handler) finishImport(ctx context.Context, v *sigImportView, have []mailSignatureRow, uid string) {
 	values, _ := h.signatureValues(ctx, uid)
 	fixed := companyFixedPlaceholders(h.company(ctx))
-	sums := map[string]string{}
-	if rows, err := h.db.Query(ctx, `SELECT id::text, origin_sum FROM mail_signatures WHERE origin <> ''`); err == nil {
+	// Ersetzbar ist Übernommenes, das seither niemand im PDH bearbeitet hat – und genau in dem Stand, den diese Seite zeigt.
+	fresh := map[string]bool{}
+	if rows, err := h.db.Query(ctx, `SELECT id::text, html, name, department, active, `+sigStampSQL+` FROM mail_signatures m
+		WHERE origin <> '' AND origin_sum = encode(sha256(convert_to(html, 'UTF8')), 'hex')`); err == nil {
+		stamps := map[mailSignatureRow]string{}
 		for rows.Next() {
-			var id, sum string
-			if rows.Scan(&id, &sum) == nil {
-				sums[id] = sum
+			var s mailSignatureRow
+			var stamp string
+			if rows.Scan(&s.ID, &s.HTML, &s.Name, &s.Department, &s.Active, &stamp) == nil {
+				stamps[s] = stamp
 			}
 		}
 		rows.Close()
-	}
-	for _, s := range have {
-		if s.Origin != "" && sums[s.ID] == sigSum(s.HTML) {
-			v.Replace = append(v.Replace, s)
+		for _, s := range have {
+			if st := stamps[mailSignatureRow{ID: s.ID, HTML: s.HTML, Name: s.Name, Department: s.Department, Active: s.Active}]; st != "" {
+				fresh[s.ID] = true
+				v.Replace = append(v.Replace, sigReplace{ID: s.ID, Name: s.Name, Imported: s.Imported, Active: s.Active, Value: s.ID + ":" + st})
+			}
 		}
 	}
 	for i := range v.Items {
@@ -357,19 +414,24 @@ func (h *Handler) finishImport(ctx context.Context, v *sigImportView, have []mai
 		if it.Own {
 			continue
 		}
+		if it.Origin == "html" { // der Dateiname sagt nicht, welche Signatur gemeint ist („Standard.htm“ gibt es an jedem Platz)
+			if it.OriginName != "" && slices.ContainsFunc(have, func(s mailSignatureRow) bool { return s.Origin == "html" && s.OriginName == it.OriginName }) {
+				it.Notes = append(it.Notes, "Eine Datei gleichen Namens wurde schon übernommen. Soll diese hier den alten Stand ersetzen, wähle ihn unter „Speichern als“.")
+			}
+		}
 		matched := false
 		for _, s := range have {
-			if s.Origin == it.Origin && s.OriginName == it.OriginName && it.OriginName != "" {
+			if it.Origin == "exchange" && s.Origin == it.Origin && s.OriginName == it.OriginName {
 				matched = true
 				it.Name = s.Name
 				if it.Dept == "" {
 					it.Dept = s.Department
 				}
 				switch {
-				case s.HTML == it.HTML:
+				case fresh[s.ID] && s.HTML == it.HTML:
 					it.State = "unverändert seit der Übernahme vom " + s.Imported
 					it.Into = s.ID
-				case sums[s.ID] == sigSum(s.HTML):
+				case fresh[s.ID]:
 					it.State = "geändert seit der Übernahme vom " + s.Imported
 					it.Into = s.ID
 				default:
@@ -488,7 +550,11 @@ func (h *Handler) M365SignatureImportWeb(w http.ResponseWriter, r *http.Request)
 		if it.Name == "" {
 			it.Name = "Übernommene Signatur"
 		}
+		src, left := signatureFromCodeTwo(src)
 		it.fill(src)
+		if len(left) > 0 {
+			it.Notes = append(it.Notes, "CodeTwo-Angaben ohne Platzhalter im PDH bleiben unverändert stehen: "+strings.Join(left, ", "))
+		}
 		if it.Err == "" && !sigPlaceholderRe.MatchString(it.HTML) {
 			it.Notes = append(it.Notes, "Ohne Platzhalter: Name und Telefonnummer stehen fest im Text. Signaturen aus Outlook gelten meist nur für eine Person.")
 		}
@@ -517,6 +583,16 @@ func (h *Handler) M365SignatureImportApplyWeb(w http.ResponseWriter, r *http.Req
 	if len(picks) > sigImportMaxItems {
 		fail(errors.New("Zu viele Signaturen auf einmal"))
 		return
+	}
+	targets := map[string]bool{}
+	for _, p := range picks {
+		if into, _, _ := strings.Cut(r.PostFormValue("into_"+p), ":"); into != "" {
+			if targets[into] {
+				fail(errors.New("Nichts übernommen: Zwei Signaturen sollten denselben Stand ersetzen. Bitte neu einlesen und je Ziel nur eine wählen"))
+				return
+			}
+			targets[into] = true
+		}
 	}
 	created, replaced, same := 0, 0, 0
 	err := pgx.BeginFunc(r.Context(), h.db, func(tx pgx.Tx) error {
@@ -555,7 +631,7 @@ func (h *Handler) M365SignatureImportApplyWeb(w http.ResponseWriter, r *http.Req
 }
 
 // storeImportedSignature säubert noch einmal (das Formular kommt aus dem Browser) und speichert inaktiv. Ersetzt wird nur
-// eine früher übernommene Signatur, die seither niemand im PDH geändert hat.
+// eine früher übernommene Signatur, die noch genau so dasteht, wie die Vorschau sie gezeigt hat.
 func storeImportedSignature(ctx context.Context, tx pgx.Tx, in sigImportItem, uid string) (string, error) {
 	if in.Name == "" || len([]rune(in.Name)) > 200 || len([]rune(in.Dept)) > 100 || len([]rune(in.OriginName)) > 250 {
 		return "", errors.New("Bitte jeder Signatur einen Namen geben (höchstens 200 Zeichen, Abteilung höchstens 100)")
@@ -569,15 +645,16 @@ func storeImportedSignature(ctx context.Context, tx pgx.Tx, in sigImportItem, ui
 	}
 	sum := sigSum(src)
 	if in.Into != "" {
-		tag, err := tx.Exec(ctx, `UPDATE mail_signatures SET name = $2, department = $3, html = $4, active = false, origin = $5, origin_name = $6, origin_sum = $7,
+		id, stamp, _ := strings.Cut(in.Into, ":")
+		tag, err := tx.Exec(ctx, `UPDATE mail_signatures m SET name = $2, department = $3, html = $4, active = false, origin = $5, origin_name = $6, origin_sum = $7,
 				imported_at = now(), updated_at = now(), updated_by = $8::uuid
-			WHERE id::text = $1 AND origin <> '' AND origin_sum = encode(sha256(convert_to(html, 'UTF8')), 'hex')`,
-			in.Into, in.Name, in.Dept, src, in.Origin, in.OriginName, sum, uid)
+			WHERE id::text = $1 AND origin <> '' AND origin_sum = encode(sha256(convert_to(html, 'UTF8')), 'hex') AND `+sigStampSQL+` = $9`,
+			id, in.Name, in.Dept, src, in.Origin, in.OriginName, sum, uid, stamp)
 		if err != nil {
 			return "", err
 		}
 		if tag.RowsAffected() != 1 {
-			return "", errors.New("„" + in.Name + "“ wurde inzwischen im PDH geändert oder gelöscht. Bitte neu einlesen")
+			return "", errors.New("„" + in.Name + "“ wurde inzwischen geändert, neu übernommen oder gelöscht. Bitte neu einlesen")
 		}
 		return "replaced", nil
 	}
@@ -613,7 +690,7 @@ func signatureReadScript() string {
 # Ausführen in PowerShell mit dem Modul ExchangeOnlineManagement:
 #   Connect-ExchangeOnline; .\pdh-signaturen-lesen.ps1
 # Die Anmeldung braucht eine Rolle, die Transportregeln lesen darf.
-# Danach die Datei ` + sigImportFormat + `.json im PDH unter Vorlagen & Signaturen hochladen.
+# Danach die Datei ` + sigImportFormat + `-<Datum>.json im PDH unter Vorlagen & Signaturen hochladen.
 $ErrorActionPreference = 'Stop'
 if (-not (Get-Command Get-TransportRule -ErrorAction SilentlyContinue)) { Connect-ExchangeOnline }
 function Enc([string]$s) { [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($s)) }
@@ -640,7 +717,8 @@ foreach ($r in @(Get-TransportRule -ResultSize Unlimited)) {
   }
 }
 $out = @{ format = '` + sigImportFormat + `'; created = (Get-Date).ToString('dd.MM.yyyy HH:mm'); rules = @($rules) }
-$path = Join-Path (Get-Location).ProviderPath '` + sigImportFormat + `.json'
+$path = Join-Path (Get-Location).ProviderPath ('` + sigImportFormat + `-' + (Get-Date).ToString('yyyyMMdd-HHmmss') + '.json')
+if (Test-Path -LiteralPath $path) { throw ('Die Datei gibt es schon: ' + $path) }
 [IO.File]::WriteAllText($path, (ConvertTo-Json -InputObject $out -Depth 6), (New-Object Text.UTF8Encoding $false))
 Write-Host ('Gelesen: ' + $rules.Count + ' Regel(n) mit Signatur. Datei: ' + $path)
 `

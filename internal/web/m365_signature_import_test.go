@@ -3,10 +3,12 @@ package web
 import (
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -58,7 +60,64 @@ func TestCleanSignatureHTML(t *testing.T) {
 	if _, _, err := cleanSignatureHTML("<script>1</script>"); err == nil {
 		t.Error("leeres Ergebnis angenommen")
 	}
-	_, _, _ = cleanSignatureHTML(strings.Repeat("<div>", 100000)) // tiefe Schachtelung: kein Absturz
+}
+
+// Kleine Eingaben dürfen weder ein Vielfaches an Speicher noch an Ausgabe erzeugen.
+func TestCleanSignatureHTMLBounded(t *testing.T) {
+	var nested, css strings.Builder
+	for i := range 20000 {
+		fmt.Fprintf(&nested, "<b title=%d><p>", i)
+		fmt.Fprintf(&css, ".k%d{color:red;padding:%s}\n", i, strings.Repeat("1px ", 20))
+	}
+	wide := "<style>.k{padding:" + strings.Repeat("1px ", 900) + "}</style>" + strings.Repeat(`<p class="k">x</p>`, 30000)
+	for name, c := range map[string]struct {
+		src string
+		ok  bool
+	}{
+		"Formatierung und Absätze": {nested.String(), false},
+		"tief":                     {strings.Repeat("<div>", 150000), false},
+		"CSS-Regeln":               {"<style>" + css.String()[:900<<10] + "</style><p class=k1>x</p>", true},
+		"CSS vervielfacht":         {wide, false},
+		"Zeichen":                  {strings.Repeat("<", sigImportMaxRaw), false},
+		"Attribute":                {"<p " + strings.Repeat("a=1 ", 200000) + ">x</p>", true},
+		"Endmarken":                {"<p>x" + strings.Repeat("</b>", 200000), true},
+	} {
+		var m0, m1 runtime.MemStats
+		runtime.ReadMemStats(&m0)
+		start := time.Now()
+		out, _, err := cleanSignatureHTML(c.src)
+		runtime.ReadMemStats(&m1)
+		if (err == nil) != c.ok || len(out) > sigImportMaxClean {
+			t.Errorf("%s: %v, %d Byte", name, err, len(out))
+		}
+		if mb := (m1.TotalAlloc - m0.TotalAlloc) >> 20; mb > 64 || time.Since(start) > 10*time.Second {
+			t.Errorf("%s: %d MB in %s", name, mb, time.Since(start))
+		}
+	}
+}
+
+// Fehlende Endmarken und Tabellen behalten ihren Aufbau.
+func TestCleanSignatureHTMLStructure(t *testing.T) {
+	for in, want := range map[string]string{
+		"<ul><li>a<li>b</ul>c":      "<ul><li>a</li><li>b</li></ul>c",
+		"<p>a<p>b":                  "<p>a</p><p>b</p>",
+		"<p>a<br>b<br/>c</p></div>": "<p>a<br>b<br>c</p>",
+		"<table><tr><td>a<td>b<tr><td><table><tr><td>i</table></table>": "<table><tr><td>a</td><td>b</td></tr><tr><td><table><tr><td>i</td></tr></table></td></tr></table>",
+		"<div><table><tr><td>x</div>y</td></tr></table></div>":          "<div><table><tr><td>xy</td></tr></table></div>",
+		"<b><i>a</b>b": "<b><i>a</i></b>b",
+	} {
+		if out, _, err := cleanSignatureHTML(in); err != nil || out != want {
+			t.Errorf("%s\n= %s (%v)\nerwartet %s", in, out, err, want)
+		}
+	}
+}
+
+func TestSignatureFromCodeTwo(t *testing.T) {
+	out, left := signatureFromCodeTwo(`<style>p{margin:0}</style>{First name} {Last name} {Title} {E-mail} {Phone as link} {RT}{Mobile}{/RT} {Vorname} {Name}`)
+	if out != `<style>p{margin:0}</style>{Vorname} {Nachname} {Position} {E-Mail} {Phone as link} {RT}{Mobil}{/RT} {Vorname} {Name}` ||
+		strings.Join(left, "|") != "{/RT}|{Phone as link}|{RT}" {
+		t.Errorf("= %s %v", out, left)
+	}
 }
 
 func TestSignatureStyleValues(t *testing.T) {
@@ -128,6 +187,15 @@ func TestSignatureFromRule(t *testing.T) {
 	if it := signatureFromRule(own, have, fixed); !it.Own || len(it.Notes) != 1 || it.HTML != "<p>{Name}</p>" {
 		t.Errorf("eigene Regel: %+v", it)
 	}
+	// gleicher Name, anderer Inhalt: wählbar, mit Hinweis
+	diff := []mailSignatureRow{{ID: "1", Name: "Standard", HTML: "<p>anders</p>"}}
+	if it := signatureFromRule(own, diff, fixed); it.Own || !strings.Contains(strings.Join(it.Notes, " "), "weicht aber vom Stand im PDH ab") {
+		t.Errorf("eigene Regel mit anderem Inhalt: %+v", it)
+	}
+	// schon Übernommenes zählt nicht als eigene Gestaltung, auch bei gleichem Inhalt
+	if it := signatureFromRule(own, []mailSignatureRow{{ID: "1", Name: "Standard", HTML: "<p>{Name}</p>", Origin: "exchange"}}, fixed); it.Own {
+		t.Errorf("übernommene Regel: %+v", it)
+	}
 	if it := signatureFromRule(own, nil, fixed); it.Own || it.HTML != "<p>{Name}</p>" || it.Name != "Standard" || len(it.Notes) != 1 {
 		t.Errorf("eigene Regel, hier unbekannt: %+v", it)
 	}
@@ -166,7 +234,7 @@ func TestSignatureReadScriptOnlyReads(t *testing.T) {
 	s := signatureReadScript()
 	for _, m := range regexp.MustCompile(`\b([A-Z][a-z]+)-([A-Z][A-Za-z]+)\b`).FindAllString(regexp.MustCompile(`(?m)^#.*$`).ReplaceAllString(s, ""), -1) {
 		switch m {
-		case "Get-TransportRule", "Get-Command", "Get-Location", "Get-Date", "Connect-ExchangeOnline", "Where-Object", "ForEach-Object", "New-Object", "Join-Path", "ConvertTo-Json", "Write-Host":
+		case "Get-TransportRule", "Get-Command", "Get-Location", "Get-Date", "Connect-ExchangeOnline", "Where-Object", "ForEach-Object", "New-Object", "Join-Path", "Test-Path", "ConvertTo-Json", "Write-Host":
 		default:
 			t.Errorf("unerwarteter Befehl %s", m)
 		}
@@ -204,7 +272,11 @@ func TestSignatureReadScriptRuns(t *testing.T) {
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("%s: %v\n%s", shell, err, out)
 		}
-		raw, err := os.ReadFile(filepath.Join(dir, sigImportFormat+".json"))
+		files, _ := filepath.Glob(filepath.Join(dir, sigImportFormat+"-*.json"))
+		if len(files) != 1 {
+			t.Fatalf("%s: %v", shell, files)
+		}
+		raw, err := os.ReadFile(files[0])
 		if err != nil || !json.Valid(raw) {
 			t.Fatalf("%s: %v", shell, err)
 		}
@@ -228,15 +300,13 @@ func TestM365ImportRenders(t *testing.T) {
 	d := M365PageData{Tab: "signatures", CanManage: true, FromM365: true, Departments: []string{"Lager"}, Signatures: []mailSignatureRow{{ID: "s1", Name: "A", Origin: "exchange", OriginName: "Regel A", Imported: "02.01.2027 10:00", Locked: true}}}
 	d.NewFrame = true
 	out := renderPage(t, tmpl, "m365", d)
-	for _, want := range []string{"/m365/signatures/import-script", `name="m365" value="1" checked`, "Stand aus Microsoft 365 vom 02.01.2027", "Ansehen"} {
+	for _, want := range []string{"/m365/signatures/import-script", `name="m365" value="1" checked`, "Stand aus Microsoft 365 vom 02.01.2027", "Ansehen", "/m365/signatures/push"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("%q fehlt", want)
 		}
 	}
-	for _, bad := range []string{`href="/m365/signatures/script"`, "/m365/signatures/push"} {
-		if strings.Contains(out, bad) {
-			t.Errorf("%q wird trotz Microsoft 365 angeboten", bad)
-		}
+	if strings.Contains(out, `href="/m365/signatures/script"`) {
+		t.Error("das Exchange-Skript wird trotz Microsoft 365 angeboten")
 	}
 	d.Import = &sigImportView{Title: "T", Items: []sigImportItem{
 		{Name: "N", OriginName: "R1", Origin: "exchange", HTML: `<p>x</p></textarea><script>1</script>`, Dept: "Vertrieb", Preview: sigSafeFrame(`"><script>2</script>`, nil)},

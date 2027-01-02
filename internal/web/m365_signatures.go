@@ -412,10 +412,6 @@ func (h *Handler) M365PushEntraWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	if err := h.signatureExportBlocked(ctx); err != nil {
-		m365Back(w, r, "signatures", "", "", err)
-		return
-	}
 	if !h.microsoftAppConfigured() {
 		m365Back(w, r, "signatures", "", "", errors.New("Microsoft 365 ist nicht eingerichtet (Server-Einstellungen → Microsoft 365)"))
 		return

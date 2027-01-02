@@ -4811,17 +4811,18 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <div class="hb-howto" id="hb-signatur-uebernehmen"><b><i class="ti ti-cloud-download"></i> So übernimmst du Signaturen aus Microsoft 365</b>
     <p>Pflegt ihr die Signaturen in Microsoft 365, in Outlook oder mit einem anderen Werkzeug? Dann hake im Reiter <b>Einstellungen</b> <b>Signaturen werden in Microsoft 365 gepflegt</b> an und drücke <b>Speichern</b>. Im Reiter <b>Signaturen</b> erscheint <b>Aus Microsoft 365 übernehmen</b>.</p>
     <ol class="hb-steps">
-      <li><b>Regeln in Exchange:</b> das <b>Skript zum Auslesen herunterladen</b> und in PowerShell ausführen: <code>Connect-ExchangeOnline</code>, dann <code>.\pdh-signaturen-lesen.ps1</code>. Es ändert in Exchange nichts und schreibt die Datei <code>pdh-signaturen-exchange.json</code>. Diese Datei hier auswählen.</li>
+      <li><b>Regeln in Exchange:</b> das <b>Skript zum Auslesen herunterladen</b> und in PowerShell ausführen: <code>Connect-ExchangeOnline</code>, dann <code>.\pdh-signaturen-lesen.ps1</code>. Es ändert in Exchange nichts und schreibt eine neue Datei, z. B. <code>pdh-signaturen-exchange-20270102-101500.json</code>. Diese Datei hier auswählen.</li>
       <li><b>Outlook oder anderes Werkzeug:</b> die Signatur als .htm- oder .html-Datei auswählen oder ihr HTML einfügen.</li>
+      <li><b>CodeTwo Email Signatures 365:</b> die Vorlage im Editor öffnen, im Menüband <b>HTML source</b> drücken und den Code als HTML-Datei speichern, oder alles markieren, kopieren und hier einfügen (<a href="https://www.codetwo.com/userguide/email-signatures-for-office-365/source-editing.htm" target="_blank" rel="noopener">Anleitung des Herstellers</a>, Stand 02.01.2027). Dateien aus <b>Save as file</b> (.c2cf, .c2tf) kann das PDH nicht lesen.</li>
       <li><b>Vorschau</b> drücken. Gespeichert ist noch nichts. Unter jeder Signatur steht, was nicht mitkommt oder anders ist.</li>
       <li>Anhaken, was du übernehmen willst. Name und Abteilung prüfen, dann <b>Ausgewählte übernehmen</b>.</li>
     </ol>
     <ul>
-      <li>Übernommenes ist inaktiv und hier nur lesbar. Die Liste zeigt, von wann der Stand ist. Nach einer Änderung in Microsoft 365 liest du neu ein und wählst unter <b>Speichern als</b> den neuen Stand.</li>
+      <li>Übernommenes ist inaktiv und hier nur lesbar. Auch ein neuer Stand setzt die Signatur auf inaktiv. Die Liste zeigt, von wann der Stand ist. Nach einer Änderung in Microsoft 365 liest du neu ein und wählst unter <b>Speichern als</b> den neuen Stand.</li>
       <li>Signaturen, die im PDH entstanden sind, werden nie überschrieben. Regeln, die das PDH selbst angelegt hat, erkennt es und legt sie nicht doppelt an.</li>
-      <li>Felder wie <code>%%DisplayName%%</code> werden zu Platzhaltern wie <code>{Name}</code>. Was das PDH nicht kennt, bleibt stehen und wird genannt.</li>
+      <li>Felder wie <code>%%DisplayName%%</code> werden zu Platzhaltern wie <code>{Name}</code>. Auch CodeTwo-Felder wie <code>{First name}</code>, <code>{Phone}</code> oder <code>{E-mail}</code> werden übersetzt. Was das PDH nicht kennt, zum Beispiel <code>{Phone as link}</code> oder <code>{RT}</code>, bleibt stehen und wird genannt.</li>
       <li>Skripte, Formulare und eingebettete Inhalte werden entfernt. Bilder, die nur auf dem Rechner oder in der Mail liegen, fehlen danach. Bilder von fremden Adressen bleiben, mit Hinweis.</li>
-      <li>Solange der Haken gesetzt ist, überträgt das PDH nichts nach Microsoft 365. Ohne den Haken kannst du Übernommenes bearbeiten und aktiv setzen. Auch dann geht nach Microsoft 365 erst etwas, wenn jemand das <b>Exchange-Skript</b> herunterlädt und dort ausführt.</li>
+      <li>Solange der Haken gesetzt ist, überträgt das PDH keine Signaturen nach Microsoft 365. <b>Werte nach Microsoft 365 übertragen</b> (Telefon, Position, Abteilung …) bleibt möglich. Ohne den Haken kannst du Übernommenes bearbeiten und aktiv setzen. Auch dann kommt eine Signatur erst nach Microsoft 365, wenn jemand das <b>Exchange-Skript</b> herunterlädt und dort ausführt.</li>
       <li>Die Datei aus Exchange kann Mailadressen aus den Regeln enthalten. Lösche sie nach dem Übernehmen.</li>
     </ul></div>
   <div class="hb-howto"><b><i class="ti ti-shield-lock"></i> Für Administratoren: einmalige Einrichtung</b>
