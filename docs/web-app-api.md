@@ -21,3 +21,9 @@ Quelle im Server: `internal/web/app_web.go` (Anmeldung), `app_web_package.go` (A
 - `app.use` ist nicht nötig. Melden darf, wer es auch am PC darf. `app.forms` gilt weiter.
 - `GET /me` enthält zusätzlich `web`: `desktop` (darf ins volle PDH) und `db_key` (Schlüssel für den Speicher dieser
   Person im Browser; nicht im Browser ablegen).
+
+## 3. Anlage öffnen
+
+`GET /app/web/?a=<Anlagen-ID>` öffnet die Web-App (ab 1.9.1) bei dieser Anlage. Dorthin leitet `/a/<id>`, das Ziel der
+QR-Codes, die Instandhaltung an Handy und Tablet weiter (`asset_app.go`). `/a/<id>?ansicht=pdh` zeigt immer die Infoseite. `web.desktop` ist
+unter der normalen Adresse des PDH für alle `true`.
