@@ -16,6 +16,13 @@ im Kapitel „Versionen & Updates“ an.
 
 - App und Web-App: weicher Übergang beim Öffnen. Die Anmeldeseite der Web-App geht in ein Bild über, daraus blendet der Startbildschirm auf. Unter Server-Einstellungen → Erscheinungsbild → „Startbild der App“ stellst du Bild, Eindimmen, Halten, Ausdimmen und Transparenz ein. Ohne eigenes Bild gilt das Hintergrundbild. Die App braucht dafür Version 1.9.2; lade für die Web-App die neue ZIP-Datei hoch.
 
+## [0.82.551] – 2027-01-02
+
+### Geändert
+
+- QR-Code an der Anlage: Wer zur Instandhaltung gehört, angemeldet ist und mit Handy oder Tablet scannt, kommt jetzt direkt zur Anlage in der Web-App, mit ihren offenen Vorgängen zum Bearbeiten. Die gedruckten QR-Codes bleiben gültig. Nötig ist die Web-App ab 1.9.1 unter Verwaltung → App-Geräte. Für alle anderen bleibt es wie bisher: ohne Anmeldung die Meldeseite, sonst die Infoseite.
+- Web-App: An der Anlage öffnet „Alles im PDH“ die bisherige Infoseite, z. B. zum Rüsten oder für ein Ticket.
+
 ## [0.82.550] – 2027-01-02
 
 ### Behoben
