@@ -582,7 +582,35 @@
     {{if .Brand.WorkBG}}<form method="post" action="/admin/branding/work-bg/delete" style="margin-top:6px" data-pdh-confirm="{{t "Hintergrundbild entfernen?"}}"><button class="btn btn-small" type="submit"><i class="ti ti-trash"></i> {{t "Entfernen"}}</button></form>{{end}}
   </div>
 </div>
-{{end}}<div class="card" id="login-bg" style="margin-top:12px">
+{{end}}<div class="card" id="start-image" style="margin-top:12px">
+  <div class="card-title"><span><i class="ti ti-photo"></i> {{t "Startbild der App"}}</span><span class="sc-sub">{{t "Bild zwischen Anmeldung und Startbildschirm"}}</span></div>
+  <div class="br-slot">
+    <div class="br-prev">{{if .Brand.StartURL}}<img src="{{.Brand.StartURL}}" alt="{{t "Startbild der App"}}">{{else}}<span class="none">{{t "kein Bild – beim Öffnen erscheint das Logo"}}</span>{{end}}</div>
+    {{if and (not .Brand.Start.Own) .Brand.StartURL}}<div class="sc-sub" style="margin-bottom:6px">{{t "Ohne eigenes Bild gilt das Hintergrundbild."}}</div>{{end}}
+    <div class="sc-sub" style="margin-bottom:8px">{{t "PNG, JPG oder WebP, höchstens 2 MB, mindestens 320×240 Pixel."}}</div>
+    <form method="post" action="/admin/branding/start-image/upload" enctype="multipart/form-data" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center" onsubmit="if(event.defaultPrevented)return false;return !(window.pdhImage&&pdhImage.submitForm(this,event.submitter))"{{if $.NewFrame}} data-settings-watch="Startbild der App Bild"{{end}}>
+      <input type="file" name="logo" aria-label="{{t "Startbild der App"}}" accept="image/png,image/jpeg,image/webp" data-no-shrink data-max-mb="3" required style="font-size:12px;max-width:100%">
+      <button class="btn btn-small btn-primary" type="submit"><i class="ti ti-upload"></i> {{t "Hochladen"}}</button>
+    </form>
+    <form method="post" action="/admin/branding/start-image/settings" style="display:grid;grid-template-columns:auto minmax(0,220px) auto;gap:8px;align-items:center;justify-content:start;margin-top:10px;font-size:12px"{{if $.NewFrame}} data-settings-form="Startbild der App"{{end}}>
+      {{range .Brand.Start.Times}}<label for="start-{{.Field}}">{{t .Label}}</label>
+      <input id="start-{{.Field}}" type="range" name="{{.Field}}" min="0" max="{{.Max}}" step="0.1" value="{{.Value}}" oninput="this.nextElementSibling.textContent=this.value.replace('.',',')+' s'">
+      <output>{{.Text}}</output>
+      {{end}}<label for="start-transp">{{t "Transparenz"}}</label>
+      <input id="start-transp" type="range" name="transp" min="0" max="100" step="1" value="{{.Brand.Start.Transp}}" oninput="this.nextElementSibling.textContent=this.value+' %'">
+      <output>{{.Brand.Start.Transp}} %</output>
+      {{if .Brand.Start.Own}}<label for="start-fit">{{t "Darstellung"}}</label>
+      <select class="form-input" id="start-fit" name="fit" style="grid-column:2/-1;width:auto;max-width:100%">
+        <option value="cover">{{t "Fläche ausfüllen"}}</option>
+        <option value="contain"{{if .Brand.Start.Fit}} selected{{end}}>{{t "Ganz sichtbar (einpassen)"}}</option>
+      </select>{{end}}
+      {{if not $.NewFrame}}<button class="btn btn-small btn-primary" type="submit"><i class="ti ti-device-floppy"></i> {{t "Speichern"}}</button>{{end}}
+    </form>
+    <div class="sc-sub" style="margin-top:6px">{{t "Die Anmeldung dimmt in das Bild ein, das Bild bleibt stehen und dimmt zum Startbildschirm aus. Lädt der Startbildschirm noch, bleibt das Bild länger. 0 % Transparenz zeigt das Bild unverändert. Gilt für die App auf Handy und Tablet und für die Web-App."}}</div>
+    {{if .Brand.Start.Own}}<form method="post" action="/admin/branding/start-image/delete" style="margin-top:6px" data-pdh-confirm="{{t "Startbild entfernen? Dann gilt wieder das Hintergrundbild."}}"><button class="btn btn-small" type="submit"><i class="ti ti-trash"></i> {{t "Entfernen"}}</button></form>{{end}}
+  </div>
+</div>
+<div class="card" id="login-bg" style="margin-top:12px">
   <div class="card-title"><span><i class="ti ti-photo"></i> Anmelde-Hintergrund</span><span class="sc-sub">Bild hinter der Anmeldekarte</span></div>
   <div class="br-slot">
     <div class="br-prev">{{if .Brand.LoginBG}}<img src="{{.Brand.LoginBG}}" alt="Anmelde-Hintergrund">{{else}}<span class="none">kein Hintergrundbild – die Anmeldeseite zeigt die Grundfarbe</span>{{end}}</div>

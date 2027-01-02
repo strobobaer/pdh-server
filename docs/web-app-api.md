@@ -27,3 +27,11 @@ Quelle im Server: `internal/web/app_web.go` (Anmeldung), `app_web_package.go` (A
 `GET /app/web/?a=<Anlagen-ID>` öffnet die Web-App (ab 1.9.1) bei dieser Anlage. Dorthin leitet `/a/<id>`, das Ziel der
 QR-Codes, die Instandhaltung an Handy und Tablet weiter (`asset_app.go`). `/a/<id>?ansicht=pdh` zeigt immer die Infoseite. `web.desktop` ist
 unter der normalen Adresse des PDH für alle `true`.
+
+## 4. Startbild (ab 0.82.552)
+
+Der Server setzt vor `</head>` der `index.html` die CSS-Variablen `--pdh-start` (Bild, fehlt ohne Bild), `--pdh-start-fit`, `--pdh-start-alpha`,
+`--pdh-start-logo` (`none`, sobald es ein Bild gibt), `--pdh-start-in`, `--pdh-start-hold` und `--pdh-start-out`. Die Anmeldeseite unter der Adresse der
+Web-App und `index.html` erlauben beide den Übergang zwischen Seiten (`@view-transition`); Browser ohne diese Funktion wechseln ohne Überblendung. Das
+Startbild der App (`#laden`) bleibt, bis die App `pdhStartDone()` ruft, spätestens 15 Sekunden nach ihrem Start. Ältere ZIP-Dateien beachten die
+Variablen nicht und laufen unverändert weiter.
