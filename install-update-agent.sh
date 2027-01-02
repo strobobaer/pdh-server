@@ -90,6 +90,16 @@ case "$job_phase" in
         ;;
 esac
 
+# Startsperre (cmd/update-agent/start_lock.go): Programm und Datenbank passen gerade nicht nachweislich zusammen. Dieses Skript
+# ersetzt nur das Programm - das darf es dann nicht. Ausnahme: pdh-restore.sh und pdh-ha-join.sh --voll haben auch die
+# Datenbank ersetzt und den Agenten gestoppt; fuer sie raeumt es die Sperre am Ende ab.
+start_lock=/var/lib/pdh-dr/pdh-startsperre.json
+update_job=/var/lib/pdh-dr/update-job.json
+if [[ "${PDH_STARTSPERRE_UEBERNEHMEN:-}" != 1 && ( -e "$start_lock" || -L "$start_lock" ) ]]; then
+    echo "Abbruch, nichts geaendert: Das PDH ist angehalten (Startsperre $start_lock), ein Zuruecksetzen ist noch nicht fertig. Zuerst 'sudo systemctl restart pdh-update-agent', dann 'sudo journalctl -u pdh-update-agent -n 50' - weiter im Handbuch, Kapitel Versionen & Updates." >&2
+    exit 1
+fi
+
 missing_packages=()
 command -v git >/dev/null 2>&1 || missing_packages+=(git)
 command -v go >/dev/null 2>&1 || missing_packages+=(golang-go)
@@ -251,6 +261,13 @@ if [[ -f /etc/systemd/system/pdh.service ]]; then
 fi
 systemctl daemon-reload
 systemctl enable pdh-update-agent
+# Datenbank und Programm sind neu und gehoeren zusammen: Sperre und alter Auftrag fallen, bevor Agent und PDH starten - der
+# Agent setzte sonst das alte Zuruecksetzen fort.
+if [[ "${PDH_STARTSPERRE_UEBERNEHMEN:-}" == 1 ]]; then
+    rm -f "$update_job"
+    rm -f "$start_lock"
+    sync
+fi
 # neu starten (nicht nur "--now"): Datei und Unit haben sich geaendert
 systemctl restart pdh-update-agent
 # Im Datenbank-Spiegel läuft pdh am aktiven Server und am passiven als Spiegel

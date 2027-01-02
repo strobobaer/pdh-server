@@ -31,6 +31,45 @@ warn() { printf '\033[1;33m! %s\033[0m\n' "$*"; }
 fail() { printf '\033[1;31m✘ %s\033[0m\n' "$*" >&2; exit 1; }
 usage() { sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; }
 
+# Startsperre des Update-Agenten: Solange sie liegt, startet das PDH nicht. Dieses Skript ersetzt Datenbank und Programm,
+# deshalb räumt es Sperre und Auftrag ab – erst am Ende. Bricht es vorher ab, bleibt die Sperre, ein neuer Lauf räumt sie ab.
+START_LOCK=/var/lib/pdh-dr/pdh-startsperre.json
+UPDATE_JOB=/var/lib/pdh-dr/update-job.json
+AGENT_STOPPED=0 DB_TOUCHED=0
+stop_agent() {
+  local was
+  was="$(systemctl show -p ActiveState --value pdh-update-agent 2>/dev/null || true)"
+  systemctl stop pdh-update-agent >/dev/null 2>&1 || true
+  case "$(systemctl show -p ActiveState --value pdh-update-agent 2>/dev/null || true)" in
+    inactive | failed) ;;
+    *) fail "Der Update-Agent ließ sich nicht stoppen. Es wurde nichts verändert. Nächster Schritt: sudo systemctl status pdh-update-agent" ;;
+  esac
+  if [[ "$was" == active || "$was" == activating ]]; then AGENT_STOPPED=1; fi
+}
+agent_exit() { # bei Abbruch: ohne Eingriff in die Datenbank läuft der Agent weiter, sonst bleibt er aus
+  (( $1 != 0 )) || return 0
+  if (( DB_TOUCHED )); then
+    warn "Nicht fertig: Der Update-Agent bleibt aus, und eine Startsperre bleibt liegen. Nächster Schritt: Ursache beheben und dieses Skript noch einmal starten."
+  elif (( AGENT_STOPPED )); then
+    systemctl start pdh-update-agent >/dev/null 2>&1 || warn "Update-Agent nicht wieder gestartet: sudo systemctl start pdh-update-agent"
+  fi
+}
+trap 'agent_exit $?' EXIT
+setup_agent() { # PDH-Ordner (gehört pdh): PDH und Agent bauen und starten
+  local script="$1/install-update-agent.sh"
+  if grep -q PDH_STARTSPERRE_UEBERNEHMEN "$script"; then
+    PDH_STARTSPERRE_UEBERNEHMEN=1 bash "$script"
+    return
+  fi
+  # Älterer Stand, der die Sperre nicht kennt: Ohne Programm kann bis zum Ende seines Baus nichts Falsches starten.
+  runuser -u pdh -- rm -f "$1/bin/pdh"
+  [[ ! -e "$1/bin/pdh" ]] || fail "$1/bin/pdh ließ sich nicht entfernen – PDH nicht eingerichtet."
+  sync
+  rm -f "$UPDATE_JOB" "$START_LOCK"
+  sync
+  bash "$script"
+}
+
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --from) FROM="${2:-}"; shift 2 ;;
@@ -195,6 +234,8 @@ if (( ! YES )); then
   [[ "$answer" == ja ]] || fail "Abgebrochen."
 fi
 
+stop_agent
+
 # ── 2. Postgres in der Version der Sicherung ─────────────────────────────
 info "Installiere Postgres $PGVER …"
 apt-get update -qq
@@ -213,6 +254,7 @@ DATA="/var/lib/postgresql/$PGVER/main"
 
 # ── 3. Datenbank zurückspielen (Grundsicherung + WAL bis zum Zeitpunkt) ──
 info "Spiele die Datenbank zurück …"
+DB_TOUCHED=1
 systemctl stop "postgresql@$PGVER-main" || true
 find "$DATA" -mindepth 1 -delete
 tar -xzf "$FROM/base/$NAME/base.tar.gz" -C "$DATA"
@@ -350,7 +392,8 @@ fi
 systemctl daemon-reload
 systemctl enable pdh >/dev/null 2>&1
 # baut PDH und Update-Agent, startet beide (pdh wird dabei neu gestartet)
-bash "$REPO/install-update-agent.sh"
+setup_agent "$REPO"
+DB_TOUCHED=0 AGENT_STOPPED=0
 ok "PDH läuft (systemctl status pdh)"
 
 # ── 5. Nextcloud ─────────────────────────────────────────────────────────

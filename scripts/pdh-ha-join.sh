@@ -30,6 +30,45 @@ warn() { printf '\033[1;33m! %s\033[0m\n' "$*"; }
 fail() { printf '\033[1;31m✘ %s\033[0m\n' "$*" >&2; exit 1; }
 usage() { sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; }
 
+# Startsperre des Update-Agenten: Solange sie liegt, startet das PDH nicht. Dieses Skript ersetzt Datenbank und Programm,
+# deshalb räumt es Sperre und Auftrag ab – erst am Ende. Bricht es vorher ab, bleibt die Sperre, ein neuer Lauf räumt sie ab.
+START_LOCK=/var/lib/pdh-dr/pdh-startsperre.json
+UPDATE_JOB=/var/lib/pdh-dr/update-job.json
+AGENT_STOPPED=0 DB_TOUCHED=0
+stop_agent() {
+  local was
+  was="$(systemctl show -p ActiveState --value pdh-update-agent 2>/dev/null || true)"
+  systemctl stop pdh-update-agent >/dev/null 2>&1 || true
+  case "$(systemctl show -p ActiveState --value pdh-update-agent 2>/dev/null || true)" in
+    inactive | failed) ;;
+    *) fail "Der Update-Agent ließ sich nicht stoppen. Es wurde nichts verändert. Nächster Schritt: sudo systemctl status pdh-update-agent" ;;
+  esac
+  if [[ "$was" == active || "$was" == activating ]]; then AGENT_STOPPED=1; fi
+}
+agent_exit() { # bei Abbruch: ohne Eingriff in die Datenbank läuft der Agent weiter, sonst bleibt er aus
+  (( $1 != 0 )) || return 0
+  if (( DB_TOUCHED )); then
+    warn "Nicht fertig: Der Update-Agent bleibt aus, und eine Startsperre bleibt liegen. Nächster Schritt: Ursache beheben und dieses Skript noch einmal starten (nach gelungenem Beitritt: --update <Commit> --voll)."
+  elif (( AGENT_STOPPED )); then
+    systemctl start pdh-update-agent >/dev/null 2>&1 || warn "Update-Agent nicht wieder gestartet: sudo systemctl start pdh-update-agent"
+  fi
+}
+trap 'agent_exit $?' EXIT
+setup_agent() { # PDH-Ordner (gehört pdh): PDH und Agent bauen und starten
+  local script="$1/install-update-agent.sh"
+  if grep -q PDH_STARTSPERRE_UEBERNEHMEN "$script"; then
+    PDH_STARTSPERRE_UEBERNEHMEN=1 bash "$script"
+    return
+  fi
+  # Älterer Stand, der die Sperre nicht kennt: Ohne Programm kann bis zum Ende seines Baus nichts Falsches starten.
+  runuser -u pdh -- rm -f "$1/bin/pdh"
+  [[ ! -e "$1/bin/pdh" ]] || fail "$1/bin/pdh ließ sich nicht entfernen – PDH nicht eingerichtet."
+  sync
+  rm -f "$UPDATE_JOB" "$START_LOCK"
+  sync
+  bash "$script"
+}
+
 WITNESS=0 VOLL=0 UPDATE="" CODE="${PDH_HA_JOIN:-}" GOT_CODE=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -58,6 +97,8 @@ fi
 if [[ -z "$UPDATE" && $WITNESS == 0 && -e "${PDH_TRESOR_UNIT_FILE:-/etc/systemd/system/pdh-tresor.service}" ]]; then
   fail "Auf diesem Server ist der Kennwort-Tresor eingerichtet. Als zweiter Server bekommt er den Tresor des ersten; --voll ersetzt alle Datenbanken hier, auch die des Tresors. Bitte zuerst sichern und den Dienst entfernen (Server-Einstellungen → Kennwort-Tresor). Wer sie noch braucht, kopiert vorher /var/lib/pdh-tresor-sicherung auf einen anderen Rechner. Es wurde nichts verändert."
 fi
+
+(( ! VOLL )) || stop_agent
 
 . /etc/os-release
 [[ "${ID:-}" == ubuntu ]] || fail "Dieses Skript ist für Ubuntu (gefunden: ${PRETTY_NAME:-?})."
@@ -166,9 +207,11 @@ full_node() {
     if [[ " $dbs" == *" pdh_tresor "* ]]; then warn "Darunter ist die Datenbank des Kennwort-Tresors (pdh_tresor): Auch sie steht danach nicht mehr zur Verfügung, nur noch in den Sicherungen."; fi
     read -r -p "Zum Bestätigen den Hostnamen dieses Servers ($(hostname)) eintippen: " confirm || true
   fi
+  DB_TOUCHED=1
   /usr/local/bin/pdh-ha replica-init --confirm-host "$confirm" || fail "Datenbank-Spiegel nicht eingerichtet (siehe oben)."
   info "PDH und Update-Agent bauen (dauert ein paar Minuten)"
-  bash /opt/pdh-server/install-update-agent.sh
+  setup_agent /opt/pdh-server
+  DB_TOUCHED=0 AGENT_STOPPED=0
   systemctl restart pdh-ha
   ok "Datenbank-Spiegel läuft – im PDH Rollen tauschen (hin und zurück) testen"
 }
