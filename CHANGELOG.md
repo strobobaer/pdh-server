@@ -18,6 +18,12 @@ im Kapitel „Versionen & Updates“ an.
 - Cloudflare-Tunnel: Ist die Adresse der Web-App eingetragen, steht sie in der Liste der Ziele. Der Knopf „Einrichten“ legt Ziel und DNS-Eintrag an.
 - Passkeys: Liegt die Adresse der Web-App unter der öffentlichen Adresse (`app.firma.de` unter `firma.de`), gelten die vorhandenen Passkeys auch dort.
 
+## [0.82.547] – 2027-01-02
+
+### Geändert
+
+- PDH im Browser: Am Handy stehen die Aktionsknöpfe einer Seite, zum Beispiel „Buchen“, „Abschließen“ oder „Neu“, in einer festen Leiste am unteren Rand. Je nach Seite und Berechtigung hat sie ein bis vier Felder. „Neu“ ist immer das rechte Viertel. An Tablet und PC bleiben die Knöpfe, wo sie sind.
+
 ## [0.82.546] – 2027-01-02
 
 ### Neu
