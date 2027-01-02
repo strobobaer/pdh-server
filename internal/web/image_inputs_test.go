@@ -40,7 +40,7 @@ var (
 		"readings_import.gohtml":         1, // Messwerte aus Datei (CSV/Excel), kein Bild
 		"m365.gohtml":                    2, // Office-Vorlagen
 		"server_config.gohtml":           1, // YAML
-		"app_devices.gohtml":             1, // PDH-App für Android (APK), kein Bild
+		"app_devices.gohtml":             2, // PDH-App für Android (APK) und Web-App (ZIP), kein Bild
 		"tia_block.gohtml":               1, // SCL/DB-Quelle
 		"widgets/internet_access.gohtml": 3, // Stammzertifikat, eigenes Zertifikat und Schlüssel, kein Bild
 		"widgets/vpn.gohtml":             1, // Konfigurationsdatei
