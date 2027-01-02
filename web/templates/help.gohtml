@@ -6250,7 +6250,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     </ol>
     Ab Version 0.80.9 setzt das Update diese Angabe selbst.</div>
   <p><b>Ohne Versionsnummer auf GitHub:</b> Zeigt <b>Version auf GitHub</b> „nicht angegeben“, stammt der Stand auf GitHub aus der Zeit vor der Versionierung. Ob ein Update da ist, entscheidet dann weiter der Commit-Vergleich.</p>
-  <p><b>Lizenz:</b> PDH steht unter der GNU Affero General Public License, Version 3 oder später (AGPL-3.0-or-later). Den Quellcode gibt es unter <a href="https://github.com/strobobaer/pdh-server" target="_blank" rel="noopener">github.com/strobobaer/pdh-server</a>. Was PDH für dich erzeugt – z. B. SCL-Bausteine, ESPHome-YAML, Berichte und Exporte – gehört dir und fällt nicht unter die AGPL (Ausnahme in <code>LICENSE-EXCEPTION.md</code>).</p>
+  <p><b>Lizenz:</b> PDH steht unter der GNU Affero General Public License, Version 3 oder später (AGPL-3.0-or-later). Den Quellcode gibt es unter <a href="https://github.com/strobobaer/pdh-server" target="_blank" rel="noopener">github.com/strobobaer/pdh-server</a>. Was PDH für dich erzeugt – z. B. SCL-Bausteine, ESPHome-YAML, Berichte und Exporte – gehört dir und fällt nicht unter die AGPL (Ausnahme in <code>LICENSE-EXCEPTION.md</code>). Alle Lizenzen auf einen Blick: <a href="#impressum">Impressum &amp; Lizenzen</a>.</p>
   <h3>Änderungsprotokoll <i class="ti ti-refresh" title="automatisch aus dem System"></i></h3>
   <p class="rec-sub">Was sich in welcher Version geändert hat – neueste zuerst. {{if .CurrentVersion}}Installiert ist Version {{.CurrentVersion}}.{{end}}</p>
   {{range $i, $r := .Releases}}
@@ -6260,6 +6260,32 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   </details>
   {{else}}<p class="rec-sub">Kein Änderungsprotokoll vorhanden.</p>{{end}}
   {{template "hb-shots" (dict "Ref" (index $s "versions") "Can" $can)}}
+</section>
+
+<section class="hb-ch" id="impressum" data-title="Impressum &amp; Lizenzen" data-pages="imprint">
+  <h2><i class="ti ti-certificate"></i> Impressum &amp; Lizenzen</h2>
+  <p>Die Seite <a href="/impressum">Impressum &amp; Lizenzen</a> zeigt, wer dieses PDH betreibt, was seine Lizenz im Betrieb erlaubt, welche Dienste eigene Bedingungen haben und welche Bausteine anderer Projekte im PDH stecken. Jede angemeldete Person kann sie jederzeit öffnen, ein eigenes Recht gibt es dafür nicht.</p>
+  <div class="hb-howto"><b><i class="ti ti-certificate"></i> So geht's: Lizenzen nachsehen</b>
+    <ol class="hb-steps">
+      <li>Unten links auf deinen Namen tippen und <b>Impressum &amp; Lizenzen</b> wählen, oder im Menüband <b>Hilfe › Impressum &amp; Lizenzen</b>. In der klassischen Oberfläche öffnest du die Seite über den Link oben.</li>
+      <li>Unter <b>Lizenz des PDH</b> steht in einfachen Worten, was erlaubt ist. Die Links darunter öffnen den vollen Text.</li>
+      <li>Unter <b>Dienste und Programme mit eigenen Bedingungen</b> siehst du, was im Betrieb frei nutzbar ist, wo Grenzen gelten und wo ein bezahlter Tarif nötig ist. Der Link führt zur Seite des Herstellers.</li>
+      <li>Unter <b>Mitgelieferte Bausteine</b> eine Gruppe aufklappen und auf die Lizenz klicken. Dann erscheint der Lizenztext.</li>
+    </ol>
+  </div>
+  <div class="hb-howto"><b><i class="ti ti-building"></i> So geht's: Anbieter eintragen</b>
+    <ol class="hb-steps">
+      <li><b>Infrastruktur</b> öffnen, den obersten Eintrag wählen, Reiter <b>Firma</b> (<a href="#firma">Firmenstammdaten</a>).</li>
+      <li>Name, Anschrift, Kontakt und Registerangaben ausfüllen und speichern. Die Seite übernimmt sie sofort.</li>
+    </ol>
+  </div>
+  <ul>
+    <li><b>Ohne Anmeldung</b> öffnet der Link <b>Impressum</b> auf der Anmeldeseite eine kurze Fassung: Name, Anschrift, Telefon, E-Mail, Internetadresse und Registerangaben der Firma, dazu Lizenz und Quellcode des PDH. Version und Bausteine stehen dort nicht.</li>
+    <li>Steuernummer und Bankverbindung zeigt die Seite nie.</li>
+    <li><b>Ändert ihr das PDH selbst</b> und arbeiten andere über das Netz damit, müsst ihr diesen Benutzern den Quellcode eurer Fassung anbieten (§ 13 der <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noopener">AGPL, Version 3</a>).</li>
+    <li>Die Angaben zu Diensten tragen das Datum, an dem sie beim Hersteller gelesen wurden. Tarife ändern sich: Seht vor dem Einsatz dort nach. Die Seite ist keine Rechtsberatung.</li>
+  </ul>
+  {{template "hb-shots" (dict "Ref" (index $s "impressum") "Can" $can)}}
 </section>
 
 <section class="hb-ch" id="admin" data-title="Administration" data-pages="roles dept-unlock icons ui-catalog ui-layout tree-order direktlinks support pki core-settings services service services-admin mcp mcp-proposals sso security">

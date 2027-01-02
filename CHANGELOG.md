@@ -10,6 +10,18 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.555] – 2027-01-02
+
+### Neu
+
+- Impressum & Lizenzen: Die neue Seite zeigt jederzeit den Anbieter aus den Firmenstammdaten, was die Lizenz des PDH im Betrieb erlaubt und alle mitgelieferten Bausteine mit ihrem Lizenztext. Du öffnest sie über das Benutzermenü oder im Menüband unter „Hilfe“.
+- Impressum & Lizenzen: Bei Diensten und Programmen mit eigenen Bedingungen steht, was im Betrieb frei nutzbar ist und wo ein bezahlter Tarif nötig ist, jeweils mit Link zum Hersteller und Datum.
+- Anmeldung: Der Link „Impressum“ zeigt auch ohne Anmeldung Anbieter, Lizenz und Quellcode, aber keine Version und keine Bausteine.
+
+### Behoben
+
+- Lizenzen: Die Liste der mitgelieferten Bausteine ist wieder vollständig und enthält jetzt auch die Teile, die in anderen Bausteinen stecken.
+
 ## [0.82.554] – 2027-01-02
 
 ### Neu

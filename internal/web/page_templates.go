@@ -217,6 +217,8 @@ var pageExtraUses = []pageUse{
 	{"account", "Mein Konto", "account", "/account", "", tplEinst},
 	{"account-cards", "Meine Karten (Karte am Terminal anlernen)", "account-cards", "/account/cards", "", tplAktion},
 	{"account-channels", "Meine Kanäle (Messenger koppeln)", "account-channels", "/account/channels", "", tplEinst},
+	{"imprint", "Impressum & Lizenzen", "imprint", imprintURL, "", tplDetail},
+	{"imprint-text", "Lizenztext", "imprint", imprintTextURL, "", tplDetail},
 	{"qr-approve", "Am PC anmelden", "qr_approve", "/am-pc-anmelden", "", tplAktion},
 	{"app-install", "App installieren", "app_install", "/app/install", "", tplAktion},
 	{"app-cockpit", "Startbildschirm der App", "app_cockpit", appCockpitURL, "", tplAktion},

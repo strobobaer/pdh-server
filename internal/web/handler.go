@@ -1864,6 +1864,8 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/core/fieldsets/options/{optionId}/delete", h.FieldOptionDeleteWeb)
 	// Chat & Teams
 	r.Get("/help", h.HelpPage)
+	r.Get("/impressum", h.ImprintPage) // Impressum & Lizenzen: jede angemeldete Person (imprint.go)
+	r.Get("/impressum/lizenz", h.ImprintTextPage)
 	r.Get("/chat", h.ChatPage)
 	r.Get("/chat/stream", h.ChatStream)
 	r.Get("/chat/files/{id}", h.ChatFileDownload)
@@ -2431,6 +2433,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/login/sso/start", h.SSOStart) // Anmeldung per SSO (sso_login.go)
 	r.Get("/login/sso/callback/{id}", h.SSOCallback)
 	r.Get("/login/forgot", h.LoginForgotPage)
+	r.Get("/login/impressum", h.ImprintPublicPage) // ohne Anmeldung: nur Anbieter, Lizenz, Quellcode (imprint.go)
 	r.Post("/login/forgot", h.LoginForgotPost)
 	r.Get("/login/reset", h.LoginResetPage)
 	r.Post("/login/reset", h.LoginResetPost)

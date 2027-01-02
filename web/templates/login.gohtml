@@ -47,6 +47,8 @@ input:focus{border-color:var(--accent)}
 .rules{font-size:12px;color:var(--muted);margin:0 0 14px 18px;line-height:1.6}
 .link{display:block;text-align:center;font-size:12px;color:var(--muted);margin-top:14px;text-decoration:none}
 .link:hover{color:var(--accent)}
+.im-p{font-size:13px;line-height:1.6;margin:0 0 14px;overflow-wrap:anywhere}
+.im-p a{color:var(--accent)}
 .error{background:var(--err-soft);border:1px solid var(--err);color:var(--err-text);padding:10px;border-radius:8px;font-size:12px;margin-bottom:14px}
 .sso-list{display:flex;flex-direction:column;gap:8px;margin:0 0 14px}
 .sso-btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--bg3);color:var(--text);font-size:14px;font-family:var(--font);text-decoration:none;cursor:pointer}
@@ -103,7 +105,7 @@ html[data-style="fiori"] .sso-btn:hover,html[data-style="fiori"] .sso-btn:focus-
 {{if .Brand.LoginBG}}<div class="login-bg" aria-hidden="true"></div>{{end}}
 <div class="card">
   <form class="langs" method="post" action="/lang" aria-label="{{t "Sprache"}}">
-    <input type="hidden" name="back" value="{{if or (eq .Mode "2fa") (eq .Mode "2fa-setup")}}/login/2fa{{else if eq .Mode "forgot"}}/login/forgot{{else if eq .Mode "change"}}/login/change{{else}}/login{{end}}">
+    <input type="hidden" name="back" value="{{if or (eq .Mode "2fa") (eq .Mode "2fa-setup")}}/login/2fa{{else if eq .Mode "forgot"}}/login/forgot{{else if eq .Mode "change"}}/login/change{{else if eq .Mode "impressum"}}/login/impressum{{else}}/login{{end}}">
     {{$cur := lang}}{{range langs}}<button type="submit" name="lang" value="{{.Code}}" title="{{.Name}}" aria-label="{{.Name}}"{{if eq .Code $cur}} class="on" aria-current="true"{{end}}>{{template "lang-flag" .Code}}</button>{{end}}
   </form>
   <div class="logo">
@@ -133,6 +135,12 @@ html[data-style="fiori"] .sso-btn:hover,html[data-style="fiori"] .sso-btn:focus-
   <p class="hint">{{t "Schreibe die Codes auf oder drucke sie aus. Jeder gilt einmal, falls das Telefon fehlt. Sie werden nur jetzt gezeigt."}}</p>
   <ul style="list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:0 0 16px;text-align:center">{{range .Codes}}<li><code style="font-size:15px;user-select:all">{{.}}</code></li>{{end}}</ul>
   <a class="btn" style="display:block;text-align:center;text-decoration:none" href="{{.Next}}">{{t "Ich habe die Codes gesichert"}} →</a>
+  {{else if eq .Mode "impressum"}}{{/* ohne Anmeldung: nur Anbieter, Lizenz und Quellcode (imprint.go) */}}
+  <h2>{{t "Impressum"}}</h2>
+  {{with .Imprint}}{{if .Name}}<p class="im-p"><b>{{.Name}}</b>{{with .Addition}}<br>{{.}}{{end}}{{with .Address}}<br>{{.}}{{end}}{{with .Phone}}<br>{{t "Telefon"}}: {{.}}{{end}}{{with .Email}}<br><a href="mailto:{{.}}">{{.}}</a>{{end}}{{with .Website}}<br><a href="{{.}}" target="_blank" rel="noopener">{{.}}</a>{{end}}</p>
+  {{with .Legal}}<p class="im-p">{{.}}</p>{{end}}{{else}}<p class="im-p">{{t "Der Betreiber hat noch keine Firmendaten eingetragen."}}</p>{{end}}{{end}}
+  <p class="im-p">{{t "PDH – Pulse Data Hub ist freie Software unter der GNU Affero General Public License, Version 3 oder später (AGPL-3.0-or-later), ohne jede Gewährleistung."}}<br><a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noopener">{{t "Lizenztext"}}</a> · <a href="{{.SourceURL}}" target="_blank" rel="noopener">{{t "Quellcode"}}</a></p>
+  <a class="link" href="/login">← {{t "Zurück zur Anmeldung"}}</a>
   {{else if eq .Mode "forgot"}}
   <h2>{{t "Passwort vergessen"}}</h2>
   {{if .Error}}<div class="error">{{.Error}}</div>{{end}}
@@ -275,6 +283,7 @@ html[data-style="fiori"] .sso-btn:hover,html[data-style="fiori"] .sso-btn:focus-
   </script>
   {{end}}
   {{end}}
+  {{if not .Mode}}<a class="link" href="/login/impressum">{{t "Impressum"}}</a>{{end}}
   <script src="{{uiURL "pdh-pwa.js"}}"></script>
   {{if and .Known (not .Mode)}}<script src="{{uiURL "pdh-users.js"}}"></script>{{end}}
   {{if .Passkey}}<script src="{{uiURL "pdh-passkey.js"}}"></script>{{end}}

@@ -65,6 +65,9 @@ func main() {
 	if err := writeNotices(mods); err != nil {
 		fail(err)
 	}
+	if err := writeGoLicense(); err != nil {
+		fail(err)
+	}
 	unknown := 0
 	for _, m := range mods {
 		if m.License == "UNBEKANNT" {
@@ -318,4 +321,21 @@ func writeNotices(mods []*module) error {
 		return err
 	}
 	return os.WriteFile(filepath.Join(noticesDir, allTexts), []byte(b.String()), 0o644)
+}
+
+// writeGoLicense legt die Lizenz von Go selbst ab: Laufzeit und Standardbibliothek stecken in jedem Programm.
+func writeGoLicense() error {
+	out, err := exec.Command("go", "env", "GOROOT").Output()
+	if err != nil {
+		return fmt.Errorf("go env GOROOT: %w", err)
+	}
+	raw, err := os.ReadFile(filepath.Join(strings.TrimSpace(string(out)), "LICENSE"))
+	if err != nil {
+		return err
+	}
+	dst := filepath.Join(noticesDir, "go")
+	if err := os.MkdirAll(dst, 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dst, "LICENSE"), bytes.ReplaceAll(raw, []byte("\r\n"), []byte("\n")), 0o644)
 }

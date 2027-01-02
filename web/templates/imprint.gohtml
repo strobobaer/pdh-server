@@ -1,0 +1,88 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Impressum & Lizenzen (imprint.go). Vorlage Detail. Die Bausteine kommen aus THIRD_PARTY_LICENSES.md im Programm. */}}
+<style>
+.imp{display:flex;flex-direction:column;gap:var(--sp-4);max-width:1000px}
+.imp h1{font-size:var(--fs-xl);margin:0;display:flex;gap:var(--sp-2);align-items:center}
+.imp h2{font-size:var(--fs-lg);margin:0 0 var(--sp-2)}
+.imp h3{font-size:var(--fs-md);margin:var(--sp-3) 0 var(--sp-1)}
+.imp .card{margin:0}
+.imp p{margin:0 0 var(--sp-2);overflow-wrap:anywhere}
+.imp ul{margin:0 0 var(--sp-2);padding-left:1.3em}
+.imp li{margin:0 0 var(--sp-1)}
+.imp a{color:var(--accent)}
+.imp-note{font-size:var(--fs-sm);color:var(--muted)}
+.imp table{width:100%;border-collapse:collapse;font-size:var(--fs-sm)}
+.imp th,.imp td{text-align:left;vertical-align:top;padding:var(--sp-1) var(--sp-2);border-bottom:1px solid var(--border);overflow-wrap:break-word}
+.imp details{border-top:1px solid var(--border);padding:var(--sp-2) 0}
+.imp summary{cursor:pointer;font-weight:600}
+.imp pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:var(--fs-sm);line-height:1.5;margin:0}
+.imp-links{display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-3)}
+</style>
+<div class="imp">
+{{if .Doc}}
+  <h1><i class="ti ti-certificate" aria-hidden="true"></i> {{.Doc.Title}}</h1>
+  <p><a href="/impressum"><i class="ti ti-arrow-left" aria-hidden="true"></i> {{t "Impressum & Lizenzen"}}</a></p>
+  {{range .Doc.Texts}}<section class="card"><h2>{{.File}}</h2><pre translate="no">{{.Body}}</pre></section>{{end}}
+{{else}}
+  {{if not .NewFrame}}<h1><i class="ti ti-certificate" aria-hidden="true"></i> {{t "Impressum & Lizenzen"}}</h1>{{end}}
+
+  <section class="card" id="anbieter">
+    <h2>{{t "Anbieter"}}</h2>
+    {{with .Provider}}{{if .Name}}
+    <p><b>{{.Name}}</b>{{with .Addition}}<br>{{.}}{{end}}{{with .Address}}<br>{{.}}{{end}}</p>
+    <p>{{with .Phone}}{{t "Telefon"}}: {{.}}<br>{{end}}{{with .Fax}}{{t "Fax"}}: {{.}}<br>{{end}}{{with .Email}}{{t "E-Mail"}}: <a href="mailto:{{.}}">{{.}}</a><br>{{end}}{{with .Website}}<a href="{{.}}" target="_blank" rel="noopener">{{.}}</a>{{end}}</p>
+    {{with .Legal}}<p>{{.}}</p>{{end}}
+    {{else}}<p>{{t "Es sind noch keine Firmendaten eingetragen."}}</p>{{end}}{{end}}
+    {{if .CanCompany}}<p class="imp-note">{{t "Die Angaben kommen aus den Firmenstammdaten: Infrastruktur, oberster Eintrag, Reiter „Firma“."}} <a href="/infrastructure">{{t "Infrastruktur öffnen"}}</a></p>
+    {{else if not .Provider.Name}}<p class="imp-note">{{t "Eintragen kann sie, wer die Firmenstammdaten bearbeiten darf."}}</p>{{end}}
+  </section>
+
+  <section class="card" id="pdh">
+    <h2>{{t "Lizenz des PDH"}}</h2>
+    <p>{{t "PDH – Pulse Data Hub ist freie Software unter der GNU Affero General Public License, Version 3 oder später (AGPL-3.0-or-later), ohne jede Gewährleistung."}}</p>
+    <ul>
+      <li><b>{{t "Im Betrieb nutzen:"}}</b> {{t "erlaubt, auch gewerblich, ohne Lizenzgebühr und ohne Grenze bei Benutzern oder Servern."}}</li>
+      <li><b>{{t "Für den Betrieb ändern:"}}</b> {{t "erlaubt. Wer das PDH ändert und andere über das Netz damit arbeiten lässt, muss allen diesen Benutzern den Quellcode der geänderten Fassung kostenlos anbieten (§ 13)."}}</li>
+      <li><b>{{t "Weitergeben:"}}</b> {{t "erlaubt, auch gegen Geld, aber nur unter derselben Lizenz, mit Lizenztext und Quellcode."}}</li>
+      <li><b>{{t "Was das PDH erzeugt:"}}</b> {{t "Berichte, PDF-Dateien, Etiketten, Exporte, E-Mails, SCL-Bausteine und ESPHome-Konfigurationen gehören dir und fallen nicht unter die AGPL."}}</li>
+    </ul>
+    <p class="imp-links">{{range .Docs}}<a href="/impressum/lizenz?id={{.ID}}">{{t .Title}}</a>{{end}}</p>
+    <p><b>{{t "Quellcode"}}:</b> <a href="{{.Source}}" target="_blank" rel="noopener">{{.Source}}</a>{{with .SourceBuild}} · <a href="{{.}}" target="_blank" rel="noopener">{{t "Stand dieses Programms"}} ({{$.Version}})</a>{{end}}</p>
+    <p class="imp-note">{{t "Maßgeblich ist der englische Lizenztext. Diese Seite erklärt ihn nur und ist keine Rechtsberatung."}}</p>
+  </section>
+
+  <section class="card" id="dienste">
+    <h2>{{t "Dienste und Programme mit eigenen Bedingungen"}}</h2>
+    <p>{{t "Das PDH läuft auch ohne die Zusatzdienste. Wer einen nutzt, schließt den Vertrag selbst mit dem Hersteller. Die Lizenz des PDH ändert daran nichts."}}</p>
+    <p class="imp-note">{{t "Gelesen auf den verlinkten Seiten der Hersteller am %s. Tarife und Bedingungen können sich ändern: vor dem Einsatz dort nachsehen." .ServiceDate}}{{if ne lang "de"}} {{t "Die Hinweise zu den Diensten gibt es nur auf Deutsch."}}{{end}}</p>
+    <table>
+      <thead><tr><th data-split-title>{{t "Dienst"}}</th><th>{{t "Im Betrieb"}}</th><th>{{t "Hinweis"}}</th></tr></thead>
+      <tbody>{{range .Services}}<tr>
+        <td><b>{{.Name}}</b><br><span class="imp-note">{{.Use}}</span></td>
+        <td><span class="badge {{.Badge}}">{{t .KindLabel}}</span></td>
+        <td>{{.Note}}<br><span class="imp-links">{{range .Links}}<a href="{{.URL}}" target="_blank" rel="noopener">{{.Label}}</a>{{end}}</span></td>
+      </tr>{{end}}</tbody>
+    </table>
+  </section>
+
+  <section class="card" id="bausteine">
+    <h2>{{t "Mitgelieferte Bausteine"}}</h2>
+    <p>{{t "Das PDH enthält %d Bausteine anderer Projekte. Jeder behält seine eigene Lizenz. Ein Klick auf die Lizenz öffnet den Text." .Count}}</p>
+    {{with .Error}}<p role="alert">{{.}}</p>{{end}}
+    {{range .Groups}}<details>
+      <summary>{{.Title}} ({{len .Parts}})</summary>
+      <table>
+        <thead><tr><th data-split-title>{{t "Baustein"}}</th><th>{{t "Version"}}</th><th>{{t "Lizenz"}}</th><th>{{t "Quelle"}}</th></tr></thead>
+        <tbody>{{range .Parts}}<tr>
+          <td>{{.Name}}</td><td>{{or .Version "–"}}</td>
+          <td>{{if .ID}}<a href="/impressum/lizenz?id={{.ID}}">{{.License}}</a>{{else}}{{.License}}{{end}}</td>
+          <td>{{with .Source}}<a href="{{.}}" target="_blank" rel="noopener">{{t "Quelle öffnen"}}</a>{{end}}</td>
+        </tr>{{end}}</tbody>
+      </table>
+    </details>{{end}}
+    <p class="imp-note">{{t "Genannte Marken gehören ihren Inhabern."}}</p>
+  </section>
+{{end}}
+</div>
+{{end}}
