@@ -12,6 +12,36 @@ var grafanaStatSchemas = []string{"stat", "stat_person", "stat_load"}
 
 var grafanaDollarQuoteRe = regexp.MustCompile(`^\$([A-Za-z_][A-Za-z0-9_]*)?\$`)
 
+func sqlWords(s string) map[string]bool {
+	m := map[string]bool{}
+	for _, w := range strings.Fields(s) {
+		m[w] = true
+	}
+	return m
+}
+
+var (
+	// grafanaSQLFuncs: harmlose Funktionen – sie rechnen nur mit ihren Argumenten. Jede andere macht die Herkunft unklar:
+	// query_to_xml und Verwandte führen Abfragen aus, die als Text übergeben werden.
+	grafanaSQLFuncs = sqlWords(`count sum avg min max stddev stddev_pop stddev_samp variance var_pop var_samp percentile_cont percentile_disc
+		mode bool_and bool_or every string_agg array_agg
+		row_number rank dense_rank percent_rank cume_dist ntile lag lead first_value last_value nth_value
+		coalesce nullif greatest least cast abs round ceil ceiling floor trunc mod div power sqrt ln log exp sign width_bucket
+		now date_trunc date_part date_bin extract age to_char to_timestamp to_date to_number make_date make_time make_interval
+		make_timestamp make_timestamptz timezone justify_days justify_hours justify_interval
+		lower upper initcap length char_length substr substring left right trim ltrim rtrim btrim replace concat concat_ws split_part
+		position strpos lpad rpad repeat reverse overlay translate format regexp_replace starts_with
+		unnest generate_series array_to_string string_to_array array_position array_length array_remove cardinality
+		$__time $__timeepoch $__timefilter $__timefrom $__timeto $__timegroup $__timegroupalias
+		$__unixepochfilter $__unixepochfrom $__unixepochto $__unixepochgroup $__unixepochgroupalias`)
+	// grafanaSQLParen: Schlüsselwörter und Typen, hinter denen eine Klammer kein Aufruf ist.
+	grafanaSQLParen = sqlWords(`select distinct all from join lateral on using where having by group rollup cube sets limit offset union intersect except
+		and or not in exists any some between symmetric like ilike is case when then else over filter array row values interval
+		numeric decimal varchar char character varying timestamp timestamptz time timetz`)
+	// grafanaSQLFrom: die einzigen Funktionen, die statt einer Sicht stehen dürfen (so in den mitgelieferten Dashboards).
+	grafanaSQLFrom = sqlWords(`unnest generate_series stat_load.series`)
+)
+
 // sqlToken: Wort (klein geschrieben), "Name" in Anführungszeichen, Text ('…', ohne Inhalt) oder ein einzelnes Zeichen.
 type sqlToken struct {
 	kind byte // w, q, s oder das Zeichen selbst
@@ -145,7 +175,20 @@ func grafanaStatOnly(sql string) bool {
 	known := func(name string) bool {
 		return slices.ContainsFunc(stack, func(l *sqlLevel) bool { return slices.Contains(l.ctes, name) })
 	}
-	found := false
+	found, called := false, -1 // called: Klammer einer schon geprüften Funktion in der FROM-Liste
+	// harmless: Ist die Klammer an Stelle i kein Aufruf oder der einer harmlosen Funktion?
+	harmless := func(i int, l *sqlLevel) bool {
+		p, before := at(i-1), at(i-2)
+		switch {
+		case i == called || !p.name():
+			return true
+		case before.kind == '.': // mit Schema genannt
+			return false
+		case before.word() == "as" || l.from && before.kind == ')' || l.with && l.cte == p.text: // Kürzel mit Spaltenliste, Typ
+			return true
+		}
+		return grafanaSQLFuncs[p.word()] || grafanaSQLParen[p.word()] || l.with && (p.word() == "as" || p.word() == "materialized")
+	}
 	for i := 0; i < len(toks); i++ {
 		t, l := toks[i], stack[len(stack)-1]
 		first := l.first
@@ -158,6 +201,9 @@ func grafanaStatOnly(sql string) bool {
 		case t.kind == ';':
 			return false // mehrere Anweisungen
 		case t.kind == '(':
+			if !l.expect && !harmless(i, l) {
+				return false
+			}
 			n := &sqlLevel{first: true}
 			prev := at(i - 1).word()
 			switch {
@@ -194,9 +240,19 @@ func grafanaStatOnly(sql string) bool {
 				if !slices.Contains(grafanaStatSchemas, t.text) || !at(i+2).name() || at(i+3).kind == '.' {
 					return false
 				}
+				if at(i+3).kind == '(' {
+					if !grafanaSQLFrom[t.text+"."+at(i+2).text] {
+						return false
+					}
+					called = i + 3
+				}
 				found = true
 				i += 2
-			case at(i+1).kind == '(': // Funktion, z. B. generate_series
+			case at(i+1).kind == '(':
+				if !grafanaSQLFrom[t.word()] {
+					return false
+				}
+				called = i + 1
 			case !known(t.text):
 				return false
 			}
