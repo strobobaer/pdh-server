@@ -1728,3 +1728,21 @@ html.ui-tiny .look-menu .look-step{width:30px;flex:none}
 html.ui-tiny .look-menu .look-actions{flex-wrap:wrap}
 html.ui-tiny .rail:not(.open) :is(.rail-area span,.ft-uname),html.ui-tiny .ft-ver{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 html.ui-tiny .rail:not(.open) .rail-area,html.ui-tiny .ft-user-btn{width:100%;min-width:0;padding:0}
+/* Fußleiste am Handy (pdh-phonebar.js): 1 bis 4 Felder, „Neu“ immer das rechte Viertel */
+.pbar{display:none}
+@media (max-width:760px){
+  .pbar:not([hidden]){display:flex;flex:none;padding:0;margin:0;gap:0;border-top:1px solid var(--border);background:var(--bg2)}
+  .pbar-f{flex:1 1 0;min-width:0;min-height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:var(--sp-1);border:0;border-left:1px solid var(--border);background:var(--bg2);color:var(--text);font:inherit;font-size:var(--fs-sm);line-height:1.15;cursor:pointer}
+  .pbar-f:first-child{border-left:0}
+  .pbar-f .ti{font-size:22px}
+  .pbar-f span{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+  .pbar-f.pbar-main{background:var(--accent);color:var(--on-accent)}
+  .pbar-f.pbar-new{flex:0 0 25%;margin-left:auto;background:color-mix(in srgb,var(--accent) 16%,var(--bg2));color:var(--accent);font-weight:600}
+  .pbar-f:disabled{opacity:.5;cursor:default}
+  .pbar-f:focus-visible{outline:2px solid var(--accent);outline-offset:-4px}
+  html.has-pbar .pbar-src{display:none!important}
+  html.has-pbar .mb-go:has(#mb-submit.pbar-src):has(.mb-cancel.pbar-src),
+  html.has-pbar .wait-box:has(.pbar-src):has(.wait-text:empty):has([data-wait-msg]:empty){display:none}
+  html.has-pbar.frame-ui #global-status-footer .ft-ver{display:none}
+}
+@media print{.pbar{display:none!important}}
