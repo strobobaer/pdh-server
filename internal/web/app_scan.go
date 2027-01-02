@@ -260,7 +260,11 @@ func (h *Handler) AppScanAPI(w http.ResponseWriter, r *http.Request) {
 			if rawQuery != "" {
 				u += "?" + rawQuery
 			}
-			terminalJSON(w, http.StatusOK, map[string]any{"kind": "web", "url": u})
+			out := map[string]any{"kind": "web", "url": u}
+			if id := strings.ToLower(strings.TrimPrefix(spath, toolingURL+"/")); bareUUIDRe.MatchString(id) && h.toolingCan(r, permToolingView, id) {
+				out["tooling"] = id // ältere App-Versionen kennen das Feld nicht und öffnen das Web
+			}
+			terminalJSON(w, http.StatusOK, out)
 			return
 		}
 	}

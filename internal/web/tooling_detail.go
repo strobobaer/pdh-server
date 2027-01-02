@@ -798,6 +798,48 @@ func (h *Handler) ToolingNewPage(w http.ResponseWriter, r *http.Request) {
 	h.toolingNewRender(w, r, url.Values{"once": {newBookOnce()}, "start_sharpenings": {"0"}, "kind_id": {r.URL.Query().Get("art")}, "teil": {r.URL.Query().Get("teil")}}, nil, http.StatusOK)
 }
 
+// toolingCreate legt ein Werkzeug aus den Formularwerten an (Seite und App): Rechte, Sperren und Änderungsverlauf.
+func (h *Handler) toolingCreate(r *http.Request, f url.Values, once func(context.Context, pgx.Tx) error, note string) (id string, moves []*inventory.StockMovement, err error) {
+	uid := getUser(r).ID
+	n, err := toolingMaster(f)
+	if err == nil {
+		err = toolingStart(&n, f.Get("zustand"), f.Get("place_id"), f.Get("since"))
+	}
+	basis := toolingBasis{nodes: []string{n.StorageID}}
+	if n.PlaceID != "" {
+		basis.places = []string{n.PlaceID}
+	}
+	n.By = uid
+	if n.PartID = strings.TrimSpace(f.Get("teil")); n.PartID != "" && err == nil {
+		n.PartNode, n.Moved = strings.TrimSpace(f.Get("aus_lager")), func(m ...*inventory.StockMovement) { moves = append(moves, m...) }
+		if !bareUUIDRe.MatchString(n.PartID) || !bareUUIDRe.MatchString(n.PartNode) {
+			err = inField("aus_lager", errors.New("Bitte wählen, von welchem Lagerort das Stück kommt."))
+		}
+		basis.parts, basis.nodes = []string{n.PartID}, append(basis.nodes, n.PartNode)
+	}
+	if err == nil {
+		allowed := func() error {
+			if err := h.toolingNewAllowed(r, n); err != nil || n.PartID == "" {
+				return err
+			}
+			if !h.canSeePart(r, n.PartID) {
+				return errors.New("Dieses Ersatzteil gibt es nicht oder du darfst es nicht sehen.")
+			}
+			return inField("aus_lager", h.toolingPartNodesAllowed(r, []tooling.PartNode{{Part: n.PartID, Node: n.PartNode}}))
+		}
+		err = h.toolingBook(r.Context(), once, basis, allowed, func(tx pgx.Tx) error {
+			if err := toolingEngravedLock(r.Context(), tx, n.KindID, n.Engraved); err != nil {
+				return err
+			}
+			if id, err = tooling.Create(r.Context(), tx, n); err != nil {
+				return err
+			}
+			return writeHistory(r.Context(), tx, toolingRef, id, "create", "", "", "", note, uid)
+		})
+	}
+	return id, moves, err
+}
+
 // ToolingCreateWeb: POST /werkzeuge.
 func (h *Handler) ToolingCreateWeb(w http.ResponseWriter, r *http.Request) {
 	lang := h.requestLang(r)
@@ -809,45 +851,8 @@ func (h *Handler) ToolingCreateWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, tr(lang, "Die Eingabe konnte nicht gelesen werden."), http.StatusBadRequest)
 		return
 	}
-	f, uid := r.PostForm, getUser(r).ID
-	n, err := toolingMaster(f)
-	if err == nil {
-		err = toolingStart(&n, f.Get("zustand"), f.Get("place_id"), f.Get("since"))
-	}
-	basis := toolingBasis{nodes: []string{n.StorageID}}
-	if n.PlaceID != "" {
-		basis.places = []string{n.PlaceID}
-	}
-	n.By = uid
-	var moves []*inventory.StockMovement
-	if n.PartID = strings.TrimSpace(f.Get("teil")); n.PartID != "" && err == nil {
-		n.PartNode, n.Moved = strings.TrimSpace(f.Get("aus_lager")), func(m ...*inventory.StockMovement) { moves = append(moves, m...) }
-		if !bareUUIDRe.MatchString(n.PartID) || !bareUUIDRe.MatchString(n.PartNode) {
-			err = inField("aus_lager", errors.New("Bitte wählen, von welchem Lagerort das Stück kommt."))
-		}
-		basis.parts, basis.nodes = []string{n.PartID}, append(basis.nodes, n.PartNode)
-	}
-	var id string
-	if err == nil {
-		allowed := func() error {
-			if err := h.toolingNewAllowed(r, n); err != nil || n.PartID == "" {
-				return err
-			}
-			if !h.canSeePart(r, n.PartID) {
-				return errors.New("Dieses Ersatzteil gibt es nicht oder du darfst es nicht sehen.")
-			}
-			return inField("aus_lager", h.toolingPartNodesAllowed(r, []tooling.PartNode{{Part: n.PartID, Node: n.PartNode}}))
-		}
-		err = h.toolingBook(r.Context(), toolingOnce("tooling-new", toolingURL, uid, f.Get("once")), basis, allowed, func(tx pgx.Tx) error {
-			if err := toolingEngravedLock(r.Context(), tx, n.KindID, n.Engraved); err != nil {
-				return err
-			}
-			if id, err = tooling.Create(r.Context(), tx, n); err != nil {
-				return err
-			}
-			return writeHistory(r.Context(), tx, toolingRef, id, "create", "", "", "", "Werkzeug angelegt", uid)
-		})
-	}
+	f := r.PostForm
+	id, moves, err := h.toolingCreate(r, f, toolingOnce("tooling-new", toolingURL, getUser(r).ID, f.Get("once")), "Werkzeug angelegt")
 	switch {
 	case errors.Is(err, errBookDone):
 		http.Redirect(w, r, toolingURL+"?liste=1&msg="+url.QueryEscape(tr(lang, "Dieses Werkzeug ist schon angelegt.")), http.StatusSeeOther)

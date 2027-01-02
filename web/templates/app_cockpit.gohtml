@@ -1,0 +1,59 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* PDH-App: Startbildschirm gestalten (app_cockpit.go). Links die Kacheln mit Haken und Reihenfolge, rechts die
+     Vorschau (web/static/ui/pdh-app-cockpit.js). Ohne Skript lassen sich Kacheln ein- und ausschalten. Nur Farbvariablen. */}}
+<style>
+.ac-wrap{display:flex;flex-wrap:wrap;gap:var(--sp-4);align-items:flex-start;max-width:980px}
+.ac-main{flex:1 1 420px;min-width:0}
+.ac-list{list-style:none;margin:0;padding:0}
+.ac-row{display:flex;align-items:center;gap:var(--sp-2);padding:var(--sp-2) 0;border-bottom:1px solid var(--border)}
+.ac-row label{flex:1;display:flex;align-items:center;gap:var(--sp-2);min-width:0;cursor:pointer}
+.ac-row input{flex:none}
+.ac-row label>i{color:var(--accent);font-size:20px}
+.ac-row[data-off] label>i{color:var(--muted)}
+.ac-move{display:flex;gap:var(--sp-1)}
+.ac-move[hidden]{display:none}
+.ac-phone{flex:0 0 250px;border:1px solid var(--border);border-radius:24px;padding:var(--sp-3);background:var(--bg);box-shadow:var(--shadow-card)}
+.ac-phone h2{font-size:var(--fs-sm);margin:0 0 var(--sp-2);color:var(--muted);font-weight:600}
+.ac-grid{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-2)}
+.ac-tile{border:1px solid var(--border);border-radius:12px;background:var(--bg2);padding:var(--sp-2);min-height:72px;font-size:var(--fs-sm);overflow-wrap:anywhere}
+.ac-tile i{display:block;color:var(--accent);font-size:20px;margin-bottom:var(--sp-1)}
+.ac-acts{display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-top:var(--sp-3)}
+</style>
+{{if .Notice}}<div data-answer="ok" class="rec-msg ok" role="status"><i class="ti ti-check"></i> {{.Notice}}</div>{{end}}
+<form method="post" action="/app/cockpit" class="ac-wrap" id="app-cockpit">
+  <div class="ac-main">
+    <div class="card">
+      <div class="card-title"><span><i class="ti ti-layout-grid"></i> {{t "Startbildschirm der App"}}</span></div>
+      <p class="rec-sub" style="margin-bottom:var(--sp-2)">{{t "Wähle, welche Kacheln die App beim Öffnen zeigt, und ordne sie mit den Pfeilen. Jede Kachel ist ein Knopf. Was du nicht öffnen darfst, zeigt die App nicht."}}</p>
+      <ul class="ac-list" data-ac-list>
+        {{range .Tiles}}<li class="ac-row" data-icon="{{.Icon}}" data-label="{{t .Label}}"{{if not .On}} data-off{{end}}>
+          <label><input type="checkbox" name="tile" value="{{.Key}}"{{if .On}} checked{{end}}><i class="ti {{.Icon}}" aria-hidden="true"></i><span>{{t .Label}}<span class="rec-sub" style="display:block">{{t .Hint}}</span></span></label>
+          <span class="ac-move" hidden>
+            <button type="button" class="btn btn-icon" data-ac-up title="{{t "Nach oben"}}" aria-label="{{t "Nach oben"}}: {{t .Label}}"><i class="ti ti-arrow-up"></i></button>
+            <button type="button" class="btn btn-icon" data-ac-down title="{{t "Nach unten"}}" aria-label="{{t "Nach unten"}}: {{t .Label}}"><i class="ti ti-arrow-down"></i></button>
+          </span>
+        </li>{{end}}
+      </ul>
+      <div class="ac-acts">
+        <button class="btn btn-primary" name="action" value="save"><i class="ti ti-device-floppy"></i> {{t "Für mich speichern"}}</button>
+        {{if .Own}}<button class="btn" name="action" value="reset"><i class="ti ti-arrow-back-up"></i> {{t "Wieder die Vorgabe nehmen"}}</button>{{end}}
+      </div>
+      <p class="rec-sub" style="margin-top:var(--sp-2)">{{if .Own}}{{t "Du hast eine eigene Zusammenstellung."}}{{else}}{{t "Für dich gilt die Vorgabe."}}{{end}}</p>
+    </div>
+    {{if .Firm}}<div class="card" style="margin-top:var(--sp-3)">
+      <div class="card-title"><span><i class="ti ti-users"></i> {{t "Vorgabe für alle"}}</span></div>
+      <p class="rec-sub">{{t "Die Vorgabe gilt für alle, die nichts Eigenes gespeichert haben, und für Team-Geräte."}}{{if .FirmInfo}} {{t "Zuletzt gesetzt:"}} {{.FirmInfo}}{{end}}</p>
+      <div class="ac-acts">
+        <button class="btn" name="action" value="firm"><i class="ti ti-users"></i> {{t "Als Vorgabe für alle speichern"}}</button>
+        {{if .FirmInfo}}<button class="btn" name="action" value="firm_reset"><i class="ti ti-arrow-back-up"></i> {{t "Vorgabe ab Werk"}}</button>{{end}}
+      </div>
+    </div>{{end}}
+  </div>
+  <div class="ac-phone" aria-hidden="true">
+    <h2>{{t "Vorschau"}}</h2>
+    <div class="ac-grid" data-ac-preview>{{range .Tiles}}{{if .On}}<div class="ac-tile"><i class="ti {{.Icon}}"></i>{{t .Label}}</div>{{end}}{{end}}</div>
+  </div>
+</form>
+<script src="{{uiURL "pdh-app-cockpit.js"}}" defer></script>
+{{end}}
