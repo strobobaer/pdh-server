@@ -581,7 +581,7 @@ func main() {
 	})
 
 	// App-Symbole (Favicon, Apple-Touch-Icon, Manifest) - oeffentlich
-	icons := web.AppIconHandler()
+	icons := webHandler.BrandIcons(web.AppIconHandler()) // mit dem Firmenlogo, wenn eines hinterlegt ist
 	for _, name := range web.AppIconFiles {
 		r.Handle("/"+name, icons)
 	}
@@ -632,6 +632,8 @@ func main() {
 	// Startbildschirm: Kacheln und die Listen dahinter (app_cockpit.go)
 	r.With(webHandler.AppAuth).Get("/api/app/v1/cockpit", webHandler.AppCockpitAPI)
 	r.With(webHandler.AppAuth).Get("/api/app/v1/work/open", webHandler.AppWorkOpenAPI)
+	r.With(webHandler.AppAuth).Get("/api/app/v1/assign", webHandler.AppAssignListAPI) // offene Zuweisungen (app_assign.go)
+	r.With(webHandler.AppAuth, webHandler.AppWrite).Post("/api/app/v1/assign/{type}/{id}", webHandler.AppAssignAPI)
 	// Werkzeuge ansehen; Werkzeug, Betriebsmittel und Material neu anlegen (app_create.go)
 	r.With(webHandler.AppAuth).Get("/api/app/v1/tooling", webHandler.AppToolingListAPI)
 	r.With(webHandler.AppAuth).Get("/api/app/v1/tooling/{id}", webHandler.AppToolingDetailAPI)

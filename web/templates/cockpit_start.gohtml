@@ -1,0 +1,13 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Startbildschirm der App im Browser und „Meine Vorgänge“ (cockpit_start.go) */}}
+{{if .List}}
+<link rel="stylesheet" href="{{uiURL "pdh-start.css"}}">
+<div class="sk">
+  <h1 class="sk-h"><a href="/cockpit" aria-label="{{t "Zurück"}}"><i class="ti ti-chevron-left"></i></a> {{t "Meine Vorgänge"}}</h1>
+  <div class="sk-list">
+    {{range .Mine}}<a class="sk-li" href="{{.URL}}"><i class="ti {{.Icon}}" aria-hidden="true"></i><span><b>{{.Title}}</b><small>{{.Sub}}</small></span>{{with .Badge}}<em>{{.}}</em>{{end}}</a>{{else}}<p class="sk-note">{{t "Nichts offen."}}</p>{{end}}
+  </div>
+</div>
+{{else}}{{template "start-cockpit" .}}{{end}}
+{{end}}

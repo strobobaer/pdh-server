@@ -31,6 +31,8 @@ func newAppStartEnv(t *testing.T, perms ...string) *appStockEnv {
 	r.With(s.h.AppAuth).Get("/api/app/v1/cockpit", s.h.AppCockpitAPI)
 	r.With(s.h.AppAuth).Get("/api/app/v1/work", s.h.AppWorkAPI)
 	r.With(s.h.AppAuth).Get("/api/app/v1/work/open", s.h.AppWorkOpenAPI)
+	r.With(s.h.AppAuth).Get("/api/app/v1/assign", s.h.AppAssignListAPI)
+	r.With(s.h.AppAuth, s.h.AppWrite).Post("/api/app/v1/assign/{type}/{id}", s.h.AppAssignAPI)
 	r.With(s.h.AppAuth).Get("/api/app/v1/tooling", s.h.AppToolingListAPI)
 	r.With(s.h.AppAuth).Get("/api/app/v1/tooling/{id}", s.h.AppToolingDetailAPI)
 	r.With(s.h.AppAuth).Get("/api/app/v1/new/{area}", s.h.AppCreateInfoAPI)
@@ -387,5 +389,139 @@ func TestAppStartKeeperCheck(t *testing.T) {
 	}
 	if ch, err := s.h.storageKeeperSet(s.ctx, node, ""); err != nil || !ch {
 		t.Errorf("leeren: %v %v", ch, err)
+	}
+}
+
+// Eine neue fremde Störung meldet der Startbildschirm; eine eigene, begonnene oder alte nicht.
+func TestAppStartNewFaults(t *testing.T) {
+	s := newAppStartEnv(t)
+	add := func(title, status, by, age string) string {
+		return s.id(`INSERT INTO faults (title, severity, status, infrastructure_id, created_by, created_at)
+			VALUES ($1, 'high', $2, $3::uuid, $4::uuid, now() - $5::interval) RETURNING id::text`, s.title(title), status, s.infra, by, age)
+	}
+	fresh := add("Neu", "detected", s.other, "1 minute")
+	rest := []string{add("Eigene", "detected", s.uid, "1 minute"), add("Begonnen", "in_progress", s.other, "1 minute"), add("Alt", "detected", s.other, "2 days")}
+	got := fmt.Sprint(s.lib("cockpit", 200)["new_faults"])
+	if !strings.Contains(got, fresh) {
+		t.Errorf("neue Störung fehlt: %s", got)
+	}
+	for _, id := range rest {
+		if strings.Contains(got, id) {
+			t.Errorf("gehört nicht dazu: %s", id)
+		}
+	}
+	s.deny(workViewPerms["fault"]...)
+	if got := s.lib("cockpit", 200)["new_faults"].([]any); len(got) != 0 {
+		t.Errorf("ohne Recht: %v", got)
+	}
+}
+
+// Verteilen dürfen nur Broker der Art; vergeben wird nur, was frei ist, und eine Wiederholung ändert nichts.
+func TestAppStartAssign(t *testing.T) {
+	s := newAppStartEnv(t)
+	fault := func(title string) string {
+		return s.id(`INSERT INTO faults (title, severity, status, infrastructure_id, created_by) VALUES ($1, 'high', 'detected', $2::uuid, $3::uuid) RETURNING id::text`,
+			s.title(title), s.infra, s.other)
+	}
+	id, second := fault("Frei"), fault("Gruppe")
+	send := func(kind, id, target, once string) (int, map[string]any) {
+		rec, m := s.post("/api/app/v1/assign/"+kind+"/"+id, map[string]any{"target": target}, once)
+		return rec.Code, m
+	}
+	if s.tiles()["assign"] != nil {
+		t.Error("kachel ohne Broker-Recht")
+	}
+	s.lib("assign", 403)
+	if c, _ := send("fault", id, "me", s.once()); c != 403 {
+		t.Errorf("ohne Recht: %d", c)
+	}
+	s.exec(`UPDATE users SET broker_faults = true WHERE id = $1::uuid`, s.uid)
+	l := s.lib("assign", 200)
+	if !strings.Contains(fmt.Sprint(l["items"]), id) || !strings.Contains(fmt.Sprint(l["people"]), s.other) {
+		t.Fatalf("liste: %v", l)
+	}
+	if tile := s.tiles()["assign"]; tile == nil || tile["value"] != fmt.Sprint(l["total"]) {
+		t.Errorf("kachel %v, liste %v", tile, l["total"])
+	}
+	if c, _ := send("task", id, "me", s.once()); c != 403 {
+		t.Errorf("fremde Art: %d", c)
+	}
+	if c, _ := send("fault", id, "u:", s.once()); c != 422 {
+		t.Errorf("ohne Ziel: %d", c)
+	}
+	once := s.once()
+	if c, m := send("fault", id, "u:"+s.other, once); c != 200 || m["label"] == "" {
+		t.Fatalf("zuweisen: %d %v", c, m)
+	}
+	if got := s.id(`SELECT assigned_to::text FROM faults WHERE id = $1::uuid`, id); got != s.other {
+		t.Errorf("zugewiesen an %s", got)
+	}
+	if c, _ := send("fault", id, "u:"+s.other, once); c != 200 {
+		t.Errorf("wiederholung: %d", c)
+	}
+	if c, _ := send("fault", id, "me", s.once()); c != 409 {
+		t.Errorf("schon vergeben: %d", c)
+	}
+	g := s.id(`INSERT INTO user_groups (name) VALUES ('AS Gruppe ' || $1) RETURNING id::text`, s.sfx)
+	t.Cleanup(func() {
+		_, _ = s.pool.Exec(context.Background(), `UPDATE faults SET assigned_group_id = NULL WHERE assigned_group_id = $1::uuid`, g)
+		_, _ = s.pool.Exec(context.Background(), `DELETE FROM user_groups WHERE id = $1::uuid`, g)
+	})
+	if c, _ := send("fault", second, "g:"+g, s.once()); c != 200 {
+		t.Errorf("gruppe: %d", c)
+	}
+	if strings.Contains(fmt.Sprint(s.lib("assign", 200)["items"]), second) {
+		t.Error("vergebener Vorgang steht noch in der Liste")
+	}
+}
+
+// Das Cockpit im Browser zeigt die Kacheln der App, ohne App-Gerät und ohne das Recht an der App.
+func TestStartCockpitWeb(t *testing.T) {
+	tmpl := loadTestTemplates(t)
+	s := newAppStartEnv(t)
+	s.deny(permToolingView, permToolingEdit)
+	s.h.tmpl, s.h.jwtSecret, s.h.rbac = tmpl, "test", s.rb
+	s.h.users = users.NewService(users.NewRepository(s.pool), "test", 1)
+	id := s.id(`INSERT INTO faults (title, severity, status, infrastructure_id, created_by) VALUES ($1, 'critical', 'detected', $2::uuid, $3::uuid) RETURNING id::text`,
+		s.title("Web"), s.infra, s.other)
+	own := s.id(`INSERT INTO tasks (title, status, infrastructure_id, created_by, assigned_to) VALUES ($1, 'open', $2::uuid, $3::uuid, $4::uuid) RETURNING id::text`,
+		s.title("Meine"), s.infra, s.other, s.uid)
+	web := chi.NewRouter()
+	web.Get("/cockpit", s.h.StartPage)
+	web.Get("/cockpit/meine", s.h.StartPage)
+	web.Get("/cockpit/kacheln", s.h.StartTilesWeb)
+	get := func(path string, want int) string {
+		t.Helper()
+		var role string
+		_ = s.pool.QueryRow(s.ctx, `SELECT role::text FROM users WHERE id = $1::uuid`, s.uid).Scan(&role)
+		rec := httptest.NewRecorder()
+		web.ServeHTTP(rec, withUser(httptest.NewRequest("GET", path, nil), &users.User{ID: s.uid, Role: users.Role(role)}))
+		if rec.Code != want {
+			t.Fatalf("%s: %d statt %d: %s", path, rec.Code, want, rec.Body.String())
+		}
+		return rec.Body.String()
+	}
+	if b := get("/cockpit", 200); !strings.Contains(b, `id="sk"`) || !strings.Contains(b, `data-user="`) {
+		t.Error("rahmen fehlt")
+	}
+	b := get("/cockpit/kacheln", 200)
+	for _, want := range []string{`sk-red" data-sk-tile="fault"`, `data-sk-fault="` + id + `"`, `href="/cockpit/meine"`} {
+		if !strings.Contains(b, want) {
+			t.Errorf("fehlt: %s", want)
+		}
+	}
+	if strings.Contains(b, `data-sk-tile="assign"`) || strings.Contains(b, `data-sk-tile="tooling"`) {
+		t.Errorf("kachel ohne Recht: %s", b)
+	}
+	s.exec(`UPDATE users SET broker_faults = true WHERE id = $1::uuid`, s.uid)
+	if !strings.Contains(get("/cockpit/kacheln", 200), `data-sk-tile="assign"`) {
+		t.Error("zuweisen fehlt für Broker")
+	}
+	if !strings.Contains(get("/cockpit/meine", 200), "/tasks/"+own) {
+		t.Error("eigene Aufgabe fehlt")
+	}
+	s.deny(workViewPerms["fault"]...)
+	if b := get("/cockpit/kacheln", 200); strings.Contains(b, id) || strings.Contains(b, `data-sk-tile="fault"`) {
+		t.Error("störung trotz fehlendem Recht")
 	}
 }

@@ -1,0 +1,41 @@
+{{/* Startbildschirm der App im Browser (cockpit_start.go): "start-cockpit" ist der Rahmen mit den zwei Knöpfen und dem
+     Fenster für neue Störungen, "start-tiles" der nachgeladene Inhalt. Stil pdh-start.css, Ablauf pdh-start.js. */}}
+{{define "start-cockpit"}}
+<link rel="stylesheet" href="{{uiURL "pdh-start.css"}}">
+{{with .Brand.WorkImage}}<style>.main{--sk-bg:url("{{.}}");--sk-bg-t:max(40%,{{$.Brand.WorkBGTransp}}%){{if $.Brand.WorkFit}};--sk-bg-s:contain{{end}}}</style>{{end}}
+<section class="sk{{if .Brand.WorkImage}} sk-pic{{end}}" id="sk" data-user="{{.UserKey}}" aria-label="{{t "Cockpit"}}">
+  <div class="sk-acts">
+    <button type="button" class="btn btn-primary sk-scan" data-sk-scan><i class="ti ti-qrcode"></i> {{t "QR-Code scannen"}}</button>
+    <a class="btn" href="/assignments/new"><i class="ti ti-square-rounded-plus"></i> {{t "Neu anlegen"}}</a>
+  </div>
+  <div data-sk-body aria-busy="true"><p class="sk-note">{{t "Wird geladen …"}}</p></div>
+  <p class="sk-note" data-sk-old hidden role="status">{{t "Keine Verbindung. Die Zahlen sind vielleicht nicht mehr aktuell."}}</p>
+  <p class="sk-foot"><a href="/app/cockpit">{{t "Kacheln anpassen"}}</a>{{if eq .Page "dashboard"}} · <button type="button" data-sk-all>{{t "Alle Widgets zeigen"}}</button>{{end}}</p>
+  <div class="sk-layer" data-sk-new hidden>
+    <div class="sk-new" role="alertdialog" aria-modal="true" aria-labelledby="sk-new-h" aria-describedby="sk-new-t">
+      <i class="ti {{kindIcon "fault"}}" aria-hidden="true"></i>
+      <h2 id="sk-new-h" data-t1="{{t "Neue Störung"}}" data-tn="{{t "neue Störungen"}}"></h2>
+      <p class="sk-new-t" id="sk-new-t"></p>
+      <p class="sk-new-i"></p>
+      <a class="btn sk-new-go" data-sk-go data-t1="{{t "Ansehen"}}" data-tn="{{t "Alle ansehen"}}" href="/faults"></a>
+      <button type="button" class="sk-new-x" data-sk-close>{{t "Schließen"}}</button>
+    </div>
+  </div>
+</section>
+<script src="{{uiURL "pdh-start.js"}}" defer></script>
+{{end}}
+
+{{define "start-tiles"}}
+<div class="sk-grid">
+  {{range .Tiles}}<a class="sk-tile{{if .Red}} sk-red{{end}}" data-sk-tile="{{.Key}}" href="{{.URL}}">
+    <span class="sk-top"><span class="sk-icons">{{if eq .Key "tooling"}}<span class="sk-ico">{{template "sk-blade"}}</span><span class="sk-ico">{{template "sk-bit"}}</span>{{else}}<span class="sk-ico"><i class="ti {{.Icon}}" aria-hidden="true"></i></span>{{end}}</span><b>{{.Value}}</b></span>
+    <span class="sk-name">{{t .Label}}</span>
+    {{with .Sub}}<span class="sk-sub">{{.}}</span>{{end}}
+  </a>{{else}}<p class="sk-note">{{t "Keine Kachel ausgewählt."}}</p>{{end}}
+</div>
+{{range .Faults}}<span hidden data-sk-fault="{{.ID}}" data-title="{{.Title}}" data-info="{{.Info}}"></span>{{end}}
+{{end}}
+
+{{/* Kreissägeblatt und Forstnerbohrer wie in der App */}}
+{{define "sk-blade"}}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22.8 12.0L19.9 12.5L21.4 17.4L18.6 16.4L17.4 21.4L15.5 19.1L12.0 22.8L11.5 19.9L6.6 21.4L7.6 18.6L2.6 17.4L4.9 15.5L1.2 12.0L4.1 11.5L2.6 6.6L5.4 7.6L6.6 2.6L8.5 4.9L12.0 1.2L12.5 4.1L17.4 2.6L16.4 5.4L21.4 6.6L19.1 8.5Z"/><circle cx="12" cy="12" r="2.4"/></svg>{{end}}
+{{define "sk-bit"}}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.2 12V2h3.6v10M4 20v-8h16v8l-2-2h-4.4L12 22.4 10.4 18H6ZM8 15h8"/></svg>{{end}}
