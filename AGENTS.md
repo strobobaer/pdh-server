@@ -733,7 +733,7 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     `.bereit` fällt erst am Ende des Abschlusses, erst dann gilt `.built-commit` (= vollständig). Dateien in `bin/` öffnet root nie selbst
     (`owner_read`); eingesetzt wird die Kopie aus der Ablage (`programm.neu`, `programm.rueckweg`). Wer `bin/pdh` ersetzt, nimmt die Sperre
     `/run/pdh-install-update.lock` und lehnt bei offenem Auftrag ab. Neuer Ablauf zwischen Agent und Skript: `PDH_UPDATE_AGENT_PROTO` erhöhen.
-    **Update-Rückweg mit Startsperre** (Entwurf und Plan `2027-01-02-update-rueckweg`) mit 0.82.549 gebaut, keine Migration; der Tausch ist
+    **Update-Rückweg mit Startsperre** (Entwurf und Plan `2027-01-02-update-rueckweg`) mit 0.82.550 gebaut, keine Migration; der Tausch ist
     in Containern mit systemd 255/259 und PostgreSQL 16/18 geprüft, **offen: Probe in der Wegwerf-VM** (`deploy/lab/rueckweg/README.md`; Anwender: erst ohne Probe
     mergen). Dauerregeln: Vor dem Tausch ändert ein Fehler nichts, die neue Version bleibt (`jobRollbackEnd`); eingespielt und getauscht wird nur unter der Sperre (`jobRestoreLocked`, `jobSwap`): zweite Datenbank leer
     anlegen, sperren, einspielen; `rbSwap` ist erst gespeichert, wenn ganz eingespielt ist. **Erst
@@ -744,7 +744,7 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     Paare** ab (`maintenance_begin`), die der Agent nie anfasst; `install-update-agent.sh` räumt sie am Ende ab. Eine Grundsicherung hat dieselbe OID wie die Datenbank
     vorher – die OID allein beweist nach einer Wiederherstellung nichts. Ohne lesbaren Auftrag ändert der Agent nie eine Datenbank (`startLockRecover`). Ein ausstehender
     Start steht in `pdh-start-offen.json`, bis das PDH läuft (nicht speicherbar: trotzdem freigeben, vorher die zweite Datenbank entfernen). Ob Verbund, sagt `haMember` (notfalls `cluster.json`); nicht feststellbar ist nie „Verbund“ und nie
-    „Einzelserver“. Aufträge von vor 0.82.549 bringt `jobLegacy` zu Ende. Löschen nur die selbst angelegte zweite Datenbank (`RbMadeDB`). Ob systemd die Sperre
+    „Einzelserver“. Aufträge von vor 0.82.550 bringt `jobLegacy` zu Ende. Löschen nur die selbst angelegte zweite Datenbank (`RbMadeDB`). Ob systemd die Sperre
     beachtet, sagt nur `busctl` (`startLockArmed`); `systemctl show -p Asserts` nennt sie nicht. Wer `bin/pdh` ersetzt, lehnt bei Sperre ab (außer `--program-back`).
     Jede neue Stelle läuft durch `TestRollbackSurvivesPowerLossAnywhere` und `TestRollbackKeepIsFinal`.
 
@@ -935,7 +935,7 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
    ungespeicherte Eingaben; die KI legt auch beim Abschließen **keinen** Zeitvorschlag mit Beginn im Vormonat an; gebuchte Zeit
    bleibt im abgelegten Protokoll-PDF weg; für verknüpfte Handys (QR-Anmeldung) **Widget nachbauen**.
 
-8. Reihenfolge (Anwender 01.01.2027): nach QR-Anmeldung (0.82.542) und Antworten (0.82.543) **Update-Rückweg** (mit 0.82.549 gebaut). Grafana-Dashboards zuerst für **Störungen und Stillstand, Wartung und Termine, Material und Lager**. Die App-Farben
+8. Reihenfolge (Anwender 01.01.2027): nach QR-Anmeldung (0.82.542) und Antworten (0.82.543) **Update-Rückweg** (mit 0.82.550 gebaut). Grafana-Dashboards zuerst für **Störungen und Stillstand, Wartung und Termine, Material und Lager**. Die App-Farben
    (`D:\pdh-app`, Zweig `claude/vorgangsfarben`, nur lokal) gehen **zusammen mit der QR-Anmeldung** der App zu GitHub.
 
 9. Aufteilung App (Anwender 01.01.2027): Die **Erstanmeldung der App per QR-Code** (angemeldet im PDH einen QR-Code zeigen, die App

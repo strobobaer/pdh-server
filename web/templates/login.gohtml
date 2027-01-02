@@ -55,6 +55,18 @@ input:focus{border-color:var(--accent)}
 .sso-pw>summary{cursor:pointer;font-size:12px;color:var(--muted);margin:0 0 14px;text-align:center;list-style:none}
 .sso-pw>summary::-webkit-details-marker{display:none}
 .sso-pw>summary:hover{color:var(--accent)}
+[hidden]{display:none!important}
+.kn-list{list-style:none;display:flex;flex-direction:column;gap:8px}
+.kn-list li{display:flex;align-items:stretch;gap:4px}
+.kn-go,.kn-one{flex:1;min-width:0;display:flex;align-items:center;gap:12px;min-height:52px;padding:6px 12px;border:1px solid var(--border);border-radius:8px;background:var(--bg3);color:var(--text);font:inherit;font-size:15px;text-align:left}
+.kn-go{cursor:pointer}
+.kn-go:hover,.kn-go:focus-visible{border-color:var(--accent)}
+.kn-av{flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:var(--accent);color:var(--on-accent);font-size:13px;font-weight:600}
+.kn-n{min-width:0;overflow-wrap:anywhere}
+.kn-x{flex:none;width:40px;border:0;border-radius:8px;background:none;color:var(--muted);font-size:20px;cursor:pointer}
+.kn-x:hover{color:var(--text)}
+.kn-other{width:100%;min-height:40px;margin:6px 0 10px;border:0;background:none;font-family:var(--font);cursor:pointer}
+.kn-x:focus-visible,.kn-other:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .sso-or{display:flex;align-items:center;gap:10px;margin:18px 0;color:var(--muted);font-size:11px}
 .sso-or>div{flex:1;height:1px;background:var(--border)}
 </style>
@@ -191,7 +203,12 @@ html[data-style="fiori"] .sso-btn:hover,html[data-style="fiori"] .sso-btn:focus-
   {{if .Next}}<div class="notice">{{t "Nach der Anmeldung geht es direkt weiter zur gescannten Seite."}}</div>{{end}}
   {{if .SSOOutage}}<div class="error" role="status">{{t "Der Anmeldeanbieter ist gerade nicht erreichbar – die Kennwort-Anmeldung ist deshalb geöffnet."}}</div>{{end}}
   {{if and .SSO .SSOOnly}}{{template "sso-buttons" .}}<details class="sso-pw"><summary>{{t "Mit Kennwort anmelden (nur Ausnahmen)"}}</summary>{{end}}
-  <form method="POST" action="/login">
+  {{if .Known}}<div id="known" hidden{{if .Error}} data-error{{end}} data-t-other="{{t "Anderes Konto"}}" data-t-list="{{t "Benutzer auswählen"}}" data-t-remove="{{t "Aus der Liste entfernen"}}">
+    <ul class="kn-list" data-known-list aria-label="{{t "Benutzer auswählen"}}"></ul>
+    <div class="kn-one" data-known-one hidden></div>
+    <button type="button" class="link kn-other" data-known-other></button>
+  </div>{{end}}
+  <form method="POST" action="/login" id="login-form">
     {{if .Next}}<input type="hidden" name="next" value="{{.Next}}">{{end}}
     <div class="form-group">
       <label>{{t "E-Mail oder Benutzername"}}</label>
@@ -258,6 +275,7 @@ html[data-style="fiori"] .sso-btn:hover,html[data-style="fiori"] .sso-btn:focus-
   {{end}}
   {{end}}
   <script src="{{uiURL "pdh-pwa.js"}}"></script>
+  {{if and .Known (not .Mode)}}<script src="{{uiURL "pdh-users.js"}}"></script>{{end}}
   {{if .Passkey}}<script src="{{uiURL "pdh-passkey.js"}}"></script>{{end}}
   {{if and .QRLogin (eq .Mode "2fa")}}<script src="{{uiURL "pdh-qr-login.js"}}"></script>{{end}}
   <script>

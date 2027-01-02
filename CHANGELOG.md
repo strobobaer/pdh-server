@@ -19,6 +19,21 @@ im Kapitel „Versionen & Updates“ an.
 - Bleibt nach einem gescheiterten Update die neue Version, gilt das endgültig: Auch nach einem Stromausfall spielt der Server die Sicherung nicht mehr über das, was inzwischen gebucht wurde.
 - Wiederherstellung und Beitritt zum Ausfallschutz: Bricht das Skript mitten im Ersetzen der Datenbank ab, bleibt das PDH gesperrt, bis das Skript noch einmal durchgelaufen ist.
 
+### Neu
+
+- Web-App: Unter ihrer Adresse läuft jetzt die PDH-App selbst, mit demselben Aussehen und denselben Funktionen wie auf Handy und Tablet. Die Datei (ZIP) legst du unter Verwaltung → App-Geräte → „Web-App auf diesem Server“ ab. Ohne Datei bleibt dort der Startbildschirm des PDH. Angemeldet wird wie am PDH mit Benutzer und Passwort.
+- Web-App: Die Anmeldeseite merkt sich auf diesem Gerät die letzten zehn Benutzer. Namen antippen, Passwort eingeben, fertig. „×“ nimmt jemanden aus der Liste. Gespeichert werden nur Name und Anmeldename im Browser des Geräts, nie ein Passwort.
+- Web-App: Im Benutzermenü meldet „Benutzer wechseln“ ab und öffnet gleich die Auswahl. Push-Nachrichten der bisherigen Person kommen auf diesem Gerät dann nicht mehr an.
+
+### Geändert
+
+- Adresse der Web-App: Dort sieht die App jetzt auch an Tablet und PC aus wie am Handy, mit der Leiste unten und den Aktionen als Fußleiste. Ohne Anmeldung öffnet sich die Anmeldeseite statt des Leitstands.
+
+### Sicherheit
+
+- Web-App: Ihre Schnittstelle nimmt nur Anfragen der eigenen Seite an. Was ohne Verbindung entsteht, liegt je Person verschlüsselt im Browser; den Schlüssel gibt das PDH nur der angemeldeten Person.
+- Neues Recht „App: zum PDH-Server wechseln“ (`app.desktop`). Unter der Adresse der Web-App öffnet nur damit das volle PDH: am PC direkt, an Handy und Tablet über „Zum PDH-Server“ im Benutzermenü. Ohne das Recht bleibt man dort in der App. Beim Update bekommt es nur die Rolle Administrator. Die normale Adresse des PDH bleibt für alle wie bisher.
+
 ## [0.82.548] – 2027-01-02
 
 ### Neu

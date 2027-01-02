@@ -503,6 +503,8 @@ func main() {
 	r := chi.NewRouter()
 	// RequestID vor dem Protokoll, damit jede Zeile ihre Request-ID traegt
 	r.Use(chimw.RequestID, webHandler.RequestLogger, chimw.Recoverer, webHandler.SecurityMiddleware, webHandler.WarpMiddleware, webHandler.CORSMiddleware)
+	// Web-App: /app/web/v1/… ist die App-Schnittstelle für die angemeldete Person (app_web.go)
+	r.Use(webHandler.AppWebMiddleware)
 	// Kennungen in ungewöhnlicher Schreibweise (32 Hexziffern, Klammern, urn:uuid:) abweisen,
 	// bevor Abteilungs- und Rechteprüfung den Pfad ansehen (uuid_path.go)
 	r.Use(web.NonCanonicalUUIDPathMiddleware)

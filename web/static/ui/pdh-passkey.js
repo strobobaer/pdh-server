@@ -90,7 +90,7 @@
     login.addEventListener('submit', function (e) { e.preventDefault(); open(false); });
     // Installierte Website, Anmeldung fällig: gleich fragen – nicht nach dem Abmelden und nicht nach einem Fehler
     var due = login.elements.schritt.value === '2' || /[?&]next=/.test(location.search);
-    if (cookie('pdh_app') && due && cookie('pdh_pk') && !login.hasAttribute('data-error')) open(true); else suggest();
+    if (!(window.pdhPickUser && login.elements.schritt.value !== '2') && cookie('pdh_app') && due && cookie('pdh_pk') && !login.hasAttribute('data-error')) open(true); else suggest();
   }
 
   var confirm = document.getElementById('pk-confirm');
