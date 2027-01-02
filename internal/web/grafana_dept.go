@@ -101,8 +101,8 @@ func grafanaEnsureSource(ctx context.Context, uid, name, role, password string) 
 	return nil
 }
 
-// grafanaRewriteDs ersetzt in einer Abfrage die Datenquelle „PDH Statistik“ durch uid. Alles andere bleibt.
-func grafanaRewriteDs(body []byte, uid string) ([]byte, bool) {
+// grafanaRewriteDs ersetzt in einer Abfrage die Datenquellen (Kennung → neue Kennung). Alles andere bleibt.
+func grafanaRewriteDs(body []byte, to map[string]string) ([]byte, bool) {
 	dec := json.NewDecoder(bytes.NewReader(body))
 	dec.UseNumber()
 	var v any
@@ -120,12 +120,12 @@ func grafanaRewriteDs(body []byte, uid string) ([]byte, bool) {
 				if strings.EqualFold(k, "datasource") {
 					switch d := val.(type) {
 					case map[string]any:
-						if d["uid"] == grafanaStatDS {
-							d["uid"] = uid
+						if s, _ := d["uid"].(string); to[s] != "" {
+							d["uid"] = to[s]
 						}
 					case string:
-						if d == grafanaStatDS {
-							t[k] = uid
+						if to[d] != "" {
+							t[k] = to[d]
 						}
 					}
 				}

@@ -36,7 +36,9 @@ func TestGrafanaDeptProxyIntegration(t *testing.T) {
 				w.WriteHeader(http.StatusForbidden)
 				return
 			}
-			created = append(created, string(b))
+			if !grafanaTestPlaceholder(b) {
+				created = append(created, string(b))
+			}
 		case r.URL.Path == "/grafana/api/ds/query":
 			queries = append(queries, string(b))
 		}

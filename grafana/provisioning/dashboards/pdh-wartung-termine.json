@@ -1,0 +1,727 @@
+{
+  "uid": "pdh-wartung-termine",
+  "title": "Wartung & Termine",
+  "tags": [
+    "pdh",
+    "pdh-stat"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": false,
+  "graphTooltip": 1,
+  "time": {
+    "from": "now-90d",
+    "to": "now"
+  },
+  "refresh": "5m",
+  "templating": {
+    "list": [
+      {
+        "name": "dept",
+        "label": "Abteilung",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "pdh-stat"
+        },
+        "query": "SELECT department_name FROM (SELECT department_name FROM stat.departments UNION SELECT department_name FROM stat.assets UNION SELECT 'ohne Abteilung') x ORDER BY 1",
+        "definition": "SELECT department_name FROM (SELECT department_name FROM stat.departments UNION SELECT department_name FROM stat.assets UNION SELECT 'ohne Abteilung') x ORDER BY 1",
+        "refresh": 1,
+        "multi": true,
+        "includeAll": true,
+        "current": {
+          "selected": true,
+          "text": [
+            "Alle"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "sort": 1,
+        "hide": 0
+      },
+      {
+        "name": "asset",
+        "label": "Anlage",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "pdh-stat"
+        },
+        "query": "SELECT asset_name FROM (SELECT asset_name FROM stat.assets WHERE department_name IN ($dept) UNION SELECT 'ohne Anlage' UNION SELECT 'andere Abteilung') x ORDER BY 1",
+        "definition": "SELECT asset_name FROM (SELECT asset_name FROM stat.assets WHERE department_name IN ($dept) UNION SELECT 'ohne Anlage' UNION SELECT 'andere Abteilung') x ORDER BY 1",
+        "refresh": 1,
+        "multi": true,
+        "includeAll": true,
+        "current": {
+          "selected": true,
+          "text": [
+            "Alle"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "sort": 1,
+        "hide": 0
+      }
+    ]
+  },
+  "links": [
+    {
+      "type": "dashboards",
+      "title": "Weitere Auswertungen",
+      "tags": [
+        "pdh-stat"
+      ],
+      "asDropdown": true,
+      "includeVars": false,
+      "keepTime": true,
+      "icon": "external link"
+    }
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Termintreue der Wartung",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pdh-stat"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "green"
+          },
+          "unit": "percent",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT (100.0 * count(*) FILTER (WHERE on_time) / NULLIF(count(*), 0))::float8 AS \"pünktlich\" FROM stat.maintenance_terms WHERE on_time IS NOT NULL AND $__timeFilter(completed_at) AND department_name IN ($dept) AND asset_name IN ($asset)"
+        }
+      ],
+      "description": "Anteil der im Zeitraum erledigten Wartungen, die spätestens am Tag der Fälligkeit fertig waren. Übersprungene zählen nicht mit."
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Überfällige Wartungen",
+      "gridPos": {
+        "x": 4,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pdh-stat"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "red"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) AS \"Überfällig\" FROM stat.maintenance_terms WHERE is_overdue AND department_name IN ($dept) AND asset_name IN ($asset)"
+        }
+      ],
+      "description": "Zählt wie das PDH: vor heute fällig. Wartende Aufträge zählen nicht, unterbrochene schon."
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Wartungen fällig in 7 Tagen",
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pdh-stat"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "orange"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) AS \"Fällig\" FROM stat.maintenance_terms WHERE is_open AND NOT is_overdue AND plan_day BETWEEN (now() AT TIME ZONE 'Europe/Berlin')::date AND (now() AT TIME ZONE 'Europe/Berlin')::date + 7 AND department_name IN ($dept) AND asset_name IN ($asset)"
+        }
+      ],
+      "description": "Offene Aufträge von heute bis in 7 Tagen. Wartende stehen am Tag ihrer Wiedervorlage."
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Erledigte Wartungen",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pdh-stat"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "textMode": "value_and_name",
+        "orientation": "horizontal"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) FILTER (WHERE on_time) AS \"pünktlich\", count(*) FILTER (WHERE NOT on_time) AS \"verspätet\" FROM stat.maintenance_terms WHERE on_time IS NOT NULL AND $__timeFilter(completed_at) AND department_name IN ($dept) AND asset_name IN ($asset)"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Mittlere Verspätung",
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pdh-stat"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "purple"
+          },
+          "unit": "d",
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT avg(days_late)::float8 AS \"Tage\" FROM stat.maintenance_terms WHERE NOT on_time AND $__timeFilter(completed_at) AND department_name IN ($dept) AND asset_name IN ($asset)"
+        }
+      ],
+      "description": "Tage nach der Fälligkeit, nur für verspätet erledigte Wartungen."
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "Überfällige Termine (alle Arten)",
+      "gridPos": {
+        "x": 20,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pdh-stat"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "dark-red"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) AS \"Überfällig\" FROM stat.appointments WHERE is_overdue AND department_name IN ($dept) AND asset_name IN ($asset)"
+        }
+      ],
+      "description": "Wartungen, Prüfpflichten und Wechselfristen zusammen. Kalibrierungen stehen unten getrennt."
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Termintreue je Woche",
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pdh-stat"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "showPoints": "always"
+          },
+          "unit": "percent",
+          "min": 0,
+          "max": 100
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT $__timeGroupAlias(completed_at, '1w'), (100.0 * count(*) FILTER (WHERE on_time) / NULLIF(count(*), 0))::float8 AS \"pünktlich\" FROM stat.maintenance_terms WHERE on_time IS NOT NULL AND $__timeFilter(completed_at) AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY 1 ORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Erledigte Wartungen je Woche",
+      "gridPos": {
+        "x": 12,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pdh-stat"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "barAlignment": 0
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT $__timeGroupAlias(completed_at, '1w'), count(*) FILTER (WHERE on_time) AS \"pünktlich\", count(*) FILTER (WHERE NOT on_time) AS \"verspätet\" FROM stat.maintenance_terms WHERE on_time IS NOT NULL AND $__timeFilter(completed_at) AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY 1 ORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "type": "barchart",
+      "title": "Kommende Termine je Kalenderwoche",
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 12,
+        "h": 9
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pdh-stat"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "vertical",
+        "xField": "Woche",
+        "showValue": "auto",
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        },
+        "stacking": "normal"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT to_char(w, '\"KW\" IW') AS \"Woche\", count(x.due_day) FILTER (WHERE x.term_kind IN ('Wartung', 'Wartung geplant')) AS \"Wartung\", count(x.due_day) FILTER (WHERE x.term_kind NOT IN ('Wartung', 'Wartung geplant')) AS \"Prüfungen und Fristen\" FROM generate_series(date_trunc('week', (now() AT TIME ZONE 'Europe/Berlin')::date::timestamp), date_trunc('week', (now() AT TIME ZONE 'Europe/Berlin')::date::timestamp) + interval '11 weeks', interval '1 week') w LEFT JOIN (SELECT due_day, term_kind FROM stat.appointments WHERE NOT is_overdue AND department_name IN ($dept) AND asset_name IN ($asset)) x ON x.due_day >= w::date AND x.due_day < w::date + 7 GROUP BY w ORDER BY w"
+        }
+      ],
+      "description": "Diese und die nächsten 11 Wochen, unabhängig vom gewählten Zeitraum. Geplante Wartungen aus dem Jahresplan zählen mit."
+    },
+    {
+      "id": 10,
+      "type": "table",
+      "title": "Termine nach Art",
+      "gridPos": {
+        "x": 12,
+        "y": 12,
+        "w": 12,
+        "h": 9
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pdh-stat"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT term_kind AS \"Art\", count(*) FILTER (WHERE is_overdue) AS \"Überfällig\", count(*) FILTER (WHERE NOT is_overdue AND due_day BETWEEN (now() AT TIME ZONE 'Europe/Berlin')::date AND (now() AT TIME ZONE 'Europe/Berlin')::date + 7) AS \"In 7 Tagen\", count(*) FILTER (WHERE NOT is_overdue AND due_day BETWEEN (now() AT TIME ZONE 'Europe/Berlin')::date AND (now() AT TIME ZONE 'Europe/Berlin')::date + 30) AS \"In 30 Tagen\" FROM stat.appointments WHERE due_day <= (now() AT TIME ZONE 'Europe/Berlin')::date + 30 AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY 1 ORDER BY 2 DESC, 4 DESC, 1"
+        }
+      ],
+      "description": "Stand heute. Die 30 Tage enthalten die 7 Tage."
+    },
+    {
+      "id": 11,
+      "type": "bargauge",
+      "title": "Überfällige Termine je Anlage (Top 15)",
+      "gridPos": {
+        "x": 0,
+        "y": 21,
+        "w": 12,
+        "h": 10
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pdh-stat"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "continuous-GrYlRd"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "gradient",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": true
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT asset_name AS \"Anlage\", count(*) AS \"Überfällig\" FROM stat.appointments WHERE is_overdue AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 15"
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "type": "table",
+      "title": "Termintreue je Anlage",
+      "gridPos": {
+        "x": 12,
+        "y": 21,
+        "w": 12,
+        "h": 10
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pdh-stat"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT asset_name AS \"Anlage\", count(*) AS \"Erledigt\", count(*) FILTER (WHERE NOT on_time) AS \"Verspätet\", round(100.0 * count(*) FILTER (WHERE on_time) / NULLIF(count(*), 0))::float8 AS \"Pünktlich (%)\" FROM stat.maintenance_terms WHERE on_time IS NOT NULL AND $__timeFilter(completed_at) AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY 1 ORDER BY 4, 2 DESC, 1 LIMIT 200"
+        }
+      ],
+      "description": "Niedrigste Termintreue zuerst. Höchstens 200 Anlagen."
+    },
+    {
+      "id": 13,
+      "type": "table",
+      "title": "Termintreue je Abteilung",
+      "gridPos": {
+        "x": 0,
+        "y": 31,
+        "w": 24,
+        "h": 7
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pdh-stat"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT department_name AS \"Abteilung\", count(*) AS \"Erledigt\", count(*) FILTER (WHERE NOT on_time) AS \"Verspätet\", round(100.0 * count(*) FILTER (WHERE on_time) / NULLIF(count(*), 0))::float8 AS \"Pünktlich (%)\" FROM stat.maintenance_terms WHERE on_time IS NOT NULL AND $__timeFilter(completed_at) AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY 1 ORDER BY 4, 2 DESC, 1"
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "type": "row",
+      "title": "Kalibrierungen (nur mit dem Recht „Messmittel: ansehen“)",
+      "collapsed": true,
+      "gridPos": {
+        "x": 0,
+        "y": 38,
+        "w": 24,
+        "h": 1
+      },
+      "panels": [
+        {
+          "id": 15,
+          "type": "stat",
+          "title": "Überfällige Kalibrierungen",
+          "gridPos": {
+            "x": 0,
+            "y": 39,
+            "w": 6,
+            "h": 9
+          },
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "pdh-stat-gauge"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "fixed",
+                "fixedColor": "red"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "background",
+            "graphMode": "none",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "format": "table",
+              "rawQuery": true,
+              "editorMode": "code",
+              "rawSql": "SELECT count(*) AS \"Überfällig\" FROM stat_gauge.calibrations WHERE is_overdue AND EXISTS (SELECT 1 FROM unnest(department_names) d WHERE d IN ($dept))"
+            }
+          ],
+          "description": "Messmittel, deren Kalibrierung vor heute fällig war. Die Auswahl „Anlage“ gilt hier nicht."
+        },
+        {
+          "id": 16,
+          "type": "stat",
+          "title": "Kalibrierungen fällig in 30 Tagen",
+          "gridPos": {
+            "x": 6,
+            "y": 39,
+            "w": 6,
+            "h": 9
+          },
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "pdh-stat-gauge"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "fixed",
+                "fixedColor": "orange"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "background",
+            "graphMode": "none",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "format": "table",
+              "rawQuery": true,
+              "editorMode": "code",
+              "rawSql": "SELECT count(*) AS \"Fällig\" FROM stat_gauge.calibrations WHERE due_day BETWEEN (now() AT TIME ZONE 'Europe/Berlin')::date AND (now() AT TIME ZONE 'Europe/Berlin')::date + 30 AND EXISTS (SELECT 1 FROM unnest(department_names) d WHERE d IN ($dept))"
+            }
+          ],
+          "description": "Die Auswahl „Anlage“ gilt hier nicht."
+        },
+        {
+          "id": 17,
+          "type": "table",
+          "title": "Kalibrierungen je Anlage",
+          "gridPos": {
+            "x": 12,
+            "y": 39,
+            "w": 12,
+            "h": 9
+          },
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "pdh-stat-gauge"
+          },
+          "fieldConfig": {
+            "defaults": {},
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "format": "table",
+              "rawQuery": true,
+              "editorMode": "code",
+              "rawSql": "SELECT asset_name AS \"Anlage\", count(*) FILTER (WHERE is_overdue) AS \"Überfällig\", count(*) FILTER (WHERE due_day BETWEEN (now() AT TIME ZONE 'Europe/Berlin')::date AND (now() AT TIME ZONE 'Europe/Berlin')::date + 30) AS \"In 30 Tagen\" FROM stat_gauge.calibrations WHERE due_day <= (now() AT TIME ZONE 'Europe/Berlin')::date + 30 AND EXISTS (SELECT 1 FROM unnest(department_names) d WHERE d IN ($dept)) GROUP BY 1 ORDER BY 2 DESC, 3 DESC, 1 LIMIT 200"
+            }
+          ],
+          "description": "Steht das Messmittel an der Anlage einer anderen Abteilung, heißt es „andere Abteilung“. Die Auswahl „Anlage“ gilt hier nicht."
+        }
+      ]
+    }
+  ]
+}

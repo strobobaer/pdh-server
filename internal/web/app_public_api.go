@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"html/template"
+	"maps"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -66,8 +67,10 @@ func (h *Handler) appBrandingView() map[string]string {
 	if b.WorkFit() {
 		m["background_fit"] = bgFitContain
 	}
+	maps.Copy(m, b.startView()) // Bild zwischen Anmeldung und Startbildschirm
 	sum := sha256.Sum256([]byte(strings.Join([]string{m["name"], m["logo"], m["theme"], m["theme_color"], m["style"], m["font"],
-		m["background"], m["background_cover"], m["background_fit"]}, "\x00")))
+		m["background"], m["background_cover"], m["background_fit"], m["start_image"], m["start_fit"], m["start_transparency"],
+		m["start_in"], m["start_hold"], m["start_out"]}, "\x00")))
 	m["rev"] = hex.EncodeToString(sum[:])[:16]
 	return m
 }

@@ -14,6 +14,11 @@ func TestInstallScriptCreatesStatRoles(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := string(b)
+	// Welche Tabellen „PDH“ liest, entscheidet nur das PDH – das Skript öffnet keine, auch nicht bis zum nächsten Start
+	if strings.Contains(s, "SELECT ON ALL TABLES IN SCHEMA public TO") || strings.Contains(s, "GRANT SELECT ON TABLES TO pdh_grafana") ||
+		!strings.Contains(s, "REVOKE SELECT ON ALL TABLES IN SCHEMA public FROM pdh_grafana") {
+		t.Error("install-grafana.sh gibt Tabellen für „PDH“ frei")
+	}
 	for _, want := range []string{
 		"CREATE ROLE " + StatRole + " LOGIN", "CREATE ROLE " + PersonRole + " LOGIN",
 		"ALTER ROLE " + StatRole + " SET search_path = " + StatSchema,

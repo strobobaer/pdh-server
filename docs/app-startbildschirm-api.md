@@ -60,3 +60,10 @@ Quelle: `internal/web/app_assign.go`. Darf verteilen: Broker ihre Arten (Benutze
 `internal/web/cockpit_start.go`: `/cockpit` zeigt dieselben Kacheln im PDH, `/cockpit/kacheln` liefert sie als HTML. An Handy und Tablet steht das Cockpit
 auf der Startseite über den Widgets. `GET /branding` nennt dazu
 `background` (Pfad oder leer), `background_cover` (Deckkraft der Grundfarbe darüber in Prozent) und `background_fit` (`cover`, `contain`). Wer hier eine Kachel ergänzt, ergänzt auch `startTileURL`.
+
+## 7. Startbild (ab 0.82.552)
+
+`internal/web/start_image.go`, Einstellung unter Server-Einstellungen → Erscheinungsbild → „Startbild der App“. `GET /branding` nennt `start_image`
+(Pfad oder leer; ohne eigenes Bild das Hintergrundbild), `start_fit` (`cover`, `contain`), `start_transparency` (0 bis 100 Prozent) und die Zeiten
+`start_in`, `start_hold`, `start_out` in Millisekunden (höchstens 2000, 3000, 2000). Alle Werte sind Text und zählen in `rev` mit. Für die Web-App
+stehen dieselben Werte schon in `index.html`, siehe [web-app-api.md](web-app-api.md).

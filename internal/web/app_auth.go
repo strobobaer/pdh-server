@@ -435,6 +435,7 @@ func (h *Handler) AppMeAPI(w http.ResponseWriter, r *http.Request) {
 	}
 	if dev.Web {
 		_, desktop := h.appViewFor(r)
+		desktop = desktop || !h.onAppAddress(r) // unter der normalen Adresse ist das volle PDH für alle offen
 		out["web"] = map[string]any{"desktop": desktop, "db_key": h.appWebDBKey(u.ID)}
 	}
 	terminalJSON(w, http.StatusOK, out)

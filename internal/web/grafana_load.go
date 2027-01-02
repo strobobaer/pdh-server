@@ -20,14 +20,16 @@ import (
 	"pdh/internal/core/grafanadb"
 )
 
-// grafanaLoad*: Stand der Einrichtung. Sie läuft im Hintergrund, höchstens einmal gleichzeitig – ein hängendes Grafana
-// hält damit keinen anderen Aufruf auf.
-var (
-	grafanaLoadMu      sync.Mutex
-	grafanaLoadNext    time.Time     // davor wird nicht erneut eingerichtet
-	grafanaLoadRunning chan struct{} // laufende Einrichtung; geschlossen, wenn sie fertig ist
-	grafanaLoadReady   bool          // in diesem Lauf des PDH schon einmal gelungen
-)
+// grafanaSetupState: Stand einer Einrichtung in Grafana. Sie läuft im Hintergrund, höchstens einmal gleichzeitig – ein
+// hängendes Grafana hält damit keinen anderen Aufruf auf.
+type grafanaSetupState struct {
+	mu      sync.Mutex
+	next    time.Time     // davor wird nicht erneut eingerichtet
+	running chan struct{} // laufende Einrichtung; geschlossen, wenn sie fertig ist
+	ready   bool          // in diesem Lauf des PDH schon einmal gelungen
+}
+
+var grafanaLoadState grafanaSetupState
 
 const (
 	grafanaLoadRecheck = 5 * time.Minute
@@ -46,17 +48,24 @@ func (h *Handler) grafanaLoadSource(ctx context.Context, needed bool) {
 	if pw == "" || !grafanaProxyEnabled() {
 		return
 	}
-	grafanaLoadMu.Lock()
-	if grafanaLoadRunning == nil {
-		if time.Now().Before(grafanaLoadNext) {
-			grafanaLoadMu.Unlock()
+	grafanaLoadState.run(h, ctx, needed, "grafana: datenquelle der serverauslastung nicht eingerichtet", func(ctx context.Context) error {
+		return grafanaEnsureSource(ctx, grafanaLoadDS, grafanaLoadDSName, grafanadb.LoadRole, grafanadb.LoadPassword(pw))
+	})
+}
+
+// run stößt die Einrichtung an, wenn sie fällig ist. needed: Der Aufruf wartet kurz, wenn sie noch nie gelungen ist.
+func (s *grafanaSetupState) run(h *Handler, ctx context.Context, needed bool, failed string, setup func(context.Context) error) {
+	s.mu.Lock()
+	if s.running == nil {
+		if time.Now().Before(s.next) {
+			s.mu.Unlock()
 			return
 		}
-		grafanaLoadRunning = make(chan struct{})
-		go h.grafanaLoadSetup(context.WithoutCancel(ctx), pw, grafanaLoadRunning)
+		s.running = make(chan struct{})
+		go s.work(h, context.WithoutCancel(ctx), failed, setup, s.running)
 	}
-	done, ready := grafanaLoadRunning, grafanaLoadReady
-	grafanaLoadMu.Unlock()
+	done, ready := s.running, s.ready
+	s.mu.Unlock()
 	if !needed || ready {
 		return
 	}
@@ -67,23 +76,23 @@ func (h *Handler) grafanaLoadSource(ctx context.Context, needed bool) {
 	}
 }
 
-func (h *Handler) grafanaLoadSetup(ctx context.Context, pw string, done chan struct{}) {
+func (s *grafanaSetupState) work(h *Handler, ctx context.Context, failed string, setup func(context.Context) error, done chan struct{}) {
 	ok := false
 	defer func() {
-		grafanaLoadMu.Lock()
-		grafanaLoadNext = time.Now().Add(grafanaLoadRetry)
+		s.mu.Lock()
+		s.next = time.Now().Add(grafanaLoadRetry)
 		if ok {
-			grafanaLoadNext, grafanaLoadReady = time.Now().Add(grafanaLoadRecheck), true
+			s.next, s.ready = time.Now().Add(grafanaLoadRecheck), true
 		}
-		grafanaLoadRunning = nil
-		grafanaLoadMu.Unlock()
+		s.running = nil
+		s.mu.Unlock()
 		close(done)
 	}()
 	defer h.loadRecover()
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	if err := grafanaEnsureSource(ctx, grafanaLoadDS, grafanaLoadDSName, grafanadb.LoadRole, grafanadb.LoadPassword(pw)); err != nil {
-		componentLog("grafana").Warn().Err(err).Msg("grafana: datenquelle der serverauslastung nicht eingerichtet")
+	if err := setup(ctx); err != nil {
+		componentLog("grafana").Warn().Err(err).Msg(failed)
 		return
 	}
 	ok = true
@@ -97,14 +106,12 @@ func grafanaNeedsLoad(rawPath string, body []byte) bool {
 
 // grafanaBodyReader: wie der Inhalt dieses Aufrufs zum Prüfen gelesen wird; nil = gar nicht (er läuft ungelesen durch).
 func grafanaBodyReader(r *http.Request, a grafanaAccess) func(*http.Request) ([]byte, bool) {
-	p, seg := grafanaPathOf(r.URL.Path)
+	p, _ := grafanaPathOf(r.URL.Path)
 	switch {
 	case grafanaQueryPath(r.Method, p):
 		return grafanaReadBody
 	case !grafanaWrites(r.Method):
 		return nil
-	case a.Persons && a.Load && !grafanaAlertPath(strings.ToLower(p)) && !grafanaSnapPath(seg):
-		return nil // nichts ist gesperrt
 	case !a.Edit:
 		return func(r *http.Request) ([]byte, bool) { return grafanaReadWrite(r, grafanaViewerMax) }
 	}
@@ -157,6 +164,8 @@ func grafanaHeaderDenied(r *http.Request, a grafanaAccess) string {
 		for _, v := range vals {
 			v = strings.TrimSpace(v)
 			switch {
+			case grafanaIsHidden(v):
+				return grafanaWhyHidden
 			case grafanaIsLoadDS(v) && (!a.Load || grafanaAlertPath(strings.ToLower(p))):
 				return "Datenquelle der Serverauslastung"
 			case grafanaIsPersonDS(v) && !a.Persons:

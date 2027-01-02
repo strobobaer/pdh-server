@@ -10,7 +10,7 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.552] – 2027-01-02
+## [0.82.554] – 2027-01-02
 
 ### Neu
 
@@ -19,6 +19,49 @@ im Kapitel „Versionen & Updates“ an.
 - Vorlagen & Signaturen: In den Einstellungen hakst du an, dass die Signaturen in Microsoft 365 gepflegt werden (ab Werk aus). Dann übernimmst du sie ins PDH: aus den Regeln in Exchange mit einem Skript, das nur liest, oder als HTML aus Outlook, CodeTwo und anderen Werkzeugen. Du siehst vorher eine Vorschau und wählst jede Signatur einzeln aus.
 - Vorlagen & Signaturen: Übernommene Signaturen sind inaktiv, nur lesbar und tragen das Datum ihres Standes. Solange der Haken gesetzt ist, überträgt das PDH keine Signaturen nach Microsoft 365; die Personenwerte kannst du weiter übertragen.
 - Startseite: Das Widget „E-Mail-Signaturen“ zeigt, welche Signatur gerade gilt und ob ein Entwurf in Arbeit ist.
+
+## [0.82.553] – 2027-01-02
+
+### Neu
+
+- Statistik: Das Dashboard „Störungen & Stillstand“ zeigt offene Störungen, die mittlere Bearbeitungszeit und den Stillstand je Anlage und Grund.
+- Statistik: Das Dashboard „Wartung & Termine“ zeigt die Termintreue der Wartung sowie überfällige und kommende Termine, auch von Prüfpflichten und Wechselfristen. Kalibrierungen zeigt es mit dem Recht „Messmittel: ansehen“.
+- Statistik: Das Dashboard „Material & Lager“ zeigt Teile unter Mindestbestand, Lagerbewegungen, offene Bestellungen und überfällige Lieferungen, ohne Preise und Lieferanten. Dafür brauchst du zusätzlich das Recht „Lager ansehen“, für Bestellungen auch „Beschaffung ansehen“.
+- Startseite und Leitstand: Die drei Dashboards und ihre wichtigsten Auswertungen stehen im Widget-Katalog unter „Vorlagen“ bereit.
+
+### Geändert
+
+- Statistik: „Überfällig“ zählt in den Dashboards „Vorgänge“ und „Betrieb gesamt“ jetzt wie im PDH. Wartende Vorgänge zählen nicht mehr, unterbrochene Wartungen schon.
+
+### Sicherheit
+
+- Statistik: Bestände, Lagerbewegungen, Bestellungen und Kalibrierungen zeigt Grafana nur, wer sie auch im PDH sehen darf, und nur für die Abteilungen, für die das Recht gilt. Das gilt auch für selbst geschriebene Abfragen und Momentaufnahmen; an Wandbildschirmen gibt es diese Zahlen nicht.
+- Statistik: Freie Abfragen über die Datenquelle „PDH“ liefern Zahlen zu Lager, Bestellungen und Messmitteln nur noch, wenn du das passende Recht überall hast. Eigene Dashboards laufen dann unverändert weiter.
+- Statistik: Kaufpreise und Schärfkosten der Werkzeuge, Stundensätze und geplante Arbeitskosten liefert „PDH“ nur noch mit dem Kostenrecht der Werkzeuge. Es muss überall gelten, und du brauchst dazu das Recht, Werkzeuge zu schärfen oder zu bearbeiten.
+- Statistik: Öffentliche Dashboards, Alarme und Bilder aus Grafana zeigen keine Zahlen zu Lager, Bestellungen, Messmitteln und Werkzeugkosten aus „PDH“ mehr. Alarmregeln darauf melden einen Fehler.
+- Statistik: Momentaufnahmen, bei denen nicht feststeht, woher die Werte stammen, sieht nur noch, wer auch Lager, Bestellungen, Messmittel und Werkzeugkosten sehen darf. Das gilt auch für vorhandene Aufnahmen.
+
+## [0.82.552] – 2027-01-02
+
+### Neu
+
+- App und Web-App: weicher Übergang beim Öffnen. Die Anmeldeseite der Web-App geht in ein Bild über, daraus blendet der Startbildschirm auf. Unter Server-Einstellungen → Erscheinungsbild → „Startbild der App“ stellst du Bild, Eindimmen, Halten, Ausdimmen und Transparenz ein. Ohne eigenes Bild gilt das Hintergrundbild. Die App braucht dafür Version 1.9.2; lade für die Web-App die neue ZIP-Datei hoch.
+
+## [0.82.551] – 2027-01-02
+
+### Geändert
+
+- QR-Code an der Anlage: Wer zur Instandhaltung gehört, angemeldet ist und mit Handy oder Tablet scannt, kommt jetzt direkt zur Anlage in der Web-App, mit ihren offenen Vorgängen zum Bearbeiten. Die gedruckten QR-Codes bleiben gültig. Nötig ist die Web-App ab 1.9.1 unter Verwaltung → App-Geräte. Für alle anderen bleibt es wie bisher: ohne Anmeldung die Meldeseite, sonst die Infoseite.
+- Web-App: An der Anlage öffnet „Alles im PDH“ die bisherige Infoseite, z. B. zum Rüsten oder für ein Ticket.
+
+## [0.82.550] – 2027-01-02
+
+### Behoben
+
+- Update auf einem einzelnen Server: Scheitert ein Update, kommen bisheriges Programm und bisherige Datenbank nur noch zusammen zurück. Geht das nicht, bleibt die neue Version mit ihrer Datenbank, und die Meldung nennt den Grund und den nächsten Schritt.
+- Fällt beim Zurücksetzen der Strom aus, startet das PDH erst wieder, wenn Programm und Datenbank zusammenpassen. Schon während die Sicherung eingespielt wird, lässt es sich nicht starten, damit keine Buchung verloren geht; das kann bei einer großen Datenbank dauern. Der Update-Agent bringt das von selbst zu Ende; was du sonst tun kannst, steht im Handbuch unter „Versionen & Updates“.
+- Bleibt nach einem gescheiterten Update die neue Version, gilt das endgültig: Auch nach einem Stromausfall spielt der Server die Sicherung nicht mehr über das, was inzwischen gebucht wurde.
+- Wiederherstellung und Beitritt zum Ausfallschutz: Bricht das Skript mitten im Ersetzen der Datenbank ab, bleibt das PDH gesperrt, bis das Skript noch einmal durchgelaufen ist.
 
 ## [0.82.549] – 2027-01-02
 

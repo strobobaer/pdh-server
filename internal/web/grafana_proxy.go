@@ -128,6 +128,10 @@ func (h *Handler) GrafanaProxy(w http.ResponseWriter, r *http.Request) {
 	if acc.Load {
 		h.grafanaLoadSource(r.Context(), grafanaNeedsLoad(r.URL.Path, body))
 	}
+	if acc.View {
+		h.grafanaAreaPlaceholders(r.Context(), r.URL.Path)
+	}
+	sources := map[string]string{} // Datenquellen, die das PDH in der Abfrage ersetzt
 	if acc.Restricted && grafanaIsDsQuery(r) && grafanaUsesStat(body) {
 		// Betrachter fragen über die Datenquelle ihrer Abteilung
 		ds, err := h.grafanaDeptSource(r.Context(), u.ID)
@@ -141,7 +145,43 @@ func (h *Handler) GrafanaProxy(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, msg, http.StatusForbidden)
 			return
 		}
-		nb, ok := grafanaRewriteDs(body, ds)
+		sources[grafanaStatDS] = ds
+	}
+	if p, _ := grafanaPathOf(r.URL.Path); grafanaQueryPath(r.Method, p) {
+		refs, _ := grafanaDsRefs(body)
+		for i, on := range refs.area {
+			if !on {
+				continue
+			}
+			ds, err := h.grafanaAreaSource(r.Context(), acc, i)
+			if err != nil {
+				msg := "Die Zahlen dieses Fachbereichs sind noch nicht eingerichtet"
+				if errors.Is(err, errGrafanaNoDept) || errors.Is(err, errGrafanaNoArea) {
+					msg = err.Error()
+				} else {
+					componentLog("grafana").Warn().Err(err).Msg("grafana: datenquelle des fachbereichs nicht eingerichtet")
+				}
+				http.Error(w, msg, http.StatusForbidden)
+				return
+			}
+			sources[grafanaAreas[i].ds] = ds
+		}
+		if refs.raw {
+			// Scheitert die Einrichtung, bleibt es bei „PDH“ ohne Fachbereiche: übrige Abfragen laufen weiter
+			ds, err := h.grafanaRawSource(r.Context(), acc)
+			if errors.Is(err, errGrafanaPause) {
+				ds = "" // schon gemeldet
+			} else if err != nil {
+				ds = ""
+				componentLog("grafana").Warn().Err(err).Msg("grafana: „PDH“ mit Fachbereichen nicht eingerichtet")
+			}
+			if ds != "" {
+				sources[grafanaRawDS] = ds
+			}
+		}
+	}
+	if len(sources) > 0 {
+		nb, ok := grafanaRewriteDs(body, sources)
 		if !ok {
 			http.Error(w, "Abfrage nicht lesbar", http.StatusBadRequest)
 			return

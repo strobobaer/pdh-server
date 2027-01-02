@@ -238,9 +238,10 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT count(*) FILTER (WHERE NOT planned) AS \"Überfällig\", count(*) FILTER (WHERE planned) AS \"geplant\" FROM (SELECT is_open, due_date, department_name, asset_name, planned FROM stat.faults_planned UNION ALL SELECT is_open, due_date, department_name, asset_name, planned FROM stat.tickets_planned UNION ALL SELECT is_open, due_date, department_name, asset_name, planned FROM stat.tasks_planned UNION ALL SELECT is_open, due_date, department_name, asset_name, false AS planned FROM stat.maintenance) x WHERE is_open AND due_date < now()"
+          "rawSql": "SELECT count(*) FILTER (WHERE NOT planned) AS \"Überfällig\", count(*) FILTER (WHERE planned) AS \"geplant\" FROM (SELECT is_open, department_name, asset_name, planned, (status <> 'pending' AND (due_date AT TIME ZONE 'Europe/Berlin')::date < (now() AT TIME ZONE 'Europe/Berlin')::date) AS late FROM stat.faults_planned UNION ALL SELECT is_open, department_name, asset_name, planned, (status <> 'pending' AND (due_date AT TIME ZONE 'Europe/Berlin')::date < (now() AT TIME ZONE 'Europe/Berlin')::date) AS late FROM stat.tickets_planned UNION ALL SELECT is_open, department_name, asset_name, planned, (status <> 'pending' AND (due_date AT TIME ZONE 'Europe/Berlin')::date < (now() AT TIME ZONE 'Europe/Berlin')::date) AS late FROM stat.tasks_planned UNION ALL SELECT is_open, department_name, asset_name, false AS planned, is_overdue AS late FROM stat.maintenance_terms) x WHERE is_open AND late"
         }
-      ]
+      ],
+      "description": "Zählt wie das PDH: vor heute fällig. Wartende Vorgänge zählen nicht, unterbrochene Wartungen schon."
     },
     {
       "id": 6,
