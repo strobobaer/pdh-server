@@ -10,6 +10,13 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.546] – 2027-01-02
+
+### Neu
+
+- PDH-App: Neue Kachel „Offene Zuweisungen“ auf dem Startbildschirm. Broker und Administratoren sehen dort die Vorgänge ohne Zuständige und weisen sie in der App einer Person oder Gruppe zu, nach denselben Regeln wie auf der Seite „Zuweisung“.
+- PDH-App: Eine neu eingetroffene Störung erscheint beim geöffneten Startbildschirm groß in der Mitte. Solange eine Störung offen ist, ist ihre Kachel rot.
+
 ## [0.82.545] – 2027-01-02
 
 ### Neu
