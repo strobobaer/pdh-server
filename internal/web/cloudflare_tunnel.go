@@ -44,6 +44,8 @@ func normalizeEnvValue(f envField, v string) string {
 		if fields := strings.Fields(v); len(fields) > 0 {
 			return fields[len(fields)-1]
 		}
+	case appURLKey:
+		return normalizeAppURL(v)
 	case cfAPITokenKey:
 		return strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(v), "Bearer "))
 	case cfZoneKey:

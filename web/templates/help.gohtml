@@ -5855,6 +5855,14 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Im Reiter <b>Server</b> die <b>Öffentliche Adresse</b> auf <code>https://pdh.firma.de</code> setzen und im Reiter Cloudflare-Tunnel <b>Tunnel prüfen</b>.</li>
     </ol>
     Das Skript installiert <code>cloudflared</code>, richtet es als Dienst ein (startet mit dem Server) und ersetzt einen vorhandenen Tunnel-Dienst. Es enthält den Token – nach der Einrichtung löschen. Ein neuer Token (z. B. nach „Refresh token“ im Dashboard): eintragen, Skript neu herunterladen und erneut ausführen.</div>
+  <div class="hb-howto" id="hb-app-address" data-tabs="cloudflare server"><b><i class="ti ti-device-mobile"></i> So bekommt die Web-App eine eigene Adresse</b>
+    Die Adresse, zum Beispiel <code>app.firma.de</code>, führt zu demselben PDH und öffnet direkt den Startbildschirm. Benutzer, Rechte und Daten bleiben gleich.
+    <ol class="hb-steps">
+      <li>Im Reiter <b>Server</b> bei <b>Adresse der Web-App</b> <code>https://app.firma.de</code> eintragen und <b>Speichern</b>.</li>
+      <li>Im Reiter <b>Cloudflare-Tunnel</b> den Stand von Cloudflare laden. In der Liste der Ziele steht jetzt <b>Web-App</b>: <b>Einrichten</b> drücken. Das legt das Ziel im Tunnel und den DNS-Eintrag an. Ohne API-Token trägst du beides im Dashboard von Cloudflare ein, mit demselben Ziel wie beim PDH.</li>
+      <li>Die neue Adresse am Handy öffnen, einmal anmelden und die Seite zum Home-Bildschirm hinzufügen. Benachrichtigungen schaltest du dort neu ein.</li>
+    </ol>
+    <b>Passkeys:</b> Liegt die Web-App unter der öffentlichen Adresse (<code>app.firma.de</code> unter <code>firma.de</code>), gelten vorhandene Passkeys auch dort. Sonst richtest du unter der neuen Adresse einen eigenen ein. <b>Anmeldung per SSO:</b> Trage die Rückkehradresse der Web-App, die auf der Seite <b>Anmeldung per SSO</b> steht, auch beim Anbieter ein. Links in E-Mails und QR-Codes auf Etiketten nutzen weiter die öffentliche Adresse.</div>
   <div class="hb-howto" data-tabs="cloudflare"><b><i class="ti ti-cloud-download"></i> So hältst du cloudflared aktuell</b>
     Cloudflare unterstützt nur Versionen, die höchstens ein Jahr alt sind. Ist <code>cloudflared</code> zu alt, kann der Tunnel ausfallen – und das PDH ist von außen nicht mehr erreichbar. Die Karte <b>cloudflared auf diesem Server</b> zeigt dir den Stand und spielt neue Versionen ein.
     <ol class="hb-steps">
