@@ -50,6 +50,12 @@ func (f *stageFake) put(name, c string) {
 	}
 }
 
+// keep: das bisherige Programm ist für den Rückweg aufgehoben.
+func (f *stageFake) keep() {
+	f.put("programm.rueckweg", "alt")
+	f.put(".rueckweg", jobOldSHA+" "+sumOf("alt")+"\n")
+}
+
 func (f *stageFake) ready() {
 	f.put(".bereit", "commit="+jobNewSHA+"\nvorher="+jobOldSHA+"\npdh_alt="+sumOf("alt")+"\npdh_neu="+sumOf("neu")+"\nschoner=\n")
 }
@@ -60,17 +66,25 @@ func (f *stageFake) after(args []string) {
 		f.program("alt")
 		f.put(".eingesetzt", jobOldSHA+" "+sumOf("alt")+"\n")
 		_ = os.Remove(filepath.Join(buildStageDir, ".bereit"))
+		_ = os.Remove(filepath.Join(buildStageDir, ".built-commit"))
 	}
 	switch args[0] {
 	case "--commit":
 		f.program("alt")
-		f.put(".rueckweg", jobOldSHA+" "+sumOf("alt")+"\n")
+		f.keep()
 		f.ready()
 	case "--finish":
 		f.program("neu")
 		f.put(".eingesetzt", jobNewSHA+" "+sumOf("neu")+"\n")
 		_ = os.Remove(filepath.Join(buildStageDir, ".bereit"))
 	case "--program-back":
+		if args[1] == jobNewSHA {
+			f.program("neu")
+			f.put(".eingesetzt", jobNewSHA+" "+sumOf("neu")+"\n")
+			return
+		}
+		f.put("programm.vorwaerts", "neu")
+		f.put(".vorwaerts", jobNewSHA+" "+sumOf("neu")+"\n")
 		old()
 	case "--rollback":
 		old()
@@ -175,21 +189,17 @@ func TestFinishFailsBeforeSwap(t *testing.T) {
 	}
 }
 
-// Rückweg: erst das alte Programm, dann die Datenbank. Scheitert danach der Bau des alten Stands, läuft trotzdem das
-// alte Programm.
-func TestRollbackPutsProgramBackFirst(t *testing.T) {
+// Rückweg: erst die Sicherung in die zweite Datenbank, dann Programm und Datenbank tauschen. Scheitert danach der Bau des
+// alten Stands, läuft trotzdem das alte Programm.
+func TestRollbackPreparesThenSwaps(t *testing.T) {
 	for _, buildFails := range []bool{false, true} {
 		a, rec, clk, health := jobTestAgent(t)
 		f := newStageFake(t, a)
 		rec.stage = nil
 		f.ready()
 		rec.fail["script --rollback "+jobOldSHA] = buildFails
-		rec.on["script --finish"] = func() {
-			f.program("neu")
-			_ = os.Remove(filepath.Join(buildStageDir, ".bereit"))
-			f.put(".rueckweg", jobOldSHA+" "+sumOf("alt")+"\n")
-		}
-		rec.on["script --program-back "+jobOldSHA] = func() { f.program("alt"); f.put(".eingesetzt", jobOldSHA+" "+sumOf("alt")+"\n") }
+		rec.on["script --finish"] = func() { f.after([]string{"--finish"}); f.keep() }
+		rec.on["script --program-back "+jobOldSHA] = func() { f.after([]string{"--program-back", jobOldSHA}) }
 		health.set("nie")
 		rec.on["script --rollback "+jobOldSHA] = func() {
 			health.set("0.77.8")
@@ -203,8 +213,8 @@ func TestRollbackPutsProgramBackFirst(t *testing.T) {
 		if buildFails {
 			start = " | start-pdh"
 		}
-		want := "script --finish | stop-pdh | pdh-active | script --program-back " + jobOldSHA +
-			" | createdb | pg_restore | terminate | rename | script --rollback " + jobOldSHA + start + " | psql-unlock"
+		want := "script --finish | stop-pdh | pdh-active | createdb | pg_restore | armed | stop-pdh | pdh-active | script --program-back " + jobOldSHA +
+			" | rename | start-pdh | script --rollback " + jobOldSHA + start + " | psql-unlock"
 		if got := rec.all(); !strings.HasSuffix(got, want) {
 			t.Fatalf("buildFails=%v\n got: %s\nwant: …%s", buildFails, got, want)
 		}
@@ -220,9 +230,9 @@ func TestRollbackResumes(t *testing.T) {
 	a, rec, clk, health := jobTestAgent(t)
 	f := newStageFake(t, a)
 	rec.stage = nil
-	f.program("neu")
-	f.put(".rueckweg", jobOldSHA+" "+sumOf("alt")+"\n")
-	rec.on["script --program-back "+jobOldSHA] = func() { f.program("alt"); f.put(".eingesetzt", jobOldSHA+" "+sumOf("alt")+"\n") }
+	f.after([]string{"--finish"})
+	f.keep()
+	rec.on["script --program-back "+jobOldSHA] = func() { f.after([]string{"--program-back", jobOldSHA}) }
 	now := clk.now()
 	job := func(step string) {
 		a.sj.job = singleJob{Finishing: true, RbStep: step, CountdownMin: 2, LockMaxMin: 60, Dump: "x", Job: ha.UpdateJob{ID: "einzel-1",
@@ -236,7 +246,7 @@ func TestRollbackResumes(t *testing.T) {
 	rec.on["script --rollback "+jobOldSHA] = func() { f.put(".built-commit", jobOldSHA+"\n") }
 	job(rbRestore)
 	runJob(t, a, clk, 20)
-	if got := rec.all(); !strings.HasPrefix(got, "stop-pdh | pdh-active | script --program-back "+jobOldSHA+" | createdb") {
+	if got := rec.all(); !strings.HasPrefix(got, "stop-pdh | pdh-active | createdb | pg_restore | armed | stop-pdh") {
 		t.Fatalf("Datenbank ohne Stopp zurückgespielt: %s", got)
 	}
 
@@ -265,45 +275,24 @@ func TestRollbackResumes(t *testing.T) {
 	}
 }
 
-// Rückweg-Kopie fehlt oder ist beschädigt: erst das alte Programm bauen und einsetzen, dann die Datenbank. Gelingt
-// auch das nicht, bleiben Datenbank und neues Programm zusammen.
-func TestRollbackNeedsOldProgramBeforeDatabase(t *testing.T) {
-	for name, tc := range map[string]struct{ kept, buildFails bool }{
-		"Kopie fehlt": {}, "Kopie beschädigt": {kept: true}, "Bau scheitert": {buildFails: true},
-	} {
+// Das bisherige Programm fehlt oder ist beschädigt: vor jeder Änderung abbrechen. Die neue Version bleibt.
+func TestRollbackNeedsOldProgram(t *testing.T) {
+	for name, kept := range map[string]string{"fehlt": "", "beschädigt": "halb"} {
 		a, rec, clk, health := jobTestAgent(t)
-		f := rec.stage
-		rec.stage = nil
-		f.ready()
-		rec.fail["script --program-back "+jobOldSHA] = true
-		rec.fail["script --rollback "+jobOldSHA+" --no-restart"] = tc.buildFails
-		health.set("nie")
 		rec.on["script --finish"] = func() {
-			f.after([]string{"--finish"})
-			_ = os.Remove(filepath.Join(buildStageDir, ".rueckweg"))
-			if tc.kept {
-				f.put(".rueckweg", jobOldSHA+" "+sumOf("alt")+"\n")
+			if kept == "" {
+				_ = os.Remove(filepath.Join(buildStageDir, ".rueckweg"))
+			} else {
+				rec.stage.put("programm.rueckweg", kept)
 			}
 		}
-		if !tc.buildFails {
-			rec.on["script --rollback "+jobOldSHA+" --no-restart"] = func() { f.after([]string{"--rollback", jobOldSHA}) }
+		rollbackAfterFinish(t, a, clk, health)
+		if got := rec.all(); !strings.HasSuffix(got, "script --finish | start-pdh | psql-unlock") {
+			t.Errorf("%s: %s", name, got)
 		}
-		unfinished := false
-		rec.on["createdb"] = func() { unfinished = !a.newProgramIn(jobNewSHA) && installUnfinished(jobOldSHA) }
-		rec.on["script --rollback "+jobOldSHA] = func() { health.set("0.77.8"); f.after([]string{"--rollback", jobOldSHA}) }
-		if _, err := a.startSingleJob(context.Background(), "knopf", false); err != nil {
-			t.Fatal(err)
-		}
-		runJob(t, a, clk, 40)
-		got, v := rec.all(), a.jobView()
-		if tc.buildFails {
-			if strings.Contains(got, "createdb") || !strings.Contains(got, "start-pdh") || !strings.Contains(v.Result, "bitte von Hand prüfen") && !strings.Contains(v.Result, "Bitte von Hand prüfen") {
-				t.Errorf("%s: %s\n%s", name, got, v.Result)
-			}
-			continue
-		}
-		if !strings.Contains(got, "script --rollback "+jobOldSHA+" --no-restart | createdb") || !unfinished {
-			t.Errorf("%s: Datenbank ohne altes Programm zurückgespielt (%v): %s", name, unfinished, got)
+		b, _ := os.ReadFile(rec.stage.bin)
+		if v := a.jobView(); string(b) != "neu" || rec.dbs["pdh"] != "100" && rec.dbs != nil || !strings.Contains(v.Result, "nicht (unverändert) aufgehoben") || !strings.Contains(v.Result, "0.77.9") {
+			t.Errorf("%s: %q %v %q", name, b, rec.dbs, v.Result)
 		}
 	}
 }

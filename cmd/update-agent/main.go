@@ -196,6 +196,7 @@ func main() {
 		agent.windowLoad()
 		agent.loadOSState()                                // Haken „beim PDH-Update mit aktualisieren“ (os_update.go)
 		agent.loadSingleJob()                              // offener Auftrag (Einzelserver) läuft weiter
+		go agent.startLockLoop(context.Background())       // liegen gebliebene Startsperre prüfen (start_lock.go)
 		agent.loadOSJob()                                  // offener Auftrag „Betriebssystem“ läuft weiter (os_job.go)
 		agent.cfdLoad()                                    // offener cloudflared-Auftrag läuft weiter (cfd_job.go)
 		agent.svcLoad()                                    // Zusatzdienste: gemerkter Stand der Versionsabfrage (svc_types.go)
