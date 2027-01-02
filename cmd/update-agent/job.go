@@ -733,6 +733,7 @@ func (a *updateAgent) jobKeep(ctx context.Context, s *singleJob) {
 		a.jobRollbackWait(fmt.Errorf("Entscheidung für die neue Version nicht gespeichert: %w", err))
 		return
 	}
+	a.jobDropPrepared(ctx, s) // vor der Freigabe: Sie kann den Datenträger gefüllt haben
 	if _, present, _ := startLockGet(); present {
 		released, state, err := a.startLockRelease(ctx)
 		if err == nil && !released {
@@ -757,7 +758,6 @@ func (a *updateAgent) jobKeep(ctx context.Context, s *singleJob) {
 			j.Result += "; PDH noch nicht wieder gestartet (" + err.Error() + ") – der Update-Agent versucht es jede Minute, von Hand: „sudo systemctl start pdh“"
 		}
 	}
-	a.jobDropPrepared(ctx, s)
 	j.Result += ". Nächster Schritt am Server: „sudo journalctl -u pdh -u pdh-update-agent -n 100“, danach bitte von Hand prüfen. Die Sicherung von vor dem Update: " + s.Dump
 	log.Printf("update: ALARM: %s", j.Result)
 	a.jobUnlock(ctx, s)
@@ -893,7 +893,8 @@ func (a *updateAgent) jobLegacy(ctx context.Context, s *singleJob) bool {
 	if err := a.jobNotInCluster(ctx); err != nil {
 		return wait(err)
 	}
-	if _, present, err := startLockGet(); present && err != nil {
+	held, present, err := startLockGet()
+	if err != nil {
 		return wait(err)
 	}
 	if !a.oldProgramIn(j.Old[jobSelf]) {
@@ -906,6 +907,9 @@ func (a *updateAgent) jobLegacy(ctx context.Context, s *singleJob) bool {
 	if err == nil && oid == "" {
 		err = errors.New("die Datenbank fehlt")
 	}
+	if err == nil && present && oid != held.New.DB && oid != held.Old.DB {
+		err = errDBReplaced
+	}
 	if err != nil {
 		return wait(err)
 	}
@@ -917,6 +921,9 @@ func (a *updateAgent) jobLegacy(ctx context.Context, s *singleJob) bool {
 	l := startLock{Old: startPair{a.programSum(), oid}, New: startPair{strings.Repeat("0", 64), "1"}}
 	if !swapped {
 		if err := a.jobRestoreLocked(ctx, s, l); err != nil {
+			a.jobDropPrepared(ctx, s) // Platz; der nächste Versuch legt sie neu an
+			s.RbStep = rbLegacy
+			a.jobPut(*s)
 			return wait(err)
 		}
 		return true
@@ -930,6 +937,8 @@ func (a *updateAgent) jobLegacy(ctx context.Context, s *singleJob) bool {
 	}
 	return a.jobSwapped(ctx, s)
 }
+
+var errDBReplaced = errors.New("Die Datenbank wurde inzwischen ersetzt")
 
 var errLockGone = errors.New("Die Startsperre wurde vor dem Tausch entfernt, das PDH war seitdem nicht gesperrt")
 
@@ -945,6 +954,10 @@ func (a *updateAgent) jobRestore(ctx context.Context, s *singleJob) error {
 			return errors.New("In bin/pdh liegt nicht mehr die neue Version")
 		}
 		l.New.Program, l.Old.Program = a.programSum(), keptPrograms()[s.Job.Old[jobSelf]]
+	} else if oid, err := a.dbOID(ctx, a.pdhEnv("PDH_DATABASE_NAME")); err != nil {
+		return err
+	} else if oid != l.New.DB {
+		return errDBReplaced
 	}
 	return a.jobRestoreLocked(ctx, s, l)
 }
@@ -1037,7 +1050,7 @@ func (a *updateAgent) jobSwapWork(ctx context.Context, s *singleJob, l startLock
 		return err
 	}
 	if oid != l.Old.DB && oid != l.New.DB {
-		return errors.New("Die Datenbank wurde inzwischen ersetzt")
+		return errDBReplaced
 	}
 	if err := a.programTo(ctx, l.Old.Program); err != nil {
 		return err

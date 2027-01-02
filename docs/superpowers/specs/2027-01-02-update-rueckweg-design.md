@@ -115,4 +115,8 @@ Abstand der Wiederholungen.
   einem Verbund gehört, wird vor dem Anlegen und nach dem Einspielen geprüft.
 - Strom weg beim Einspielen: Die Sperre bleibt, das Einspielen beginnt mit einer frischen zweiten Datenbank. Deren neue Kennung ersetzt
   die Sperrdatei in einem Zug. Hat jemand von Hand entsperrt, bleibt die neue Version.
-- Die Sperre fällt nur, wenn auch der ausstehende Start gespeichert ist. Läuft das PDH, ist der Vermerk sofort erledigt.
+- Füllt das Einspielen den Datenträger: Nach der gespeicherten Entscheidung geht zuerst die zweite Datenbank fort, dann fällt die
+  Sperre. Lässt sich der ausstehende Start nicht speichern, wird trotzdem freigegeben und gestartet; er ist dann nur im Speicher gemerkt.
+  Läuft das PDH, ist der Vermerk sofort erledigt.
+- Trägt beim Wiederanlauf eine andere Datenbank den produktiven Namen als in der Sperre steht, wird nichts eingespielt und nichts
+  freigegeben.

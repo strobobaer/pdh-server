@@ -189,8 +189,8 @@ func (a *updateAgent) startLockRelease(ctx context.Context) (released bool, stat
 	if state, err = a.startLockMatch(ctx, l); err != nil || state == "" {
 		return false, "", err
 	}
-	if err := a.startDueSet(); err != nil {
-		return false, "", fmt.Errorf("Startsperre nicht entfernt, der ausstehende Start ließ sich nicht speichern: %w", err)
+	if err := a.startDueSet(); err != nil { // z. B. Datenträger voll: Was zusammenpasst, bleibt deshalb nicht gesperrt
+		log.Printf("update: ausstehender Start des PDH nur im Speicher gemerkt, nicht gespeichert: %v", err)
 	}
 	if err := os.Remove(startLockFile()); err != nil {
 		return false, "", fmt.Errorf("Startsperre nicht entfernt: %w", err)

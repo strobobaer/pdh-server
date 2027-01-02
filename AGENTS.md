@@ -743,7 +743,7 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     `install_update.sh` aufruft). Ausnahme: `pdh-restore.sh` und `pdh-ha-join.sh --voll` legen vor dem ersten zerstörenden Schritt immer eine Wartungssperre **ohne
     Paare** ab (`maintenance_begin`), die der Agent nie anfasst; `install-update-agent.sh` räumt sie am Ende ab. Eine Grundsicherung hat dieselbe OID wie die Datenbank
     vorher – die OID allein beweist nach einer Wiederherstellung nichts. Ohne lesbaren Auftrag ändert der Agent nie eine Datenbank (`startLockRecover`). Ein ausstehender
-    Start steht in `pdh-start-offen.json`, bis das PDH läuft. Ob Verbund, sagt `haMember` (notfalls `cluster.json`); nicht feststellbar ist nie „Verbund“ und nie
+    Start steht in `pdh-start-offen.json`, bis das PDH läuft (nicht speicherbar: trotzdem freigeben, vorher die zweite Datenbank entfernen). Ob Verbund, sagt `haMember` (notfalls `cluster.json`); nicht feststellbar ist nie „Verbund“ und nie
     „Einzelserver“. Aufträge von vor 0.82.546 bringt `jobLegacy` zu Ende. Löschen nur die selbst angelegte zweite Datenbank (`RbMadeDB`). Ob systemd die Sperre
     beachtet, sagt nur `busctl` (`startLockArmed`); `systemctl show -p Asserts` nennt sie nicht. Wer `bin/pdh` ersetzt, lehnt bei Sperre ab (außer `--program-back`).
     Jede neue Stelle läuft durch `TestRollbackSurvivesPowerLossAnywhere` und `TestRollbackKeepIsFinal`.

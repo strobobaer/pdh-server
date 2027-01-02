@@ -507,7 +507,7 @@ func TestSingleJobRestoreFailureKeepsDatabase(t *testing.T) {
 	rec.fail["pg_restore"] = true
 	rollbackAfterFinish(t, a, clk, health)
 	got := rec.all()
-	if !strings.HasSuffix(got, "createdb | armed | stop-pdh | pdh-active | pg_restore | start-pdh | pdh-active | dropdb | psql-unlock") {
+	if !strings.HasSuffix(got, "createdb | armed | stop-pdh | pdh-active | pg_restore | dropdb | start-pdh | pdh-active | psql-unlock") {
 		t.Fatalf("Befehlsfolge: %s", got)
 	}
 	if v := a.jobView(); v.Phase != string(ha.UpFailed) || !strings.Contains(v.Result, "Sicherung nicht eingespielt") || !strings.Contains(v.Result, "unverändert") {

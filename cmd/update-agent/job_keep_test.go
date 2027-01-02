@@ -485,8 +485,9 @@ func TestRollbackUnlockedDuringRestore(t *testing.T) {
 	}
 }
 
-// Der ausstehende Start lässt sich nicht speichern: Die Sperre bleibt, sonst bliebe das PDH nach einem Agentenneustart aus.
-func TestStartLockReleaseNeedsStartNote(t *testing.T) {
+// Der ausstehende Start lässt sich nicht speichern (Datenträger voll): Ein gesundes Paar bleibt deshalb nicht gesperrt. Der Start
+// steht dann nur im Speicher aus.
+func TestStartLockReleaseWithoutStartNote(t *testing.T) {
 	a, rec, _, _ := jobTestAgent(t)
 	if err := startLockSet(testLock()); err != nil {
 		t.Fatal(err)
@@ -494,8 +495,90 @@ func TestStartLockReleaseNeedsStartNote(t *testing.T) {
 	rec.stage.program("neu")
 	rec.dbs = map[string]string{"pdh": "100"}
 	a.stateWrite = func(string, any) error { return os.ErrPermission }
-	if released, _, err := a.startLockRelease(context.Background()); released || err == nil || lockBytes(t) == "" {
-		t.Fatalf("freigegeben: %v %v", released, err)
+	if released, _, err := a.startLockRelease(context.Background()); !released || err != nil || lockBytes(t) != "" {
+		t.Fatalf("bleibt gesperrt: %v %v", released, err)
+	}
+	if !a.startIsDue() {
+		t.Fatal("ausstehender Start vergessen")
+	}
+}
+
+// pg_restore füllt den Datenträger: Solange die zweite Datenbank da ist, lässt sich nichts speichern. Sie geht zuerst fort; die
+// neue Version läuft, auch wenn das Speichern danach immer noch nicht geht.
+func TestRollbackFullDisk(t *testing.T) {
+	// Auftrag eines älteren Agenten: kein Abbruch möglich, aber der Platz wird frei, und später gelingt es.
+	w := legacyWorld(t, rbRestore, false)
+	w.bootLegacy()
+	save := w.a.stateWrite
+	full := false
+	w.rec.fail["pg_restore"] = true
+	w.rec.on["pg_restore"] = func() { full = true }
+	w.a.stateWrite = func(p string, v any) error {
+		if full && w.rec.dbs["pdh_rueckweg"] != "" {
+			return errors.New("no space left on device")
+		}
+		return save(p, v)
+	}
+	w.a.jobStep(context.Background())
+	if !full || w.running || lockBytes(t) == "" || w.rec.dbs["pdh_rueckweg"] != "" {
+		t.Fatalf("älterer Auftrag: %s %v", w.rec.all(), w.rec.dbs)
+	}
+	w.rec.fail["pg_restore"], full = false, false
+	w.rec.on["pg_restore"] = func() {}
+	if w.until(40) {
+		t.Fatal("Abbruch")
+	}
+	w.end("älterer Auftrag", pairOld)
+
+	for _, always := range []bool{false, true} {
+		w := newRbWorld(t)
+		save, full := w.a.stateWrite, false
+		w.rec.fail["pg_restore"] = true
+		w.rec.on["pg_restore"] = func() { full = true }
+		w.rec.on["start-pdh"] = func() {
+			if w.rec.dbs["pdh_rueckweg"] != "" {
+				t.Error("zweite Datenbank beim Start noch da")
+			}
+		}
+		w.a.stateWrite = func(p string, v any) error {
+			if full && (always || w.rec.dbs["pdh_rueckweg"] != "") {
+				return errors.New("no space left on device")
+			}
+			return save(p, v)
+		}
+		if w.until(40) {
+			t.Fatal("Abbruch")
+		}
+		w.end("danach", pairNew)
+		if !full || w.rec.dbs["pdh_rueckweg"] != "" || w.a.singleJobActive() {
+			t.Fatalf("immer=%v: %v", always, w.rec.dbs)
+		}
+	}
+}
+
+// Strom weg beim Einspielen, danach trägt eine fremde Datenbank den produktiven Namen: Die Sperre übernimmt sie nicht, nichts
+// wird eingespielt oder getauscht.
+func TestRollbackRestartRefusesOtherDatabase(t *testing.T) {
+	for _, legacy := range []bool{false, true} {
+		w := newRbWorld(t)
+		if legacy {
+			w = legacyWorld(t, rbRestore, false)
+			w.bootLegacy()
+		}
+		w.rec.on["pg_restore"] = func() { panic(rbCrash{}) }
+		if !w.until(40) {
+			t.Fatal("kein Ausfall")
+		}
+		delete(w.rec.on, "pg_restore")
+		locked, dumps, made := lockBytes(t), w.hits["pg_restore"], w.hits["createdb"]
+		w.rec.dbs["pdh"] = "77"
+		w.boot()
+		for i := 0; i < 3; i++ {
+			w.a.jobStep(context.Background())
+		}
+		if w.running || lockBytes(t) != locked || w.rec.dbs["pdh"] != "77" || w.hits["rename"] != 0 || w.hits["pg_restore"] != dumps || w.hits["createdb"] != made {
+			t.Fatalf("älter=%v: %s %v", legacy, w.rec.all(), w.rec.dbs)
+		}
 	}
 }
 
