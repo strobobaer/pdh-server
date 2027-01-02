@@ -126,11 +126,13 @@ func (h *Handler) designDocDoc(w http.ResponseWriter, r *http.Request, asJSON bo
 // und Mail tragen ihre Einstellungen.
 type docSaveIn struct {
 	formSaveIn
-	Plan     *document.PlanSpec `json:"plan"`
-	Size     string             `json:"size"` // Schlüssel aus planSizes (Schichtplan)
-	Mail     *document.MailSpec `json:"mail"`
-	AllPages *bool              `json:"all_pages"` // alle Seiten drucken (fehlt = unverändert)
-	Sessions *bool              `json:"sessions"`  // Abschnitte drucken (fehlt = unverändert)
+	Plan *document.PlanSpec `json:"plan"`
+	Size string             `json:"size"` // Schlüssel aus planSizes (Schichtplan)
+	Mail *document.MailSpec `json:"mail"`
+	// SignatureMode: „auto“ = automatische Fußzeile, „own“ = Mail.Signature; leer (ältere Seite) = unverändert.
+	SignatureMode string `json:"signature_mode"`
+	AllPages      *bool  `json:"all_pages"` // alle Seiten drucken (fehlt = unverändert)
+	Sessions      *bool  `json:"sessions"`  // Abschnitte drucken (fehlt = unverändert)
 }
 
 // mergeDocCanvas setzt die Objekte der Zeichenfläche in den Entwurf (Seiten, Kopf, Fuß, Maße des Masters, Dokumentenkopf) und lässt alles
@@ -277,6 +279,22 @@ func mergeDocMail(old document.Definition, kind document.Kind, in docSaveIn) (do
 			}
 		}
 	}
+	if def.Mail != nil {
+		m.Signature = def.Mail.Signature
+	}
+	switch in.SignatureMode {
+	case "":
+	case "auto":
+		m.Signature = nil
+	case "own":
+		if in.Mail.Signature == nil || kind != document.KindMailGeneral {
+			return old, errors.New("Die Eingabe ist ungültig.")
+		}
+		s := in.Mail.Signature.Normalized()
+		m.Signature = &s
+	default:
+		return old, errors.New("Die Eingabe ist ungültig.")
+	}
 	def.Mail = &m
 	return def, nil
 }
@@ -415,6 +433,9 @@ func docKindTitle(k document.Kind) string {
 	case document.DesignPlan:
 		return "Schichtplan gestalten"
 	case document.DesignMail:
+		if k == document.KindMailGeneral {
+			return "E-Mail-Signatur gestalten"
+		}
 		return "Mail gestalten"
 	}
 	if document.IsForm(k) {
@@ -518,6 +539,10 @@ func (h *Handler) DesignDocEdit(w http.ResponseWriter, r *http.Request) {
 		boot["mail"] = def.Mail
 		boot["text"] = document.IsMailText(kind)
 		boot["general"] = kind == document.KindMailGeneral
+		if kind == document.KindMailGeneral {
+			h.signatureBoot(boot)
+			urls["signature"] = base + "/signature-preview"
+		}
 		var vars []map[string]string
 		vm := document.MailVars(kind)
 		keys := make([]string, 0, len(vm))

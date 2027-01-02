@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"html/template"
 	"mime"
 	"mime/multipart"
 	"net/mail"
@@ -78,8 +79,8 @@ func (h *Handler) protoRecipients(ctx context.Context, userIDs []string, address
 	return out, nil
 }
 
-// protocolMIME baut die Mail mit dem PDF im Anhang.
-func protocolMIME(from string, to []string, subject, body, filename string, pdf []byte) ([]byte, error) {
+// protocolMIME baut die Mail mit dem PDF im Anhang. Bilder der Signatur stehen mit dem Text in einem eigenen Teil (multipart/related).
+func protocolMIME(from string, to []string, subject, body, filename string, pdf []byte, imgs ...mailImage) ([]byte, error) {
 	var msg bytes.Buffer
 	mw := multipart.NewWriter(&msg)
 	fmt.Fprintf(&msg, "From: %s\r\nTo: %s\r\nSubject: %s\r\nDate: %s\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=%q\r\n\r\n",
@@ -100,7 +101,19 @@ func protocolMIME(from string, to []string, subject, body, filename string, pdf 
 		_, err = w.Write([]byte(enc + "\r\n"))
 		return err
 	}
-	if err := part(textproto.MIMEHeader{"Content-Type": {"text/html; charset=utf-8"}}, []byte(body)); err != nil {
+	if len(imgs) > 0 {
+		contentType, data, err := mailRelated(body, imgs)
+		if err != nil {
+			return nil, err
+		}
+		w, err := mw.CreatePart(textproto.MIMEHeader{"Content-Type": {contentType}})
+		if err != nil {
+			return nil, err
+		}
+		if _, err := w.Write(data); err != nil {
+			return nil, err
+		}
+	} else if err := part(textproto.MIMEHeader{"Content-Type": {"text/html; charset=utf-8"}}, []byte(body)); err != nil {
 		return nil, err
 	}
 	if err := part(textproto.MIMEHeader{
@@ -189,14 +202,17 @@ func (h *Handler) sendProtocol(ctx context.Context, p *protocol.Protocol, to []s
 		spec = *def.Mail
 		subject, text = document.RenderMail(spec, protocolMailVars(p, company.Name))
 	}
+	var imgs []mailImage
 	if spec.Footer {
-		text = mailAppendFooter(text, companyFooterHTML(company, h.contactPersonFor(ctx, by)))
+		var footer template.HTML
+		footer, imgs = h.mailFooterOf(ctx, h.mailSpecFor(ctx, document.KindMailGeneral), by)
+		text = mailAppendFooter(text, footer)
 	}
 	fromHdr := c.From
 	if spec.Sender {
 		fromHdr = mailFromHeader(c.From, company.Name)
 	}
-	raw, err := protocolMIME(fromHdr, to, subject, text, name, pdf)
+	raw, err := protocolMIME(fromHdr, to, subject, text, name, pdf, imgs...)
 	// direkt vor dem Transport noch einmal: inzwischen Spiegel oder Wartung?
 	if origin == "trigger" && h.protoPaused() {
 		if ferr := h.protoStore().CancelSend(context.WithoutCancel(ctx), sendID); ferr != nil {

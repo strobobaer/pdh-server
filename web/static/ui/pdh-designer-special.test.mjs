@@ -5,6 +5,27 @@ import { createRequire } from 'node:module';
 
 const S = createRequire(import.meta.url)('./pdh-designer-special.js');
 
+test('Signatur: Bausteine verschieben, entfernen und anfügen, ohne die alte Liste zu ändern', () => {
+  const list = [{ type: 'line' }, { type: 'logo' }, { type: 'text' }];
+  const types = (l) => l.map((b) => b.type).join();
+  assert.equal(types(S.sigMove(list, 0, 1)), 'logo,line,text');
+  assert.equal(types(S.sigMove(list, 0, -1)), 'line,logo,text');
+  assert.equal(types(S.sigMove(list, 2, 1)), 'line,logo,text');
+  assert.equal(types(S.sigRemove(list, 1)), 'line,text');
+  assert.equal(types(S.sigAdd(list, 'logo', [])), 'line,logo,text', 'nur ein Logo');
+  const std = [{ type: 'contact', fields: ['phone'] }];
+  const added = S.sigAdd(list, 'contact', std);
+  added[3].fields.push('email');
+  assert.deepEqual(std[0].fields, ['phone'], 'die Vorgabe bleibt, wie sie ist');
+  assert.equal(types(list), 'line,logo,text');
+});
+
+test('Signatur: automatisch schickt nie Bausteine mit', () => {
+  const sig = { blocks: [{ type: 'line' }] };
+  assert.deepEqual(S.sigPayload(false, sig), { mode: 'auto', signature: null });
+  assert.deepEqual(S.sigPayload(true, sig), { mode: 'own', signature: sig });
+});
+
 test('Absätze: ein Absatz je nicht leerer Zeile, getrimmt', () => {
   assert.deepEqual(S.paragraphs('  Guten Tag,\r\n\r\n im Anhang \n'), ['Guten Tag,', 'im Anhang']);
   assert.deepEqual(S.paragraphs(''), []);

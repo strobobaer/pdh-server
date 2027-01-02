@@ -103,6 +103,8 @@ type MailSpec struct {
 	Paragraphs []string `json:"paragraphs,omitempty"`
 	Footer     bool     `json:"footer"`
 	Sender     bool     `json:"sender"`
+	// Signature: eigene Signatur aus Bausteinen (nur „Absender und Fußzeile“, signature.go); nil = automatische Fußzeile.
+	Signature *SignatureSpec `json:"signature,omitempty"`
 }
 
 // Variablen der Mail-Vorlagen.
@@ -163,7 +165,8 @@ func DefaultMailSpec(k Kind) MailSpec {
 
 // Equal: gleicher Betreff, gleiche Absätze und Schalter.
 func (s MailSpec) Equal(o MailSpec) bool {
-	return s.Subject == o.Subject && s.Footer == o.Footer && s.Sender == o.Sender && slices.Equal(s.Paragraphs, o.Paragraphs)
+	return s.Subject == o.Subject && s.Footer == o.Footer && s.Sender == o.Sender && slices.Equal(s.Paragraphs, o.Paragraphs) &&
+		s.Signature.equal(o.Signature)
 }
 
 // mailRawVars: Variablen, deren Wert fertiges (vom PDH maskiertes) HTML ist. Sie stehen nur allein in einem Absatz.
@@ -293,6 +296,7 @@ func validateSpecial(k Kind, info KindInfo, d Definition, add func(string, strin
 		if k == KindMailGeneral && (m.Subject != "" || len(m.Paragraphs) > 0) {
 			add("mail", "Diese Vorlage regelt nur Absendername und Fußzeile.")
 		}
+		validateSignature(k, m.Signature, add)
 	default:
 		if d.Plan != nil || d.Mail != nil {
 			add("plan", "Dieses Dokument hat keine Angaben zu Planraster oder Mail.")

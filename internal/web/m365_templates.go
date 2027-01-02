@@ -72,6 +72,7 @@ type M365PageData struct {
 	BaseData
 	Tab, Message, Err string
 	CanManage         bool
+	CanDesign         bool // darf den Designer öffnen (Signatur der PDH-Mails)
 	Groups            []officeTemplateGroup
 	Categories        []string
 	TemplateCount     int
@@ -87,6 +88,8 @@ type M365PageData struct {
 	SyncPending       int
 	DefaultSignature  string
 	MeID              string // Vorauswahl der Signaturvorschau
+	FromM365          bool   // „Signaturen werden in Microsoft 365 gepflegt“
+	Import            *sigImportView
 }
 
 func (h *Handler) canManageM365(r *http.Request) bool {
@@ -99,12 +102,17 @@ const defaultSignatureHTML = `<p style="margin:0">Mit freundlichen Grüßen</p>
 
 // M365Page: GET /m365?tab=templates|signatures|settings&sig=
 func (h *Handler) M365Page(w http.ResponseWriter, r *http.Request) {
+	h.renderM365(w, r, nil)
+}
+
+// renderM365: im zeigt statt des Editors die Vorschau einer Übernahme (Reiter Signaturen).
+func (h *Handler) renderM365(w http.ResponseWriter, r *http.Request, im *sigImportView) {
 	ctx := r.Context()
 	q := r.URL.Query()
 	d := M365PageData{
 		BaseData: h.baseData(r, "m365", "Vorlagen & Signaturen", "Microsoft 365"),
 		Tab:      q.Get("tab"), Message: q.Get("msg"), Err: q.Get("err"),
-		CanManage: h.canManageM365(r), Fields: sigFields, MeID: getUser(r).ID,
+		CanManage: h.canManageM365(r), CanDesign: h.hasPerm(r, permDesignView), Fields: sigFields, MeID: getUser(r).ID,
 	}
 	if !d.CanManage || (d.Tab != "signatures" && d.Tab != "settings") {
 		d.Tab = "templates"
@@ -112,6 +120,8 @@ func (h *Handler) M365Page(w http.ResponseWriter, r *http.Request) {
 	h.loadOfficeTemplates(ctx, &d)
 	if d.CanManage {
 		d.Signatures = h.loadSignatures(ctx)
+		d.FromM365 = h.signaturesFromM365(ctx)
+		d.Import = im
 		d.PreviewUsers = h.userOptions(ctx)
 		d.Company = h.company(ctx).Name
 		d.SharePointSite = h.getUpdateSetting(ctx, m365SharePointSite, "")

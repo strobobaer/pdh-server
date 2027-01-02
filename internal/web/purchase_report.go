@@ -576,11 +576,11 @@ func (h *Handler) sendMailReplyTo(to []string, replyTo, subject, html string) er
 }
 
 // sendMailMessage verschickt über Graph oder SMTP; companyName (Absendername aus den
-// Stammdaten) gilt nur bei SMTP und wird auch erst dort gelesen.
-func (h *Handler) sendMailMessage(to []string, replyTo string, companyName bool, subject, html string) error {
+// Stammdaten) gilt nur bei SMTP und wird auch erst dort gelesen. imgs: eingebettete Bilder der Signatur.
+func (h *Handler) sendMailMessage(to []string, replyTo string, companyName bool, subject, html string, imgs ...mailImage) error {
 	c := h.mailSendConfig()
 	if h.mailViaGraph() {
-		return h.sendMailGraph(context.Background(), to, subject, html, replyTo)
+		return h.sendMailGraphImages(context.Background(), to, subject, html, imgs, replyTo)
 	}
 	if !h.mailConfigured() {
 		return errors.New("SMTP ist nicht konfiguriert (PDH_SMTP_HOST / PDH_SMTP_FROM)")
@@ -594,6 +594,15 @@ func (h *Handler) sendMailMessage(to []string, replyTo string, companyName bool,
 		from, strings.Join(to, ", "), mime.QEncoding.Encode("utf-8", subject), time.Now().Format(time.RFC1123Z))
 	if replyTo != "" {
 		fmt.Fprintf(&msg, "Reply-To: %s\r\n", replyTo)
+	}
+	if len(imgs) > 0 {
+		contentType, data, err := mailRelated(html, imgs)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(&msg, "Content-Type: %s\r\n\r\n", contentType)
+		msg.Write(data)
+		return h.sendRawSMTP(mailAddrOnly(c.From), to, msg.Bytes())
 	}
 	msg.WriteString("Content-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n")
 	enc := base64.StdEncoding.EncodeToString([]byte(html))

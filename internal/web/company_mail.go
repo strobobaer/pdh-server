@@ -45,9 +45,10 @@ func mailAppendFooter(html string, footer template.HTML) string {
 // Person (Ansprechpartner), leer = allgemeiner Firmenkontakt.
 func (h *Handler) sendMailBy(to []string, subject, html, actorID string) error {
 	ctx := context.Background()
-	if !h.mailSpecFor(ctx, document.KindMailGeneral).Footer {
+	general := h.mailSpecFor(ctx, document.KindMailGeneral)
+	if !general.Footer {
 		return h.sendMailRaw(to, subject, html)
 	}
-	footer := companyFooterHTML(h.company(ctx), h.contactPersonFor(ctx, actorID))
-	return h.sendMailRaw(to, subject, mailAppendFooter(html, footer))
+	footer, imgs := h.mailFooterOf(ctx, general, actorID)
+	return h.sendMailMessage(to, "", true, subject, mailAppendFooter(html, footer), imgs...)
 }

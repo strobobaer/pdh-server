@@ -19,6 +19,15 @@
 .ds-mail p{margin:0 0 var(--sp-2);overflow-wrap:anywhere}
 .ds-mail .ds-raw{font-style:italic;color:var(--muted)}
 .ds-mail .ds-foot{border-top:1px solid var(--border);padding-top:var(--sp-2);color:var(--muted);font-size:var(--fs-sm)}
+.ds-form .ds-sig{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:var(--sp-2);align-items:end}
+.ds-sig>.ds-row,.ds-sig>.df-hint,.ds-sig>.df-row:has(textarea),.ds-sig>.df-row:has([type=text]){grid-column:1/-1}
+.ds-sig>.ds-row{margin-bottom:var(--sp-2)}
+.ds-form .ds-sig textarea{min-height:4.5rem}
+.ds-grid:has(.ds-sig-frame)>.df-main{position:sticky;top:var(--sp-2)}
+.ds-preview>.check{display:flex;gap:var(--sp-2);align-items:flex-start;font-size:var(--fs-sm)}
+.ds-preview>.df-hints:empty{display:none}
+.ds-sig-frame{display:block;width:100%;min-height:18rem;margin-top:var(--sp-2);border:1px solid var(--border);border-radius:var(--r-m);background:Canvas;color-scheme:light}
 @media (max-width:1100px){
   .ds-grid{grid-template-columns:minmax(0,1fr)}
+  .ds-grid:has(.ds-sig-frame)>.df-main{position:static;order:-1}
 }

@@ -54,6 +54,8 @@ type mailSignatureRow struct {
 	ID, Name, Department, HTML, Updated string
 	Active                              bool
 	RuleLength                          int
+	Origin, OriginName, Imported        string // Übernahme (m365_signature_import.go); leer: im PDH gestaltet
+	Locked                              bool   // nur lesbar: übernommen, und Microsoft 365 führt
 }
 
 func (s mailSignatureRow) TooLong() bool { return s.RuleLength > sigMaxHTML }
@@ -151,7 +153,8 @@ func mergeSignatureValues(pdh, ms [9]string) map[string]string {
 }
 
 func (h *Handler) loadSignatures(ctx context.Context) []mailSignatureRow {
-	rows, err := h.db.Query(ctx, `SELECT id::text, name, department, html, active, updated_at FROM mail_signatures
+	leads := h.signaturesFromM365(ctx)
+	rows, err := h.db.Query(ctx, `SELECT id::text, name, department, html, active, updated_at, origin, origin_name, imported_at FROM mail_signatures
 		ORDER BY (department = ''), department, name`)
 	if err != nil {
 		return nil
@@ -161,7 +164,12 @@ func (h *Handler) loadSignatures(ctx context.Context) []mailSignatureRow {
 	for rows.Next() {
 		var s mailSignatureRow
 		var t time.Time
-		if rows.Scan(&s.ID, &s.Name, &s.Department, &s.HTML, &s.Active, &t) == nil {
+		var imported *time.Time
+		if rows.Scan(&s.ID, &s.Name, &s.Department, &s.HTML, &s.Active, &t, &s.Origin, &s.OriginName, &imported) == nil {
+			if imported != nil {
+				s.Imported = imported.Local().Format("02.01.2006 15:04")
+			}
+			s.Locked = leads && s.Origin != ""
 			s.Updated = t.Local().Format("02.01.2006 15:04")
 			s.RuleLength = len(signatureRuleHTML(s.HTML, companyFixedPlaceholders(h.company(ctx))))
 			out = append(out, s)
@@ -196,12 +204,19 @@ func (h *Handler) M365SignatureSaveWeb(w http.ResponseWriter, r *http.Request) {
 		m365Back(w, r, "signatures", "&sig="+id, "", err)
 		return
 	}
+	if err := signatureLocked(ctx, h.db, id); err != nil {
+		m365Back(w, r, "signatures", "&sig="+id, "", err)
+		return
+	}
 	var err error
 	if id, err = storeSignature(ctx, h.db, id, name, dept, src, active, getUser(r).ID); err != nil {
 		m365Back(w, r, "signatures", "&sig="+id, "", errors.New(friendlyDBError(err)))
 		return
 	}
 	msg := "Signatur gespeichert – zum Ausrollen das Exchange-Skript neu herunterladen und ausführen"
+	if h.signaturesFromM365(ctx) {
+		msg = "Signatur gespeichert"
+	}
 	if len(signatureRuleHTML(src, companyFixedPlaceholders(h.company(ctx)))) > sigMaxHTML {
 		msg = fmt.Sprintf("Signatur gespeichert – aber zu lang für Exchange (%d von %d Zeichen)", len(signatureRuleHTML(src, companyFixedPlaceholders(h.company(ctx)))), sigMaxHTML)
 	}
@@ -237,8 +252,12 @@ func (h *Handler) M365SignatureDeleteWeb(w http.ResponseWriter, r *http.Request)
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
+	msg := "Signatur gelöscht – die Transportregel entfernt das Exchange-Skript beim nächsten Lauf"
+	if h.signaturesFromM365(r.Context()) {
+		msg = "Signatur im PDH gelöscht – in Microsoft 365 bleibt sie unverändert"
+	}
 	_, err := h.db.Exec(r.Context(), `DELETE FROM mail_signatures WHERE id=$1::uuid`, chi.URLParam(r, "id"))
-	m365Back(w, r, "signatures", "", "Signatur gelöscht – die Transportregel entfernt das Exchange-Skript beim nächsten Lauf", err)
+	m365Back(w, r, "signatures", "", msg, err)
 }
 
 // M365SignaturePreviewWeb: POST /m365/signatures/preview (htmx) – Vorschau
@@ -347,6 +366,10 @@ Write-Host ('Fertig: ' + $rules.Count + ' Signaturregel(n).')
 func (h *Handler) M365SignatureScriptWeb(w http.ResponseWriter, r *http.Request) {
 	if !h.canManageM365(r) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
+		return
+	}
+	if err := h.signatureExportBlocked(r.Context()); err != nil {
+		m365Back(w, r, "signatures", "", "", err)
 		return
 	}
 	for _, s := range h.loadSignatures(r.Context()) {
