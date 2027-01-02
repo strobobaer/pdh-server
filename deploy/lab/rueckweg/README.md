@@ -119,6 +119,6 @@ noch `update-job.json`.
 ## Schon in Containern geprüft (02.01.2027)
 
 Ubuntu 24.04 (systemd 255, PostgreSQL 16) und 26.04 (systemd 259, PostgreSQL 18) mit dem echten Agenten, dem echten
-`install_update.sh` und einem kleinen Ersatzprogramm statt des PDH: Tausch, Abbruch wegen nicht eingesetztem Programm, Fall 4 und 5 zusammen
+`install_update.sh` und einem kleinen Ersatzprogramm statt des PDH: Tausch, Abbruch wegen nicht eingesetztem Programm und wegen unbrauchbarer Sicherung, Fall 2, Fall 4 und 5 zusammen
 (`docker kill`), Fall 4 ohne Auftrag, Fall 6 und die Ablehnungen aus Fall 7. Offen bleiben dort: das echte PDH samt `--rollback` mit
-Bau, Fall 2 und 3, das Wiederherstellen und ein echter Stromausfall (`docker kill` verliert keine ungeschriebenen Daten).
+Bau, Fall 3, das Wiederherstellen und ein echter Stromausfall (`docker kill` verliert keine ungeschriebenen Daten).
